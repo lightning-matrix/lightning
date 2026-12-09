@@ -2797,7 +2797,2046 @@ Tindakan ini tidak menyentuh kunci enkripsi, sesi masuk, atau pesan apa pun di s
         <source>The image edit could not be saved.</source>
         <translation>Hasil edit gambar tidak dapat disimpan.</translation>
     </message>
+    <message>
+        <location filename="../src/app/AboutController.cpp" line="+23"/>
+        <source>The homeserver could not be reached.</source>
+        <translation>Homeserver tidak dapat dihubungi.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The homeserver refused the request.</source>
+        <translation>Homeserver menolak permintaan.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The answer was too large to show.</source>
+        <translation>Jawabannya terlalu besar untuk ditampilkan.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The homeserver did not give a usable answer.</source>
+        <translation>Homeserver tidak memberikan jawaban yang dapat digunakan.</translation>
+    </message>
+    <message>
+        <location line="+76"/>
+        <source>Commit</source>
+        <translation>Commit</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Platform</source>
+        <translation>Platform</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Package</source>
+        <translation>Paket</translation>
+    </message>
+    <message>
+        <location line="+52"/>
+        <source>Nothing was cleared: you are not signed in.</source>
+        <translation>Tidak ada yang dihapus: Anda belum masuk.</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <location line="+26"/>
+        <location line="+29"/>
+        <source>media cache</source>
+        <translation>cache media</translation>
+    </message>
+    <message>
+        <location line="-50"/>
+        <location line="+49"/>
+        <location line="+61"/>
+        <location line="+60"/>
+        <source>event cache</source>
+        <translation>cache peristiwa</translation>
+    </message>
+    <message>
+        <location line="-168"/>
+        <location line="+2"/>
+        <source>search index</source>
+        <translation>indeks pencarian</translation>
+    </message>
+    <message>
+        <location line="+69"/>
+        <source>Disk use of those caches went from %1 to %2.</source>
+        <translation>Pemakaian disk cache tersebut turun dari %1 menjadi %2.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Could not be compacted: %1.</source>
+        <translation>Tidak dapat dipadatkan: %1.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Still being compacted: %1. The space is returned when that finishes.</source>
+        <translation>Masih dipadatkan: %1. Ruang akan dikembalikan setelah proses ini selesai.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Compaction did not report back: %1.</source>
+        <translation>Pemadatan tidak memberikan laporan: %1.</translation>
+    </message>
+    <message>
+        <location line="+48"/>
+        <source>Clearing did not finish. Some of the cache may still be on disk; you can try again.</source>
+        <translation>Penghapusan belum selesai. Sebagian cache mungkin masih ada di disk; Anda dapat mencoba lagi.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Cleared the event cache and the search index; the media cache had nothing to remove. Your sign-in and encryption keys were not touched.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Cleared the event cache and the search index. The media cache clear could not be verified. Your sign-in and encryption keys were not touched.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Cleared the event cache, the media cache and the search index. Your sign-in and encryption keys were not touched.</source>
+        <translation>Cache peristiwa, cache media, dan indeks pencarian telah dihapus. Sesi masuk dan kunci enkripsi Anda tidak disentuh.</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Nothing was cleared (%1). Your sign-in and encryption keys were not touched.</source>
+        <translation>Tidak ada yang dihapus (%1). Sesi masuk dan kunci enkripsi Anda tidak disentuh.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Cleared: %1. Could not clear: %2. Your sign-in and encryption keys were not touched.</source>
+        <translation>Dihapus: %1. Tidak dapat dihapus: %2. Sesi masuk dan kunci enkripsi Anda tidak disentuh.</translation>
+    </message>
 </context>
+<context>
+    <name>AboutToolsSection</name>
+    <message>
+        <location filename="../qml/AboutToolsSection.qml" line="+64"/>
+        <source>This build</source>
+        <translation>Build ini</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Copied</source>
+        <translation>Disalin</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Copy version</source>
+        <translation>Salin versi</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Copies the version, commit, platform and package kind</source>
+        <translation>Menyalin versi, commit, platform, dan jenis paket</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Report an issue</source>
+        <translation>Laporkan masalah</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Opens the issue tracker in your browser</source>
+        <translation>Membuka pelacak masalah di peramban Anda</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Paste the version into your report. Please leave out anything private.</source>
+        <translation>Tempelkan versi ke laporan Anda. Mohon jangan sertakan informasi pribadi.</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Homeserver</source>
+        <translation>Homeserver</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Asking the homeserver...</source>
+        <translation>Menanyakan homeserver…</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This backend cannot ask a homeserver.</source>
+        <translation>Backend ini tidak dapat menanyakan homeserver.</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Address</source>
+        <translation>Alamat</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Software</source>
+        <translation>Perangkat lunak</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Not published by this server</source>
+        <translation>Tidak dipublikasikan oleh server ini</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Features</source>
+        <translation>Fitur</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Matrix %1</source>
+        <translation>Matrix %1</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>None listed</source>
+        <translation>Tidak ada yang tercantum</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+3"/>
+        <source> and %n more (see Developer tools)</source>
+        <translation>
+            <numerusform> dan %n lainnya (lihat Alat pengembang)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Refresh</source>
+        <translation>Segarkan</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Local data</source>
+        <translation>Data lokal</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>If rooms look stale or stuck, clearing the local cache makes Lightning fetch them from the server again.</source>
+        <translation>Jika ruang terlihat usang atau macet, menghapus cache lokal membuat Lightning mengambilnya lagi dari server.</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Reset local cache</source>
+        <translation>Atur ulang cache lokal</translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>Reset the local cache?</source>
+        <translation>Atur ulang cache lokal?</translation>
+    </message>
+    <message>
+        <location line="+43"/>
+        <source>Cancel</source>
+        <translation>Batal</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Reset cache</source>
+        <translation>Atur ulang cache</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>This clears three things on this device: the event cache (messages stored for quick opening), the media cache, and the search index. Rooms reload from the server and media downloads again, and searching your history stops working until Lightning has indexed it again.
+
+It does not touch your encryption keys, your sign-in or any message on the server, and it does not sign you out.</source>
+        <translation>Tindakan ini menghapus tiga hal di perangkat ini: cache peristiwa (pesan yang disimpan agar cepat terbuka), cache media, dan indeks pencarian. Ruang akan dimuat ulang dari server dan media diunduh lagi, dan pencarian riwayat Anda tidak berfungsi sampai Lightning mengindeksnya kembali.
+
+Tindakan ini tidak menyentuh kunci enkripsi, sesi masuk, atau pesan apa pun di server, dan tidak akan mengeluarkan Anda dari akun.</translation>
+    </message>
+</context>
+<context>
+    <name>AccountActivityBadge</name>
+    <message>
+        <location filename="../qml/AccountActivityBadge.qml" line="+23"/>
+        <source>%1+</source>
+        <translation>%1+</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Active</source>
+        <translation>Aktif</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Running</source>
+        <translation>Berjalan</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Starting</source>
+        <translation>Memulai</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Paused (limit reached)</source>
+        <translation>Dijeda (batas tercapai)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Needs sign-in</source>
+        <translation>Perlu masuk</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Keyring locked</source>
+        <translation>Keyring terkunci</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Stopped (error)</source>
+        <translation>Berhenti (galat)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Store busy (restart to reopen)</source>
+        <translation>Penyimpanan sibuk (mulai ulang untuk membuka kembali)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Encryption data missing</source>
+        <translation>Data enkripsi hilang</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open to finish setup</source>
+        <translation>Buka untuk menyelesaikan penyiapan</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Stopping</source>
+        <translation>Menghentikan</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+7"/>
+        <source>At least %n mention(s)</source>
+        <translation>
+            <numerusform>Setidaknya %n sebutan</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+1"/>
+        <source>%n mention(s)</source>
+        <translation>
+            <numerusform>%n sebutan</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>New messages</source>
+        <translation>Pesan baru</translation>
+    </message>
+</context>
+<context>
+    <name>AccountMenu</name>
+    <message>
+        <location filename="../qml/AccountMenu.qml" line="+20"/>
+        <location line="+29"/>
+        <source>Connected</source>
+        <translation>Terhubung</translation>
+    </message>
+    <message>
+        <location line="+252"/>
+        <source>Accounts</source>
+        <translation>Akun</translation>
+    </message>
+    <message>
+        <location line="+148"/>
+        <source>Encryption ready. Open Security and Recovery.</source>
+        <translation>Enkripsi siap. Buka Keamanan dan Pemulihan.</translation>
+    </message>
+    <message>
+        <location line="+102"/>
+        <source>Add</source>
+        <translation>Tambah</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Settings</source>
+        <translation>Pengaturan</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <location line="+274"/>
+        <source>Sign out</source>
+        <translation>Keluar</translation>
+    </message>
+    <message>
+        <location line="-325"/>
+        <source>Edit status…</source>
+        <translation>Ubah status…</translation>
+    </message>
+    <message>
+        <location line="-78"/>
+        <source>Encrypted</source>
+        <translation>Terenkripsi</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Verified</source>
+        <translation>Terverifikasi</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Verify this device</source>
+        <translation>Verifikasi perangkat ini</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Finish security setup</source>
+        <translation>Selesaikan pengaturan keamanan</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1: %2 of %3 trust checks done. Open Security and Recovery.</source>
+        <translation>%1: %2 dari %3 pemeriksaan kepercayaan selesai. Buka Keamanan dan Pemulihan.</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <location line="+84"/>
+        <source>Security and recovery</source>
+        <translation>Keamanan dan pemulihan</translation>
+    </message>
+    <message>
+        <location line="-82"/>
+        <source>This device isn&apos;t verified yet. Verify it so your other sessions trust it.</source>
+        <translation>Perangkat ini belum terverifikasi. Verifikasi agar sesi lain Anda mempercayainya.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Some security steps are not done yet. Open Security and recovery to finish them.</source>
+        <translation>Beberapa langkah keamanan belum selesai. Buka Keamanan dan pemulihan untuk menyelesaikannya.</translation>
+    </message>
+    <message>
+        <location line="+59"/>
+        <source>Set a status…</source>
+        <translation>Atur status…</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Theme, colours and background</source>
+        <translation>Tema, warna, dan latar belakang</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Name and picture</source>
+        <translation>Nama dan foto</translation>
+    </message>
+    <message>
+        <location line="+59"/>
+        <source>Remove account?</source>
+        <translation>Hapus akun?</translation>
+    </message>
+    <message>
+        <location line="+29"/>
+        <source>Remove %1 from this device? Its local Lightning data, encryption store, and sign-in are deleted from this computer only. Messages stay on the server, and other accounts are not affected.</source>
+        <translation>Hapus %1 dari perangkat ini? Data Lightning lokalnya, penyimpanan enkripsi, dan sesi masuknya dihapus hanya dari komputer ini. Pesan tetap ada di server, dan akun lain tidak terpengaruh.</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <location line="+188"/>
+        <source>Cancel</source>
+        <translation>Batal</translation>
+    </message>
+    <message>
+        <location line="-181"/>
+        <source>Remove</source>
+        <translation>Hapus</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Confirm account removal</source>
+        <translation>Konfirmasi penghapusan akun</translation>
+    </message>
+    <message>
+        <location line="+31"/>
+        <source>Sign out?</source>
+        <translation>Keluar?</translation>
+    </message>
+    <message>
+        <location line="+62"/>
+        <source>You will be signed out of this session. Lightning&apos;s local data for this account is removed from this computer; your messages stay on the server, and encrypted history may need your recovery key after the next sign-in.</source>
+        <translation>Anda akan keluar dari sesi ini. Data lokal Lightning untuk akun ini dihapus dari komputer ini; pesan Anda tetap ada di server, dan riwayat terenkripsi mungkin memerlukan kunci pemulihan Anda setelah masuk berikutnya.</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+17"/>
+        <source>%n of your chat backgrounds is not saved on your homeserver yet. Signing out now deletes it from this device.</source>
+        <translation>
+            <numerusform>%n latar belakang obrolan Anda belum disimpan di homeserver. Keluar sekarang akan menghapusnya dari perangkat ini.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+15"/>
+        <source>%n chat background you removed is still on your homeserver and comes back when you sign in again.</source>
+        <translation>
+            <numerusform>%n latar belakang obrolan yang Anda hapus masih ada di homeserver dan akan kembali saat Anda masuk lagi.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Checking your key backup…</source>
+        <translation>Memeriksa cadangan kunci Anda…</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Your room keys are not backed up. Encrypted messages that only this session can read cannot be read again once you sign out.</source>
+        <translation>Kunci ruang Anda belum dicadangkan. Pesan terenkripsi yang hanya dapat dibaca oleh sesi ini tidak akan dapat dibaca lagi setelah Anda keluar.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>You have no recovery key. Your keys are backed up, but without a recovery key you cannot unlock that backup after signing in again.</source>
+        <translation>Anda tidak memiliki kunci pemulihan. Kunci Anda dicadangkan, tetapi tanpa kunci pemulihan Anda tidak dapat membuka cadangan itu setelah masuk lagi.</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+5"/>
+        <source>%n room key is not backed up yet. Signing out now loses it for good.</source>
+        <translation>
+            <numerusform>%n kunci ruang belum dicadangkan. Keluar sekarang akan menghilangkannya selamanya.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Lightning could not confirm that your room keys are backed up.</source>
+        <translation>Lightning tidak dapat memastikan bahwa kunci ruang Anda sudah dicadangkan.</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+3"/>
+        <source>%n other verified session keeps its own keys, though not necessarily every one this session holds.</source>
+        <translation>
+            <numerusform>%n sesi terverifikasi lain menyimpan kuncinya sendiri, meskipun belum tentu semua kunci yang dimiliki sesi ini.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>You have no other verified session.</source>
+        <translation>Anda tidak memiliki sesi terverifikasi lain.</translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>Set up recovery</source>
+        <translation>Siapkan pemulihan</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Sign out anyway</source>
+        <translation>Tetap keluar</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Confirm sign out</source>
+        <translation>Konfirmasi keluar</translation>
+    </message>
+</context>
+<context>
+    <name>ActivityCenterPanel</name>
+    <message>
+        <location filename="../qml/ActivityCenterPanel.qml" line="+178"/>
+        <source>custom emoji</source>
+        <translation>emoji kustom</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>%1 in %2, %3: %4, %5</source>
+        <translation>%1 di %2, %3: %4, %5</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Unread. %1 in %2, %3: %4, %5</source>
+        <translation>Belum dibaca. %1 di %2, %3: %4, %5</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Mentioned you</source>
+        <translation>Menyebut Anda</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Mentioned everyone</source>
+        <translation>Menyebut semua orang</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Replied to you</source>
+        <translation>Membalas Anda</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Replied in your thread</source>
+        <translation>Membalas di utas Anda</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Reacted %1 to your message</source>
+        <translation>Bereaksi %1 pada pesan Anda</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>New direct message</source>
+        <translation>Pesan langsung baru</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Invited you</source>
+        <translation>Mengundang Anda</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Keyword</source>
+        <translation>Kata kunci</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Mention or keyword</source>
+        <translation>Sebutan atau kata kunci</translation>
+    </message>
+    <message>
+        <location line="+47"/>
+        <location line="+360"/>
+        <source>Activity</source>
+        <translation>Aktivitas</translation>
+    </message>
+    <message numerus="yes">
+        <location line="-350"/>
+        <source>%n new</source>
+        <translation>
+            <numerusform>%n baru</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Mark all seen</source>
+        <translation>Tandai semua sudah dilihat</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Activity options</source>
+        <translation>Opsi aktivitas</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Hide read activity older than</source>
+        <translation>Sembunyikan aktivitas yang sudah dibaca dan lebih lama dari</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Never hide</source>
+        <translation>Jangan pernah sembunyikan</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+2"/>
+        <source>%n year(s)</source>
+        <translation>
+            <numerusform>%n tahun</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+1"/>
+        <source>%n day(s)</source>
+        <translation>
+            <numerusform>%n hari</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Unread rows are always shown</source>
+        <translation>Baris yang belum dibaca selalu ditampilkan</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Close</source>
+        <translation>Tutup</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>All</source>
+        <translation>Semua</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Everything addressed to you, newest first</source>
+        <translation>Semua yang ditujukan kepada Anda, terbaru lebih dulu</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Mentions</source>
+        <translation>Sebutan</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Replies</source>
+        <translation>Balasan</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Threads</source>
+        <translation>Utas</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <location line="+35"/>
+        <source>To do</source>
+        <translation>Tugas</translation>
+    </message>
+    <message>
+        <location line="-34"/>
+        <source>Messages you marked as needing a reply or waiting</source>
+        <translation>Pesan yang Anda tandai perlu dibalas atau menunggu balasan</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Reactions</source>
+        <translation>Reaksi</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Invites</source>
+        <translation>Undangan</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Keywords</source>
+        <translation>Kata kunci</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Unread</source>
+        <translation>Belum dibaca</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Mentioned</source>
+        <translation>Disebut</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Participating</source>
+        <translation>Berpartisipasi</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+518"/>
+        <source>Following</source>
+        <translation>Mengikuti</translation>
+    </message>
+    <message>
+        <location line="-516"/>
+        <source>Threads you marked, saved or set a reminder in</source>
+        <translation>Utas yang Anda tandai, simpan, atau beri pengingat</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>All known</source>
+        <translation>Semua diketahui</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Threads found through activity in this account. Older and unrelated threads may be missing. Muted rooms are hidden. Opening this list does not mark threads read.</source>
+        <translation>Utas ditemukan melalui aktivitas di akun ini. Utas yang lebih lama dan tidak terkait mungkin hilang. Ruang yang diredam disembunyikan. Membuka daftar ini tidak menandai utas telah dibaca.</translation>
+    </message>
+    <message>
+        <location line="+79"/>
+        <source>Unseen only</source>
+        <translation>Hanya yang belum dilihat</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Showing unseen activity only</source>
+        <translation>Menampilkan aktivitas yang belum dilihat saja</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Show unseen activity only</source>
+        <translation>Tampilkan aktivitas yang belum dilihat saja</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Favourites only</source>
+        <translation>Hanya favorit</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Showing activity from favourite rooms only</source>
+        <translation>Menampilkan aktivitas dari ruang favorit saja</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Show activity from favourite rooms only</source>
+        <translation>Tampilkan aktivitas dari ruang favorit saja</translation>
+    </message>
+    <message>
+        <location line="+31"/>
+        <source>Older activity is not available from this server.</source>
+        <translation>Aktivitas lama tidak tersedia dari server ini.</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Nothing to do. Mark a message as needing a reply from its menu and it stays here until you mark it done.</source>
+        <translation>Tidak ada tugas. Tandai pesan sebagai perlu dibalas dari menunya dan pesan itu akan tetap di sini sampai Anda menandainya selesai.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No loaded activity matches your search.</source>
+        <translation>Tidak ada aktivitas termuat yang cocok dengan pencarian Anda.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Nothing new.</source>
+        <translation>Tidak ada yang baru.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No activity from favourite rooms.</source>
+        <translation>Tidak ada aktivitas dari ruang favorit.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>This server does not say which threads you follow.</source>
+        <translation>Server ini tidak memberi tahu utas mana yang Anda ikuti.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Older activity is not available from this server, so threads may be missing. New thread replies will show up here as they arrive.</source>
+        <translation>Aktivitas lama tidak tersedia dari server ini, jadi mungkin ada utas yang tidak muncul. Balasan utas baru akan muncul di sini saat tiba.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No threads with a reply mark, a saved message or a reminder.</source>
+        <translation>Tidak ada utas dengan tanda balasan, pesan tersimpan, atau pengingat.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No threads that mention you found in recent activity.</source>
+        <translation>Tidak ditemukan utas yang menyebut Anda dalam aktivitas terbaru.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>No followed threads found in recent activity.</source>
+        <translation>Tidak ditemukan utas yang diikuti dalam aktivitas terkini.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No unread threads found in recent activity.</source>
+        <translation>Tidak ditemukan utas yang belum dibaca dalam aktivitas terkini.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No threads found in recent activity.</source>
+        <translation>Tidak ada utas yang ditemukan dalam aktivitas terkini.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Older activity is not available from this server. New mentions, replies and reactions will show up here as they arrive.</source>
+        <translation>Aktivitas lama tidak tersedia dari server ini. Sebutan, balasan, dan reaksi baru akan muncul di sini saat diterima.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>No message has used your keywords yet.</source>
+        <translation>Belum ada pesan yang menggunakan kata kunci Anda.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No pending invites.</source>
+        <translation>Tidak ada undangan tertunda.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Nobody has reacted to your messages yet.</source>
+        <translation>Belum ada yang bereaksi terhadap pesan Anda.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Nothing here yet. Mentions, replies and reactions to you will show up as they arrive.</source>
+        <translation>Belum ada apa-apa di sini. Sebutan, balasan, dan reaksi untuk Anda akan muncul saat tiba.</translation>
+    </message>
+    <message>
+        <location line="+321"/>
+        <source>Needs reply</source>
+        <translation>Perlu dibalas</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Waiting for reply</source>
+        <translation>Menunggu balasan</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Saved</source>
+        <translation>Tersimpan</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Reminder: %1</source>
+        <translation>Pengingat: %1</translation>
+    </message>
+    <message>
+        <location line="-466"/>
+        <source>Search loaded activity</source>
+        <translation>Cari aktivitas yang termuat</translation>
+    </message>
+    <message>
+        <location line="+354"/>
+        <source>Threads activity</source>
+        <translation>Aktivitas utas</translation>
+    </message>
+    <message>
+        <location line="-143"/>
+        <location line="+164"/>
+        <source>Loading…</source>
+        <translation>Memuat…</translation>
+    </message>
+    <message>
+        <location line="-162"/>
+        <location line="+164"/>
+        <source>Retry older activity</source>
+        <translation>Coba lagi aktivitas lama</translation>
+    </message>
+    <message>
+        <location line="-163"/>
+        <location line="+164"/>
+        <source>Load older activity</source>
+        <translation>Muat aktivitas lama</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Thread in %1, %2: %3</source>
+        <translation>Utas di %1, %2: %3</translation>
+    </message>
+    <message>
+        <location line="+36"/>
+        <source>No new replies in loaded activity</source>
+        <translation>Tidak ada balasan baru dalam aktivitas yang dimuat</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Root: %1</source>
+        <translation>Akar: %1</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Root context loads when opened</source>
+        <translation>Konteks root dimuat saat dibuka</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Mention</source>
+        <translation>Sebutkan</translation>
+    </message>
+    <message>
+        <location line="-735"/>
+        <source>encrypted message</source>
+        <translation>pesan terenkripsi</translation>
+    </message>
+    <message>
+        <location line="+244"/>
+        <source>Keywords are managed in Settings, under Notifications.</source>
+        <translation>Kata kunci dikelola di Pengaturan, di bawah Notifikasi.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Open keyword settings</source>
+        <translation>Buka pengaturan kata kunci</translation>
+    </message>
+    <message>
+        <location line="+160"/>
+        <source>No keywords are set. Add some in Settings, under Notifications.</source>
+        <translation>Belum ada kata kunci. Tambahkan di Pengaturan, di bawah Notifikasi.</translation>
+    </message>
+    <message>
+        <location line="+183"/>
+        <location line="+83"/>
+        <location line="+35"/>
+        <source>Encrypted message</source>
+        <translation>Pesan terenkripsi</translation>
+    </message>
+    <message>
+        <location line="-116"/>
+        <source>From %1</source>
+        <translation>Dari %1</translation>
+    </message>
+</context>
+<context>
+    <name>ActivityModel</name>
+    <message>
+        <location filename="../src/models/ActivityModel.cpp" line="+923"/>
+        <location line="+316"/>
+        <source>Encrypted message</source>
+        <translation>Pesan terenkripsi</translation>
+    </message>
+</context>
+<context>
+    <name>AddWidgetDialog</name>
+    <message>
+        <location filename="../qml/AddWidgetDialog.qml" line="+13"/>
+        <source>Web page</source>
+        <translation>Halaman web</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Any https page — a dashboard, a document, a board.</source>
+        <translation>Halaman https apa pun — dasbor, dokumen, papan.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Etherpad pad</source>
+        <translation>Pad Etherpad</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The pad&apos;s own address, e.g. https://pad.example/p/notes</source>
+        <translation>Alamat pad itu sendiri, misalnya https://pad.example/p/notes</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Jitsi meeting</source>
+        <translation>Rapat Jitsi</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The meeting address, e.g. https://meet.example/room-name. Lightning has its own calls; this is for a room that already uses Jitsi.</source>
+        <translation>Alamat rapat, misalnya https://meet.example/room-name. Lightning memiliki panggilannya sendiri; ini untuk ruang yang sudah menggunakan Jitsi.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Video</source>
+        <translation>Video</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>A video page address.</source>
+        <translation>Alamat halaman video.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Image</source>
+        <translation>Gambar</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>An image address (https).</source>
+        <translation>Alamat gambar (https).</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Grafana dashboard</source>
+        <translation>Dasbor Grafana</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>A Grafana dashboard&apos;s share address.</source>
+        <translation>Alamat berbagi dasbor Grafana.</translation>
+    </message>
+    <message>
+        <location line="+58"/>
+        <source>You do not have permission to add widgets here.</source>
+        <translation>Anda tidak memiliki izin untuk menambahkan widget di sini.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The widget could not be added.</source>
+        <translation>Widget tidak dapat ditambahkan.</translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Add a widget</source>
+        <translation>Tambahkan widget</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Kind</source>
+        <translation>Jenis</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Address</source>
+        <translation>Alamat</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>https://…</source>
+        <translation>https://…</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>The address must start with https:// and carry no username or password.</source>
+        <translation>Alamat harus diawali https:// dan tidak boleh memuat nama pengguna atau kata sandi.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Name (optional)</source>
+        <translation>Nama (opsional)</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Everyone in the room will see this widget. Lightning opens widgets in your browser, so the page never reaches your account, keys or messages.</source>
+        <translation>Semua orang di ruang akan melihat widget ini. Lightning membuka widget di peramban Anda, sehingga halaman tidak pernah menjangkau akun, kunci, atau pesan Anda.</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Cancel</source>
+        <translation>Batal</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Add</source>
+        <translation>Tambahkan</translation>
+    </message>
+</context>
+<context>
+    <name>AppBusyIndicator</name>
+    <message>
+        <location filename="../qml/AppBusyIndicator.qml" line="+22"/>
+        <source>Loading</source>
+        <translation>Memuat</translation>
+    </message>
+</context>
+<context>
+    <name>AppComboBox</name>
+    <message>
+        <location filename="../qml/AppComboBox.qml" line="+410"/>
+        <source>No matches</source>
+        <translation>Tidak ada yang cocok</translation>
+    </message>
+</context>
+<context>
+    <name>AppController</name>
+    <message>
+        <location filename="../src/app/AppController.cpp" line="+7595"/>
+        <source>Room invitation</source>
+        <translation>Undangan ruang</translation>
+    </message>
+    <message>
+        <location filename="../src/app/NotificationNotices.h" line="+194"/>
+        <location line="+67"/>
+        <location line="+29"/>
+        <source>New Matrix notification</source>
+        <translation>Notifikasi Matrix baru</translation>
+    </message>
+    <message>
+        <location line="-92"/>
+        <source>%1 wants to chat with you</source>
+        <translation>%1 ingin mengobrol dengan Anda</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>%1 invited you to a room</source>
+        <translation>%1 mengundang Anda ke sebuah ruang</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>%1 invited you to %2</source>
+        <translation>%1 mengundang Anda ke %2</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>You were invited to a room</source>
+        <translation>Anda diundang ke sebuah ruang</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>You were invited to %1</source>
+        <translation>Anda diundang ke %1</translation>
+    </message>
+    <message>
+        <location line="-164"/>
+        <source>Incoming voice call</source>
+        <translation>Panggilan suara masuk</translation>
+    </message>
+    <message>
+        <location line="-16"/>
+        <location line="+14"/>
+        <source>Incoming video call</source>
+        <translation>Panggilan video masuk</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>%1 is calling</source>
+        <translation>%1 sedang menelepon</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1 is calling in %2</source>
+        <translation>%1 sedang menelepon di %2</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>You missed a video call in %1</source>
+        <translation>Anda melewatkan panggilan video di %1</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>You missed a video call</source>
+        <translation>Anda melewatkan panggilan video</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Missed video call from %1</source>
+        <translation>Panggilan video tak terjawab dari %1</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Missed voice call from %1</source>
+        <translation>Panggilan suara tak terjawab dari %1</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Missed video call from %1 in %2</source>
+        <translation>Panggilan video tak terjawab dari %1 di %2</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Missed voice call from %1 in %2</source>
+        <translation>Panggilan suara tak terjawab dari %1 di %2</translation>
+    </message>
+    <message>
+        <location line="+139"/>
+        <source>A session verification request is waiting. Open Lightning to review it.</source>
+        <translation>Ada permintaan verifikasi sesi yang menunggu. Buka Lightning untuk meninjaunya.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Another of your sessions wants to verify. Open Lightning to review it.</source>
+        <translation>Salah satu sesi Anda yang lain ingin melakukan verifikasi. Buka Lightning untuk meninjaunya.</translation>
+    </message>
+    <message>
+        <location line="+31"/>
+        <source>%1 started a call</source>
+        <translation>%1 memulai panggilan</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>%1 started a call in %2</source>
+        <translation>%1 memulai panggilan di %2</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+25"/>
+        <source>%n new mention(s) in %1</source>
+        <translation>
+            <numerusform>%n sebutan baru di %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="-258"/>
+        <source>Incoming call</source>
+        <translation>Panggilan masuk</translation>
+    </message>
+    <message>
+        <location filename="../src/app/AppController.cpp" line="-5807"/>
+        <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
+        <translation>Keluar dibatalkan karena akun berubah. Tidak ada yang diatur ulang.</translation>
+    </message>
+    <message>
+        <location line="+85"/>
+        <source>Missed call</source>
+        <translation>Panggilan tak terjawab</translation>
+    </message>
+    <message>
+        <location filename="../src/app/NotificationNotices.h" line="+39"/>
+        <source>You missed a voice call</source>
+        <translation>Anda melewatkan panggilan suara</translation>
+    </message>
+    <message>
+        <location line="-6"/>
+        <source>You missed a voice call in %1</source>
+        <translation>Anda melewatkan panggilan suara di %1</translation>
+    </message>
+    <message>
+        <location filename="../src/app/AppController.cpp" line="+713"/>
+        <source>The room was created, but adding it to the Space failed.</source>
+        <translation>Ruang berhasil dibuat, tetapi gagal ditambahkan ke Space.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>The room was created, but setting its picture failed.</source>
+        <translation>Ruang berhasil dibuat, tetapi gagal mengatur gambarnya.</translation>
+    </message>
+    <message>
+        <location line="+108"/>
+        <source>Could not switch accounts — returning to the previous account.</source>
+        <translation>Tidak dapat berganti akun — kembali ke akun sebelumnya.</translation>
+    </message>
+    <message>
+        <location line="+55"/>
+        <source>The picture could not be saved. Please try again.</source>
+        <translation>Gambar tidak dapat disimpan. Silakan coba lagi.</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>The display name could not be saved. Please try again.</source>
+        <translation>Nama tampilan tidak dapat disimpan. Silakan coba lagi.</translation>
+    </message>
+    <message>
+        <location line="+46"/>
+        <source>Idle</source>
+        <translation>Menganggur</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+44"/>
+        <location line="+4345"/>
+        <location line="+972"/>
+        <source>Not connected</source>
+        <translation>Tidak terhubung</translation>
+    </message>
+    <message>
+        <location line="-5358"/>
+        <source>Connecting…</source>
+        <translation>Menghubungkan…</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Connected</source>
+        <translation>Terhubung</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Loading rooms…</source>
+        <translation>Memuat ruang…</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Error</source>
+        <translation>Kesalahan</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Offline — retrying</source>
+        <translation>Luring — mencoba lagi</translation>
+    </message>
+    <message>
+        <location line="+120"/>
+        <source>The server refused to rename this session.</source>
+        <translation>Server menolak mengganti nama sesi ini.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The session could not be renamed.</source>
+        <translation>Sesi tidak dapat diganti namanya.</translation>
+    </message>
+    <message>
+        <location line="+35"/>
+        <source>Verification request</source>
+        <translation>Permintaan verifikasi</translation>
+    </message>
+    <message>
+        <location filename="../src/app/NotificationNotices.h" line="+170"/>
+        <source>%1 wants to verify a session. Open Lightning to review it.</source>
+        <translation>%1 ingin memverifikasi sebuah sesi. Buka Lightning untuk meninjaunya.</translation>
+    </message>
+    <message>
+        <location filename="../src/app/AppController.cpp" line="+250"/>
+        <source>Imported room keys applied to the open timeline.</source>
+        <translation>Kunci ruang yang diimpor diterapkan pada linimasa yang terbuka.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>The passphrase is incorrect or the key export is corrupted.</source>
+        <translation>Frasa sandi salah atau ekspor kunci rusak.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>The selected file is not a supported encrypted Matrix room-key export.</source>
+        <translation>Berkas yang dipilih bukan ekspor kunci ruang Matrix terenkripsi yang didukung.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <location line="+3142"/>
+        <location line="+9"/>
+        <source>Lightning could not read the selected file.</source>
+        <translation>Lightning tidak dapat membaca berkas yang dipilih.</translation>
+    </message>
+    <message>
+        <location line="-3148"/>
+        <source>A room-key import is already in progress.</source>
+        <translation>Impor kunci ruang sedang berlangsung.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <location line="+4140"/>
+        <source>Not signed in.</source>
+        <translation>Belum masuk.</translation>
+    </message>
+    <message>
+        <location line="-4138"/>
+        <source>Room-key import failed.</source>
+        <translation>Impor kunci ruang gagal.</translation>
+    </message>
+    <message>
+        <location line="+1624"/>
+        <source>The image is too large — %1×%1 at most.</source>
+        <translation>Gambar terlalu besar — maksimal %1×%1.</translation>
+    </message>
+    <message>
+        <location line="+676"/>
+        <source>Enter a size limit from 1 to 2000 MB.</source>
+        <translation>Masukkan batas ukuran dari 1 sampai 2000 MB.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Enter a number of messages from 1 to 100,000.</source>
+        <translation>Masukkan jumlah pesan dari 1 sampai 100.000.</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Use real dates in YYYY-MM-DD format, with From not after To.</source>
+        <translation>Gunakan tanggal yang valid dengan format YYYY-MM-DD, dengan “Dari” tidak setelah “Sampai”.</translation>
+    </message>
+    <message>
+        <location line="-4950"/>
+        <location line="+2839"/>
+        <source>Lightning</source>
+        <translation>Lightning</translation>
+    </message>
+    <message>
+        <location line="-2838"/>
+        <source>This is a test notification. If you can read it, desktop notifications work.</source>
+        <translation>Ini adalah notifikasi uji. Jika Anda dapat membacanya, notifikasi desktop berfungsi.</translation>
+    </message>
+    <message>
+        <location line="+442"/>
+        <source>New mentions</source>
+        <translation>Sebutan baru</translation>
+    </message>
+    <message>
+        <location line="+563"/>
+        <source>Call started</source>
+        <translation>Panggilan dimulai</translation>
+    </message>
+    <message>
+        <location line="+975"/>
+        <source>Joined the space</source>
+        <translation>Bergabung ke space</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Joined %1</source>
+        <translation>Bergabung ke %1</translation>
+    </message>
+    <message>
+        <location line="+858"/>
+        <source>That notification was for a different account, so nothing was sent. Switch back to that account and try again.</source>
+        <translation>Notifikasi itu untuk akun yang berbeda, jadi tidak ada yang dikirim. Beralih kembali ke akun itu dan coba lagi.</translation>
+    </message>
+    <message>
+        <location line="+680"/>
+        <source>Calls aren&apos;t available while this account uses a proxy.</source>
+        <translation>Panggilan tidak tersedia selama akun ini menggunakan proxy.</translation>
+    </message>
+    <message>
+        <location line="+30"/>
+        <source>Video calls need a MatrixRTC service, which isn&apos;t available here yet.</source>
+        <translation>Panggilan video memerlukan layanan MatrixRTC, yang belum tersedia di sini.</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>This room is encrypted, and encrypted calls aren&apos;t available yet on this build.</source>
+        <translation>Ruangan ini dienkripsi, dan panggilan terenkripsi belum tersedia di build ini.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Calling isn&apos;t available on this homeserver because no MatrixRTC service is configured.</source>
+        <translation>Panggilan tidak tersedia di server rumah ini karena tidak ada layanan MatrixRTC yang dikonfigurasi.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Still checking whether calling is available…</source>
+        <translation>Masih memeriksa apakah panggilan tersedia…</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Calling isn&apos;t available here.</source>
+        <translation>Panggilan tidak tersedia di sini.</translation>
+    </message>
+    <message>
+        <location line="+158"/>
+        <source>Your camera couldn&apos;t be started. The call goes on without it.</source>
+        <translation>Kamera Anda tidak dapat dinyalakan. Panggilan tetap berlanjut tanpanya.</translation>
+    </message>
+    <message>
+        <location line="+160"/>
+        <source>Modern room list</source>
+        <translation>Daftar ruang modern</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Compatibility mode</source>
+        <translation>Mode kompatibilitas</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Checking server support…</source>
+        <translation>Memeriksa dukungan server…</translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Recovery is only available on the Rust backend.</source>
+        <translation>Pemulihan hanya tersedia pada backend Rust.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Recovery key is empty.</source>
+        <translation>Kunci pemulihan kosong.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Rust backend not available.</source>
+        <translation>Backend Rust tidak tersedia.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <location line="+1869"/>
+        <location line="+41"/>
+        <location line="+201"/>
+        <source>This build has no Rust SDK backend.</source>
+        <translation>Build ini tidak memiliki backend Rust SDK.</translation>
+    </message>
+    <message>
+        <location line="-1820"/>
+        <source>Choose a local image file.</source>
+        <translation>Pilih berkas gambar lokal.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>The image could not be read.</source>
+        <translation>Gambar tidak dapat dibaca.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <location line="+3"/>
+        <location line="+4"/>
+        <source>The image is too large — 32 MiB at most.</source>
+        <translation>Gambar terlalu besar — maksimal 32 MiB.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The image is too small — 16×16 at least.</source>
+        <translation>Gambar terlalu kecil — minimal 16×16.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Choose a PNG, JPEG, WebP, BMP or GIF image.</source>
+        <translation>Pilih gambar PNG, JPEG, WebP, BMP, atau GIF.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Application data storage is unavailable.</source>
+        <translation>Penyimpanan data aplikasi tidak tersedia.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <location line="+3"/>
+        <location line="+2"/>
+        <source>The icon could not be saved.</source>
+        <translation>Ikon tidak dapat disimpan.</translation>
+    </message>
+    <message>
+        <location line="+430"/>
+        <source>You are no longer in that room, so it cannot be opened.</source>
+        <translation>Anda sudah tidak berada di ruang itu, jadi ruang tersebut tidak dapat dibuka.</translation>
+    </message>
+    <message>
+        <location line="+219"/>
+        <location line="+48"/>
+        <source>No room is open.</source>
+        <translation>Tidak ada ruang yang terbuka.</translation>
+    </message>
+    <message>
+        <location line="-46"/>
+        <source>Choose a file on this computer.</source>
+        <translation>Pilih berkas di komputer ini.</translation>
+    </message>
+    <message>
+        <location line="+434"/>
+        <source>Couldn&apos;t load the image (%1).</source>
+        <translation>Gambar tidak dapat dimuat (%1).</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>This isn&apos;t a copyable image.</source>
+        <translation>Ini bukan gambar yang dapat disalin.</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Couldn&apos;t decode the image.</source>
+        <translation>Gambar tidak dapat didekode.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Clipboard unavailable.</source>
+        <translation>Papan klip tidak tersedia.</translation>
+    </message>
+    <message>
+        <location line="+164"/>
+        <source>Verification is only available on the Rust backend.</source>
+        <translation>Verifikasi hanya tersedia pada backend Rust.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>A verification is already in progress.</source>
+        <translation>Verifikasi sedang berlangsung.</translation>
+    </message>
+    <message>
+        <location line="+61"/>
+        <location line="+9"/>
+        <source>Key requests are only available on the Rust backend.</source>
+        <translation>Permintaan kunci hanya tersedia pada backend Rust.</translation>
+    </message>
+    <message>
+        <location line="+76"/>
+        <source>Renaming sessions is not available here.</source>
+        <translation>Mengganti nama sesi tidak tersedia di sini.</translation>
+    </message>
+    <message>
+        <location line="+38"/>
+        <source>Room-key import is only available on the Rust backend.</source>
+        <translation>Impor kunci ruang hanya tersedia pada backend Rust.</translation>
+    </message>
+    <message>
+        <location line="+38"/>
+        <location line="+34"/>
+        <source>Reset is only available on the Rust backend.</source>
+        <translation>Reset hanya tersedia pada backend Rust.</translation>
+    </message>
+    <message>
+        <location line="-23"/>
+        <location line="+31"/>
+        <source>Enter a valid homeserver and Matrix user ID before resetting the local Lightning session.</source>
+        <translation>Masukkan homeserver dan ID pengguna Matrix yang valid sebelum mereset sesi Lightning lokal.</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Lightning could not completely reset the local session for this account. Check the application logs and filesystem permissions, then try again.</source>
+        <translation>Lightning tidak dapat mereset sepenuhnya sesi lokal untuk akun ini. Periksa log aplikasi dan izin sistem berkas, lalu coba lagi.</translation>
+    </message>
+    <message>
+        <location line="+164"/>
+        <source>The keyring still does not return this account&apos;s saved sign-in.</source>
+        <translation>Gantungan kunci masih belum mengembalikan sesi masuk tersimpan untuk akun ini.</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Clearing this device&apos;s local data would not fix this, and it would destroy encryption keys you still need.</source>
+        <translation>Menghapus data lokal perangkat ini tidak akan memperbaiki masalah ini, dan akan menghancurkan kunci enkripsi yang masih Anda perlukan.</translation>
+    </message>
+    <message>
+        <location line="+530"/>
+        <location line="+962"/>
+        <location line="+755"/>
+        <location line="+15"/>
+        <source>Removal did not finish: the account&apos;s data is still in use. Nothing was deleted.</source>
+        <translation>Penghapusan tidak selesai: data akun masih digunakan. Tidak ada yang dihapus.</translation>
+    </message>
+    <message>
+        <location line="-1535"/>
+        <source>This backend cannot change your display name.</source>
+        <translation>Backend ini tidak dapat mengubah nama tampilan Anda.</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <location line="+23"/>
+        <source>This account cannot change its picture here.</source>
+        <translation>Akun ini tidak dapat mengubah gambarnya di sini.</translation>
+    </message>
+    <message>
+        <location line="-16"/>
+        <source>That image could not be read.</source>
+        <translation>Gambar itu tidak dapat dibaca.</translation>
+    </message>
+    <message>
+        <location line="+57"/>
+        <source>Enter a name, or use Clear to remove your display name.</source>
+        <translation>Masukkan nama, atau gunakan Hapus untuk menghilangkan nama tampilan Anda.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Display names are limited to %1 characters.</source>
+        <translation>Nama tampilan dibatasi hingga %1 karakter.</translation>
+    </message>
+    <message>
+        <location line="+148"/>
+        <location line="+729"/>
+        <source>That account is not signed in on this device.</source>
+        <translation>Akun itu belum masuk di perangkat ini.</translation>
+    </message>
+    <message>
+        <location line="-706"/>
+        <source>That account&apos;s sign-in has expired. Sign in to it again.</source>
+        <translation>Sesi masuk akun itu telah kedaluwarsa. Masuk lagi.</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Your system keyring no longer returns that account&apos;s saved sign-in. Nothing was deleted: sign in to it again to continue on this device.</source>
+        <translation>Gantungan kunci sistem Anda tidak lagi mengembalikan sesi masuk tersimpan untuk akun itu. Tidak ada yang dihapus: masuk lagi untuk melanjutkan di perangkat ini.</translation>
+    </message>
+    <message>
+        <location line="+465"/>
+        <location line="+738"/>
+        <source>This account can&apos;t be removed while the system keyring can&apos;t be read: its saved sign-in is there and would be left behind. Unlock the keyring, or start it, and try again.</source>
+        <translation>Akun ini tidak dapat dihapus selama gantungan kunci sistem tidak dapat dibaca: sesi masuk tersimpannya masih ada dan akan tertinggal. Buka kunci gantungan kunci, atau jalankan, lalu coba lagi.</translation>
+    </message>
+    <message>
+        <location line="-508"/>
+        <source>Up to %1 accounts can keep running. Turn one off first.</source>
+        <translation>Maksimal %1 akun dapat tetap berjalan. Matikan salah satu terlebih dahulu.</translation>
+    </message>
+    <message>
+        <location line="+273"/>
+        <source>That account is being removed from this device.</source>
+        <translation>Akun itu sedang dihapus dari perangkat ini.</translation>
+    </message>
+    <message>
+        <location line="+54"/>
+        <source>That account&apos;s data did not close. Restart Lightning to open it.</source>
+        <translation>Data akun itu tidak tertutup. Mulai ulang Lightning untuk membukanya.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <location line="+62"/>
+        <source>That account is still closing. Try again in a moment.</source>
+        <translation>Akun itu masih ditutup. Coba lagi sebentar lagi.</translation>
+    </message>
+    <message>
+        <location line="+194"/>
+        <source>The account was removed from this device, but signing it out on the server did not finish. It may still be listed among your sessions on other devices.</source>
+        <translation>Akun telah dihapus dari perangkat ini, tetapi proses keluar di server belum selesai. Akun ini mungkin masih tercantum di sesi Anda pada perangkat lain.</translation>
+    </message>
+    <message>
+        <location line="+24"/>
+        <source>Sign-in expired · %1</source>
+        <translation>Sesi masuk kedaluwarsa · %1</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Sign in to this account again to keep receiving its messages.</source>
+        <translation>Masuk lagi ke akun ini agar tetap menerima pesannya.</translation>
+    </message>
+    <message>
+        <location filename="../qml/LoginScreen.qml" line="+433"/>
+        <location filename="../src/app/AppController.cpp" line="-2341"/>
+        <location line="+25"/>
+        <location line="+561"/>
+        <location line="+454"/>
+        <source>Lightning can&apos;t read this device&apos;s saved sign-ins right now — the system keyring is locked or unavailable. Unlock it and try again.</source>
+        <translation>Lightning tidak dapat membaca sesi masuk tersimpan di perangkat ini saat ini — gantungan kunci sistem terkunci atau tidak tersedia. Buka kuncinya dan coba lagi.</translation>
+    </message>
+    <message>
+        <location filename="../src/app/AppController.cpp" line="+36"/>
+        <source>Could not switch accounts right now. If a sign-out is in progress, try again in a moment.</source>
+        <translation>Tidak dapat berganti akun sekarang. Jika proses keluar sedang berjalan, coba lagi sebentar.</translation>
+    </message>
+    <message>
+        <location line="+35"/>
+        <source>Could not activate the selected account.</source>
+        <translation>Tidak dapat mengaktifkan akun yang dipilih.</translation>
+    </message>
+</context>
+<context>
+    <name>AppMenuItem</name>
+    <message>
+        <location filename="../qml/AppMenuItem.qml" line="+36"/>
+        <source>Selected</source>
+        <translation>Dipilih</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Not selected</source>
+        <translation>Tidak dipilih</translation>
+    </message>
+</context>
+<context>
+    <name>AppTextField</name>
+    <message>
+        <location filename="../qml/AppTextField.qml" line="+73"/>
+        <source>Cut</source>
+        <translation>Potong</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Copy</source>
+        <translation>Salin</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Paste</source>
+        <translation>Tempel</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Select all</source>
+        <translation>Pilih semua</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Clear text</source>
+        <translation>Hapus teks</translation>
+    </message>
+</context>
+<context>
+    <name>AppTheme</name>
+    <message>
+        <location filename="../qml/AppTheme.qml" line="+639"/>
+        <source>Storm</source>
+        <translation>Storm</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Moss Light</source>
+        <translation>Moss Light</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Indigo Night</source>
+        <translation>Indigo Night</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Deep Teal</source>
+        <translation>Deep Teal</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Lightning Light</source>
+        <translation>Lightning Light</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Lightning Dark</source>
+        <translation>Lightning Dark</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Graphite</source>
+        <translation>Graphite</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Midnight</source>
+        <translation>Midnight</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Nordic</source>
+        <translation>Nordic</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Purple Dusk</source>
+        <translation>Purple Dusk</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Warm</source>
+        <translation>Warm</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Your theme</source>
+        <translation>Tema Anda</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentImageEditDialog</name>
+    <message>
+        <location filename="../qml/AttachmentImageEditDialog.qml" line="+26"/>
+        <source>Edit image before sending</source>
+        <translation>Edit gambar sebelum dikirim</translation>
+    </message>
+    <message>
+        <location line="+37"/>
+        <source>The image edit failed.</source>
+        <translation>Pengeditan gambar gagal.</translation>
+    </message>
+    <message>
+        <location line="+70"/>
+        <source>Editing this animation sends one still PNG frame.</source>
+        <translation>Mengedit animasi ini mengirimkan satu bingkai diam PNG.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The original file stays unchanged. The preview is the image that will be sent.</source>
+        <translation>File asli tetap tidak berubah. Pratinjau adalah gambar yang akan dikirim.</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Accessible description</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Describe the image for screen readers</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Sent as the image&apos;s caption when the message has no text of its own; the filename is never replaced.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+65"/>
+        <source>Rotate left</source>
+        <translation>Putar ke kiri</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Rotate right</source>
+        <translation>Putar ke kanan</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Mirror</source>
+        <translation>Cermin</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Undo</source>
+        <translation>Batalkan</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Crop: left, top, right and bottom</source>
+        <translation>Pangkas: kiri, atas, kanan dan bawah</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Left</source>
+        <translation>Kiri</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Top</source>
+        <translation>Atas</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Right</source>
+        <translation>Benar</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Bottom</source>
+        <translation>Bawah</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Reset</source>
+        <translation>Reset</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Cancel</source>
+        <translation>Batal</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Use edited image</source>
+        <translation>Gunakan gambar yang telah diedit</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>The edited image could not be queued.</source>
+        <translation>Gambar yang diedit tidak dapat dimasukkan ke dalam antrean.</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentQueueModel</name>
+    <message>
+        <location filename="../src/models/AttachmentQueueModel.cpp" line="+96"/>
+        <source>The file is larger than the server&apos;s upload limit (%1).</source>
+        <translation>Berkas melebihi batas unggah server (%1).</translation>
+    </message>
+    <message>
+        <location line="+290"/>
+        <source>Only local files can be attached.</source>
+        <translation>Hanya berkas lokal yang dapat dilampirkan.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Folders cannot be attached.</source>
+        <translation>Folder tidak dapat dilampirkan.</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Lightning&apos;s sandbox can&apos;t see that file. Attach it with the + button instead.</source>
+        <translation>Sandbox Lightning tidak dapat melihat berkas itu. Lampirkan dengan tombol + sebagai gantinya.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>That file cannot be read.</source>
+        <translation>Berkas itu tidak dapat dibaca.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Empty files cannot be sent.</source>
+        <translation>Berkas kosong tidak dapat dikirim.</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>That file is already attached.</source>
+        <translation>Berkas itu sudah dilampirkan.</translation>
+    </message>
+    <message>
+        <location line="+521"/>
+        <source>The converted picture couldn&apos;t be saved.</source>
+        <translation>Gambar hasil konversi tidak dapat disimpan.</translation>
+    </message>
+    <message>
+        <location line="+99"/>
+        <source>The clipboard image is empty.</source>
+        <translation>Gambar papan klip kosong.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The image is larger than the server&apos;s upload limit (%1).</source>
+        <translation>Gambar melebihi batas unggah server (%1).</translation>
+    </message>
+    <message>
+        <location line="-422"/>
+        <location line="+703"/>
+        <source>The attachment is no longer available.</source>
+        <translation>Lampiran tidak lagi tersedia.</translation>
+    </message>
+    <message>
+        <location line="-819"/>
+        <location line="+23"/>
+        <location line="+21"/>
+        <location line="+48"/>
+        <location line="+905"/>
+        <source>This attachment could not be prepared for sending. Retry or remove it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-877"/>
+        <source>The attachment is already being sent.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>The name cannot be empty.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The name cannot contain %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>The name is too long; 255 bytes at most.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>That name is reserved on some systems; choose another.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+309"/>
+        <source>The converted picture couldn&apos;t be prepared for sending.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+181"/>
+        <source>Send outcome unknown. Check the conversation before sending again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    </context>
 <context>
     <name>AttachmentRenameDialog</name>
     <message>

@@ -2810,7 +2810,2057 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <source>The image edit could not be saved.</source>
         <translation>La modification de l&apos;image n&apos;a pas pu être enregistrée.</translation>
     </message>
+    <message>
+        <location filename="../src/app/AboutController.cpp" line="+23"/>
+        <source>The homeserver could not be reached.</source>
+        <translation>Le serveur d&apos;accueil n&apos;a pas pu être joint.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The homeserver refused the request.</source>
+        <translation>Le serveur d&apos;accueil a refusé la requête.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The answer was too large to show.</source>
+        <translation>La réponse est trop volumineuse pour être affichée.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The homeserver did not give a usable answer.</source>
+        <translation>Le serveur d&apos;accueil n&apos;a pas fourni de réponse exploitable.</translation>
+    </message>
+    <message>
+        <location line="+76"/>
+        <source>Commit</source>
+        <translation>Commit</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Platform</source>
+        <translation>Plateforme</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Package</source>
+        <translation>Paquet</translation>
+    </message>
+    <message>
+        <location line="+52"/>
+        <source>Nothing was cleared: you are not signed in.</source>
+        <translation>Rien n&apos;a été effacé : vous n&apos;êtes pas connecté.</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <location line="+26"/>
+        <location line="+29"/>
+        <source>media cache</source>
+        <translation>cache média</translation>
+    </message>
+    <message>
+        <location line="-50"/>
+        <location line="+49"/>
+        <location line="+61"/>
+        <location line="+60"/>
+        <source>event cache</source>
+        <translation>cache des événements</translation>
+    </message>
+    <message>
+        <location line="-168"/>
+        <location line="+2"/>
+        <source>search index</source>
+        <translation>index de recherche</translation>
+    </message>
+    <message>
+        <location line="+69"/>
+        <source>Disk use of those caches went from %1 to %2.</source>
+        <translation>L&apos;espace disque utilisé par ces caches est passé de %1 à %2.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Could not be compacted: %1.</source>
+        <translation>Impossible de les compacter : %1.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Still being compacted: %1. The space is returned when that finishes.</source>
+        <translation>Compactage en cours : %1. L&apos;espace sera libéré à la fin de l&apos;opération.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Compaction did not report back: %1.</source>
+        <translation>Le compactage n&apos;a pas donné de résultat : %1.</translation>
+    </message>
+    <message>
+        <location line="+48"/>
+        <source>Clearing did not finish. Some of the cache may still be on disk; you can try again.</source>
+        <translation>Le nettoyage n&apos;est pas terminé. Une partie du cache est peut-être encore sur le disque ; vous pouvez réessayer.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Cleared the event cache and the search index; the media cache had nothing to remove. Your sign-in and encryption keys were not touched.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Cleared the event cache and the search index. The media cache clear could not be verified. Your sign-in and encryption keys were not touched.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Cleared the event cache, the media cache and the search index. Your sign-in and encryption keys were not touched.</source>
+        <translation>Le cache des événements, le cache média et l&apos;index de recherche ont été vidés. Votre connexion et vos clés de chiffrement n&apos;ont pas été touchées.</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Nothing was cleared (%1). Your sign-in and encryption keys were not touched.</source>
+        <translation>Rien n&apos;a été vidé (%1). Votre connexion et vos clés de chiffrement n&apos;ont pas été touchées.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Cleared: %1. Could not clear: %2. Your sign-in and encryption keys were not touched.</source>
+        <translation>Vidé : %1. Impossible de vider : %2. Votre connexion et vos clés de chiffrement n&apos;ont pas été touchées.</translation>
+    </message>
 </context>
+<context>
+    <name>AboutToolsSection</name>
+    <message>
+        <location filename="../qml/AboutToolsSection.qml" line="+64"/>
+        <source>This build</source>
+        <translation>Cette version</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Copied</source>
+        <translation>Copié</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Copy version</source>
+        <translation>Copier la version</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Copies the version, commit, platform and package kind</source>
+        <translation>Copie la version, le commit, la plateforme et le type de paquet</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Report an issue</source>
+        <translation>Signaler un problème</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Opens the issue tracker in your browser</source>
+        <translation>Ouvre le suivi des problèmes dans votre navigateur</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Paste the version into your report. Please leave out anything private.</source>
+        <translation>Collez la version dans votre rapport. Merci de retirer toute information privée.</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Homeserver</source>
+        <translation>Serveur d&apos;accueil</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Asking the homeserver...</source>
+        <translation>Interrogation du serveur d&apos;accueil…</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This backend cannot ask a homeserver.</source>
+        <translation>Ce backend ne peut pas interroger un serveur d&apos;accueil.</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Address</source>
+        <translation>Adresse</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Software</source>
+        <translation>Logiciel</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Not published by this server</source>
+        <translation>Non publié par ce serveur</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Features</source>
+        <translation>Fonctionnalités</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Matrix %1</source>
+        <translation>Matrix %1</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>None listed</source>
+        <translation>Aucune listée</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+3"/>
+        <source> and %n more (see Developer tools)</source>
+        <translation>
+            <numerusform> et %n de plus (voir Outils de développement)</numerusform>
+            <numerusform> et %n de plus (voir Outils de développement)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Refresh</source>
+        <translation>Actualiser</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Local data</source>
+        <translation>Données locales</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>If rooms look stale or stuck, clearing the local cache makes Lightning fetch them from the server again.</source>
+        <translation>Si des salons semblent obsolètes ou bloqués, vider le cache local force Lightning à les récupérer à nouveau depuis le serveur.</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Reset local cache</source>
+        <translation>Réinitialiser le cache local</translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>Reset the local cache?</source>
+        <translation>Réinitialiser le cache local ?</translation>
+    </message>
+    <message>
+        <location line="+43"/>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Reset cache</source>
+        <translation>Réinitialiser le cache</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>This clears three things on this device: the event cache (messages stored for quick opening), the media cache, and the search index. Rooms reload from the server and media downloads again, and searching your history stops working until Lightning has indexed it again.
+
+It does not touch your encryption keys, your sign-in or any message on the server, and it does not sign you out.</source>
+        <translation>Cette action vide trois éléments sur cet appareil : le cache des événements (messages stockés pour une ouverture rapide), le cache média et l&apos;index de recherche. Les salons se rechargent depuis le serveur et les médias sont à nouveau téléchargés. La recherche dans votre historique cesse de fonctionner jusqu&apos;à ce que Lightning l&apos;ait à nouveau indexé.
+
+Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux messages sur le serveur, et elle ne vous déconnecte pas.</translation>
+    </message>
+</context>
+<context>
+    <name>AccountActivityBadge</name>
+    <message>
+        <location filename="../qml/AccountActivityBadge.qml" line="+23"/>
+        <source>%1+</source>
+        <translation>%1+</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Active</source>
+        <translation>Actif</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Running</source>
+        <translation>En cours</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Starting</source>
+        <translation>Démarrage</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Paused (limit reached)</source>
+        <translation>En pause (limite atteinte)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Needs sign-in</source>
+        <translation>Connexion requise</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Keyring locked</source>
+        <translation>Trousseau verrouillé</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Stopped (error)</source>
+        <translation>Arrêté (erreur)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Store busy (restart to reopen)</source>
+        <translation>Stockage occupé (redémarrez pour rouvrir)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Encryption data missing</source>
+        <translation>Données de chiffrement manquantes</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open to finish setup</source>
+        <translation>Ouvrez pour terminer la configuration</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Stopping</source>
+        <translation>Arrêt en cours</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+7"/>
+        <source>At least %n mention(s)</source>
+        <translation>
+            <numerusform>Au moins %n mention</numerusform>
+            <numerusform>Au moins %n mentions</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+1"/>
+        <source>%n mention(s)</source>
+        <translation>
+            <numerusform>%n mention</numerusform>
+            <numerusform>%n mentions</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>New messages</source>
+        <translation>Nouveaux messages</translation>
+    </message>
+</context>
+<context>
+    <name>AccountMenu</name>
+    <message>
+        <location filename="../qml/AccountMenu.qml" line="+20"/>
+        <location line="+29"/>
+        <source>Connected</source>
+        <translation>Connecté</translation>
+    </message>
+    <message>
+        <location line="+252"/>
+        <source>Accounts</source>
+        <translation>Comptes</translation>
+    </message>
+    <message>
+        <location line="+148"/>
+        <source>Encryption ready. Open Security and Recovery.</source>
+        <translation>Chiffrement prêt. Ouvrez Sécurité et récupération.</translation>
+    </message>
+    <message>
+        <location line="+102"/>
+        <source>Add</source>
+        <translation>Ajouter</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Settings</source>
+        <translation>Paramètres</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <location line="+274"/>
+        <source>Sign out</source>
+        <translation>Se déconnecter</translation>
+    </message>
+    <message>
+        <location line="-325"/>
+        <source>Edit status…</source>
+        <translation>Modifier le statut…</translation>
+    </message>
+    <message>
+        <location line="-78"/>
+        <source>Encrypted</source>
+        <translation>Chiffré</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Verified</source>
+        <translation>Vérifié</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Verify this device</source>
+        <translation>Vérifier cet appareil</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Finish security setup</source>
+        <translation>Terminer la configuration de sécurité</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1: %2 of %3 trust checks done. Open Security and Recovery.</source>
+        <translation>%1 : %2 contrôle(s) de confiance sur %3 effectué(s). Ouvrez Sécurité et récupération.</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <location line="+84"/>
+        <source>Security and recovery</source>
+        <translation>Sécurité et récupération</translation>
+    </message>
+    <message>
+        <location line="-82"/>
+        <source>This device isn&apos;t verified yet. Verify it so your other sessions trust it.</source>
+        <translation>Cet appareil n&apos;est pas encore vérifié. Vérifiez-le pour que vos autres sessions lui fassent confiance.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Some security steps are not done yet. Open Security and recovery to finish them.</source>
+        <translation>Certaines étapes de sécurité ne sont pas encore terminées. Ouvrez Sécurité et récupération pour les finir.</translation>
+    </message>
+    <message>
+        <location line="+59"/>
+        <source>Set a status…</source>
+        <translation>Définir un statut…</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Theme, colours and background</source>
+        <translation>Thème, couleurs et arrière-plan</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Name and picture</source>
+        <translation>Nom et photo</translation>
+    </message>
+    <message>
+        <location line="+59"/>
+        <source>Remove account?</source>
+        <translation>Supprimer le compte ?</translation>
+    </message>
+    <message>
+        <location line="+29"/>
+        <source>Remove %1 from this device? Its local Lightning data, encryption store, and sign-in are deleted from this computer only. Messages stay on the server, and other accounts are not affected.</source>
+        <translation>Supprimer %1 de cet appareil ? Ses données Lightning locales, son magasin de chiffrement et sa connexion sont supprimés de cet ordinateur uniquement. Les messages restent sur le serveur et les autres comptes ne sont pas affectés.</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <location line="+188"/>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <location line="-181"/>
+        <source>Remove</source>
+        <translation>Supprimer</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Confirm account removal</source>
+        <translation>Confirmer la suppression du compte</translation>
+    </message>
+    <message>
+        <location line="+31"/>
+        <source>Sign out?</source>
+        <translation>Se déconnecter ?</translation>
+    </message>
+    <message>
+        <location line="+62"/>
+        <source>You will be signed out of this session. Lightning&apos;s local data for this account is removed from this computer; your messages stay on the server, and encrypted history may need your recovery key after the next sign-in.</source>
+        <translation>Vous serez déconnecté de cette session. Les données locales de Lightning pour ce compte sont supprimées de cet ordinateur ; vos messages restent sur le serveur et l&apos;historique chiffré pourra nécessiter votre clé de récupération à la prochaine connexion.</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+17"/>
+        <source>%n of your chat backgrounds is not saved on your homeserver yet. Signing out now deletes it from this device.</source>
+        <translation>
+            <numerusform>%n arrière-plan de discussion n&apos;est pas encore enregistré sur votre serveur d&apos;accueil. Se déconnecter maintenant le supprime de cet appareil.</numerusform>
+            <numerusform>%n arrière-plans de discussion ne sont pas encore enregistrés sur votre serveur d&apos;accueil. Se déconnecter maintenant les supprime de cet appareil.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+15"/>
+        <source>%n chat background you removed is still on your homeserver and comes back when you sign in again.</source>
+        <translation>
+            <numerusform>%n arrière-plan de discussion que vous avez retiré est toujours sur votre serveur d&apos;accueil et revient à votre prochaine connexion.</numerusform>
+            <numerusform>%n arrière-plans de discussion que vous avez retirés sont toujours sur votre serveur d&apos;accueil et reviennent à votre prochaine connexion.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Checking your key backup…</source>
+        <translation>Vérification de votre sauvegarde de clés…</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Your room keys are not backed up. Encrypted messages that only this session can read cannot be read again once you sign out.</source>
+        <translation>Vos clés de salon ne sont pas sauvegardées. Les messages chiffrés que seule cette session peut lire ne pourront plus être relus une fois déconnecté.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>You have no recovery key. Your keys are backed up, but without a recovery key you cannot unlock that backup after signing in again.</source>
+        <translation>Vous n&apos;avez pas de clé de récupération. Vos clés sont sauvegardées, mais sans clé de récupération vous ne pourrez pas déverrouiller cette sauvegarde après une nouvelle connexion.</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+5"/>
+        <source>%n room key is not backed up yet. Signing out now loses it for good.</source>
+        <translation>
+            <numerusform>%n clé de salon n&apos;est pas encore sauvegardée. Se déconnecter maintenant la perdra définitivement.</numerusform>
+            <numerusform>%n clés de salon ne sont pas encore sauvegardées. Se déconnecter maintenant les perdra définitivement.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Lightning could not confirm that your room keys are backed up.</source>
+        <translation>Lightning n&apos;a pas pu confirmer que vos clés de salon sont sauvegardées.</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+3"/>
+        <source>%n other verified session keeps its own keys, though not necessarily every one this session holds.</source>
+        <translation>
+            <numerusform>%n autre session vérifiée conserve ses propres clés, mais pas forcément toutes celles que cette session détient.</numerusform>
+            <numerusform>%n autres sessions vérifiées conservent leurs propres clés, mais pas forcément toutes celles que cette session détient.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>You have no other verified session.</source>
+        <translation>Vous n&apos;avez aucune autre session vérifiée.</translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>Set up recovery</source>
+        <translation>Configurer la récupération</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Sign out anyway</source>
+        <translation>Se déconnecter quand même</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Confirm sign out</source>
+        <translation>Confirmer la déconnexion</translation>
+    </message>
+</context>
+<context>
+    <name>ActivityCenterPanel</name>
+    <message>
+        <location filename="../qml/ActivityCenterPanel.qml" line="+178"/>
+        <source>custom emoji</source>
+        <translation>émoji personnalisé</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>%1 in %2, %3: %4, %5</source>
+        <translation>%1 dans %2, %3 : %4, %5</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Unread. %1 in %2, %3: %4, %5</source>
+        <translation>Non lu. %1 dans %2, %3 : %4, %5</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Mentioned you</source>
+        <translation>Vous a mentionné</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Mentioned everyone</source>
+        <translation>A mentionné tout le monde</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Replied to you</source>
+        <translation>A répondu à votre message</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Replied in your thread</source>
+        <translation>A répondu dans votre fil</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Reacted %1 to your message</source>
+        <translation>A réagi %1 à votre message</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>New direct message</source>
+        <translation>Nouveau message direct</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Invited you</source>
+        <translation>Vous a invité</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Keyword</source>
+        <translation>Mot-clé</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Mention or keyword</source>
+        <translation>Mention ou mot-clé</translation>
+    </message>
+    <message>
+        <location line="+47"/>
+        <location line="+360"/>
+        <source>Activity</source>
+        <translation>Activité</translation>
+    </message>
+    <message numerus="yes">
+        <location line="-350"/>
+        <source>%n new</source>
+        <translation>
+            <numerusform>%n nouveau</numerusform>
+            <numerusform>%n nouveaux</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Mark all seen</source>
+        <translation>Tout marquer comme vu</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Activity options</source>
+        <translation>Options d&apos;activité</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Hide read activity older than</source>
+        <translation>Masquer l&apos;activité lue datant de plus de</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Never hide</source>
+        <translation>Ne jamais masquer</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+2"/>
+        <source>%n year(s)</source>
+        <translation>
+            <numerusform>%n an</numerusform>
+            <numerusform>%n ans</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+1"/>
+        <source>%n day(s)</source>
+        <translation>
+            <numerusform>%n jour</numerusform>
+            <numerusform>%n jours</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Unread rows are always shown</source>
+        <translation>Les lignes non lues sont toujours affichées</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Close</source>
+        <translation>Fermer</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>All</source>
+        <translation>Tout</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Everything addressed to you, newest first</source>
+        <translation>Tout ce qui vous est adressé, du plus récent au plus ancien</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Mentions</source>
+        <translation>Mentions</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Replies</source>
+        <translation>Réponses</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Threads</source>
+        <translation>Fils</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <location line="+35"/>
+        <source>To do</source>
+        <translation>À faire</translation>
+    </message>
+    <message>
+        <location line="-34"/>
+        <source>Messages you marked as needing a reply or waiting</source>
+        <translation>Messages que vous avez marqués comme nécessitant une réponse ou en attente</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Reactions</source>
+        <translation>Réactions</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Invites</source>
+        <translation>Invitations</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Keywords</source>
+        <translation>Mots-clés</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Unread</source>
+        <translation>Non lu</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Mentioned</source>
+        <translation>Vous mentionnant</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Participating</source>
+        <translation>Participer</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+518"/>
+        <source>Following</source>
+        <translation>Suite</translation>
+    </message>
+    <message>
+        <location line="-516"/>
+        <source>Threads you marked, saved or set a reminder in</source>
+        <translation>Fils dans lesquels vous avez marqué, enregistré ou programmé un rappel</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>All known</source>
+        <translation>Tous connus</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Threads found through activity in this account. Older and unrelated threads may be missing. Muted rooms are hidden. Opening this list does not mark threads read.</source>
+        <translation>Fils trouvés grâce à l’activité de ce compte. Les fils anciens ou sans rapport peuvent manquer. Les salons en sourdine sont masqués. Ouvrir cette liste ne marque pas les fils comme lus.</translation>
+    </message>
+    <message>
+        <location line="+79"/>
+        <source>Unseen only</source>
+        <translation>Non vus uniquement</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Showing unseen activity only</source>
+        <translation>Affichage de l&apos;activité non vue uniquement</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Show unseen activity only</source>
+        <translation>Afficher uniquement l&apos;activité non vue</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Favourites only</source>
+        <translation>Favoris uniquement</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Showing activity from favourite rooms only</source>
+        <translation>Affichage de l&apos;activité des salons favoris uniquement</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Show activity from favourite rooms only</source>
+        <translation>Afficher uniquement l&apos;activité des salons favoris</translation>
+    </message>
+    <message>
+        <location line="+31"/>
+        <source>Older activity is not available from this server.</source>
+        <translation>L’activité antérieure n’est pas disponible sur ce serveur.</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Nothing to do. Mark a message as needing a reply from its menu and it stays here until you mark it done.</source>
+        <translation>Rien à faire. Marquez un message comme nécessitant une réponse depuis son menu : il restera ici jusqu’à ce que vous le marquiez comme terminé.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No loaded activity matches your search.</source>
+        <translation>Aucune activité chargée ne correspond à votre recherche.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Nothing new.</source>
+        <translation>Rien de nouveau.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No activity from favourite rooms.</source>
+        <translation>Aucune activité dans les salons favoris.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>This server does not say which threads you follow.</source>
+        <translation>Ce serveur n’indique pas quels fils vous suivez.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Older activity is not available from this server, so threads may be missing. New thread replies will show up here as they arrive.</source>
+        <translation>L’activité antérieure n’est pas disponible sur ce serveur, des fils peuvent donc manquer. Les nouvelles réponses dans les fils apparaîtront ici dès leur arrivée.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No threads with a reply mark, a saved message or a reminder.</source>
+        <translation>Aucun fil avec une marque de réponse, un message enregistré ou un rappel.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No threads that mention you found in recent activity.</source>
+        <translation>Aucun fil vous mentionnant trouvé dans l’activité récente.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>No followed threads found in recent activity.</source>
+        <translation>Aucun fil de fil suivi trouvé dans l&apos;activité récente.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No unread threads found in recent activity.</source>
+        <translation>Aucun fil de fil non lu trouvé dans l&apos;activité récente.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No threads found in recent activity.</source>
+        <translation>Aucun fil de fil trouvé dans l&apos;activité récente.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Older activity is not available from this server. New mentions, replies and reactions will show up here as they arrive.</source>
+        <translation>L’activité antérieure n’est pas disponible sur ce serveur. Les nouvelles mentions, réponses et réactions apparaîtront ici à mesure qu’elles arriveront.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>No message has used your keywords yet.</source>
+        <translation>Aucun message n&apos;a encore utilisé vos mots-clés.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No pending invites.</source>
+        <translation>Aucune invitation en attente.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Nobody has reacted to your messages yet.</source>
+        <translation>Personne n&apos;a encore réagi à vos messages.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Nothing here yet. Mentions, replies and reactions to you will show up as they arrive.</source>
+        <translation>Rien pour l&apos;instant. Les mentions, réponses et réactions qui vous concernent apparaîtront à leur arrivée.</translation>
+    </message>
+    <message>
+        <location line="+321"/>
+        <source>Needs reply</source>
+        <translation>Réponse requise</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Waiting for reply</source>
+        <translation>En attente de réponse</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Saved</source>
+        <translation>Enregistré</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Reminder: %1</source>
+        <translation>Rappel : %1</translation>
+    </message>
+    <message>
+        <location line="-466"/>
+        <source>Search loaded activity</source>
+        <translation>Rechercher dans l&apos;activité chargée</translation>
+    </message>
+    <message>
+        <location line="+354"/>
+        <source>Threads activity</source>
+        <translation>Activité des fils</translation>
+    </message>
+    <message>
+        <location line="-143"/>
+        <location line="+164"/>
+        <source>Loading…</source>
+        <translation>Chargement…</translation>
+    </message>
+    <message>
+        <location line="-162"/>
+        <location line="+164"/>
+        <source>Retry older activity</source>
+        <translation>Réessayer une activité plus ancienne</translation>
+    </message>
+    <message>
+        <location line="-163"/>
+        <location line="+164"/>
+        <source>Load older activity</source>
+        <translation>Charger une activité plus ancienne</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Thread in %1, %2: %3</source>
+        <translation>Fil dans %1, %2&#xa0;: %3</translation>
+    </message>
+    <message>
+        <location line="+36"/>
+        <source>No new replies in loaded activity</source>
+        <translation>Aucune nouvelle réponse dans l’activité chargée</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Root: %1</source>
+        <translation>Racine&#xa0;: %1</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Root context loads when opened</source>
+        <translation>Le contexte racine se charge à l&apos;ouverture</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Mention</source>
+        <translation>Mentionner</translation>
+    </message>
+    <message>
+        <location line="-735"/>
+        <source>encrypted message</source>
+        <translation>message chiffré</translation>
+    </message>
+    <message>
+        <location line="+244"/>
+        <source>Keywords are managed in Settings, under Notifications.</source>
+        <translation>Les mots-clés se gèrent dans Paramètres, sous Notifications.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Open keyword settings</source>
+        <translation>Ouvrir les paramètres des mots-clés</translation>
+    </message>
+    <message>
+        <location line="+160"/>
+        <source>No keywords are set. Add some in Settings, under Notifications.</source>
+        <translation>Aucun mot-clé défini. Ajoutez-en dans Paramètres, sous Notifications.</translation>
+    </message>
+    <message>
+        <location line="+183"/>
+        <location line="+83"/>
+        <location line="+35"/>
+        <source>Encrypted message</source>
+        <translation>Message chiffré</translation>
+    </message>
+    <message>
+        <location line="-116"/>
+        <source>From %1</source>
+        <translation>De %1</translation>
+    </message>
+</context>
+<context>
+    <name>ActivityModel</name>
+    <message>
+        <location filename="../src/models/ActivityModel.cpp" line="+923"/>
+        <location line="+316"/>
+        <source>Encrypted message</source>
+        <translation>Message chiffré</translation>
+    </message>
+</context>
+<context>
+    <name>AddWidgetDialog</name>
+    <message>
+        <location filename="../qml/AddWidgetDialog.qml" line="+13"/>
+        <source>Web page</source>
+        <translation>Page web</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Any https page — a dashboard, a document, a board.</source>
+        <translation>Toute page https : un tableau de bord, un document, un tableau blanc.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Etherpad pad</source>
+        <translation>Pad Etherpad</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The pad&apos;s own address, e.g. https://pad.example/p/notes</source>
+        <translation>L&apos;adresse propre au pad, par ex. https://pad.example/p/notes</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Jitsi meeting</source>
+        <translation>Réunion Jitsi</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The meeting address, e.g. https://meet.example/room-name. Lightning has its own calls; this is for a room that already uses Jitsi.</source>
+        <translation>L&apos;adresse de la réunion, par ex. https://meet.example/nom-du-salon. Lightning dispose de ses propres appels ; ceci sert pour un salon qui utilise déjà Jitsi.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Video</source>
+        <translation>Vidéo</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>A video page address.</source>
+        <translation>Adresse d&apos;une page vidéo.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Image</source>
+        <translation>Image</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>An image address (https).</source>
+        <translation>Adresse d&apos;une image (https).</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Grafana dashboard</source>
+        <translation>Tableau de bord Grafana</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>A Grafana dashboard&apos;s share address.</source>
+        <translation>L&apos;adresse de partage d&apos;un tableau de bord Grafana.</translation>
+    </message>
+    <message>
+        <location line="+58"/>
+        <source>You do not have permission to add widgets here.</source>
+        <translation>Vous n&apos;avez pas la permission d&apos;ajouter des widgets ici.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The widget could not be added.</source>
+        <translation>Le widget n&apos;a pas pu être ajouté.</translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Add a widget</source>
+        <translation>Ajouter un widget</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Kind</source>
+        <translation>Type</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Address</source>
+        <translation>Adresse</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>https://…</source>
+        <translation>https://…</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>The address must start with https:// and carry no username or password.</source>
+        <translation>L&apos;adresse doit commencer par https:// et ne contenir ni nom d&apos;utilisateur ni mot de passe.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Name (optional)</source>
+        <translation>Nom (facultatif)</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Everyone in the room will see this widget. Lightning opens widgets in your browser, so the page never reaches your account, keys or messages.</source>
+        <translation>Tous les membres du salon verront ce widget. Lightning ouvre les widgets dans votre navigateur : la page n&apos;accède jamais à votre compte, à vos clés ni à vos messages.</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Add</source>
+        <translation>Ajouter</translation>
+    </message>
+</context>
+<context>
+    <name>AppBusyIndicator</name>
+    <message>
+        <location filename="../qml/AppBusyIndicator.qml" line="+22"/>
+        <source>Loading</source>
+        <translation>Chargement</translation>
+    </message>
+</context>
+<context>
+    <name>AppComboBox</name>
+    <message>
+        <location filename="../qml/AppComboBox.qml" line="+410"/>
+        <source>No matches</source>
+        <translation>Aucune correspondance</translation>
+    </message>
+</context>
+<context>
+    <name>AppController</name>
+    <message>
+        <location filename="../src/app/AppController.cpp" line="+7595"/>
+        <source>Room invitation</source>
+        <translation>Invitation au salon</translation>
+    </message>
+    <message>
+        <location filename="../src/app/NotificationNotices.h" line="+194"/>
+        <location line="+67"/>
+        <location line="+29"/>
+        <source>New Matrix notification</source>
+        <translation>Nouvelle notification Matrix</translation>
+    </message>
+    <message>
+        <location line="-92"/>
+        <source>%1 wants to chat with you</source>
+        <translation>%1 veut discuter avec vous</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>%1 invited you to a room</source>
+        <translation>%1 vous a invité dans un salon</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>%1 invited you to %2</source>
+        <translation>%1 vous a invité dans %2</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>You were invited to a room</source>
+        <translation>Vous avez été invité dans un salon</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>You were invited to %1</source>
+        <translation>Vous avez été invité à %1</translation>
+    </message>
+    <message>
+        <location line="-164"/>
+        <source>Incoming voice call</source>
+        <translation>Appel vocal entrant</translation>
+    </message>
+    <message>
+        <location line="-16"/>
+        <location line="+14"/>
+        <source>Incoming video call</source>
+        <translation>Appel vidéo entrant</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>%1 is calling</source>
+        <translation>%1 vous appelle</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1 is calling in %2</source>
+        <translation>%1 appelle dans %2</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>You missed a video call in %1</source>
+        <translation>Vous avez manqué un appel vidéo dans %1</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>You missed a video call</source>
+        <translation>Vous avez manqué un appel vidéo</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Missed video call from %1</source>
+        <translation>Appel vidéo manqué de %1</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Missed voice call from %1</source>
+        <translation>Appel vocal manqué de %1</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Missed video call from %1 in %2</source>
+        <translation>Appel vidéo manqué de %1 dans %2</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Missed voice call from %1 in %2</source>
+        <translation>Appel vocal manqué de %1 dans %2</translation>
+    </message>
+    <message>
+        <location line="+139"/>
+        <source>A session verification request is waiting. Open Lightning to review it.</source>
+        <translation>Une demande de vérification de session est en attente. Ouvrez Lightning pour l&apos;examiner.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Another of your sessions wants to verify. Open Lightning to review it.</source>
+        <translation>Une de vos autres sessions veut se faire vérifier. Ouvrez Lightning pour l&apos;examiner.</translation>
+    </message>
+    <message>
+        <location line="+31"/>
+        <source>%1 started a call</source>
+        <translation>%1 a lancé un appel</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>%1 started a call in %2</source>
+        <translation>%1 a lancé un appel dans %2</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+25"/>
+        <source>%n new mention(s) in %1</source>
+        <translation>
+            <numerusform>%n nouvelle mention dans %1</numerusform>
+            <numerusform>%n nouvelles mentions dans %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="-258"/>
+        <source>Incoming call</source>
+        <translation>Appel entrant</translation>
+    </message>
+    <message>
+        <location filename="../src/app/AppController.cpp" line="-5807"/>
+        <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
+        <translation>La déconnexion a été annulée car le compte a changé. Rien n&apos;a été réinitialisé.</translation>
+    </message>
+    <message>
+        <location line="+85"/>
+        <source>Missed call</source>
+        <translation>Appel manqué</translation>
+    </message>
+    <message>
+        <location filename="../src/app/NotificationNotices.h" line="+39"/>
+        <source>You missed a voice call</source>
+        <translation>Vous avez manqué un appel vocal</translation>
+    </message>
+    <message>
+        <location line="-6"/>
+        <source>You missed a voice call in %1</source>
+        <translation>Vous avez manqué un appel vocal dans %1</translation>
+    </message>
+    <message>
+        <location filename="../src/app/AppController.cpp" line="+713"/>
+        <source>The room was created, but adding it to the Space failed.</source>
+        <translation>Le salon a été créé, mais son ajout à l&apos;espace a échoué.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>The room was created, but setting its picture failed.</source>
+        <translation>Le salon a été créé, mais la définition de son image a échoué.</translation>
+    </message>
+    <message>
+        <location line="+108"/>
+        <source>Could not switch accounts — returning to the previous account.</source>
+        <translation>Impossible de changer de compte — retour au compte précédent.</translation>
+    </message>
+    <message>
+        <location line="+55"/>
+        <source>The picture could not be saved. Please try again.</source>
+        <translation>L&apos;image n&apos;a pas pu être enregistrée. Veuillez réessayer.</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>The display name could not be saved. Please try again.</source>
+        <translation>Le nom affiché n&apos;a pas pu être enregistré. Veuillez réessayer.</translation>
+    </message>
+    <message>
+        <location line="+46"/>
+        <source>Idle</source>
+        <translation>Inactif</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+44"/>
+        <location line="+4345"/>
+        <location line="+972"/>
+        <source>Not connected</source>
+        <translation>Non connecté</translation>
+    </message>
+    <message>
+        <location line="-5358"/>
+        <source>Connecting…</source>
+        <translation>Connexion…</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Connected</source>
+        <translation>Connecté</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Loading rooms…</source>
+        <translation>Chargement des salons…</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Error</source>
+        <translation>Erreur</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Offline — retrying</source>
+        <translation>Hors ligne — nouvelle tentative</translation>
+    </message>
+    <message>
+        <location line="+120"/>
+        <source>The server refused to rename this session.</source>
+        <translation>Le serveur a refusé de renommer cette session.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The session could not be renamed.</source>
+        <translation>La session n&apos;a pas pu être renommée.</translation>
+    </message>
+    <message>
+        <location line="+35"/>
+        <source>Verification request</source>
+        <translation>Demande de vérification</translation>
+    </message>
+    <message>
+        <location filename="../src/app/NotificationNotices.h" line="+170"/>
+        <source>%1 wants to verify a session. Open Lightning to review it.</source>
+        <translation>%1 souhaite vérifier une session. Ouvrez Lightning pour l&apos;examiner.</translation>
+    </message>
+    <message>
+        <location filename="../src/app/AppController.cpp" line="+250"/>
+        <source>Imported room keys applied to the open timeline.</source>
+        <translation>Clés de salon importées appliquées à la conversation ouverte.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>The passphrase is incorrect or the key export is corrupted.</source>
+        <translation>La phrase secrète est incorrecte ou l&apos;export de clés est corrompu.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>The selected file is not a supported encrypted Matrix room-key export.</source>
+        <translation>Le fichier sélectionné n&apos;est pas un export de clés de salon Matrix chiffré pris en charge.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <location line="+3142"/>
+        <location line="+9"/>
+        <source>Lightning could not read the selected file.</source>
+        <translation>Lightning n&apos;a pas pu lire le fichier sélectionné.</translation>
+    </message>
+    <message>
+        <location line="-3148"/>
+        <source>A room-key import is already in progress.</source>
+        <translation>Un import de clés de salon est déjà en cours.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <location line="+4140"/>
+        <source>Not signed in.</source>
+        <translation>Non connecté.</translation>
+    </message>
+    <message>
+        <location line="-4138"/>
+        <source>Room-key import failed.</source>
+        <translation>L&apos;import des clés de salon a échoué.</translation>
+    </message>
+    <message>
+        <location line="+1624"/>
+        <source>The image is too large — %1×%1 at most.</source>
+        <translation>L’image est trop grande — %1×%1 au maximum.</translation>
+    </message>
+    <message>
+        <location line="+676"/>
+        <source>Enter a size limit from 1 to 2000 MB.</source>
+        <translation>Saisissez une limite de taille entre 1 et 2000 Mo.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Enter a number of messages from 1 to 100,000.</source>
+        <translation>Saisissez un nombre de messages entre 1 et 100 000.</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Use real dates in YYYY-MM-DD format, with From not after To.</source>
+        <translation>Utilisez des dates réelles au format YYYY-MM-DD, avec « Du » pas après « Au ».</translation>
+    </message>
+    <message>
+        <location line="-4950"/>
+        <location line="+2839"/>
+        <source>Lightning</source>
+        <translation>Lightning</translation>
+    </message>
+    <message>
+        <location line="-2838"/>
+        <source>This is a test notification. If you can read it, desktop notifications work.</source>
+        <translation>Ceci est une notification de test. Si vous pouvez la lire, les notifications du bureau fonctionnent.</translation>
+    </message>
+    <message>
+        <location line="+442"/>
+        <source>New mentions</source>
+        <translation>Nouvelles mentions</translation>
+    </message>
+    <message>
+        <location line="+563"/>
+        <source>Call started</source>
+        <translation>Appel lancé</translation>
+    </message>
+    <message>
+        <location line="+975"/>
+        <source>Joined the space</source>
+        <translation>Vous avez rejoint l&apos;espace</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Joined %1</source>
+        <translation>Vous avez rejoint %1</translation>
+    </message>
+    <message>
+        <location line="+858"/>
+        <source>That notification was for a different account, so nothing was sent. Switch back to that account and try again.</source>
+        <translation>Cette notification concernait un autre compte, elle n&apos;a donc pas été envoyée. Revenez sur ce compte et réessayez.</translation>
+    </message>
+    <message>
+        <location line="+680"/>
+        <source>Calls aren&apos;t available while this account uses a proxy.</source>
+        <translation>Les appels ne sont pas disponibles tant que ce compte utilise un proxy.</translation>
+    </message>
+    <message>
+        <location line="+30"/>
+        <source>Video calls need a MatrixRTC service, which isn&apos;t available here yet.</source>
+        <translation>Les appels vidéo nécessitent un service MatrixRTC, qui n&apos;est pas encore disponible ici.</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>This room is encrypted, and encrypted calls aren&apos;t available yet on this build.</source>
+        <translation>Cette salle est cryptée et les appels cryptés ne sont pas encore disponibles sur cette version.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Calling isn&apos;t available on this homeserver because no MatrixRTC service is configured.</source>
+        <translation>Les appels ne sont pas disponibles sur ce serveur domestique car aucun service MatrixRTC n&apos;est configuré.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Still checking whether calling is available…</source>
+        <translation>Je vérifie toujours si les appels sont disponibles…</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Calling isn&apos;t available here.</source>
+        <translation>Les appels ne sont pas disponibles ici.</translation>
+    </message>
+    <message>
+        <location line="+158"/>
+        <source>Your camera couldn&apos;t be started. The call goes on without it.</source>
+        <translation>Votre caméra n&apos;a pas pu démarrer. L&apos;appel continue sans elle.</translation>
+    </message>
+    <message>
+        <location line="+160"/>
+        <source>Modern room list</source>
+        <translation>Liste de salons moderne</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Compatibility mode</source>
+        <translation>Mode de compatibilité</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Checking server support…</source>
+        <translation>Vérification de la prise en charge par le serveur…</translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Recovery is only available on the Rust backend.</source>
+        <translation>La récupération n&apos;est disponible que sur le backend Rust.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Recovery key is empty.</source>
+        <translation>La clé de récupération est vide.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Rust backend not available.</source>
+        <translation>Backend Rust indisponible.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <location line="+1869"/>
+        <location line="+41"/>
+        <location line="+201"/>
+        <source>This build has no Rust SDK backend.</source>
+        <translation>Cette version ne comporte pas de backend Rust SDK.</translation>
+    </message>
+    <message>
+        <location line="-1820"/>
+        <source>Choose a local image file.</source>
+        <translation>Choisissez un fichier image local.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>The image could not be read.</source>
+        <translation>L&apos;image n&apos;a pas pu être lue.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <location line="+3"/>
+        <location line="+4"/>
+        <source>The image is too large — 32 MiB at most.</source>
+        <translation>L&apos;image est trop volumineuse — 32 Mio au maximum.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The image is too small — 16×16 at least.</source>
+        <translation>L&apos;image est trop petite — 16×16 au minimum.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Choose a PNG, JPEG, WebP, BMP or GIF image.</source>
+        <translation>Choisissez une image PNG, JPEG, WebP, BMP ou GIF.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Application data storage is unavailable.</source>
+        <translation>Le stockage des données de l&apos;application est indisponible.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <location line="+3"/>
+        <location line="+2"/>
+        <source>The icon could not be saved.</source>
+        <translation>L&apos;icône n&apos;a pas pu être enregistrée.</translation>
+    </message>
+    <message>
+        <location line="+430"/>
+        <source>You are no longer in that room, so it cannot be opened.</source>
+        <translation>Vous n&apos;êtes plus dans ce salon, il ne peut donc pas être ouvert.</translation>
+    </message>
+    <message>
+        <location line="+219"/>
+        <location line="+48"/>
+        <source>No room is open.</source>
+        <translation>Aucun salon n&apos;est ouvert.</translation>
+    </message>
+    <message>
+        <location line="-46"/>
+        <source>Choose a file on this computer.</source>
+        <translation>Choisissez un fichier sur cet ordinateur.</translation>
+    </message>
+    <message>
+        <location line="+434"/>
+        <source>Couldn&apos;t load the image (%1).</source>
+        <translation>Impossible de charger l&apos;image (%1).</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>This isn&apos;t a copyable image.</source>
+        <translation>Cette image ne peut pas être copiée.</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Couldn&apos;t decode the image.</source>
+        <translation>Impossible de décoder l&apos;image.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Clipboard unavailable.</source>
+        <translation>Presse-papiers indisponible.</translation>
+    </message>
+    <message>
+        <location line="+164"/>
+        <source>Verification is only available on the Rust backend.</source>
+        <translation>La vérification n&apos;est disponible que sur le backend Rust.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>A verification is already in progress.</source>
+        <translation>Une vérification est déjà en cours.</translation>
+    </message>
+    <message>
+        <location line="+61"/>
+        <location line="+9"/>
+        <source>Key requests are only available on the Rust backend.</source>
+        <translation>Les demandes de clés ne sont disponibles que sur le backend Rust.</translation>
+    </message>
+    <message>
+        <location line="+76"/>
+        <source>Renaming sessions is not available here.</source>
+        <translation>Le renommage des sessions n&apos;est pas disponible ici.</translation>
+    </message>
+    <message>
+        <location line="+38"/>
+        <source>Room-key import is only available on the Rust backend.</source>
+        <translation>L&apos;import de clés de salon n&apos;est disponible que sur le backend Rust.</translation>
+    </message>
+    <message>
+        <location line="+38"/>
+        <location line="+34"/>
+        <source>Reset is only available on the Rust backend.</source>
+        <translation>La réinitialisation n&apos;est disponible que sur le backend Rust.</translation>
+    </message>
+    <message>
+        <location line="-23"/>
+        <location line="+31"/>
+        <source>Enter a valid homeserver and Matrix user ID before resetting the local Lightning session.</source>
+        <translation>Saisissez un serveur d&apos;accueil et un identifiant Matrix valides avant de réinitialiser la session Lightning locale.</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Lightning could not completely reset the local session for this account. Check the application logs and filesystem permissions, then try again.</source>
+        <translation>Lightning n&apos;a pas pu réinitialiser complètement la session locale de ce compte. Vérifiez les journaux de l&apos;application et les permissions du système de fichiers, puis réessayez.</translation>
+    </message>
+    <message>
+        <location line="+164"/>
+        <source>The keyring still does not return this account&apos;s saved sign-in.</source>
+        <translation>Le trousseau ne renvoie toujours pas la connexion enregistrée de ce compte.</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Clearing this device&apos;s local data would not fix this, and it would destroy encryption keys you still need.</source>
+        <translation>Effacer les données locales de cet appareil ne résoudrait pas ce problème et détruirait des clés de chiffrement dont vous avez encore besoin.</translation>
+    </message>
+    <message>
+        <location line="+530"/>
+        <location line="+962"/>
+        <location line="+755"/>
+        <location line="+15"/>
+        <source>Removal did not finish: the account&apos;s data is still in use. Nothing was deleted.</source>
+        <translation>La suppression n&apos;a pas abouti : les données du compte sont encore utilisées. Rien n&apos;a été supprimé.</translation>
+    </message>
+    <message>
+        <location line="-1535"/>
+        <source>This backend cannot change your display name.</source>
+        <translation>Ce backend ne peut pas modifier votre nom affiché.</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <location line="+23"/>
+        <source>This account cannot change its picture here.</source>
+        <translation>Ce compte ne peut pas changer son image ici.</translation>
+    </message>
+    <message>
+        <location line="-16"/>
+        <source>That image could not be read.</source>
+        <translation>Cette image n&apos;a pas pu être lue.</translation>
+    </message>
+    <message>
+        <location line="+57"/>
+        <source>Enter a name, or use Clear to remove your display name.</source>
+        <translation>Saisissez un nom, ou utilisez Effacer pour supprimer votre nom affiché.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Display names are limited to %1 characters.</source>
+        <translation>Les noms affichés sont limités à %1 caractères.</translation>
+    </message>
+    <message>
+        <location line="+148"/>
+        <location line="+729"/>
+        <source>That account is not signed in on this device.</source>
+        <translation>Ce compte n&apos;est pas connecté sur cet appareil.</translation>
+    </message>
+    <message>
+        <location line="-706"/>
+        <source>That account&apos;s sign-in has expired. Sign in to it again.</source>
+        <translation>La connexion de ce compte a expiré. Reconnectez-vous.</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Your system keyring no longer returns that account&apos;s saved sign-in. Nothing was deleted: sign in to it again to continue on this device.</source>
+        <translation>Votre trousseau système ne renvoie plus la connexion enregistrée de ce compte. Rien n&apos;a été supprimé : reconnectez-vous à ce compte pour continuer sur cet appareil.</translation>
+    </message>
+    <message>
+        <location line="+465"/>
+        <location line="+738"/>
+        <source>This account can&apos;t be removed while the system keyring can&apos;t be read: its saved sign-in is there and would be left behind. Unlock the keyring, or start it, and try again.</source>
+        <translation>Ce compte ne peut pas être supprimé tant que le trousseau système est illisible : sa connexion enregistrée y est encore et serait laissée derrière. Déverrouillez le trousseau, ou démarrez-le, puis réessayez.</translation>
+    </message>
+    <message>
+        <location line="-508"/>
+        <source>Up to %1 accounts can keep running. Turn one off first.</source>
+        <translation>Jusqu&apos;à %1 comptes peuvent rester actifs. Désactivez-en un d&apos;abord.</translation>
+    </message>
+    <message>
+        <location line="+273"/>
+        <source>That account is being removed from this device.</source>
+        <translation>Ce compte est en cours de suppression de cet appareil.</translation>
+    </message>
+    <message>
+        <location line="+54"/>
+        <source>That account&apos;s data did not close. Restart Lightning to open it.</source>
+        <translation>Les données de ce compte ne se sont pas fermées. Redémarrez Lightning pour l&apos;ouvrir.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <location line="+62"/>
+        <source>That account is still closing. Try again in a moment.</source>
+        <translation>Ce compte est encore en cours de fermeture. Réessayez dans un instant.</translation>
+    </message>
+    <message>
+        <location line="+194"/>
+        <source>The account was removed from this device, but signing it out on the server did not finish. It may still be listed among your sessions on other devices.</source>
+        <translation>Le compte a été supprimé de cet appareil, mais sa déconnexion sur le serveur n&apos;a pas abouti. Il peut encore apparaître dans vos sessions sur d&apos;autres appareils.</translation>
+    </message>
+    <message>
+        <location line="+24"/>
+        <source>Sign-in expired · %1</source>
+        <translation>Connexion expirée · %1</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Sign in to this account again to keep receiving its messages.</source>
+        <translation>Reconnectez-vous à ce compte pour continuer à recevoir ses messages.</translation>
+    </message>
+    <message>
+        <location filename="../qml/LoginScreen.qml" line="+433"/>
+        <location filename="../src/app/AppController.cpp" line="-2341"/>
+        <location line="+25"/>
+        <location line="+561"/>
+        <location line="+454"/>
+        <source>Lightning can&apos;t read this device&apos;s saved sign-ins right now — the system keyring is locked or unavailable. Unlock it and try again.</source>
+        <translation>Lightning ne peut pas lire les connexions enregistrées sur cet appareil pour le moment : le trousseau système est verrouillé ou indisponible. Déverrouillez-le et réessayez.</translation>
+    </message>
+    <message>
+        <location filename="../src/app/AppController.cpp" line="+36"/>
+        <source>Could not switch accounts right now. If a sign-out is in progress, try again in a moment.</source>
+        <translation>Impossible de changer de compte pour le moment. Si une déconnexion est en cours, réessayez dans un instant.</translation>
+    </message>
+    <message>
+        <location line="+35"/>
+        <source>Could not activate the selected account.</source>
+        <translation>Impossible d&apos;activer le compte sélectionné.</translation>
+    </message>
+</context>
+<context>
+    <name>AppMenuItem</name>
+    <message>
+        <location filename="../qml/AppMenuItem.qml" line="+36"/>
+        <source>Selected</source>
+        <translation>Sélectionné</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Not selected</source>
+        <translation>Non sélectionné</translation>
+    </message>
+</context>
+<context>
+    <name>AppTextField</name>
+    <message>
+        <location filename="../qml/AppTextField.qml" line="+73"/>
+        <source>Cut</source>
+        <translation>Couper</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Copy</source>
+        <translation>Copier</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Paste</source>
+        <translation>Coller</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Select all</source>
+        <translation>Tout sélectionner</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Clear text</source>
+        <translation>Effacer le texte</translation>
+    </message>
+</context>
+<context>
+    <name>AppTheme</name>
+    <message>
+        <location filename="../qml/AppTheme.qml" line="+639"/>
+        <source>Storm</source>
+        <translation>Storm</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Moss Light</source>
+        <translation>Moss Light</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Indigo Night</source>
+        <translation>Indigo Night</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Deep Teal</source>
+        <translation>Deep Teal</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Lightning Light</source>
+        <translation>Lightning Light</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Lightning Dark</source>
+        <translation>Lightning Dark</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Graphite</source>
+        <translation>Graphite</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Midnight</source>
+        <translation>Midnight</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Nordic</source>
+        <translation>Nordic</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Purple Dusk</source>
+        <translation>Purple Dusk</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Warm</source>
+        <translation>Warm</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Your theme</source>
+        <translation>Votre thème</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentImageEditDialog</name>
+    <message>
+        <location filename="../qml/AttachmentImageEditDialog.qml" line="+26"/>
+        <source>Edit image before sending</source>
+        <translation>Modifier l&apos;image avant de l&apos;envoyer</translation>
+    </message>
+    <message>
+        <location line="+37"/>
+        <source>The image edit failed.</source>
+        <translation>La modification de l&apos;image a échoué.</translation>
+    </message>
+    <message>
+        <location line="+70"/>
+        <source>Editing this animation sends one still PNG frame.</source>
+        <translation>L&apos;édition de cette animation envoie une image PNG fixe.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The original file stays unchanged. The preview is the image that will be sent.</source>
+        <translation>Le fichier d&apos;origine reste inchangé. L&apos;aperçu est l&apos;image qui sera envoyée.</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Accessible description</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Describe the image for screen readers</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Sent as the image&apos;s caption when the message has no text of its own; the filename is never replaced.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+65"/>
+        <source>Rotate left</source>
+        <translation>Faire pivoter vers la gauche</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Rotate right</source>
+        <translation>Rotation à droite</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Mirror</source>
+        <translation>Miroir</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Undo</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Crop: left, top, right and bottom</source>
+        <translation>Recadrer&#xa0;: gauche, haut, droite et bas</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Left</source>
+        <translation>Gauche</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Top</source>
+        <translation>Haut</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Right</source>
+        <translation>C&apos;est vrai</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Bottom</source>
+        <translation>Bas</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Reset</source>
+        <translation>Réinitialiser</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Use edited image</source>
+        <translation>Utiliser l&apos;image modifiée</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>The edited image could not be queued.</source>
+        <translation>L&apos;image modifiée n&apos;a pas pu être mise en file d&apos;attente.</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentQueueModel</name>
+    <message>
+        <location filename="../src/models/AttachmentQueueModel.cpp" line="+96"/>
+        <source>The file is larger than the server&apos;s upload limit (%1).</source>
+        <translation>Le fichier dépasse la limite d&apos;envoi du serveur (%1).</translation>
+    </message>
+    <message>
+        <location line="+290"/>
+        <source>Only local files can be attached.</source>
+        <translation>Seuls des fichiers locaux peuvent être joints.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Folders cannot be attached.</source>
+        <translation>Les dossiers ne peuvent pas être joints.</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Lightning&apos;s sandbox can&apos;t see that file. Attach it with the + button instead.</source>
+        <translation>Le bac à sable de Lightning ne peut pas voir ce fichier. Joignez-le plutôt avec le bouton +.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>That file cannot be read.</source>
+        <translation>Ce fichier ne peut pas être lu.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Empty files cannot be sent.</source>
+        <translation>Les fichiers vides ne peuvent pas être envoyés.</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>That file is already attached.</source>
+        <translation>Ce fichier est déjà joint.</translation>
+    </message>
+    <message>
+        <location line="+521"/>
+        <source>The converted picture couldn&apos;t be saved.</source>
+        <translation>L&apos;image convertie n&apos;a pas pu être enregistrée.</translation>
+    </message>
+    <message>
+        <location line="+99"/>
+        <source>The clipboard image is empty.</source>
+        <translation>L&apos;image du presse-papiers est vide.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The image is larger than the server&apos;s upload limit (%1).</source>
+        <translation>L&apos;image dépasse la limite d&apos;envoi du serveur (%1).</translation>
+    </message>
+    <message>
+        <location line="-422"/>
+        <location line="+703"/>
+        <source>The attachment is no longer available.</source>
+        <translation>La salon jointe n&apos;est plus disponible.</translation>
+    </message>
+    <message>
+        <location line="-819"/>
+        <location line="+23"/>
+        <location line="+21"/>
+        <location line="+48"/>
+        <location line="+905"/>
+        <source>This attachment could not be prepared for sending. Retry or remove it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-877"/>
+        <source>The attachment is already being sent.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>The name cannot be empty.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The name cannot contain %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>The name is too long; 255 bytes at most.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>That name is reserved on some systems; choose another.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+309"/>
+        <source>The converted picture couldn&apos;t be prepared for sending.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+181"/>
+        <source>Send outcome unknown. Check the conversation before sending again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    </context>
 <context>
     <name>AttachmentRenameDialog</name>
     <message>

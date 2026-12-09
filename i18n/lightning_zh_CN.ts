@@ -2797,7 +2797,2046 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <source>The image edit could not be saved.</source>
         <translation>无法保存图像编辑。</translation>
     </message>
+    <message>
+        <location filename="../src/app/AboutController.cpp" line="+23"/>
+        <source>The homeserver could not be reached.</source>
+        <translation>无法连接到主服务器。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The homeserver refused the request.</source>
+        <translation>主服务器拒绝了该请求。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The answer was too large to show.</source>
+        <translation>结果太大，无法显示。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The homeserver did not give a usable answer.</source>
+        <translation>主服务器没有返回可用的结果。</translation>
+    </message>
+    <message>
+        <location line="+76"/>
+        <source>Commit</source>
+        <translation>提交</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Platform</source>
+        <translation>平台</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Package</source>
+        <translation>软件包</translation>
+    </message>
+    <message>
+        <location line="+52"/>
+        <source>Nothing was cleared: you are not signed in.</source>
+        <translation>未清除任何内容：你尚未登录。</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <location line="+26"/>
+        <location line="+29"/>
+        <source>media cache</source>
+        <translation>媒体缓存</translation>
+    </message>
+    <message>
+        <location line="-50"/>
+        <location line="+49"/>
+        <location line="+61"/>
+        <location line="+60"/>
+        <source>event cache</source>
+        <translation>事件缓存</translation>
+    </message>
+    <message>
+        <location line="-168"/>
+        <location line="+2"/>
+        <source>search index</source>
+        <translation>搜索索引</translation>
+    </message>
+    <message>
+        <location line="+69"/>
+        <source>Disk use of those caches went from %1 to %2.</source>
+        <translation>这些缓存占用的磁盘空间从 %1 变为 %2。</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Could not be compacted: %1.</source>
+        <translation>无法压缩：%1。</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Still being compacted: %1. The space is returned when that finishes.</source>
+        <translation>仍在压缩：%1。完成后会释放空间。</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Compaction did not report back: %1.</source>
+        <translation>压缩没有返回结果：%1。</translation>
+    </message>
+    <message>
+        <location line="+48"/>
+        <source>Clearing did not finish. Some of the cache may still be on disk; you can try again.</source>
+        <translation>清理未完成。部分缓存可能仍在磁盘上；你可以再试一次。</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Cleared the event cache and the search index; the media cache had nothing to remove. Your sign-in and encryption keys were not touched.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Cleared the event cache and the search index. The media cache clear could not be verified. Your sign-in and encryption keys were not touched.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Cleared the event cache, the media cache and the search index. Your sign-in and encryption keys were not touched.</source>
+        <translation>已清除事件缓存、媒体缓存和搜索索引。你的登录状态和加密密钥未受影响。</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Nothing was cleared (%1). Your sign-in and encryption keys were not touched.</source>
+        <translation>未清除任何内容（%1）。你的登录状态和加密密钥未受影响。</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Cleared: %1. Could not clear: %2. Your sign-in and encryption keys were not touched.</source>
+        <translation>已清除：%1。无法清除：%2。你的登录状态和加密密钥未受影响。</translation>
+    </message>
 </context>
+<context>
+    <name>AboutToolsSection</name>
+    <message>
+        <location filename="../qml/AboutToolsSection.qml" line="+64"/>
+        <source>This build</source>
+        <translation>当前版本</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Copied</source>
+        <translation>已复制</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Copy version</source>
+        <translation>复制版本信息</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Copies the version, commit, platform and package kind</source>
+        <translation>复制版本、提交、平台和安装包类型</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Report an issue</source>
+        <translation>报告问题</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Opens the issue tracker in your browser</source>
+        <translation>在浏览器中打开问题跟踪页面</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Paste the version into your report. Please leave out anything private.</source>
+        <translation>将版本信息粘贴到你的报告中。请删去任何隐私内容。</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Homeserver</source>
+        <translation>主服务器</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Asking the homeserver...</source>
+        <translation>正在向主服务器查询…</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This backend cannot ask a homeserver.</source>
+        <translation>此后端无法查询主服务器。</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Address</source>
+        <translation>地址</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Software</source>
+        <translation>软件</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Not published by this server</source>
+        <translation>此服务器未公布</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Features</source>
+        <translation>功能</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Matrix %1</source>
+        <translation>Matrix %1</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>None listed</source>
+        <translation>未列出</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+3"/>
+        <source> and %n more (see Developer tools)</source>
+        <translation>
+            <numerusform> 另有 %n 项（参见开发者工具）</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Refresh</source>
+        <translation>刷新</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Local data</source>
+        <translation>本地数据</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>If rooms look stale or stuck, clearing the local cache makes Lightning fetch them from the server again.</source>
+        <translation>如果房间显示过时或卡住，清除本地缓存后，Lightning 会重新从服务器获取它们。</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Reset local cache</source>
+        <translation>重置本地缓存</translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>Reset the local cache?</source>
+        <translation>重置本地缓存？</translation>
+    </message>
+    <message>
+        <location line="+43"/>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Reset cache</source>
+        <translation>重置缓存</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>This clears three things on this device: the event cache (messages stored for quick opening), the media cache, and the search index. Rooms reload from the server and media downloads again, and searching your history stops working until Lightning has indexed it again.
+
+It does not touch your encryption keys, your sign-in or any message on the server, and it does not sign you out.</source>
+        <translation>这将清除本设备上的三项内容：事件缓存（为快速打开而保存的消息）、媒体缓存和搜索索引。房间会从服务器重新加载，媒体会重新下载，在 Lightning 重新建立索引之前，搜索历史记录的功能将无法使用。
+
+此操作不会影响你的加密密钥、登录状态或服务器上的任何消息，也不会让你退出登录。</translation>
+    </message>
+</context>
+<context>
+    <name>AccountActivityBadge</name>
+    <message>
+        <location filename="../qml/AccountActivityBadge.qml" line="+23"/>
+        <source>%1+</source>
+        <translation>%1+</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Active</source>
+        <translation>活跃</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Running</source>
+        <translation>运行中</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Starting</source>
+        <translation>正在启动</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Paused (limit reached)</source>
+        <translation>已暂停（已达上限）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Needs sign-in</source>
+        <translation>需要登录</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Keyring locked</source>
+        <translation>密钥环已锁定</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Stopped (error)</source>
+        <translation>已停止（出错）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Store busy (restart to reopen)</source>
+        <translation>存储被占用（重启后重新打开）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Encryption data missing</source>
+        <translation>加密数据缺失</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open to finish setup</source>
+        <translation>打开以完成设置</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Stopping</source>
+        <translation>正在停止</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+7"/>
+        <source>At least %n mention(s)</source>
+        <translation>
+            <numerusform>至少 %n 条提及</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+1"/>
+        <source>%n mention(s)</source>
+        <translation>
+            <numerusform>%n 条提及</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>New messages</source>
+        <translation>新消息</translation>
+    </message>
+</context>
+<context>
+    <name>AccountMenu</name>
+    <message>
+        <location filename="../qml/AccountMenu.qml" line="+20"/>
+        <location line="+29"/>
+        <source>Connected</source>
+        <translation>已连接</translation>
+    </message>
+    <message>
+        <location line="+252"/>
+        <source>Accounts</source>
+        <translation>账号</translation>
+    </message>
+    <message>
+        <location line="+148"/>
+        <source>Encryption ready. Open Security and Recovery.</source>
+        <translation>加密已就绪。请打开“安全与恢复”。</translation>
+    </message>
+    <message>
+        <location line="+102"/>
+        <source>Add</source>
+        <translation>添加</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Settings</source>
+        <translation>设置</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <location line="+274"/>
+        <source>Sign out</source>
+        <translation>退出登录</translation>
+    </message>
+    <message>
+        <location line="-325"/>
+        <source>Edit status…</source>
+        <translation>编辑状态…</translation>
+    </message>
+    <message>
+        <location line="-78"/>
+        <source>Encrypted</source>
+        <translation>已加密</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Verified</source>
+        <translation>已验证</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Verify this device</source>
+        <translation>验证此设备</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Finish security setup</source>
+        <translation>完成安全设置</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1: %2 of %3 trust checks done. Open Security and Recovery.</source>
+        <translation>%1：已完成 %2 项，共 %3 项信任检查。请打开“安全与恢复”。</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <location line="+84"/>
+        <source>Security and recovery</source>
+        <translation>安全与恢复</translation>
+    </message>
+    <message>
+        <location line="-82"/>
+        <source>This device isn&apos;t verified yet. Verify it so your other sessions trust it.</source>
+        <translation>此设备尚未验证。请验证它，以便你的其他会话信任它。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Some security steps are not done yet. Open Security and recovery to finish them.</source>
+        <translation>部分安全步骤尚未完成。请打开“安全与恢复”来完成它们。</translation>
+    </message>
+    <message>
+        <location line="+59"/>
+        <source>Set a status…</source>
+        <translation>设置状态…</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Theme, colours and background</source>
+        <translation>主题、颜色和背景</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Name and picture</source>
+        <translation>名称和头像</translation>
+    </message>
+    <message>
+        <location line="+59"/>
+        <source>Remove account?</source>
+        <translation>移除账号？</translation>
+    </message>
+    <message>
+        <location line="+29"/>
+        <source>Remove %1 from this device? Its local Lightning data, encryption store, and sign-in are deleted from this computer only. Messages stay on the server, and other accounts are not affected.</source>
+        <translation>要从此设备移除 %1 吗？该账号在本机的 Lightning 数据、加密存储和登录状态只会从这台电脑上删除。消息仍保留在服务器上，其他账号不受影响。</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <location line="+188"/>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <location line="-181"/>
+        <source>Remove</source>
+        <translation>移除</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Confirm account removal</source>
+        <translation>确认移除账号</translation>
+    </message>
+    <message>
+        <location line="+31"/>
+        <source>Sign out?</source>
+        <translation>退出登录？</translation>
+    </message>
+    <message>
+        <location line="+62"/>
+        <source>You will be signed out of this session. Lightning&apos;s local data for this account is removed from this computer; your messages stay on the server, and encrypted history may need your recovery key after the next sign-in.</source>
+        <translation>你将退出此会话。Lightning 在这台电脑上为该账号保存的本地数据会被删除；消息仍保留在服务器上，下次登录后可能需要恢复密钥才能查看加密的历史消息。</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+17"/>
+        <source>%n of your chat backgrounds is not saved on your homeserver yet. Signing out now deletes it from this device.</source>
+        <translation>
+            <numerusform>你的 %n 个聊天背景尚未保存到你的主服务器。现在退出登录会将其从此设备删除。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+15"/>
+        <source>%n chat background you removed is still on your homeserver and comes back when you sign in again.</source>
+        <translation>
+            <numerusform>你移除的 %n 个聊天背景仍在你的主服务器上，重新登录后会再次出现。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Checking your key backup…</source>
+        <translation>正在检查你的密钥备份…</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Your room keys are not backed up. Encrypted messages that only this session can read cannot be read again once you sign out.</source>
+        <translation>你的房间密钥未备份。仅此会话可以读取的加密消息，在你退出登录后将无法再次读取。</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>You have no recovery key. Your keys are backed up, but without a recovery key you cannot unlock that backup after signing in again.</source>
+        <translation>你没有恢复密钥。你的密钥已备份，但没有恢复密钥，重新登录后将无法解锁该备份。</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+5"/>
+        <source>%n room key is not backed up yet. Signing out now loses it for good.</source>
+        <translation>
+            <numerusform>有 %n 个房间密钥尚未备份。现在退出登录将永久丢失它。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Lightning could not confirm that your room keys are backed up.</source>
+        <translation>Lightning 无法确认你的房间密钥已备份。</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+3"/>
+        <source>%n other verified session keeps its own keys, though not necessarily every one this session holds.</source>
+        <translation>
+            <numerusform>另有 %n 个已验证会话保存着它们自己的密钥，但不一定包含此会话持有的每一个密钥。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>You have no other verified session.</source>
+        <translation>你没有其他已验证的会话。</translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>Set up recovery</source>
+        <translation>设置恢复</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Sign out anyway</source>
+        <translation>仍然退出登录</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Confirm sign out</source>
+        <translation>确认退出登录</translation>
+    </message>
+</context>
+<context>
+    <name>ActivityCenterPanel</name>
+    <message>
+        <location filename="../qml/ActivityCenterPanel.qml" line="+178"/>
+        <source>custom emoji</source>
+        <translation>自定义表情</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>%1 in %2, %3: %4, %5</source>
+        <translation>%1，在 %2，%3：%4，%5</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Unread. %1 in %2, %3: %4, %5</source>
+        <translation>未读。%1，在 %2，%3：%4，%5</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Mentioned you</source>
+        <translation>提及了你</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Mentioned everyone</source>
+        <translation>提及了所有人</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Replied to you</source>
+        <translation>回复了你</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Replied in your thread</source>
+        <translation>在你的话题中回复</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Reacted %1 to your message</source>
+        <translation>对你的消息作出了 %1 表情回应</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>New direct message</source>
+        <translation>新私聊</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Invited you</source>
+        <translation>邀请了你</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Keyword</source>
+        <translation>关键词</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Mention or keyword</source>
+        <translation>提及或关键词</translation>
+    </message>
+    <message>
+        <location line="+47"/>
+        <location line="+360"/>
+        <source>Activity</source>
+        <translation>动态</translation>
+    </message>
+    <message numerus="yes">
+        <location line="-350"/>
+        <source>%n new</source>
+        <translation>
+            <numerusform>%n 条新消息</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Mark all seen</source>
+        <translation>全部标记为已读</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Activity options</source>
+        <translation>动态选项</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Hide read activity older than</source>
+        <translation>隐藏早于以下时间的已读动态</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Never hide</source>
+        <translation>从不隐藏</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+2"/>
+        <source>%n year(s)</source>
+        <translation>
+            <numerusform>%n 年</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+1"/>
+        <source>%n day(s)</source>
+        <translation>
+            <numerusform>%n 天</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Unread rows are always shown</source>
+        <translation>未读的行始终显示</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>All</source>
+        <translation>全部</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Everything addressed to you, newest first</source>
+        <translation>所有与你有关的内容，最新的在前</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Mentions</source>
+        <translation>提及</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Replies</source>
+        <translation>回复</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Threads</source>
+        <translation>话题</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <location line="+35"/>
+        <source>To do</source>
+        <translation>待办</translation>
+    </message>
+    <message>
+        <location line="-34"/>
+        <source>Messages you marked as needing a reply or waiting</source>
+        <translation>你标记为需要回复或等待回复的消息</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Reactions</source>
+        <translation>表情回应</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Invites</source>
+        <translation>邀请</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Keywords</source>
+        <translation>关键词</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Unread</source>
+        <translation>未读</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Mentioned</source>
+        <translation>提及我的</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Participating</source>
+        <translation>参与</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+518"/>
+        <source>Following</source>
+        <translation>正在关注</translation>
+    </message>
+    <message>
+        <location line="-516"/>
+        <source>Threads you marked, saved or set a reminder in</source>
+        <translation>你标记过、保存过或设置了提醒的话题</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>All known</source>
+        <translation>众所周知</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Threads found through activity in this account. Older and unrelated threads may be missing. Muted rooms are hidden. Opening this list does not mark threads read.</source>
+        <translation>通过此帐户中的活动找到的话题。旧的和不相关的话题可能会丢失。静音房间被隐藏。打开此列表不会将话题标记为已读。</translation>
+    </message>
+    <message>
+        <location line="+79"/>
+        <source>Unseen only</source>
+        <translation>仅未查看</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Showing unseen activity only</source>
+        <translation>仅显示未查看的动态</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Show unseen activity only</source>
+        <translation>仅显示未查看的动态</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Favourites only</source>
+        <translation>仅收藏</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Showing activity from favourite rooms only</source>
+        <translation>仅显示来自收藏房间的动态</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Show activity from favourite rooms only</source>
+        <translation>仅显示来自收藏房间的动态</translation>
+    </message>
+    <message>
+        <location line="+31"/>
+        <source>Older activity is not available from this server.</source>
+        <translation>此服务器无法提供更早的动态。</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Nothing to do. Mark a message as needing a reply from its menu and it stays here until you mark it done.</source>
+        <translation>没有待办事项。从消息菜单中将其标记为需要回复，它会一直留在这里，直到你将其标记为完成。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No loaded activity matches your search.</source>
+        <translation>没有与你的搜索匹配的已加载动态。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Nothing new.</source>
+        <translation>没有新内容。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No activity from favourite rooms.</source>
+        <translation>收藏的房间中没有动态。</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>This server does not say which threads you follow.</source>
+        <translation>此服务器未告知你关注了哪些话题。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Older activity is not available from this server, so threads may be missing. New thread replies will show up here as they arrive.</source>
+        <translation>此服务器无法提供更早的动态，因此可能缺少部分话题。新的话题回复到达后会显示在这里。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No threads with a reply mark, a saved message or a reminder.</source>
+        <translation>没有带回复标记、已保存消息或提醒的话题。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No threads that mention you found in recent activity.</source>
+        <translation>在最近的动态中未找到提及你的话题。</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>No followed threads found in recent activity.</source>
+        <translation>在最近的活动中找不到关注的话题。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No unread threads found in recent activity.</source>
+        <translation>在最近的活动中没有发现未读的话题。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No threads found in recent activity.</source>
+        <translation>在最近的活动中找不到话题。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Older activity is not available from this server. New mentions, replies and reactions will show up here as they arrive.</source>
+        <translation>此服务器无法提供更早的动态。新的提及、回复和表情回应会在收到时显示在这里。</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>No message has used your keywords yet.</source>
+        <translation>还没有消息使用你的关键词。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No pending invites.</source>
+        <translation>没有待处理的邀请。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Nobody has reacted to your messages yet.</source>
+        <translation>还没有人对你的消息作出表情回应。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Nothing here yet. Mentions, replies and reactions to you will show up as they arrive.</source>
+        <translation>这里还没有内容。提及你、回复你以及对你的表情回应到达时会显示在这里。</translation>
+    </message>
+    <message>
+        <location line="+321"/>
+        <source>Needs reply</source>
+        <translation>需要回复</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Waiting for reply</source>
+        <translation>等待回复</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Saved</source>
+        <translation>已保存</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Reminder: %1</source>
+        <translation>提醒：%1</translation>
+    </message>
+    <message>
+        <location line="-466"/>
+        <source>Search loaded activity</source>
+        <translation>搜索已加载的动态</translation>
+    </message>
+    <message>
+        <location line="+354"/>
+        <source>Threads activity</source>
+        <translation>话题活动</translation>
+    </message>
+    <message>
+        <location line="-143"/>
+        <location line="+164"/>
+        <source>Loading…</source>
+        <translation>正在加载…</translation>
+    </message>
+    <message>
+        <location line="-162"/>
+        <location line="+164"/>
+        <source>Retry older activity</source>
+        <translation>重试较旧的活动</translation>
+    </message>
+    <message>
+        <location line="-163"/>
+        <location line="+164"/>
+        <source>Load older activity</source>
+        <translation>加载旧活动</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Thread in %1, %2: %3</source>
+        <translation>%1、%2 中的话题：%3</translation>
+    </message>
+    <message>
+        <location line="+36"/>
+        <source>No new replies in loaded activity</source>
+        <translation>已加载的动态中没有新回复</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Root: %1</source>
+        <translation>根：%1</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Root context loads when opened</source>
+        <translation>打开时加载根上下文</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Mention</source>
+        <translation>提及</translation>
+    </message>
+    <message>
+        <location line="-735"/>
+        <source>encrypted message</source>
+        <translation>加密消息</translation>
+    </message>
+    <message>
+        <location line="+244"/>
+        <source>Keywords are managed in Settings, under Notifications.</source>
+        <translation>关键词在“设置”的“通知”中管理。</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Open keyword settings</source>
+        <translation>打开关键词设置</translation>
+    </message>
+    <message>
+        <location line="+160"/>
+        <source>No keywords are set. Add some in Settings, under Notifications.</source>
+        <translation>尚未设置关键词。请在“设置”的“通知”中添加。</translation>
+    </message>
+    <message>
+        <location line="+183"/>
+        <location line="+83"/>
+        <location line="+35"/>
+        <source>Encrypted message</source>
+        <translation>加密消息</translation>
+    </message>
+    <message>
+        <location line="-116"/>
+        <source>From %1</source>
+        <translation>来自 %1</translation>
+    </message>
+</context>
+<context>
+    <name>ActivityModel</name>
+    <message>
+        <location filename="../src/models/ActivityModel.cpp" line="+923"/>
+        <location line="+316"/>
+        <source>Encrypted message</source>
+        <translation>加密消息</translation>
+    </message>
+</context>
+<context>
+    <name>AddWidgetDialog</name>
+    <message>
+        <location filename="../qml/AddWidgetDialog.qml" line="+13"/>
+        <source>Web page</source>
+        <translation>网页</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Any https page — a dashboard, a document, a board.</source>
+        <translation>任何 https 页面，例如仪表板、文档或看板。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Etherpad pad</source>
+        <translation>Etherpad 文档</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The pad&apos;s own address, e.g. https://pad.example/p/notes</source>
+        <translation>该文档自身的地址，例如 https://pad.example/p/notes</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Jitsi meeting</source>
+        <translation>Jitsi 会议</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The meeting address, e.g. https://meet.example/room-name. Lightning has its own calls; this is for a room that already uses Jitsi.</source>
+        <translation>会议地址，例如 https://meet.example/room-name。Lightning 自带通话功能；此项适用于已在使用 Jitsi 的房间。</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Video</source>
+        <translation>视频</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>A video page address.</source>
+        <translation>视频页面的地址。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Image</source>
+        <translation>图片</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>An image address (https).</source>
+        <translation>图片地址（https）。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Grafana dashboard</source>
+        <translation>Grafana 仪表板</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>A Grafana dashboard&apos;s share address.</source>
+        <translation>Grafana 仪表板的分享地址。</translation>
+    </message>
+    <message>
+        <location line="+58"/>
+        <source>You do not have permission to add widgets here.</source>
+        <translation>你没有在此处添加小组件的权限。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The widget could not be added.</source>
+        <translation>无法添加该小组件。</translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Add a widget</source>
+        <translation>添加小组件</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Kind</source>
+        <translation>类型</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Address</source>
+        <translation>地址</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>https://…</source>
+        <translation>https://…</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>The address must start with https:// and carry no username or password.</source>
+        <translation>地址必须以 https:// 开头，且不得包含用户名或密码。</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Name (optional)</source>
+        <translation>名称（可选）</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Everyone in the room will see this widget. Lightning opens widgets in your browser, so the page never reaches your account, keys or messages.</source>
+        <translation>房间中的所有人都会看到此小组件。Lightning 会在你的浏览器中打开小组件，因此该页面无法接触你的账号、密钥或消息。</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Add</source>
+        <translation>添加</translation>
+    </message>
+</context>
+<context>
+    <name>AppBusyIndicator</name>
+    <message>
+        <location filename="../qml/AppBusyIndicator.qml" line="+22"/>
+        <source>Loading</source>
+        <translation>加载中</translation>
+    </message>
+</context>
+<context>
+    <name>AppComboBox</name>
+    <message>
+        <location filename="../qml/AppComboBox.qml" line="+410"/>
+        <source>No matches</source>
+        <translation>没有匹配项</translation>
+    </message>
+</context>
+<context>
+    <name>AppController</name>
+    <message>
+        <location filename="../src/app/AppController.cpp" line="+7595"/>
+        <source>Room invitation</source>
+        <translation>房间邀请</translation>
+    </message>
+    <message>
+        <location filename="../src/app/NotificationNotices.h" line="+194"/>
+        <location line="+67"/>
+        <location line="+29"/>
+        <source>New Matrix notification</source>
+        <translation>新的 Matrix 通知</translation>
+    </message>
+    <message>
+        <location line="-92"/>
+        <source>%1 wants to chat with you</source>
+        <translation>%1 想与你聊天</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>%1 invited you to a room</source>
+        <translation>%1 邀请你加入一个房间</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>%1 invited you to %2</source>
+        <translation>%1 邀请你加入 %2</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>You were invited to a room</source>
+        <translation>你被邀请加入一个房间</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>You were invited to %1</source>
+        <translation>你被邀请加入 %1</translation>
+    </message>
+    <message>
+        <location line="-164"/>
+        <source>Incoming voice call</source>
+        <translation>语音来电</translation>
+    </message>
+    <message>
+        <location line="-16"/>
+        <location line="+14"/>
+        <source>Incoming video call</source>
+        <translation>视频通话来电</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>%1 is calling</source>
+        <translation>%1 来电</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1 is calling in %2</source>
+        <translation>%1 在 %2 中发起了通话</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>You missed a video call in %1</source>
+        <translation>你在 %1 中错过了一个视频通话</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>You missed a video call</source>
+        <translation>你错过了一个视频通话</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Missed video call from %1</source>
+        <translation>来自 %1 的未接视频通话</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Missed voice call from %1</source>
+        <translation>来自 %1 的未接语音通话</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Missed video call from %1 in %2</source>
+        <translation>来自 %1 的未接视频通话（在 %2）</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Missed voice call from %1 in %2</source>
+        <translation>来自 %1 的未接语音通话（在 %2）</translation>
+    </message>
+    <message>
+        <location line="+139"/>
+        <source>A session verification request is waiting. Open Lightning to review it.</source>
+        <translation>有一个会话验证请求正在等待处理。请打开 Lightning 查看。</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Another of your sessions wants to verify. Open Lightning to review it.</source>
+        <translation>你的另一个会话想要进行验证。请打开 Lightning 查看。</translation>
+    </message>
+    <message>
+        <location line="+31"/>
+        <source>%1 started a call</source>
+        <translation>%1 发起了通话</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>%1 started a call in %2</source>
+        <translation>%1 在 %2 中发起了通话</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+25"/>
+        <source>%n new mention(s) in %1</source>
+        <translation>
+            <numerusform>%1 中有 %n 条新提及</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="-258"/>
+        <source>Incoming call</source>
+        <translation>来电</translation>
+    </message>
+    <message>
+        <location filename="../src/app/AppController.cpp" line="-5807"/>
+        <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
+        <translation>因账号已变更，退出登录已取消。未重置任何内容。</translation>
+    </message>
+    <message>
+        <location line="+85"/>
+        <source>Missed call</source>
+        <translation>未接来电</translation>
+    </message>
+    <message>
+        <location filename="../src/app/NotificationNotices.h" line="+39"/>
+        <source>You missed a voice call</source>
+        <translation>你错过了一通语音通话</translation>
+    </message>
+    <message>
+        <location line="-6"/>
+        <source>You missed a voice call in %1</source>
+        <translation>你错过了 %1 中的一通语音通话</translation>
+    </message>
+    <message>
+        <location filename="../src/app/AppController.cpp" line="+713"/>
+        <source>The room was created, but adding it to the Space failed.</source>
+        <translation>房间已创建，但未能将其添加到空间。</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>The room was created, but setting its picture failed.</source>
+        <translation>房间已创建，但未能设置房间图片。</translation>
+    </message>
+    <message>
+        <location line="+108"/>
+        <source>Could not switch accounts — returning to the previous account.</source>
+        <translation>无法切换账号，已返回上一个账号。</translation>
+    </message>
+    <message>
+        <location line="+55"/>
+        <source>The picture could not be saved. Please try again.</source>
+        <translation>图片无法保存。请再试一次。</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>The display name could not be saved. Please try again.</source>
+        <translation>无法保存显示名称，请重试。</translation>
+    </message>
+    <message>
+        <location line="+46"/>
+        <source>Idle</source>
+        <translation>空闲</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+44"/>
+        <location line="+4345"/>
+        <location line="+972"/>
+        <source>Not connected</source>
+        <translation>未连接</translation>
+    </message>
+    <message>
+        <location line="-5358"/>
+        <source>Connecting…</source>
+        <translation>正在连接…</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Connected</source>
+        <translation>已连接</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Loading rooms…</source>
+        <translation>正在加载房间…</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Error</source>
+        <translation>错误</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Offline — retrying</source>
+        <translation>离线，正在重试</translation>
+    </message>
+    <message>
+        <location line="+120"/>
+        <source>The server refused to rename this session.</source>
+        <translation>服务器拒绝了重命名此会话的请求。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The session could not be renamed.</source>
+        <translation>无法重命名此会话。</translation>
+    </message>
+    <message>
+        <location line="+35"/>
+        <source>Verification request</source>
+        <translation>验证请求</translation>
+    </message>
+    <message>
+        <location filename="../src/app/NotificationNotices.h" line="+170"/>
+        <source>%1 wants to verify a session. Open Lightning to review it.</source>
+        <translation>%1 想要验证一个会话。打开 Lightning 进行处理。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/AppController.cpp" line="+250"/>
+        <source>Imported room keys applied to the open timeline.</source>
+        <translation>导入的房间密钥已应用到当前打开的时间线。</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>The passphrase is incorrect or the key export is corrupted.</source>
+        <translation>密码短语不正确，或密钥导出文件已损坏。</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>The selected file is not a supported encrypted Matrix room-key export.</source>
+        <translation>所选文件不是受支持的 Matrix 加密房间密钥导出文件。</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <location line="+3142"/>
+        <location line="+9"/>
+        <source>Lightning could not read the selected file.</source>
+        <translation>Lightning 无法读取所选文件。</translation>
+    </message>
+    <message>
+        <location line="-3148"/>
+        <source>A room-key import is already in progress.</source>
+        <translation>已有房间密钥导入正在进行中。</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <location line="+4140"/>
+        <source>Not signed in.</source>
+        <translation>尚未登录。</translation>
+    </message>
+    <message>
+        <location line="-4138"/>
+        <source>Room-key import failed.</source>
+        <translation>房间密钥导入失败。</translation>
+    </message>
+    <message>
+        <location line="+1624"/>
+        <source>The image is too large — %1×%1 at most.</source>
+        <translation>图片太大——最大 %1×%1。</translation>
+    </message>
+    <message>
+        <location line="+676"/>
+        <source>Enter a size limit from 1 to 2000 MB.</source>
+        <translation>请输入 1 到 2000 MB 之间的大小限制。</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Enter a number of messages from 1 to 100,000.</source>
+        <translation>请输入 1 到 100,000 之间的消息数量。</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Use real dates in YYYY-MM-DD format, with From not after To.</source>
+        <translation>请使用真实日期，格式为 YYYY-MM-DD，且“从”不能晚于“到”。</translation>
+    </message>
+    <message>
+        <location line="-4950"/>
+        <location line="+2839"/>
+        <source>Lightning</source>
+        <translation>Lightning</translation>
+    </message>
+    <message>
+        <location line="-2838"/>
+        <source>This is a test notification. If you can read it, desktop notifications work.</source>
+        <translation>这是一条测试通知。如果你能看到它，说明桌面通知可以正常工作。</translation>
+    </message>
+    <message>
+        <location line="+442"/>
+        <source>New mentions</source>
+        <translation>新提及</translation>
+    </message>
+    <message>
+        <location line="+563"/>
+        <source>Call started</source>
+        <translation>通话已开始</translation>
+    </message>
+    <message>
+        <location line="+975"/>
+        <source>Joined the space</source>
+        <translation>已加入空间</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Joined %1</source>
+        <translation>已加入 %1</translation>
+    </message>
+    <message>
+        <location line="+858"/>
+        <source>That notification was for a different account, so nothing was sent. Switch back to that account and try again.</source>
+        <translation>该通知属于另一个账号，因此未发送。请切换回该账号后重试。</translation>
+    </message>
+    <message>
+        <location line="+680"/>
+        <source>Calls aren&apos;t available while this account uses a proxy.</source>
+        <translation>此账号使用代理时无法通话。</translation>
+    </message>
+    <message>
+        <location line="+30"/>
+        <source>Video calls need a MatrixRTC service, which isn&apos;t available here yet.</source>
+        <translation>视频通话需要 MatrixRTC 服务，目前尚不可用。</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>This room is encrypted, and encrypted calls aren&apos;t available yet on this build.</source>
+        <translation>该房间已加密，并且在此版本中尚不支持加密呼叫。</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Calling isn&apos;t available on this homeserver because no MatrixRTC service is configured.</source>
+        <translation>由于未配置 MatrixRTC 服务，因此无法在此家庭服务器上进行呼叫。</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Still checking whether calling is available…</source>
+        <translation>仍在检查通话是否可用...</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Calling isn&apos;t available here.</source>
+        <translation>这里无法打电话。</translation>
+    </message>
+    <message>
+        <location line="+158"/>
+        <source>Your camera couldn&apos;t be started. The call goes on without it.</source>
+        <translation>无法启动你的摄像头。通话将在没有摄像头的情况下继续。</translation>
+    </message>
+    <message>
+        <location line="+160"/>
+        <source>Modern room list</source>
+        <translation>新版房间列表</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Compatibility mode</source>
+        <translation>兼容模式</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Checking server support…</source>
+        <translation>正在检查服务器支持情况…</translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Recovery is only available on the Rust backend.</source>
+        <translation>仅 Rust 后端支持恢复功能。</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Recovery key is empty.</source>
+        <translation>恢复密钥为空。</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Rust backend not available.</source>
+        <translation>Rust 后端不可用。</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <location line="+1869"/>
+        <location line="+41"/>
+        <location line="+201"/>
+        <source>This build has no Rust SDK backend.</source>
+        <translation>此版本不包含 Rust SDK 后端。</translation>
+    </message>
+    <message>
+        <location line="-1820"/>
+        <source>Choose a local image file.</source>
+        <translation>请选择一个本地图片文件。</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>The image could not be read.</source>
+        <translation>无法读取该图片。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <location line="+3"/>
+        <location line="+4"/>
+        <source>The image is too large — 32 MiB at most.</source>
+        <translation>图片过大，最大为 32 MiB。</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The image is too small — 16×16 at least.</source>
+        <translation>图片尺寸过小，至少需要 16×16。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Choose a PNG, JPEG, WebP, BMP or GIF image.</source>
+        <translation>请选择 PNG、JPEG、WebP、BMP 或 GIF 图片。</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Application data storage is unavailable.</source>
+        <translation>应用数据存储不可用。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <location line="+3"/>
+        <location line="+2"/>
+        <source>The icon could not be saved.</source>
+        <translation>无法保存该图标。</translation>
+    </message>
+    <message>
+        <location line="+430"/>
+        <source>You are no longer in that room, so it cannot be opened.</source>
+        <translation>你已不在该房间中，因此无法打开。</translation>
+    </message>
+    <message>
+        <location line="+219"/>
+        <location line="+48"/>
+        <source>No room is open.</source>
+        <translation>没有打开的房间。</translation>
+    </message>
+    <message>
+        <location line="-46"/>
+        <source>Choose a file on this computer.</source>
+        <translation>请选择此电脑上的一个文件。</translation>
+    </message>
+    <message>
+        <location line="+434"/>
+        <source>Couldn&apos;t load the image (%1).</source>
+        <translation>无法加载图片（%1）。</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>This isn&apos;t a copyable image.</source>
+        <translation>这不是可复制的图片。</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Couldn&apos;t decode the image.</source>
+        <translation>无法解码该图片。</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Clipboard unavailable.</source>
+        <translation>剪贴板不可用。</translation>
+    </message>
+    <message>
+        <location line="+164"/>
+        <source>Verification is only available on the Rust backend.</source>
+        <translation>仅 Rust 后端支持验证功能。</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>A verification is already in progress.</source>
+        <translation>已有验证正在进行中。</translation>
+    </message>
+    <message>
+        <location line="+61"/>
+        <location line="+9"/>
+        <source>Key requests are only available on the Rust backend.</source>
+        <translation>仅 Rust 后端支持密钥请求。</translation>
+    </message>
+    <message>
+        <location line="+76"/>
+        <source>Renaming sessions is not available here.</source>
+        <translation>此处无法重命名会话。</translation>
+    </message>
+    <message>
+        <location line="+38"/>
+        <source>Room-key import is only available on the Rust backend.</source>
+        <translation>仅 Rust 后端支持房间密钥导入。</translation>
+    </message>
+    <message>
+        <location line="+38"/>
+        <location line="+34"/>
+        <source>Reset is only available on the Rust backend.</source>
+        <translation>仅 Rust 后端支持重置。</translation>
+    </message>
+    <message>
+        <location line="-23"/>
+        <location line="+31"/>
+        <source>Enter a valid homeserver and Matrix user ID before resetting the local Lightning session.</source>
+        <translation>重置本地 Lightning 会话前，请输入有效的主服务器和 Matrix 用户 ID。</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Lightning could not completely reset the local session for this account. Check the application logs and filesystem permissions, then try again.</source>
+        <translation>Lightning 未能完全重置此账号的本地会话。请检查应用日志和文件系统权限，然后重试。</translation>
+    </message>
+    <message>
+        <location line="+164"/>
+        <source>The keyring still does not return this account&apos;s saved sign-in.</source>
+        <translation>密钥环仍无法返回此账号保存的登录信息。</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Clearing this device&apos;s local data would not fix this, and it would destroy encryption keys you still need.</source>
+        <translation>清除此设备的本地数据无法解决该问题，反而会销毁你仍然需要的加密密钥。</translation>
+    </message>
+    <message>
+        <location line="+530"/>
+        <location line="+962"/>
+        <location line="+755"/>
+        <location line="+15"/>
+        <source>Removal did not finish: the account&apos;s data is still in use. Nothing was deleted.</source>
+        <translation>移除未完成：该账号的数据仍在使用中。未删除任何内容。</translation>
+    </message>
+    <message>
+        <location line="-1535"/>
+        <source>This backend cannot change your display name.</source>
+        <translation>此后端无法更改你的显示名称。</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <location line="+23"/>
+        <source>This account cannot change its picture here.</source>
+        <translation>该帐户无法在此处更改其图片。</translation>
+    </message>
+    <message>
+        <location line="-16"/>
+        <source>That image could not be read.</source>
+        <translation>该图像无法读取。</translation>
+    </message>
+    <message>
+        <location line="+57"/>
+        <source>Enter a name, or use Clear to remove your display name.</source>
+        <translation>请输入一个名称，或点击“清除”移除显示名称。</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Display names are limited to %1 characters.</source>
+        <translation>显示名称最多 %1 个字符。</translation>
+    </message>
+    <message>
+        <location line="+148"/>
+        <location line="+729"/>
+        <source>That account is not signed in on this device.</source>
+        <translation>该账号未在此设备上登录。</translation>
+    </message>
+    <message>
+        <location line="-706"/>
+        <source>That account&apos;s sign-in has expired. Sign in to it again.</source>
+        <translation>该账号的登录已过期，请重新登录。</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Your system keyring no longer returns that account&apos;s saved sign-in. Nothing was deleted: sign in to it again to continue on this device.</source>
+        <translation>系统密钥环不再返回该账号保存的登录信息。未删除任何内容：请重新登录该账号以继续在本设备上使用。</translation>
+    </message>
+    <message>
+        <location line="+465"/>
+        <location line="+738"/>
+        <source>This account can&apos;t be removed while the system keyring can&apos;t be read: its saved sign-in is there and would be left behind. Unlock the keyring, or start it, and try again.</source>
+        <translation>在系统密钥环无法读取时，无法移除此账号：其保存的登录信息仍在，移除后会残留。请解锁或启动密钥环后重试。</translation>
+    </message>
+    <message>
+        <location line="-508"/>
+        <source>Up to %1 accounts can keep running. Turn one off first.</source>
+        <translation>最多可让 %1 个账号保持运行。请先关闭一个。</translation>
+    </message>
+    <message>
+        <location line="+273"/>
+        <source>That account is being removed from this device.</source>
+        <translation>该账号正在从此设备移除。</translation>
+    </message>
+    <message>
+        <location line="+54"/>
+        <source>That account&apos;s data did not close. Restart Lightning to open it.</source>
+        <translation>该账号的数据未能关闭。请重启 Lightning 以打开它。</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <location line="+62"/>
+        <source>That account is still closing. Try again in a moment.</source>
+        <translation>该账号仍在关闭中。请稍后再试。</translation>
+    </message>
+    <message>
+        <location line="+194"/>
+        <source>The account was removed from this device, but signing it out on the server did not finish. It may still be listed among your sessions on other devices.</source>
+        <translation>该账号已从此设备移除，但在服务器上退出登录未能完成。它可能仍会列在你其他设备的会话中。</translation>
+    </message>
+    <message>
+        <location line="+24"/>
+        <source>Sign-in expired · %1</source>
+        <translation>登录已过期 · %1</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Sign in to this account again to keep receiving its messages.</source>
+        <translation>请重新登录此账号以继续接收其消息。</translation>
+    </message>
+    <message>
+        <location filename="../qml/LoginScreen.qml" line="+433"/>
+        <location filename="../src/app/AppController.cpp" line="-2341"/>
+        <location line="+25"/>
+        <location line="+561"/>
+        <location line="+454"/>
+        <source>Lightning can&apos;t read this device&apos;s saved sign-ins right now — the system keyring is locked or unavailable. Unlock it and try again.</source>
+        <translation>Lightning 目前无法读取本设备保存的登录信息：系统密钥环已锁定或不可用。请解锁后重试。</translation>
+    </message>
+    <message>
+        <location filename="../src/app/AppController.cpp" line="+36"/>
+        <source>Could not switch accounts right now. If a sign-out is in progress, try again in a moment.</source>
+        <translation>目前无法切换账号。如果正在退出登录，请稍后再试。</translation>
+    </message>
+    <message>
+        <location line="+35"/>
+        <source>Could not activate the selected account.</source>
+        <translation>无法激活所选账号。</translation>
+    </message>
+</context>
+<context>
+    <name>AppMenuItem</name>
+    <message>
+        <location filename="../qml/AppMenuItem.qml" line="+36"/>
+        <source>Selected</source>
+        <translation>已选中</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Not selected</source>
+        <translation>未选中</translation>
+    </message>
+</context>
+<context>
+    <name>AppTextField</name>
+    <message>
+        <location filename="../qml/AppTextField.qml" line="+73"/>
+        <source>Cut</source>
+        <translation>剪切</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Copy</source>
+        <translation>复制</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Paste</source>
+        <translation>粘贴</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Select all</source>
+        <translation>全选</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Clear text</source>
+        <translation>清除文本</translation>
+    </message>
+</context>
+<context>
+    <name>AppTheme</name>
+    <message>
+        <location filename="../qml/AppTheme.qml" line="+639"/>
+        <source>Storm</source>
+        <translation>风暴</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Moss Light</source>
+        <translation>苔藓浅色</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Indigo Night</source>
+        <translation>靛蓝夜色</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Deep Teal</source>
+        <translation>深青</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Lightning Light</source>
+        <translation>Lightning 浅色</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Lightning Dark</source>
+        <translation>Lightning 深色</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Graphite</source>
+        <translation>石墨</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Midnight</source>
+        <translation>午夜</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Nordic</source>
+        <translation>北欧</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Purple Dusk</source>
+        <translation>紫色暮光</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Warm</source>
+        <translation>暖色</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Your theme</source>
+        <translation>你的主题</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentImageEditDialog</name>
+    <message>
+        <location filename="../qml/AttachmentImageEditDialog.qml" line="+26"/>
+        <source>Edit image before sending</source>
+        <translation>发送前编辑图像</translation>
+    </message>
+    <message>
+        <location line="+37"/>
+        <source>The image edit failed.</source>
+        <translation>图像编辑失败。</translation>
+    </message>
+    <message>
+        <location line="+70"/>
+        <source>Editing this animation sends one still PNG frame.</source>
+        <translation>编辑此动画会发送一个静态 PNG 帧。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The original file stays unchanged. The preview is the image that will be sent.</source>
+        <translation>原始文件保持不变。预览是将要发送的图像。</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Accessible description</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Describe the image for screen readers</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Sent as the image&apos;s caption when the message has no text of its own; the filename is never replaced.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+65"/>
+        <source>Rotate left</source>
+        <translation>向左旋转</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Rotate right</source>
+        <translation>向右旋转</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Mirror</source>
+        <translation>镜子</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Undo</source>
+        <translation>撤销</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Crop: left, top, right and bottom</source>
+        <translation>裁剪：左、上、右、下</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Left</source>
+        <translation>左</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Top</source>
+        <translation>顶部</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Right</source>
+        <translation>对</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Bottom</source>
+        <translation>底部</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Reset</source>
+        <translation>重置</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Use edited image</source>
+        <translation>使用编辑后的图像</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>The edited image could not be queued.</source>
+        <translation>编辑后的图像无法排队。</translation>
+    </message>
+</context>
+<context>
+    <name>AttachmentQueueModel</name>
+    <message>
+        <location filename="../src/models/AttachmentQueueModel.cpp" line="+96"/>
+        <source>The file is larger than the server&apos;s upload limit (%1).</source>
+        <translation>该文件超过服务器的上传大小限制（%1）。</translation>
+    </message>
+    <message>
+        <location line="+290"/>
+        <source>Only local files can be attached.</source>
+        <translation>只能添加本地文件作为附件。</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Folders cannot be attached.</source>
+        <translation>无法添加文件夹。</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Lightning&apos;s sandbox can&apos;t see that file. Attach it with the + button instead.</source>
+        <translation>Lightning 的沙盒无法访问该文件。请改用 + 按钮添加附件。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>That file cannot be read.</source>
+        <translation>无法读取该文件。</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Empty files cannot be sent.</source>
+        <translation>无法发送空文件。</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>That file is already attached.</source>
+        <translation>该文件已添加。</translation>
+    </message>
+    <message>
+        <location line="+521"/>
+        <source>The converted picture couldn&apos;t be saved.</source>
+        <translation>无法保存转换后的图片。</translation>
+    </message>
+    <message>
+        <location line="+99"/>
+        <source>The clipboard image is empty.</source>
+        <translation>剪贴板中的图片为空。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The image is larger than the server&apos;s upload limit (%1).</source>
+        <translation>该图片超过服务器的上传大小限制（%1）。</translation>
+    </message>
+    <message>
+        <location line="-422"/>
+        <location line="+703"/>
+        <source>The attachment is no longer available.</source>
+        <translation>该附件不再可用。</translation>
+    </message>
+    <message>
+        <location line="-819"/>
+        <location line="+23"/>
+        <location line="+21"/>
+        <location line="+48"/>
+        <location line="+905"/>
+        <source>This attachment could not be prepared for sending. Retry or remove it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-877"/>
+        <source>The attachment is already being sent.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>The name cannot be empty.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The name cannot contain %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>The name is too long; 255 bytes at most.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>That name is reserved on some systems; choose another.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+309"/>
+        <source>The converted picture couldn&apos;t be prepared for sending.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+181"/>
+        <source>Send outcome unknown. Check the conversation before sending again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    </context>
 <context>
     <name>AttachmentRenameDialog</name>
     <message>
