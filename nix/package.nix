@@ -4,6 +4,7 @@
   cmake,
   ninja,
   pkg-config,
+  perl, # openssl-src runs OpenSSL's perl Configure
   gcc,
   ccache,
   mold,
@@ -68,6 +69,7 @@ stdenv.mkDerivation {
     cmake
     ninja
     pkg-config
+    perl
     gcc
     qt6.qttools
     qt6.wrapQtAppsHook

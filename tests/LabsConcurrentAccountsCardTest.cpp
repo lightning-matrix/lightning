@@ -14,11 +14,14 @@
 #include <QTemporaryDir>
 
 #include <QPointer>
+#include <QScopedPointer>
 
 #include <algorithm>
 #include <iterator>
 
 #include "accounts/RustBridgeApi.h"
+#include "accounts/SessionPool.h"
+#include "accounts/SessionScheduler.h"
 #include "app/AppController.h"
 #include "app/SettingsManager.h"
 #include "models/AccountActivityModel.h"
@@ -559,6 +562,70 @@ private slots:
         QVERIFY(after);
         QCOMPARE(after, before.data());
         QVERIFY(after->hasActiveFocus());
+    }
+
+    void memoryPressureIsSaidInLabsAndGoesWhenItClears()
+    {
+        load(true, 3);
+        if (QTest::currentTestFailed())
+            return;
+        m_controller->settings()->setLabsConcurrentAccounts(true);
+        QTRY_VERIFY(m_controller->liveAccountsActive());
+        auto *pool = m_controller->sessionPoolForTest();
+        QVERIFY(pool);
+        pool->noteForegroundInitialSyncDone();
+
+        constexpr qint64 mib = 1024 * 1024;
+        lightning::accounts::MemorySample sample{
+            4096 * mib, 4096 * mib, 100 * mib, true};
+        pool->schedulerForTest()->setMemorySampler([&sample] { return sample; });
+        const QString pinned = kAccounts.at(1);
+        QVERIFY(m_controller->setAccountKeepRunning(pinned, true).isEmpty());
+        pool->admitNowForTest();
+        QTRY_VERIFY(pool->admissionPressure());
+        QTRY_VERIFY(m_controller->liveAccountsMemoryPressure());
+
+        QQmlComponent component(m_engine);
+        component.setData(R"QML(
+import QtQuick
+import QtQuick.Controls
+import MatrixClient
+ApplicationWindow {
+    width: 900
+    height: 1200
+    visible: true
+    SettingsScreen {
+        anchors.fill: parent
+    }
+}
+)QML",
+                          QUrl(QStringLiteral("settingsPressureScene.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.data());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QQuickItem *screen = findItem(window->contentItem(),
+                                      QStringLiteral("settingsScreenRoot"));
+        QVERIFY(screen);
+        screen->setProperty("keptSections", QStringList{QStringLiteral("labs")});
+        screen->setProperty("section", QStringLiteral("labs"));
+        QCoreApplication::processEvents();
+        QQuickItem *reason = findItem(window->contentItem(),
+                                      QStringLiteral("labsMemoryAdmissionReason"));
+        QVERIFY(reason);
+        QTRY_VERIFY(reason->isVisible());
+        QVERIFY2(reason->property("text").toString().contains(
+                     QStringLiteral("memory")),
+                 qPrintable(reason->property("text").toString()));
+
+        sample = lightning::accounts::MemorySample{100 * mib, 4096 * mib, 3000 * mib, true};
+        pool->sampleMemoryForTest();
+        QVERIFY(pool->admissionPressure());
+        pool->sampleMemoryForTest();
+        QTRY_VERIFY(!pool->admissionPressure());
+        QTRY_VERIFY(!m_controller->liveAccountsMemoryPressure());
+        QTRY_VERIFY(!reason->isVisible());
     }
 
     void rowsAndActivityAreReadOnlyByHandlers()

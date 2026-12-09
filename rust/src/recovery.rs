@@ -37,6 +37,54 @@ pub(crate) fn session_row_trusted(
     }
 }
 
+/// Presentation-neutral states for the separate Sessions facts. `trusted` is
+/// deliberately not derived from these; the badge keeps its own rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct SessionRowFacts {
+    pub(crate) verification: &'static str,
+    pub(crate) cross_signing: &'static str,
+    pub(crate) policy_inclusion: &'static str,
+}
+
+const UNKNOWN: &str = "unknown";
+
+/// Facts a Sessions row can show honestly without conflating local trust,
+/// cross-signing, and the handle's effective strict policy.
+///
+/// `is_verified()` is a constant true for our own device, so the current
+/// session's verification fact is the SDK's cross-signing trust predicate.
+/// The non-strict AllDevices strategy does not apply the strict rule, so its
+/// inclusion fact is `not_required`; IdentityBasedStrategy includes only a
+/// cross-signing-trusted device.
+pub(crate) fn session_row_facts(
+    is_current: bool,
+    has_crypto_identity: bool,
+    verified: bool,
+    cross_signed: bool,
+    cross_signing_trusted: bool,
+    strict_policy: bool,
+) -> SessionRowFacts {
+    if !has_crypto_identity {
+        return SessionRowFacts {
+            verification: UNKNOWN,
+            cross_signing: UNKNOWN,
+            policy_inclusion: UNKNOWN,
+        };
+    }
+    let verified = if is_current { cross_signing_trusted } else { verified };
+    SessionRowFacts {
+        verification: if verified { "verified" } else { "unverified" },
+        cross_signing: if cross_signed { "cross_signed" } else { "not_cross_signed" },
+        policy_inclusion: if !strict_policy {
+            "not_required"
+        } else if cross_signing_trusted {
+            "included"
+        } else {
+            "excluded"
+        },
+    }
+}
+
 /// True only when an `enable` error is known to precede every remote change,
 /// so the interrupted-setup marker does not have to outlive it.
 pub(crate) fn setup_failed_before_change(err: &RecoveryError) -> bool {
@@ -157,8 +205,13 @@ const MAX_ACK_BYTES: u64 = 4 * 1024;
 static SETUP_IN_FLIGHT: std::sync::Mutex<std::collections::BTreeSet<PathBuf>> =
     std::sync::Mutex::new(std::collections::BTreeSet::new());
 
-/// Serialises the check and the file replacement of every marker mutation.
-static MARKER_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+// Serialises marker reads with the rename/remove calls that replace or delete
+// the file, so a settlement cannot delete a newer attempt's marker.
+static MARKER_IO: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn marker_io() -> std::sync::MutexGuard<'static, ()> {
+    MARKER_IO.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 static NEXT_ATTEMPT: AtomicU64 = AtomicU64::new(1);
 static NEXT_TEMP: AtomicU64 = AtomicU64::new(1);
@@ -178,6 +231,7 @@ pub(crate) enum SetupAction {
     Enable,
     ResetKey,
     Recover,
+    Unknown,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -517,6 +571,7 @@ fn take_replace_failure() -> bool {
     REPLACE_FAILURE.with(|flag| flag.replace(false))
 }
 
+
 #[derive(Debug)]
 pub(crate) enum ClaimError {
     /// The lifecycle retired while the preflight was running; stay silent.
@@ -548,31 +603,6 @@ impl SetupMarker {
         })
     }
 
-    /// Test seam for a record a second process wrote while this attempt is
-    /// still held in memory and therefore in flight here.
-    #[cfg(test)]
-    pub(crate) fn overwrite_for_test(
-        store: &Path,
-        action: SetupAction,
-        phase: SetupPhase,
-        attempt: u64,
-    ) {
-        let Some(path) = marker_path(store) else { return };
-        write_record(
-            &path,
-            &SetupRecord {
-                v: MARKER_VERSION,
-                action,
-                phase,
-                attempt,
-                pre: RecoveryFacts::unknown(),
-                post_key_id: None,
-                started_ms: 0,
-            },
-        )
-        .expect("test marker write");
-    }
-
     /// Claim the marker only while `still_current` is true and the marker is
     /// still the snapshot taken before the preflight. The lifecycle check and
     /// the write share the marker lock, so a retired lifecycle or a newer
@@ -588,12 +618,7 @@ impl SetupMarker {
             .ok_or_else(|| ClaimError::Io(io::Error::new(
                 io::ErrorKind::NotFound, "no account store",
             )))?;
-        let _guard = MARKER_LOCK.lock().map_err(|_| {
-            ClaimError::Io(io::Error::new(
-                io::ErrorKind::Other,
-                "marker lock poisoned",
-            ))
-        })?;
+        let _guard = marker_io();
         if !still_current() {
             return Err(ClaimError::Stale);
         }
@@ -656,11 +681,9 @@ impl SetupMarker {
     }
 
     fn advance(&mut self, phase: SetupPhase, post_key_id: Option<SsssKeyId>) -> io::Result<()> {
+        let _guard = marker_io();
         let path = marker_path(&self.store)
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no account store"))?;
-        let _guard = MARKER_LOCK.lock().map_err(|_| {
-            io::Error::new(io::ErrorKind::Other, "marker lock poisoned")
-        })?;
         match read_marker(&self.store) {
             MarkerState::Recorded(current) if current.attempt == self.record.attempt => {}
             _ => {
@@ -681,14 +704,13 @@ impl SetupMarker {
     }
 
     pub(crate) fn finish(self) {
-        let Ok(_guard) = MARKER_LOCK.lock() else {
+        let Some(path) = marker_path(&self.store) else {
             return;
         };
+        let _guard = marker_io();
         if let MarkerState::Recorded(current) = read_marker(&self.store) {
             if current.attempt == self.record.attempt {
-                if let Some(path) = marker_path(&self.store) {
-                    let _ = fs::remove_file(path);
-                }
+                let _ = fs::remove_file(path);
             }
         }
     }
@@ -734,13 +756,10 @@ pub(crate) fn interrupted_setup_to_report(store: &Path, bridge: u64, lifecycle: 
     if !path.exists() {
         return false;
     }
-    // A completed setup is not an interrupted attempt; an interrupted restore
-    // still needs its own reconciliation notice.
     if matches!(
         read_marker(store),
         MarkerState::Recorded(record)
-            if record.phase == SetupPhase::ResultKnown
-                && record.action != SetupAction::Recover
+            if record.phase == SetupPhase::ResultKnown && record.post_key_id.is_none()
     ) {
         return false;
     }
@@ -755,6 +774,7 @@ pub(crate) fn interrupted_setup_to_report(store: &Path, bridge: u64, lifecycle: 
 }
 
 pub(crate) fn acknowledge_interrupted_setup(store: &Path) {
+    let _guard = marker_io();
     // Displaying an interruption prompt is not acknowledgement of a key.
     if matches!(
         read_marker(store),
@@ -773,6 +793,7 @@ pub(crate) fn acknowledge_interrupted_setup(store: &Path) {
 /// Clear a completed attempt only when reconciliation positively matched its
 /// identity; any other attempt, phase or legacy marker stays untouched.
 pub(crate) fn acknowledge_reconciled_attempt(store: &Path, attempt: u64) -> bool {
+    let _guard = marker_io();
     if !matches!(
         read_marker(store),
         MarkerState::Recorded(record)
@@ -1009,6 +1030,13 @@ fn facts_healthy(facts: &RecoveryFacts) -> bool {
         && facts.own_cross_signed == Some(true)
 }
 
+fn facts_match_pre(record: &SetupRecord, facts: &RecoveryFacts) -> bool {
+    record.pre.ssss_key_id.as_ref() == facts.ssss_key_id.as_ref()
+        && record.pre.backup_exists == facts.backup_exists
+        && record.pre.backup_enabled_here == facts.backup_enabled_here
+        && record.pre.own_cross_signed == facts.own_cross_signed
+}
+
 fn key_acknowledged(
     acknowledged: Option<&SsssKeyId>,
     current: Option<&SsssKeyId>,
@@ -1062,27 +1090,48 @@ pub(crate) fn reconcile(input: ReconcileInputs<'_>) -> RecoveryReconciliation {
         return KeyNotAcknowledged;
     }
     if record.action == SetupAction::Recover {
-        return if healthy && acknowledged {
-            Reconciled
-        } else {
-            RecoveryPartlyApplied
+        return match record.phase {
+            SetupPhase::MutationStarted if facts_match_pre(record, facts) => {
+                // Matching the baseline does not prove this attempt imported
+                // anything, so it cannot clear the marker.
+                ReconcileRequired
+            }
+            SetupPhase::MutationStarted => RecoveryPartlyApplied,
+            SetupPhase::ResultKnown if record.post_key_id.is_some() => Unknown,
+            SetupPhase::ResultKnown => {
+                if healthy && acknowledged {
+                    Reconciled
+                } else {
+                    RecoveryPartlyApplied
+                }
+            }
+            SetupPhase::Prepared => NoChange,
         };
     }
-    if record.phase == SetupPhase::ResultKnown && healthy && acknowledged {
-        return Reconciled;
+    if record.phase == SetupPhase::ResultKnown {
+        return match record.action {
+            SetupAction::Enable | SetupAction::ResetKey => {
+                match (record.post_key_id.as_ref(), current_key) {
+                    (Some(post), Some(current)) if post == current => {
+                        if healthy && acknowledged {
+                            Reconciled
+                        } else {
+                            RecoveryPartlyApplied
+                        }
+                    }
+                    (Some(_), _) => Unknown,
+                    (None, _) => ReconcileRequired,
+                }
+            }
+            // Without the action the recorded postcondition cannot be read.
+            SetupAction::Unknown => ReconcileRequired,
+            SetupAction::Recover => ReconcileRequired,
+        };
     }
-    if record.phase == SetupPhase::MutationStarted
-        && record.pre.ssss_key_id.as_ref() == current_key
-        && record.pre.backup_exists == facts.backup_exists
-        && record.pre.backup_enabled_here == facts.backup_enabled_here
-        && record.pre.own_cross_signed == facts.own_cross_signed
-    {
+    if record.phase == SetupPhase::MutationStarted && facts_match_pre(record, facts) {
         // Matching public IDs after a mutation started cannot prove the server
         // was untouched: a partial import or rotation may have completed.
         return ReconcileRequired;
-    }
-    if record.phase == SetupPhase::ResultKnown && !healthy {
-        return RecoveryPartlyApplied;
     }
     ReconcileRequired
 }
@@ -1178,22 +1227,24 @@ pub(crate) fn recovery_notice_state(
 /// nothing left to reconcile, and only while it is still the same attempt.
 pub(crate) fn settle_marker(
     store: &Path,
-    attempt: u64,
+    expected: FactsIdentity,
+    current_lifecycle: u64,
     state: RecoveryReconciliation,
 ) -> bool {
     if !state.clears_marker() {
         return false;
     }
-    let Ok(_guard) = MARKER_LOCK.lock() else {
-        return false;
-    };
-    match read_marker(store) {
-        MarkerState::Recorded(record) if record.attempt == attempt => {}
-        _ => return false,
-    }
     let Some(path) = marker_path(store) else {
         return false;
     };
+    let _guard = marker_io();
+    if expected.lifecycle != current_lifecycle || setup_in_flight(store) {
+        return false;
+    }
+    match read_marker(store) {
+        MarkerState::Recorded(record) if record.attempt == expected.attempt => {}
+        _ => return false,
+    }
     if fs::remove_file(&path).is_err() {
         return false;
     }
@@ -1202,7 +1253,6 @@ pub(crate) fn settle_marker(
     }
     true
 }
-
 
 /// The public SSSS key ID the user last confirmed saving, if the record is
 /// present and inside the allow-listed schema. A corrupt record is not saved.
@@ -1226,15 +1276,13 @@ pub(crate) fn record_key_acknowledgement(
     current: Option<&SsssKeyId>,
     attempt_at_dispatch: Option<u64>,
 ) -> AckOutcome {
+    let _guard = marker_io();
     let Some(current) = current else {
         return AckOutcome::FactsUnavailable;
     };
     if current != expected {
         return AckOutcome::KeyChanged;
     }
-    let Ok(_guard) = MARKER_LOCK.lock() else {
-        return AckOutcome::Storage;
-    };
     let marker = read_marker(store);
     let own = match &marker {
         MarkerState::Recorded(record) => {
@@ -1257,10 +1305,10 @@ pub(crate) fn record_key_acknowledgement(
     if write_json_atomic(&path, &record).is_err() {
         return AckOutcome::Storage;
     }
-    // A saved key does not prove an unfinished mutation reached a known
-    // postcondition, so only a matching recorded key may clear the marker.
     if let Some(marker) = own {
-        if marker.post_key_id.as_ref() == Some(expected) {
+        let same_key = marker.phase == SetupPhase::ResultKnown
+            && marker.post_key_id.as_ref() == Some(expected);
+        if same_key {
             if let Some(path) = marker_path(store) {
                 let _ = fs::remove_file(path);
             }
@@ -1452,7 +1500,12 @@ mod tests {
         ));
         let state = verdict(&started, &good, Some(&key_a), identity, false);
         assert_eq!(state, ReconcileRequired);
-        assert!(!settle_marker(&store, attempt, state));
+        assert!(!settle_marker(
+            &store,
+            FactsIdentity { lifecycle: 4, attempt },
+            4,
+            state
+        ));
         assert_eq!(
             marker_bytes(&store),
             before,
@@ -1529,6 +1582,77 @@ mod tests {
             "old: a device signed by a key this session does not trust read Verified"
         );
         assert!(!session_row_trusted(false, false, false));
+    }
+
+    #[test]
+    fn session_facts_separate_verification_from_strict_policy_inclusion() {
+        // Current device: SDK local trust makes is_verified() a constant true,
+        // so only the cross-signing predicate can establish verification.
+        let current_unverified = session_row_facts(true, true, true, false, false, true);
+        assert_eq!(current_unverified.verification, "unverified");
+        assert_eq!(current_unverified.cross_signing, "not_cross_signed");
+        assert_eq!(current_unverified.policy_inclusion, "excluded");
+        assert!(!session_row_trusted(true, true, false), "the badge rule is unchanged");
+
+        // Current device signed by its owner but under an identity this
+        // session has not verified: still excluded by strict policy.
+        let current_untrusted_identity = session_row_facts(true, true, true, true, false, true);
+        assert_eq!(current_untrusted_identity.verification, "unverified");
+        assert_eq!(current_untrusted_identity.cross_signing, "cross_signed");
+        assert_eq!(current_untrusted_identity.policy_inclusion, "excluded");
+        assert!(session_row_trusted(true, true, true), "the badge rule is unchanged");
+
+        let current_trusted = session_row_facts(true, true, true, true, true, true);
+        assert_eq!(current_trusted.verification, "verified");
+        assert_eq!(current_trusted.cross_signing, "cross_signed");
+        assert_eq!(current_trusted.policy_inclusion, "included");
+
+        // Another device verified by SAS without cross-signing: verified, but
+        // not included under strict cross-signing policy.
+        let sas_only_strict = session_row_facts(false, true, true, false, false, true);
+        assert_eq!(sas_only_strict.verification, "verified");
+        assert_eq!(sas_only_strict.cross_signing, "not_cross_signed");
+        assert_eq!(sas_only_strict.policy_inclusion, "excluded");
+        assert!(session_row_trusted(false, true, false), "SAS-only stays verified");
+
+        // The same row under the captured relaxed policy: still not
+        // cross-signed, and strict eligibility is not required rather than
+        // granted.
+        let sas_only_relaxed = session_row_facts(false, true, true, false, false, false);
+        assert_eq!(sas_only_relaxed.verification, "verified");
+        assert_eq!(sas_only_relaxed.cross_signing, "not_cross_signed");
+        assert_eq!(sas_only_relaxed.policy_inclusion, "not_required");
+
+        let signed_untrusted = session_row_facts(false, true, false, true, false, true);
+        assert_eq!(signed_untrusted.verification, "unverified");
+        assert_eq!(signed_untrusted.cross_signing, "cross_signed");
+        assert_eq!(signed_untrusted.policy_inclusion, "excluded");
+        assert!(!session_row_trusted(false, false, true));
+
+        let signed_trusted = session_row_facts(false, true, true, true, true, true);
+        assert_eq!(signed_trusted.verification, "verified");
+        assert_eq!(signed_trusted.cross_signing, "cross_signed");
+        assert_eq!(signed_trusted.policy_inclusion, "included");
+
+        let other_unverified = session_row_facts(false, true, false, false, false, true);
+        assert_eq!(other_unverified.verification, "unverified");
+        assert_eq!(other_unverified.cross_signing, "not_cross_signed");
+        assert_eq!(other_unverified.policy_inclusion, "excluded");
+
+        // A cross-signing-trusted device under the relaxed policy is still
+        // not called strictly included; the rule is simply not required.
+        let trusted_relaxed = session_row_facts(false, true, true, true, true, false);
+        assert_eq!(trusted_relaxed.verification, "verified");
+        assert_eq!(trusted_relaxed.cross_signing, "cross_signed");
+        assert_eq!(trusted_relaxed.policy_inclusion, "not_required");
+
+        // No crypto identity: the SDK cannot establish any of the facts.
+        for is_current in [true, false] {
+            let missing = session_row_facts(is_current, false, false, false, false, true);
+            assert_eq!(missing.verification, "unknown");
+            assert_eq!(missing.cross_signing, "unknown");
+            assert_eq!(missing.policy_inclusion, "unknown");
+        }
     }
 
     fn decode(input: &str, key: &SecretStorageKey) -> RecoveryError {
@@ -1637,6 +1761,36 @@ mod tests {
             matrix_sdk::Error::AuthenticationRequired
         )));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_completed_cross_signing_result_is_not_an_interruption_and_only_a_matching_reconciliation_clears_it() {
+        let store = test_store("result-known");
+        let mut marker =
+            SetupMarker::begin(&store, SetupAction::Enable, RecoveryFacts::unknown()).unwrap();
+        let attempt = marker.attempt();
+        marker.mutation_started().unwrap();
+        marker.result_known(None).unwrap();
+        drop(marker);
+        assert!(
+            !interrupted_setup_to_report(&store, next_bridge_id(), 1),
+            "a completed result is not an interrupted attempt"
+        );
+        assert_eq!(phase_on_disk(&store), Some(SetupPhase::ResultKnown));
+
+        acknowledge_interrupted_setup(&store);
+        assert!(
+            store.join(SETUP_MARKER).exists(),
+            "displaying a prompt never acknowledges a completed key"
+        );
+        assert!(
+            !acknowledge_reconciled_attempt(&store, attempt + 1),
+            "a non-matching attempt stays untouched"
+        );
+        assert!(store.join(SETUP_MARKER).exists());
+        assert!(acknowledge_reconciled_attempt(&store, attempt));
+        assert!(!store.join(SETUP_MARKER).exists());
+        let _ = std::fs::remove_dir_all(&store);
     }
 
     #[test]
@@ -2331,285 +2485,18 @@ mod tests {
         match read_marker(&store) {
             MarkerState::Recorded(record) => {
                 assert_eq!(record.phase, SetupPhase::ResultKnown);
-                assert_eq!(record.post_key_id, Some(post.clone()));
+                assert_eq!(record.post_key_id, Some(post));
             }
             other => panic!("expected the result-known record, got {other:?}"),
         }
-        // Displaying or dismissing the prompt is not the explicit saved-key action.
+        let bridge = next_bridge_id();
+        assert!(interrupted_setup_to_report(&store, bridge, 1));
         acknowledge_interrupted_setup(&store);
-        assert!(
-            matches!(read_marker(&store), MarkerState::Recorded(_)),
-            "display alone must not acknowledge a completed key"
-        );
-        assert_eq!(
-            record_key_acknowledgement(&store, &post, Some(&post), Some(attempt)),
-            AckOutcome::Recorded
-        );
+        assert!(matches!(read_marker(&store), MarkerState::Recorded(_)));
+        assert!(acknowledge_reconciled_attempt(&store, attempt));
         assert!(matches!(read_marker(&store), MarkerState::Absent));
-        assert_eq!(acknowledged_key(&store), Some(post));
+        assert!(!interrupted_setup_to_report(&store, bridge, 2));
         let _ = std::fs::remove_dir_all(&store);
-    }
-
-    fn marker_for_key(store: &Path, key: &SsssKeyId) -> SetupMarker {
-        let mut marker =
-            SetupMarker::begin(store, SetupAction::Enable, RecoveryFacts::unknown()).unwrap();
-        marker.mutation_started().unwrap();
-        marker.result_known(Some(key.clone())).unwrap();
-        marker
-    }
-
-    #[test]
-    fn an_acknowledgement_for_key_a_cannot_mark_a_rotated_key_b_saved() {
-        let store = test_store("ack-rotation");
-        let a = SsssKeyId::public("public-key-a").unwrap();
-        let b = SsssKeyId::public("public-key-b").unwrap();
-        let first = marker_for_key(&store, &a);
-        let first_attempt = Some(first.attempt());
-        drop(first);
-
-        assert_eq!(
-            record_key_acknowledgement(&store, &a, Some(&a), first_attempt),
-            AckOutcome::Recorded
-        );
-        assert_eq!(acknowledged_key(&store), Some(a.clone()));
-        assert!(matches!(read_marker(&store), MarkerState::Absent));
-
-        let second = marker_for_key(&store, &b);
-        let second_attempt = Some(second.attempt());
-        drop(second);
-        assert_eq!(
-            record_key_acknowledgement(&store, &a, Some(&b), second_attempt),
-            AckOutcome::KeyChanged
-        );
-        assert_eq!(
-            record_key_acknowledgement(&store, &a, Some(&b), first_attempt),
-            AckOutcome::KeyChanged
-        );
-        assert_eq!(acknowledged_key(&store), Some(a), "B must not look saved");
-        assert!(
-            matches!(read_marker(&store), MarkerState::Recorded(_)),
-            "the rotated marker stays for reconciliation"
-        );
-
-        assert_eq!(
-            record_key_acknowledgement(&store, &b, Some(&b), second_attempt),
-            AckOutcome::Recorded
-        );
-        assert_eq!(acknowledged_key(&store), Some(b));
-        assert!(matches!(read_marker(&store), MarkerState::Absent));
-        let _ = std::fs::remove_dir_all(&store);
-    }
-
-    #[test]
-    fn unavailable_key_facts_never_mark_a_key_saved() {
-        let store = test_store("ack-unknown");
-        let a = SsssKeyId::public("public-key-a").unwrap();
-        let marker = marker_for_key(&store, &a);
-        let attempt = Some(marker.attempt());
-        drop(marker);
-
-        assert_eq!(
-            record_key_acknowledgement(&store, &a, None, attempt),
-            AckOutcome::FactsUnavailable
-        );
-        assert_eq!(acknowledged_key(&store), None);
-        assert!(matches!(read_marker(&store), MarkerState::Recorded(_)));
-        let _ = std::fs::remove_dir_all(&store);
-    }
-
-    #[test]
-    fn a_new_setup_attempt_between_confirmation_and_apply_is_refused() {
-        let store = test_store("ack-race");
-        let a = SsssKeyId::public("public-key-a").unwrap();
-        let b = SsssKeyId::public("public-key-b").unwrap();
-        let first = marker_for_key(&store, &a);
-        let first_attempt = Some(first.attempt());
-        drop(first);
-        let second = marker_for_key(&store, &b);
-        let second_attempt = second.attempt();
-        drop(second);
-
-        assert_eq!(
-            record_key_acknowledgement(&store, &b, Some(&b), first_attempt),
-            AckOutcome::StaleAttempt
-        );
-        assert_eq!(
-            record_key_acknowledgement(&store, &b, Some(&b), None),
-            AckOutcome::StaleAttempt,
-            "a marker that appeared after dispatch is a newer attempt"
-        );
-        assert_eq!(acknowledged_key(&store), None);
-        match read_marker(&store) {
-            MarkerState::Recorded(record) => assert_eq!(record.attempt, second_attempt),
-            other => panic!("expected the newer marker, got {other:?}"),
-        }
-        let _ = std::fs::remove_dir_all(&store);
-    }
-
-    #[test]
-    fn a_failed_acknowledgement_write_leaves_the_previous_saved_key_and_marker() {
-        let store = test_store("ack-write-failure");
-        let a = SsssKeyId::public("public-key-a").unwrap();
-        let b = SsssKeyId::public("public-key-b").unwrap();
-        let first = marker_for_key(&store, &a);
-        let first_attempt = Some(first.attempt());
-        drop(first);
-        assert_eq!(
-            record_key_acknowledgement(&store, &a, Some(&a), first_attempt),
-            AckOutcome::Recorded
-        );
-        let before = std::fs::read(store.join(KEY_ACK_FILE)).unwrap();
-
-        let second = marker_for_key(&store, &b);
-        let second_attempt = Some(second.attempt());
-        drop(second);
-        fail_next_replace();
-        assert_eq!(
-            record_key_acknowledgement(&store, &b, Some(&b), second_attempt),
-            AckOutcome::Storage
-        );
-        assert_eq!(
-            std::fs::read(store.join(KEY_ACK_FILE)).unwrap(),
-            before,
-            "the previous record must survive a failed replacement"
-        );
-        assert_eq!(acknowledged_key(&store), Some(a), "B must not look saved");
-        assert!(matches!(read_marker(&store), MarkerState::Recorded(_)));
-        let leftovers: Vec<String> = std::fs::read_dir(&store)
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-            .filter(|name| name != SETUP_MARKER && name != KEY_ACK_FILE)
-            .collect();
-        assert!(leftovers.is_empty(), "temporary files left behind: {leftovers:?}");
-        let _ = std::fs::remove_dir_all(&store);
-    }
-
-    #[test]
-    fn only_a_valid_versioned_ack_record_counts_as_saved() {
-        let store = test_store("ack-schema");
-        let a = SsssKeyId::public("public-key-a").unwrap();
-        let path = store.join(KEY_ACK_FILE);
-        let valid = KeyAcknowledgement { v: ACK_VERSION, key_id: a.clone() };
-        let mut unknown_version = serde_json::to_value(&valid).unwrap();
-        unknown_version["v"] = 2.into();
-        let mut extra = serde_json::to_value(&valid).unwrap();
-        extra.as_object_mut().unwrap().insert("extra".to_owned(), true.into());
-        let mut bad_key = serde_json::to_value(&valid).unwrap();
-        bad_key["key_id"] = "has space".into();
-        let cases = [
-            Vec::new(),
-            b"{".to_vec(),
-            serde_json::to_vec(&unknown_version).unwrap(),
-            serde_json::to_vec(&extra).unwrap(),
-            serde_json::to_vec(&bad_key).unwrap(),
-        ];
-        for body in cases {
-            std::fs::write(&path, &body).unwrap();
-            assert_eq!(
-                acknowledged_key(&store),
-                None,
-                "{}",
-                String::from_utf8_lossy(&body)
-            );
-        }
-        std::fs::write(&path, serde_json::to_vec(&valid).unwrap()).unwrap();
-        assert_eq!(acknowledged_key(&store), Some(a));
-        let _ = std::fs::remove_dir_all(&store);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn the_saved_key_record_is_private_and_carries_no_secret_material() {
-        use std::os::unix::fs::PermissionsExt;
-        let store = test_store("ack-private");
-        let secret = "EsT s3cr3t RECOVERY key SENTINEL aBcD";
-        let a = SsssKeyId::public("public-key-a").unwrap();
-        let marker = marker_for_key(&store, &a);
-        let attempt = Some(marker.attempt());
-        drop(marker);
-        assert_eq!(
-            record_key_acknowledgement(&store, &a, Some(&a), attempt),
-            AckOutcome::Recorded
-        );
-        let path = store.join(KEY_ACK_FILE);
-        let text = std::fs::read_to_string(&path).unwrap();
-        assert!(!text.contains(secret));
-        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
-        let mut keys: Vec<&str> =
-            value.as_object().unwrap().keys().map(String::as_str).collect();
-        keys.sort_unstable();
-        assert_eq!(keys, ["key_id", "v"]);
-        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
-        assert_eq!(mode & 0o077, 0, "group and others must not read the record");
-        let _ = std::fs::remove_dir_all(&store);
-    }
-
-    #[tokio::test]
-    async fn retirement_while_the_key_identity_is_pending_writes_no_saved_flag() {
-        let store = test_store("ack-retired");
-        let a = SsssKeyId::public("public-key-a").unwrap();
-        let marker = marker_for_key(&store, &a);
-        let attempt = Some(marker.attempt());
-        drop(marker);
-        let events: crate::EventQueueRef =
-            std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new()));
-        let timelines = crate::timeline::TimelineRegistry::new(events);
-        let lifecycle = timelines.lifecycle();
-        let pending = async {
-            timelines.advance_lifecycle();
-            Some(a.clone())
-        };
-        let outcome = crate::confirm_and_acknowledge_key(
-            &store, &a, lifecycle, &timelines, attempt, pending,
-        )
-        .await;
-        assert_eq!(outcome, None);
-        assert_eq!(acknowledged_key(&store), None);
-        assert!(matches!(read_marker(&store), MarkerState::Recorded(_)));
-        let _ = std::fs::remove_dir_all(&store);
-    }
-
-    #[tokio::test]
-    async fn confirmation_and_apply_agree_on_the_key_before_recording() {
-        let store = test_store("ack-confirm-apply");
-        let a = SsssKeyId::public("public-key-a").unwrap();
-        let b = SsssKeyId::public("public-key-b").unwrap();
-        let marker = marker_for_key(&store, &a);
-        let attempt = Some(marker.attempt());
-        drop(marker);
-        let events: crate::EventQueueRef =
-            std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new()));
-        let timelines = crate::timeline::TimelineRegistry::new(events);
-        let lifecycle = timelines.lifecycle();
-        let changed = async { Some(b.clone()) };
-        assert_eq!(
-            crate::confirm_and_acknowledge_key(
-                &store, &a, lifecycle, &timelines, attempt, changed,
-            )
-            .await,
-            Some(AckOutcome::KeyChanged)
-        );
-        assert_eq!(acknowledged_key(&store), None);
-        assert!(matches!(read_marker(&store), MarkerState::Recorded(_)));
-        let _ = std::fs::remove_dir_all(&store);
-    }
-
-    #[test]
-    fn a_retired_acknowledgement_operation_cannot_settle_as_saved() {
-        use crate::opoutcome::{
-            Admission, Family, Ledger, OperationKey, Settlement, Terminal,
-        };
-        let ledger = Ledger::new(4);
-        let key = OperationKey::new(3, 9, 21);
-        let Admission::Accepted(guard) = ledger.admit(key, Family::Identity) else {
-            panic!("the acknowledgement operation must be admitted");
-        };
-        assert_eq!(ledger.retire_lifecycle(3, 9), 1);
-        assert_eq!(guard.finish(Terminal::Succeeded), Settlement::Stale);
-        assert!(
-            ledger.take_terminal(&key).is_none(),
-            "a retired account must not deliver a saved terminal"
-        );
     }
 
     fn key_id(value: &str) -> SsssKeyId {
@@ -2926,6 +2813,75 @@ mod tests {
             RecoveryPartlyApplied,
             "an interrupted restore reports what actually applied"
         );
+
+        let same_restore = MarkerState::Recorded(setup_record(
+            SetupAction::Recover,
+            SetupPhase::MutationStarted,
+            healthy.clone(),
+            None,
+        ));
+        assert_eq!(
+            verdict(&same_restore, &good, Some(&ack), identity, false),
+            ReconcileRequired,
+            "restore facts that match the baseline cannot prove it applied anything"
+        );
+
+        let restore_done = MarkerState::Recorded(setup_record(
+            SetupAction::Recover,
+            SetupPhase::ResultKnown,
+            healthy.clone(),
+            None,
+        ));
+        assert_eq!(
+            verdict(&restore_done, &good, Some(&ack), identity, false),
+            Reconciled,
+            "only a recorded restore result may reconcile"
+        );
+        let restore_with_key = MarkerState::Recorded(setup_record(
+            SetupAction::Recover,
+            SetupPhase::ResultKnown,
+            healthy.clone(),
+            Some("key-a"),
+        ));
+        assert_eq!(
+            verdict(&restore_with_key, &good, Some(&ack), identity, false),
+            Unknown,
+            "a restore must not record a minted key"
+        );
+
+        let stale_mint = MarkerState::Recorded(setup_record(
+            SetupAction::Enable,
+            SetupPhase::ResultKnown,
+            healthy.clone(),
+            Some("key-b"),
+        ));
+        assert_eq!(
+            verdict(&stale_mint, &good, Some(&ack), identity, false),
+            Unknown,
+            "a recorded result that is not the current key cannot be reconciled"
+        );
+        let no_result_key = MarkerState::Recorded(setup_record(
+            SetupAction::Enable,
+            SetupPhase::ResultKnown,
+            healthy.clone(),
+            None,
+        ));
+        assert_eq!(
+            verdict(&no_result_key, &good, Some(&ack), identity, false),
+            ReconcileRequired,
+            "a minted key without a recorded identity is unproven"
+        );
+        let unknown_action = MarkerState::Recorded(setup_record(
+            SetupAction::Unknown,
+            SetupPhase::ResultKnown,
+            healthy.clone(),
+            Some("key-a"),
+        ));
+        assert_eq!(
+            verdict(&unknown_action, &good, Some(&ack), identity, false),
+            ReconcileRequired,
+            "without the action the recorded result cannot be interpreted"
+        );
     }
 
     #[test]
@@ -3058,17 +3014,81 @@ mod tests {
         let store = test_store("settle");
         let marker =
             SetupMarker::begin(&store, SetupAction::Enable, RecoveryFacts::unknown()).unwrap();
-        let attempt = marker.attempt();
+        let identity = FactsIdentity { lifecycle: 5, attempt: marker.attempt() };
         drop(marker);
         for state in [Unknown, ReconcileRequired, KeyNotAcknowledged, RecoveryPartlyApplied] {
-            assert!(!settle_marker(&store, attempt, state), "{state:?} must keep the marker");
+            assert!(
+                !settle_marker(&store, identity, 5, state),
+                "{state:?} must keep the marker"
+            );
             assert!(matches!(read_marker(&store), MarkerState::Recorded(_)));
         }
         assert!(
-            !settle_marker(&store, attempt + 1, NoChange),
+            !settle_marker(
+                &store,
+                FactsIdentity { lifecycle: 5, attempt: identity.attempt + 1 },
+                5,
+                NoChange,
+            ),
             "a newer attempt is not this one"
         );
-        assert!(settle_marker(&store, attempt, NoChange));
+        assert!(
+            !settle_marker(&store, identity, 6, NoChange),
+            "a retired lifecycle cannot settle"
+        );
+        assert!(settle_marker(&store, identity, 5, NoChange));
+        assert!(matches!(read_marker(&store), MarkerState::Absent));
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn a_stale_settlement_cannot_remove_a_newer_attempt() {
+        use RecoveryReconciliation::NoChange;
+        let store = test_store("stale-settle");
+        let first =
+            SetupMarker::begin(&store, SetupAction::Enable, RecoveryFacts::unknown()).unwrap();
+        let first_identity = FactsIdentity { lifecycle: 3, attempt: first.attempt() };
+        drop(first);
+
+        let second =
+            SetupMarker::begin(&store, SetupAction::ResetKey, RecoveryFacts::unknown()).unwrap();
+        let second_attempt = second.attempt();
+        drop(second);
+
+        assert!(
+            !settle_marker(&store, first_identity, 3, NoChange),
+            "the first attempt's verdict must not delete the second marker"
+        );
+        match read_marker(&store) {
+            MarkerState::Recorded(record) => assert_eq!(record.attempt, second_attempt),
+            other => panic!("expected the newer marker, got {other:?}"),
+        }
+        let second_identity =
+            FactsIdentity { lifecycle: 3, attempt: second_attempt };
+        assert!(settle_marker(&store, second_identity, 3, NoChange));
+        assert!(matches!(read_marker(&store), MarkerState::Absent));
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn a_settlement_revalidates_the_running_attempt_and_lifecycle() {
+        use RecoveryReconciliation::NoChange;
+        let store = test_store("settle-guard");
+        let running =
+            SetupMarker::begin(&store, SetupAction::Enable, RecoveryFacts::unknown()).unwrap();
+        let identity = FactsIdentity { lifecycle: 4, attempt: running.attempt() };
+        assert!(
+            !settle_marker(&store, identity, 4, NoChange),
+            "a running setup cannot settle"
+        );
+        assert!(matches!(read_marker(&store), MarkerState::Recorded(_)));
+        drop(running);
+        assert!(
+            !settle_marker(&store, identity, 5, NoChange),
+            "a retired lifecycle cannot settle"
+        );
+        assert!(matches!(read_marker(&store), MarkerState::Recorded(_)));
+        assert!(settle_marker(&store, identity, 4, NoChange));
         assert!(matches!(read_marker(&store), MarkerState::Absent));
         let _ = std::fs::remove_dir_all(&store);
     }
@@ -3124,6 +3144,301 @@ mod tests {
         assert!(!setup_in_flight(&store));
         acknowledge_interrupted_setup(&store);
         let _ = std::fs::remove_dir_all(&store);
+    }
+
+    fn marker_for_key(store: &Path, key: &SsssKeyId) -> SetupMarker {
+        let mut marker =
+            SetupMarker::begin(store, SetupAction::Enable, RecoveryFacts::unknown()).unwrap();
+        marker.mutation_started().unwrap();
+        marker.result_known(Some(key.clone())).unwrap();
+        marker
+    }
+
+    #[test]
+    fn an_acknowledgement_for_key_a_cannot_mark_a_rotated_key_b_saved() {
+        let store = test_store("ack-rotation");
+        let a = SsssKeyId::public("public-key-a").unwrap();
+        let b = SsssKeyId::public("public-key-b").unwrap();
+        let first = marker_for_key(&store, &a);
+        let first_attempt = Some(first.attempt());
+        drop(first);
+
+        assert_eq!(
+            record_key_acknowledgement(&store, &a, Some(&a), first_attempt),
+            AckOutcome::Recorded
+        );
+        assert_eq!(acknowledged_key(&store), Some(a.clone()));
+        assert!(matches!(read_marker(&store), MarkerState::Absent));
+
+        let second = marker_for_key(&store, &b);
+        let second_attempt = Some(second.attempt());
+        drop(second);
+        assert_eq!(
+            record_key_acknowledgement(&store, &a, Some(&b), second_attempt),
+            AckOutcome::KeyChanged
+        );
+        assert_eq!(
+            record_key_acknowledgement(&store, &a, Some(&b), first_attempt),
+            AckOutcome::KeyChanged
+        );
+        assert_eq!(acknowledged_key(&store), Some(a), "B must not look saved");
+        assert!(
+            matches!(read_marker(&store), MarkerState::Recorded(_)),
+            "the rotated marker stays for reconciliation"
+        );
+
+        assert_eq!(
+            record_key_acknowledgement(&store, &b, Some(&b), second_attempt),
+            AckOutcome::Recorded
+        );
+        assert_eq!(acknowledged_key(&store), Some(b));
+        assert!(matches!(read_marker(&store), MarkerState::Absent));
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn unavailable_key_facts_never_mark_a_key_saved() {
+        let store = test_store("ack-unknown");
+        let a = SsssKeyId::public("public-key-a").unwrap();
+        let marker = marker_for_key(&store, &a);
+        let attempt = Some(marker.attempt());
+        drop(marker);
+
+        assert_eq!(
+            record_key_acknowledgement(&store, &a, None, attempt),
+            AckOutcome::FactsUnavailable
+        );
+        assert_eq!(acknowledged_key(&store), None);
+        assert!(matches!(read_marker(&store), MarkerState::Recorded(_)));
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn acknowledging_a_key_preserves_markers_without_a_matching_known_result() {
+        let store = test_store("ack-unresolved-marker");
+        let a = SsssKeyId::public("public-key-a").unwrap();
+        let b = SsssKeyId::public("public-key-b").unwrap();
+        for (phase, post) in [
+            (SetupPhase::Prepared, None),
+            (SetupPhase::MutationStarted, None),
+            (SetupPhase::ResultKnown, None),
+            (SetupPhase::ResultKnown, Some(b)),
+        ] {
+            let mut marker = SetupMarker::begin(
+                &store, SetupAction::ResetKey, RecoveryFacts::unknown(),
+            ).unwrap();
+            if phase != SetupPhase::Prepared {
+                marker.mutation_started().unwrap();
+            }
+            if phase == SetupPhase::ResultKnown {
+                marker.result_known(post).unwrap();
+            }
+            let attempt = Some(marker.attempt());
+            let before = marker_bytes(&store);
+            drop(marker);
+            assert_eq!(
+                record_key_acknowledgement(&store, &a, Some(&a), attempt),
+                AckOutcome::Recorded
+            );
+            assert_eq!(acknowledged_key(&store), Some(a.clone()));
+            assert_eq!(marker_bytes(&store), before, "phase: {phase:?}");
+        }
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn a_new_setup_attempt_between_confirmation_and_apply_is_refused() {
+        let store = test_store("ack-race");
+        let a = SsssKeyId::public("public-key-a").unwrap();
+        let b = SsssKeyId::public("public-key-b").unwrap();
+        let first = marker_for_key(&store, &a);
+        let first_attempt = Some(first.attempt());
+        drop(first);
+        let second = marker_for_key(&store, &b);
+        let second_attempt = second.attempt();
+        drop(second);
+
+        assert_eq!(
+            record_key_acknowledgement(&store, &b, Some(&b), first_attempt),
+            AckOutcome::StaleAttempt
+        );
+        assert_eq!(
+            record_key_acknowledgement(&store, &b, Some(&b), None),
+            AckOutcome::StaleAttempt,
+            "a marker that appeared after dispatch is a newer attempt"
+        );
+        assert_eq!(acknowledged_key(&store), None);
+        match read_marker(&store) {
+            MarkerState::Recorded(record) => assert_eq!(record.attempt, second_attempt),
+            other => panic!("expected the newer marker, got {other:?}"),
+        }
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn a_failed_acknowledgement_write_leaves_the_previous_saved_key_and_marker() {
+        let store = test_store("ack-write-failure");
+        let a = SsssKeyId::public("public-key-a").unwrap();
+        let b = SsssKeyId::public("public-key-b").unwrap();
+        let first = marker_for_key(&store, &a);
+        let first_attempt = Some(first.attempt());
+        drop(first);
+        assert_eq!(
+            record_key_acknowledgement(&store, &a, Some(&a), first_attempt),
+            AckOutcome::Recorded
+        );
+        let before = std::fs::read(store.join(KEY_ACK_FILE)).unwrap();
+
+        let second = marker_for_key(&store, &b);
+        let second_attempt = Some(second.attempt());
+        drop(second);
+        fail_next_replace();
+        assert_eq!(
+            record_key_acknowledgement(&store, &b, Some(&b), second_attempt),
+            AckOutcome::Storage
+        );
+        assert_eq!(
+            std::fs::read(store.join(KEY_ACK_FILE)).unwrap(),
+            before,
+            "the previous record must survive a failed replacement"
+        );
+        assert_eq!(acknowledged_key(&store), Some(a), "B must not look saved");
+        assert!(matches!(read_marker(&store), MarkerState::Recorded(_)));
+        let leftovers: Vec<String> = std::fs::read_dir(&store)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name != SETUP_MARKER && name != KEY_ACK_FILE)
+            .collect();
+        assert!(leftovers.is_empty(), "temporary files left behind: {leftovers:?}");
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn only_a_valid_versioned_ack_record_counts_as_saved() {
+        let store = test_store("ack-schema");
+        let a = SsssKeyId::public("public-key-a").unwrap();
+        let path = store.join(KEY_ACK_FILE);
+        let valid = KeyAcknowledgement { v: ACK_VERSION, key_id: a.clone() };
+        let mut unknown_version = serde_json::to_value(&valid).unwrap();
+        unknown_version["v"] = 2.into();
+        let mut extra = serde_json::to_value(&valid).unwrap();
+        extra.as_object_mut().unwrap().insert("extra".to_owned(), true.into());
+        let mut bad_key = serde_json::to_value(&valid).unwrap();
+        bad_key["key_id"] = "has space".into();
+        let cases = [
+            Vec::new(),
+            b"{".to_vec(),
+            serde_json::to_vec(&unknown_version).unwrap(),
+            serde_json::to_vec(&extra).unwrap(),
+            serde_json::to_vec(&bad_key).unwrap(),
+        ];
+        for body in cases {
+            std::fs::write(&path, &body).unwrap();
+            assert_eq!(
+                acknowledged_key(&store),
+                None,
+                "{}",
+                String::from_utf8_lossy(&body)
+            );
+        }
+        std::fs::write(&path, serde_json::to_vec(&valid).unwrap()).unwrap();
+        assert_eq!(acknowledged_key(&store), Some(a));
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_saved_key_record_is_private_and_carries_no_secret_material() {
+        use std::os::unix::fs::PermissionsExt;
+        let store = test_store("ack-private");
+        let secret = "EsT s3cr3t RECOVERY key SENTINEL aBcD";
+        let a = SsssKeyId::public("public-key-a").unwrap();
+        let marker = marker_for_key(&store, &a);
+        let attempt = Some(marker.attempt());
+        drop(marker);
+        assert_eq!(
+            record_key_acknowledgement(&store, &a, Some(&a), attempt),
+            AckOutcome::Recorded
+        );
+        let path = store.join(KEY_ACK_FILE);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(!text.contains(secret));
+        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let mut keys: Vec<&str> =
+            value.as_object().unwrap().keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        assert_eq!(keys, ["key_id", "v"]);
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o077, 0, "group and others must not read the record");
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[tokio::test]
+    async fn retirement_while_the_key_identity_is_pending_writes_no_saved_flag() {
+        let store = test_store("ack-retired");
+        let a = SsssKeyId::public("public-key-a").unwrap();
+        let marker = marker_for_key(&store, &a);
+        let attempt = Some(marker.attempt());
+        drop(marker);
+        let events: crate::EventQueueRef =
+            std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new()));
+        let timelines = crate::timeline::TimelineRegistry::new(events);
+        let lifecycle = timelines.lifecycle();
+        let pending = async {
+            timelines.advance_lifecycle();
+            Some(a.clone())
+        };
+        let outcome = crate::confirm_and_acknowledge_key(
+            &store, &a, lifecycle, &timelines, attempt, pending,
+        )
+        .await;
+        assert_eq!(outcome, None);
+        assert_eq!(acknowledged_key(&store), None);
+        assert!(matches!(read_marker(&store), MarkerState::Recorded(_)));
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[tokio::test]
+    async fn confirmation_and_apply_agree_on_the_key_before_recording() {
+        let store = test_store("ack-confirm-apply");
+        let a = SsssKeyId::public("public-key-a").unwrap();
+        let b = SsssKeyId::public("public-key-b").unwrap();
+        let marker = marker_for_key(&store, &a);
+        let attempt = Some(marker.attempt());
+        drop(marker);
+        let events: crate::EventQueueRef =
+            std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new()));
+        let timelines = crate::timeline::TimelineRegistry::new(events);
+        let lifecycle = timelines.lifecycle();
+        let changed = async { Some(b.clone()) };
+        assert_eq!(
+            crate::confirm_and_acknowledge_key(
+                &store, &a, lifecycle, &timelines, attempt, changed,
+            )
+            .await,
+            Some(AckOutcome::KeyChanged)
+        );
+        assert_eq!(acknowledged_key(&store), None);
+        assert!(matches!(read_marker(&store), MarkerState::Recorded(_)));
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn a_retired_acknowledgement_operation_cannot_settle_as_saved() {
+        use crate::opoutcome::{
+            Admission, Family, Ledger, OperationKey, Settlement, Terminal,
+        };
+        let ledger = Ledger::new(4);
+        let key = OperationKey::new(3, 9, 21);
+        let Admission::Accepted(guard) = ledger.admit(key, Family::Identity) else {
+            panic!("the acknowledgement operation must be admitted");
+        };
+        assert_eq!(ledger.retire_lifecycle(3, 9), 1);
+        assert_eq!(guard.finish(Terminal::Succeeded), Settlement::Stale);
+        assert!(
+            ledger.take_terminal(&key).is_none(),
+            "a retired account must not deliver a saved terminal"
+        );
     }
 
     struct ControlledPreflight {
@@ -3369,7 +3684,8 @@ mod tests {
         );
         assert!(settle_marker(
             &store,
-            attempt,
+            FactsIdentity { lifecycle: 6, attempt },
+            6,
             RecoveryReconciliation::Reconciled
         ));
         assert!(matches!(read_marker(&store), MarkerState::Absent));
@@ -3403,39 +3719,9 @@ mod tests {
             RecoveryReconciliation::Unknown,
             "a result from another attempt cannot clear the marker"
         );
-        assert!(!settle_marker(&store, attempt, RecoveryReconciliation::Unknown));
+        assert!(!settle_marker(&store, FactsIdentity { lifecycle: 6, attempt }, 6, RecoveryReconciliation::Unknown));
         assert!(matches!(read_marker(&store), MarkerState::Recorded(_)));
         acknowledge_interrupted_setup(&store);
-        let _ = std::fs::remove_dir_all(&store);
-    }
-
-    #[test]
-    fn a_completed_cross_signing_result_is_not_an_interruption_and_only_a_matching_reconciliation_clears_it() {
-        let store = test_store("result-known");
-        let mut marker =
-            SetupMarker::begin(&store, SetupAction::Enable, RecoveryFacts::unknown()).unwrap();
-        let attempt = marker.attempt();
-        marker.mutation_started().unwrap();
-        marker.result_known(None).unwrap();
-        drop(marker);
-        assert!(
-            !interrupted_setup_to_report(&store, next_bridge_id(), 1),
-            "a completed result is not an interrupted attempt"
-        );
-        assert_eq!(phase_on_disk(&store), Some(SetupPhase::ResultKnown));
-
-        acknowledge_interrupted_setup(&store);
-        assert!(
-            store.join(SETUP_MARKER).exists(),
-            "displaying a prompt never acknowledges a completed key"
-        );
-        assert!(
-            !acknowledge_reconciled_attempt(&store, attempt + 1),
-            "a non-matching attempt stays untouched"
-        );
-        assert!(store.join(SETUP_MARKER).exists());
-        assert!(acknowledge_reconciled_attempt(&store, attempt));
-        assert!(!store.join(SETUP_MARKER).exists());
         let _ = std::fs::remove_dir_all(&store);
     }
 }

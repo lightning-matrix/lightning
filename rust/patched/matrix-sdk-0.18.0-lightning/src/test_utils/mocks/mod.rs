@@ -2052,6 +2052,14 @@ impl<'a, T> MockEndpoint<'a, T> {
         self.respond_with(ResponseTemplate::new(500))
     }
 
+    /// Returns a mocked endpoint that 404s with the Matrix `M_NOT_FOUND` code.
+    pub fn matrix_not_found(self) -> MatrixMock<'a> {
+        self.respond_with(ResponseTemplate::new(404).set_body_json(json!({
+            "errcode": "M_NOT_FOUND",
+            "error": "Not found",
+        })))
+    }
+
     /// Returns a mocked endpoint that emulates an unimplemented endpoint, i.e
     /// responds with a 404 HTTP status code and an `M_UNRECOGNIZED` Matrix
     /// error code.

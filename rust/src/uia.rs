@@ -915,20 +915,6 @@ fn mark_mutation_started(job: &mut CrossSigningJob) -> Result<(), &'static str> 
     Ok(())
 }
 
-async fn lookup_public_key_id(client: &Client) -> Option<SsssKeyId> {
-    use matrix_sdk::ruma::events::secret_storage::default_key::SecretStorageDefaultKeyEventContent;
-
-    let raw = client
-        .account()
-        .fetch_account_data_static::<SecretStorageDefaultKeyEventContent>()
-        .await
-        .ok()
-        .flatten()?;
-    raw.deserialize()
-        .ok()
-        .and_then(|content| SsssKeyId::public(&content.key_id))
-}
-
 const LOOKUP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// The attempt still owns its record and the account lifecycle is current
@@ -1051,6 +1037,7 @@ pub(crate) async fn run_cross_signing_pass(
     if !timelines.lifecycle_current(lifecycle) {
         return;
     }
+    let post_key_id = key_id.clone();
     let action = job.action.clone();
     let result = move |ok: bool, key: Option<String>, category: &str| {
         json!({
@@ -1064,14 +1051,15 @@ pub(crate) async fn run_cross_signing_pass(
     match drive {
         Drive::Done(key) => {
             let delivered = match job.attempt.take() {
-                Some(mut attempt) => {
+                Some(mut attempt) if key.is_none() || post_key_id.is_some() => {
                     settle_attempt(
                         &mut attempt,
-                        lookup_public_key_id(&client),
+                        std::future::ready(post_key_id),
                         || timelines.lifecycle_current(lifecycle),
                     )
                     .await
                 }
+                Some(attempt) => attempt.is_current(),
                 None => timelines.lifecycle_current(lifecycle),
             };
             if delivered && timelines.lifecycle_current(lifecycle) {
@@ -2059,28 +2047,17 @@ mod cross_signing_server_tests {
             let _ = release_rx.await;
             SsssKeyId::public("first-public-key")
         };
-        let first_attempt = first.attempt();
         let task = tokio::spawn(async move { settle_attempt(&mut first, lookup, || true).await });
         started_rx.await.expect("the lookup must start");
-        let expected = crate::recovery::read_marker(&store);
-        let blocked = SetupMarker::begin_claimed(
-            &store,
-            SetupAction::ResetKey,
-            RecoveryFacts::unknown(),
-            &expected,
-            || true,
-        );
         assert!(
-            matches!(blocked, Err(crate::recovery::ClaimError::Busy)),
-            "a second claim while this attempt is in flight is Busy"
+            SetupMarker::begin(&store, SetupAction::ResetKey, RecoveryFacts::unknown()).is_err(),
+            "a live local attempt excludes another claimant"
         );
-        let second_attempt = first_attempt + 1;
-        SetupMarker::overwrite_for_test(
-            &store,
-            SetupAction::ResetKey,
-            SetupPhase::Prepared,
-            second_attempt,
-        );
+        let other_store = test_store("superseding-attempt");
+        let second =
+            SetupMarker::begin(&other_store, SetupAction::ResetKey, RecoveryFacts::unknown()).unwrap();
+        let second_attempt = second.attempt();
+        std::fs::rename(other_store.join(ATTEMPT_FILE), store.join(ATTEMPT_FILE)).unwrap();
         release.send(()).unwrap();
         assert!(
             !task.await.unwrap(),
@@ -2094,6 +2071,8 @@ mod cross_signing_server_tests {
             }
             other => panic!("expected the second record, got {other:?}"),
         }
+        drop(second);
+        let _ = std::fs::remove_dir_all(&other_store);
         let _ = std::fs::remove_dir_all(&store);
     }
 
@@ -2195,22 +2174,12 @@ mod cross_signing_server_tests {
                     _ => "result_known",
                 };
                 assert_eq!(record["phase"], phase);
-                if step < 2 {
-                    assert!(crate::recovery::interrupted_setup_to_report(
-                        &store,
-                        crate::recovery::next_bridge_id(),
-                        1,
-                    ));
-                } else {
-                    assert!(
-                        !crate::recovery::interrupted_setup_to_report(
-                            &store,
-                            crate::recovery::next_bridge_id(),
-                            1,
-                        ),
-                        "a completed result is not an interrupted attempt"
-                    );
-                }
+                let bridge = crate::recovery::next_bridge_id();
+                assert!(
+                    crate::recovery::interrupted_setup_to_report(&store, bridge, 1),
+                    "{phase} {action} must stay reportable until acknowledged"
+                );
+                crate::recovery::acknowledge_interrupted_setup(&store);
                 let _ = std::fs::remove_dir_all(&store);
             }
         }

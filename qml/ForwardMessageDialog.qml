@@ -5,6 +5,8 @@ import MatrixClient
 
 Dialog {
     id: root
+    property bool lockPreserveDraft: false
+    property bool lockHidden: false
     objectName: "forwardMessageDialog"
     modal: true
     focus: true
@@ -16,11 +18,25 @@ Dialog {
     padding: AppTheme.spacing16
 
     property string searchText: ""
-    // A shrunken filtered list must start at its top, not at the stale
-    // offset of the longer one (a blank band above the first row).
-    onSearchTextChanged: targetList.positionViewAtBeginning()
+    onOpened: searchField.forceActiveFocus()
+
+    function sendTo(roomId) {
+        if (root.visible && root.active && !app.forward.busy
+                && targetList.model.canForwardTo(roomId))
+            app.forward.forwardTo(roomId)
+    }
+
+    ForwardRoomPickerKeys {
+        id: pickerKeys
+        parent: root.background
+        list: targetList
+        searchField: searchField
+        ready: root.visible && root.active && !app.forward.busy
+        onActivated: (roomId) => root.sendTo(roomId)
+    }
 
     readonly property bool active: app.forward.active
+    readonly property bool lockRequestActive: active
     readonly property var activeAccount:
         app.accounts && app.accounts.activeUserId
         && app.accounts.activeUserId.length > 0
@@ -36,14 +52,20 @@ Dialog {
     }
     onActiveChanged: {
         if (active) {
+            lockHidden = false
             root.searchText = ""
+            pickerKeys.resetHighlight()
             open()
-            Qt.callLater(function() { searchField.forceActiveFocus() })
+        } else if (lockHidden) {
+            lockHidden = false
+            root.searchText = ""
         } else if (opened) {
             close()
         }
     }
     onClosed: {
+        if (lockHidden)
+            return
         root.searchText = ""
         if (app.forward.active)
             app.forward.cancel()
@@ -57,6 +79,10 @@ Dialog {
     }
 
     contentItem: ColumnLayout {
+        Keys.onShortcutOverride: (event) => {
+            if (pickerKeys.claims(event))
+                event.accepted = true
+        }
         spacing: AppTheme.spacing12
 
         RowLayout {
@@ -136,6 +162,7 @@ Dialog {
         AppTextField {
             id: searchField
             objectName: "forwardRoomSearchField"
+            Keys.forwardTo: [pickerKeys]
             Layout.fillWidth: true
             storm: true
             searchIcon: true
@@ -155,10 +182,14 @@ Dialog {
                 objectName: "forwardTargetRoomList"
                 anchors.fill: parent
                 clip: true
+                keyNavigationEnabled: false
+                currentIndex: -1
+                Keys.forwardTo: [pickerKeys]
                 spacing: AppTheme.spacing4
                 model: RoomPickerModel {
                     sourceModel: app.allRooms
                     query: root.searchText
+                    onQueryChanged: pickerKeys.resetHighlight()
                 }
                 ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
 
@@ -184,8 +215,8 @@ Dialog {
                     width: targetList.width
                     height: 64
                     radius: AppTheme.radiusMd
-                    color: rowHover.hovered ? AppTheme.stormSelection
-                                            : "transparent"
+                    color: rowHover.hovered || pickerKeys.highlightedRoomId === roomId
+                           ? AppTheme.stormSelection : "transparent"
                     HoverHandler { id: rowHover; enabled: !app.forward.busy }
 
                     Accessible.role: Accessible.ListItem
@@ -195,7 +226,7 @@ Dialog {
                         : qsTr("%1 (%2)")
                               .arg(targetRow.visibleName)
                               .arg(targetRow.addressLine)
-                    Accessible.onPressAction: forwardButton.clicked()
+                    Accessible.onPressAction: root.sendTo(targetRow.roomId)
 
                     RowLayout {
                         anchors.fill: parent
@@ -253,11 +284,13 @@ Dialog {
                             text: qsTr("Send")
                             Accessible.name: qsTr("Forward to %1")
                                             .arg(targetRow.visibleName)
-                            onClicked: app.forward.forwardTo(targetRow.roomId)
+                            Keys.forwardTo: [pickerKeys]
+                            onClicked: root.sendTo(targetRow.roomId)
                             onActiveFocusChanged: {
-                                if (activeFocus)
-                                    targetList.positionViewAtIndex(
-                                        index, ListView.Contain)
+                                if (activeFocus) {
+                                    pickerKeys.highlight(index)
+                                    targetList.positionViewAtIndex(index, ListView.Contain)
+                                }
                             }
                         }
                     }
