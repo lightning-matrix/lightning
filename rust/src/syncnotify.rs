@@ -642,7 +642,7 @@ mod tests {
         let first = EventId::parse("$first:example.org").unwrap();
         assert_eq!(pending.remember(room, &first, true), (true, None));
         assert_eq!(pending.remember(room, &first, false), (false, None));
-        for i in 0..MAX_PENDING_UTDS {
+        for i in 0..MAX_PENDING_UTDS - 1 {
             let id = EventId::parse(format!("$fill{i}:example.org")).unwrap();
             let _ = pending.remember(room, &id, false);
         }
