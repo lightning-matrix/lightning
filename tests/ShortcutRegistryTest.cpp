@@ -264,6 +264,32 @@ private Q_SLOTS:
         QVERIFY(reopened.repliesPopupActionForKey(Qt::Key_F, Qt::AltModifier).isEmpty());
     }
 
+    void dialogShortcutsHaveDistinctLabelsAndHelp()
+    {
+        SettingsManager settings;
+        ShortcutRegistry registry(&settings);
+        QCOMPARE(registry.descriptionFor(QStringLiteral("dialog.previousItem")),
+                 QStringLiteral("Select previous item"));
+        QCOMPARE(registry.descriptionFor(QStringLiteral("dialog.nextItem")),
+                 QStringLiteral("Select next item"));
+        QCOMPARE(registry.descriptionFor(QStringLiteral("dialog.activate")),
+                 QStringLiteral("Activate selected item"));
+        QCOMPARE(registry.descriptionFor(QStringLiteral("dialog.focusInput")),
+                 QStringLiteral("Focus text field"));
+        QCOMPARE(registry.descriptionFor(QStringLiteral("dialog.close")),
+                 QStringLiteral("Dismiss current dialog, popup or menu"));
+        for (const auto *id : {"dialog.previousItem", "dialog.nextItem", "dialog.focusInput", "dialog.close"}) {
+            const QString help = roleFor(registry, QString::fromLatin1(id), ShortcutRegistry::ShadowNoteRole);
+            QVERIFY(!help.isEmpty());
+            QVERIFY(!help.contains(QStringLiteral("In dialogs")));
+        }
+        QCOMPARE(roleFor(registry, QStringLiteral("dialog.activate"), ShortcutRegistry::ShadowNoteRole),
+                 QStringLiteral("An optional alternative to Enter. Acts on the highlighted item or focused button. "
+                                "Enter may do something different depending on where focus is."));
+        QCOMPARE(roleFor(registry, QStringLiteral("dialog.focusInput"), ShortcutRegistry::ShadowNoteRole),
+                 QStringLiteral("Focuses the search or input field without changing its text or moving the caret."));
+    }
+
     void repliesPopupInheritsDialogKeysUntilOverridden()
     {
         SettingsManager settings;

@@ -10,6 +10,7 @@
 #include "app/ShortcutRegistry.h"
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
@@ -125,6 +126,33 @@ private slots:
     {
         delete m_engine;
         delete m_controller;
+    }
+
+    void dialogShortcutCardExplainsScopeBeforeTheBindings()
+    {
+        openSection(QStringLiteral("shortcuts"));
+        auto *heading = item("shortcutDialogsHeading");
+        auto *intro = item("shortcutDialogsScopeHelp");
+        auto *previous = item("shortcutRow_dialog.previousItem");
+        QVERIFY(heading && intro && previous);
+        QTRY_VERIFY(intro->isVisible());
+        QCOMPARE(heading->property("text").toString(), QStringLiteral("Dialogs"));
+        const auto text = intro->property("text").toString();
+        for (const auto *surface : { "Activity", "Quick Switcher", "Settings", "Forward", "Replies",
+                                    "message menu", "Delete/Remove", "emoji suggestions",
+                                    "reaction pickers" })
+            QVERIFY2(text.contains(QString::fromLatin1(surface)), surface);
+        QVERIFY(text.contains(QStringLiteral("Enter keeps its usual behavior")));
+        QVERIFY(text.contains(QStringLiteral("can do something different from Activate")));
+        QVERIFY(text.contains(QStringLiteral("Ctrl+C copies selected text instead of dismissing")));
+        QVERIFY(!text.contains(QLatin1Char('\n')));
+        auto *hint = item("shortcutShadow_dialog.previousItem");
+        QVERIFY(hint);
+        QCOMPARE(QQmlProperty::read(intro, QStringLiteral("font.pixelSize")),
+                 QQmlProperty::read(hint, QStringLiteral("font.pixelSize")));
+        QVERIFY(heading->mapToScene(QPointF()).y() < intro->mapToScene(QPointF()).y());
+        QVERIFY(intro->mapToScene(QPointF(0, intro->height())).y()
+                <= previous->mapToScene(QPointF()).y());
     }
 
     void sharedFocusTextFieldReturnsToSettingsSearch()

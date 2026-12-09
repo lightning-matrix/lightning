@@ -6530,14 +6530,39 @@ Item {
                             delegate: SettingsCard {
                                 id: shortcutCategoryCard
                                 required property string modelData
+                                readonly property bool isDialogCategory: {
+                                    app.shortcuts.bindingRevision
+                                    return modelData === app.shortcuts.categoryFor("dialog.previousItem")
+                                }
                                 ColumnLayout {
                                     width: parent.width
                                     spacing: AppTheme.spacing8
                                     Label {
+                                        objectName: shortcutCategoryCard.isDialogCategory
+                                            ? "shortcutDialogsHeading" : ""
                                         text: shortcutCategoryCard.modelData
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
                                         font.weight: AppTheme.weightStrong
+                                    }
+                                    Label {
+                                        objectName: shortcutCategoryCard.isDialogCategory
+                                            ? "shortcutDialogsScopeHelp" : ""
+                                        visible: shortcutCategoryCard.isDialogCategory
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.WordWrap
+                                        textFormat: Text.PlainText
+                                        lineHeight: AppTheme.lineHeightBody
+                                        lineHeightMode: Text.ProportionalHeight
+                                        color: AppTheme.stormTextMuted
+                                        font.pixelSize: AppTheme.textMeta
+                                        text: qsTr("Shared shortcuts are available in Activity and its options menu, "
+                                                   + "Quick Switcher, Settings, Forward, Replies, the message menu, "
+                                                   + "single-message Delete/Remove confirmation, emoji suggestions, "
+                                                   + "and reaction pickers. Each surface only uses the actions it supports. "
+                                                   + "Enter keeps its usual behavior "
+                                                   + "without a binding and can do something different from Activate. "
+                                                   + "In a focused field, Ctrl+C copies selected text instead of dismissing.")
                                     }
                                     Repeater {
                                         model: app.shortcuts

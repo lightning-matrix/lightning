@@ -142,7 +142,7 @@ name, alias or ID, in any order. **Ctrl+J/K** (the rebindable Dialogs
 next/previous actions) or **Down/Up** highlight a destination without
 sending. With no highlight, **Previous** starts at the last result and
 **Next** starts at the first. Typing a search highlights the first match.
-**Focus the text field** returns to room search at its caret. In
+**Focus text field** returns to room search at its caret. In
 the bulk picker, **Ctrl+Space** checks or unchecks the highlighted room
 without leaving search. **Enter** or **Activate** sends to all checked rooms,
 or to the highlighted room if none are checked. In the single picker,
@@ -167,19 +167,19 @@ sending.
 
 The Activity Center is a modal dialog; the quick switcher is a modal
 popup. Settings is an in-shell screen. Their shared shortcuts are listed
-under **Dialogs** in Settings → Keyboard shortcuts:
+under **Settings → Keyboard shortcuts → Dialogs**:
 
 | Default | Action ID | Behavior |
 | --- | --- | --- |
-| Ctrl+K | `dialog.previousItem` | Select the previous item or Settings section. |
-| Ctrl+J | `dialog.nextItem` | Select the next item or Settings section. |
+| Ctrl+K | `dialog.previousItem` | Select previous item. |
+| Ctrl+J | `dialog.nextItem` | Select next item. |
 | Ctrl+C | `dialog.close` | Dismiss the current surface or Settings layer. |
 | Unbound | `dialog.activate` | Activate the highlighted result, command or menu item. |
-| Ctrl+L | `dialog.focusInput` | Return focus to the search field without changing the query. |
+| Ctrl+L | `dialog.focusInput` | Return focus to the text field without changing the query. |
 
 Activity opens with its list focused. From search, **Next item** moves
 focus to the first result and **Previous item** to the last. Down still
-focuses the first result. **Focus the text field** returns to search at
+focuses the first result. **Focus text field** returns to search at
 its existing caret, without selecting the text. The existing Find shortcut
 (Ctrl+F by default) still focuses search and selects its text.
 
@@ -236,7 +236,7 @@ across the quick reactions and **More**. **Activate** highlights an item if
 none is selected, then picks the highlighted emoji or expands **More** on a
 separate press. In the expanded picker, the same keys move into
 and through the emoji grid, **Activate** reacts with the highlighted cell,
-and **Focus the text field** returns to search. **Dismiss** closes the
+and **Focus text field** returns to search. **Dismiss** closes the
 skin-tone chooser first if it is open; a separate press closes the picker.
 `Ctrl+Enter` does not react unless you have assigned it to **Activate**.
 

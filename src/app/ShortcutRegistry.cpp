@@ -589,17 +589,15 @@ void ShortcutRegistry::buildTables()
           GlobalContext },
 
         { QStringLiteral("dialog.previousItem"), dialogCat,
-          tr("Select the previous item or Settings section"),
-          QStringLiteral("Ctrl+K"), DialogContext },
+          tr("Select previous item"), QStringLiteral("Ctrl+K"), DialogContext },
         { QStringLiteral("dialog.nextItem"), dialogCat,
-          tr("Select the next item or Settings section"),
-          QStringLiteral("Ctrl+J"), DialogContext },
+          tr("Select next item"), QStringLiteral("Ctrl+J"), DialogContext },
         { QStringLiteral("dialog.activate"), dialogCat,
-          tr("Activate the selected item"), {}, DialogContext },
+          tr("Activate selected item"), {}, DialogContext },
         { QStringLiteral("dialog.focusInput"), dialogCat,
-          tr("Focus the text field"), QStringLiteral("Ctrl+L"), DialogContext },
+          tr("Focus text field"), QStringLiteral("Ctrl+L"), DialogContext },
         { QStringLiteral("dialog.close"), dialogCat,
-          tr("Dismiss the current dialog, popup or menu"),
+          tr("Dismiss current dialog, popup or menu"),
           QStringLiteral("Ctrl+C"), DialogContext },
 
         { QStringLiteral("replies.previousItem"), tr("Replies popup"),
@@ -1298,6 +1296,12 @@ QStringList ShortcutRegistry::categories() const
     return out;
 }
 
+QString ShortcutRegistry::categoryFor(const QString &actionId) const
+{
+    const Action *action = find(actionId);
+    return action ? action->category : QString();
+}
+
 QVariantList ShortcutRegistry::searchEntries() const
 {
     QVariantList out;
@@ -1347,9 +1351,20 @@ QString ShortcutRegistry::shadowNote(int row) const
     const Action &a = m_actions.at(row);
     if (a.context == SettingsContext)
         return tr("Only in Settings. Overrides shared navigation; Tab bindings replace normal focus traversal.");
-    if (a.context == DialogContext)
-        return tr("In dialogs, popups or menus that support this action. "
-                  "Copying selected text takes priority over closing.");
+    if (a.context == DialogContext) {
+        if (a.id == QStringLiteral("dialog.previousItem"))
+            return tr("Moves backward through the current list, grid, menu, or Settings sections.");
+        if (a.id == QStringLiteral("dialog.nextItem"))
+            return tr("Moves forward through the current list, grid, menu, or Settings sections.");
+        if (a.id == QStringLiteral("dialog.activate"))
+            return tr("An optional alternative to Enter. Acts on the highlighted item or focused button. "
+                      "Enter may do something different depending on where focus is.");
+        if (a.id == QStringLiteral("dialog.focusInput"))
+            return tr("Focuses the search or input field without changing its text or moving the caret.");
+        if (a.id == QStringLiteral("dialog.close"))
+            return tr("Closes or backs out of the current surface, leaving the one underneath open.");
+        return {};
+    }
     if (a.context == MessageMenuContext)
         return tr("Only while a message's menu is open.");
     const QString mine = m_resolved.at(row);
