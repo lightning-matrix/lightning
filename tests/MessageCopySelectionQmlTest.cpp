@@ -5,6 +5,7 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QQmlContext>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -30,6 +31,7 @@ private:
     struct Delegate {
         std::unique_ptr<QQmlApplicationEngine> engine;
         std::unique_ptr<QQuickWindow> window;
+        std::unique_ptr<QObject> hostOwner;
         QQuickItem *root = nullptr;
     };
 
@@ -108,9 +110,13 @@ private:
     }
 
     // The roleNames-loop fixture does not build the segmented path; this one does.
-    static QVariantMap segmentsFixture(const QVariantList &segments)
+    static QVariantMap segmentsFixture(AppController &controller,
+                                       const QVariantList &segments)
     {
         QVariantMap f;
+        const auto roles = controller.timeline()->roleNames();
+        for (auto it = roles.cbegin(); it != roles.cend(); ++it)
+            f.insert(QString::fromUtf8(it.value()), QVariant{});
         f.insert(QStringLiteral("isVirtual"), false);
         f.insert(QStringLiteral("isStateActivity"), false);
         f.insert(QStringLiteral("isCallEvent"), false);
@@ -157,14 +163,12 @@ private:
         return f;
     }
 
-    bool createDelegate(AppController &controller, Delegate &out,
-                        const QVariantList &segments = {})
+    bool createDelegate(AppController &controller, Delegate &out)
     {
         out.engine = std::make_unique<QQmlApplicationEngine>();
         out.engine->rootContext()->setContextProperty("app", &controller);
-        const QVariantMap roles = segments.isEmpty()
-            ? fixture(controller) : segmentsFixture(segments);
-        out.engine->rootContext()->setContextProperty("model", roles);
+        out.engine->rootContext()->setContextProperty(
+            "model", fixture(controller));
         QSignalSpy createdSpy(out.engine.get(),
                               &QQmlApplicationEngine::objectCreated);
         out.engine->loadFromModule(QStringLiteral("MatrixClient"),
@@ -179,6 +183,49 @@ private:
         out.window->resize(700, 480);
         out.root->setParentItem(out.window->contentItem());
         out.root->setWidth(640);
+        out.window->show();
+        out.window->requestActivate();
+        QTest::qWaitForWindowExposed(out.window.get());
+        return true;
+    }
+
+    bool createSegmentedDelegate(AppController &controller, Delegate &out,
+                                 const QVariantList &segments)
+    {
+        out.engine = std::make_unique<QQmlApplicationEngine>();
+        out.engine->rootContext()->setContextProperty("app", &controller);
+        out.engine->rootContext()->setContextProperty(
+            "model", segmentsFixture(controller, segments));
+        QQmlComponent component(out.engine.get());
+        component.setData(R"QML(
+import QtQuick
+import MatrixClient
+Item {
+    id: host
+    width: 640
+    height: 900
+    MessageDelegate {
+        objectName: "segmentedMessageRow"
+        width: host.width
+    }
+}
+)QML", QUrl(QStringLiteral("qrc:/message-copy-selection-code-host.qml")));
+        if (!component.errors().isEmpty())
+            return false;
+        std::unique_ptr<QObject> host(component.create());
+        if (!host)
+            return false;
+        out.root = host->findChild<QQuickItem *>(
+            QStringLiteral("segmentedMessageRow"));
+        if (!out.root)
+            return false;
+        out.window = std::make_unique<QQuickWindow>();
+        out.window->resize(700, 900);
+        auto *hostItem = qobject_cast<QQuickItem *>(host.get());
+        if (!hostItem)
+            return false;
+        hostItem->setParentItem(out.window->contentItem());
+        out.hostOwner = std::move(host);
         out.window->show();
         out.window->requestActivate();
         QTest::qWaitForWindowExposed(out.window.get());
@@ -422,7 +469,7 @@ private Q_SLOTS:
                         {QStringLiteral("text"), QStringLiteral("After")},
                         {QStringLiteral("language"), QString()}}};
         Delegate d;
-        QVERIFY(createDelegate(controller, d, segments));
+        QVERIFY(createSegmentedDelegate(controller, d, segments));
 
         QQuickItem *codeText = nullptr;
         QTest::qWaitFor([&] {
