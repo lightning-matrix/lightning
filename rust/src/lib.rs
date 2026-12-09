@@ -34577,11 +34577,11 @@ mod room_mutation_outcome_tests {
                 &take(super::mx_rust_poll_command_event(handle))).unwrap();
             assert_eq!(progress["type"], "room_invite_result");
             assert_eq!(progress["user_id"], "@bob:example.org");
-            assert_eq!(delivery_reserved(bridge), 1);
+            assert_eq!(delivery_undelivered(bridge), 1);
             let done: Value = serde_json::from_str(
                 &take(super::mx_rust_poll_command_event(handle))).unwrap();
             assert_eq!(done["type"], "room_invite_done");
-            assert_eq!(delivery_reserved(bridge), 0);
+            assert_eq!(delivery_undelivered(bridge), 0);
             assert!(drain(handle, true).is_empty());
             finish(handle, dir);
         }
