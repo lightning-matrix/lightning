@@ -4830,6 +4830,31 @@ true),
         QCOMPARE(client.evictions.first().roomId, QStringLiteral("!room:mock"));
     }
 
+    void invalidateEventKeepsAnotherEventSharingTheMxc()
+    {
+        // Timeline media keys are event ids, so two events on one MXC cache
+        // separately; the survivor's entry must outlive the other's redaction.
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        const QString redacted = QStringLiteral("$redacted");
+        const QString survivor = QStringLiteral("$survivor");
+        QCOMPARE(bridge.mediaSource(redacted, QStringLiteral("full")), QString());
+        QCOMPARE(bridge.mediaSource(survivor, QStringLiteral("full")), QString());
+        QCOMPARE(client.fetches.size(), 2);
+        const QByteArray shared = pngBytes();
+        for (const auto &fetch : std::as_const(client.fetches))
+            client.succeed(fetch.opId, shared);
+        QCOMPARE(bridge.cachedBytes(QStringLiteral("full:") + redacted), shared);
+        QCOMPARE(bridge.cachedBytes(QStringLiteral("full:") + survivor), shared);
+
+        bridge.invalidateEvent(QStringLiteral("!room:mock"), redacted);
+
+        QVERIFY(bridge.cachedBytes(QStringLiteral("full:") + redacted).isEmpty());
+        QCOMPARE(bridge.cachedBytes(QStringLiteral("full:") + survivor), shared);
+        QVERIFY(!bridge.cachedSource(QStringLiteral("full:") + survivor).isEmpty());
+    }
+
     void invalidateEventSuppressesAStaleCompletion()
     {
         FakeClient client;

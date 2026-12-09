@@ -13132,8 +13132,9 @@ pub unsafe extern "C" fn mx_rust_media_take(
 }
 
 /// Releases only the event-owned lookup keys, not SDK-cached payloads.
-/// SDK 0.18 has neither a complete MXC ownership query nor a targeted,
-/// pin-preserving delete. A projected timeline cannot prove either condition.
+/// `remove_media_content_for_uri` deletes every format of a URI regardless of
+/// its pin, and a projected timeline cannot prove exclusive event ownership,
+/// so no store entry is touched. Pinned and unsent payloads therefore survive.
 #[no_mangle]
 pub unsafe extern "C" fn mx_rust_forget_event_media(
     ptr: *mut c_void,
