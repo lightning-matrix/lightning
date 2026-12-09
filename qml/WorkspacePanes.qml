@@ -108,6 +108,8 @@ Item {
     function focusSavedPane() {
         const wanted = initialFocusId !== ""
             ? initialFocusId : app.panes.focusedPaneId
+        if (app.panes.focusedPaneId === wanted)
+            return
         for (var i = 0; i < paneRepeater.count; ++i) {
             var slot = paneRepeater.itemAt(i)
             if (slot && slot.paneId === wanted && slot.timeline) {
