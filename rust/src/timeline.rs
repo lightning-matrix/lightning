@@ -1228,8 +1228,9 @@ impl TimelineRegistry {
             }
         }
         if let Ok(mut marks) = self.encrypted_room_media.lock() {
-            marks.keys.retain(|key| !owned(key));
-            marks.unpinned.retain(|key| !owned(key));
+            marks.pending.retain(|key, _| !owned(key));
+            marks.private.retain(|key| !owned(key));
+            marks.public.retain(|key| !owned(key));
         }
         (keys, retry)
     }
@@ -11633,8 +11634,8 @@ mod gallery_tests {
     #[test]
     fn releasing_an_event_keeps_a_uri_another_event_still_uses() {
         let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
-        registry.remember_media("$a".to_owned(), media_at("mxc://sable.example/shared"));
-        registry.remember_media("$b".to_owned(), media_at("mxc://sable.example/shared"));
+        registry.remember_media("!r:test", "$a".to_owned(), media_at("mxc://sable.example/shared"));
+        registry.remember_media("!r:test", "$b".to_owned(), media_at("mxc://sable.example/shared"));
         let (keys, uris) = registry.take_event_media("$a");
         assert_eq!(keys, 1);
         assert!(uris.is_empty(), "a URI another event points at must stay: {uris:?}");
@@ -11645,9 +11646,9 @@ mod gallery_tests {
     #[test]
     fn releasing_an_event_offers_an_unreferenced_uri_once() {
         let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
-        registry.remember_media("$a".to_owned(), media_at("mxc://sable.example/one"));
-        registry.remember_media("$a#item1".to_owned(), media_at("mxc://sable.example/one"));
-        registry.remember_media("$a#item2".to_owned(), media_at("mxc://sable.example/two"));
+        registry.remember_media("!r:test", "$a".to_owned(), media_at("mxc://sable.example/one"));
+        registry.remember_media("!r:test", "$a#item1".to_owned(), media_at("mxc://sable.example/one"));
+        registry.remember_media("!r:test", "$a#item2".to_owned(), media_at("mxc://sable.example/two"));
         let (keys, uris) = registry.take_event_media("$a");
         assert_eq!(keys, 3);
         assert_eq!(uris.len(), 2, "{uris:?}");
@@ -11658,6 +11659,7 @@ mod gallery_tests {
     fn releasing_an_event_never_offers_an_unsent_local_uri() {
         let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
         registry.remember_media(
+            "!r:test",
             "$a".to_owned(),
             media_at("mxc://send-queue.localhost/txn1"),
         );
@@ -11669,7 +11671,7 @@ mod gallery_tests {
     #[test]
     fn a_failed_eviction_is_retried_on_the_next_release() {
         let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
-        registry.remember_media("$a".to_owned(), media_at("mxc://sable.example/one"));
+        registry.remember_media("!r:test", "$a".to_owned(), media_at("mxc://sable.example/one"));
         let (_, uris) = registry.take_event_media("$a");
         assert_eq!(uris, vec!["mxc://sable.example/one".to_owned()]);
         registry.retry_media_eviction(uris);
