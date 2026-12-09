@@ -523,6 +523,12 @@ QList<TimelineEvent> eventsFromItemArray(const QJsonArray &items,
     return out;
 }
 
+bool shouldEmitEventEdited(const DiffOutcome &outcome)
+{
+    return outcome.kind == DiffOutcome::Changed && outcome.sourceEdit
+        && !outcome.becameRedacted && !outcome.becameDecrypted;
+}
+
 DiffOutcome applyTimelineDiff(QList<TimelineEvent> &mirror,
                               const QJsonObject &diff,
                               const QString &roomId)
@@ -597,6 +603,11 @@ DiffOutcome applyTimelineDiff(QList<TimelineEvent> &mirror,
             out.becameDecrypted = sameEvent && previous.undecryptable
                 && !next.undecryptable && !next.redacted;
             out.becameRedacted = sameEvent && !previous.redacted && next.redacted;
+            out.sourceEdit = sameEvent
+                && (previous.body != next.body
+                    || previous.formattedBody != next.formattedBody
+                    || previous.mediaKey != next.mediaKey
+                    || previous.type != next.type);
         }
         mirror[index] = out.items.first();
         out.kind = DiffOutcome::Changed;
@@ -673,5 +684,6 @@ QHash<QString, MemberInfo> membersFromPayload(const QJsonArray &rows)
     }
     return members;
 }
+
 
 }

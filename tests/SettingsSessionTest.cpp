@@ -146,6 +146,7 @@ private Q_SLOTS:
     void oneAccountsAppearanceNeverRestylesAnother();
     void switchingAccountsReAnnouncesTheRoomListFilter();
     void uiFontPersistsPerAccountAndValidates();
+    void forwardingPreferencesPersistWithoutChangingAnotherAccountsDefaults();
     void loginHomeserverPrefillIsAccountIndependent();
     void hiddenImagesPersistPerAccountAndSurviveSigningOut();
     void pickerSizeIsWhitelistedBoundedAndForgettable();
@@ -1765,6 +1766,34 @@ void SettingsSessionTest::uiFontPersistsPerAccountAndValidates()
     SettingsManager reopened;
     reopened.setSecretStore(&secrets);
     QCOMPARE(reopened.uiFont(), QStringLiteral("IBM Plex Sans"));
+}
+
+void SettingsSessionTest::forwardingPreferencesPersistWithoutChangingAnotherAccountsDefaults()
+{
+    FakeSecretStore secrets;
+    SettingsManager settings;
+    settings.setSecretStore(&secrets);
+    const QString alice = QStringLiteral("@alice:matrix.example");
+    const QString bob = QStringLiteral("@bob:matrix.example");
+    const QString homeserver = QStringLiteral("https://matrix.example");
+    settings.saveSession(homeserver, alice, QStringLiteral("ALICEDEVICE"),
+                         QStringLiteral("alice-token-fixture"));
+    settings.saveSession(homeserver, bob, QStringLiteral("BOBDEVICE"),
+                         QStringLiteral("bob-token-fixture"));
+    settings.setActiveAccountUserId(alice);
+    QVERIFY(!settings.forwardWithSenderByDefault());
+    QVERIFY(!settings.autoCloseSuccessfulForward());
+    settings.setForwardWithSenderByDefault(true);
+    settings.setAutoCloseSuccessfulForward(true);
+
+    settings.setActiveAccountUserId(bob);
+    QVERIFY(!settings.forwardWithSenderByDefault());
+    QVERIFY(!settings.autoCloseSuccessfulForward());
+    settings.setActiveAccountUserId(alice);
+    SettingsManager reopened;
+    reopened.setSecretStore(&secrets);
+    QVERIFY(reopened.forwardWithSenderByDefault());
+    QVERIFY(reopened.autoCloseSuccessfulForward());
 }
 
 void SettingsSessionTest::loginHomeserverPrefillIsAccountIndependent()
