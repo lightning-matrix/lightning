@@ -254,7 +254,7 @@ ColumnLayout {
                     Label {
                         text: modelData.symbol || ""
                         font.family: app.emojiFontFamily || ""
-                        font.pixelSize: 28
+                        font.pixelSize: AppTheme.scaled(28)
                         horizontalAlignment: Text.AlignHCenter
                         Layout.alignment: Qt.AlignHCenter
                     }

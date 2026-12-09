@@ -4,14 +4,17 @@
 #include "storage/AppDataPaths.h"
 #include "storage/InsecureFallbackSecretStore.h"
 #include "storage/SecretStore.h"
+#include "storage/StoreKeyCustody.h"
 
 #include <QCoreApplication>
 #include <QHash>
+#include <QSet>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
 
 namespace msk = matrix::media_store_key;
+namespace stk = matrix::store_key;
 
 namespace {
 
@@ -42,9 +45,23 @@ public:
             m_lastReadFailed = false;
             return {};
         }
+        if (failReads) {
+            m_lastReadFailed = true;
+            return {};
+        }
         m_lastReadFailed = locked;
-        return locked ? QString() : m_values.value(mapKey(userId, key));
+        if (locked)
+            return {};
+        const QString mapped = mapKey(userId, key);
+        const int seen = ++m_reads[mapped];
+        if (seen == 2) {
+            const auto it = m_secondRead.constFind(mapped);
+            if (it != m_secondRead.constEnd())
+                return it.value();
+        }
+        return m_values.value(mapped);
     }
+    bool unlockedForWriting() override { return !locked; }
     bool deleteSecret(const QString &userId, const QString &key) override
     {
         if (locked)
@@ -77,12 +94,18 @@ public:
     {
         return m_values.value(mapKey(userId, key));
     }
+    void answerSecondReadWith(const QString &userId, const QString &key,
+                              const QString &value)
+    {
+        m_secondRead.insert(mapKey(userId, key), value);
+    }
 
     bool secure = true;
     bool available = true;
     bool locked = false;
     bool silentWhileLocked = false;
     bool failWrites = false;
+    bool failReads = false;
     bool inconclusive = false;
     int writes = 0;
 
@@ -93,6 +116,8 @@ private:
     }
 
     QHash<QString, QString> m_values;
+    QHash<QString, QString> m_secondRead;
+    mutable QHash<QString, int> m_reads;
     mutable bool m_lastReadFailed = false;
 };
 
@@ -130,6 +155,12 @@ private Q_SLOTS:
     void theCreationPolicyNeverOverridesABackendThatCannotAnswer();
     void aDesktopWithNoKeyringKeepsAKeyForUnencryptedRoomsOnly();
     void aFallbackHoldingNothingForTheAccountMakesNoKey();
+    void everyStoreKindGetsIndependentBytes();
+    void anUnavailableProviderOrInconclusiveMissGeneratesNothing();
+    void absenceWithoutFreshOwnershipMakesNoKey();
+    void theCustodyStatesStayDistinguishable();
+    void aKeyWhoseReadBackDiffersIsNeverCreated();
+    void theMediaKindAliasesTheExistingMediaStoreKey();
 
 private:
     QTemporaryDir m_configHome;
@@ -437,6 +468,195 @@ void MediaStoreKeyTest::aFallbackHoldingNothingForTheAccountMakesNoKey()
     QSettings settings;
     QVERIFY2(!settings.contains(QStringLiteral("secrets/") + kUser + QLatin1Char('/') + kName),
              "a key was written for an account the fallback does not hold");
+}
+
+void MediaStoreKeyTest::everyStoreKindGetsIndependentBytes()
+{
+    FakeStore store;
+    const stk::AccountBinding account{ QStringLiteral("record-one"), kUser };
+    const stk::StoreKeyKind kinds[] = {
+        stk::StoreKeyKind::State, stk::StoreKeyKind::EventCache,
+        stk::StoreKeyKind::Crypto, stk::StoreKeyKind::Media,
+        stk::StoreKeyKind::Search,
+    };
+    QSet<QString> names;
+    QSet<QString> bytes;
+    for (const stk::StoreKeyKind kind : kinds) {
+        const QString name = QLatin1String(stk::secretName(kind));
+        QVERIFY(!name.isEmpty());
+        names.insert(name);
+        const stk::Resolution made = stk::resolve(&store, account, kind, true);
+        QVERIFY2(made.created, stk::describe(made.state));
+        QCOMPARE(made.state, stk::ResolutionState::Present);
+        QCOMPARE(made.key.size(), stk::kKeyBytes);
+        const QString hex = QString::fromLatin1(made.key.toHex());
+        QVERIFY(!bytes.contains(hex));
+        bytes.insert(hex);
+        QCOMPARE(store.get(kUser, name), hex);
+
+        const stk::Resolution again = stk::read(&store, account, kind);
+        QCOMPARE(again.state, stk::ResolutionState::Present);
+        QCOMPARE(again.key, made.key);
+        QVERIFY(!again.created);
+    }
+    QCOMPARE(names.size(), 5);
+    QCOMPARE(bytes.size(), 5);
+    QCOMPARE(store.writes, 5);
+}
+
+void MediaStoreKeyTest::anUnavailableProviderOrInconclusiveMissGeneratesNothing()
+{
+    const stk::AccountBinding account{ QStringLiteral("record-one"), kUser };
+
+    FakeStore unavailable;
+    unavailable.available = false;
+    const stk::Resolution noBackend =
+        stk::resolve(&unavailable, account, stk::StoreKeyKind::State, true);
+    QCOMPARE(noBackend.state, stk::ResolutionState::Unreadable);
+    QVERIFY(noBackend.key.isEmpty());
+    QVERIFY(!noBackend.created);
+    QCOMPARE(unavailable.writes, 0);
+
+    for (bool secure : {true, false}) {
+        FakeStore inconclusive;
+        inconclusive.secure = secure;
+        inconclusive.inconclusive = true;
+        const stk::Resolution noAnswer =
+            stk::resolve(&inconclusive, account, stk::StoreKeyKind::State, true);
+        QCOMPARE(noAnswer.state, stk::ResolutionState::Unreadable);
+        QVERIFY(noAnswer.key.isEmpty());
+        QVERIFY(!noAnswer.created);
+        QCOMPARE(inconclusive.writes, 0);
+    }
+
+    FakeStore insecure;
+    insecure.secure = false;
+    const stk::Resolution unsupported =
+        stk::resolve(&insecure, account, stk::StoreKeyKind::State, true);
+    QCOMPARE(unsupported.state, stk::ResolutionState::Unsupported);
+    QVERIFY(unsupported.key.isEmpty());
+    QVERIFY(!unsupported.created);
+    QCOMPARE(insecure.writes, 0);
+}
+
+void MediaStoreKeyTest::absenceWithoutFreshOwnershipMakesNoKey()
+{
+    FakeStore store;
+    const stk::AccountBinding account{ QStringLiteral("record-one"), kUser };
+    const stk::Resolution r =
+        stk::resolve(&store, account, stk::StoreKeyKind::Crypto, false);
+    QCOMPARE(r.state, stk::ResolutionState::AbsentConfirmed);
+    QVERIFY(r.key.isEmpty());
+    QVERIFY(!r.created);
+    QCOMPARE(store.writes, 0);
+}
+
+void MediaStoreKeyTest::theCustodyStatesStayDistinguishable()
+{
+    const stk::AccountBinding account{ QStringLiteral("record-one"), kUser };
+    const QString name = QLatin1String(stk::secretName(stk::StoreKeyKind::State));
+
+    FakeStore present;
+    present.put(kUser, name, QString(64, QLatin1Char('a')));
+    const stk::Resolution shown = stk::read(&present, account, stk::StoreKeyKind::State);
+    QCOMPARE(shown.state, stk::ResolutionState::Present);
+    QCOMPARE(shown.key.size(), stk::kKeyBytes);
+    QVERIFY(!shown.created);
+
+    FakeStore absent;
+    QCOMPARE(stk::read(&absent, account, stk::StoreKeyKind::State).state,
+             stk::ResolutionState::AbsentConfirmed);
+
+    FakeStore locked;
+    locked.put(kUser, name, QString(64, QLatin1Char('b')));
+    locked.locked = true;
+    QCOMPARE(stk::read(&locked, account, stk::StoreKeyKind::State).state,
+             stk::ResolutionState::Locked);
+
+    FakeStore silentLocked;
+    silentLocked.put(kUser, name, QString(64, QLatin1Char('c')));
+    silentLocked.locked = true;
+    silentLocked.silentWhileLocked = true;
+    QCOMPARE(stk::read(&silentLocked, account, stk::StoreKeyKind::State).state,
+             stk::ResolutionState::Locked);
+
+    FakeStore unreadable;
+    unreadable.failReads = true;
+    QCOMPARE(stk::read(&unreadable, account, stk::StoreKeyKind::State).state,
+             stk::ResolutionState::Unreadable);
+
+    FakeStore corrupt;
+    corrupt.put(kUser, name, QStringLiteral("not-a-key"));
+    const stk::Resolution damaged = stk::read(&corrupt, account, stk::StoreKeyKind::State);
+    QCOMPARE(damaged.state, stk::ResolutionState::Corrupt);
+    QVERIFY(damaged.key.isEmpty());
+
+    FakeStore unsupported;
+    QCOMPARE(stk::read(&unsupported, account,
+                       static_cast<stk::StoreKeyKind>(99)).state,
+             stk::ResolutionState::Unsupported);
+    QCOMPARE(stk::read(&unsupported, stk::AccountBinding{},
+                       stk::StoreKeyKind::State).state,
+             stk::ResolutionState::Unsupported);
+    QCOMPARE(unsupported.writes, 0);
+    QVERIFY(!stk::secretName(static_cast<stk::StoreKeyKind>(99)));
+}
+
+void MediaStoreKeyTest::aKeyWhoseReadBackDiffersIsNeverCreated()
+{
+    FakeStore store;
+    seedToken(store, kUser);
+    const msk::Resolution media = msk::resolve(&store, kUser);
+    QVERIFY(media.created);
+    const QString mediaHex =
+        store.get(kUser, QLatin1String(msk::kSecretName));
+    QCOMPARE(QString::fromLatin1(media.key.toHex()), mediaHex);
+    const int writesBefore = store.writes;
+
+    const stk::AccountBinding account{ QStringLiteral("record-one"), kUser };
+    const QString stateName =
+        QLatin1String(stk::secretName(stk::StoreKeyKind::State));
+    store.answerSecondReadWith(kUser, stateName, QString(64, QLatin1Char('f')));
+
+    const stk::Resolution r =
+        stk::resolve(&store, account, stk::StoreKeyKind::State, true);
+    QVERIFY(!r.created);
+    QVERIFY(r.key.isEmpty());
+    QCOMPARE(r.state, stk::ResolutionState::Corrupt);
+    QCOMPARE(store.writes, writesBefore + 1);
+    QCOMPARE(store.get(kUser, QLatin1String(msk::kSecretName)), mediaHex);
+}
+
+void MediaStoreKeyTest::theMediaKindAliasesTheExistingMediaStoreKey()
+{
+    QCOMPARE(QString::fromLatin1(stk::secretName(stk::StoreKeyKind::Media)),
+             QString::fromLatin1(msk::kSecretName));
+
+    FakeStore store;
+    seedToken(store, kUser);
+    const msk::Resolution media = msk::resolve(&store, kUser);
+    QVERIFY(media.created);
+    const stk::AccountBinding account{ QStringLiteral("record-one"), kUser };
+    const stk::Resolution typed =
+        stk::read(&store, account, stk::StoreKeyKind::Media);
+    QCOMPARE(typed.state, stk::ResolutionState::Present);
+    QCOMPARE(typed.key, media.key);
+
+    const int writesBefore = store.writes;
+    const stk::Resolution reused =
+        stk::resolve(&store, account, stk::StoreKeyKind::Media, true);
+    QCOMPARE(reused.state, stk::ResolutionState::Present);
+    QCOMPARE(reused.key, media.key);
+    QVERIFY(!reused.created);
+    QCOMPARE(store.writes, writesBefore);
+
+    FakeStore fresh;
+    const stk::Resolution created =
+        stk::resolve(&fresh, account, stk::StoreKeyKind::Media, true);
+    QVERIFY(created.created);
+    const msk::Resolution legacy = msk::read(&fresh, kUser);
+    QCOMPARE(legacy.found, msk::Found::Present);
+    QCOMPARE(legacy.key, created.key);
 }
 
 QTEST_GUILESS_MAIN(MediaStoreKeyTest)

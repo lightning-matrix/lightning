@@ -17,6 +17,21 @@ Item {
 
     readonly property bool ready: model !== null && model.available
 
+    // Offline reading: the text kept in the local search index (readable
+    // without a connection) plus what is known about this room's media.
+    readonly property var offlineRows: app.offlinePacks
+                                       ? app.offlinePacks.packs : []
+    readonly property var offlineEntry: {
+        for (var i = 0; i < offlineRows.length; ++i) {
+            if (offlineRows[i].roomId === root.roomId)
+                return offlineRows[i]
+        }
+        return null
+    }
+    readonly property bool offlineAvailable: !!app.offlinePacks
+                                             && app.offlinePacks.available
+                                             && root.roomId !== ""
+
     readonly property var categories: [
         { key: "media",  label: qsTr("Media") },
         { key: "image",  label: qsTr("Images") },
@@ -73,6 +88,8 @@ Item {
         model.roomId = roomId
         if (visible)
             model.loadMore()
+        if (visible && app.offlinePacks)
+            app.offlinePacks.refreshCoverage()
     }
     property int staleAfterMs: 30000
     property double _hiddenAt: 0
@@ -85,6 +102,8 @@ Item {
             _hiddenRoom = roomId
             return
         }
+        if (app.offlinePacks)
+            app.offlinePacks.refreshCoverage()
         if (model.loadedCount > 0 || model.complete) {
             var away = _hiddenAt > 0 ? Date.now() - _hiddenAt : staleAfterMs
             if (_hiddenRoom !== roomId || away >= staleAfterMs)
@@ -113,6 +132,100 @@ Item {
                     size: "sm"
                     onClicked: root.category = modelData.key
                     Accessible.name: modelData.label
+                }
+            }
+        }
+
+        RowLayout {
+            id: offlineStrip
+            objectName: "mediaOfflineStrip"
+            visible: root.offlineAvailable
+            Layout.fillWidth: true
+            Layout.leftMargin: AppTheme.spacing12
+            Layout.rightMargin: AppTheme.spacing12
+            spacing: AppTheme.spacing8
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: AppTheme.spacing2
+                Label {
+                    objectName: "mediaOfflineSummary"
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    textFormat: Text.PlainText
+                    color: AppTheme.text
+                    font.family: AppTheme.uiFont
+                    font.pixelSize: AppTheme.textMeta
+                    text: {
+                        var p = root.offlineEntry
+                        if (!p)
+                            return qsTr("Not kept for offline reading.")
+                        var state = p.state
+                        if (p.scanning || state === "scanning")
+                            return qsTr("Indexing this room for offline reading…")
+                        if (state === "covered")
+                            return qsTr("Kept offline: all readable history (%n message(s)).", "", Math.max(0, p.messages))
+                        if (state === "capped")
+                            return qsTr("Kept offline up to the scan limit (%n message(s)).", "", Math.max(0, p.messages))
+                        if (state === "waiting_for_keys")
+                            return qsTr("Part of this room is kept offline; some messages are waiting for decryption keys.")
+                        if (state === "fetch_failed")
+                            return qsTr("Room history could not be read. Retry when the connection is back.")
+                        if (state === "storage_failed")
+                            return qsTr("The offline index could not be written. Check local storage.")
+                        if (state === "interrupted")
+                            return qsTr("The last offline scan was interrupted.")
+                        if (p.messages >= 0)
+                            return qsTr("Kept offline: %n message(s).", "", p.messages)
+                        return qsTr("Kept offline; no scan result yet.")
+                    }
+                }
+                Label {
+                    objectName: "mediaOfflineDetail"
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    textFormat: Text.PlainText
+                    color: AppTheme.textMuted
+                    font.pixelSize: AppTheme.textMeta
+                    text: {
+                        var lines = []
+                        var p = root.offlineEntry
+                        if (p && p.undecryptable > 0)
+                            lines.push(qsTr("At least %n message(s) could not be decrypted.", "", p.undecryptable))
+                        if (root.model) {
+                            var found = root.model.loadedCount
+                            lines.push(root.model.complete
+                                ? qsTr("%n media item(s) in this room.", "", found)
+                                : qsTr("%n media item(s) found so far; still scanning.", "", found))
+                        }
+                        lines.push(app.settings && app.settings.keepMediaOnDevice
+                            ? qsTr("Media you have opened is kept in the protected media store; unopened media needs a connection.")
+                            : qsTr("Media is kept only for this session; unopened media needs a connection."))
+                        return lines.join("\n")
+                    }
+                }
+            }
+            AppButton {
+                objectName: "mediaOfflineToggle"
+                kind: "ghost"
+                size: "sm"
+                text: root.offlineEntry ? qsTr("Stop keeping offline")
+                                        : qsTr("Keep offline")
+                Accessible.name: root.offlineEntry
+                                 ? qsTr("Stop keeping this room offline")
+                                 : qsTr("Keep this room readable offline")
+                onClicked: {
+                    if (!app.offlinePacks)
+                        return
+                    if (root.offlineEntry) {
+                        app.offlinePacks.removePack(root.roomId)
+                    } else {
+                        var info = app.roomList
+                                   ? app.roomList.findRoom(root.roomId) : null
+                        app.offlinePacks.addPack(root.roomId,
+                                                 info && info.name
+                                                 ? info.name : root.roomId)
+                    }
                 }
             }
         }

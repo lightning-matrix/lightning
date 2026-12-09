@@ -1,4 +1,9 @@
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QtTest/QtTest>
 
 #include <limits>
@@ -161,6 +166,177 @@ private Q_SLOTS:
         QCOMPARE(c.videoTracks(key), (QVariantList{1, -1}));
         c.forgetResumePositions();
         QCOMPARE(c.videoTracks(key), (QVariantList{-1, -2}));
+    }
+
+    void aBookmarkClampsToTheClipAndSurvivesReopen()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("media-bookmarks.json"));
+        const QString room = QStringLiteral("!room:example.org");
+        const QString event = QStringLiteral("$voice:example.org");
+        {
+            MediaPlaybackController c;
+            QSignalSpy changed(&c,
+                               &MediaPlaybackController::mediaBookmarksChanged);
+            c.openMediaBookmarksFor(path);
+            QCOMPARE(changed.count(), 1);
+            QCOMPARE(c.mediaBookmarkCount(room, event), 0);
+            QVERIFY(c.addMediaBookmark(room, event, 90000, 60000,
+                                       QStringLiteral("the decision")));
+            QCOMPARE(c.mediaBookmarkCount(room, event), 1);
+            const QVariantMap saved =
+                c.mediaBookmarks(room, event).constFirst().toMap();
+            QCOMPARE(saved.value(QStringLiteral("positionMs")).toLongLong(),
+                     qint64(60000));
+            QCOMPARE(c.mediaBookmarkPosition(room, event, 0, 30000),
+                     qint64(30000));
+            QVERIFY(!c.addMediaBookmark(room, event, -1, 60000));
+            QVERIFY(!c.addMediaBookmark(QStringLiteral("room"), event, 1, 2));
+            QVERIFY(!c.addMediaBookmark(room, QStringLiteral("event"), 1, 2));
+        }
+        MediaPlaybackController reopened;
+        reopened.openMediaBookmarksFor(path);
+        QCOMPARE(reopened.mediaBookmarkCount(room, event), 1);
+        const QVariantMap saved =
+            reopened.mediaBookmarks(room, event).constFirst().toMap();
+        QCOMPARE(saved.value(QStringLiteral("positionMs")).toLongLong(),
+                 qint64(60000));
+        QCOMPARE(saved.value(QStringLiteral("label")).toString(),
+                 QStringLiteral("the decision"));
+        QVERIFY(reopened.addMediaBookmark(room, event, 5000, 0));
+        QCOMPARE(reopened.mediaBookmarkCount(room, event), 2);
+        QCOMPARE(reopened.mediaBookmarkPosition(room, event, 1, 0),
+                 qint64(5000));
+        QVERIFY(reopened.removeMediaBookmark(room, event, 0));
+        QCOMPARE(reopened.mediaBookmarkCount(room, event), 1);
+        QVERIFY(reopened.removeMediaBookmark(room, event, 0));
+        QVERIFY(!reopened.removeMediaBookmark(room, event, 0));
+        QVERIFY(!QFile::exists(path));
+    }
+
+    void bookmarksAreBoundedPerEventAndOverall()
+    {
+        MediaPlaybackController c;
+        const QString room = QStringLiteral("!room:example.org");
+        const QString event = QStringLiteral("$voice:example.org");
+        for (int i = 0;
+             i < MediaPlaybackController::kMaxMediaBookmarksPerEvent + 5; ++i) {
+            const bool added = c.addMediaBookmark(
+                room, event, i * 1000, 0, QStringLiteral("b%1").arg(i));
+            QCOMPARE(added,
+                     i < MediaPlaybackController::kMaxMediaBookmarksPerEvent);
+        }
+        QCOMPARE(c.mediaBookmarkCount(room, event),
+                 MediaPlaybackController::kMaxMediaBookmarksPerEvent);
+
+        for (int extra = 0;
+             extra < MediaPlaybackController::kMaxMediaBookmarks / 40; ++extra) {
+            const QString other =
+                QStringLiteral("$voice%1:example.org").arg(extra);
+            for (int i = 0; i < 40; ++i)
+                QVERIFY(c.addMediaBookmark(room, other, i * 1000, 0));
+        }
+        int total = 0;
+        for (int extra = 0; extra <= MediaPlaybackController::kMaxMediaBookmarks / 40;
+             ++extra) {
+            total += c.mediaBookmarkCount(
+                room, QStringLiteral("$voice%1:example.org").arg(extra));
+        }
+        QCOMPARE(total, MediaPlaybackController::kMaxMediaBookmarks);
+        QCOMPARE(c.mediaBookmarkCount(room, event), 0);
+        QCOMPARE(c.mediaBookmarkCount(
+                     room, QStringLiteral("$voice0:example.org")), 40);
+    }
+
+    void aSavedBookmarkHoldsIdsTimesAndALabelOnly()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("media-bookmarks.json"));
+        MediaPlaybackController c;
+        c.openMediaBookmarksFor(path);
+        QVERIFY(c.addMediaBookmark(QStringLiteral("!room:example.org"),
+                                   QStringLiteral("$voice:example.org"),
+                                   12000, 30000, QStringLiteral("name")));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QJsonObject root =
+            QJsonDocument::fromJson(file.readAll()).object();
+        QCOMPARE(root.keys(),
+                 (QStringList{ QStringLiteral("bookmarks"),
+                               QStringLiteral("version") }));
+        const QJsonArray items = root.value(QStringLiteral("bookmarks")).toArray();
+        QCOMPARE(items.size(), 1);
+        QCOMPARE(items.first().toObject().keys(),
+                 (QStringList{ QStringLiteral("created"),
+                               QStringLiteral("event"),
+                               QStringLiteral("label"),
+                               QStringLiteral("position"),
+                               QStringLiteral("room") }));
+    }
+
+    void redactionForgetsTheBookmarkAndItsFile()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("media-bookmarks.json"));
+        const QString room = QStringLiteral("!room:example.org");
+        const QString event = QStringLiteral("$voice:example.org");
+        MediaPlaybackController c;
+        c.openMediaBookmarksFor(path);
+        QVERIFY(c.addMediaBookmark(room, event, 12000, 30000));
+        QVERIFY(c.addMediaBookmark(room, QStringLiteral("$other:example.org"),
+                                   1000, 30000));
+        QVERIFY(QFile::exists(path));
+        QSignalSpy changed(&c,
+                           &MediaPlaybackController::mediaBookmarksChanged);
+        c.forgetMediaBookmarks(room, event);
+        QCOMPARE(c.mediaBookmarkCount(room, event), 0);
+        QCOMPARE(c.mediaBookmarkCount(room, QStringLiteral("$other:example.org")),
+                 1);
+        QCOMPARE(changed.count(), 1);
+        c.forgetMediaBookmarks(room, QStringLiteral("$other:example.org"));
+        QVERIFY(!QFile::exists(path));
+    }
+
+    void bookmarksAreKeyedByRoomAndEvent()
+    {
+        MediaPlaybackController c;
+        const QString event = QStringLiteral("$voice:example.org");
+        QVERIFY(c.addMediaBookmark(QStringLiteral("!a:example.org"), event,
+                                   1000, 30000, QStringLiteral("a")));
+        QVERIFY(c.addMediaBookmark(QStringLiteral("!b:example.org"), event,
+                                   2000, 30000, QStringLiteral("b")));
+        QCOMPARE(c.mediaBookmarkCount(QStringLiteral("!a:example.org"), event),
+                 1);
+        QCOMPARE(c.mediaBookmarkPosition(QStringLiteral("!b:example.org"),
+                                         event, 0, 0), qint64(2000));
+        QVERIFY(c.removeMediaBookmark(QStringLiteral("!a:example.org"), event,
+                                      0));
+        QCOMPARE(c.mediaBookmarkCount(QStringLiteral("!b:example.org"), event),
+                 1);
+    }
+
+    void closingTheAccountDropsEveryBookmark()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("media-bookmarks.json"));
+        MediaPlaybackController c;
+        c.openMediaBookmarksFor(path);
+        QVERIFY(c.addMediaBookmark(QStringLiteral("!room:example.org"),
+                                   QStringLiteral("$voice:example.org"),
+                                   1000, 30000));
+        QSignalSpy changed(&c,
+                           &MediaPlaybackController::mediaBookmarksChanged);
+        c.closeMediaBookmarks();
+        QCOMPARE(c.mediaBookmarkCount(QStringLiteral("!room:example.org"),
+                                      QStringLiteral("$voice:example.org")), 0);
+        QVERIFY(c.mediaBookmarksPath().isEmpty());
+        QCOMPARE(changed.count(), 1);
+        c.closeMediaBookmarks();
+        QCOMPARE(changed.count(), 1);
     }
 
     void theVideoSpeedIsOneSessionValue()

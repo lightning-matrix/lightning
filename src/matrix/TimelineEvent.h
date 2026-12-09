@@ -210,6 +210,9 @@ struct TimelineEvent {
     QString transactionId;
     bool    isLocalEcho = false;
     QString sendErrorCategory;
+    // Public Matrix user ids named by a verified-identity refusal; empty for
+    // every other failure category.
+    QStringList sendErrorUsers;
     qint64  uploadedBytes = 0;
     qint64  uploadTotalBytes = 0;
 

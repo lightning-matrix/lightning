@@ -49,9 +49,11 @@ ApplicationWindow {
             return qsTr("(%1 unread, %2 ●) ").arg(rooms).arg(mentions)
         return qsTr("(%1 unread) ").arg(rooms)
     }
-    title: (app.screenshotDemoActive && (!app.demo || app.demo.controlsVisible))
-           ? qsTr("Lightning — Screenshot Demo")
-           : unreadTitleSuffix + qsTr("Lightning %1").arg(app.appVersion)
+    title: app.appLock.locked
+           ? qsTr("Lightning — Locked")
+           : (app.screenshotDemoActive && (!app.demo || app.demo.controlsVisible))
+             ? qsTr("Lightning — Screenshot Demo")
+             : unreadTitleSuffix + qsTr("Lightning %1").arg(app.appVersion)
 
     color: AppTheme.background
 
@@ -170,6 +172,8 @@ ApplicationWindow {
     property int lastOnScreenVisibility: Window.Windowed
 
     onVisibilityChanged: {
+        app.appLock.setWindowHidden(window.visibility === Window.Hidden
+                                    || window.visibility === Window.Minimized)
         if (window.visibility !== Window.Hidden)
             window.hiddenByClose = false
         if (window.visibility === Window.Maximized
@@ -264,6 +268,7 @@ ApplicationWindow {
         }
     }
     Shortcut {
+        enabled: !app.appLock.locked
         objectName: "streamInfoShortcut"
         sequences: {
             var _rev = app.shortcuts.bindingRevision
@@ -274,6 +279,16 @@ ApplicationWindow {
     }
 
     Shortcut {
+        objectName: "appLockShortcut"
+        sequences: {
+            var _rev = app.shortcuts.bindingRevision
+            return [app.shortcuts.sequenceFor("app.lock")]
+        }
+        context: Qt.ApplicationShortcut
+        onActivated: app.appLock.lockNow()
+    }
+    Shortcut {
+        objectName: "appQuitShortcut"
         sequences: {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("app.quit")]
@@ -284,11 +299,12 @@ ApplicationWindow {
             Qt.quit()
         }
     }
+
     Shortcut {
         objectName: "macCloseWindowShortcut"
         sequences: [StandardKey.Close]
         context: Qt.WindowShortcut
-        enabled: Qt.platform.os === "osx"
+        enabled: (!app.appLock.locked) && (Qt.platform.os === "osx")
         onActivated: window.close()
     }
 
@@ -347,12 +363,23 @@ ApplicationWindow {
     Binding {
         target: AppTheme
         property: "reducedMotion"
-        value: app.settings ? app.settings.reducedMotion : false
+        value: app.settings ? (app.settings.reducedMotion
+                              || app.settings.focusMode) : false
+    }
+    Binding {
+        target: AppTheme
+        property: "alwaysShowScrollbars"
+        value: app.settings ? app.settings.alwaysShowScrollbars : false
     }
     Binding {
         target: app.composer
         property: "sendTextAsCaption"
         value: app.settings ? app.settings.sendTextAsCaption : false
+    }
+    Binding {
+        target: app.composer
+        property: "undoSendSeconds"
+        value: app.settings ? app.settings.undoSendSeconds : 0
     }
     Binding {
         target: app.composer
@@ -469,12 +496,13 @@ ApplicationWindow {
 
     Loader {
         id: pageLoader
+        objectName: "pageLoader"
         anchors.fill: parent
         anchors.bottomMargin: voiceDockFallback.visible
                               ? voiceDockFallback.height : 0
 
         Keys.onSpacePressed: (event) => window.toggleAudibleMedia(event)
-        visible: app.currentScreen !== 2
+        visible: app.currentScreen !== 2 && !app.appLock.locked
         enabled: visible
 
         function pickComponent() {
@@ -532,7 +560,7 @@ ApplicationWindow {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: qsTr("Restoring your session…")
                     color: AppTheme.textMuted
-                    font.pixelSize: AppTheme.scaled(AppTheme.textBody)
+                    font.pixelSize: AppTheme.textBody
                 }
             }
         }
@@ -547,14 +575,23 @@ ApplicationWindow {
         Keys.onSpacePressed: (event) => window.toggleAudibleMedia(event)
         property bool warm: false
         active: warm || app.currentScreen === 2
-        visible: app.currentScreen === 2
+        visible: app.currentScreen === 2 && !app.appLock.locked
+        enabled: visible
         asynchronous: !visible
         z: 5
         sourceComponent: SettingsScreen {}
         onLoaded: {
             warm = true
-            if (visible)
+            if (visible) {
+                // The first, asynchronous open makes `visible` true while
+                // item is still null, so onVisibleChanged recorded neither the
+                // return focus nor that the view was shown; record both now,
+                // before this view takes the focus.
+                if (!returnFocusTo)
+                    returnFocusTo = window.lastMainFocus
+                settingsWasShown = true
                 item.forceActiveFocus()
+            }
         }
         property Item returnFocusTo: null
         property bool settingsWasShown: false
@@ -630,6 +667,7 @@ ApplicationWindow {
         z: 6
         atBottom: true
         shown: app.voicePlayback.active && app.settings.voicePlayerDocked
+               && !app.appLock.locked
                && (app.currentScreen === 2
                    || (app.currentScreen === 1
                        && !(window.voicePane
@@ -659,13 +697,14 @@ ApplicationWindow {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("media.focusPlayer")]
         }
-        enabled: app.voicePlayback.active
-                 && (app.currentScreen === 1 || app.currentScreen === 2)
+        enabled: (!app.appLock.locked) && (app.voicePlayback.active
+                 && (app.currentScreen === 1 || app.currentScreen === 2))
         onActivated: window.focusVoicePlayer()
     }
     VoiceMiniPlayer {
         id: voiceMiniPlayer
         anchors.fill: parent
+        visible: !app.appLock.locked
         z: 40
         hintProvider: function() {
             var pane = window.voicePane
@@ -679,7 +718,7 @@ ApplicationWindow {
 
     Shortcut {
         sequence: "Ctrl+Alt+Shift+D"
-        enabled: app.screenshotDemoActive
+        enabled: (!app.appLock.locked) && (app.screenshotDemoActive)
         onActivated: if (app.demo) app.demo.toggleControls()
     }
 
@@ -689,6 +728,7 @@ ApplicationWindow {
         zoomNotice.show()
     }
     Shortcut {
+        enabled: !app.appLock.locked
         sequences: {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("view.zoomIn"), "Ctrl++"]
@@ -696,6 +736,7 @@ ApplicationWindow {
         onActivated: window._adjustZoom(5)
     }
     Shortcut {
+        enabled: !app.appLock.locked
         sequences: {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("view.zoomOut")]
@@ -703,6 +744,7 @@ ApplicationWindow {
         onActivated: window._adjustZoom(-5)
     }
     Shortcut {
+        enabled: !app.appLock.locked
         sequences: {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("view.zoomReset")]
@@ -712,6 +754,7 @@ ApplicationWindow {
 
     Rectangle {
         id: zoomNotice
+        objectName: "zoomNotice"
         function show() { visible = true; zoomNoticeTimer.restart() }
         visible: false
         parent: Overlay.overlay
@@ -779,6 +822,23 @@ ApplicationWindow {
             onTriggered: infoToast.visible = false
         }
     }
+    ThemeToast {
+        id: organizationUndoToast
+        objectName: "organizationUndoToast"
+        parent: Overlay.overlay
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: AppTheme.spacing16
+        z: 1000
+        onActionTriggered: if (app.organizationUndo) app.organizationUndo.undo()
+    }
+    Connections {
+        target: app.organizationUndo
+        function onUndoOffered(label) {
+            organizationUndoToast.show(label, qsTr("Undo"))
+        }
+        function onCleared() { organizationUndoToast.dismiss() }
+    }
     Connections {
         target: app
         function onNoticeReported(message) { infoToast.show(message) }
@@ -791,6 +851,7 @@ ApplicationWindow {
         id: softwareRendererNotice
         objectName: "softwareRendererNotice"
         visible: !!app && app.softwareRendererNoticeVisible === true
+                 && !app.appLock.locked
         readonly property string noticeContext:
             !!app && typeof app.softwareRendererNoticeContext === "string"
                 ? app.softwareRendererNoticeContext : "generic"
@@ -1011,6 +1072,35 @@ ApplicationWindow {
         }
     }
 
+    property var lockedPopupsToReopen: []
+
+    function closeTransientPopupsForLock() {
+        app.closeTransientPopupsForLock(window)
+    }
+    function reopenPopupsAfterUnlock() {
+        app.reopenTransientPopupsAfterUnlock()
+    }
+    Connections {
+        target: app.appLock
+        function onLockedChanged() {
+            if (app.appLock.locked) {
+                closeTransientPopupsForLock()
+                zoomNotice.visible = false
+                infoToast.visible = false
+                pinNotice.visible = false
+            } else {
+                reopenPopupsAfterUnlock()
+            }
+        }
+    }
+
+    LockScreen {
+        id: appLockScreen
+        objectName: "appLockScreen"
+        parent: Overlay.overlay
+        z: 10000
+    }
+
     VerificationDialog {
         id: verificationDialog
         objectName: "verificationDialog"
@@ -1021,16 +1111,19 @@ ApplicationWindow {
     UiaPromptDialog {
         id: uiaPromptDialog
         parent: Overlay.overlay
+        lockPreserveDraft: true
     }
 
     ReportMessageDialog {
         id: reportMessageDialog
         parent: Overlay.overlay
+        lockPreserveDraft: true
     }
 
     ForwardMessageDialog {
         id: forwardMessageDialog
         parent: Overlay.overlay
+        lockPreserveDraft: true
     }
 
     UpdateAvailableDialog {
@@ -1186,6 +1279,8 @@ ApplicationWindow {
     function syncAutomaticPip() {
         if (!app.settings || !app.settings.callPictureInPicture)
             return
+        if (app.appLock.locked)
+            return
         var state = app.groupCall ? app.groupCall.stageState : null
         if (!state)
             return
@@ -1264,7 +1359,7 @@ ApplicationWindow {
                 text: statusBar.shown
                 textFormat: Text.PlainText
                 color: AppTheme.error
-                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                font.pixelSize: AppTheme.textMeta
             }
             IconButton {
                 objectName: "statusErrorDismiss"

@@ -69,6 +69,10 @@ else { "source: 0123456789abcdef"; "default_backend: rust"; "backends: rust"; "s
     $canaries = @("$out.zip", (Join-Path $out "private-canary.txt"),
                   (Join-Path $out "build-info.txt"), (Join-Path $out "run-interrupted/nested/private.txt"))
     foreach ($file in $canaries) { [IO.File]::WriteAllText($file, "original") }
+    # Token-bearing content in both trees: neither may reach the bundle whole.
+    $canaryToken = "msw-0000000000"
+    [IO.File]::WriteAllText((Join-Path $install "profile-canary.txt"), "canary access_token=$canaryToken")
+    [IO.File]::WriteAllText((Join-Path $out "token-canary.txt"), "canary access_token=$canaryToken")
 
     $shell = (Get-Process -Id $PID).Path
     $previous = @{}
@@ -86,7 +90,8 @@ else { "source: 0123456789abcdef"; "default_backend: rust"; "backends: rust"; "s
         }
         $path = $new[0].FullName
         $previous[$path] = (Get-FileHash -LiteralPath $path).Hash
-        $expected = @("build-info.txt", "lightning-app.log", "stdout.log", "acceptance-results.txt", "bundle-files.txt")
+        $expected = @("build-info.txt", "lightning-app.log", "stdout.log", "acceptance-results.txt",
+                      "bundle-files.txt", "bundle-manifest.txt")
         if ($case -ne "interrupt") { $expected += "os-version.txt", "display.txt", "installed-files.csv" }
         $zip = [IO.Compression.ZipFile]::OpenRead($path)
         try {
@@ -94,6 +99,21 @@ else { "source: 0123456789abcdef"; "default_backend: rust"; "backends: rust"; "s
             $reader = [IO.StreamReader]::new($zip.GetEntry("bundle-files.txt").Open())
             try { $inventory = $reader.ReadToEnd().Trim() -split '\r?\n' } finally { $reader.Dispose() }
             if (Compare-Object -CaseSensitive $expected $inventory) { throw "Incorrect inventory for $case" }
+            $entries = @($zip.Entries | ForEach-Object {
+                $reader = [IO.StreamReader]::new($_.Open())
+                try { [pscustomobject]@{ Name = $_.FullName; Text = $reader.ReadToEnd() } } finally { $reader.Dispose() }
+            })
+            foreach ($entry in $entries) {
+                if ($entry.Text -match [regex]::Escape($work)) { throw "$($entry.Name) leaks the operator path" }
+                if ($entry.Text -match $canaryToken) { throw "$($entry.Name) leaks the privacy canary" }
+            }
+            $manifest = ($entries | Where-Object Name -eq "bundle-manifest.txt").Text
+            if ($manifest -notmatch "Nothing was uploaded") { throw "Manifest does not state the upload posture" }
+            if ($manifest -notmatch "(?m)^omitted: ") { throw "Manifest does not mark omitted content" }
+            foreach ($name in $expected) {
+                if ($manifest -notmatch [regex]::Escape($name)) { throw "Manifest lacks $name" }
+            }
+            if ($manifest -notmatch "(?m)^lightning-app\.log\s+\d+\s+raw log\s") { throw "Manifest does not mark the raw app log" }
             $reader = [IO.StreamReader]::new($zip.GetEntry("acceptance-results.txt").Open())
             try { $report = $reader.ReadToEnd() } finally { $reader.Dispose() }
             if ($report -notmatch "^ACCEPTANCE: $($want[1])\r?\n") { throw "Verdict for $case is not $($want[1])" }

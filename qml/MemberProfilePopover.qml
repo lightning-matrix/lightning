@@ -6,6 +6,7 @@ import MatrixClient
 
 Popup {
     id: root
+    property ConversationPane pane: app.focusedPane
     modal: false
     dim: false
     width: 340
@@ -94,16 +95,16 @@ Popup {
     readonly property string badgeRole: liveRole.length > 0 ? liveRole : role
 
     readonly property bool canRedactOthers:
-        !!app.openRoomPermissions
-        && app.openRoomPermissions.roomId === app.currentRoomId
-        && app.openRoomPermissions.redactKnown === true
-            ? app.openRoomPermissions.canRedactOthers === true
-            : (!!app.roomInfo && app.roomInfo.roomId === app.currentRoomId
+        !!pane.openRoomPermissions
+        && pane.openRoomPermissions.roomId === pane.roomId
+        && pane.openRoomPermissions.redactKnown === true
+            ? pane.openRoomPermissions.canRedactOthers === true
+            : (!!app.roomInfo && app.roomInfo.roomId === pane.roomId
                && app.roomInfo.canRedactOthers === true)
     function canRemoveRecentFor(uid) {
         return !!uid && uid.length > 0 && root.canRedactOthers
-            && !!app.timeline && app.timeline.roomId === app.currentRoomId
-            && uid !== app.timeline.ownUserId()
+            && !!pane.timeline && pane.timeline.roomId === pane.roomId
+            && uid !== pane.timeline.ownUserId()
             && !app.bulkRedaction.running
     }
     function openRemoveRecent(member) {
@@ -113,12 +114,13 @@ Popup {
     // Overlay.overlay has no window yet: share the card's parent instead.
     RemoveRecentMessagesDialog {
         id: removeRecentDialog
+        pane: root.pane
         parent: root.parent
     }
 
     function _refreshModeration() {
         var scoped = root.roomScoped && app.roomInfo
-                     && app.roomInfo.roomId === app.currentRoomId
+                     && app.roomInfo.roomId === pane.roomId
                      && userId.length > 0
         showKick = scoped ? app.roomInfo.canModerate(userId, "kick") : false
         showBan = scoped ? app.roomInfo.canModerate(userId, "ban") : false
@@ -184,7 +186,7 @@ Popup {
             return
         if (!app.roomInfo)
             return
-        var row = app.roomInfo.memberFor(userId, app.currentRoomId)
+        var row = app.roomInfo.memberFor(userId, pane.roomId)
         if (!row || !row.userId)
             return
         // The caller's name can be a row's, older than the roster's.
@@ -244,11 +246,12 @@ Popup {
         inviteBackChecked = true
         policyReason = ""
         policyMatched = false
-        if (roomScoped && app.roomInfo && app.currentRoomId.length > 0
-            && app.roomInfo.roomId !== app.currentRoomId)
-            app.roomInfo.roomId = app.currentRoomId
+        if (roomScoped && app.roomInfo && pane.roomId.length > 0
+            && app.roomInfo.roomId !== pane.roomId)
+            app.roomInfo.roomId = pane.roomId
         _refreshModeration()
         _refreshIgnored()
+        _refreshMuted()
         place()
         open()
         place()
@@ -301,6 +304,18 @@ Popup {
             root.ignoreNoticeError = !ok
             root._refreshIgnored()
         }
+    }
+
+    property bool userMuted: false
+    function _refreshMuted() {
+        userMuted = !isOwn && userId.length > 0
+                    && typeof app !== "undefined" && !!app.settings
+                    && app.settings.isSenderMuted(userId)
+    }
+    Connections {
+        target: (typeof app !== "undefined" && app.settings)
+                ? app.settings : null
+        function onMutedSendersChanged() { root._refreshMuted() }
     }
 
     function startOrOpenDm() {
@@ -400,6 +415,7 @@ Popup {
         idClipboard.text = text
         idClipboard.selectAll()
         idClipboard.copy()
+        if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function") app.noteClipboardCopy()
         idClipboard.text = ""
         copiedNotice.text = notice
         copiedNotice.visible = true
@@ -1026,6 +1042,16 @@ Popup {
                             // The caret of a read-only edit is invisible, so
                             // unmodified paging keys scroll the view instead.
                             Keys.onPressed: (event) => {
+                                if (event.matches(StandardKey.Copy)) {
+                                    if (bioLabel.selectedText.length > 0) {
+                                        bioLabel.copy()
+                                        if (typeof app !== "undefined"
+                                                && typeof app.noteClipboardCopy === "function")
+                                            app.noteClipboardCopy()
+                                    }
+                                    event.accepted = true
+                                    return
+                                }
                                 if (event.modifiers !== Qt.NoModifier)
                                     return
                                 var line = bioMetrics.lineSpacing
@@ -1076,6 +1102,10 @@ Popup {
 
                     StatusChip {
                         objectName: "profileHomeserverChip"
+                        // A long homeserver can outgrow the row at a larger
+                        // text size; never paint it under the overflow button.
+                        width: Math.min(implicitWidth, profileChipRow.width)
+                        clip: true
                         height: profileChipRow.uniformHeight
                         visible: root.homeserver.length > 0
                         storm: true
@@ -1260,6 +1290,28 @@ Popup {
                                     return
                                 }
                                 ignoreConfirm.open()
+                            }
+                        }
+                        AppMenuItem {
+                            objectName: "profileMuteButton"
+                            visible: !root.isOwn
+                            text: root.userMuted
+                                  ? qsTr("Unmute notifications from this user")
+                                  : qsTr("Mute notifications from this user")
+                            Accessible.description: root.userMuted
+                                ? qsTr("Let %1 notify you again")
+                                  .arg(root.visibleName)
+                                : qsTr("No notifications from %1, in every "
+                                       + "room of this account")
+                                  .arg(root.visibleName)
+                            iconName: root.userMuted ? "notifications"
+                                                    : "notifications_off"
+                            onTriggered: {
+                                if (root.userMuted)
+                                    app.settings.unmuteSender(root.userId)
+                                else
+                                    app.settings.muteSender(root.userId,
+                                                            root.visibleName)
                             }
                         }
                         AppMenuItem {
@@ -1593,7 +1645,7 @@ Popup {
                                 text: modButton.modelData.label
                                 color: modButton.modInk
                                 font.family: AppTheme.menuFont
-                                font.pixelSize: 13
+                                font.pixelSize: AppTheme.scaled(13)
                                 font.weight: AppTheme.weightBold
                             }
                             Item { Layout.fillWidth: true }

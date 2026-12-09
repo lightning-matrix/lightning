@@ -85,12 +85,18 @@ Lightning's privacy behaviour is documented in full, derived from the source
 code, in [`docs/privacy.md`](privacy.md).
 
 Summary for this policy: Lightning is a Matrix client, so it communicates with
-the homeserver the user chooses when they sign in. Apart from that, it will not
-transfer any information to other networked systems unless specifically
-requested by the user — GIF providers are contacted only while the user is using
-the GIF picker, and automatic link-preview fetching is **off by default** and
-must be enabled explicitly. Lightning contains no analytics, no telemetry, no
-crash reporting, and no update check.
+the homeserver the user chooses when they sign in. It also checks for its own
+updates: anonymous, on by default, and switchable off in Settings → Updates. A
+check downloads a signed release manifest from GitHub first, then gitlab.com,
+then the project's own GitLab at `gitlab.smetonis.net`, and verifies it against
+a compiled-in Ed25519 key. Those hosts see the request for the public files,
+the connecting IP address and the exact `Lightning/<version>` user agent — no
+Matrix account, device, session or installation identifier. Checks and
+downloads are separate: an update file is fetched only when the user chooses to
+install it. GIF providers are contacted only while the user is using the GIF
+picker, automatic link-preview fetching is **off by default** and must be
+enabled explicitly, and Flatpak and Snap installs are updated by their package
+manager. Lightning contains no analytics, no telemetry and no crash reporting.
 
 ## Reporting a problem
 

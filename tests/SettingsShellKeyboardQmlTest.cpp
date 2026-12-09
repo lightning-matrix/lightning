@@ -552,6 +552,176 @@ private slots:
                      "the Menu key opened nothing");
         QMetaObject::invokeMethod(menu, "close");
     }
+
+    void practicePromptsARealBindingAndClaimsItWithoutRunningIt()
+    {
+        openSection(QStringLiteral("shortcuts"));
+        auto *card = item("shortcutPracticeCard");
+        QVERIFY2(card, "the shortcut practice card is missing");
+        auto *sink = item("shortcutPracticeSink");
+        QVERIFY2(sink, "the shortcut practice sink is missing");
+        const auto stopPractice = qScopeGuard([&] {
+            QMetaObject::invokeMethod(card, "stop");
+        });
+        auto *shortcuts = m_controller->shortcuts();
+        QCOMPARE(shortcuts->sequenceFor(QStringLiteral("nav.quickSwitcher")),
+                 QStringLiteral("Ctrl+K"));
+
+        QVERIFY(QMetaObject::invokeMethod(card, "start"));
+        QTRY_VERIFY(card->property("practicing").toBool());
+        QTRY_VERIFY(sink->hasActiveFocus());
+        const QString target = QStringLiteral("nav.quickSwitcher");
+        bool cycled = false;
+        for (int i = 0; i < 12; ++i) {
+            if (card->property("currentAction").toString() == target) {
+                cycled = true;
+                break;
+            }
+            QVERIFY(QMetaObject::invokeMethod(card, "nextPractice"));
+        }
+        QVERIFY2(cycled, "the practice prompts never reach nav.quickSwitcher");
+
+        auto *prompt = item("shortcutPracticePrompt");
+        QVERIFY2(prompt && prompt->isVisible(),
+                 "the practice prompt is not shown while practising");
+        QVERIFY(prompt->property("text").toString().contains(
+            QStringLiteral("Open the quick switcher")));
+
+        QVariant result;
+        QVERIFY(QMetaObject::invokeMethod(card, "practicePress",
+                                          Q_RETURN_ARG(QVariant, result),
+                                          Q_ARG(QVariant, int(Qt::Key_K)),
+                                          Q_ARG(QVariant,
+                                                int(Qt::ControlModifier))));
+        QCOMPARE(result.toBool(), true);
+        QCOMPARE(card->property("practiceOutcome").toString(),
+                 QStringLiteral("correct"));
+
+        QTest::keyClick(m_window, Qt::Key_K, Qt::ControlModifier);
+        QCoreApplication::processEvents();
+        QVERIFY2(!item("quickSwitcherField"),
+                 "Ctrl+K ran the quick switcher while it was being practised");
+        QCOMPARE(int(m_controller->currentScreen()),
+                 int(AppController::SettingsScreen));
+    }
+
+    void practiceReportsAWrongPressAndRunsNothing()
+    {
+        openSection(QStringLiteral("shortcuts"));
+        auto *card = item("shortcutPracticeCard");
+        QVERIFY(card);
+        const auto stopPractice = qScopeGuard([&] {
+            QMetaObject::invokeMethod(card, "stop");
+        });
+        QVERIFY(QMetaObject::invokeMethod(card, "start"));
+        QTRY_VERIFY(card->property("practicing").toBool());
+        const QString target = card->property("currentAction").toString();
+        QVERIFY2(!target.isEmpty(), "practice has no prompt target");
+
+        QVariant result;
+        QVERIFY(QMetaObject::invokeMethod(card, "practicePress",
+                                          Q_RETURN_ARG(QVariant, result),
+                                          Q_ARG(QVariant, int(Qt::Key_J)),
+                                          Q_ARG(QVariant,
+                                                int(Qt::ControlModifier))));
+        QCOMPARE(result.toBool(), true);
+        QCOMPARE(card->property("practiceOutcome").toString(),
+                 QStringLiteral("wrong"));
+        QCOMPARE(int(m_controller->currentScreen()),
+                 int(AppController::SettingsScreen));
+        QCOMPARE(item("settingsScreenRoot")->property("section").toString(),
+                 QStringLiteral("shortcuts"));
+
+        QVERIFY(QMetaObject::invokeMethod(card, "practicePress",
+                                          Q_RETURN_ARG(QVariant, result),
+                                          Q_ARG(QVariant, int(Qt::Key_Escape)),
+                                          Q_ARG(QVariant, int(Qt::NoModifier))));
+        QCOMPARE(result.toBool(), true);
+        QCOMPARE(card->property("practicing").toBool(), false);
+        QCOMPARE(int(m_controller->currentScreen()),
+                 int(AppController::SettingsScreen));
+    }
+
+    void shortcutCardsStayInsideTheColumnAndNeverOverlap_data()
+    {
+        QTest::addColumn<int>("windowWidth");
+        QTest::addColumn<int>("textScale");
+        for (int width : { 640, 1280 }) {
+            for (int scale : { 100, 150, 200 })
+                QTest::addRow("%dpx-%dpercent", width, scale) << width << scale;
+        }
+    }
+
+    void shortcutCardsStayInsideTheColumnAndNeverOverlap()
+    {
+        QFETCH(int, windowWidth);
+        QFETCH(int, textScale);
+
+        auto *theme = m_engine->singletonInstance<QObject *>(
+            QStringLiteral("MatrixClient"), QStringLiteral("AppTheme"));
+        QVERIFY(theme);
+        const auto originalScale = theme->property("textScale");
+        const int originalWidth = m_window->width();
+        const auto restoreGeometry = qScopeGuard([&] {
+            theme->setProperty("textScale", originalScale);
+            m_window->setWidth(originalWidth);
+        });
+        // The settings UI caps text scale at 150%; exercise 200% in QML.
+        QVERIFY(theme->setProperty("textScale", textScale / 100.0));
+        m_window->setWidth(windowWidth);
+        QTRY_COMPARE(m_window->width(), windowWidth);
+        openSection(QStringLiteral("shortcuts"));
+
+        auto *heading = item("shortcutsHeading");
+        QVERIFY(heading);
+        auto *column = heading->parentItem();
+        QVERIFY(column);
+        auto *practice = item("shortcutPracticeCard");
+        auto *reservedKeys = item("shortcutReservedKeysHelp");
+        QVERIFY(practice);
+        QVERIFY(reservedKeys);
+        QTRY_VERIFY(reservedKeys->y() > practice->y());
+
+        QList<QQuickItem *> cards;
+        for (auto *child : column->childItems()) {
+            auto *surface = findItem(child, QStringLiteral("settingsCardSurface"));
+            if (child->isVisible() && surface)
+                cards.append(child);
+        }
+        QVERIFY(cards.contains(practice));
+        QVERIFY(cards.contains(reservedKeys));
+        QVERIFY(cards.size() >= 2 + m_controller->shortcuts()->categories().size());
+
+        const auto stopPractice = qScopeGuard([&] {
+            QMetaObject::invokeMethod(practice, "stop");
+        });
+        for (bool practising : { false, true, false }) {
+            QVERIFY(QMetaObject::invokeMethod(practice, practising ? "start" : "stop"));
+            QTRY_COMPARE(practice->property("practicing").toBool(), practising);
+            QCoreApplication::processEvents();
+
+            qreal previousBottom = 0;
+            for (auto *card : cards) {
+                QVERIFY(card->height() > 0);
+                QVERIFY(card->x() >= 0);
+                QVERIFY(card->x() + card->width() <= column->width() + 0.5);
+                QVERIFY(card->y() >= 0);
+                QVERIFY2(card->y() + 0.5 >= previousBottom, "consecutive cards overlap");
+                previousBottom = card->y() + card->height();
+                QVERIFY2(previousBottom <= column->height() + 0.5, "a card leaves its column");
+            }
+
+            auto *checkBox = item("shortcutPracticeCheck");
+            QVERIFY(checkBox);
+            auto *content = checkBox->parentItem();
+            QVERIFY(content);
+            const qreal bottom = content->mapToItem(practice, {0, 0}).y()
+                + content->implicitHeight() + practice->property("bottomPadding").toReal();
+            QVERIFY2(practice->height() + 0.5 >= bottom,
+                     "the practice card is shorter than its content");
+        }
+    }
+
 };
 
 QTEST_MAIN(SettingsShellKeyboardQmlTest)

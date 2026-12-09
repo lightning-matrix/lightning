@@ -5,11 +5,15 @@ import MatrixClient
 
 Dialog {
     id: root
+    property ConversationPane pane: app.focusedPane
     objectName: "createPollDialog"
 
     readonly property int maxAnswers: 20
-    // app.composer for the room, app.thread for the open thread.
-    property var target: app.composer
+    // pane.composer for the room, pane.thread for the open thread.
+    property var target: pane.composer
+    property var targetAtOpen: null
+    property string openedRoomId: ""
+    property string openedAccountId: ""
     property var answerModel: ListModel {}
     property int answerRevision: 0
     function bumpAnswerRevision() { answerRevision = answerRevision + 1 }
@@ -26,9 +30,18 @@ Dialog {
     }
 
     function openDialog() {
+        targetAtOpen = target
+        openedRoomId = pane ? pane.roomId : ""
+        openedAccountId = app.accounts ? app.accounts.activeUserId : ""
         resetAll()
         open()
         questionField.forceActiveFocus()
+    }
+    function targetStillOpen() {
+        return !!root.targetAtOpen && root.target === root.targetAtOpen
+            && !!root.pane && root.pane.roomId === root.openedRoomId
+            && root.openedAccountId
+               === (app.accounts ? app.accounts.activeUserId : "")
     }
     function resetAll() {
         questionField.text = ""
@@ -60,7 +73,7 @@ Dialog {
     property bool sending: false
     property bool sendFailed: false
     function submit() {
-        if (!formValid || sending) return
+        if (!formValid || sending || !targetStillOpen()) return
         var answers = answerTexts()
         sendFailed = !root.target.createPoll(
             questionField.text.trim(), answers,
@@ -159,8 +172,8 @@ Dialog {
     onClosed: resetAll()
 
     Connections {
-        target: app
-        function onCurrentRoomIdChanged() {
+        target: pane
+        function onTargetChanged() {
             if (root.visible) root.close()
         }
     }
@@ -173,12 +186,14 @@ Dialog {
             Layout.fillWidth: true
             spacing: AppTheme.spacing8
             Label {
+                objectName: "pollDialogTitle"
                 text: qsTr("Create a poll")
                 color: AppTheme.stormText
                 font.family: AppTheme.menuFont
                 font.pixelSize: AppTheme.textTitle
                 font.weight: AppTheme.weightBold
                 Layout.fillWidth: true
+                elide: Label.ElideRight
             }
             IconButton {
                 storm: true
@@ -250,13 +265,23 @@ Dialog {
                 }
             }
 
-            RowLayout {
+            GridLayout {
                 id: pollBody
+                readonly property int editorWidth: 320
+                readonly property int previewWidth: 260
+                // The preview stacks under the editor once the two columns no
+                // longer fit side by side, so no field is ever squeezed.
+                readonly property bool stacked:
+                    width < editorWidth + previewWidth + columnSpacing
+                columns: stacked ? 1 : 2
                 width: pollBodyFlick.width
-                spacing: AppTheme.spacing16
+                columnSpacing: AppTheme.spacing16
+                rowSpacing: AppTheme.spacing16
 
                 ColumnLayout {
-                    Layout.preferredWidth: 320
+                    objectName: "pollEditorColumn"
+                    Layout.preferredWidth: pollBody.editorWidth
+                    Layout.fillWidth: pollBody.stacked
                     Layout.alignment: Qt.AlignTop
                     spacing: AppTheme.spacing8
 
@@ -397,6 +422,7 @@ Dialog {
                                 Layout.fillWidth: true
                                 spacing: 1
                                 Label {
+                                    objectName: "pollUndisclosedLabel"
                                     text: qsTr("Hide results until the poll ends")
                                     color: AppTheme.stormText
                                     font.pixelSize: AppTheme.textBody
@@ -427,6 +453,7 @@ Dialog {
                             Layout.fillWidth: true
                             spacing: AppTheme.spacing12
                             Label {
+                                objectName: "pollMultipleLabel"
                                 text: qsTr("Allow choosing multiple answers")
                                 color: AppTheme.stormText
                                 font.pixelSize: AppTheme.textBody
@@ -446,7 +473,8 @@ Dialog {
                 }
 
                 ColumnLayout {
-                    Layout.preferredWidth: 260
+                    Layout.preferredWidth: pollBody.previewWidth
+                    Layout.fillWidth: pollBody.stacked
                     Layout.fillHeight: true
                     Layout.alignment: Qt.AlignTop
                     spacing: AppTheme.spacing8
@@ -560,12 +588,20 @@ Dialog {
             wrapMode: Text.Wrap
         }
 
-        RowLayout {
+        GridLayout {
+            id: pollActions
             Layout.fillWidth: true
             Layout.topMargin: AppTheme.spacing8
-            spacing: AppTheme.spacing8
-            Item { Layout.fillWidth: true }
+            columnSpacing: AppTheme.spacing8
+            rowSpacing: AppTheme.spacing8
+            // Large text on a narrow window cannot fit both buttons on one row.
+            readonly property bool stacked: cancelPollButton.implicitWidth + submitPollButton.implicitWidth
+                                            + columnSpacing > width
+            columns: stacked ? 1 : 3
+            Item { Layout.fillWidth: true; visible: !pollActions.stacked }
             AppButton {
+                id: cancelPollButton
+                Layout.fillWidth: pollActions.stacked
                 storm: true
                 objectName: "createPollCancelButton"
                 text: qsTr("Cancel")
@@ -573,6 +609,8 @@ Dialog {
                 onClicked: root.maybeClose()
             }
             AppButton {
+                id: submitPollButton
+                Layout.fillWidth: pollActions.stacked
                 storm: true
                 objectName: "createPollSubmitButton"
                 kind: "primary"

@@ -33,12 +33,12 @@ Rectangle {
     FontMetrics {
         id: metaMetrics
         font.family: AppTheme.uiFont
-        font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+        font.pixelSize: AppTheme.textMeta
     }
     FontMetrics {
         id: bodyMetrics
         font.family: AppTheme.uiFont
-        font.pixelSize: AppTheme.scaled(AppTheme.textBody)
+        font.pixelSize: AppTheme.textBody
     }
 
     RowLayout {
@@ -88,7 +88,7 @@ Rectangle {
                             text: [qsTr("General"), qsTr("Design"), qsTr("Team")][index]
                             color: AppTheme.textPrimary
                             font.family: AppTheme.uiFont
-                            font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                            font.pixelSize: AppTheme.textMeta
                         }
                     }
                 }
@@ -121,7 +121,7 @@ Rectangle {
                         text: qsTr("Mira · 10:42")
                         color: AppTheme.textSecondary
                         font.family: AppTheme.uiFont
-                        font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                        font.pixelSize: AppTheme.textMeta
                     }
                     Item { Layout.fillWidth: true }
                 }
@@ -131,14 +131,14 @@ Rectangle {
                           : qsTr("Thread opens beside")
                     color: AppTheme.textMuted
                     font.family: AppTheme.uiFont
-                    font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                    font.pixelSize: AppTheme.textMeta
                 }
                 Label {
                     objectName: "layoutPreviewOtherLine"
                     text: qsTr("The draft is ready")
                     color: AppTheme.textPrimary
                     font.family: AppTheme.uiFont
-                    font.pixelSize: AppTheme.scaled(AppTheme.textBody)
+                    font.pixelSize: AppTheme.textBody
                     leftPadding: root.bubbles ? 8 : 0
                     rightPadding: leftPadding
                     topPadding: root.bubbles ? 3 : 0
@@ -154,7 +154,7 @@ Rectangle {
                     text: qsTr("I added the notes")
                     color: AppTheme.textPrimary
                     font.family: AppTheme.uiFont
-                    font.pixelSize: AppTheme.scaled(AppTheme.textBody)
+                    font.pixelSize: AppTheme.textBody
                     leftPadding: root.bubbles ? 8 : 0
                     rightPadding: leftPadding
                     topPadding: root.bubbles ? 3 : 0
@@ -170,7 +170,7 @@ Rectangle {
                     text: qsTr("You · 10:43")
                     color: AppTheme.textSecondary
                     font.family: AppTheme.uiFont
-                    font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                    font.pixelSize: AppTheme.textMeta
                     Layout.topMargin: root.rowGap
                 }
                 Label {
@@ -178,7 +178,7 @@ Rectangle {
                     text: qsTr("Thanks!")
                     color: root.bubbles ? AppTheme.ownBubbleText : AppTheme.textPrimary
                     font.family: AppTheme.uiFont
-                    font.pixelSize: AppTheme.scaled(AppTheme.textBody)
+                    font.pixelSize: AppTheme.textBody
                     Layout.alignment: root.bubbles ? Qt.AlignRight : Qt.AlignLeft
                     Layout.topMargin: root.bubbles ? root.rowGap : 0
                     leftPadding: root.bubbles ? 8 : 0
@@ -205,7 +205,7 @@ Rectangle {
                         text: qsTr("Message…")
                         color: AppTheme.textMuted
                         font.family: AppTheme.uiFont
-                        font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                        font.pixelSize: AppTheme.textMeta
                     }
                 }
             }

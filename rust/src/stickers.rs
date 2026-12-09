@@ -122,12 +122,14 @@ const MAX_ATTRIBUTION_CHARS: usize = 160;
 /// sign-out, so retry loops here would stall shutdown (as in `pinned.rs`).
 const PACK_REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
-const ALLOWED_MIMETYPES: [&str; 5] = [
+const ALLOWED_MIMETYPES: [&str; 7] = [
     "image/png",
     "image/jpeg",
     "image/gif",
     "image/webp",
     "image/bmp",
+    "image/avif",
+    "image/jxl",
 ];
 
 fn one_line(text: &str, max_chars: usize) -> String {
@@ -246,6 +248,12 @@ fn resolve_usage(
     )
 }
 
+/// The pack-level usage is the only one clients read: MSC2545 dropped the
+/// image-level field before stabilisation, and older clients still write it.
+fn resolve_pack_usage(pack: &BTreeSet<Usage>) -> (bool, bool) {
+    resolve_usage(&BTreeSet::new(), pack)
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct PackImage {
     /// The exact `images` map key: the image's identity. Every mutation names
@@ -351,6 +359,10 @@ pub(crate) fn parse_pack_content_ns(
     let pack_info = object.get("pack").and_then(|p| p.as_object());
     let pack_usage = parse_usage(pack_info.and_then(|p| p.get("usage")));
     let stable_usage = resolve_stable_usage(pack_info.and_then(|p| p.get("usage")));
+    let legacy_usage = resolve_pack_usage(&pack_usage);
+    // `im.ponies.user_emotes` is this client's own mixed pack, not MSC2545
+    // room state, and its per-image usage is still written and read.
+    let own_pack = source == "user";
 
     let display_name = pack_info
         .and_then(|p| p.get("display_name"))
@@ -409,10 +421,11 @@ pub(crate) fn parse_pack_content_ns(
 
             let (is_emoticon, is_sticker) = match namespace {
                 Namespace::Stable => (stable_usage.0, stable_usage.1),
-                Namespace::Legacy => {
+                Namespace::Legacy if own_pack => {
                     let image_usage = parse_usage(entry.get("usage"));
                     resolve_usage(&image_usage, &pack_usage)
                 }
+                Namespace::Legacy => legacy_usage,
             };
 
             let body = entry
@@ -455,11 +468,11 @@ pub(crate) fn parse_pack_content_ns(
         from_space: false,
         pack_emoticon: match namespace {
             Namespace::Stable => stable_usage.0,
-            Namespace::Legacy => resolve_usage(&BTreeSet::new(), &pack_usage).0,
+            Namespace::Legacy => legacy_usage.0,
         },
         pack_sticker: match namespace {
             Namespace::Stable => stable_usage.1,
-            Namespace::Legacy => resolve_usage(&BTreeSet::new(), &pack_usage).1,
+            Namespace::Legacy => legacy_usage.1,
         },
         display_name,
         avatar_url,
@@ -1390,7 +1403,26 @@ async fn ask_account_data(
         return ServerAnswer::Absent;
     }
     crate::optprobe::state_pace(client).await;
-    server_answer(client.account().fetch_account_data(ty.clone()).await)
+    // The picker's spinner waits for this read, so a transient refusal must
+    // not spend the SDK's 15-minute retry budget before the first snapshot.
+    let config = RequestConfig::new()
+        .disable_retry()
+        .timeout(PACK_REQUEST_TIMEOUT);
+    let Some(own) = client.user_id().map(|id| id.to_owned()) else {
+        return ServerAnswer::Failed;
+    };
+    let request = matrix_sdk::ruma::api::client::config::get_global_account_data::v3::Request::new(
+        own,
+        ty.clone(),
+    );
+    use matrix_sdk::ruma::api::error::ErrorKind;
+
+    let answer = match client.send(request).with_request_config(config).await {
+        Ok(response) => Ok(Some(response.account_data)),
+        Err(err) if matches!(err.client_api_error_kind(), Some(ErrorKind::NotFound)) => Ok(None),
+        Err(err) => Err(err),
+    };
+    server_answer(answer)
 }
 
 async fn read_global_account_data_typed(
@@ -2978,6 +3010,19 @@ mod tests {
         .expect("object content parses")
     }
 
+    fn parse_room(content: Value) -> Pack {
+        parse_pack_content_ns(
+            &content,
+            "id".to_owned(),
+            "room",
+            "!r:example.org".to_owned(),
+            "pack".to_owned(),
+            "Room",
+            Namespace::Legacy,
+        )
+        .expect("object content parses")
+    }
+
     #[test]
     fn a_minimal_pack_image_parses_with_its_defaults() {
         let pack = parse(json!({
@@ -3060,6 +3105,79 @@ mod tests {
         }));
         assert_eq!((open.images[0].is_emoticon, open.images[0].is_sticker),
                    (true, true));
+    }
+
+    #[test]
+    fn a_room_pack_uses_only_its_pack_usage() {
+        // MSC2545 dropped the image-level usage before stabilisation. Older
+        // im.ponies clients still write it into room state; it must not narrow
+        // the pack.
+        let sticker_pack = parse_room(json!({
+            "pack": { "usage": ["sticker"] },
+            "images": {
+                "plain":     { "url": "mxc://example.org/1" },
+                "old_emoji": { "url": "mxc://example.org/2",
+                               "usage": ["emoticon"] },
+                "old_both":  { "url": "mxc://example.org/3",
+                               "usage": ["sticker", "emoticon"] }
+            }
+        }));
+        let by = |pack: &Pack, code: &str| -> (bool, bool) {
+            let i = pack
+                .images
+                .iter()
+                .find(|i| i.shortcode == code)
+                .expect("present");
+            (i.is_emoticon, i.is_sticker)
+        };
+        assert_eq!(by(&sticker_pack, "plain"), (false, true));
+        assert_eq!(by(&sticker_pack, "old_emoji"), (false, true));
+        assert_eq!(by(&sticker_pack, "old_both"), (false, true));
+
+        let open = parse_room(json!({
+            "images": {
+                "old_emoji":   { "url": "mxc://example.org/1",
+                                 "usage": ["emoticon"] },
+                "old_sticker": { "url": "mxc://example.org/2",
+                                 "usage": ["sticker"] }
+            }
+        }));
+        assert_eq!(by(&open, "old_emoji"), (true, true));
+        assert_eq!(by(&open, "old_sticker"), (true, true));
+
+        let own = parse(json!({
+            "pack": { "usage": ["sticker"] },
+            "images": { "old_emoji": { "url": "mxc://example.org/1",
+                                       "usage": ["emoticon"] } }
+        }));
+        assert_eq!(by(&own, "old_emoji"), (true, false));
+
+        let stable = parse_stable(json!({
+            "pack": { "usage": ["emoticon"] },
+            "images": { "a": { "url": "mxc://example.org/1",
+                               "usage": ["sticker"] } }
+        }));
+        assert_eq!(by(&stable, "a"), (true, false));
+    }
+
+    #[test]
+    fn emote_rooms_lists_every_state_key_of_every_valid_room() {
+        let refs = parse_emote_rooms(&json!({
+            "rooms": {
+                "!b:example.org": { "stickers": {}, "": {} },
+                "!a:example.org": { "emotes": {} },
+                "not a room": { "x": {} }
+            }
+        }));
+        let listed: BTreeSet<(String, String)> = refs.into_iter().collect();
+        let expected: BTreeSet<(String, String)> = [
+            ("!a:example.org".to_owned(), "emotes".to_owned()),
+            ("!b:example.org".to_owned(), String::new()),
+            ("!b:example.org".to_owned(), "stickers".to_owned()),
+        ]
+        .into_iter()
+        .collect();
+        assert_eq!(listed, expected);
     }
 
     #[test]
@@ -3620,7 +3738,8 @@ mod tests {
             assert!(mimetype_allowed(Some(m)), "{m} should be allowed");
         }
         assert!(!mimetype_allowed(Some("image/svg+xml")));
-        assert!(!mimetype_allowed(Some("image/avif")));
+        assert!(mimetype_allowed(Some("image/avif")));
+        assert!(mimetype_allowed(Some("image/jxl")));
         assert!(!mimetype_allowed(Some("text/html")));
         assert!(!mimetype_allowed(Some("")));
         assert!(mimetype_allowed(None));
@@ -4324,6 +4443,81 @@ mod tests {
     }
 
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[tokio::test]
+    async fn a_not_found_account_data_answer_is_absence_not_a_failure() {
+        use matrix_sdk::{
+            ruma::{device_id, user_id},
+            test_utils::mocks::MatrixMockServer,
+        };
+
+        let server = MatrixMockServer::new().await;
+        let client = server
+            .client_builder()
+            .logged_in_with_token(
+                "1234".to_owned(),
+                user_id!("@fu108notfound:example.org").to_owned(),
+                device_id!("DEVICE").to_owned(),
+            )
+            .build()
+            .await;
+        crate::optprobe::settle(&client).await;
+        server
+            .mock_get_master_signing_key()
+            .expect_any_access_token()
+            .matrix_not_found()
+            .mount()
+            .await;
+        let ty = GlobalAccountDataEventType::from("m.cross_signing.master");
+
+        let answer = tokio::time::timeout(
+            Duration::from_secs(5),
+            ask_account_data(&client, "m.cross_signing.master", &ty),
+        )
+        .await;
+        match answer {
+            Ok(ServerAnswer::Absent) => {}
+            _ => panic!("M_NOT_FOUND must read as absence, not as a failed request"),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_transient_account_data_refusal_ends_the_read_instead_of_retrying() {
+        use matrix_sdk::{
+            ruma::{device_id, user_id},
+            test_utils::mocks::MatrixMockServer,
+        };
+
+        let server = MatrixMockServer::new().await;
+        let client = server
+            .client_builder()
+            .logged_in_with_token(
+                "token".to_owned(),
+                user_id!("@fu108:example.org").to_owned(),
+                device_id!("DEVICE").to_owned(),
+            )
+            .on_builder(|builder| builder.request_config(RequestConfig::default()))
+            .build()
+            .await;
+        crate::optprobe::settle(&client).await;
+        server
+            .mock_get_master_signing_key()
+            .expect_any_access_token()
+            .error500()
+            .mount()
+            .await;
+        let ty = GlobalAccountDataEventType::from("m.cross_signing.master");
+
+        let answer = tokio::time::timeout(
+            Duration::from_secs(5),
+            ask_account_data(&client, "m.cross_signing.master", &ty),
+        )
+        .await;
+        match answer {
+            Ok(ServerAnswer::Failed) => {}
+            _ => panic!("a transient refusal must end the read, not spend the retry budget"),
+        }
+    }
 
     async fn read_once(
         memory: &AbsentAnswers,

@@ -39,6 +39,15 @@ Item {
         return root.local || root.activeTrackKey.length === 0
             ? "" : app.groupCall.unsupportedVideoCodec(root.activeTrackKey)
     }
+    property string unsupportedReason: {
+        app.groupCall.participantsRevision
+        return root.local || root.activeTrackKey.length === 0
+            ? "" : app.groupCall.unsupportedVideoReason(root.activeTrackKey)
+    }
+    readonly property string _unsupportedTooltip:
+        root.unsupportedReason === "missing_plugin"
+        ? qsTr("%1 can't be played: this build is missing its decoder").arg(root.unsupportedCodec)
+        : qsTr("Can't play this video: %1 isn't supported by this build").arg(root.unsupportedCodec)
     // Re-attach when the routing key arrives; an attach under an empty key
     // never receives a frame. Declared here rather than in a Connections inside
     // the Loader, because an `on…Changed` handler can't reach a property whose
@@ -284,7 +293,7 @@ Item {
                         Layout.fillWidth: true
                         text: root._label
                         color: "#FFFFFF"
-                        font.pixelSize: root.compact ? 11 : 12
+                        font.pixelSize: AppTheme.scaled(root.compact ? 11 : 12)
                         font.weight: Font.Medium
                         elide: Text.ElideRight
                         maximumLineCount: 1
@@ -304,7 +313,7 @@ Item {
                 textFormat: Text.PlainText
                 text: root._label
                 color: AppTheme.stormText
-                font.pixelSize: root.compact ? 11 : 13
+                font.pixelSize: AppTheme.scaled(root.compact ? 11 : 13)
                 font.weight: Font.Medium
                 elide: Text.ElideRight
                 maximumLineCount: 1
@@ -360,7 +369,7 @@ Item {
                 sourceComponent: CallTileBadge {
                     objectName: "callTileUnsupportedCodec"
                     iconName: "videocam_off"
-                    tooltip: qsTr("Can't play this video: %1 isn't supported by this build").arg(root.unsupportedCodec)
+                    tooltip: root._unsupportedTooltip
                     tone: "danger"
                 }
             }
@@ -393,7 +402,7 @@ Item {
                     textFormat: Text.PlainText
                     text: root.reactionEmoji
                     color: "#FFFFFF"
-                    font.pixelSize: root.compact ? 15 : 20
+                    font.pixelSize: AppTheme.scaled(root.compact ? 15 : 20)
                     font.family: (typeof app !== "undefined" && app
                                   && app.emojiFontFamily) || ""
                 }

@@ -209,6 +209,9 @@ Composed compose(const QTextDocument &document)
             sawFormatting = true;
 
         QString plain = inlinePlain(block);
+        if (heading >= 1 && heading <= 6)
+            plain.prepend(QStringLiteral("#").repeated(heading)
+                          + QLatin1Char(' '));
         if (list) {
             if (list != openList)
                 listCounter = 0;
@@ -304,7 +307,8 @@ void toggleFormat(QTextDocument *document, int selectionStart,
         cursor.select(QTextCursor::WordUnderCursor);
         if (!cursor.hasSelection() && format != QLatin1String("quote")
             && format != QLatin1String("list")
-            && format != QLatin1String("orderedlist"))
+            && format != QLatin1String("orderedlist")
+            && format != QLatin1String("heading"))
             return;
     }
 
@@ -339,6 +343,36 @@ void toggleFormat(QTextDocument *document, int selectionStart,
             charDelta.setAnchorHref(argument);
             charDelta.setFontUnderline(true);
         }
+    } else if (format == QLatin1String("heading")) {
+        bool parsed = false;
+        const int requested = argument.toInt(&parsed);
+        const int level = parsed && requested >= 1 && requested <= 6
+                              ? requested : 1;
+        QTextCursor walker(document);
+        walker.setPosition(cursor.selectionStart());
+        while (true) {
+            const QTextBlock block = walker.block();
+            if (block.isValid()) {
+                QTextBlockFormat bf = block.blockFormat();
+                const bool on = bf.headingLevel() != level;
+                bf.setHeadingLevel(on ? level : 0);
+                walker.setBlockFormat(bf);
+                // headingLevel alone does not scale the editor's font; the
+                // HTML importer pairs the level with a size adjustment.
+                QTextCursor blockCursor(block);
+                blockCursor.select(QTextCursor::LineUnderCursor);
+                QTextCharFormat cf;
+                cf.setProperty(QTextFormat::FontSizeAdjustment,
+                               on ? 4 - level : 0);
+                blockCursor.mergeCharFormat(cf);
+            }
+            if (block.position() + block.length() > cursor.selectionEnd())
+                break;
+            walker.setPosition(block.position() + block.length());
+            if (walker.atEnd())
+                break;
+        }
+        return;
     } else if (format == QLatin1String("quote")) {
         QTextBlockFormat bf;
         const int level = state.value(format).toBool() ? 0 : 1;
@@ -407,6 +441,7 @@ QVariantMap formatState(const QTextDocument &document, int selectionStart,
     state.insert(QStringLiteral("inlineTarget"), inlineTarget);
     const QTextBlock block = cursor.block();
     state.insert(QStringLiteral("quote"), quoteLevelOf(block) > 0);
+    state.insert(QStringLiteral("heading"), block.blockFormat().headingLevel());
     QTextList *list = block.textList();
     const bool ordered = list
         && (list->format().style() == QTextListFormat::ListDecimal
@@ -992,15 +1027,16 @@ QVariantList RichComposition::spellSkipRanges(const QTextDocument &document)
 void RichComposition::replaceRange(QTextDocument *document, int start, int length,
                                    const QString &replacement)
 {
-    if (!document || start < 0 || length <= 0
-        || start + length > document->characterCount() - 1) {
+    if (!document || start < 0 || length < 0)
         return;
-    }
+    const int last = document->characterCount() - 1;
+    if (start > last || length > last - start)
+        return;
     QTextCursor cursor(document);
     cursor.setPosition(start);
     cursor.setPosition(start + length, QTextCursor::KeepAnchor);
     QTextCursor probe(document);
-    probe.setPosition(start + 1);
+    probe.setPosition(start + (length > 0 ? 1 : 0));
     const QTextCharFormat keep = probe.charFormat();
     cursor.beginEditBlock();
     cursor.insertText(replacement, keep);

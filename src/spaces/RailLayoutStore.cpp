@@ -51,7 +51,43 @@ void RailLayoutStore::invalidate()
 {
     m_loaded = false;
     m_cache = {};
+    clearUndoHistory();
     Q_EMIT layoutChanged();
+}
+
+QString RailLayoutStore::undoLabel() const
+{
+    return tr("Spaces arrangement changed");
+}
+
+void RailLayoutStore::clearUndoHistory()
+{
+    if (m_undo.isEmpty())
+        return;
+    m_undo.clear();
+    Q_EMIT undoHistoryCleared();
+    Q_EMIT undoChanged();
+}
+
+bool RailLayoutStore::undo()
+{
+    if (m_undo.isEmpty())
+        return false;
+    const Layout before = m_undo.takeLast().before;
+    m_applyingUndo = true;
+    save(before);
+    m_applyingUndo = false;
+    Q_EMIT undoChanged();
+    return true;
+}
+
+void RailLayoutStore::recordUndo(const Layout &before)
+{
+    m_undo.append({ before });
+    while (m_undo.size() > kMaxUndoEntries)
+        m_undo.removeFirst();
+    Q_EMIT undoOffered(undoLabel());
+    Q_EMIT undoChanged();
 }
 
 const RailLayoutStore::Layout &RailLayoutStore::load() const
@@ -131,11 +167,15 @@ const RailLayoutStore::Layout &RailLayoutStore::load() const
     return m_cache;
 }
 
-void RailLayoutStore::save(const Layout &layout)
+void RailLayoutStore::save(const Layout &layout, bool undoable)
 {
     if (!m_settings)
         return;
-    const Layout next = dropEmptiedFolders(layout);
+    const Layout next = m_applyingUndo ? layout : dropEmptiedFolders(layout);
+    if (m_loaded && next == m_cache)
+        return;
+    if (m_loaded && undoable && !m_applyingUndo)
+        recordUndo(m_cache);
     QJsonArray folders;
     for (const Folder &folder : next.folders) {
         QJsonObject entry;
@@ -310,7 +350,7 @@ void RailLayoutStore::setFolderCollapsed(const QString &folderId, bool collapsed
         if (folder.id != folderId || folder.collapsed == collapsed)
             continue;
         folder.collapsed = collapsed;
-        save(layout);
+        save(layout, false);
         return;
     }
 }
@@ -516,7 +556,7 @@ void RailLayoutStore::setSpaceExpanded(const QString &spaceId, bool expanded)
         layout.expanded.append(spaceId);
     else
         layout.expanded.removeAll(spaceId);
-    save(layout);
+    save(layout, false);
 }
 
 void RailLayoutStore::toggleSpaceExpanded(const QString &spaceId)

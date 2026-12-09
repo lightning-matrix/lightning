@@ -187,7 +187,7 @@ Item {
                 textFormat: Text.PlainText
                 text: root.captionText
                 color: AppTheme.textMuted
-                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                font.pixelSize: AppTheme.textMeta
                 elide: Label.ElideMiddle
                 horizontalAlignment: Text.AlignHCenter
                 Layout.fillWidth: true
@@ -199,7 +199,7 @@ Item {
                 textFormat: Text.PlainText
                 text: root.consentText
                 color: AppTheme.warning
-                font.pixelSize: AppTheme.scaled(AppTheme.textMicro)
+                font.pixelSize: AppTheme.textMicro
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 elide: Label.ElideNone
@@ -211,7 +211,7 @@ Item {
                 text: root.isVideo ? qsTr("Too large to play here")
                                    : qsTr("Too large to show here")
                 color: AppTheme.embedText
-                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                font.pixelSize: AppTheme.textMeta
                 font.weight: AppTheme.weightStrong
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
@@ -222,7 +222,7 @@ Item {
                 text: qsTr("%1 · Open in browser").arg(root.limitText)
                 color: AppTheme.link
                 font.underline: AppTheme.underlineLinks
-                font.pixelSize: AppTheme.scaled(AppTheme.textMicro)
+                font.pixelSize: AppTheme.textMicro
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 Layout.fillWidth: true
@@ -264,7 +264,7 @@ Item {
                 width: Math.min(implicitWidth, parent.width - 12)
                 text: qsTr("Resume from %1").arg(AppTheme.clockPosition(root.resumeMs))
                 color: AppTheme.scrimInk
-                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                font.pixelSize: AppTheme.textMeta
                 font.weight: AppTheme.weightStrong
                 elide: Label.ElideRight
             }

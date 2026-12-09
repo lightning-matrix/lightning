@@ -59,7 +59,7 @@ Item {
                           .arg(root.demo.currentScenario)
                       : qsTr("Screenshot Demo")
                 color: AppTheme.textPrimary
-                font.pixelSize: 12; font.weight: Font.DemiBold
+                font.pixelSize: AppTheme.scaled(12); font.weight: Font.DemiBold
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }
@@ -88,7 +88,7 @@ Item {
                 Label {
                     text: qsTr("Screenshot Demo")
                     color: AppTheme.textPrimary
-                    font.pixelSize: 13; font.weight: Font.Bold
+                    font.pixelSize: AppTheme.scaled(13); font.weight: Font.Bold
                     Layout.fillWidth: true
                 }
                 ToolButton { text: "▾"; implicitWidth: 24; implicitHeight: 24
@@ -110,13 +110,13 @@ Item {
                           .arg(root.demo.currentSizeLabel)
                       : ""
                 color: AppTheme.textMuted
-                font.pixelSize: 11
+                font.pixelSize: AppTheme.scaled(11)
                 lineHeight: 1.2
             }
 
             component FieldLabel: Label {
                 color: AppTheme.textSecondary
-                font.pixelSize: 11; font.weight: Font.DemiBold
+                font.pixelSize: AppTheme.scaled(11); font.weight: Font.DemiBold
             }
 
             FieldLabel { text: qsTr("Scenario") }

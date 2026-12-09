@@ -194,8 +194,13 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   background account received that its notification rule would show
   (`NotificationManager::decide` without the notifications-on, synced and
   backlog gates), each row labelled with its account (`UnifiedInboxModel`,
-  fed by `BackgroundSessionHost::feedInbox`). In memory only, never
-  persisted; at most 100 rows. A row goes when it is redacted, when its room
+  fed by `BackgroundSessionHost::feedInbox`). "All accounts" means the other
+  accounts signed in and Running in the background right now: paused, stopped,
+  signed-out, waiting for sign-in, keyring-locked and not enabled to keep
+  running in Settings > Labs contribute no rows, and an account's rows go when
+  it leaves Running. The feed is bounded (100 rows), in memory and
+  notification-derived; it persists no message content and is not an archive
+  or an offline history of any account. A row goes when it is redacted, when its room
   stops being unread for that account, when a decrypted copy does not notify,
   and all of an account's rows go when it leaves Running (switched to,
   paused, stopped, removed, Labs off). Caught-up history (older than the
@@ -206,7 +211,13 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   account, and the composer drops unsaved text when the session it belongs
   to signs out, so a switch from an inbox row cannot carry text into another
   account. With live accounts switched off, a user with two or more saved
-  accounts sees one line pointing at Settings > Labs. Live: NOT TESTED.
+  accounts sees one line pointing at Settings > Labs. With them on and another
+  account running, an empty inbox says nothing new has arrived, so the section
+  stays discoverable. A non-mention edit does not refresh a row's preview.
+  A message that arrives while its account is paused shows up on that
+  account's next run, not in the inbox while it is paused.
+  Live: PASS for text, reply, thread, redaction, pause and removal;
+  encrypted rows NOT TESTED.
 - **Warm account adoption (2026-10-27, review-gated).** Switching to a pinned
   account whose host is Running, past its initial sync, not being removed and
   with custody settled (no keyring write of its sign-in or live token write
@@ -491,15 +502,18 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
     dialog or changing accounts clears the query. Encrypted placeholders do
     not expose hidden previews through search.
     Ctrl+F (the rebindable `room.find` key) or typing while the list has focus
-    moves into the field; Escape clears a non-empty query first and only then
-    closes the dialog; Down moves from the field to the list.
+    moves into the field; Down moves from the field to the first result and
+    Enter opens it; Escape from a result returns to the field, Escape in the
+    field clears a non-empty query, and only then does Escape close the dialog.
   * **Activity Favourites** is a star toggle beside the search field, shown
     only where the room list offers Favourites (`roomFavouritesSupported`). It
     intersects the category tab, the thread scope and the search with rooms
     carrying `m.favourite`, follows tag changes live, never changes the badge
     or seen state, and resets on account change. The dialog carries no gear or
     account controls; its header is Mark all seen, the options menu (read-row
-    cutoff) and Close, which are all specific to Activity.
+    cutoff) and Close, which are all specific to Activity. Mark all seen does
+    not hide a direct-message row while its room still reports unread; reading
+    the room clears it.
   * **Sort order, in plain words.** Activity rows are newest first by
     timestamp in every tab; unread rows are never hidden by the read-row
     cutoff, but they are not moved to the top. The room list's "All" (the
@@ -754,29 +768,38 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
     fallback group that SURVIVES `migrateInsecureSecretsGroup` (a partial
     migration, or a group kept whole for a key it does not know) still holds
     the account's token; at a LATER outage the fallback answers for that
-    account, a miss for the media key there is taken as absent, a fallback
-    key is made, and the keyring-keyed store is wiped at that start, unsent
-    attachments in it included. After a PARTIAL migration the fallback group
-    wins the next one, so the keys agree from then on; a group KEPT whole
-    never overwrites the keyring's value, so each switch between an outage
-    and a working keyring hands the store the other key and wipes it again
-    (a cache, plus unsent attachments). Rare: it needs a group kept for a key
-    a newer build wrote;
+    account, a miss for the media key there is taken as absent, and a fallback
+    key is made. The keyring-keyed store is then preserved for its old key,
+    unsent attachments in it included, and that session keeps media in memory
+    (`key_mismatch_preserved`); returning to the original key opens it again.
+    After a PARTIAL migration the fallback group wins the next one, so the
+    keys agree from then on; a group KEPT whole never overwrites the
+    keyring's value, so each switch between an outage and a working keyring
+    hands the store the other key and preserves it for the key it belongs to.
+    Rare: it needs a group kept for a key a newer build wrote;
   * no key means an IN-MEMORY media store for the session: nothing kept,
     nothing on disk, never a plaintext file. The encrypted store on disk is
     left exactly as it is for the next start;
   * a store recorded for another key (`lightning-key-id`, a one-way id) is
-    unreadable and is deleted: it is only a cache;
+    never re-keyed or deleted: it is preserved for that key and this session
+    keeps media in memory (`key_mismatch_preserved`). A key marker that is
+    unreadable, or absent from a non-empty store, is treated the same way: it
+    cannot prove which key the store belongs to;
   * encrypted-room media is cached only in that store and only when the key
     is in a secure keyring (`isSecure()`: Secret Service, Credential
     Manager). Never as a kept file (`lightning-media-files/`), which is plain;
-  * the old plaintext `matrix-sdk-media.sqlite3` is deleted (database first,
-    then -wal/-shm) at the first start where no row is pinned by the send
-    queue (`ignore_policy`); while one is, it is used as before for that
-    session so the upload can finish, and new attachments sent then are
-    written to it unencrypted. BOUNDED: pins not accessed for 7 days
-    (`ABANDONED_AFTER`) count as abandoned, and a file that is not a readable
-    database is deleted at once;
+  * the old plaintext `matrix-sdk-media.sqlite3` is removed only when it is
+    a readable store with no row pinned by the send queue (`ignore_policy`).
+    A pinned row keeps the whole store in use for that session, whatever its
+    age: the upload can finish, and new attachments sent then are written to
+    it unencrypted. Its state is `migration_pending`, never "encrypted". An
+    unreadable database, or lone -wal/-shm files, are preserved: they may be
+    the only copy of an unsent attachment;
+  * cache clearing (`rooms::clear_kept_media`, `mx_rust_media_cache_clear`)
+    runs the SDK's own clean under a zero-size policy. It removes only rows
+    the SDK considers evictable and keeps the send queue's pinned rows; it
+    never deletes `lightning-media-store/` or its key record. Account removal
+    is the only path that deletes the media store;
   * nothing from an encrypted room becomes a plain kept file, judged by the
     ROOM (unknown counts as encrypted), not by the media's own encryption;
   * the key is read through `SettingsManager::secretStore()` on every handle,
@@ -804,9 +827,10 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
     (`MatrixClient::mediaKeepState`, read from `mx_rust_media_store_state`
     once the client is built): kept / kept except encrypted rooms (key not in
     a secure keyring) / kept except encrypted rooms this session (the old
-    plaintext store, kept for an unsent attachment) / not kept (first session
-    after sign-in, keyring locked or its key unreadable, store would not
-    open);
+    plaintext store, kept for an unsent attachment, never labelled encrypted)
+    / not kept (first session after sign-in, keyring locked or its key
+    unreadable or belonging to another key, an unreadable store, or both
+    store locations present without a layout marker);
   * `mediaStoreKey` is one of the keys `migrateInsecureSecretsGroup` moves, so
     a fallback group holding it still migrates whole. A key the fallback made
     is thereby PROMOTED: once a secure keyring holds it, the same store opens
@@ -879,6 +903,15 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
 - Backward pagination and retry, stable navigation, loaded-timeline search,
   message links/permalinks, message details, context menus, sender profiles
 - Link previews with encrypted-room privacy controls and security validation
+- **Issue and pull-request links get a context card without a request.** A
+  link on the public hosts `github.com`, `gitlab.com` or `codeberg.org` whose
+  path is an issue/PR is shown as a card naming the provider, repository and
+  number. The card comes from the URL the message already displays: no fetch
+  happens, no credential is used, and the card's URL drops any query or
+  fragment, so a token in the original link is never opened from the card.
+  A host outside that list — including every self-hosted/private forge — is an
+  ordinary link with the normal preview consent path. The card's Preview
+  button uses that same consent path when the user asks.
 - **A link that is itself an image or a video shows as that media** (setting
   "Show images and videos from links inline", `previews/inlineMedia`, ON; it
   is presentation and loads nothing itself, and has its own NOTIFY so a
@@ -920,12 +953,15 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   THE MODEL by `TimelineModel::plainTextForMessages`, the same formatter as
   the Shift+J/K / Shift+C keyboard range: a `Name — time` line at the start
   and whenever the sender or the day changes (the date is added unless it is
-  today), then each message's text. An end copies only its selected part when
-  that part is a prefix/suffix of the model text; otherwise (a pill or inline
-  image painted differently) it copies the whole message. Media without a
-  caption, state and virtual rows are left out. A new left press in the view,
-  Escape, or a room/thread change clears it; a click outside the view does
-  not. Disabled while forwarding or bulk-deleting. Live GUI NOT TESTED.
+  today), then each message's text. Without a drag, keyboard Ctrl+C copies
+  just the bodies in timeline order with a blank line between messages;
+  both keyboard formats also work on a single selected message. An end of
+  a drag copies only its selected part when that part is a prefix/suffix of
+  the model text; otherwise (a pill or inline image painted differently) it
+  copies the whole message. Media without a caption, state and virtual rows
+  are left out. A new left press in the view, Escape, or a room/thread change
+  clears it; a click outside the view does not. Disabled while forwarding or
+  bulk-deleting. Live GUI NOT TESTED.
 
 ### Threads
 
@@ -1060,7 +1096,9 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
     and a hidden latest reply is replaced by the newest shown one
     (`skip_hidden_thread_replies`, from the event cache only). When no shown
     reply is cached the card shows the count alone, never a senderless
-    preview, and re-reads the cache at most every 5 s. Accepted
+    preview; an open thread panel that shows a reply refreshes that card at
+    once (one `set` for its row, never a reset), and otherwise the count-only
+    answer is re-read at most every 5 s. Accepted
     limits: a hidden reply the cache never saw is still counted; a UTD reply
     that decrypts to a hidden type stays counted until the summary next
     changes; `thread_unread` is the SDK's; a swapped-in latest reply shows its
@@ -1159,6 +1197,23 @@ state and a time, at most 500, written atomically, never any text. Nothing
 here sends a receipt or touches the server. A due date is an ordinary
 reminder on the same message.
 
+**Local automation rules.** A rule matches a received message's text
+(case-insensitively) and sets one local follow-up mark, "Needs reply" or
+"Waiting"; that is the complete action set. Only messages from another sender
+that are not on the user's ignore list and are not undecryptable placeholders
+are observed. A rule cannot send, redact, invite,
+add an account-data event or contact another service — such action names are
+refused at creation and on load. Rules are evaluated only for events sync
+already delivered, one pass per event, at most four actions per event, never
+from an action itself, so evaluation cannot loop. The same event and rule
+produce the same plan, and an event already carrying the rule's mark is not
+marked or logged again, so replay is deterministic. The Preview action runs the
+same matcher on a sample the user types and changes no mark, log or rule. Rules
+persist in `automation-rules.json` under the account's recorded root (name,
+looked-for text, optional room id, action, enabled); no message body, sender or
+event id is written there. The run log is memory-only, capped at 200, and the
+pause switch stops evaluation without affecting previews.
+
 Activity › All opens with a catch-up card while anything is unread
 (`ActivityModel::catchUp`): unread mentions and replies, threads with unread
 replies (grouped by real room and root), and polls received since sign-in in
@@ -1167,6 +1222,31 @@ out. It counts messages it cannot decrypt yet and names its coverage gaps:
 older activity not loaded, not available from the server, or past the
 activity limit. It is computed from loaded activity and stores nothing.
 Pinned-message changes are not included (the sync signal carries no event).
+
+### Private scratchpad
+
+An account-scoped note area owned by `ScratchpadController` and exposed to
+the shell as `app.scratchpad` (`qml/ScratchpadPanel.qml`, opened from the
+command palette). The note is the user's own plain text: it persists in the
+account's settings
+store like an unencrypted-room draft (`accounts/<slug>/scratchpad/text`),
+is refused without an active account, is never sent, never logged, and is
+not part of settings sync or export. It is NOT an encrypted note store, and
+the panel says so in those terms. The editor is deliberately not the message
+box: Enter makes a newline and nothing in it has a send path.
+`moveToRoomDraft(roomId)` writes the note as that room's draft (memory-only
+for encrypted rooms, per the draft contract) and then clears the note; it
+refuses, keeping the note, when the room is unknown or already holds a draft
+of its own (`moveRefusal` `target-has-draft`: an existing draft is never
+replaced), or when the room is open with a reply, an edit, a thread target or
+text in the message box, whose next draft save would clobber the moved note.
+A successful move reports `lastMoveDraftPersisted` from the draft contract's
+own rule, and the panel says so when the draft will not survive a restart.
+For the currently open room the note
+is staged straight into the composer (`MessageComposer::setText`), so the
+user reviews it there before sending; for other rooms it is restored the way
+any room draft is. Signing out clears only the in-memory copy, like a room
+draft; the stored note stays with the account.
 
 ### Saved messages (Q4)
 
@@ -1205,6 +1285,29 @@ unavailable and never overwritten, so a newer schema written by another
 device survives; version 1 needs no migration. If, within the session, a
 reread brings back one of the last 100 references this device removed (same
 save time), the hub says another device restored it instead of hiding it.
+
+**Tags, collections and notes (2026-11-28).** A saved reference may carry
+device-local collection names (at most 10 per reference, 40 characters each)
+and one personal note (at most 2,000 characters), stored in
+`saved-message-meta.json` under the account's recorded root, 0600 and deleted
+with the account. They never enter the account-data event, so another device
+does not receive them; the local metadata is kept when the server list changes
+(re-adding a reference restores its tags and note) and is removed when the user
+clears both fields. A redacted or unavailable message keeps the user's own note
+and clears any resolved preview; nothing auto-copies message text into a note.
+A user-created collection filter only narrows the shown references.
+
+**Links shelf.** The hub's Links filter lists saved messages whose resolved
+body contains an https URL. The URL is read from the resolved event in memory;
+like the preview it is never written to account data and never fetched. Read
+state is local to this device in `reading-shelf.json` under the account's
+recorded root: room id, event id and nothing else (no URL, host or text). It
+is dropped when the message is redacted or when a later successful server read
+no longer lists it, and the file is removed when its last mark goes. Opening a
+link launches the same validated external URL path as any other link; the
+source room and event stay on the row, and no page is fetched in the
+background. There is no snapshot store, so there is nothing to retain or
+delete: the shelf shows only what the saved reference still resolves to.
 
 ### E2EE
 
@@ -1284,6 +1387,34 @@ save time), the hub says another device restored it instead of hiding it.
 
 These mechanisms cannot guarantee recovery of historical messages whose keys
 were never backed up or shared.
+
+**Recovery center.** Settings → Privacy & security shows one section built
+from the separate dimensions the crypto health and bootstrap models already
+observe: device verification, whether a key backup exists and whether this
+session can use it, upload progress, interrupted setup and credential
+availability. Each row keeps `unknown` and `checking` distinct from a definite
+"absent", and a verified session never implies that every older message is
+recoverable. Opening the section performs observational checks only. Its
+refresh row action re-runs those checks; every other row action navigates to
+the existing verification, recovery-key, setup or progress control. No row
+action enables backup, rotates keys, resets identity or runs recovery.
+Recipient-side recovery reconciliation, encrypted-history migration and
+portable key backups remain parked.
+
+The readiness group inside that section reports only what this installation
+observes: session verification, backup existence and usability (separate
+values), local-key upload counts, a known other verified session and a
+recovery-key reminder, each with the time of its accepted observation. The
+backup progress reply carries the bridge's explicit count-observed fact: a
+genuine idle/done `0/0` reads "Nothing to back up", while a failed or
+unanswered count read (including a request still pending after a timeout)
+stays `Unknown`. A successful empty device list means "no other verified
+session"; a failed or unloaded list is `Unknown`. Its `readinessResultType` is always
+`readinessObserved`; `savedKeyChecked` (not implemented) and
+`freshDeviceRestoreExercised` (the parked fresh-device harness) are separate
+result types, and no string or property may present readiness as a restore.
+The section explains the manual separate-device test and states that Lightning
+has not tested a restore.
 
 #### Room-key export (2026-10-13)
 
@@ -1380,7 +1511,8 @@ These membership lifetimes control *which services are selected*, not the
 OpenID token's expiry.
 
 - **MatrixRTC group calls over LiveKit**, with audio, camera and screen share
-  working in both directions against Element (live-validated 2026-08-25).
+  working in both directions against Element (live-validated 2026-08-25 on
+  the legacy `org.matrix.msc3401.call.member` lane).
   Per-participant frame encryption, raised hands interoperating with Element,
   per-participant volume, a spotlight/grid stage, and a device picker.
 - **Legacy 1:1 `m.call.*` signalling** plus a GStreamer/webrtcbin media
@@ -1410,11 +1542,27 @@ OpenID token's expiry.
   refused membership from falling back to a legacy ring. The running format
   is named in the call bar and the stage header (Direct or MatrixRTC). The
   formats that exist: legacy `m.call.*` (1:1, peer to peer), MatrixRTC over
-  LiveKit, published as the `org.matrix.msc3401.call.member` state event, with
-  `multi_sfu` or `oldest_membership` focus selection (the sticky MSC4354
-  form is parsed but never sent: matrix-sdk 0.18 cannot send sticky events),
-  and a Jitsi widget, which is a room widget opened in the browser and not a
-  call this app places, so the menu does not list it.
+  LiveKit, published as the legacy `org.matrix.msc3401.call.member` state
+  event, with `multi_sfu` or `oldest_membership` focus selection, and a Jitsi
+  widget, which is a room widget opened in the browser and not a call this
+  app places, so the menu does not list it. The accepted MatrixRTC
+  specification (MSC4143, the MSC4196 `m.call` application, the MSC4195
+  `m.livekit` transport and MSC4354 sticky events) uses stable
+  `m.rtc.member`/`m.rtc.slot` identifiers and
+  `GET /_matrix/client/v1/rtc/transports`. Lightning neither publishes nor
+  observes those: only the unstable `org.matrix.msc4143.rtc.member` form is
+  parsed, and it is never sent, because matrix-sdk 0.18 cannot send sticky
+  events. Stable MatrixRTC support is therefore incomplete until the SDK
+  seam, writer and live compatibility gates land.
+- **Call preflight.** The call menu's "Check camera and microphone…" opens a
+  pre-join panel: the room's call lane and an on-demand homeserver discovery
+  read, the existing microphone level/loopback test and output test sound,
+  and a local camera preview. It never joins or publishes, and it changes no
+  call encryption or transport; the only traffic is the existing RTC service
+  discovery and room-state read. Closing the panel — or starting a call —
+  stops the microphone test, the tone and the camera capture. The preview
+  uses the call's direct/portal route selection, and a chosen camera that is
+  missing is refused rather than replaced by the default.
 - **Screen sharing per platform.** Linux goes through the xdg-desktop-portal,
   which owns its own picker and hands back a PipeWire node — Lightning
   enumerates nothing there. Windows and macOS have no such broker, so
@@ -1475,12 +1623,25 @@ OpenID token's expiry.
   that is missing is refused, never replaced by the default one (a portal camera
   is exempt: the portal picks it). Each gives a notice when it gives up.
 
+- **Meeting notes (agenda + follow-ups) are local-first and attached to the
+  room's call** (`MeetingNotesController`, `qml/CallAgendaPanel.qml` in the
+  call stage). The file under the account's recorded root (`kAccountFiles`)
+  holds, per room, agenda points and follow-up actions with their text, an
+  explicit author (the account's own name, recorded at add time), a done flag
+  and a time — at most 500 entries and 2000 characters, written atomically.
+  The controller holds no client and has no send path: nothing is recorded,
+  published or distributed automatically, and the one way out is the user's
+  own plain-text export. This is NOT a transcript or recording; a distributed
+  or collaborative agenda would be a separate feature with its own consent
+  and retention design.
+
 Live status, and do not inflate it: **audio, camera and screen share are
 live-confirmed** — against Element on Linux, and on a packaged Windows build
-(2026-08-27). An answered legacy 1:1 call is scripted-live PASS against Element
-Web (`docs/live-validation.md`, 2026-10-31). Group-call behaviour on macOS and
-most failure branches are **NOT TESTED**. The full inventory is at the end of
-§16.
+(2026-08-27). That evidence is for the legacy membership lane; stable
+MatrixRTC has no live evidence. An answered legacy 1:1 call is scripted-live
+PASS against Element Web (`docs/live-validation.md`, 2026-10-31). Group-call
+behaviour on macOS and most failure branches are **NOT TESTED**. The full
+inventory is at the end of §16.
 
 ### Notifications
 
@@ -1757,6 +1918,23 @@ most failure branches are **NOT TESTED**. The full inventory is at the end of
 
 ### Settings, usability, and accessibility
 
+- **Focus mode** (Settings › Appearance › Accessibility,
+  per-account `ui/focusMode`): one reversible low-distraction switch. While it is on,
+  message notifications are HELD (never dropped; one summary card titled
+  "Focus mode ended" on exit), the conversation list and Spaces rail hide
+  (their prior switches are restored on exit, so a temporary in-focus show
+  with Ctrl+B does not survive the mode), and motion is reduced (an
+  override: the user's own Reduce motion switch is never written). Calls and
+  generic notices — security prompts among them — never consult the hold
+  check, so critical state still comes through; unread counts are unchanged.
+- **Low vision preset** (Settings › Appearance › Accessibility,
+  per-account `ui/lowVision`): one switch applying the largest message text
+  (`kMaxTextScale`), Increase contrast and Always underline links. The three
+  values as they were are recorded at apply time and restored on exit; tweaks
+  made while the preset is on do not change what exit restores. Presence
+  states keep a lightness cue besides the hue (away is a half-weight disc,
+  offline a hollow ring), and the keyboard focus ring is wider under
+  Increase contrast (`AppTheme.focusRingWidth`).
 - **Media browser tiles fetch through the media registry** (2026-09-05).
   The history scanner registers every attachment's sources under its event
   id — the same `StoredMedia` record and key the timeline registers for its
@@ -2105,6 +2283,17 @@ advice) by `rust/src/profilefields.rs` and `ProfileFieldsManager`
   exercising that path on a 1.6 host; see docs/voice-calls.md, "Choosing
   which applications are heard".
 
+### Explainable call health (2026-11-28)
+
+- The call's Stream Info panel leads with a plain-language per-direction summary
+  built only from state and counters the media engine already publishes: own
+  mute, microphone silence and encryption state; each participant's connection
+  quality, undecryptable media and unsupported video codec. A local mute offers
+  Unmute; a technical fault offers Copy diagnostics, never an action that
+  pretends to fix someone else's device.
+- The copied report carries states and connection quality only. It contains no
+  display names, user or room ids, keys, tokens, SDP or stream identifiers.
+
 ### The hover action bar and the call popout (2026-09-05)
 
 - The message hover bar offers Edit (before More) under exactly the context
@@ -2369,6 +2558,24 @@ above. The event cache this index duplicates is unchanged.)
   walk at the next page and survives switching rooms. An index-all walk that
   ends capped is not marked done and is not re-queued.
 
+**Saved searches.** A named view stores the query, the exact room scope (empty
+for all rooms), the visible source (indexed or server) and the filter map in
+`saved-searches.json` under the account's recorded root, 0600, at most 50 views
+and 64 KiB. Applying a view restores that scope; a room that is no longer
+available keeps its exact room id, so an empty result can never become an
+all-rooms one, and a file belonging to another signed-in user is refused. The
+index's newest-first order and the server's own result order are kept, so a
+view has no separate sort choice.
+
+**Backlinks.** "References to this message" asks the local index for the
+newest 500 messages containing the target event id, then keeps only rows whose
+body carries a `matrix.to` permalink to that exact room and event and whose room
+the client can still see. Nothing is written and no server search is used. A
+redacted referring message leaves the list immediately (and its index row is
+removed); a redacted target ends the list. Messages whose link exists only in
+`formatted_body`, or whose permalink is outside the newest 500 matches, are not
+found (the dialog says the newest references only).
+
 Live-validated against a real homeserver, including a Megolm-encrypted message
 this client sent and then found.
 
@@ -2507,11 +2714,27 @@ dialog's opt-in names attachments too when an HTML export includes them.
 The writers are pure or stream into a `QIODevice`, so the file's shape is
 unit-tested without a filesystem. The controller writes through `QSaveFile`,
 a batch of rows or one base64 chunk per event-loop turn, so the dialog stays
-responsive; Cancel aborts the walk, cancels the download in flight and
-discards the uncommitted file. Closing the dialog cancels too. The suggested
+responsive; Cancel aborts the walk, cancels the download in flight, and keeps
+the rows that reached disk as a labelled `<name>.partial.<ext>` beside the
+target. Closing the dialog cancels too. A NEW export file is private by
+default: owner-only (0600 on Unix) whatever the umask, like the key export
+above; overwriting an existing destination deliberately keeps that file's own
+mode. A crashed export can leave only a hidden owner-only temporary file
+beside the destination — nothing sweeps a user-chosen directory. The suggested
 filename is a LEAF — a room name is chosen by somebody else and this string is
 handed to a file dialog. File content (header sentences, placeholders) is
 English, like the text and JSON exports.
+
+**An interrupted export is journalled and resumable** (`RoomExportController`
+journal). A walked range records the job (room, target, format, range, dates,
+the encryption opt-in) plus per-step counts in `<accountRoot>/export-journal.json`,
+mode 0600, beside the account's other sidecars so account removal deletes it.
+It carries NO message text or media. A restart offers Resume or Discard in the
+export dialog; resuming repeats the read-only walk (no irreversible write is
+repeated) and reuses media the encrypted store already kept, and a completed
+run removes the record and the superseded partial. "Loaded messages" exports
+are a single commit and are not journalled; text/JSON exports drop their
+record when the single write begins. Entries older than seven days are pruned.
 
 Live behaviour (a real room walk, decrypting real encrypted media, opening the
 page in browsers): NOT TESTED.
@@ -2586,9 +2809,9 @@ rich editor in the room composer and in the thread panel; the thread panel has
 its own mode and register (`app.composer.threadVim`), and there a final Esc in
 Normal mode still closes the panel. The setting is exported and synced.
 
-- **Esc order.** Insert: open completion popup, then reply/edit/thread cancel,
-  then Normal. Normal: a pending count/operator, then reply/edit/thread cancel,
-  then the key leaves the composer as it did before.
+- **Esc order.** Insert: open completion popup, then Normal. Normal: a pending
+  count/operator, then reply/edit/thread cancel, then the key leaves the
+  composer as it did before.
 - **Normal never types.** The editor is `readOnly` there, which also disables
   the input method; unbound printable keys are swallowed, chords other than
   Ctrl+R pass to the app, and formatting shortcuts do nothing. Completion
@@ -2681,9 +2904,13 @@ contract (2026-10-25, `rust/src/stickers.rs`):
   record (`{}`) hides the key, so stale legacy images cannot resurrect; a
   legacy-only record is shown as legacy. Writes go back to the record's own
   dialect; nothing is moved between dialects without an explicit action.
-- **Usage:** stable packs are pack-wide (absent/empty = both; only-unknown values
-  = neither, flagged `usageUnsupported`); a per-image `usage` is a legacy field,
-  honoured only in legacy packs and never written into stable ones.
+- **Usage:** room packs are pack-wide in both dialects (`pack.usage`;
+  absent/empty = both; a stable pack whose only values are unknown = neither,
+  flagged `usageUnsupported`). The pre-stabilisation image-level `usage` some
+  older `im.ponies.*` clients still write into room state is ignored, as other
+  clients do, and is never written into stable packs. The account's own mixed
+  `im.ponies.user_emotes` pack, which is outside MSC2545, keeps its per-image
+  usage.
 - **Subscriptions:** a present `m.image_pack.rooms` is authoritative, EMPTY
   included (an intentional unsubscribe-all is not refilled from legacy data);
   references only `im.ponies.emote_rooms` holds are reported as legacy-only, not
@@ -2707,7 +2934,9 @@ contract (2026-10-25, `rust/src/stickers.rs`):
 - **Concurrency:** state and account-data PUTs replace whole documents and have
   NO compare-and-swap. Reading fresh state immediately before a write narrows
   the race with another device; it cannot close it. Lightning does not claim
-  lossless concurrent editing.
+  lossless concurrent editing. Creating a room pack picks the first free key
+  and, if the server says that key already exists (a removed pack leaves an
+  empty state event behind), retries the next key with the same name and usage.
 - **Retiring** a stable pack writes the schema-valid `{"images":{}}` keeping its
   `pack` metadata; this removes nothing from room history or the media
   repository.
@@ -2893,6 +3122,23 @@ room history" forever; and the initial category never pushed to the model
 (`onCategoryChanged` fires only on a CHANGE), so the Media tab listed files
 and links.
 
+### Offline reading packs
+
+A room can be marked "kept offline" from the media browser's offline strip
+(`app.offlinePacks` = `OfflinePackController`). The durable part of a pack is
+that room's rows in the local search index (`rust/src/localsearch.rs`): they
+survive a restart and are readable and searchable with no connection, and the
+strip states exactly what they cover — the scan receipt's state, the indexed
+message count, the oldest message reached, and how many messages are waiting
+for decryption keys. Adding a pack starts a deep scan of the room; removing a
+pack forgets only the pack — the room's index rows stay with local search and
+are cleared only by its own Clear index action. Media is NOT owned by a pack:
+the shared encrypted media store keeps what the user opened (subject to
+`keepMediaOnDevice`) and a pack never evicts it. The list lives in
+`<accountRoot>/offline-packs.json` (0600) and is removed with the account
+root. A pack therefore cannot include content without keys or membership, and
+the strip says so instead of implying the room is complete.
+
 ### Handing a message to another app, and sharing a file in
 
 One message's menu offers "Export as task or event…" (`HandoffDialog.qml`,
@@ -2913,6 +3159,52 @@ active account; picking a room only stages the file in that room's composer
 through the normal attachment screen (MIME, size, the SVG rule). Nothing is
 sent until the user presses Send, and Cancel leaves nothing behind. Text from
 other apps is not accepted.
+
+### Privacy overview and activity pause
+
+`src/privacy/PrivacyOverview.*` lists what this client sends off the device,
+to which kind of recipient, and which control changes it. Destinations are
+fixed categories ("your Matrix homeserver", "the linked website", the chosen
+GIF provider), never a room id, user id or user-supplied URL. Matrix routing
+and external-service requests are separate rows: the synthetic audit in
+`tests/PrivacyOverviewTest.cpp` reads the settings independently and must agree
+with the shown policy. Local stores are listed but never counted as egress.
+
+`src/presence/ActivityPause.*` stops the selected presence, typing, game/music,
+public-receipt or custom-status activity for a bounded time and restores the
+saved values on expiry. A value the user changes during the pause wins, and a
+feature that was off before the pause is never switched on by its expiry. The
+pause is keyed to the wall clock, so it expires while the app is closed; a
+deadline that passed at load is restored at load (a custom status waits until
+the presence manager for its account is wired).
+
+Presence, typing, receipts and game/music are device settings, so their pause
+is one device-level record. A custom status is per account: its record lives
+under `accounts/<slug>/activityPause`, is cleared only for the account that
+started the pause, and is never written into another account. Switching away
+while it is active leaves the other account's status untouched; switching back
+after expiry restores the original account's status. Matrix presence is
+account-wide: the UI says so and never implies a per-room audience.
+
+### Trusted-device onboarding
+
+`src/crypto/TrustOnboarding.*` sequences the existing verification and
+recovery screens. Every state is derived from `CryptoHealthModel`; a saved step,
+a finished QR/SAS screen or an entered recovery key never marks the session
+verified or the backup restored. Progress is per Matrix user id, stored under
+`accounts/<slug>/trustOnboarding` and therefore removed with the account, and
+resumes after an interruption; unknown or failed encryption state makes no
+claim. Verification and backup readiness stay separate, and the card points at
+the existing SDK-backed flows instead of adding key handling.
+
+### Workspace labels
+
+`src/accounts/WorkspacePresets.*` stores a local name and one of six colours
+per Matrix user id under `accounts/<slug>/workspacePreset` and shows it in the
+account switcher. It is a label, not an account, a data boundary or a sandbox:
+it creates no account, isolates nothing, writes no session, secret or draft
+key, and is removed with the account. The account id remains the authority for
+which account opens links, composes and receives a switch.
 
 ### Forwarding a selection
 
@@ -3623,10 +3915,14 @@ homeserver URL, window geometry or dismissal flag, and the tests assert it.
   that passed its switch check can still land after another device's "Turn off
   and remove"; the writer re-reads the switch after its PUT and empties the blob
   again when it went off, which narrows the window to the gap between that
-  re-read and its PUT's effect, it does not close it. Likewise two devices
-  writing the blob at once can lose one edit; the loser re-asserts it on its
-  next read (a key the server holds older than this device last synced is
-  pushed back).
+  re-read and its PUT's effect, it does not close it. If that emptying cannot
+  be verified, the stale-write cleanup stays pending and is retried; it never
+  claims the blob is gone, never writes the switch (consent is the user's), and
+  re-reads the switch before each clear, so a switch now on cancels it instead
+  of emptying the account's new upload. An explicit "Turn off and remove" is a
+  separate pending/confirmed/failed flow. Likewise two devices writing the blob
+  at once can lose one edit; the loser re-asserts it on its next read (a key the
+  server holds older than this device last synced is pushed back).
 - **Account scoping.** Local values are device-global while the sync state is
   per account. After a restart or an account switch, differences between the
   local values and that account's baseline that were not noticed live are
@@ -3638,6 +3934,32 @@ homeserver URL, window geometry or dismissal flag, and the tests assert it.
   A server timestamp ahead by more than 5 minutes counts as the time it was
   first seen (remembered), not as "now".
 - Not live-validated between two real sessions unless stated in the task note.
+
+### Device profiles, and what an import is allowed to change
+
+Named device profiles are local to one computer. A profile captures only
+export-only preferences that are not `Sync` fields and not privacy
+restrictions (`strictDeviceTrust`, `keepMediaOnDevice`,
+`loadPreviewsInEncryptedRooms`, notification previews), so applying one cannot
+change a sign-in, token, device id or a privacy allowance. A settings-file
+import leaves those privacy keys on the device and lists them as skipped.
+"Preview" shows the effective before → after value per setting, marks each row
+`this device only` (or `synced to your account` for a settings file), and says
+`takes effect after restart` for interface zoom. Conflicting shortcuts and
+unknown or unsafe file entries are listed with a reason, never silently
+dropped.
+
+### Support bundle review and capability evidence
+
+The troubleshooting export is built in a staging area of the three known
+files only (`README.txt`, `lightning-diagnostics.txt`, `lightning-log.txt`).
+"Review files…" lists every file with its purpose and size and shows the exact
+sanitized text that will be exported; export and sharing remain separate user
+actions. The diagnostics file carries a `[capabilities]` section. Each row
+states implementation, enablement, platform, server and verification
+evidence; a compiled-in feature is never called working from compilation alone,
+and a missing server version or advertised feature is `server-blocked` or
+`server-unchecked`, not a checkmark.
 
 ### Chat backgrounds and surface depth
 
@@ -3922,13 +4244,21 @@ live, and the server answers presence. Research and design: vault note
   timeline only (`MessageSelectionContext`): K older, J newer, U / D half a
   page, R reply; Ctrl+Shift+Space selects the latest (through the timeline's
   jump-to-latest bookkeeping) and Ctrl+Shift+W resumes the selection.
-  Ctrl+L focuses the composer and hides the selection. Bare keys can shadow no
+  Ctrl+L focuses the composer and ends the selection (same-visit Resume is
+  still available); a Vim Normal-mode composer keeps that mode. Bare keys can
+  shadow no
   global or composer binding; Tab, F6, Return, arrows, Backspace, Escape and
   Space are refused for these actions. Full text and rationale:
   `docs/message-keyboard-navigation.md`.
 - **Disable cursor blinking** (Settings > Appearance): `ui/disableCursorBlink`,
   device-global, export-only (never synced), applied through
   `QStyleHints::setCursorFlashTime(0)`.
+- **Always show scrollbars** (Settings > Appearance > Motion and time):
+  `ui/alwaysShowScrollbars`, off by default, per account on this device and
+  export-only (never synced), like smooth scrolling. Read through `AppTheme.alwaysShowScrollbars`
+  by `AppScrollBar`: the handle stays visible at hover width whenever the view
+  overflows, instead of fading out; `thin` bars stay thin, and a view whose
+  content fits still shows nothing.
 - NOT TESTED: a screen reader announcing the selection. The selection is a
   drawn outline on a timeline that keeps keyboard focus, so assistive
   technology is not told which message is selected (open item).
@@ -3940,25 +4270,35 @@ live, and the server answers presence. Research and design: vault note
   (default, unchanged behaviour: the saved anchor, or the live edge when the
   reader left following it), 1 Latest messages, 2 Selected message when
   available. `PaginationController::restoreConversation(room, mode)`; mode 2
-  lands on the saved selection through the same bounded Restore walk, centred
-  unless the selection IS the saved anchor (then the anchor's offset), and an
-  unreachable selection falls back to the previous position, never silently to
-  latest. An explicit target (link, notification, search hit, reply jump)
+  lands on the saved selection only while it is active and was on screen when
+  the reader left the room (`PaginationController::setSelectionOnScreen`
+  discards an offscreen selection), through the same bounded Restore walk,
+  centred unless the selection IS the saved anchor (then the anchor's offset).
+  An ended or unreachable selection falls back to the previous position,
+  including latest when the saved position is following latest. An explicit target (link, notification, search hit, reply jump)
   still wins: those are Reply navigations and the passive restore is dropped
   once the reader or a newer jump owns the view.
-- The keyboard selection a reader leaves in a room is kept per room
-  (`saveSelection`/`savedSelection`) apart from the viewport anchor. Returning
-  restores it as the resume point (Ctrl+Shift+W continues from it) without
-  scrolling or taking focus. **Show the message selection outline when
-  returning** (`ui/showSelectionOnReturn`, default off) also outlines it while
-  focus stays where it was. Both records are memory-only navigation state
-  (event ids). Both they and the scroll anchors are keyed by (account user
-  id, room id), bounded at 64 entries overall: two accounts sharing a room
-  never see each other's place, and A -> B -> A finds A's places again. They
-  survive the local detach of a switch and are forgotten for one account on
-  its real sign-out or removal (`PaginationController::forgetAccount`). A
-  selected event that leaves the model is dropped, not
-  replaced by another event.
+- An active keyboard selection is kept per room (`saveSelection` /
+  `savedSelection`) apart from the viewport anchor. Focusing the composer
+  explicitly (shortcut, click or focus traversal), sending, Escape, jumping
+  to latest or scrolling the selection out of view ends the selection, clears
+  its saved id and removes its outline. Scrolling back to the live edge also
+  ends it. Ctrl+L, Escape and ordinary timeline clicks may keep a separate
+  same-visit Resume target; that target is never saved for room return. An
+  active selection remains outlined even if focus moves to another control.
+  Returning restores the active selection without taking focus; automatic
+  composer focus on entry is not an explicit selection-ending action.
+  **Show the message selection outline when returning**
+  (`ui/showSelectionOnReturn`, default off) controls whether the returned
+  selection is immediately outlined or only available through Resume.
+  Selections are memory-only event ids. They and the scroll anchors are keyed
+  by (account user id, room id), bounded at 64 entries overall: two accounts
+  sharing a room never see each other's place, and A -> B -> A finds A's
+  places again. They survive the local detach of a switch and are forgotten
+  for one account on its real sign-out or removal
+  (`PaginationController::forgetAccount`). A removed selected event is dropped,
+  not replaced by another event; passive idle trimming may retain a pending
+  selection until its row loads again.
 - Not done: "do not move when the selection is already inside the restored
   viewport" (mode 2 centres the selection); thread-panel selections are not
   remembered. Live: NOT TESTED at the time of writing.
@@ -3975,8 +4315,10 @@ live, and the server answers presence. Research and design: vault note
 - Failure vocabulary (`VideoPlayerCard.failureReason`): network (Retry),
   unavailable (not_found/rejected: no Retry), too_large (Download), format (a
   player error on the local file: no Retry, Download), audio (the play gate),
-  and the generic message with Retry for anything else, including the bridge's
-  transient `unavailable` dispatch refusal. No Qt error string is shown.
+  noPicture (playing with no frame delivered for the card's grace period: no
+  Retry, Download, sound keeps playing), and the generic message with Retry
+  for anything else, including the bridge's transient `unavailable` dispatch
+  refusal. No Qt error string is shown.
 - The seek track shows the time under the pointer (no frame decode), and every
   media clock reads h:mm:ss from an hour on (`AppTheme.clockText`).
 - The card names its wait (`VideoPlayerCard.loadPhase`): Downloading (the
@@ -4018,6 +4360,33 @@ live, and the server answers presence. Research and design: vault note
 - Hiding read receipts is display only; whether this account SENDS them is
   the Privacy setting `readReceiptMode`.
 - Large emoji off renders an emoji-only message at the body size.
+
+### Decision register, knowledge pages, reader mode and media bookmarks (2026-11-28)
+
+- Room knowledge (`app.roomKnowledge`, `room-knowledge.json` under the
+  account's recorded root) stores ids, annotations and revision history only;
+  it never copies a source message's text. Every decision and page entry keeps
+  a matrix.to link to its source event, and `sourceState()` reports whether the
+  loaded timeline has that event, whether it was edited, and whether it is
+  redacted (an event not in the cache is reported as not known, not deleted).
+- A decision has a source event, owner, decision date and optional superseded
+  event. Editing appends a revision (at most 20 per record). It stays private
+  until Publish, which sends one plain-text `m.room.message` fallback
+  (Decision/Owner/Date/Source lines) through the normal text send; it is never
+  re-sent or edited automatically.
+- A knowledge page is local-only until the user declares it ready for sharing;
+  that declaration is stored and shown, but no page is synchronised or sent.
+  Copied page text carries the same matrix.to source links.
+- Reader mode (Ctrl+Alt+R, or the room menu) renders the loaded rows in
+  message order with the current edit text; spoilers keep the delegate's
+  `spoiler:toggle` link, links go through the app's link handlers, width and
+  line height are adjustable, and the overlay never changes the timeline
+  position, so closing returns to the same anchor.
+- Media timestamp bookmarks (`app.playback`) are private per account in
+  `media-bookmarks.json`: room/event ids, position, time and a short local
+  label only. Positions clamp to the clip duration, the store is bounded (200
+  total, 50 per event), a redacted or deleted clip forgets its bookmarks, and
+  sign-out deletes the file.
 
 ## Performance budgets
 
@@ -4070,6 +4439,11 @@ the share restarts once on the granted node ID (`screen share path=` logs which
 one won). Legacy grants use their node ID. A closed portal session ends
 the share and requires a fresh selection.
 
+The sharer's own tile names the source the picker handed over and says whether
+the share carries sound, next to the live preview; that label does not
+auto-hide. The portal owns its picker and reports no source name, so that lane
+keeps the generic label and relies on the preview.
+
 A pending desktop camera or screen request can be cancelled from its call
 control. A retry starts a fresh request. Only an explicit access-denied error
 directs the user to privacy settings.
@@ -4081,3 +4455,57 @@ until that exact device id returns, and a same-name device is never used.
 A voice message uses the default input selected at the start of that take.
 Losing that input's device id interrupts and discards the take. Starting another
 take resolves the current default. Samples are not checked.
+
+### Local app lock
+
+Settings → Privacy & security → App lock stores one OpenSSL scrypt verifier
+string (`scrypt$1$<log2N>$<r>$<p>$<salt>$<hash>`, N=2^17, r=8, p=1, 256 MiB
+maxmem, 32-byte `RAND_bytes` salt and 32-byte output) in the device settings
+file. The passcode itself is never stored, exported by settings sync, or
+written to logs; only the verifier may be read and malformed verifiers never
+unlock. The passcode is 6–128 arbitrary characters, NFC-normalised before
+hashing; every derivation runs on the global thread pool. Five failed
+verifications start an exponential back-off (30 s, 60 s, 120 s… capped at 15
+minutes), persisted across restarts; a successful verification clears it.
+`lockNow()` never clears the counter.
+
+Enabling the lock locks on the next start, after the chosen idle time (0, 1,
+5, 15, 30 or 60 minutes; any other value falls back to 5) and, with
+`lockWhenHidden`, when the main window is hidden or minimised. The lock screen
+covers the window, closes transient popups (draft-bearing dialogs are hidden
+and reopened), gives the passcode field the focus and gates every window
+shortcut except call mute/leave, lock and quit. While locked, message and
+generic desktop notifications are still delivered but always use the Private
+preview: no sender, room, body or avatar, and no inline-reply or mark-read
+action. A notification click raises the window on the lock screen and the
+target is applied only after a successful unlock. MPRIS metadata is Private
+and refreshed on both edges; the tray label is `Lightning` and its menu offers
+only `Unlock Lightning…` and `Quit`; the unread count is not treated as
+content and stays. Voice, audio and video playback pause on the locked edge
+and are not resumed automatically. A lock may clear the system clipboard only
+when its current content hashes to something Lightning put there, and only
+while `clearClipboard` is on. Picture-in-picture is hidden.
+
+The lock is not disk encryption. The account store, media caches and database
+stay readable to anything that can read the user's files. A forgotten
+passcode cannot be recovered: the lock screen shows only the account count and
+requires the user to type the localised word `SIGN OUT` before a reset. The
+reset signs out every account on this device and removes their local stores;
+it reports a partial removal honestly and keeps the lock material when it
+cannot finish. The warning must never be presented as recovering the
+passcode or preserving the local encryption identity.
+
+### Local AI transcription
+
+- Transcription is manual and local. The result block renders under the
+  original message; the message body, media, reactions and edit state are never
+  rewritten. Text, OCR and translation results never expose transcript
+  segments.
+- A segment row belongs to its originating voice/audio event. Activating it
+  switches `app.voicePlayback` to that event and applies the segment offset in
+  the same play request; it never seeks whichever clip happened to be playing.
+- Editing or replacing the source marks the transcript failed with
+  `source_changed`; redacting it removes the transcript and its segment rows.
+  A source without a media key cannot start or redirect playback.
+- The UI contract does not establish engine accuracy, inference time or peak
+  memory; those require the real-engine evidence on the authorized test host.

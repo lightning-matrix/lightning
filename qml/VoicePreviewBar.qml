@@ -176,7 +176,7 @@ Rectangle {
                 return root.formatDuration(total)
             }
             color: AppTheme.text
-            font.pixelSize: root.compact ? 11 : 12
+            font.pixelSize: AppTheme.scaled(root.compact ? 11 : 12)
             font.weight: Font.DemiBold
             font.features: ({ "tnum": 1 })
         }

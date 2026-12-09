@@ -95,7 +95,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     text: qsTr("Spoiler")
                     color: AppTheme.scrimInk
-                    font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                    font.pixelSize: AppTheme.textMeta
                     font.weight: AppTheme.weightStrong
                 }
             }

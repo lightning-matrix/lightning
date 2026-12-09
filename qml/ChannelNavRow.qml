@@ -11,7 +11,7 @@ ItemDelegate {
     property bool comingSoon: false
 
     height: Math.max(AppTheme.channelRowMinHeight,
-                    2 * AppTheme.scaled(AppTheme.textBody))
+                    2 * AppTheme.textBody)
     padding: 0
     hoverEnabled: true
     activeFocusOnTab: true
@@ -70,7 +70,7 @@ ItemDelegate {
             sourceComponent: Label {
                 id: soonLabel
                 text: qsTr("Coming soon")
-                font.pixelSize: AppTheme.scaled(AppTheme.textMicro)
+                font.pixelSize: AppTheme.textMicro
                 color: AppTheme.channelCategoryText
             }
         }
@@ -88,7 +88,7 @@ ItemDelegate {
                 text: root.label
                 elide: Text.ElideRight
                 maximumLineCount: 1
-                font.pixelSize: AppTheme.scaled(AppTheme.textBody)
+                font.pixelSize: AppTheme.textBody
                 color: root.comingSoon ? AppTheme.channelCategoryText
                        : root.current ? AppTheme.channelSelectedText
                                       : AppTheme.channelText

@@ -10,6 +10,13 @@ class CallMediaBackend : public QObject
 public:
     using QObject::QObject;
 
+    enum class TransportHealth : quint8 {
+        Connected,
+        Disconnected,
+        Failed,
+    };
+    Q_ENUM(TransportHealth)
+
     virtual void createOffer(const QString &callId) = 0;
 
     virtual void createAnswer(const QString &callId,
@@ -49,6 +56,17 @@ public:
     virtual void setCameraEnabled(const QString &callId, bool on)
     { Q_UNUSED(callId); Q_UNUSED(on); }
 
+    // A different camera was chosen while the call is live. A backend that
+    // can replace only its capture keeps the transport; serial names the
+    // request so a late completion cannot revive an old source.
+    virtual void cameraSelectionChanged(const QString &callId, quint64 serial)
+    { Q_UNUSED(callId); Q_UNUSED(serial); }
+
+    // The same choice is attempted again after a failed switch or a camera-off.
+    // Returns whether a capture was started for this serial.
+    virtual bool retryCameraSelection(const QString &callId, quint64 serial)
+    { Q_UNUSED(callId); Q_UNUSED(serial); return false; }
+
     virtual void applyNegotiation(const QString &callId, const QString &type,
                                   const QString &sdp)
     { Q_UNUSED(callId); Q_UNUSED(type); Q_UNUSED(sdp); }
@@ -57,6 +75,11 @@ public:
 
     virtual void attachVideoSink(bool self, QObject *sink)
     { Q_UNUSED(self); Q_UNUSED(sink); }
+
+    // A backend without a transport reports nothing; the controller treats
+    // that as unknown.
+    virtual void requestTransportHealth(const QString &callId)
+    { Q_UNUSED(callId); }
 
     virtual void close(const QString &callId) = 0;
 
@@ -67,6 +90,8 @@ Q_SIGNALS:
                         const QString &sdpMid, int sdpMLineIndex);
     void gatheringComplete(const QString &callId);
     void connected(const QString &callId);
+    void transportHealthChanged(const QString &callId,
+                                TransportHealth state);
     void negotiationReady(const QString &callId, const QString &type,
                           const QString &sdp);
     void remoteVideoChanged(const QString &callId, bool receiving);

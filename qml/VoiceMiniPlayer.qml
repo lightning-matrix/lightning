@@ -541,7 +541,7 @@ Item {
                             root.voice.fetchState === "failed"
                             ? AppTheme.danger : AppTheme.textSecondary,
                             logic.cardSurface)
-                        font.pixelSize: AppTheme.scaled(AppTheme.textMicro + 1)
+                        font.pixelSize: AppTheme.textMicro + 1
                         elide: Text.ElideRight
                         wrapMode: card.tier === "large" ? Text.Wrap
                                                         : Text.NoWrap
@@ -639,7 +639,7 @@ Item {
                           : logic.clock
                     color: logic.readable(AppTheme.textSecondary,
                                           logic.cardSurface)
-                    font.pixelSize: AppTheme.scaled(AppTheme.textMicro + 1)
+                    font.pixelSize: AppTheme.textMicro + 1
                     Accessible.ignored: true
                 }
                 VoiceSeekBar {
@@ -727,7 +727,7 @@ Item {
                     text: logic.formatDuration(root.voice.duration)
                     color: logic.readable(AppTheme.textSecondary,
                                           logic.cardSurface)
-                    font.pixelSize: AppTheme.scaled(AppTheme.textMicro + 1)
+                    font.pixelSize: AppTheme.textMicro + 1
                 }
             }
         }

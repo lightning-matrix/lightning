@@ -5,6 +5,7 @@ import MatrixClient
 
 Popup {
     id: viewer
+    property ConversationPane pane: app.focusedPane
 
     // Sender-chosen filename -> hardened, percent-encoded leaf (see
     // TimelinePane.suggestedSaveUrl).
@@ -19,10 +20,49 @@ Popup {
             return
         var name = viewer.current.filename || ""
         var mime = viewer.current.mime || app.mediaBridge.cachedRasterMime(key)
+        var msgtype = viewer.current.kind
+                      || (viewer.current.isVideo === true ? "video" : "image")
         if (ask)
-            app.downloads.saveAs(key, name, mime)
+            app.downloads.saveAs(key, name, mime, msgtype)
         else
-            app.downloads.download(key, name, mime)
+            app.downloads.download(key, name, mime, msgtype)
+    }
+    // Only the request this viewer started may write its result into the
+    // notice; other copy requests and stale ones are ignored.
+    property real pendingCopyRequestId: 0
+    property real completedCopyRequestId: 0
+    property bool completedCopyOk: true
+    property string completedCopyMessage: ""
+    property bool saveNoticeIsCopy: false
+
+    function dropPendingCopy() {
+        pendingCopyRequestId = 0
+        if (saveNoticeIsCopy) {
+            saveNotice.text = ""
+            saveNoticeTimer.stop()
+            saveNoticeIsCopy = false
+        }
+    }
+    function showCopyResult(requestId, ok, message) {
+        if (requestId === 0 || requestId !== pendingCopyRequestId)
+            return
+        pendingCopyRequestId = 0
+        saveNoticeIsCopy = true
+        saveNotice.text = ok ? qsTr("Copied") : message
+        saveNotice.ok = ok
+        saveNoticeTimer.restart()
+    }
+    function copyCurrent() {
+        if (viewer.actionKey.length === 0 || !app.mediaBridge.supported)
+            return
+        // A synchronous completion (cached or unavailable) arrives before the
+        // call returns its id, so keep it until the id is known.
+        pendingCopyRequestId = 0
+        completedCopyRequestId = 0
+        var requestId = app.copyImageToClipboard(viewer.actionKey)
+        pendingCopyRequestId = requestId
+        if (requestId !== 0 && completedCopyRequestId === requestId)
+            showCopyResult(requestId, completedCopyOk, completedCopyMessage)
     }
     objectName: "imageViewerOverlay"
     parent: Overlay.overlay
@@ -94,6 +134,7 @@ Popup {
     // The viewer is explicit intent: animations play unless Animated images is
     // Don't play (MotionPolicy), Reduce motion and Play on hover included.
     readonly property bool animateGifs: MotionPolicy.allowed
+    readonly property bool solidBackground: app.settings.imageViewerBlackBackground
 
     function coveredSpoiler(entry) {
         return !!entry && entry.spoiler === true
@@ -116,6 +157,7 @@ Popup {
             return
         entries = shown
         currentIndex = at
+        viewer.dropPendingCopy()
         resetView()
         open()
         loadCurrent()
@@ -130,6 +172,7 @@ Popup {
                 "row": -1,
                 "mediaKey": mediaKey,
                 "filename": entry.fileName || entry.host || "",
+                "kind": "image",
                 "sender": "",
                 "timestamp": undefined,
                 "mime": entry.mime || "",
@@ -144,7 +187,7 @@ Popup {
             }], 0)
             return
         }
-        var list = app.timeline.imageEntries()
+        var list = pane.timeline.imageEntries()
         var found = -1
         for (var i = 0; i < list.length; ++i) {
             if ((mediaKey.length > 0 && list[i].mediaKey === mediaKey)
@@ -161,6 +204,7 @@ Popup {
                 "row": -1,
                 "mediaKey": mediaKey,
                 "filename": "",
+                "kind": "image",
                 "sender": "",
                 "timestamp": undefined,
                 "mime": "",
@@ -183,6 +227,7 @@ Popup {
             "row": -1,
             "mediaKey": "",
             "filename": title || "",
+            "kind": "image",
             "sender": "",
             "timestamp": undefined,
             "mime": "",
@@ -205,6 +250,7 @@ Popup {
             "mediaKey": "",
             "mxc": mxc,
             "filename": title || "",
+            "kind": "image",
             "sender": "",
             "timestamp": undefined,
             "mime": "",
@@ -237,7 +283,7 @@ Popup {
             return
         }
         if (maybeAnimated && animateGifs)
-            animatedSource = app.mediaBridge.animatedSource(current.mediaKey, true)
+            animatedSource = app.mediaBridge.animatedSource(current.mediaKey)
         bridgeSource = app.mediaBridge.mediaSource(current.mediaKey, "full")
     }
 
@@ -249,6 +295,7 @@ Popup {
         if (index === currentIndex)
             return
         currentIndex = index
+        viewer.dropPendingCopy()
         resetView()
         loadCurrent()
     }
@@ -331,9 +378,11 @@ Popup {
     }
 
     onOpened: {
+        viewer.dropPendingCopy()
         if (viewer.usesBridge && viewer.bridgeSource === "")
             viewer.loadCurrent()
     }
+    onClosed: viewer.dropPendingCopy()
 
     Connections {
         target: app.mediaBridge
@@ -345,7 +394,7 @@ Popup {
         function onAnimatedMediaReady(cacheKey) {
             if (cacheKey === viewer.bridgeCacheKey && viewer.current !== null)
                 viewer.animatedSource =
-                    app.mediaBridge.animatedSource(viewer.current.mediaKey, true)
+                    app.mediaBridge.animatedSource(viewer.current.mediaKey)
         }
         function onMediaFetchFailed(cacheKey, category) {
             if (cacheKey === viewer.bridgeCacheKey)
@@ -354,10 +403,23 @@ Popup {
         function onSaveFinished(ok, message, mediaKey) {
             if (viewer.opened && viewer.current !== null
                     && mediaKey === viewer.actionKey) {
+                viewer.saveNoticeIsCopy = false
                 saveNotice.text = message
                 saveNotice.ok = ok
                 saveNoticeTimer.restart()
             }
+        }
+    }
+
+    Connections {
+        target: app
+        function onCopyImageFinished(ok, message, requestId) {
+            if (!viewer.opened)
+                return
+            viewer.completedCopyRequestId = requestId
+            viewer.completedCopyOk = ok
+            viewer.completedCopyMessage = message
+            viewer.showCopyResult(requestId, ok, message)
         }
     }
 
@@ -369,7 +431,7 @@ Popup {
             iconName: "content_copy"
             text: qsTr("Copy image")
             enabled: viewer.actionKey.length > 0 && app.mediaBridge.supported
-            onTriggered: app.copyImageToClipboard(viewer.actionKey)
+            onTriggered: viewer.copyCurrent()
         }
         AppMenuItem {
             objectName: "viewerSaveImage"
@@ -395,7 +457,7 @@ Popup {
     }
 
     background: Rectangle {
-        color: AppTheme.scrimSurface
+        color: viewer.solidBackground ? "#000000" : AppTheme.scrimSurface
     }
 
     contentItem: FocusScope {
@@ -420,6 +482,10 @@ Popup {
                 event.accepted = true
             } else if (event.key === Qt.Key_F) {
                 viewer.fitView()
+                event.accepted = true
+            } else if (event.key === Qt.Key_C
+                       && (event.modifiers & Qt.ControlModifier)) {
+                viewer.copyCurrent()
                 event.accepted = true
             } else if (event.key === Qt.Key_Home) {
                 viewer.showAt(0)
@@ -616,6 +682,7 @@ Popup {
 
             Item {
                 id: viewerSpinner
+                objectName: "viewerSpinner"
                 anchors.centerIn: parent
                 implicitWidth: 34
                 implicitHeight: 34
@@ -627,7 +694,26 @@ Popup {
                          && viewer.animatedSource === "")
                         || staticImage.status === Image.Loading
                         || animatedImage.status === Image.Loading)
-                visible: running
+                property bool delayElapsed: false
+                visible: running && delayElapsed
+                function restartDelay() {
+                    delayElapsed = false
+                    if (running)
+                        delayTimer.restart()
+                    else
+                        delayTimer.stop()
+                }
+                onRunningChanged: restartDelay()
+                Timer {
+                    id: delayTimer
+                    interval: 400
+                    onTriggered: viewerSpinner.delayElapsed = viewerSpinner.running
+                }
+                Connections {
+                    target: viewer
+                    function onCurrentIndexChanged() { viewerSpinner.restartDelay() }
+                    function onClosed() { viewerSpinner.restartDelay() }
+                }
                 Rectangle {
                     anchors.fill: parent
                     radius: width / 2
@@ -1031,6 +1117,44 @@ Popup {
                         font.weight: AppTheme.weightBold
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
+                    }
+                }
+                Rectangle {
+                    width: 1; height: 22
+                    color: AppTheme.scrimBorder
+                    Layout.leftMargin: 4
+                    Layout.rightMargin: 4
+                }
+                AbstractButton {
+                    id: backgroundButton
+                    objectName: "viewerBackgroundButton"
+                    implicitWidth: 34; implicitHeight: 32
+                    focusPolicy: Qt.TabFocus
+                    Accessible.role: Accessible.Button
+                    Accessible.name: qsTr("Toggle solid black background")
+                    ToolTip.text: viewer.solidBackground
+                                  ? qsTr("Use dimmed background")
+                                  : qsTr("Use solid black background")
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 600
+                    onClicked: app.settings.imageViewerBlackBackground =
+                               !viewer.solidBackground
+                    background: Rectangle {
+                        radius: AppTheme.radiusSm
+                        color: backgroundButton.hovered
+                               ? AppTheme.scrimSurfaceRaised : "transparent"
+                        border.width: backgroundButton.visualFocus ? 2 : 0
+                        border.color: AppTheme.focusRing
+                    }
+                    contentItem: Item {
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 16; height: 16; radius: 8
+                            color: viewer.solidBackground
+                                   ? "#000000" : AppTheme.scrimSurface
+                            border.width: 1
+                            border.color: AppTheme.scrimInkMuted
+                        }
                     }
                 }
                 Rectangle {

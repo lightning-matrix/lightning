@@ -212,7 +212,7 @@ Item {
                 text: qsTr("Pick up a conversation, or start something new.")
                 color: AppTheme.textSecondary
                 font.family: AppTheme.uiFont
-                font.pixelSize: AppTheme.scaled(AppTheme.textBody)
+                font.pixelSize: AppTheme.textBody
                 wrapMode: Text.WordWrap
                 lineHeight: AppTheme.lineHeightBody
                 lineHeightMode: Text.ProportionalHeight
@@ -239,7 +239,7 @@ Item {
                         Layout.fillWidth: true
                         text: root.connectionNotice
                         color: AppTheme.textPrimary
-                        font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                        font.pixelSize: AppTheme.textMeta
                         wrapMode: Text.WordWrap
                         lineHeight: AppTheme.lineHeightBody
                         lineHeightMode: Text.ProportionalHeight
@@ -270,7 +270,7 @@ Item {
                               ? app.cryptoBootstrap.statusMessage : ""
                         textFormat: Text.PlainText
                         color: AppTheme.textPrimary
-                        font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                        font.pixelSize: AppTheme.textMeta
                         wrapMode: Text.WordWrap
                         lineHeight: AppTheme.lineHeightBody
                         lineHeightMode: Text.ProportionalHeight
@@ -437,7 +437,7 @@ Item {
                                 textFormat: Text.PlainText
                                 color: AppTheme.text
                                 font.family: AppTheme.uiFont
-                                font.pixelSize: AppTheme.scaled(AppTheme.textBody)
+                                font.pixelSize: AppTheme.textBody
                                 font.weight: (recentRow.modelData.hasUnread && !recentRow.muted)
                                              ? AppTheme.weightBold
                                              : AppTheme.weightMedium
@@ -449,7 +449,7 @@ Item {
                                 visible: text.length > 0
                                 color: AppTheme.textMuted
                                 font.family: AppTheme.uiFont
-                                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                                font.pixelSize: AppTheme.textMeta
                             }
                             Rectangle {
                                 objectName: "homeMentionBadge"
@@ -542,7 +542,7 @@ Item {
                                 if (!modelData.roomId)
                                     return
                                 if (app.spaces)
-                                    app.spaces.activeSpaceId = modelData.roomId
+                                    app.openSpace(modelData.roomId)
                                 if (app.railEntries)
                                     app.railEntries.revealSpace(
                                         modelData.roomId)
@@ -703,7 +703,7 @@ Item {
                                    + "public ones to join. Invitations you "
                                    + "receive appear in the room list.")
                         color: AppTheme.textSecondary
-                        font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                        font.pixelSize: AppTheme.textMeta
                         wrapMode: Text.WordWrap
                         lineHeight: AppTheme.lineHeightBody
                         lineHeightMode: Text.ProportionalHeight
