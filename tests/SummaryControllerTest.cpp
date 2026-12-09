@@ -57,7 +57,13 @@ public:
         return request;
     }
     quint64 probe(const QString &, Capability) override { return 0; }
-    quint64 load(const QString &, Capability, int) override { return 0; }
+    quint64 load(const QString &modelPath, Capability, int) override
+    {
+        m_loadedModel = modelPath;
+        const quint64 request = ++m_requestId;
+        emit loadFinished(request, true, QString());
+        return request;
+    }
     void run(quint64 jobId, const JobRequest &request) override
     {
         requests.insert(jobId, request);
@@ -73,7 +79,17 @@ public:
         result.error = ErrorCode::Cancelled;
         emit jobFinished(result);
     }
-    void shutdown() override {}
+    void shutdown() override { m_loadedModel.clear(); }
+    QString loadedModel() const override { return m_loadedModel; }
+
+    void reset()
+    {
+        pending.clear();
+        requests.clear();
+        text.clear();
+        finishOnCancel = false;
+        m_loadedModel.clear();
+    }
 
     void finishNext(ErrorCode error = ErrorCode::None)
     {
@@ -99,6 +115,7 @@ public:
 
 private:
     quint64 m_requestId = 0;
+    QString m_loadedModel;
 };
 
 class FakeFactory final : public AiRuntimeFactory
@@ -266,11 +283,8 @@ private:
         modelJson.write(QJsonDocument(record).toJson());
     }
 
-    // A real AiController over the fake runtime, with summarization selected
-    // and enabled the way the app reaches it: settings, then a model.
-    void startAiWithSummarizationModel()
+    void writeMockRuntime()
     {
-        writeSummarizationModel(QStringLiteral("mock-s"));
         QVERIFY(QDir().mkpath(m_runtimeDir.path()));
         QFile runtime(m_runtimeDir.path() + QStringLiteral("/lightning-ai-mock"));
         if (!runtime.exists()) {
@@ -278,6 +292,27 @@ private:
             runtime.write("#!/bin/sh\n");
             runtime.close();
         }
+    }
+
+    void persistSummarizationSettings(bool capabilityEnabled, bool aiEnabled = true)
+    {
+        QSettings settings;
+        settings.setValue(QStringLiteral("localAi/enabled"), aiEnabled);
+        settings.setValue(QStringLiteral("localAi/summarization/enabled"),
+                          capabilityEnabled);
+        settings.setValue(QStringLiteral("localAi/summarization/engine"),
+                          QStringLiteral("mock"));
+        settings.setValue(QStringLiteral("localAi/summarization/model"),
+                          QStringLiteral("mock-s"));
+        settings.sync();
+    }
+
+    // A real AiController over the fake runtime, with summarization selected
+    // and enabled the way the app reaches it: settings, then a model.
+    void startAiWithSummarizationModel()
+    {
+        writeSummarizationModel(QStringLiteral("mock-s"));
+        writeMockRuntime();
         m_ai = std::make_unique<AiController>(nullptr, &m_factory);
         m_ai->engineRegistry()->setSearchDirectoriesForTest({ m_runtimeDir.path() });
         m_ai->setEnabled(true);
@@ -294,7 +329,16 @@ private:
         value.availability = [ai] {
             return ai->availability(QStringLiteral("summarization"));
         };
-        value.modelLabel = [] { return QString(); };
+        value.modelLabel = [ai] {
+            const QString selected =
+                ai->selectedModel(QStringLiteral("summarization"));
+            for (const QVariant &model : ai->models(QStringLiteral("summarization"))) {
+                const QVariantMap map = model.toMap();
+                if (map.value(QStringLiteral("id")).toString() == selected)
+                    return map.value(QStringLiteral("displayName")).toString();
+            }
+            return selected;
+        };
         value.enabled = [ai] {
             return ai->enabled()
                 && ai->capabilityEnabled(QStringLiteral("summarization"));
@@ -325,10 +369,7 @@ private Q_SLOTS:
         m_ai.reset();
         QSettings().clear();
         QDir(storeRoot()).removeRecursively();
-        m_factory.runtime.pending.clear();
-        m_factory.runtime.requests.clear();
-        m_factory.runtime.text.clear();
-        m_factory.runtime.finishOnCancel = false;
+        m_factory.runtime.reset();
     }
 
     void validSourceSubmitsOneJob()
@@ -449,6 +490,97 @@ private Q_SLOTS:
 
         QCOMPARE(int(engine.submits.size()), 1);
         QCOMPARE(controller.state(), QStringLiteral("running"));
+    }
+
+    void freshSessionFirstRequestDiscoversWithoutLabs()
+    {
+        writeSummarizationModel(QStringLiteral("mock-s"));
+        writeMockRuntime();
+        persistSummarizationSettings(true);
+
+        m_ai = std::make_unique<AiController>(nullptr, &m_factory);
+        m_ai->engineRegistry()->setSearchDirectoriesForTest({ m_runtimeDir.path() });
+        AiController *ai = m_ai.get();
+        QCOMPARE(ai->enabled(), true);
+        QCOMPARE(ai->capabilityEnabled(QStringLiteral("summarization")), true);
+        QCOMPARE(ai->selectedModel(QStringLiteral("summarization")),
+                 QStringLiteral("mock-s"));
+
+        FakeSource fake;
+        SummaryController controller;
+        controller.setEngine(engineFor(ai));
+        int providerCalls = 0;
+        controller.setSourceProvider([&fake, &providerCalls, ai](
+                                         const SummaryQuery &query) {
+            ++providerCalls;
+            SummarySource resolved = makeResolved(fake, query.eventIds, query.kind,
+                                                  query.roomId, query.threadRootId);
+            resolved.sessionGeneration = ai->sessionGeneration();
+            return std::optional<SummarySource>(resolved);
+        });
+        connect(ai, &AiController::jobResult, &controller,
+                &SummaryController::onJobResult);
+        QSignalSpy changed(&controller, &SummaryController::stateChanged);
+
+        QVERIFY(!controller.available());
+        QCOMPARE(controller.modelLabel(), QStringLiteral("mock-s"));
+        QCOMPARE(providerCalls, 0);
+        QCOMPARE(ai->spawnCountForTest(), 0);
+        QCOMPARE(controller.state(), QStringLiteral("idle"));
+        QCOMPARE(changed.count(), 0);
+
+        controller.summarizeSelection(QStringLiteral("!r:example.org"),
+                                      { QStringLiteral("$a") });
+
+        QCOMPARE(providerCalls, 1);
+        QCOMPARE(controller.state(), QStringLiteral("running"));
+        QCOMPARE(ai->spawnCountForTest(), 1);
+        QCOMPARE(int(m_factory.runtime.requests.size()), 1);
+        QTRY_COMPARE(int(m_factory.runtime.pending.size()), 1);
+        QCOMPARE(int(m_factory.runtime.requests.size()), 1);
+
+        m_factory.runtime.text = QStringLiteral("- A [m1]");
+        m_factory.runtime.finishNext();
+        QTRY_COMPARE(controller.state(), QStringLiteral("done"));
+        QCOMPARE(changed.count(), 2);
+        QCOMPARE(controller.result().value(QStringLiteral("roomId")).toString(),
+                 QStringLiteral("!r:example.org"));
+    }
+
+    void summarizationDisabledSpawnsNothing()
+    {
+        writeSummarizationModel(QStringLiteral("mock-s"));
+        writeMockRuntime();
+        persistSummarizationSettings(false);
+
+        m_ai = std::make_unique<AiController>(nullptr, &m_factory);
+        m_ai->engineRegistry()->setSearchDirectoriesForTest({ m_runtimeDir.path() });
+        AiController *ai = m_ai.get();
+        QCOMPARE(ai->enabled(), true);
+        QCOMPARE(ai->capabilityEnabled(QStringLiteral("summarization")), false);
+
+        SummaryController controller;
+        controller.setEngine(engineFor(ai));
+        int providerCalls = 0;
+        controller.setSourceProvider([&providerCalls](const SummaryQuery &) {
+            ++providerCalls;
+            return std::optional<SummarySource>();
+        });
+        connect(ai, &AiController::jobResult, &controller,
+                &SummaryController::onJobResult);
+        QSignalSpy changed(&controller, &SummaryController::stateChanged);
+
+        QVERIFY(!controller.available());
+        QCOMPARE(ai->spawnCountForTest(), 0);
+
+        controller.summarizeSelection(QStringLiteral("!r:example.org"),
+                                      { QStringLiteral("$a") });
+
+        QCOMPARE(providerCalls, 0);
+        QCOMPARE(ai->spawnCountForTest(), 0);
+        QCOMPARE(int(m_factory.runtime.requests.size()), 0);
+        QCOMPARE(changed.count(), 0);
+        QCOMPARE(controller.state(), QStringLiteral("idle"));
     }
 
     void newRequestRetiresPredecessor()
