@@ -333,6 +333,37 @@ private Q_SLOTS:
         QCOMPARE(pane.warnings, QStringList{});
     }
 
+    void aRoomExitDoesNotArmTheCacheTrace()
+    {
+        CacheTraceEnv trace;
+        AppController controller(AppController::MockBackend);
+        QVERIFY(login(controller));
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        QList<TimelineEvent> events;
+        for (int i = 0; i < 2; ++i) {
+            events.append(makeText(QStringLiteral("@alice:mock.local"),
+                                   QStringLiteral("exit row %1").arg(i),
+                                   (20 - i) * 60));
+        }
+        mock->setPaginationDelayForTest(3000);
+        mock->setTimelineResetCachedItemsForTest(2);
+        mock->setTimelineResetOpenIdForTest(61);
+        controller.setCurrentRoomId(kRoom);
+        Pane pane;
+        QVERIFY(createPane(controller, pane));
+        mock->resetTimelineForTest(kRoom, events, 1);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            pane.timeline->property("cacheTracePresented").toBool(), 2000);
+        QCOMPARE(pane.timeline->property("cacheTraceOpenId").toDouble(), 61.0);
+
+        controller.setCurrentRoomId(QString());
+        QTest::qWait(200);
+        QCOMPARE(pane.timeline->property("cacheTraceOpenId").toDouble(), 0.0);
+        QVERIFY(!pane.timeline->property("cacheTracePresented").toBool());
+        QCOMPARE(pane.warnings, QStringList{});
+    }
+
     void aDelayedFillPresentsOnlyWhenAVisibleRowExists()
     {
         CacheTraceEnv trace;

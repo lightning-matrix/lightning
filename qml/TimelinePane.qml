@@ -4164,8 +4164,9 @@ Rectangle {
                 property bool cacheTracePresented: false
                 property string cacheTraceSource: ""
                 function noteCacheTracePresented() {
-                    if (!cacheTrace || cacheTracePresented || !presentationReady
-                            || count <= 0 || contentHeight <= 0)
+                    if (!cacheTrace || cacheTracePresented || cacheTraceOpenId <= 0
+                            || presentationResetPending || presentationGeometryStale
+                            || !presentationReady || count <= 0 || contentHeight <= 0)
                         return
                     cacheTracePresented = true
                     var elapsed = cacheTraceOpenedAt > 0
