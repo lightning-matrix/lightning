@@ -243,10 +243,9 @@ private Q_SLOTS:
         double secondSize = 0;
         double thirdSize = 0;
         {
-            QVERIFY(startMock());
+            QVERIFY(startMock({}, true, true, false));
             auto *mock = this->mock();
             QVERIFY(mock);
-            m_window->resize(1920, 800);
             QTest::qWait(200);
             m_app->setCurrentRoomId(kGeneral);
             QTRY_COMPARE(m_app->panes()->rowCount(), 1);
@@ -661,7 +660,7 @@ private:
     }
 
     bool startMock(const QByteArray &workspace = {}, bool initialSyncDone = true,
-                   bool autoSignIn = true)
+                   bool autoSignIn = true, bool buildSceneAfter = true)
     {
         m_app = new AppController(AppController::MockBackend, false,
                                   inMemoryKeyring());
@@ -679,7 +678,7 @@ private:
         if (!workspace.isEmpty()
             && !m_app->settings()->setWorkspacesJson(kMockUser, workspace))
             return false;
-        return autoSignIn ? signInMock() : true;
+        return autoSignIn ? signInMock(1280, buildSceneAfter) : true;
     }
 
     bool signInMock(int width = 1280, bool buildAfter = true)

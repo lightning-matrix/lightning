@@ -708,14 +708,12 @@ void PaneManager::setPaneTarget(const QString &paneId, const QString &room,
         return;
     entry.hydrating = false;
     m_suppressRefresh = true;
-    if (entry.visible)
-        hideEntry(entry);
-    else
-        entry.pane->setVisible(false);
     entry.threadRoot = threadRoot;
     entry.threadFailed = false;
     entry.atLatest = false;
     entry.panelOwned = false;
+    // Let the outgoing timeline persist its selection before the new target
+    // resets the model.
     entry.pane->setTarget(room, threadRoot);
     m_suppressRefresh = false;
     refreshAvailability();
