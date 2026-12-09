@@ -594,6 +594,12 @@ private Q_SLOTS:
         QVERIFY(!issueIds(f.model).contains(QStringLiteral("setupIncomplete")));
         QVERIFY(row.value(QString::fromLatin1(kLabel)).toString()
                     .contains(QStringLiteral("saved")));
+        const QString explanation =
+            row.value(QString::fromLatin1(kExplanation)).toString();
+        QVERIFY(!explanation.contains(
+            QStringLiteral("before its new recovery key was shown")));
+        QVERIFY(explanation.contains(
+            QStringLiteral("may have been partly applied")));
     }
 
     void interruptedSetupWithRecoveryNotSetUpIsIncomplete()

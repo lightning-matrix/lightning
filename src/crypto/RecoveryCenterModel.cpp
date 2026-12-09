@@ -381,10 +381,9 @@ void RecoveryCenterModel::appendSetupRows(QVector<Row> &rows,
         rows.append(row(
             QStringLiteral("keyNotAcknowledged"), Severity::Warning,
             Knowledge::Known, tr("A recovery key may not have been saved"),
-            tr("Recovery is set up on this account, but a previous setup was "
-               "interrupted before its new recovery key was shown. Lightning "
-               "cannot display that key now. Show the setup again to create a "
-               "recovery key you hold."),
+            tr("A previous recovery setup may have been partly applied. "
+               "Lightning does not reset or reconcile it automatically; "
+               "check the recovery controls."),
             QStringLiteral("openBackupSetup"), healthObserved));
         return;
     }
