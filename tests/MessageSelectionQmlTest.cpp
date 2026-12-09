@@ -1932,6 +1932,149 @@ ApplicationWindow {
         QVERIFY(first->property("selectedText").toString().isEmpty());
     }
 
+    void aDragThatEndsInsideACodeBlockCopiesTheCode()
+    {
+        openJoinedRoom();
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString room = m_controller->currentRoomId();
+        TimelineEvent prose;
+        prose.eventId = QStringLiteral("$drag-code-prose:lightning.example");
+        prose.sender = QStringLiteral("@peer:example.org");
+        prose.timestamp = QDateTime::currentDateTimeUtc().addSecs(-2);
+        prose.body = QStringLiteral("Selection starts here");
+        TimelineEvent code = prose;
+        code.eventId = QStringLiteral("$drag-code:lightning.example");
+        code.timestamp = prose.timestamp.addSecs(1);
+        code.body = QStringLiteral(
+            "```rust\nfn main() {\n    println!(\"hi\");\n}\n```");
+        code.formattedBody = QStringLiteral(
+            "<pre><code class=\"language-rust\">fn main() {\n"
+            "    println!(&quot;hi&quot;);\n}</code></pre>");
+        mock->resetTimelineForTest(room, {prose, code}, 0);
+        auto *view = item("timelineListView");
+        QVERIFY(view);
+        QTRY_VERIFY(view->property("presentationReady").toBool());
+
+        QQuickItem *body = nullptr;
+        QQuickItem *codeText = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+            codeText = item("codeBlockText");
+            if (!codeText || !codeText->isVisible() || codeText->height() <= 4)
+                return false;
+            const qreal codeY = codeText->mapToScene(QPointF(0, 0)).y();
+            body = nullptr;
+            for (QQuickItem *candidate : itemsNamed(QStringLiteral("messageBody"))) {
+                if (!candidate->isVisible() || candidate->height() <= 4
+                        || candidate->property("length").toInt() <= 0)
+                    continue;
+                if (candidate->mapToScene(QPointF(0, 0)).y() < codeY) {
+                    body = candidate;
+                    break;
+                }
+            }
+            return body != nullptr;
+        })(), 5000);
+
+        const QPoint press = scenePoint(body, 20, body->height() / 2);
+        const QPoint end = codeText->mapToScene(
+            QPointF(40, codeText->height() / 2)).toPoint();
+        QTest::mousePress(m_window, Qt::LeftButton, {}, press);
+        for (int step = 1; step <= 8; ++step)
+            QTest::mouseMove(m_window, press + (end - press) * step / 8);
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, end);
+
+        auto *selection = item("timelineDragSelection");
+        QVERIFY(selection);
+        QStringList ids;
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+            QVariant value = selection->property("ids");
+            if (value.userType() == qMetaTypeId<QJSValue>())
+                value = value.value<QJSValue>().toVariant();
+            ids = value.toStringList();
+            return ids.size() == 2;
+        })(), 3000);
+        QCOMPARE(ids.size(), 2);
+        QVERIFY(ids.contains(prose.eventId));
+        QVERIFY(ids.contains(code.eventId));
+        QVERIFY2(!codeText->property("selectedText").toString().isEmpty(),
+                 "the code block was not highlighted as part of the selection");
+
+        QGuiApplication::clipboard()->clear();
+        QTest::keyClick(m_window, Qt::Key_C, Qt::ControlModifier);
+        QTRY_VERIFY(!QGuiApplication::clipboard()->text().isEmpty());
+        const QString copied = QGuiApplication::clipboard()->text();
+        const int proseAt = copied.indexOf(QStringLiteral("here"));
+        const int codeAt = copied.indexOf(QStringLiteral("fn main()"));
+        QVERIFY2(proseAt >= 0, qPrintable(copied));
+        QVERIFY2(codeAt >= 0, qPrintable(copied));
+        QVERIFY2(proseAt < codeAt, qPrintable(copied));
+        QTest::keyClick(m_window, Qt::Key_Escape);
+    }
+
+    void aDragAcrossACodeBlockInsideOneMessageCopiesTheCode()
+    {
+        openJoinedRoom();
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString room = m_controller->currentRoomId();
+        TimelineEvent message;
+        message.eventId = QStringLiteral("$drag-one-code:lightning.example");
+        message.sender = QStringLiteral("@peer:example.org");
+        message.timestamp = QDateTime::currentDateTimeUtc().addSecs(-1);
+        message.body = QStringLiteral("Before the code\n    return x;\nAfter");
+        message.formattedBody = QStringLiteral(
+            "<p>Before the code</p>"
+            "<pre><code class=\"language-cpp\">int x = 1;\n"
+            "    return x;</code></pre><p>After</p>");
+        mock->resetTimelineForTest(room, {message}, 0);
+        auto *view = item("timelineListView");
+        QVERIFY(view);
+        QTRY_VERIFY(view->property("presentationReady").toBool());
+
+        QQuickItem *codeText = nullptr;
+        QList<QQuickItem *> prose;
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+            codeText = item("codeBlockText");
+            prose = itemsNamed(QStringLiteral("messageSegmentText"));
+            if (!codeText || !codeText->isVisible() || codeText->height() <= 4
+                    || prose.size() != 2)
+                return false;
+            std::sort(prose.begin(), prose.end(),
+                      [](QQuickItem *a, QQuickItem *b) {
+                          return a->mapToScene(QPointF(0, 0)).y()
+                                 < b->mapToScene(QPointF(0, 0)).y();
+                      });
+            return prose.first()->height() > 4 && prose.last()->height() > 4;
+        })(), 5000);
+
+        QQuickItem *before = prose.first();
+        const QPoint press = scenePoint(before, 10, before->height() / 2);
+        const QPoint end = codeText->mapToScene(
+            QPointF(30, std::min<qreal>(30, codeText->height() / 2))).toPoint();
+        QTest::mousePress(m_window, Qt::LeftButton, {}, press);
+        for (int step = 1; step <= 8; ++step)
+            QTest::mouseMove(m_window, press + (end - press) * step / 8);
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, end);
+
+        QTRY_VERIFY_WITH_TIMEOUT(
+            !codeText->property("selectedText").toString().isEmpty(), 3000);
+        auto *selection = item("timelineDragSelection");
+        QVERIFY(selection);
+        QTRY_VERIFY(selection->property("active").toBool());
+
+        QGuiApplication::clipboard()->clear();
+        QTest::keyClick(m_window, Qt::Key_C, Qt::ControlModifier);
+        QTRY_VERIFY(!QGuiApplication::clipboard()->text().isEmpty());
+        const QString copied = QGuiApplication::clipboard()->text();
+        const int proseAt = copied.indexOf(QStringLiteral("the code"));
+        const int codeAt = copied.indexOf(QStringLiteral("int x = 1"));
+        QVERIFY2(proseAt >= 0, qPrintable(copied));
+        QVERIFY2(codeAt >= 0, qPrintable(copied));
+        QVERIFY2(proseAt < codeAt, qPrintable(copied));
+        QTest::keyClick(m_window, Qt::Key_Escape);
+    }
+
     void aModelResetAfterTheTouchedRowsAreDestroyedClearsTheSelection()
     {
         QQmlEngine engine;

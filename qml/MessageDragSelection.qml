@@ -85,12 +85,28 @@ Item {
             ? originText.mapToItem(null, originRect.x, originRect.y + originRect.height / 2)
             : null
         if (hit.row === origin) {
+            var target = hit.item && hit.item.dragTextItemAt
+                       ? hit.item.dragTextItemAt(lastPoint) : null
             for (var k = 0; k < touched.length; ++k)
-                if (live(touched[k]))
-                    touched[k].applyDragSelection("none", null, originText)
-            touched = originItem ? [originItem] : []
-            ids = []
-            currentStable = ""
+                if (live(touched[k]) && touched[k] !== originItem)
+                    touched[k].applyDragSelection("none", null, null)
+            if (target && target !== originText && originItem
+                    && typeof originItem.applyDragTextRange === "function") {
+                var targetLocal = target.mapFromItem(null, lastPoint.x, lastPoint.y)
+                var targetPos = target.positionAt(targetLocal.x, targetLocal.y)
+                originItem.applyDragTextRange(originText, originPos, target,
+                                              targetPos)
+                touched = [originItem]
+                ids = [model.eventIdAt(origin)]
+                currentStable = model.stableIdAt(hit.row)
+            } else {
+                for (var j = 0; j < touched.length; ++j)
+                    if (live(touched[j]))
+                        touched[j].applyDragSelection("none", null, originText)
+                touched = originItem ? [originItem] : []
+                ids = []
+                currentStable = ""
+            }
             return
         }
         var lo = Math.min(origin, hit.row)
@@ -137,6 +153,10 @@ Item {
         var list = ids.slice()
         var tail = ""
         var head = ""
+        if (a >= 0 && a === b) {
+            var row = itemForRow(a)
+            return row && row.dragSelectedText ? row.dragSelectedText() : ""
+        }
         if (a >= 0 && b >= 0) {
             var oldest = itemForRow(Math.min(a, b))
             var newest = itemForRow(Math.max(a, b))

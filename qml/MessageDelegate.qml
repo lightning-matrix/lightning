@@ -137,6 +137,31 @@ Item {
         }
         return null
     }
+    // A drag inside one row can cross its separate text items (prose segment,
+    // code block), which a single TextEdit cannot select by itself.
+    function applyDragTextRange(fromItem, fromPos, toItem, toPos) {
+        var items = dragTextItems()
+        var fromIndex = items.indexOf(fromItem)
+        var toIndex = items.indexOf(toItem)
+        if (fromIndex < 0 || toIndex < 0)
+            return
+        var forward = fromIndex < toIndex
+        for (var i = 0; i < items.length; ++i) {
+            var t = items[i]
+            if (i === fromIndex && i === toIndex) {
+                t.select(fromPos, toPos)
+            } else if (i === fromIndex) {
+                t.select(fromPos, forward ? t.length : 0)
+            } else if (i === toIndex) {
+                t.select(forward ? 0 : t.length, toPos)
+            } else if (forward ? (i > fromIndex && i < toIndex)
+                               : (i < fromIndex && i > toIndex)) {
+                t.selectAll()
+            } else {
+                t.deselect()
+            }
+        }
+    }
     // mode: "all", "none", "tail" (from the point to the end) or "head" (from
     // the start to the point). The selection's anchor stays at the point, so
     // a TextEdit still dragging from there keeps extending it.
@@ -177,6 +202,7 @@ Item {
             var selected = items[i].selectedText
             if (selected === "")
                 continue
+            selected = selected.replace(/[\u2028\u2029]/g, "\n")
             if (items[i].objectName === "codeBlockText") {
                 var block = items[i].parent
                 while (block && block.code === undefined)

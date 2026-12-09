@@ -185,6 +185,13 @@ private:
         return true;
     }
 
+    static QString plainLines(QString text)
+    {
+        text.replace(QChar::ParagraphSeparator, QLatin1Char('\n'));
+        text.replace(QChar::LineSeparator, QLatin1Char('\n'));
+        return text;
+    }
+
     static QQuickItem *bodyOf(const Delegate &d)
     {
         QQuickItem *found = nullptr;
@@ -428,10 +435,25 @@ private Q_SLOTS:
             QStringLiteral("messageSegmentText"));
         QCOMPARE(int(prose.size()), 2);
 
+        auto *scroll = d.root->findChild<QQuickItem *>(
+            QStringLiteral("codeBlockScroll"));
+        QVERIFY(scroll);
+        QQuickItem *block = codeText->parentItem();
+        while (block && !block->property("horizontalOverflow").isValid())
+            block = block->parentItem();
+        QVERIFY(block);
+        QTRY_VERIFY(block->property("horizontalOverflow").toBool());
+
         for (QQuickItem *text : prose)
             QVERIFY(QMetaObject::invokeMethod(text, "selectAll"));
         QVERIFY(QMetaObject::invokeMethod(codeText, "selectAll"));
-        QCOMPARE(codeText->property("selectedText").toString(), code);
+        QCOMPARE(plainLines(codeText->property("selectedText").toString()),
+                 code);
+        scroll->setProperty("contentX",
+                            scroll->property("contentWidth").toReal());
+        QVERIFY(scroll->property("contentX").toReal() > 0);
+        QCOMPARE(plainLines(codeText->property("selectedText").toString()),
+                 code);
 
         QString selected;
         QVERIFY(QMetaObject::invokeMethod(d.root, "dragSelectedText",
