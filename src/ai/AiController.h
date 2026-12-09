@@ -29,6 +29,7 @@ class ResourcePolicy;
 namespace lightning::ai {
 
 class AiJobManager;
+struct DeferredAiInput;
 class AiRuntimeFactory;
 class DictationController;
 class AiSettings;
