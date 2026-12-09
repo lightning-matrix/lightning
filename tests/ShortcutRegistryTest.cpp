@@ -301,7 +301,8 @@ private Q_SLOTS:
                  QStringLiteral("Focuses the search or input field without changing its text or moving the caret."));
         QCOMPARE(roleFor(registry, QStringLiteral("dialog.submit"), ShortcutRegistry::ShadowNoteRole),
                  QStringLiteral("Run the primary action without moving focus. "
-                                "Required choices and confirmations still apply."));
+                                "Required choices and confirmations still apply.\n"
+                                "With Delete/Remove confirmation open, Submit confirms even when Cancel has focus."));
     }
 
     void repliesPopupInheritsDialogKeysUntilOverridden()

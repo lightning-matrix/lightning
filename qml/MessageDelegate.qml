@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 import "LinkMenuLogic.js" as LinkLogic
+import "DialogEditorKeys.js" as DialogEditorKeys
 import "DialogListKeys.js" as DialogListKeys
 
 Item {
@@ -4464,17 +4465,22 @@ Item {
             property var action: null
             property bool askReason: false
             property alias reasonText: reasonField.text
+            readonly property string submitHint: {
+                const revision = app.shortcuts.bindingRevision
+                return askReason
+                    ? app.shortcuts.displayText(app.shortcuts.sequenceFor("dialog.submit")) : ""
+            }
             onOpened: confirmCancelButton.forceActiveFocus()
             title: destructiveConfirm.heading
 
             function dialogAction(event) {
-                if (!destructiveConfirm.opened || !destructiveConfirm.askReason
-                        || app.appLock.locked
-                        || (reasonField.activeFocus && reasonField.inputMethodComposing))
+                if (!destructiveConfirm.opened || !destructiveConfirm.askReason || app.appLock.locked)
                     return ""
-                const copying = reasonField.activeFocus && reasonField.selectedText.length > 0
-                                && (event.matches(StandardKey.Copy) || event.matches(StandardKey.Cut))
-                return app.shortcuts.dialogActionForKey(event.key, event.modifiers, copying)
+                const action = app.shortcuts.dialogActionForKey(event.key, event.modifiers)
+                if (DialogEditorKeys.ownsKey(reasonField, event, action)
+                        || (action === "dialog.submit" && DialogEditorKeys.ownsSubmitKey(reasonField, event)))
+                    return ""
+                return action
             }
             function handleDialogKey(event) {
                 const action = destructiveConfirm.dialogAction(event)
@@ -4495,6 +4501,10 @@ Item {
                     break
                 case "dialog.nextItem":
                     confirmAcceptButton.forceActiveFocus(Qt.ShortcutFocusReason)
+                    break
+                case "dialog.submit":
+                    if (confirmAcceptButton.enabled && destructiveConfirm.action)
+                        confirmAcceptButton.clicked()
                     break
                 case "dialog.activate":
                     if (confirmCancelButton.activeFocus)
@@ -4546,12 +4556,19 @@ Item {
                         text: qsTr("Cancel")
                         onClicked: destructiveConfirm.close()
                     }
+                    MenuKeycap {
+                        objectName: "messageDestructiveSubmitHint"
+                        visible: keys.length > 0
+                        keys: destructiveConfirm.submitHint
+                        storm: false
+                    }
                     AppButton {
                         id: confirmAcceptButton
                         objectName: "messageDestructiveConfirmAccept"
                         Keys.forwardTo: [confirmDialogKeys]
                         kind: "dangerPrimary"
                         text: destructiveConfirm.acceptText
+                        Accessible.description: destructiveConfirm.submitHint
                         onClicked: {
                             var reason = destructiveConfirm.askReason
                                          ? reasonField.text.trim() : ""

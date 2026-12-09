@@ -225,8 +225,12 @@ Ctrl+C runs Copy text there, not shared Dismiss.
 The message Delete/Remove confirmation starts on **Cancel**. **Focus the
 text field** moves to the optional reason. **Previous item** focuses Cancel
 and **Next item** focuses Delete or Remove. **Activate** clicks only the
-focused button; it does not delete from the reason field. Selected reason
-text still copies before dismissing.
+focused button; it does not delete from the reason field. **Submit the
+primary action** confirms Delete or Remove without moving focus first, but
+only while that final confirmation is open—even when **Cancel** has focus.
+The confirmation shows the assigned key beside Delete or Remove; holding
+it does not confirm. Ordinary Enter on Cancel still cancels. Selected
+reason text still copies before dismissing.
 
 In room and thread composers, **Previous item** and **Next item** move the
 `:emoji` completion highlight without moving the caret. **Activate** inserts

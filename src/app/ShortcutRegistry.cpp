@@ -1380,7 +1380,8 @@ QString ShortcutRegistry::shadowNote(int row) const
                       "Enter may do something different depending on where focus is.");
         if (a.id == QStringLiteral("dialog.submit"))
             return tr("Run the primary action without moving focus. "
-                      "Required choices and confirmations still apply.");
+                      "Required choices and confirmations still apply.\n"
+                      "With Delete/Remove confirmation open, Submit confirms even when Cancel has focus.");
         if (a.id == QStringLiteral("dialog.focusInput"))
             return tr("Focuses the search or input field without changing its text or moving the caret.");
         if (a.id == QStringLiteral("dialog.close"))
