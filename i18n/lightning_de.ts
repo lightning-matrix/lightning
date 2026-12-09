@@ -2810,7 +2810,12 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
         <source>The image edit could not be saved.</source>
         <translation>Die Bildbearbeitung konnte nicht gespeichert werden.</translation>
     </message>
-</context>
+<message>
+        <location line="+181"/>
+        <source>Send outcome unknown. Check the conversation before sending again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    </context>
 <context>
     <name>AttachmentRenameDialog</name>
     <message>

@@ -2810,7 +2810,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <source>The image edit could not be saved.</source>
         <translation>চিত্র সম্পাদনা সংরক্ষণ করা যায়নি.</translation>
     </message>
-</context>
+<message>
+        <location line="+181"/>
+        <source>Send outcome unknown. Check the conversation before sending again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    </context>
 <context>
     <name>AttachmentRenameDialog</name>
     <message>

@@ -2823,6 +2823,10 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <source>This attachment changed before inspection finished.</source>
         <translation>Ten załącznik zmienił się przed zakończeniem sprawdzania.</translation>
     </message>
+    <message>
+        <source>Send outcome unknown. Check the conversation before sending again.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>AttachmentRenameDialog</name>
