@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QList>
 #include <QObject>
@@ -47,6 +48,10 @@ class CallController : public QObject
                    NOTIFY videoStateChanged)
     Q_PROPERTY(bool remoteMicrophoneMuted READ remoteMicrophoneMuted
                    NOTIFY videoStateChanged)
+    Q_PROPERTY(bool mediaConnectionWarning READ mediaConnectionWarning
+                   NOTIFY mediaConnectionWarningChanged)
+    Q_PROPERTY(bool mediaPacketStallWarning READ mediaPacketStallWarning
+                   NOTIFY mediaPacketStallWarningChanged)
 
 public:
     enum class State { Idle, Inviting, Ringing, Connecting, Active, Ended };
@@ -124,6 +129,16 @@ public:
     {
         return sessionLive() && m_session.remoteAudioMuted;
     }
+    // True while a live call has lost its transport but may still recover.
+    bool mediaConnectionWarning() const
+    {
+        return sessionLive() && m_session.disconnectWarning;
+    }
+    // True while the connected transport keeps reporting no audio movement.
+    bool mediaPacketStallWarning() const
+    {
+        return sessionLive() && m_session.packetStallWarning;
+    }
     Q_INVOKABLE bool setCameraOn(bool on);
     Q_INVOKABLE bool toggleCamera() { return setCameraOn(!m_cameraOn); }
     /// Attempt the current camera choice again under `serial` after a failure.
@@ -146,6 +161,8 @@ public:
 
     void setTurnWaitTimeoutForTest(int ms) { m_turnWaitTimer.setInterval(qMax(1, ms)); }
     void setMediaConnectionTimeoutForTest(int ms) { m_mediaConnectionTimeoutMs = qMax(1, ms); }
+    void setDisconnectBudgetForTest(int ms) { m_disconnectBudgetMs = qMax(1, ms); }
+    void setDisconnectClockForTest(std::function<qint64()> clock);
 
     static bool isMissedCallReason(EndReason reason)
     {
@@ -175,6 +192,8 @@ Q_SIGNALS:
     void audioStateChanged();
     void videoStateChanged();
     void stateChanged();
+    void mediaConnectionWarningChanged();
+    void mediaPacketStallWarningChanged();
     void endReasonChanged();
     void cameraFailed(const QString &category);
     void mediaFailureEnded(const QString &category, bool wasActive);
@@ -229,6 +248,9 @@ private:
         bool announcedLive = false;
         qint64 ringDeadlineMs = 0;
         qint64 ringStartedAtMs = 0;
+        qint64 disconnectDeadlineMs = 0;
+        bool disconnectWarning = false;
+        bool packetStallWarning = false;
         bool rtcSessionSeen = false;
         QVariantList earlyRemoteCandidates;
     };
@@ -282,6 +304,15 @@ private:
     bool rtcNotificationRingsUs(const CallSignal &signal) const;
     void rememberNotice(const QString &eventId);
     Q_SLOT void onLifetimeExpired();
+    Q_SLOT void onDisconnectDeadlineExpired();
+    void onTransportHealth(const QString &callId, int health);
+    Q_SLOT void onPacketStallChanged(const QString &callId, bool stalled);
+    void beginDisconnectDeadline();
+    void clearDisconnectDeadline();
+    bool disconnectDeadlineReached() const;
+    void setMediaConnectionWarning(bool warning);
+    void setPacketStallWarning(bool warning);
+    qint64 monotonicNow() const;
     void onMediaOfferReady(const QString &callId, const QString &sdp);
     void onMediaAnswerReady(const QString &callId, const QString &sdp);
     void onMediaConnected(const QString &callId);
@@ -336,6 +367,7 @@ private:
     Session m_session;
     QTimer m_lifetimeTimer;
     QTimer m_turnWaitTimer;
+    QTimer m_disconnectTimer;
     QTimer m_membershipTimer;
     struct PendingInvite {
         bool active = false;
@@ -365,6 +397,9 @@ private:
     QString m_heldAnswerSdp;
     MembershipSnapshot m_membership;
     int m_mediaConnectionTimeoutMs = 30000;
+    int m_disconnectBudgetMs = 15000;
+    QElapsedTimer m_monotonicClock;
+    std::function<qint64()> m_testClock;
     QStringList m_recentEnded;
     QList<DeferredSignal> m_deferredSignals;
     QHash<quint64, QString> m_pendingOps;
