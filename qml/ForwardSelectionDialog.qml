@@ -272,7 +272,7 @@ Dialog {
                     objectName: "forwardDestinationBackground"
                     radius: AppTheme.radiusMd
                     color: destRow.highlighted ? AppTheme.stormSelection
-                           : pickerKeys.showPointerHover && destRow.hovered
+                           : pickerKeys.pointerIsOn(destRow.index, destRow.roomId)
                              ? AppTheme.hover : "transparent"
                 }
                 contentItem: RowLayout {

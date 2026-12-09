@@ -140,15 +140,19 @@ picker. Right-click multi-select is a separate mode.
 Both pickers focus **Search rooms** on open. Search by words from the room
 name, alias or ID, in any order. **Ctrl+J/K** (the rebindable Dialogs
 next/previous actions) or **Down/Up** highlight a destination without
-sending. **Focus the text field** returns to room search at its caret. In
+sending. With no highlight, **Previous** starts at the last result and
+**Next** starts at the first. Typing a search highlights the first match.
+**Focus the text field** returns to room search at its caret. In
 the bulk picker, **Ctrl+Space** checks or unchecks the highlighted room
 without leaving search. **Enter** or **Activate** sends to all checked rooms,
 or to the highlighted room if none are checked. In the single picker,
 either sends to the highlighted room. If that room is even partly clipped,
 the first press reveals the whole row without sending or checking it; press
 again to act. Checked rooms stay selected even if scrolled away or filtered out.
-Hover alone never picks a send destination. When a destination is
-highlighted, other rooms don't show a competing hover fill.
+Moving the mouse over a room hands the highlight back to the pointer.
+The next navigation key steps from that room, but hover alone never picks
+it as a send destination. A parked pointer does not take over when the
+list scrolls.
 
 In **Settings → Chat → Forwarding**, you can opt into including original
 sender, room and time by default for bulk copies, or closing the bulk

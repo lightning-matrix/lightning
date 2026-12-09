@@ -559,6 +559,8 @@ set(APP_SOURCES
     src/app/RoomHistory.cpp
     src/app/MouseNavigationFilter.h
     src/app/MouseNavigationFilter.cpp
+    src/app/WindowMouseMoveObserver.h
+    src/app/WindowMouseMoveObserver.cpp
     src/app/SwitchTrace.h
     src/app/SwitchTrace.cpp
     src/notifications/NotificationContextBuilder.h
@@ -1420,6 +1422,7 @@ set(APP_QML_FILES
     qml/ShortcutRow.qml
     qml/MessageComposerBar.qml
     qml/ComposerBehavior.js
+    qml/DialogEditorKeys.js
     qml/DialogListKeys.js
     qml/VimEditing.js
     qml/LeaveAdminCheck.js

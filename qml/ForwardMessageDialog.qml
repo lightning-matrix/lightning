@@ -218,10 +218,8 @@ Dialog {
                     width: targetList.width
                     height: 64
                     radius: AppTheme.radiusMd
-                    color: pickerKeys.highlightedRoomId === roomId
-                           || (pickerKeys.showPointerHover && rowHover.hovered)
-                           ? AppTheme.stormSelection : "transparent"
-                    HoverHandler { id: rowHover; enabled: !app.forward.busy }
+                    color: pickerKeys.highlightedRoomId === roomId ? AppTheme.stormSelection
+                           : pickerKeys.pointerIsOn(index, roomId) ? AppTheme.hover : "transparent"
 
                     Accessible.role: Accessible.ListItem
                     Accessible.name:

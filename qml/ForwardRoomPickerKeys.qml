@@ -1,4 +1,6 @@
 import QtQuick
+import MatrixClient
+import "DialogEditorKeys.js" as DialogEditorKeys
 import "DialogListKeys.js" as DialogListKeys
 
 Item {
@@ -13,14 +15,69 @@ Item {
     signal activated(string roomId)
     signal toggleRequested(string roomId)
     property string highlightedRoomId: ""
-    readonly property bool showPointerHover: highlightedRoomId === ""
+    property int pointerRow: -1
+    property string pointerRoomId: ""
+    property point lastPointerPosition: Qt.point(NaN, NaN)
+
+    onReadyChanged: {
+        if (!ready) {
+            clearPointer()
+            lastPointerPosition = Qt.point(NaN, NaN)
+        }
+    }
+
+    WindowMouseMoveObserver {
+        enabled: root.ready
+        onMoved: (scenePosition) => root.pointerMoved(scenePosition)
+        onExited: {
+            root.clearPointer()
+            root.lastPointerPosition = Qt.point(NaN, NaN)
+        }
+    }
+
+    Connections {
+        target: root.list
+        function onContentYChanged() { root.clearPointer() }
+        function onWidthChanged() { root.clearPointer() }
+        function onHeightChanged() { root.clearPointer() }
+    }
+
+    function clearPointer() {
+        pointerRow = -1
+        pointerRoomId = ""
+    }
+
+    function rowAtPointer(position) {
+        if (!list.contains(list.mapFromItem(null, position.x, position.y)))
+            return -1
+        const local = list.contentItem.mapFromItem(null, position.x, position.y)
+        return list.indexAt(local.x, local.y)
+    }
+
+    function pointerMoved(position) {
+        if (position.x === lastPointerPosition.x && position.y === lastPointerPosition.y)
+            return
+        lastPointerPosition = position
+        const row = rowAtPointer(position)
+        const roomId = list.model.roomIdAt(row)
+        if (roomId === "" || list.activeFocus) {
+            clearPointer()
+            return
+        }
+        highlight(-1)
+        pointerRow = row
+        pointerRoomId = roomId
+    }
+
+    function pointerIsOn(row, roomId) {
+        return pointerRow === row && pointerRoomId === roomId
+    }
 
     function dialogAction(event) {
-        if (searchField.activeFocus && searchField.inputMethodComposing)
+        const action = app.shortcuts?.dialogActionForKey(event.key, event.modifiers, false) || ""
+        if (DialogEditorKeys.ownsKey(searchField, event, action))
             return ""
-        const copying = searchField.activeFocus && searchField.selectedText.length > 0
-                        && (event.matches(StandardKey.Copy) || event.matches(StandardKey.Cut))
-        return app.shortcuts?.dialogActionForKey(event.key, event.modifiers, copying) || ""
+        return action
     }
 
     function stepFor(event, action, nativeKeys) {
@@ -60,6 +117,7 @@ Item {
     }
 
     function highlight(row) {
+        clearPointer()
         highlightedRoomId = list.model.roomIdAt(row)
         list.currentIndex = highlightedRoomId !== "" ? row : -1
     }
@@ -91,14 +149,25 @@ Item {
         if (step !== 0) {
             event.accepted = true
             if (list.count > 0) {
-                highlight(Math.max(0, Math.min(list.count - 1,
-                    list.currentIndex < 0 ? 0 : list.currentIndex + step)))
+                const initialRow = action === "dialog.previousItem" ? list.count - 1 : 0
+                const from = pointerRow >= 0 && rowAtPointer(lastPointerPosition) === pointerRow
+                          && list.model.roomIdAt(pointerRow) === pointerRoomId
+                    ? pointerRow : currentRoomId() !== "" ? list.currentIndex : -1
+                const row = from < 0 ? initialRow : from + step
+                highlight(Math.max(0, Math.min(list.count - 1, row)))
                 list.positionViewAtIndex(list.currentIndex, ListView.Contain)
                 searchField.forceActiveFocus()
             }
         } else if (action === "dialog.focusInput") {
             event.accepted = true
             searchField.forceActiveFocus(Qt.ShortcutFocusReason)
+        } else if (nativeKeys && root.isToggle(event)) {
+            event.accepted = true
+            if (event.isAutoRepeat)
+                return
+            const roomId = root.visibleRoomId()
+            if (roomId !== "")
+                root.toggleRequested(roomId)
         } else if (action === "dialog.activate" || (nativeKeys && root.isConfirm(event))) {
             event.accepted = true
             if (event.isAutoRepeat)
@@ -110,13 +179,6 @@ Item {
                 if (roomId !== "")
                     root.activated(roomId)
             }
-        } else if (nativeKeys && root.isToggle(event)) {
-            event.accepted = true
-            if (event.isAutoRepeat)
-                return
-            const roomId = root.visibleRoomId()
-            if (roomId !== "")
-                root.toggleRequested(roomId)
         }
     }
 
