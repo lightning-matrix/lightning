@@ -489,6 +489,7 @@ AppDialog {
             spacing: AppTheme.spacing8
 
             Label {
+                objectName: "cropAnimationWarning"
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: AppTheme.stormTextSecondary
@@ -509,6 +510,18 @@ AppDialog {
                         root._reset()
                 }
             }
+        }
+
+        Label {
+            objectName: "cropStillFrameWarning"
+            Layout.fillWidth: true
+            visible: root.ready && root.animated && root.canKeepAnimation
+                     && !root.keepAnimation
+            wrapMode: Text.WordWrap
+            color: AppTheme.stormTextSecondary
+            font.pixelSize: AppTheme.textBody
+            text: qsTr("This animation can't be kept (it is too large "
+                       + "or unreadable), so a still frame will be used.")
         }
 
         RowLayout {

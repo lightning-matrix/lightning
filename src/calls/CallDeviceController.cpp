@@ -282,11 +282,172 @@ void CallDeviceController::selectCamera(const QString &id)
         }
     }
     const bool sameId = m_settings->preferredCameraId() == id;
+    if (m_cameraSwitch.phase() == lightning::calls::CameraSwitchState::Phase::Failed
+        && id != m_cameraSwitch.requestedId())
+        cancelCameraSwitchFailure();
     m_settings->setPreferredCameraDescription(id.isEmpty() ? QString()
                                                            : description);
     m_settings->setPreferredCameraId(id);
     if (sameId)
         onDeviceListChanged();
+}
+
+void CallDeviceController::cancelCameraSwitchFailure()
+{
+    const auto before = m_cameraSwitch;
+    m_cameraSwitch.reset(m_cameraSwitch.callGeneration());
+    if (cameraSwitchStateChanged(before))
+        Q_EMIT cameraSwitchChanged();
+}
+
+QString CallDeviceController::cameraSwitchPhase() const
+{
+    using Phase = lightning::calls::CameraSwitchState::Phase;
+    switch (m_cameraSwitch.phase()) {
+    case Phase::Switching:
+        return QStringLiteral("switching");
+    case Phase::Active:
+        return QStringLiteral("active");
+    case Phase::Failed:
+        return QStringLiteral("failed");
+    case Phase::Idle:
+        break;
+    }
+    return QStringLiteral("idle");
+}
+
+QString CallDeviceController::appliedCameraId() const
+{
+    return m_cameraSwitch.appliedId();
+}
+
+QString CallDeviceController::requestedCameraId() const
+{
+    return m_cameraSwitch.requestedId();
+}
+
+QString CallDeviceController::cameraSwitchFailure() const
+{
+    return m_cameraSwitch.failure();
+}
+
+void CallDeviceController::retryCameraSwitch()
+{
+    using Phase = lightning::calls::CameraSwitchState::Phase;
+    if (m_cameraSwitch.phase() != Phase::Failed)
+        return;
+    if (m_settings && m_settings->preferredCameraId()
+            != m_cameraSwitch.requestedId()) {
+        cancelCameraSwitchFailure();
+        return;
+    }
+    Q_EMIT cameraSwitchRetryRequested(m_cameraSwitch.requestedId());
+}
+
+QString CallDeviceController::cameraSwitchFailureText() const
+{
+    using Phase = lightning::calls::CameraSwitchState::Phase;
+    if (m_cameraSwitch.phase() != Phase::Failed)
+        return QString();
+    const QString failure = m_cameraSwitch.failure();
+    const bool desktopChooses = camerasChosenByDesktop();
+    if (failure == QLatin1String("denied")) {
+        return desktopChooses
+            ? tr("Your desktop picks the camera, and access was denied. "
+                 "Your camera is off.")
+            : tr("Camera access was denied. Your camera is off.");
+    }
+    if (failure == QLatin1String("unplugged")) {
+        return desktopChooses
+            ? tr("Your desktop picks the camera, and it is no longer "
+                 "connected. Your camera is off.")
+            : tr("The camera you picked is no longer connected. Your camera "
+                 "is off.");
+    }
+    if (failure == QLatin1String("busy")) {
+        return desktopChooses
+            ? tr("Your desktop picks the camera, and it is in use by another "
+                 "app. Your camera is off.")
+            : tr("The camera is in use by another app. Your camera is off.");
+    }
+    if (failure == QLatin1String("timeout")) {
+        return desktopChooses
+            ? tr("Your desktop picks the camera, and it did not start in "
+                 "time. Your camera is off.")
+            : tr("The camera did not start in time. Your camera is off.");
+    }
+    return desktopChooses
+        ? tr("Your desktop picks the camera, and it could not be started. "
+             "Your camera is off.")
+        : tr("The camera could not be started. Your camera is off.");
+}
+
+bool CallDeviceController::cameraSwitchStateChanged(
+    const lightning::calls::CameraSwitchState &before) const
+{
+    return before.phase() != m_cameraSwitch.phase()
+        || before.requestedId() != m_cameraSwitch.requestedId()
+        || before.appliedId() != m_cameraSwitch.appliedId()
+        || before.failure() != m_cameraSwitch.failure()
+        || before.callGeneration() != m_cameraSwitch.callGeneration()
+        || before.serial() != m_cameraSwitch.serial();
+}
+
+quint64 CallDeviceController::noteCameraSwitchStarted(
+    quint64 callGeneration, const QString &requestedId)
+{
+    if (callGeneration < m_cameraSwitch.callGeneration())
+        return 0;
+    const auto before = m_cameraSwitch;
+    const quint64 serial =
+        m_cameraSwitch.begin(callGeneration, requestedId);
+    if (cameraSwitchStateChanged(before))
+        Q_EMIT cameraSwitchChanged();
+    return serial;
+}
+
+bool CallDeviceController::noteCameraSwitchApplied(quint64 serial,
+                                                   quint64 callGeneration,
+                                                   const QString &id)
+{
+    if (!m_cameraSwitch.complete(serial, callGeneration, id))
+        return false;
+    Q_EMIT cameraSwitchChanged();
+    return true;
+}
+
+bool CallDeviceController::noteCameraSwitchFailed(quint64 serial,
+                                                  quint64 callGeneration,
+                                                  const QString &category)
+{
+    if (!m_cameraSwitch.fail(serial, callGeneration, category))
+        return false;
+    Q_EMIT cameraSwitchChanged();
+    return true;
+}
+
+void CallDeviceController::noteCameraSwitchedOff(quint64 callGeneration)
+{
+    if (callGeneration < m_cameraSwitch.callGeneration())
+        return;
+    const auto phase = m_cameraSwitch.phase();
+    if (phase != lightning::calls::CameraSwitchState::Phase::Switching
+        && phase != lightning::calls::CameraSwitchState::Phase::Active)
+        return;
+    const auto before = m_cameraSwitch;
+    m_cameraSwitch.reset(callGeneration);
+    if (cameraSwitchStateChanged(before))
+        Q_EMIT cameraSwitchChanged();
+}
+
+void CallDeviceController::noteCameraCallEnded(quint64 callGeneration)
+{
+    if (callGeneration < m_cameraSwitch.callGeneration())
+        return;
+    const auto before = m_cameraSwitch;
+    m_cameraSwitch.reset(callGeneration);
+    if (cameraSwitchStateChanged(before))
+        Q_EMIT cameraSwitchChanged();
 }
 
 namespace {

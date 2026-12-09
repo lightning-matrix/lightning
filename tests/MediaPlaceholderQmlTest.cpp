@@ -11,6 +11,7 @@
 #include "support/SettledClick.h"
 
 #include <QQmlApplicationEngine>
+#include <QQmlExpression>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -122,6 +123,17 @@ private:
             collectItems(child, name, out);
     }
 
+    static QList<QQuickItem *> gridTiles(QQuickItem *root)
+    {
+        auto *grid = root->findChild<QQuickItem *>(QStringLiteral("imageGrid"));
+        QList<QQuickItem *> tiles;
+        collectItems(grid, QStringLiteral("imageGridTile"), tiles);
+        std::sort(tiles.begin(), tiles.end(), [](QQuickItem *a, QQuickItem *b) {
+            return a->property("index").toInt() < b->property("index").toInt();
+        });
+        return tiles;
+    }
+
     static QVariantMap galleryItem(const QString &key, const QString &kind,
                                    const QString &filename)
     {
@@ -208,6 +220,22 @@ private:
         out.window->show();
         QCoreApplication::processEvents();
         return true;
+    }
+
+    static QString utdLabelText(QQuickItem *root)
+    {
+        auto *actions = root->findChild<QQuickItem *>(
+            QStringLiteral("undecryptableActions"));
+        if (!actions)
+            return {};
+        for (auto *child : actions->childItems()) {
+            const QString text = child->property("text").toString();
+            if (!text.isEmpty()
+                && text != QStringLiteral("Retry decryption")
+                && text != QStringLiteral("Security settings"))
+                return text;
+        }
+        return {};
     }
 
 private Q_SLOTS:
@@ -1965,6 +1993,73 @@ QtObject {
         QCOMPARE(w.warnings, QStringList{});
     }
 
+    void senderTrustFailuresHaveTheirOwnCopy()
+    {
+        AppController controller(AppController::MockBackend);
+        QVariantMap fixture = baseFixture(controller);
+        fixture.insert(QStringLiteral("isEncrypted"), true);
+        fixture.insert(QStringLiteral("undecryptable"), true);
+        fixture.insert(QStringLiteral("body"),
+                       QStringLiteral("[unable to decrypt yet]"));
+
+        const auto load = [&](const QString &kind, Delegate &d) {
+            QVariantMap f = fixture;
+            f.insert(QStringLiteral("errorKind"), kind);
+            return createDelegate(controller, f, d);
+        };
+
+        Delegate unverified;
+        QVERIFY(load(QStringLiteral("sender_unverified_device"), unverified));
+        const QString unverifiedText = utdLabelText(unverified.root);
+        QCOMPARE(unverifiedText,
+                 QStringLiteral("Lightning's policy couldn't verify the "
+                                "sender's session"));
+        QVERIFY(!unverified.root->findChild<QQuickItem *>(
+            QStringLiteral("decryptingSkeleton")));
+        QCOMPARE(unverified.warnings, QStringList{});
+
+        Delegate changed;
+        QVERIFY(load(QStringLiteral("sender_identity_changed"), changed));
+        const QString changedText = utdLabelText(changed.root);
+        QCOMPARE(changedText,
+                 QStringLiteral("Lightning's policy rejected the sender's "
+                                "changed identity"));
+        QVERIFY(changedText != unverifiedText);
+        QVERIFY(!changed.root->findChild<QQuickItem *>(
+            QStringLiteral("decryptingSkeleton")));
+        QCOMPARE(changed.warnings, QStringList{});
+
+        Delegate membership;
+        QVERIFY(load(QStringLiteral("membership"), membership));
+        QCOMPARE(utdLabelText(membership.root),
+                 QStringLiteral("Sent before you joined"));
+        QVERIFY(!membership.root->findChild<QQuickItem *>(
+            QStringLiteral("decryptingSkeleton")));
+
+        Delegate withheld;
+        QVERIFY(load(QStringLiteral("withheld"), withheld));
+        QCOMPARE(utdLabelText(withheld.root),
+                 QStringLiteral("Key withheld by sender"));
+        QVERIFY(!withheld.root->findChild<QQuickItem *>(
+            QStringLiteral("decryptingSkeleton")));
+
+        Delegate noKey;
+        QVERIFY(load(QString{}, noKey));
+        QCOMPARE(utdLabelText(noKey.root),
+                 QStringLiteral("Waiting for keys…"));
+        QVERIFY(noKey.root->findChild<QQuickItem *>(
+            QStringLiteral("decryptingSkeleton")));
+
+        for (const QString &text : {unverifiedText, changedText}) {
+            QVERIFY(!text.contains(QStringLiteral("recover"),
+                                   Qt::CaseInsensitive));
+            QVERIFY(!text.contains(QStringLiteral("restore"),
+                                   Qt::CaseInsensitive));
+            QVERIFY(!text.contains(QStringLiteral("will"),
+                                   Qt::CaseInsensitive));
+        }
+    }
+
     void decryptingSkeletonStopsShimmeringWhenKeysNeverCome()
     {
         AppController controller(AppController::MockBackend);
@@ -2375,6 +2470,385 @@ Item {
         QCOMPARE(d.root->property("menuEventId").toString(), QStringLiteral("$fixture"));
         QCOMPARE(view->property("memberMenus").toInt(), 1);
         QVERIFY(view->property("askedId").toString().isEmpty());
+    }
+
+    void gridTilesAreInOrderAsKeyboardStops()
+    {
+        AppController controller(AppController::MockBackend);
+        Delegate d;
+        QVERIFY(createDelegate(controller, gridLeaderFixture(controller), d));
+        QTRY_VERIFY(d.root->height() > 0);
+
+        auto *next = new QQuickItem(d.window->contentItem());
+        next->setObjectName(QStringLiteral("gridNextControl"));
+        next->setWidth(10);
+        next->setHeight(10);
+        next->setActiveFocusOnTab(true);
+
+        const auto tiles = gridTiles(d.root);
+        QCOMPARE(tiles.size(), 3);
+        for (int i = 0; i < tiles.size(); ++i) {
+            QVERIFY2(tiles.at(i)->activeFocusOnTab(),
+                     qPrintable(QStringLiteral("tile %1 is not a Tab stop")
+                                    .arg(i + 1)));
+            QCOMPARE(QQmlProperty(tiles.at(i),
+                                  QStringLiteral("Accessible.name"),
+                                  qmlContext(tiles.at(i))).read().toString(),
+                     QStringLiteral("Image %1 of 3").arg(i + 1));
+        }
+
+        const QColor idle = QQmlProperty(tiles.at(0),
+                                         QStringLiteral("border.color"),
+                                         qmlContext(tiles.at(0)))
+                               .read().value<QColor>();
+        tiles.at(0)->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(tiles.at(0)->hasActiveFocus());
+        QTRY_COMPARE(QQmlProperty(tiles.at(0), QStringLiteral("border.width"),
+                                  qmlContext(tiles.at(0))).read().toInt(), 2);
+        const QColor focused = QQmlProperty(tiles.at(0),
+                                            QStringLiteral("border.color"),
+                                            qmlContext(tiles.at(0)))
+                                  .read().value<QColor>();
+        QVERIFY2(focused != idle,
+                 "a focused tile does not draw the focus ring");
+
+        QTest::keyClick(d.window.get(), Qt::Key_Tab);
+        QTRY_VERIFY(tiles.at(1)->hasActiveFocus());
+        QTest::keyClick(d.window.get(), Qt::Key_Tab);
+        QTRY_VERIFY(tiles.at(2)->hasActiveFocus());
+        QTest::keyClick(d.window.get(), Qt::Key_Tab);
+        QTRY_VERIFY2(next->hasActiveFocus(),
+                     "Tab past the last tile did not reach the next control");
+        QTest::keyClick(d.window.get(), Qt::Key_Backtab, Qt::ShiftModifier);
+        QTRY_VERIFY(tiles.at(2)->hasActiveFocus());
+        QTest::keyClick(d.window.get(), Qt::Key_Backtab, Qt::ShiftModifier);
+        QTRY_VERIFY(tiles.at(1)->hasActiveFocus());
+        QCOMPARE(d.warnings, QStringList{});
+    }
+
+    void gridTileEnterOpensThatTilesImage()
+    {
+        AppController controller(AppController::MockBackend);
+        Delegate d;
+        QVERIFY(createDelegate(controller, gridLeaderFixture(controller), d));
+        QQmlComponent component(d.engine.get());
+        component.setData(R"QML(
+import QtQuick
+import MatrixClient
+Item {
+    id: view
+    property int openCalls: 0
+    property string openedKey: ""
+    readonly property bool isOpen: viewer.opened
+    readonly property string currentKey:
+        viewer.current ? (viewer.current.mediaKey || "") : ""
+    function openImage(mediaKey, httpUrl) {
+        openCalls++
+        openedKey = mediaKey
+        viewer.openFor(mediaKey, httpUrl)
+    }
+    function closeViewer() { viewer.close() }
+    function attachViewer() { viewer.parent = view }
+    width: 640
+    height: 480
+    ImageViewerOverlay { id: viewer }
+}
+)QML", QUrl());
+        QObject *view = component.create();
+        QVERIFY2(view, qPrintable(component.errorString()));
+        auto *viewItem = qobject_cast<QQuickItem *>(view);
+        QVERIFY(viewItem);
+        viewItem->setParentItem(d.root);
+        d.root->setProperty("timelineView", QVariant::fromValue(view));
+        QVERIFY(QMetaObject::invokeMethod(view, "attachViewer"));
+        QCoreApplication::processEvents();
+
+        const auto tiles = gridTiles(d.root);
+        QCOMPARE(tiles.size(), 3);
+        tiles.at(2)->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(tiles.at(2)->hasActiveFocus());
+        QTest::keyClick(d.window.get(), Qt::Key_Return);
+        QTRY_COMPARE(view->property("openCalls").toInt(), 1);
+        QCOMPARE(view->property("openedKey").toString(),
+                 QStringLiteral("$third"));
+        QTRY_VERIFY2(view->property("isOpen").toBool(),
+                     qPrintable(QStringLiteral("viewer did not open: %1")
+                                    .arg(d.warnings.join(QStringLiteral(" | ")))));
+        QCOMPARE(view->property("currentKey").toString(),
+                 QStringLiteral("$third"));
+        QMetaObject::invokeMethod(view, "closeViewer");
+        QTRY_VERIFY(!view->property("isOpen").toBool());
+
+        tiles.at(1)->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(tiles.at(1)->hasActiveFocus());
+        QTest::keyClick(d.window.get(), Qt::Key_Space);
+        QTRY_COMPARE(view->property("openCalls").toInt(), 2);
+        QCOMPARE(view->property("openedKey").toString(),
+                 QStringLiteral("$second"));
+        QTRY_VERIFY(view->property("isOpen").toBool());
+        QCOMPARE(view->property("currentKey").toString(),
+                 QStringLiteral("$second"));
+        QMetaObject::invokeMethod(view, "closeViewer");
+        QTRY_VERIFY(!view->property("isOpen").toBool());
+        QCOMPARE(d.warnings, QStringList{});
+    }
+
+    void gridTileMenuKeyOpensThatTilesMenu()
+    {
+        AppController controller(AppController::MockBackend);
+        Delegate d;
+        QVERIFY(createDelegate(controller, gridLeaderFixture(controller), d));
+        QQmlComponent component(d.engine.get());
+        component.setData(R"QML(
+import QtQuick
+Item {
+    id: view
+    property string askedId: ""
+    property int memberMenus: 0
+    property bool memberMenuInOverlay: false
+    property Item member: Item {
+        function openContextMenu(x, y, inOverlay) {
+            view.memberMenus++
+            view.memberMenuInOverlay = inOverlay === true
+        }
+    }
+    function delegateForStableId(stableId) {
+        askedId = stableId
+        return member
+    }
+}
+)QML", QUrl());
+        QObject *view = component.create();
+        QVERIFY2(view, qPrintable(component.errorString()));
+        view->setParent(d.root);
+        d.root->setProperty("timelineView", QVariant::fromValue(view));
+        QCoreApplication::processEvents();
+
+        const auto tiles = gridTiles(d.root);
+        QCOMPARE(tiles.size(), 3);
+        QQuickItem *third = tiles.at(2);
+        third->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(third->hasActiveFocus());
+        QTest::keyClick(d.window.get(), Qt::Key_Menu);
+        QTRY_COMPARE(view->property("memberMenus").toInt(), 1);
+        QCOMPARE(view->property("askedId").toString(),
+                 QStringLiteral("third-item"));
+        QVERIFY(view->property("memberMenuInOverlay").toBool());
+
+        view->setProperty("askedId", QString());
+        QTest::keyClick(d.window.get(), Qt::Key_F10, Qt::ShiftModifier);
+        QTRY_COMPARE(view->property("memberMenus").toInt(), 2);
+        QCOMPARE(view->property("askedId").toString(),
+                 QStringLiteral("third-item"));
+        QCOMPARE(d.warnings, QStringList{});
+    }
+
+    void gridTileEscapeReturnsFocusToTheTile()
+    {
+        AppController controller(AppController::MockBackend);
+        Delegate d;
+        QVERIFY(createDelegate(controller, gridLeaderFixture(controller), d));
+        QQmlComponent component(d.engine.get());
+        component.setData(R"QML(
+import QtQuick
+import MatrixClient
+Item {
+    id: view
+    readonly property bool isOpen: viewer.opened
+    function openImage(mediaKey, httpUrl) { viewer.openFor(mediaKey, httpUrl) }
+    function attachViewer() { viewer.parent = view }
+    width: 640
+    height: 480
+    ImageViewerOverlay { id: viewer }
+}
+)QML", QUrl());
+        QObject *view = component.create();
+        QVERIFY2(view, qPrintable(component.errorString()));
+        auto *viewItem = qobject_cast<QQuickItem *>(view);
+        QVERIFY(viewItem);
+        viewItem->setParentItem(d.root);
+        d.root->setProperty("timelineView", QVariant::fromValue(view));
+        QVERIFY(QMetaObject::invokeMethod(view, "attachViewer"));
+        QCoreApplication::processEvents();
+
+        const auto tiles = gridTiles(d.root);
+        QCOMPARE(tiles.size(), 3);
+        QQuickItem *third = tiles.at(2);
+        third->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(third->hasActiveFocus());
+        QTest::keyClick(d.window.get(), Qt::Key_Return);
+        QTRY_VERIFY2(view->property("isOpen").toBool(),
+                     qPrintable(QStringLiteral("viewer did not open: %1")
+                                    .arg(d.warnings.join(QStringLiteral(" | ")))));
+        QTest::keyClick(d.window.get(), Qt::Key_Escape);
+        QTRY_VERIFY(!view->property("isOpen").toBool());
+        QTRY_VERIFY2(third->hasActiveFocus(),
+                     "Escape did not return focus to the tile");
+
+        QQuickItem *own = tiles.at(0);
+        own->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(own->hasActiveFocus());
+        QTest::keyClick(d.window.get(), Qt::Key_F10, Qt::ShiftModifier);
+        QObject *menu = nullptr;
+        QTRY_VERIFY((menu = d.root->findChild<QObject *>(
+                         QStringLiteral("messageContextMenu"))) != nullptr);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QTest::keyClick(d.window.get(), Qt::Key_Escape);
+        QTRY_VERIFY(!menu->property("opened").toBool());
+        QTRY_VERIFY2(own->hasActiveFocus(),
+                     "Escape from the menu did not return focus to the tile");
+        QCOMPARE(d.warnings, QStringList{});
+    }
+
+    void hiddenGridTileStaysGuardedFromTheKeyboard()
+    {
+        AppController controller(AppController::MockBackend);
+        Delegate d;
+        QVERIFY(createDelegate(controller, gridLeaderFixture(controller), d));
+        QQmlComponent component(d.engine.get());
+        component.setData(R"QML(
+import QtQuick
+import MatrixClient
+Item {
+    id: view
+    property int openCalls: 0
+    readonly property bool isOpen: viewer.opened
+    readonly property string currentKey:
+        viewer.current ? (viewer.current.mediaKey || "") : ""
+    function openImage(mediaKey, httpUrl) {
+        openCalls++
+        viewer.openFor(mediaKey, httpUrl)
+    }
+    function attachViewer() { viewer.parent = view }
+    width: 640
+    height: 480
+    ImageViewerOverlay { id: viewer }
+}
+)QML", QUrl());
+        QObject *view = component.create();
+        QVERIFY2(view, qPrintable(component.errorString()));
+        auto *viewItem = qobject_cast<QQuickItem *>(view);
+        QVERIFY(viewItem);
+        viewItem->setParentItem(d.root);
+        d.root->setProperty("timelineView", QVariant::fromValue(view));
+        QVERIFY(QMetaObject::invokeMethod(view, "attachViewer"));
+        QCoreApplication::processEvents();
+
+        controller.mediaVisibility()->hide(QStringLiteral("$second"));
+        const auto tiles = gridTiles(d.root);
+        QCOMPARE(tiles.size(), 3);
+        QQuickItem *second = tiles.at(1);
+        QTRY_VERIFY(second->property("hiddenNow").toBool());
+        QVERIFY2(!second->activeFocusOnTab(),
+                 "a hidden tile is a Tab stop");
+
+        second->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(second->hasActiveFocus());
+        QTest::keyClick(d.window.get(), Qt::Key_Return);
+        QTest::keyClick(d.window.get(), Qt::Key_Space);
+        QCOMPARE(view->property("openCalls").toInt(), 0);
+
+        QQuickItem *hiddenPlaceholder = nullptr;
+        QTRY_VERIFY2((hiddenPlaceholder = second->findChild<QQuickItem *>(
+                          QStringLiteral("mediaHiddenPlaceholder"))),
+                     "a hidden tile offers no reveal control");
+        QQuickItem *reveal = hiddenPlaceholder;
+        while (reveal && !reveal->activeFocusOnTab())
+            reveal = reveal->parentItem();
+        QVERIFY2(reveal, "the reveal control is not a Tab stop");
+        reveal->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(reveal->hasActiveFocus());
+        QTest::keyClick(d.window.get(), Qt::Key_Return);
+        QTRY_VERIFY(!controller.mediaVisibility()->isHidden(
+            QStringLiteral("$second")));
+
+        QTRY_VERIFY2(second->activeFocusOnTab(),
+                     "a revealed tile did not become a Tab stop");
+        second->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(second->hasActiveFocus());
+        QTest::keyClick(d.window.get(), Qt::Key_Return);
+        QTRY_COMPARE(view->property("openCalls").toInt(), 1);
+        QTRY_VERIFY2(view->property("isOpen").toBool(),
+                     qPrintable(QStringLiteral("viewer did not open: %1")
+                                    .arg(d.warnings.join(QStringLiteral(" | ")))));
+        QCOMPARE(view->property("currentKey").toString(),
+                 QStringLiteral("$second"));
+        QCOMPARE(d.warnings, QStringList{});
+    }
+
+    void gridTileKeyboardStandsDownWhenSelectionBegins()
+    {
+        AppController controller(AppController::MockBackend);
+        Delegate d;
+        QVERIFY(createDelegate(controller, gridLeaderFixture(controller), d));
+        QQmlComponent component(d.engine.get());
+        component.setData(R"QML(
+import QtQuick
+Item {
+    id: view
+    property int openCalls: 0
+    property int memberMenus: 0
+    property Item member: Item {
+        function openContextMenu(x, y, inOverlay) { view.memberMenus++ }
+    }
+    function openImage(mediaKey, httpUrl) { view.openCalls++ }
+    function delegateForStableId(stableId) { return member }
+}
+)QML", QUrl());
+        QObject *view = component.create();
+        QVERIFY2(view, qPrintable(component.errorString()));
+        view->setParent(d.root);
+        d.root->setProperty("timelineView", QVariant::fromValue(view));
+        QCoreApplication::processEvents();
+
+        QCOMPARE(gridTiles(d.root).size(), 3);
+        // The production grid is dropped in selection mode, so hold a live
+        // copy of the same component to see what a focused tile does in the
+        // instant the mode changes.
+        QQmlExpression expression(qmlContext(d.root), d.root,
+                                  QStringLiteral("imageGridComponent"));
+        auto *gridComponent = qobject_cast<QQmlComponent *>(
+            expression.evaluate().value<QObject *>());
+        QVERIFY2(gridComponent, qPrintable(expression.error().toString()));
+        QObject *gridObject = gridComponent->create(qmlContext(d.root));
+        QVERIFY2(gridObject, qPrintable(gridComponent->errorString()));
+        auto *grid = qobject_cast<QQuickItem *>(gridObject);
+        QVERIFY(grid);
+        grid->setObjectName(QStringLiteral("standaloneImageGrid"));
+        grid->setWidth(grid->implicitWidth());
+        grid->setHeight(grid->implicitHeight());
+        grid->setParentItem(d.root);
+        QList<QQuickItem *> copyTiles;
+        collectItems(grid, QStringLiteral("imageGridTile"), copyTiles);
+        QCOMPARE(copyTiles.size(), 3);
+        QQuickItem *third = copyTiles.at(2);
+        third->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(third->hasActiveFocus());
+        QVERIFY(third->activeFocusOnTab());
+
+        controller.forward()->beginSelecting(
+            QStringLiteral("!room:mock.local"));
+        QVERIFY(controller.forward()->selecting());
+
+        // Qt refuses to retract the tab stop of the item that already holds
+        // focus, so the focused tile's keys must stand down themselves.
+        QTest::keyClick(d.window.get(), Qt::Key_Return);
+        QTest::keyClick(d.window.get(), Qt::Key_Space);
+        QTest::keyClick(d.window.get(), Qt::Key_Menu);
+        QTest::keyClick(d.window.get(), Qt::Key_F10, Qt::ShiftModifier);
+        QCOMPARE(view->property("openCalls").toInt(), 0);
+        QCOMPARE(view->property("memberMenus").toInt(), 0);
+        QVERIFY2(!copyTiles.at(0)->activeFocusOnTab(),
+                 "an unfocused follower tile is still a Tab stop while "
+                 "messages are being selected");
+        QVERIFY2(!copyTiles.at(1)->activeFocusOnTab(),
+                 "an unfocused follower tile is still a Tab stop while "
+                 "messages are being selected");
+
+        QTRY_VERIFY2(!d.root->findChild<QQuickItem *>(
+                         QStringLiteral("imageGrid")),
+                     "the grid survived the switch into message selection");
+        controller.forward()->cancelSelecting();
     }
 
 private:

@@ -34,7 +34,9 @@ test = false
 # bundled-sqlite: the local message index needs FTS5, a compile-time SQLite
 #   option. The bundled amalgamation enables it (libsqlite3-sys build.rs), so
 #   search works on every platform instead of depending on the host's
-#   libsqlite3. The SDK stores share it; the file format is unchanged.
+#   libsqlite3. The SDK stores share it; the file format is unchanged. The
+#   `sqlcipher` feature below selects the SQLCipher build of that same
+#   amalgamation, so both users keep one SQLite provider.
 # automatic-room-key-forwarding: on a decryption failure the SDK sends an
 #   m.room_key_request to our own devices (only if one of them is verified),
 #   accepts a forwarded key only from our own verified device for a key we
@@ -67,6 +69,10 @@ once_cell = "1"
 # MSC4143 rtc member identity is unpadded-base64(sha256(canonical JSON)).
 # Already pinned transitively by matrix-sdk.
 sha2 = "=0.10.9"
+# Passphrase envelopes for the vault and archive (PJ-EHM-12). One exact
+# release, default features off: no ssh, plugin, armor, async or CLI helpers.
+# Re-review the crate hashes in cargo-sources.json before any bump.
+age = { version = "=0.12.1", default-features = false }
 # LiveKit SFU signalling: protocol types and a WebSocket only, no media stack
 # (media stays on the GStreamer engine). The full `livekit` crate pulls
 # webrtc-sys, which downloads libwebrtc at build time and breaks
@@ -109,8 +115,12 @@ flate2 = "=1.1.9"
 # `deepfilternet` is on by default; CMake passes --no-default-features when
 # configured with -DLIGHTNING_ENABLE_DEEPFILTERNET=OFF, and every mx_df_* entry
 # point then reports the backend as unavailable.
-default = ["deepfilternet"]
+default = ["deepfilternet", "sqlcipher"]
 deepfilternet = ["dep:deep_filter"]
+# SQLCipher 4.6.1 on SQLite 3.46.1 (libsqlite3-sys 0.35.0) with a vendored
+# OpenSSL. The feature swaps the bundled amalgamation the SDK already selects;
+# it does not add a second SQLite. Off keeps the plain bundled build.
+sqlcipher = ["rusqlite/bundled-sqlcipher-vendored-openssl"]
 test-loopback-foci = ["dep:rustls-native-certs", "tokio-tungstenite/rustls-tls-native-roots"]
 
 [lints.rust]
