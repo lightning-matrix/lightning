@@ -37,7 +37,8 @@ void clearBoth(ManualClient &client, AboutController &about)
 {
     about.resetLocalCache();
     Q_EMIT client.eventCacheCleared(client.eventOp, true);
-    Q_EMIT client.storedMediaCleared(client.mediaOp, true, 3, 10LL << 20);
+    Q_EMIT client.storedMediaCleared(client.mediaOp, true, 3, 10LL << 20,
+                                          QStringLiteral("cleaned"));
 }
 
 class RefusingClient final : public MockMatrixClient
@@ -47,6 +48,19 @@ public:
     quint64 clearStoredMedia() override { return 0; }
     quint64 clearEventCache() override { return 0; }
     bool clearSearchIndex() override { return false; }
+};
+
+/// Answers user-clients requests only when the test emits the result.
+class QuietUserClientsClient final : public MockMatrixClient
+{
+    Q_OBJECT
+public:
+    quint64 requestUserClients(const QString &userId) override
+    {
+        asked.append(userId);
+        return 777;
+    }
+    QStringList asked;
 };
 
 QString readSource(const QString &relative)
@@ -264,6 +278,89 @@ private Q_SLOTS:
         QCOMPARE(client.userClientRequests.size(), 2);
     }
 
+    void userClientIdentityFactsAreKeptForTheProfile()
+    {
+        QuietUserClientsClient client;
+        AboutController about;
+        about.setClient(&client);
+        const QString user = QStringLiteral("@friend:mock.local");
+        about.requestUserClients(user);
+        QCOMPARE(client.asked.size(), 1);
+        QCOMPARE(client.asked.at(0), user);
+        QCOMPARE(about.userClients(user).value(QStringLiteral("state")).toString(),
+                 QStringLiteral("loading"));
+
+        Q_EMIT client.userClientsListed(
+            777, QVariantMap{
+                     { QStringLiteral("ok"), true },
+                     { QStringLiteral("userId"), user },
+                     { QStringLiteral("accountUserId"), QStringLiteral("@me:mock.local") },
+                     { QStringLiteral("isOwnUser"), false },
+                     { QStringLiteral("identityQuery"), QStringLiteral("ready") },
+                     { QStringLiteral("identity"), QVariantMap{
+                           { QStringLiteral("known"), true },
+                           { QStringLiteral("verified"), true },
+                           { QStringLiteral("previouslyVerified"), false },
+                           { QStringLiteral("verificationViolation"), false },
+                       } },
+                     { QStringLiteral("devices"), QVariantList{
+                           QVariantMap{
+                               { QStringLiteral("deviceId"), QStringLiteral("LOCALONLY") },
+                               { QStringLiteral("name"), QStringLiteral("Phone") },
+                               { QStringLiteral("verified"), true },
+                               { QStringLiteral("locallyTrusted"), true },
+                               { QStringLiteral("crossSigned"), false },
+                               { QStringLiteral("verifiedWithCrossSigning"), false },
+                               { QStringLiteral("isCurrent"), false },
+                           },
+                           QVariantMap{
+                               { QStringLiteral("deviceId"), QStringLiteral("SIGNEDONLY") },
+                               { QStringLiteral("name"), QStringLiteral("Laptop") },
+                               { QStringLiteral("verified"), false },
+                               { QStringLiteral("locallyTrusted"), false },
+                               { QStringLiteral("crossSigned"), true },
+                               { QStringLiteral("verifiedWithCrossSigning"), false },
+                               { QStringLiteral("isCurrent"), false },
+                           },
+                       } },
+                 });
+
+        const QVariantMap row = about.userClients(user);
+        QCOMPARE(row.value(QStringLiteral("state")).toString(),
+                 QStringLiteral("ready"));
+        QCOMPARE(row.value(QStringLiteral("accountUserId")).toString(),
+                 QStringLiteral("@me:mock.local"));
+        QCOMPARE(row.value(QStringLiteral("isOwnUser")).toBool(), false);
+        QVERIFY2(row.contains(QStringLiteral("identity")),
+                 "the profile trust section reads this");
+        const QVariantMap identity =
+            row.value(QStringLiteral("identity")).toMap();
+        QCOMPARE(identity.value(QStringLiteral("known")).toBool(), true);
+        QCOMPARE(identity.value(QStringLiteral("verified")).toBool(), true);
+        QCOMPARE(identity.value(QStringLiteral("verificationViolation")).toBool(),
+                 false);
+
+        const QVariantList devices =
+            row.value(QStringLiteral("devices")).toList();
+        QCOMPARE(devices.size(), 2);
+        QHash<QString, QVariantMap> byId;
+        for (const QVariant &v : devices)
+            byId.insert(v.toMap().value(QStringLiteral("deviceId")).toString(),
+                        v.toMap());
+        const QVariantMap localOnly = byId.value(QStringLiteral("LOCALONLY"));
+        const QVariantMap signedOnly = byId.value(QStringLiteral("SIGNEDONLY"));
+        QCOMPARE(localOnly.value(QStringLiteral("verifiedWithCrossSigning")).toBool(),
+                 false);
+        QCOMPARE(signedOnly.value(QStringLiteral("verifiedWithCrossSigning")).toBool(),
+                 false);
+        QCOMPARE(localOnly.value(QStringLiteral("locallyTrusted")).toBool(), true);
+        QCOMPARE(signedOnly.value(QStringLiteral("locallyTrusted")).toBool(), false);
+        QCOMPARE(localOnly.value(QStringLiteral("verified")).toBool(), true);
+        QCOMPARE(signedOnly.value(QStringLiteral("verified")).toBool(), false);
+        QCOMPARE(localOnly.value(QStringLiteral("crossSigned")).toBool(), false);
+        QCOMPARE(signedOnly.value(QStringLiteral("crossSigned")).toBool(), true);
+    }
+
     void aFailedHomeserverAnswerSaysWhy()
     {
         MockMatrixClient client;
@@ -362,7 +459,8 @@ private Q_SLOTS:
         about.resetLocalCache();
         QTest::qWait(30);
         QCOMPARE(about.resetState(), QStringLiteral("running"));
-        Q_EMIT client.storedMediaCleared(client.mediaOp, true, 3, 1024);
+        Q_EMIT client.storedMediaCleared(client.mediaOp, true, 3, 1024,
+                                          QStringLiteral("cleaned"));
         QCOMPARE(about.resetState(), QStringLiteral("done"));
     }
 
@@ -528,6 +626,72 @@ private Q_SLOTS:
         QVERIFY(!about.resetSummary().contains(QStringLiteral("Disk use")));
     }
 
+    void aNoOpMediaClearIsNotReportedAsASuccessfulClear()
+    {
+        ResetClient client;
+        MessageSearchController search;
+        search.setClient(&client);
+        AboutController about;
+        about.setClient(&client);
+        about.setSearch(&search);
+
+        about.resetLocalCache();
+        QTest::qWait(30);
+        Q_EMIT client.storedMediaCleared(client.mediaOp, true, 0, 0,
+                                         QStringLiteral("nothing_to_clean"));
+        QCOMPARE(about.resetState(), QStringLiteral("done"));
+        const QString summary = about.resetSummary();
+        QVERIFY2(summary.contains(
+                     QStringLiteral("the media cache had nothing to remove")),
+                 qPrintable(summary));
+        QVERIFY2(!summary.contains(
+                     QStringLiteral("Cleared the event cache, the media cache")),
+                 qPrintable(summary));
+    }
+
+    void anUnverifiedMediaClearIsNotReportedAsCleared()
+    {
+        ResetClient client;
+        MessageSearchController search;
+        search.setClient(&client);
+        AboutController about;
+        about.setClient(&client);
+        about.setSearch(&search);
+
+        about.resetLocalCache();
+        QTest::qWait(30);
+        Q_EMIT client.storedMediaCleared(client.mediaOp, true, 0, 0,
+                                         QStringLiteral("clean_unverified"));
+        QCOMPARE(about.resetState(), QStringLiteral("done"));
+        const QString summary = about.resetSummary();
+        QVERIFY2(summary.contains(QStringLiteral("could not be verified")),
+                 qPrintable(summary));
+        QVERIFY2(!summary.contains(
+                     QStringLiteral("Cleared the event cache, the media cache")),
+                 qPrintable(summary));
+    }
+
+    void aPolicyRestoreFailureIsAnErrorNotASuccess()
+    {
+        ResetClient client;
+        MessageSearchController search;
+        search.setClient(&client);
+        AboutController about;
+        about.setClient(&client);
+        about.setSearch(&search);
+
+        about.resetLocalCache();
+        QTest::qWait(30);
+        Q_EMIT client.storedMediaCleared(client.mediaOp, false, 0, 0,
+                                         QStringLiteral("policy_restore_failed"));
+        QCOMPARE(about.resetState(), QStringLiteral("failed"));
+        const QString summary = about.resetSummary();
+        QVERIFY2(summary.contains(QStringLiteral("Could not clear: media cache")),
+                 qPrintable(summary));
+        QVERIFY2(!summary.contains(QStringLiteral("Kept media removed")),
+                 qPrintable(summary));
+    }
+
     void aPartialFailureNamesWhatFailedAndStillSaysKeysAreSafe()
     {
         ResetClient client;
@@ -539,7 +703,8 @@ private Q_SLOTS:
 
         about.resetLocalCache();
         QTest::qWait(30);
-        Q_EMIT client.storedMediaCleared(client.mediaOp, false, 0, 0);
+        Q_EMIT client.storedMediaCleared(client.mediaOp, false, 0, 0,
+                                          QStringLiteral("clean_failed"));
         QCOMPARE(about.resetState(), QStringLiteral("failed"));
         QVERIFY(about.resetSummary().contains(
             QStringLiteral("Could not clear: media cache")));
@@ -564,7 +729,8 @@ private Q_SLOTS:
         about.setSearch(&search);
         about.resetLocalCache();
         QTest::qWait(30);
-        Q_EMIT client.storedMediaCleared(client.mediaOp + 1, true, 0, 0);
+        Q_EMIT client.storedMediaCleared(client.mediaOp + 1, true, 0, 0,
+                                          QStringLiteral("cleaned"));
         QCOMPARE(about.resetState(), QStringLiteral("running"));
     }
 

@@ -34,7 +34,7 @@ private Q_SLOTS:
         client.handleRustEventForTest(redaction_fixture::redaction());
         QCOMPARE(redactions.count(), 1);
 
-        client.m_timelineTracker.request(redaction_fixture::kRoom);
+        client.m_timelineTrackers[redaction_fixture::kRoom].request(redaction_fixture::kRoom);
         client.handleRustEventForTest(redaction_fixture::timelineReset(
             redaction_fixture::kRoom,
             QJsonArray{ redaction_fixture::item() }));
@@ -51,7 +51,7 @@ private Q_SLOTS:
         RustSdkMatrixClient client(&settings);
         QSignalSpy redactions(&client, &MatrixClient::eventRedacted);
 
-        client.m_timelineTracker.request(redaction_fixture::kRoom);
+        client.m_timelineTrackers[redaction_fixture::kRoom].request(redaction_fixture::kRoom);
         client.handleRustEventForTest(redaction_fixture::timelineReset(
             redaction_fixture::kRoom,
             QJsonArray{ redaction_fixture::item() }));
@@ -73,7 +73,7 @@ private Q_SLOTS:
         RustSdkMatrixClient client(&settings);
         QSignalSpy redactions(&client, &MatrixClient::eventRedacted);
 
-        client.m_timelineTracker.request(redaction_fixture::kRoom);
+        client.m_timelineTrackers[redaction_fixture::kRoom].request(redaction_fixture::kRoom);
         client.handleRustEventForTest(redaction_fixture::timelineReset(
             redaction_fixture::kRoom,
             QJsonArray{ redaction_fixture::item() }));

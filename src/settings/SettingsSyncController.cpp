@@ -18,6 +18,8 @@
 #include <QSaveFile>
 #include <QSet>
 
+#include <utility>
+
 using namespace settingsport;
 
 Q_LOGGING_CATEGORY(lcSettingsSync, "lightning.settingssync")
@@ -132,6 +134,16 @@ QString enumText(const QString &name, const QVariant &v)
     return {};
 }
 
+QString valueText(const QString &name, const QVariant &v)
+{
+    const QString e = enumText(name, v);
+    if (!e.isEmpty())
+        return e;
+    if (v.typeId() == QMetaType::Bool)
+        return v.toBool() ? QObject::tr("On") : QObject::tr("Off");
+    return v.toString();
+}
+
 }
 
 SettingsSyncController::SettingsSyncController(QObject *parent)
@@ -222,6 +234,9 @@ QString SettingsSyncController::state() const
 {
     if (!supported())
         return QStringLiteral("unsupported");
+    if (m_recovery != Recovery::None)
+        return m_error.isEmpty() ? QStringLiteral("recovering")
+                                 : QStringLiteral("recoveryError");
     if (!m_error.isEmpty())
         return QStringLiteral("error");
     if (m_choiceNeeded)
@@ -255,6 +270,13 @@ void SettingsSyncController::resetForAccount()
     m_afterSwitch = AfterSwitch::None;
     m_removal = Removal::None;
     m_removalAttempts = 0;
+    m_recovery = Recovery::None;
+    m_abandonedPutOp = 0;
+    m_abandonedObsolete = false;
+    m_writeSuperseded = false;
+    m_writeOutcomeInvalid = false;
+    m_pendingKeep = QJsonObject();
+    m_keepInFlight = QJsonObject();
     m_rereadWanted = false;
     m_undoSettings.clear();
     m_undoShortcuts.clear();
@@ -266,6 +288,7 @@ void SettingsSyncController::resetForAccount()
     m_readOnly = false;
     m_error.clear();
     m_conflicts.clear();
+    m_conflictDetails.clear();
     m_state = State();
     m_hasBaseline = false;
     m_lastSyncedMs = 0;
@@ -289,6 +312,8 @@ void SettingsSyncController::loadState()
     m_lastSyncedMs = m_store.value(base + QStringLiteral("lastSyncedMs"), 0).toLongLong();
     if (m_store.value(QStringLiteral("settingsSyncRemoval/") + m_userKey, false).toBool())
         m_removal = Removal::Pending;
+    if (m_store.value(QStringLiteral("settingsSyncStaleRecovery/") + m_userKey, false).toBool())
+        m_recovery = Recovery::StaleWrite;
 }
 
 QString SettingsSyncController::removal() const
@@ -314,14 +339,41 @@ void SettingsSyncController::setRemoval(Removal removal)
         m_store.remove(key);
 }
 
+void SettingsSyncController::setStaleRecovery(bool pending)
+{
+    m_recovery = pending ? Recovery::StaleWrite : Recovery::None;
+    if (m_userKey.isEmpty())
+        return;
+    const QString key = QStringLiteral("settingsSyncStaleRecovery/") + m_userKey;
+    if (pending)
+        m_store.setValue(key, true);
+    else
+        m_store.remove(key);
+}
+
 // Waits for the read or write already in flight, so a blob it carries cannot
 // land after the removal was confirmed.
 void SettingsSyncController::tryRemove()
 {
-    if (!supported() || m_readOp != 0 || m_writeOp != 0 || m_switchOp != 0)
+    if (!supported() || m_readOp != 0 || m_writeOp != 0 || m_switchOp != 0
+        || m_abandonedPutOp != 0)
         return;
     ++m_removalAttempts;
     sendSwitch(false, AfterSwitch::Clear);
+}
+
+// Asks Rust to re-read the switch and empty the blob only while it is off.
+// It never writes the switch: consent belongs to the user, not this cleanup.
+void SettingsSyncController::requestStaleRecovery()
+{
+    if (!supported() || m_recovery == Recovery::None
+        || m_readOp != 0 || m_writeOp != 0 || m_switchOp != 0)
+        return;
+    m_afterSwitch = AfterSwitch::None;
+    m_switchGen = m_gen;
+    m_switchOp = ++m_nextOp;
+    Q_EMIT changed();
+    m_client->writeSyncedSettings(2, QStringLiteral("{}"), m_switchOp);
 }
 
 void SettingsSyncController::persistState()
@@ -362,7 +414,9 @@ void SettingsSyncController::startSync()
         return;
     m_started = true;
     m_absorbLocal = true;
-    if (m_removal == Removal::Pending)
+    if (m_recovery != Recovery::None)
+        requestStaleRecovery();
+    else if (m_removal == Removal::Pending)
         tryRemove();
     else
         requestRead();
@@ -396,6 +450,10 @@ void SettingsSyncController::retry()
 {
     m_error.clear();
     Q_EMIT changed();
+    if (m_recovery != Recovery::None) {
+        requestStaleRecovery();
+        return;
+    }
     if (m_removal == Removal::Pending) {
         tryRemove();
         return;
@@ -465,16 +523,28 @@ void SettingsSyncController::onRead(quint64 opId, bool ok, const QString &catego
         m_enabled = switchState == 1;
         m_switchKnown = true;
     }
+    if (m_abandonedPutOp != 0)
+        m_abandonedObsolete = true;
     if (!m_enabled) {
+        if (m_writeOp != 0)
+            m_writeOutcomeInvalid = true;
+        m_pendingKeep = QJsonObject();
+        m_keepInFlight = QJsonObject();
         const bool had = m_hasBaseline;
         m_hasBaseline = false;
         m_choiceNeeded = false;
         m_state = State();
+        m_conflicts.clear();
+        m_conflictDetails.clear();
         if (had)
             persistState();
+        if (m_recovery != Recovery::None)
+            requestStaleRecovery();
         Q_EMIT changed();
         return;
     }
+    if (m_recovery != Recovery::None)
+        setStaleRecovery(false);
 
     ParsedBlob server;
     if (blobState == QLatin1String("absent")) {
@@ -531,7 +601,18 @@ void SettingsSyncController::onRead(quint64 opId, bool ok, const QString &catego
 
 void SettingsSyncController::applyMerge(const MergeResult &r, const ParsedBlob &server)
 {
-    Q_UNUSED(server);
+    // A merge must not replace the only id and outcome of a PUT still in flight.
+    m_writeSuperseded = m_writeOp != 0 || m_abandonedPutOp != 0;
+    if (!r.readOnly) {
+        for (auto it = r.keep.constBegin(); it != r.keep.constEnd(); ++it) {
+            if (m_writeSuperseded)
+                m_pendingKeep.insert(it.key(), it.value());
+            else
+                m_pendingKeep.remove(it.key());
+        }
+        for (auto it = server.entries.constBegin(); it != server.entries.constEnd(); ++it)
+            m_pendingKeep.remove(it.key());
+    }
     if (!r.applyLocal.isEmpty()) {
         m_applying = true;
         const QStringList failed = writeSettings(m_settings.data(), r.applyLocal);
@@ -540,21 +621,72 @@ void SettingsSyncController::applyMerge(const MergeResult &r, const ParsedBlob &
             qCWarning(lcSettingsSync) << "settings sync could not apply" << failed.size() << "value(s)";
         qCInfo(lcSettingsSync) << "settings sync applied" << r.applyLocal.size() << "value(s) from the account";
     }
-    for (const QString &n : r.lostLocal) {
-        const QString label = labelFor(n);
+    for (const settingsport::LostChoice &c : r.lostChoices) {
+        const QString label = labelFor(c.name);
         if (!m_conflicts.contains(label))
             m_conflicts.append(label);
+        QVariantMap row;
+        row.insert(QStringLiteral("name"), c.name);
+        row.insert(QStringLiteral("label"), label);
+        row.insert(QStringLiteral("scope"), QStringLiteral("account"));
+        row.insert(QStringLiteral("local"), c.local);
+        row.insert(QStringLiteral("server"), c.server);
+        row.insert(QStringLiteral("localText"), valueText(c.name, c.local));
+        row.insert(QStringLiteral("serverText"), valueText(c.name, c.server));
+        row.insert(QStringLiteral("serverTs"), c.serverTs);
+        bool replaced = false;
+        for (int i = 0; i < m_conflictDetails.size(); ++i) {
+            if (m_conflictDetails.at(i).toMap().value(QStringLiteral("name")).toString() == c.name) {
+                m_conflictDetails[i] = row;
+                replaced = true;
+                break;
+            }
+        }
+        if (!replaced)
+            m_conflictDetails.append(row);
+    }
+    for (int i = 0; i < m_conflictDetails.size(); ++i) {
+        QVariantMap row = m_conflictDetails.at(i).toMap();
+        const QString name = row.value(QStringLiteral("name")).toString();
+        if (!r.afterApply.lastSynced.contains(name))
+            continue;
+        const QVariant verified = r.afterApply.lastSynced.value(name);
+        const qint64 verifiedTs = r.afterApply.lastTs.value(name);
+        if (verified == row.value(QStringLiteral("server"))
+            && verifiedTs == row.value(QStringLiteral("serverTs")).toLongLong())
+            continue;
+        row.insert(QStringLiteral("server"), verified);
+        row.insert(QStringLiteral("serverText"), valueText(name, verified));
+        row.insert(QStringLiteral("serverTs"), verifiedTs);
+        m_conflictDetails[i] = row;
     }
     m_state = r.afterApply;
 
-    if (r.needsWrite) {
-        const QByteArray json = QJsonDocument(composeBlob(r.toWrite, r.keep)).toJson(QJsonDocument::Compact);
+    if (r.needsWrite || (!r.readOnly && !m_pendingKeep.isEmpty())) {
+        if (m_writeSuperseded) {
+            m_hasBaseline = true;
+            m_lastSyncedMs = nowMs();
+            persistState();
+            Q_EMIT changed();
+            return;
+        }
+        QJsonObject keep = r.keep;
+        m_keepInFlight = QJsonObject();
+        for (auto it = m_pendingKeep.constBegin(); it != m_pendingKeep.constEnd(); ++it) {
+            if (keep.contains(it.key()))
+                continue;
+            keep.insert(it.key(), it.value());
+            m_keepInFlight.insert(it.key(), it.value());
+        }
+        const QByteArray json = QJsonDocument(composeBlob(r.toWrite, keep)).toJson(QJsonDocument::Compact);
         if (json.size() > kMaxBlobBytes) {
+            m_keepInFlight = QJsonObject();
             persistState();
             failWith(QStringLiteral("upload_too_large"));
             return;
         }
         m_afterWrite = r.afterWrite;
+        m_writeOutcomeInvalid = false;
         m_writeGen = m_gen;
         m_writeOp = ++m_nextOp;
         persistState();
@@ -586,8 +718,64 @@ void SettingsSyncController::sendSwitch(bool on, AfterSwitch after)
         1, on ? QStringLiteral("{\"enabled\":true}") : QStringLiteral("{\"enabled\":false}"), m_switchOp);
 }
 
+void SettingsSyncController::discardWrittenKeep()
+{
+    for (auto it = m_keepInFlight.constBegin(); it != m_keepInFlight.constEnd(); ++it) {
+        if (m_pendingKeep.value(it.key()) == it.value())
+            m_pendingKeep.remove(it.key());
+    }
+    m_keepInFlight = QJsonObject();
+}
+
 void SettingsSyncController::onWritten(quint64 opId, int kind, bool ok, const QString &category)
 {
+    if (kind == 0 && m_abandonedPutOp != 0 && opId == m_abandonedPutOp) {
+        m_abandonedPutOp = 0;
+        const bool obsolete = m_abandonedObsolete;
+        m_abandonedObsolete = false;
+        if (m_removal == Removal::Pending) {
+            if (ok)
+                discardWrittenKeep();
+            else
+                m_keepInFlight = QJsonObject();
+            tryRemove();
+            return;
+        }
+        if (!ok) {
+            m_keepInFlight = QJsonObject();
+            if (category == QLatin1String("sync_disabled_after_write")) {
+                setStaleRecovery(true);
+                Q_EMIT changed();
+                requestStaleRecovery();
+                return;
+            }
+            if (m_writeSuperseded && m_enabled) {
+                m_writeSuperseded = false;
+                requestRead();
+                return;
+            }
+            Q_EMIT changed();
+            return;
+        }
+        if (!obsolete && !m_writeSuperseded) {
+            if (ok)
+                discardWrittenKeep();
+            m_state = m_abandonedAfterWrite;
+            m_hasBaseline = true;
+            persistState();
+            Q_EMIT changed();
+            return;
+        }
+        if (ok)
+            discardWrittenKeep();
+        if (m_writeSuperseded && m_enabled) {
+            m_writeSuperseded = false;
+            requestRead();
+            return;
+        }
+        Q_EMIT changed();
+        return;
+    }
     if (opId == m_writeOp && kind == 0) {
         m_writeOp = 0;
         if (m_writeGen != m_gen)
@@ -597,17 +785,72 @@ void SettingsSyncController::onWritten(quint64 opId, int kind, bool ok, const QS
             return;
         }
         if (!ok) {
+            m_keepInFlight = QJsonObject();
             if (category == QLatin1String("sync_disabled")) {
+                m_writeSuperseded = false;
+                m_writeOutcomeInvalid = false;
+                m_pendingKeep = QJsonObject();
                 m_enabled = false;
                 m_hasBaseline = false;
                 m_state = State();
+                m_conflicts.clear();
+                m_conflictDetails.clear();
                 persistState();
                 Q_EMIT changed();
+                return;
+            }
+            if (category == QLatin1String("sync_disabled_after_write")) {
+                m_writeSuperseded = false;
+                m_writeOutcomeInvalid = false;
+                m_pendingKeep = QJsonObject();
+                // Our PUT may have landed after another device turned sync off.
+                // This is not a user removal: never write the switch, only ask
+                // Rust to verify it and clear the blob while it is off.
+                m_enabled = false;
+                m_switchKnown = true;
+                m_hasBaseline = false;
+                m_choiceNeeded = false;
+                m_state = State();
+                m_conflicts.clear();
+                m_conflictDetails.clear();
+                persistState();
+                setStaleRecovery(true);
+                Q_EMIT changed();
+                requestStaleRecovery();
                 return;
             }
             failWith(category);
             return;
         }
+        if (m_writeOutcomeInvalid) {
+            m_writeOutcomeInvalid = false;
+            m_writeSuperseded = false;
+            discardWrittenKeep();
+            if (m_enabled) {
+                requestRead();
+                return;
+            }
+            m_hasBaseline = false;
+            m_state = State();
+            m_conflicts.clear();
+            m_conflictDetails.clear();
+            m_error.clear();
+            persistState();
+            Q_EMIT changed();
+            return;
+        }
+        if (m_writeSuperseded) {
+            m_writeSuperseded = false;
+            discardWrittenKeep();
+            m_hasBaseline = true;
+            m_lastSyncedMs = nowMs();
+            m_error.clear();
+            persistState();
+            Q_EMIT changed();
+            requestRead();
+            return;
+        }
+        discardWrittenKeep();
         m_state = m_afterWrite;
         m_hasBaseline = true;
         m_lastSyncedMs = nowMs();
@@ -624,6 +867,26 @@ void SettingsSyncController::onWritten(quint64 opId, int kind, bool ok, const QS
         return;
     if (!ok) {
         m_afterSwitch = AfterSwitch::None;
+        if (m_recovery != Recovery::None) {
+            if (category == QLatin1String("sync_on")) {
+                // Another device turned sync back on; the stale cleanup is no
+                // longer wanted and must not clear the account's new upload.
+                setStaleRecovery(false);
+                m_enabled = true;
+                m_switchKnown = true;
+                m_hasBaseline = false;
+                m_state = State();
+                m_conflicts.clear();
+                m_conflictDetails.clear();
+                m_error.clear();
+                persistState();
+                Q_EMIT changed();
+                requestRead();
+                return;
+            }
+            failWith(category);
+            return;
+        }
         if (m_removal == Removal::Pending && m_removalAttempts >= kMaxRemovalAttempts)
             setRemoval(Removal::Failed);
         failWith(category);
@@ -631,6 +894,12 @@ void SettingsSyncController::onWritten(quint64 opId, int kind, bool ok, const QS
     }
     if (kind == 2) {
         m_afterSwitch = AfterSwitch::None;
+        if (m_recovery != Recovery::None) {
+            setStaleRecovery(false);
+            m_error.clear();
+            Q_EMIT changed();
+            return;
+        }
         if (m_removal == Removal::Pending)
             setRemoval(Removal::Confirmed);
         m_error.clear();
@@ -641,12 +910,20 @@ void SettingsSyncController::onWritten(quint64 opId, int kind, bool ok, const QS
     m_switchKnown = true;
     m_error.clear();
     if (!m_enabled) {
+        if (m_writeOp != 0 && m_writeGen == m_gen) {
+            m_abandonedPutOp = m_writeOp;
+            m_abandonedAfterWrite = m_afterWrite;
+            m_abandonedObsolete = false;
+        }
+        m_pendingKeep = QJsonObject();
+        m_keepInFlight = QJsonObject();
         ++m_gen;
         m_readOp = m_writeOp = 0;
         m_hasBaseline = false;
         m_choiceNeeded = false;
         m_state = State();
         m_conflicts.clear();
+        m_conflictDetails.clear();
         persistState();
         if (m_afterSwitch == AfterSwitch::Clear) {
             m_switchGen = m_gen;
@@ -657,10 +934,13 @@ void SettingsSyncController::onWritten(quint64 opId, int kind, bool ok, const QS
             return;
         }
         m_afterSwitch = AfterSwitch::None;
+        if (m_recovery != Recovery::None)
+            requestStaleRecovery();
         Q_EMIT changed();
         return;
     }
     m_afterSwitch = AfterSwitch::None;
+    m_abandonedObsolete = m_abandonedPutOp != 0;
     m_hasBaseline = false;
     m_state = State();
     Q_EMIT changed();
@@ -674,6 +954,7 @@ void SettingsSyncController::setSyncEnabled(bool on)
     if (on == m_enabled)
         return;
     setRemoval(Removal::None);
+    setStaleRecovery(false);
     sendSwitch(on, AfterSwitch::Enable);
 }
 
@@ -681,6 +962,7 @@ void SettingsSyncController::removeFromServer()
 {
     if (!supported() || m_switchOp != 0 || m_removal == Removal::Pending)
         return;
+    setStaleRecovery(false);
     m_removalAttempts = 0;
     setRemoval(Removal::Pending);
     Q_EMIT changed();
@@ -705,10 +987,47 @@ void SettingsSyncController::chooseUploadMine()
 
 void SettingsSyncController::acknowledgeConflicts()
 {
-    if (m_conflicts.isEmpty())
+    if (m_conflicts.isEmpty() && m_conflictDetails.isEmpty())
         return;
     m_conflicts.clear();
+    m_conflictDetails.clear();
     Q_EMIT changed();
+}
+
+bool SettingsSyncController::restoreConflict(const QString &name)
+{
+    if (!m_settings || m_readOnly)
+        return false;
+    const settingsport::Field *field = settingsport::find(name);
+    if (!field || !(field->flags & settingsport::Sync))
+        return false;
+    QVariant local;
+    bool found = false;
+    for (const QVariant &entry : std::as_const(m_conflictDetails)) {
+        const QVariantMap row = entry.toMap();
+        if (row.value(QStringLiteral("name")).toString() != name)
+            continue;
+        local = row.value(QStringLiteral("local"));
+        found = true;
+        break;
+    }
+    if (!found || !local.isValid())
+        return false;
+    m_applying = true;
+    const QStringList failed = writeSettings(m_settings.data(), QVariantMap{ { name, local } });
+    m_applying = false;
+    if (!failed.isEmpty())
+        return false;
+    m_state = settingsport::detectLocalChanges(localView(), m_state, nowMs());
+    for (int i = m_conflictDetails.size() - 1; i >= 0; --i) {
+        if (m_conflictDetails.at(i).toMap().value(QStringLiteral("name")).toString() == name)
+            m_conflictDetails.removeAt(i);
+    }
+    m_conflicts.removeAll(labelFor(name));
+    persistState();
+    Q_EMIT changed();
+    onLocalTouched();
+    return true;
 }
 
 QString SettingsSyncController::labelFor(const QString &name) const

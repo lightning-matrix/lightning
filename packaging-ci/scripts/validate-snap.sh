@@ -128,6 +128,14 @@ call_media_status=$?
 set -e
 assert_call_media_engine snap dist/snap-call-media-status.txt "$call_media_status"
 
+set +e
+( cd /tmp && timeout 60s env SNAP="$audit/prime" QT_QPA_PLATFORM=offscreen \
+    "$audit/prime/bin/lightning-launch" --sound-formats-status ) \
+    > dist/snap-sound-formats-status.txt 2>&1
+sound_formats_status=$?
+set -e
+assert_sound_formats snap dist/snap-sound-formats-status.txt "$sound_formats_status"
+
 # Voice-delay self-test; see assert_queue_selftest in lib.sh.
 set +e
 ( cd /tmp && timeout 180s env SNAP="$audit/prime" QT_QPA_PLATFORM=offscreen \
@@ -226,7 +234,10 @@ grep -q 'exec "\$GPU_WRAPPER"' "$audit/prime/bin/lightning-launch" \
 # libgstximagesrc (X11 screen-share fallback) is not in the engine's required
 # list, and the launcher replaces the system plugin path, so check it here.
 for gst_plugin in libgstwebrtc libgstsctp libgstnice libgstvpx libgstopus \
-                  libgstximagesrc; do
+                  libgstximagesrc libgstplayback libgsttypefindfunctions \
+                  libgstaudioparsers libgstwavparse libgstwavenc libgstflac \
+                  libgstogg libgstvorbis libgstisomp4 libgstmpg123 \
+                  libgstfaad libgstaiff libgstid3demux; do
     test -f "$audit/prime/usr/lib/gstreamer-1.0/$gst_plugin.so" \
         || die "$gst_plugin.so missing from the snap payload"
 done

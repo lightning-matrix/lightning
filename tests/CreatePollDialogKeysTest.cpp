@@ -11,10 +11,43 @@
 #include <QQuickWindow>
 
 #include "app/AppController.h"
+#include "matrix/MockMatrixClient.h"
 #include "models/MessageComposer.h"
 #include "support/SettledClick.h"
 
 namespace {
+// Records what the dialog actually asks the backend to send, so the keyboard
+// tests can assert the poll dispatch itself and not just the dialog closing.
+struct PollRecorder : MockMatrixClient {
+    int calls = 0;
+    bool refuse = false;
+    QString room;
+    QString threadRoot;
+    QString question;
+    QStringList answers;
+    bool undisclosed = false;
+    int maxSelections = 0;
+
+    quint64 createPoll(const QString &roomId, const QString &threadRootId,
+                       const QString &pollQuestion,
+                       const QStringList &pollAnswers, bool pollUndisclosed,
+                       int pollMaxSelections) override
+    {
+        ++calls;
+        room = roomId;
+        threadRoot = threadRootId;
+        question = pollQuestion;
+        answers = pollAnswers;
+        undisclosed = pollUndisclosed;
+        maxSelections = pollMaxSelections;
+        if (refuse)
+            return 0;
+        return MockMatrixClient::createPoll(roomId, threadRootId, pollQuestion,
+                                            pollAnswers, pollUndisclosed,
+                                            pollMaxSelections);
+    }
+};
+
 QStringList g_warnings;
 QtMessageHandler g_prev = nullptr;
 void handler(QtMsgType t, const QMessageLogContext &c, const QString &m)
@@ -420,6 +453,82 @@ private Q_SLOTS:
         settle();
         QVERIFY2(!dialog->property("opened").toBool(),
                  "Enter in the last row of a full valid list did not send");
+        teardown();
+    }
+
+    void enterInTheLastRowOfAFullValidListDispatchesThePoll()
+    {
+        setup();
+        PollRecorder recorder;
+        app->composer()->setClient(&recorder);
+        QSignalSpy finished(app->composer(), SIGNAL(pollCreateFinished(bool)));
+        QVERIFY(finished.isValid());
+        QQuickItem *q = findVisual(content, QStringLiteral("pollQuestionField"));
+        q->setProperty("text", "Lunch?");
+        QQmlExpression ex(engine->contextForObject(dialog), dialog,
+                          QStringLiteral("for (var i=0;i<2;++i) answerModel."
+                                         "setProperty(i,'answerText','a'+i);"
+                                         "for (var j=2;j<maxAnswers;++j) answerModel."
+                                         "append({answerText:'a'+j});"
+                                         "bumpAnswerRevision(); answerModel.count"));
+        QCOMPARE(ex.evaluate().toInt(), 20);
+        app->composer()->setRoomId(QStringLiteral("!poll:mock.local"));
+        settle();
+        auto fields = answerFields();
+        QCOMPARE(fields.size(), 20);
+        fields.last()->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Return);
+        settle();
+
+        QVERIFY2(!dialog->property("opened").toBool(),
+                 "Enter in the last row of a full valid list did not send");
+        QVERIFY2(finished.count() == 1
+                     && finished.first().first().toBool(),
+                 "the poll was not accepted by the send queue exactly once");
+        QCOMPARE(recorder.calls, 1);
+        QCOMPARE(recorder.room, QStringLiteral("!poll:mock.local"));
+        QCOMPARE(recorder.threadRoot, QString());
+        QCOMPARE(recorder.question, QStringLiteral("Lunch?"));
+        QCOMPARE(recorder.answers.size(), 20);
+        QStringList expected;
+        for (int i = 0; i < 20; ++i)
+            expected << QStringLiteral("a%1").arg(i);
+        QCOMPARE(recorder.answers, expected);
+        QVERIFY(!recorder.undisclosed);
+        QCOMPARE(recorder.maxSelections, 1);
+        // The draft is retired only once the queue holds the poll: the fields
+        // must be empty now, not while the poll was still being sent.
+        QCOMPARE(eval(QStringLiteral("questionField.text")).toString(), QString());
+        QCOMPARE(eval(QStringLiteral("answerTexts().join('|')")).toString(),
+                 QString());
+        app->composer()->setClient(nullptr);
+        teardown();
+    }
+
+    void aPollRefusedByTheBackendKeepsTheDraftAndCountsTheRequest()
+    {
+        setup();
+        PollRecorder recorder;
+        recorder.refuse = true;
+        app->composer()->setClient(&recorder);
+        app->composer()->setRoomId(QStringLiteral("!poll:mock.local"));
+        fillValidPoll();
+        click(findVisual(content, QStringLiteral("createPollSubmitButton")));
+        settle();
+        QVERIFY2(dialog->property("opened").toBool(),
+                 "a refused poll retired the draft");
+        QCOMPARE(recorder.calls, 1);
+        QCOMPARE(recorder.question, QStringLiteral("Lunch?"));
+        QStringList redBlue{QStringLiteral("red"), QStringLiteral("blue")};
+        QCOMPARE(recorder.answers, redBlue);
+        QCOMPARE(eval(QStringLiteral("questionField.text")).toString(),
+                 QStringLiteral("Lunch?"));
+        QCOMPARE(eval(QStringLiteral("answerTexts().join('|')")).toString(),
+                 QStringLiteral("red|blue"));
+        QVERIFY(eval(QStringLiteral("multipleSwitch.checked")).toBool());
+        QQuickItem *error = findVisual(content, QStringLiteral("pollSendError"));
+        QVERIFY2(error && error->isVisible(), "a refused poll said nothing");
+        app->composer()->setClient(nullptr);
         teardown();
     }
 

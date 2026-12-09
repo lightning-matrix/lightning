@@ -282,11 +282,22 @@ void CallDeviceController::selectCamera(const QString &id)
         }
     }
     const bool sameId = m_settings->preferredCameraId() == id;
+    if (m_cameraSwitch.phase() == lightning::calls::CameraSwitchState::Phase::Failed
+        && id != m_cameraSwitch.requestedId())
+        cancelCameraSwitchFailure();
     m_settings->setPreferredCameraDescription(id.isEmpty() ? QString()
                                                            : description);
     m_settings->setPreferredCameraId(id);
     if (sameId)
         onDeviceListChanged();
+}
+
+void CallDeviceController::cancelCameraSwitchFailure()
+{
+    const auto before = m_cameraSwitch;
+    m_cameraSwitch.reset(m_cameraSwitch.callGeneration());
+    if (cameraSwitchStateChanged(before))
+        Q_EMIT cameraSwitchChanged();
 }
 
 QString CallDeviceController::cameraSwitchPhase() const
@@ -310,9 +321,27 @@ QString CallDeviceController::appliedCameraId() const
     return m_cameraSwitch.appliedId();
 }
 
+QString CallDeviceController::requestedCameraId() const
+{
+    return m_cameraSwitch.requestedId();
+}
+
 QString CallDeviceController::cameraSwitchFailure() const
 {
     return m_cameraSwitch.failure();
+}
+
+void CallDeviceController::retryCameraSwitch()
+{
+    using Phase = lightning::calls::CameraSwitchState::Phase;
+    if (m_cameraSwitch.phase() != Phase::Failed)
+        return;
+    if (m_settings && m_settings->preferredCameraId()
+            != m_cameraSwitch.requestedId()) {
+        cancelCameraSwitchFailure();
+        return;
+    }
+    Q_EMIT cameraSwitchRetryRequested(m_cameraSwitch.requestedId());
 }
 
 QString CallDeviceController::cameraSwitchFailureText() const
@@ -395,6 +424,20 @@ bool CallDeviceController::noteCameraSwitchFailed(quint64 serial,
         return false;
     Q_EMIT cameraSwitchChanged();
     return true;
+}
+
+void CallDeviceController::noteCameraSwitchedOff(quint64 callGeneration)
+{
+    if (callGeneration < m_cameraSwitch.callGeneration())
+        return;
+    const auto phase = m_cameraSwitch.phase();
+    if (phase != lightning::calls::CameraSwitchState::Phase::Switching
+        && phase != lightning::calls::CameraSwitchState::Phase::Active)
+        return;
+    const auto before = m_cameraSwitch;
+    m_cameraSwitch.reset(callGeneration);
+    if (cameraSwitchStateChanged(before))
+        Q_EMIT cameraSwitchChanged();
 }
 
 void CallDeviceController::noteCameraCallEnded(quint64 callGeneration)

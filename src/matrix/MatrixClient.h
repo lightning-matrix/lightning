@@ -35,6 +35,20 @@ public:
     };
     Q_ENUM(ConnectionState)
 
+    enum class ProductEventKind : int {
+        Document = 0,
+        DocumentChange,
+        DocumentVersion,
+        PlaybackSession,
+        Playback,
+    };
+    enum class PlaybackControlKind : int {
+        Control = 0,
+        Sample,
+        RequestSample,
+        End,
+    };
+
     explicit MatrixClient(QObject *parent = nullptr) : QObject(parent) {}
     ~MatrixClient() override = default;
 
@@ -213,6 +227,38 @@ public:
         Q_UNUSED(rootEventId);
     }
     virtual void closeThread() {}
+    // Multi-view backends. A backend that keeps one timeline at a time leaves
+    // the defaults; RustSdkMatrixClient and MockMatrixClient keep four.
+    virtual int maxRoomViews() const { return 1; }
+    virtual bool openRoomView(const QString &roomId)
+    {
+        if (roomId.isEmpty() || maxRoomViews() < 1)
+            return false;
+        if (m_defaultOpenRoomViews.contains(roomId))
+            return true;
+        if (m_defaultOpenRoomViews.size() >= maxRoomViews())
+            return false;
+        m_defaultOpenRoomViews.append(roomId);
+        return true;
+    }
+    virtual void closeRoomView(const QString &roomId)
+    {
+        m_defaultOpenRoomViews.removeAll(roomId);
+    }
+    virtual bool openThreadView(const QString &roomId, const QString &rootEventId)
+    {
+        if (roomId.isEmpty() || rootEventId.isEmpty())
+            return false;
+        openThread(roomId, rootEventId);
+        return true;
+    }
+    virtual void closeThreadView(const QString &roomId, const QString &rootEventId)
+    {
+        Q_UNUSED(roomId);
+        Q_UNUSED(rootEventId);
+        closeThread();
+    }
+    virtual QStringList openRoomViews() const { return m_defaultOpenRoomViews; }
     virtual void setThreadRepliesInLiveTimeline(bool inLive) { Q_UNUSED(inLive); }
     virtual void setUnthreadedReadReceipts(bool on) { Q_UNUSED(on); }
     // Admits event types the timeline otherwise hides; applies to timelines built afterwards.
@@ -305,6 +351,18 @@ public:
     virtual void redactEvent(const QString &roomId,
                              const QString &eventId,
                              const QString &reason = QString()) = 0;
+    /// Queues a redaction of this account's own already-sent event without
+    /// needing the target room's timeline to be open. 0 means unsupported; an
+    /// accepted request answers with scheduledRedactionFinished, which may
+    /// still report a refusal.
+    virtual quint64 requestScheduledOwnRedaction(const QString &roomId,
+                                                 const QString &eventId)
+    {
+        Q_UNUSED(roomId);
+        Q_UNUSED(eventId);
+        return 0;
+    }
+    virtual bool supportsScheduledRedaction() const { return false; }
     virtual void toggleReaction(const QString &roomId,
                                 const QString &targetEventId,
                                 const QString &key) = 0;
@@ -342,15 +400,19 @@ public:
 
     virtual bool supportsPolls() const { return false; }
     virtual bool supportsJoinByAddress() const { return false; }
-    virtual void sendPollResponse(const QString &roomId,
-                                  const QString &threadRootId,
-                                  const QString &pollStartEventId,
-                                  const QStringList &answerIds)
+    // 0 when refused; otherwise answered on roomSendFinished: category
+    // "queued" is queue admission, a later "" is sent and an error or
+    // "pending" is the definitive outcome.
+    virtual quint64 sendPollResponse(const QString &roomId,
+                                     const QString &threadRootId,
+                                     const QString &pollStartEventId,
+                                     const QStringList &answerIds)
     {
         Q_UNUSED(roomId);
         Q_UNUSED(threadRootId);
         Q_UNUSED(pollStartEventId);
         Q_UNUSED(answerIds);
+        return 0;
     }
     virtual void endPoll(const QString &roomId,
                          const QString &threadRootId,
@@ -824,6 +886,8 @@ public:
     { Q_UNUSED(deviceId); Q_UNUSED(name); return 0; }
     virtual quint64 backupAction(const QString &action)
     { Q_UNUSED(action); return 0; }
+    virtual quint64 ackRecoveryKey(const QString &keyId)
+    { Q_UNUSED(keyId); return 0; }
     virtual quint64 crossSigningAction(const QString &action,
                                        const QString &recoveryKey,
                                        bool replaceRecoveryKeyConfirmed)
@@ -902,6 +966,86 @@ public:
     virtual quint64 roomBridges(const QString &roomId, bool allowNetwork)
     { Q_UNUSED(roomId); Q_UNUSED(allowNetwork); return 0; }
     virtual bool supportsRoomBridges() const { return false; }
+
+    // Typed collaborative-document and shared-playback operations. The backend
+    // owns the exact event type and envelope; callers supply operation fields
+    // only. Each call returns the request id (0 when the capability is absent)
+    // and completes once through productEventFinished() with the same id and
+    // the captured document/session/view identity.
+    virtual bool supportsProductEvents() const { return false; }
+    virtual quint64 createDocument(const QString &roomId, const QString &docUuid,
+                                   const QString &title, const QString &actorNonce,
+                                   const QString &initChange, quint64 viewGeneration)
+    {
+        Q_UNUSED(roomId); Q_UNUSED(docUuid); Q_UNUSED(title);
+        Q_UNUSED(actorNonce); Q_UNUSED(initChange); Q_UNUSED(viewGeneration);
+        return 0;
+    }
+    virtual quint64 sendDocumentChanges(const QString &roomId,
+                                        const QString &documentEventId,
+                                        const QString &docUuid,
+                                        const QString &actorNonce,
+                                        const QStringList &changes,
+                                        quint64 viewGeneration)
+    {
+        Q_UNUSED(roomId); Q_UNUSED(documentEventId); Q_UNUSED(docUuid);
+        Q_UNUSED(actorNonce); Q_UNUSED(changes); Q_UNUSED(viewGeneration);
+        return 0;
+    }
+    virtual quint64 saveDocumentVersion(const QString &roomId,
+                                        const QString &documentEventId,
+                                        const QString &label,
+                                        const QStringList &heads,
+                                        quint64 viewGeneration)
+    {
+        Q_UNUSED(roomId); Q_UNUSED(documentEventId); Q_UNUSED(label);
+        Q_UNUSED(heads); Q_UNUSED(viewGeneration);
+        return 0;
+    }
+    virtual quint64 startPlaybackSession(const QString &roomId,
+                                         const QString &sourceEventId,
+                                         const QString &sourceRevision,
+                                         quint64 maxDurationMs,
+                                         const QString &transactionId,
+                                         quint64 viewGeneration)
+    {
+        Q_UNUSED(roomId); Q_UNUSED(sourceEventId); Q_UNUSED(sourceRevision);
+        Q_UNUSED(maxDurationMs); Q_UNUSED(transactionId);
+        Q_UNUSED(viewGeneration);
+        return 0;
+    }
+    virtual quint64 sendPlaybackControl(const QString &roomId,
+                                        const QString &sessionEventId,
+                                        PlaybackControlKind kind, quint64 clock,
+                                        const QString &controlId,
+                                        const QString &sourceRevision,
+                                        quint64 positionMs, bool playing,
+                                        quint64 rateMilli, quint64 sampleSeq,
+                                        const QString &nonce,
+                                        const QString &transactionId,
+                                        quint64 viewGeneration)
+    {
+        Q_UNUSED(roomId); Q_UNUSED(sessionEventId); Q_UNUSED(kind);
+        Q_UNUSED(clock); Q_UNUSED(controlId); Q_UNUSED(sourceRevision);
+        Q_UNUSED(positionMs); Q_UNUSED(playing); Q_UNUSED(rateMilli);
+        Q_UNUSED(sampleSeq); Q_UNUSED(nonce); Q_UNUSED(transactionId);
+        Q_UNUSED(viewGeneration);
+        return 0;
+    }
+    // Scopes incoming product events to one account view. Empty document or
+    // session selects that family for the view; the returned generation must
+    // be passed back to unsubscribe and rejects late events after it changes.
+    // A product_event producer stamps this value as view_generation; the bridge
+    // drops events whose stamp does not match the active subscription.
+    virtual quint64 subscribeProductEvents(const QString &roomId,
+                                           const QString &documentEventId,
+                                           const QString &sessionEventId)
+    {
+        Q_UNUSED(roomId); Q_UNUSED(documentEventId); Q_UNUSED(sessionEventId);
+        return 0;
+    }
+    virtual void unsubscribeProductEvents(quint64 viewGeneration)
+    { Q_UNUSED(viewGeneration); }
 
     virtual quint64 requestMediaHistoryPage(const QString &roomId, int limit,
                                             bool restart)
@@ -997,6 +1141,15 @@ public:
     virtual void requestActivitySeed(int limit) { Q_UNUSED(limit); }
     virtual void requestActivitySeedPage(const QString &from, int limit)
     { Q_UNUSED(from); Q_UNUSED(limit); }
+    // The active account's SDK send queue. The mock/HTTP backends answer 0,
+    // meaning the outbox is unavailable rather than empty.
+    virtual quint64 requestOutboxSnapshot() { return 0; }
+    virtual quint64 retryOutboxItem(const QString &roomId,
+                                    const QString &transactionId)
+    { Q_UNUSED(roomId); Q_UNUSED(transactionId); return 0; }
+    virtual quint64 cancelOutboxItem(const QString &roomId,
+                                     const QString &transactionId)
+    { Q_UNUSED(roomId); Q_UNUSED(transactionId); return 0; }
     virtual quint64 setRoomCanonicalAlias(const QString &roomId,
                                           const QString &alias)
     { Q_UNUSED(roomId); Q_UNUSED(alias); return 0; }
@@ -1130,13 +1283,19 @@ public:
     { Q_UNUSED(roomId); Q_UNUSED(preferServer); return 0; }
     virtual quint64 rtcTransports(const QString &roomId)
     { Q_UNUSED(roomId); return 0; }
+    /// protocol is "legacy3401" (empty means legacy) or "stable4143"; the
+    /// stable writer is not implemented and is refused. freshSession asks for
+    /// a new membership instance instead of inheriting created_ts.
     virtual quint64 rtcPublishMembership(const QString &roomId,
                                          const QString &focusUrl,
                                          const QString &intent,
-                                         bool multiSfu = true)
+                                         bool multiSfu = true,
+                                         bool freshSession = false,
+                                         const QString &protocol = QString())
     {
         Q_UNUSED(roomId); Q_UNUSED(focusUrl); Q_UNUSED(intent);
-        Q_UNUSED(multiSfu); return 0;
+        Q_UNUSED(multiSfu); Q_UNUSED(freshSession);
+        Q_UNUSED(protocol); return 0;
     }
     virtual quint64 rtcRestartDelayedLeave(const QString &delayId)
     { Q_UNUSED(delayId); return 0; }
@@ -1262,6 +1421,28 @@ public:
                                            const QStringList &roomIds)
     {
         Q_UNUSED(filePath); Q_UNUSED(passphrase); Q_UNUSED(roomIds); return 0;
+    }
+    // Backup output: the SDK writes only a private sibling and renames it, or
+    // fails; it never falls back to writing the destination directly.
+    virtual quint64 exportRoomKeysStrict(const QString &filePath,
+                                         const QString &stagingDir,
+                                         const QString &passphrase)
+    {
+        Q_UNUSED(filePath); Q_UNUSED(stagingDir); Q_UNUSED(passphrase); return 0;
+    }
+    virtual quint64 exportSelectedRoomKeysStrict(const QString &filePath,
+                                                 const QString &stagingDir,
+                                                 const QString &passphrase,
+                                                 const QStringList &roomIds)
+    {
+        Q_UNUSED(filePath); Q_UNUSED(stagingDir); Q_UNUSED(passphrase);
+        Q_UNUSED(roomIds); return 0;
+    }
+    // Durable terminal for a retired export; empty means its writer is still
+    // running. Removes the terminal once returned.
+    virtual QString takeRoomKeyExportTerminal(quint64 opId)
+    {
+        Q_UNUSED(opId); return {};
     }
     virtual bool supportsMessageSearch() const { return false; }
     virtual quint64 searchMessages(const QString &term, const QString &roomId,
@@ -1503,6 +1684,9 @@ public:
 
     virtual qint64 maxUploadSize() const { return 0; }
 
+private:
+    QStringList m_defaultOpenRoomViews;
+
 Q_SIGNALS:
     void spaceCommunityFinished(quint64 opId, const QString &roomId,
                                 const QString &action, bool ok,
@@ -1576,6 +1760,10 @@ Q_SIGNALS:
                            bool ok, const QString &category);
     void redactionRateLimited(const QString &roomId, const QString &eventId,
                               qint64 retryAfterMs);
+    void scheduledRedactionFinished(quint64 opId, const QString &roomId,
+                                    const QString &eventId, bool ok,
+                                    const QString &category,
+                                    qint64 retryAfterMs);
     void userRecentEventsReceived(quint64 opId, const QString &roomId,
                                   const QString &userId, bool ok,
                                   const QStringList &messageIds,
@@ -1745,10 +1933,12 @@ Q_SIGNALS:
     // Consumers display it once and clear it; nothing may log it.
     void backupActionFinished(quint64 opId, const QString &action, bool ok,
                               const QString &recoveryKey,
-                              const QString &category);
+                              const QString &category,
+                              const QString &keyId = QString());
     void crossSigningApprovalRequired(quint64 opId, const QString &url);
     void backupProgress(const QString &backupState, const QString &uploadState,
-                        qint64 backedUp, qint64 total, quint64 requestId = 0);
+                        qint64 backedUp, qint64 total, quint64 requestId = 0,
+                        bool countsObserved = false);
     void accountPrefRead(const QString &prefType, bool present,
                          const QVariantMap &content);
     void accountPrefChanged(const QString &prefType);
@@ -1772,6 +1962,15 @@ Q_SIGNALS:
                              bool canManage, const QVariantList &widgets);
     void roomWidgetWritten(quint64 opId, const QString &roomId, bool ok,
                            const QString &category);
+    void productEventFinished(quint64 opId, int kind, const QString &roomId,
+                              const QString &documentId, const QString &sessionId,
+                              quint64 viewGeneration, bool ok, bool shared,
+                              const QString &stage, const QString &eventId,
+                              const QString &category);
+    void productEventReceived(int kind, const QString &roomId,
+                              const QString &documentId, const QString &sessionId,
+                              const QString &eventId, const QString &senderId,
+                              const QVariantMap &content, quint64 viewGeneration);
     void roomBridgesReceived(quint64 opId, const QString &roomId, bool ok,
                              const QVariantList &bridges);
     void mediaHistoryPage(quint64 opId, const QString &roomId,
@@ -1790,7 +1989,8 @@ Q_SIGNALS:
     void roomProfileResult(quint64 opId, const QString &roomId,
                            const QString &field, bool ok,
                            const QString &error);
-    void storedMediaCleared(quint64 opId, bool ok, qint64 files, qint64 bytes);
+    void storedMediaCleared(quint64 opId, bool ok, qint64 files, qint64 bytes,
+                            const QString &outcome);
     void mediaKeepStateChanged();
     void searchIndexStatsReceived(quint64 opId, qint64 messages, qint64 rooms);
     void searchIndexSwept(quint64 opId, int rooms, int written,
@@ -1826,6 +2026,13 @@ Q_SIGNALS:
                                   const QString &nextToken);
     void activitySeedPageFailed(const QString &category);
     void activitySeedFailed(const QString &category = QString());
+    // Rows carry presentation-safe metadata only; health is healthy, partial
+    // or unavailable, and unavailable always means "last known rows".
+    void outboxSnapshot(quint64 revision, const QString &health,
+                        const QVariantList &rows);
+    void outboxUpdated(quint64 opId, quint64 revision, const QString &health,
+                       const QVariantList &rows);
+    void outboxActionResult(quint64 opId, const QString &category);
     void inviteAnswered(const QString &roomId, bool accepted);
     void roomLeaveFinished(quint64 opId, const QString &roomId, bool ok,
                            const QString &category);
@@ -1925,6 +2132,12 @@ Q_SIGNALS:
                                 const QString &eventId,
                                 const QString &delayId,
                                 const QString &delayedCategory);
+    /// One correlated outcome per accepted membership publish, including an
+    /// unsupported protocol refused before any server call. `indeterminate`
+    /// means the write may still have reached the server.
+    void rtcMembershipPublishOutcome(quint64 opId, quint64 lifecycle, bool ok,
+                                     bool indeterminate,
+                                     const QString &category);
     void rtcMembershipRetracted(quint64 opId, bool ok,
                                 const QString &category);
     void rtcMediaKeySent(quint64 opId, bool ok, const QString &category,

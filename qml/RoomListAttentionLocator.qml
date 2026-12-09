@@ -8,7 +8,12 @@ Item {
     property ListView list: null
     property var attentionModel: null
 
-    property real pinnedHeaderInset: 34
+    readonly property int bandHeight: 22
+    // The presenter insets the list by these so a pill never draws over a row.
+    readonly property int topBand: attentionAboveRow >= 0 && list && list.count > 0
+                                   ? bandHeight : 0
+    readonly property int bottomBand: attentionBelowRow >= 0 && list && list.count > 0
+                                      ? bandHeight : 0
     property int attentionAboveRow: -1
     property int attentionBelowRow: -1
     property bool attentionAboveIsMention: false
@@ -184,15 +189,17 @@ Item {
     }
     AttentionPill {
         objectName: "roomListAttentionAbove"
-        anchors.top: parent.top
-        anchors.topMargin: root.pinnedHeaderInset
+        y: root.list
+           ? root.list.y - root.y - root.bandHeight + (root.bandHeight - height) / 2
+           : 0
         targetRow: root.attentionAboveRow
         mention: root.attentionAboveIsMention
     }
     AttentionPill {
         objectName: "roomListAttentionBelow"
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 0
+        y: root.list
+           ? root.list.y - root.y + root.list.height + (root.bandHeight - height) / 2
+           : 0
         below: true
         targetRow: root.attentionBelowRow
         mention: root.attentionBelowIsMention

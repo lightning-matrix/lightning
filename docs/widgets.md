@@ -190,6 +190,30 @@ Worth stating plainly rather than discovering:
   user's behalf, stay on screen, request capabilities, or use OpenID. That is
   the trade named at the top of this document.
 
+## Supported Jitsi shapes
+
+| Stored widget shape | What Lightning does | Live status |
+|---|---|---|
+| Direct meeting URL | Opens the stored HTTPS address after the normal consent step. | PASS |
+| `m.jitsi` written by Lightning (`data.domain` + `data.conferenceId`) | Opens the stored direct address; the data fields are informational. | PASS |
+| Element wrapper with valid `data.domain` and non-empty `data.conferenceId` | Adapts to a direct meeting address, shows the final origin and says the meeting opens directly. | PASS |
+| Wrapper without usable metadata | Refuses to open and explains why; no browser launch. | PASS |
+| Wrapper requiring widget API/OpenID/JWT | Refuses to open and explains why; no browser launch. | NOT TESTED |
+
+Verified 2026-12-01 with throwaway accounts on a private Continuwuity
+homeserver, Lightning 0.10.7+git20261201.e9f62ed (AppImage, Qt 6.11.2),
+Element Web 1.12.33 and Firefox 160.0.1. Lightning wrote a direct `m.jitsi`
+widget, Element displayed it, and Lightning's consent sheet named the final
+origin `https://meet.ffmuc.net` and opened it; Element wrote a TLS
+`jitsi.html` wrapper with `data.domain`/`data.conferenceId`, which Lightning
+adapted to `https://meet.ffmuc.net/<conference-id>` and opened, and a
+metadata-less wrapper was listed with the "only works inside Element" refusal
+and no Open action. An Element served over plain HTTP stores an HTTP wrapper,
+which Lightning refuses as not HTTPS. Browser launch and meeting join passed.
+Firefox opened an audio capture stream in the private PulseAudio session.
+In-browser microphone delivery and received audio are NOT TESTED. In-browser
+video is NOT TESTED because the browser had no camera device.
+
 ## Not implemented, deliberately
 
 Account-level widgets (`m.widgets` account data), modal widgets (MSC2790),
@@ -240,14 +264,20 @@ substitutes `$org.matrix.msc2873.client_theme`, which is the name the MSC
 defines; `$theme` is not a standard variable, and leaving an unknown one
 alone is the safe behaviour rather than guessing at it.
 
-Still NOT TESTED: the QML surface. The list, the consent sheet and the refusal
-rows have not been seen on screen, and **on the mock backend they cannot be** —
-`RoomInfoController::supported()` reads `supportsRoomManagement()`, which only
-the Rust backend implements, so Room Information never opens in the screenshot
-demo and the widget list has no host there. A `room-widgets` demo scenario
-exists and stops at that gate. Enabling the capability on the mock was
-considered and rejected: `ConversationController` and `UserSearchModel` read
-the same flag and would then claim support they do not have.
+**Automated QML coverage.** `widget-open-sheet-qml` drives the real
+`WidgetOpenSheet` and the `RoomInfoPanel` widgets section against a real
+`WidgetController` and `MockMatrixClient`, with a fake external opener. It
+asserts the opener count and exact captured URL for confirm, cancel/Escape,
+rapid repeat, a changed target and a reordered row, refused and adapted
+replacements, stale room/generation reviews, plain-text names and narrow
+width. The harness hosts the widgets section directly, so it does not depend
+on the app's Room Information gate (which needs `supportsRoomManagement()`
+from the Rust backend).
+
+Still NOT TESTED live: the list, consent sheet and refusal rows have not been
+seen on screen in a real app session, and no browser was launched from this
+automated suite. The `room-widgets` screenshot scenario still stops at the
+Room Information gate.
 
 What HAS been checked, by inspection rather than by eye: every key the Rust
 bridge emits (`id`, `creator`, `kind`, `name`, `url`, `refusal`, `discloses`)

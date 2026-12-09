@@ -3138,3 +3138,204 @@ mod tests {
         assert_eq!(write_locked(&index, generation, "!r:x", &redaction), Written::Cleared);
     }
 }
+
+#[cfg(test)]
+mod sqlcipher_spike {
+    use super::*;
+    use matrix_sdk::{SqliteStateStore, SqliteStoreConfig};
+    use matrix_sdk_base::{StateStore, StateStoreDataKey, StateStoreDataValue};
+    use std::fs;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+
+    // Keyed cases require the SQLCipher provider.
+    fn enabled() -> bool {
+        cfg!(feature = "sqlcipher")
+    }
+
+    fn scratch(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "lightning-sqlcipher-{tag}-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("scratch directory");
+        dir
+    }
+
+    fn fixed_key(byte: u8) -> [u8; 32] {
+        [byte; 32]
+    }
+
+    fn key_literal(key: &[u8; 32]) -> String {
+        let hex: String = key.iter().map(|b| format!("{b:02x}")).collect();
+        format!("x'{hex}'")
+    }
+
+    fn cipher_version(conn: &Connection) -> Option<String> {
+        conn.query_row("PRAGMA cipher_version", [], |r| r.get::<_, String>(0))
+            .optional()
+            .expect("cipher_version query")
+    }
+
+    fn open_keyed(path: &Path, key: &[u8; 32]) -> Result<SearchIndex, String> {
+        let conn = Connection::open(path).map_err(|e| e.to_string())?;
+        conn.pragma_update(None, "key", key_literal(key))
+            .map_err(|e| e.to_string())?;
+        // The first schema read is where a wrong key or a plaintext file fails.
+        conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0))
+            .map_err(|e| e.to_string())?;
+        SearchIndex::from_connection(conn)
+    }
+
+    fn read(path: &Path) -> Vec<u8> {
+        fs::read(path).unwrap_or_default()
+    }
+
+    fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+        haystack.windows(needle.len()).any(|window| window == needle)
+    }
+
+    #[test]
+    fn sqlcipher_is_the_linked_sqlite_provider() {
+        if !enabled() {
+            return;
+        }
+        // cipher_provider exists only once a key has created the codec context.
+        let conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "key", key_literal(&fixed_key(1))).unwrap();
+        let version = cipher_version(&conn).expect("SQLCipher is not linked");
+        assert!(version.starts_with("4."), "unexpected SQLCipher version {version}");
+        let provider: String = conn
+            .query_row("PRAGMA cipher_provider", [], |r| r.get(0))
+            .expect("cipher_provider");
+        assert_eq!(provider, "openssl");
+        let sqlite: String = conn
+            .query_row("SELECT sqlite_version()", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(sqlite, "3.46.1");
+        let fts5: i64 = conn
+            .query_row("SELECT sqlite_compileoption_used('ENABLE_FTS5')", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(fts5, 1, "the selected amalgamation has no FTS5");
+    }
+
+    #[tokio::test]
+    async fn an_existing_plain_sdk_database_still_opens_unkeyed() {
+        let dir = scratch("plain-sdk");
+        let path = dir.join("matrix-sdk-state.sqlite3");
+        let config = SqliteStoreConfig::new(&dir);
+        {
+            let store = SqliteStateStore::open_with_config(&config).await.unwrap();
+            store
+                .set_kv_data(
+                    StateStoreDataKey::OneTimeKeyAlreadyUploaded,
+                    StateStoreDataValue::OneTimeKeyAlreadyUploaded,
+                )
+                .await
+                .unwrap();
+        }
+        assert!(read(&path).starts_with(b"SQLite format 3\0"));
+        let store = SqliteStateStore::open_with_config(&config).await.unwrap();
+        let value = store
+            .get_kv_data(StateStoreDataKey::OneTimeKeyAlreadyUploaded)
+            .await
+            .unwrap();
+        assert!(matches!(value, Some(StateStoreDataValue::OneTimeKeyAlreadyUploaded)));
+        drop(store);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_plain_search_index_still_opens_unkeyed() {
+        let dir = scratch("plain-index");
+        {
+            let ix = SearchIndex::open_in(&dir).expect("plain index");
+            ix.upsert("$1", "!r:x", "@a:x", "Ann", "hello world", "m.text", 1000).unwrap();
+        }
+        assert!(read(&dir.join(INDEX_FILE)).starts_with(b"SQLite format 3\0"));
+        let ix = SearchIndex::open_in(&dir).expect("reopen plain index");
+        assert_eq!(ix.search("hello", "", 10, 0).unwrap().len(), 1);
+        drop(ix);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_key_cannot_convert_an_existing_plain_database_in_place() {
+        if !enabled() {
+            return;
+        }
+        let dir = scratch("plain-reject");
+        let path = dir.join("state.sqlite3");
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch("CREATE TABLE t(v TEXT); INSERT INTO t VALUES('original');")
+                .unwrap();
+        }
+        let before = read(&path);
+        let conn = Connection::open(&path).unwrap();
+        conn.pragma_update(None, "key", key_literal(&fixed_key(7))).unwrap();
+        assert!(
+            conn.query_row("SELECT v FROM t", [], |r| r.get::<_, String>(0)).is_err(),
+            "a plaintext database accepted a SQLCipher key"
+        );
+        drop(conn);
+        assert_eq!(read(&path), before, "a failed keyed open changed the plaintext database");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_keyed_index_runs_the_trigram_schema_and_refuses_the_wrong_key() {
+        if !enabled() {
+            return;
+        }
+        let dir = scratch("keyed");
+        let path = dir.join(INDEX_FILE);
+        let secret = fixed_key(0x42);
+        let marker = "SQLCIPHER-SPIKE-PLAINTEXT-MARKER-4c1f";
+        let wal = dir.join(format!("{INDEX_FILE}-wal"));
+        let mut during = Vec::new();
+        {
+            let ix = open_keyed(&path, &secret).expect("keyed open");
+            let journal: String =
+                ix.conn.query_row("PRAGMA journal_mode", [], |r| r.get(0)).unwrap();
+            assert_eq!(journal.to_ascii_lowercase(), "wal");
+            let body = format!("这是一个测试消息 quick brown {marker}");
+            ix.upsert("$1", "!r:x", "@a:x", "Ann", &body, "m.text", 1000).unwrap();
+            ix.upsert("$2", "!r:x", "@a:x", "Ann", "rinse and repeat", "m.text", 2000).unwrap();
+            assert_eq!(ix.search("一个测", "", 10, 0).unwrap().len(), 1);
+            assert_eq!(ix.search("quick", "", 10, 0).unwrap().len(), 1);
+            ix.remove_event("$2").unwrap();
+            assert!(ix.search("rinse", "", 10, 0).unwrap().is_empty());
+            assert!(ix.redacted_among(&["$2".to_string()]).unwrap().contains("$2"));
+            during.push(read(&path));
+            during.push(read(&wal));
+        }
+        for file in &during {
+            assert!(
+                !file.starts_with(b"SQLite format 3\0"),
+                "keyed database kept a plaintext SQLite header"
+            );
+            assert!(
+                !contains(file, marker.as_bytes()),
+                "plaintext message body found in the keyed database or WAL"
+            );
+        }
+        assert!(!read(&path).starts_with(b"SQLite format 3\0"));
+        {
+            let ix = open_keyed(&path, &secret).expect("reopen with the correct key");
+            assert_eq!(ix.search("quick", "", 10, 0).unwrap().len(), 1);
+            assert_eq!(ix.room_count("!r:x").unwrap(), 1);
+        }
+        let before = read(&path);
+        assert!(
+            open_keyed(&path, &fixed_key(0x43)).is_err(),
+            "a wrong key opened the keyed index"
+        );
+        assert_eq!(read(&path), before, "a wrong-key open modified the keyed index");
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

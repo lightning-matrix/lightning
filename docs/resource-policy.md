@@ -1,9 +1,8 @@
 # Resource policy: optional-work admission
 
 This document records the expense producers that run beside protocol traffic,
-classifies them, and defines `src/app/ResourcePolicy.h`. The policy is not
-wired into any consumer yet; a consumer must apply it to its existing queue
-rather than add a second one.
+classifies them, and defines `src/app/ResourcePolicy.h`. A consumer applies it
+to its existing queue rather than adding a second one.
 
 ## Classification
 
@@ -117,7 +116,25 @@ it does not re-enable prefetch or clear the indexing holds.
 A consumer must combine the ceilings with `prefetchAllowed()` so speculative
 work is refused before an interactive request queues behind it. MediaBridge's
 existing priority and starvation rules stay authoritative on top of the
-ceilings.
+ceilings. `MediaBridge::setAdmissionLimits` takes the three media outputs;
+while speculative prefetch or a speculative animated probe is held it stays
+queued. Chrome and speculative work are admitted only up to one slot below
+the total and heavy ceilings, so visible media, user saves and a direct viewer
+activation can still dispatch. A direct demand promotes the existing queued
+probe instead of starting a second request. When a policy change lowers a
+ceiling below the optional work already in flight, the bridge cancels the
+highest-class optional requests until the reserved interactive slot fits;
+materialized images, saves, playback and explicit probes are not cancelled.
+Automatic video-poster fetches wait with speculative work, while a playback
+demand promotes the shared source.
+`AppController` owns one policy and maps `indexHoldBits()` onto the existing
+`MatrixClient::IndexAllHoldCall` / `IndexAllHoldScroll` bits; a call or scroll
+transition changes the backend hold once.
+
+Window active/hidden and call/scroll interaction are fed from the existing
+`AppController` window-state and timeline-scroll signals. Account changes keep
+using the existing `MediaBridge` session lifecycle, which drops queued
+optional work.
 
 ## Local AI contract
 

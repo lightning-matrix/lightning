@@ -69,7 +69,11 @@ public:
     /// Review one widget's resolved address and disclosures before opening it.
     /// QML holds only the opaque ticket; the full URL never leaves this class.
     Q_INVOKABLE QVariantMap prepareOpen(int row);
+    /// The changed-target preview for the last reviewed snapshot; no ticket is
+    /// armed, and it is empty once that room or generation has moved on.
+    Q_INVOKABLE QVariantMap previewOpen();
     /// Re-review the widget last prepared, by stable id, after it changed.
+    /// Arms a ticket only when the replacement is actually openable.
     Q_INVOKABLE QVariantMap reprepareOpen();
     /// Open the record a ticket names, but only if the room, session, stable
     /// widget id, resolved URL and disclosures still match what was reviewed.
@@ -106,7 +110,7 @@ private:
     void clear();
     void invalidatePending();
     void notePendingAgainstSnapshot();
-    QVariantMap buildReview(int row);
+    QVariantMap buildReview(int row, bool armTicket, bool requireOpenable);
 
     MatrixClient *m_client = nullptr;
     QString m_themeName;
