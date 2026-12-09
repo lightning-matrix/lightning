@@ -704,4 +704,101 @@ mod tests {
         assert!(matches!(r.enforce_thread, EnforceThread::Threaded(ReplyWithinThread::Yes)));
         assert_eq!(r.event_id, target);
     }
+
+    #[test]
+    fn a_refused_spoiler_upload_reports_failure_and_queues_nothing() {
+        use matrix_sdk::ruma::{event_id, room_id};
+        use matrix_sdk::test_utils::mocks::MatrixMockServer;
+
+        let room = room_id!("!spoiler-fail:example.org");
+        let rt = tokio::runtime::Runtime::new().expect("runtime");
+        let (server, client) = rt.block_on(async {
+            let server = MatrixMockServer::new().await;
+            let client = server.client_builder().build().await;
+            server.mock_room_state_encryption().plain().mount().await;
+            server
+                .mock_authenticated_media_config()
+                .ok_default()
+                .mount()
+                .await;
+            server.mock_upload().error500().expect(1).mount().await;
+            server
+                .mock_room_send()
+                .ok(event_id!("$never"))
+                .expect(0)
+                .mount()
+                .await;
+            server.sync_joined_room(&client, room).await;
+            (server, client)
+        });
+
+        let events: crate::EventQueueRef =
+            std::sync::Arc::new(std::sync::Mutex::new(VecDeque::new()));
+        let registry = std::sync::Arc::new(crate::timeline::TimelineRegistry::new(
+            std::sync::Arc::clone(&events),
+        ));
+        let request = SpoilerSend {
+            path: None,
+            data: b"\x89PNG\r\n\x1a\n0000".to_vec(),
+            spec: spec("image/png", None),
+            poster: None,
+            thread_root: None,
+            in_reply_to: None,
+        };
+        registry
+            .send_spoiler_media(
+                &rt,
+                client.clone(),
+                room.to_string(),
+                request,
+                12,
+                91,
+            )
+            .expect("a joined room accepts the spoiler send");
+
+        let started = std::time::Instant::now();
+        let result = loop {
+            let found = events.lock().unwrap().iter().find_map(|raw| {
+                let value: serde_json::Value = serde_json::from_str(raw).ok()?;
+                (value["type"] == "attachment_send_result" && value["op_id"] == json!(91))
+                    .then_some(value)
+            });
+            if let Some(value) = found {
+                break value;
+            }
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(20),
+                "no attachment_send_result for the refused spoiler"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
+
+        let uploads = rt.block_on(async {
+            server
+                .server()
+                .received_requests()
+                .await
+                .expect("recorded")
+                .iter()
+                .filter(|request| request.url.path() == "/_matrix/media/v3/upload")
+                .count()
+        });
+        assert_eq!(uploads, 1, "the spoiler upload was attempted once");
+        let (queued, _updates) = rt.block_on(async {
+            client
+                .get_room(room)
+                .expect("joined")
+                .send_queue()
+                .subscribe()
+                .await
+                .expect("queue snapshot")
+        });
+        assert!(
+            queued.is_empty(),
+            "a refused upload queued a job: {queued:?}"
+        );
+        assert_eq!(result["ok"], json!(false), "{result}");
+        assert_eq!(result["category"], json!("rejected"), "{result}");
+        drop(server);
+    }
 }

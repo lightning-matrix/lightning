@@ -82,7 +82,7 @@ ItemDelegate {
     readonly property bool hasActivity: root.readsUnread || root.rawUnread
 
     height: Math.max(AppTheme.channelRowMinHeight,
-                    2 * AppTheme.scaled(AppTheme.textBody))
+                    2 * AppTheme.textBody)
     padding: 0
     hoverEnabled: true
 
@@ -198,7 +198,7 @@ ItemDelegate {
                       : root.channelName
                 elide: Text.ElideRight
                 maximumLineCount: 1
-                font.pixelSize: AppTheme.scaled(AppTheme.textBody)
+                font.pixelSize: AppTheme.textBody
                 font.weight: root.hasActivity && !root.muted ? AppTheme.weightBold : AppTheme.weightBody
                 color: root.active ? AppTheme.channelSelectedText : (root.muted ? AppTheme.channelCategoryText : (root.hasActivity ? AppTheme.channelTextUnread : AppTheme.channelText))
             }

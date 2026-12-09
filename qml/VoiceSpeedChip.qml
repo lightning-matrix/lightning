@@ -43,7 +43,7 @@ AbstractButton {
         text: logic.rateText(root.rate)
         color: logic.readable(root.normal ? AppTheme.textSecondary
                                           : AppTheme.link, root.surface)
-        font.pixelSize: AppTheme.scaled(AppTheme.textMicro + 1)
+        font.pixelSize: AppTheme.textMicro + 1
         font.weight: AppTheme.weightBold
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter

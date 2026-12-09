@@ -4,6 +4,7 @@
 #include "models/UserLookup.h"
 
 #include <algorithm>
+#include <utility>
 
 #include <QDate>
 #include <QLocale>
@@ -28,15 +29,19 @@ void MediaHistoryModel::setClient(MatrixClient *client)
     if (m_client)
         disconnect(m_client, nullptr, this, nullptr);
     m_client = client;
+    forgetRedacted();
     clearAll();
     if (m_client) {
         connect(m_client, &MatrixClient::mediaHistoryPage,
                 this, &MediaHistoryModel::onPage);
         connect(m_client, &MatrixClient::mediaHistoryFailed,
                 this, &MediaHistoryModel::onFailed);
+        connect(m_client, &MatrixClient::eventRedacted, this,
+                &MediaHistoryModel::onRedacted);
         connect(m_client, &MatrixClient::loggedOut, this,
                 [this] {
                     m_roomId.clear();
+                    forgetRedacted();
                     clearAll();
                     Q_EMIT roomIdChanged();
                     Q_EMIT availableChanged();
@@ -426,7 +431,8 @@ void MediaHistoryModel::onPage(quint64 opId, const QString &roomId,
         e.kind = row.value(QStringLiteral("kind")).toString();
         e.url = row.value(QStringLiteral("url")).toString();
         const QString identity = e.eventId + QChar(0x1F) + e.url;
-        if (e.eventId.isEmpty() || m_seen.contains(identity))
+        if (e.eventId.isEmpty() || m_redactedIds.contains(e.eventId)
+            || m_seen.contains(identity))
             continue;
         m_seen.insert(identity);
         e.sender = row.value(QStringLiteral("sender")).toString();
@@ -501,6 +507,70 @@ void MediaHistoryModel::onPage(quint64 opId, const QString &roomId,
     }
     Q_EMIT stateChanged();
     Q_EMIT countsChanged();
+    pruneRedacted();
+}
+
+void MediaHistoryModel::onRedacted(const QString &roomId,
+                                   const QString &eventId)
+{
+    if (eventId.isEmpty())
+        return;
+    rememberRedacted(eventId);
+    if (roomId != m_roomId)
+        return;
+
+    bool changed = false;
+    for (int row = int(m_shown.size()) - 1; row >= 0; --row) {
+        if (m_all.at(m_shown.at(row)).eventId != eventId)
+            continue;
+        beginRemoveRows(QModelIndex(), row, row);
+        m_shown.removeAt(row);
+        endRemoveRows();
+        changed = true;
+    }
+
+    QVector<int> remap(m_all.size(), -1);
+    QVector<Entry> kept;
+    kept.reserve(m_all.size());
+    for (int i = 0; i < m_all.size(); ++i) {
+        if (m_all.at(i).eventId == eventId) {
+            m_seen.remove(eventId + QChar(0x1F) + m_all.at(i).url);
+            continue;
+        }
+        remap[i] = int(kept.size());
+        kept.append(m_all.at(i));
+    }
+    if (kept.size() != m_all.size())
+        changed = true;
+    m_all = std::move(kept);
+    for (int i = 0; i < m_shown.size(); ++i)
+        m_shown[i] = remap.at(m_shown.at(i));
+    if (!changed)
+        return;
+    Q_EMIT countsChanged();
+    Q_EMIT sendersChanged();
+}
+
+void MediaHistoryModel::rememberRedacted(const QString &eventId)
+{
+    if (eventId.isEmpty() || m_redactedIds.contains(eventId))
+        return;
+    m_redactedIds.insert(eventId);
+    m_redactedOrder.append(eventId);
+    if (m_pendingOp == 0)
+        pruneRedacted();
+}
+
+void MediaHistoryModel::pruneRedacted()
+{
+    while (m_redactedOrder.size() > kMaxRedactedIds)
+        m_redactedIds.remove(m_redactedOrder.takeFirst());
+}
+
+void MediaHistoryModel::forgetRedacted()
+{
+    m_redactedIds.clear();
+    m_redactedOrder.clear();
 }
 
 void MediaHistoryModel::onFailed(quint64 opId, const QString &roomId,
@@ -511,6 +581,7 @@ void MediaHistoryModel::onFailed(quint64 opId, const QString &roomId,
     m_pendingOp = 0;
     m_lastError = message;
     m_walking = false;
+    pruneRedacted();
     Q_EMIT stateChanged();
 }
 
@@ -570,6 +641,7 @@ void MediaHistoryModel::clearAll()
     m_seen.clear();
     endResetModel();
     m_pendingOp = 0;
+    pruneRedacted();
     m_restartNext = true;
     m_complete = false;
     m_walking = false;

@@ -81,6 +81,7 @@ void RoomBatchController::setAccount(const QString &id)
 void RoomBatchController::clear()
 {
     ++m_generation;
+    if (m_rooms) m_rooms->discardTagUndoBatch();
     disconnect(m_tagFailureConnection);
     m_selected.clear(); m_order.clear(); m_results.clear(); m_names.clear(); m_queue.clear();
     m_active.clear(); m_action.clear(); m_mode = -1;
@@ -149,6 +150,7 @@ void RoomBatchController::run(const QString &action, int mode)
          && (!m_client->supportsRoomFavourites() || (mode != 0 && mode != 1)))
         || (action == QLatin1String("read") && !m_client->supportsMarkRoomRead())
         || (action == QLatin1String("notification") && (mode < 0 || mode > 3))) return;
+    if (isTagAction(action) && m_rooms) m_rooms->beginTagUndoBatch();
     ++m_generation;
     m_action = action; m_mode = mode; m_results.clear(); m_names.clear();
     for (const auto &id : m_order) {
@@ -161,6 +163,7 @@ void RoomBatchController::run(const QString &action, int mode)
 void RoomBatchController::retryFailed()
 {
     if (busy() || m_confirmLeave || m_account.isEmpty() || !canRetry()) return;
+    if (isTagAction(m_action) && m_rooms) m_rooms->beginTagUndoBatch();
     ++m_generation;
     for (const auto &id : m_order) {
         if (m_results.value(id) != QLatin1String("failed")) continue;
@@ -243,6 +246,8 @@ void RoomBatchController::finish(const QString &id, bool ok)
             m_selecting = false;
     }
     m_active.clear();
+    if (m_queue.isEmpty() && isTagAction(m_action) && m_rooms)
+        m_rooms->endTagUndoBatch();
     emit changed();
     // Defer the next dispatch so a synchronous mock acknowledgement cannot
     // recurse through the entire selection.

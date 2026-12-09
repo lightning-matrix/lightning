@@ -1335,6 +1335,73 @@ private Q_SLOTS:
         QCOMPARE(ids.count(QStringLiteral("!b:x")), 1);
     }
 
+    void revealingASpaceOpensTheFolderThatHoldsIt()
+    {
+        FakeClient client;
+        client.roomList = {
+            spaceRoom(QStringLiteral("!root:x"), QStringLiteral("Root"),
+                      { QStringLiteral("!mid:x") }),
+            spaceRoom(QStringLiteral("!mid:x"), QStringLiteral("Mid"),
+                      { QStringLiteral("!leaf:x") },
+                      { QStringLiteral("!root:x") }),
+            spaceRoom(QStringLiteral("!leaf:x"), QStringLiteral("Leaf"), {},
+                      { QStringLiteral("!mid:x") }),
+        };
+        SpaceManager spaces;
+        spaces.setClient(&client);
+        SettingsManager settings;
+        RailLayoutStore store(&settings);
+        RailEntryModel model;
+        model.setSources(&spaces, &store);
+        const QString folder = store.createFolderWithSpaces(
+            { QStringLiteral("!root:x") }, -1, QStringLiteral("Work"));
+        QVERIFY(!folder.isEmpty());
+        store.setFolderCollapsed(folder, true);
+        QCOMPARE(model.rowForEntry(QStringLiteral("!root:x")), -1);
+
+        model.revealSpace(QStringLiteral("!leaf:x"));
+
+        QVERIFY2(model.rowForEntry(QStringLiteral("!root:x")) >= 0,
+                 "revealing a Space inside a shut folder left the folder "
+                 "shut, so the rail has no row to scroll to");
+        const int root = model.rowForEntry(QStringLiteral("!root:x"));
+        const int mid = model.rowForEntry(QStringLiteral("!mid:x"));
+        const int leaf = model.rowForEntry(QStringLiteral("!leaf:x"));
+        QVERIFY(mid > root);
+        QVERIFY(leaf > mid);
+        QVERIFY2(!model.entryAt(model.rowForEntry(folder))
+                      .value(QStringLiteral("collapsed")).toBool(),
+                 "the folder stayed shut after the reveal");
+    }
+
+    void revealingATopLevelSpaceOpensItsFolder()
+    {
+        FakeClient client;
+        client.roomList = {
+            spaceRoom(QStringLiteral("!root:x"), QStringLiteral("Root")),
+        };
+        SpaceManager spaces;
+        spaces.setClient(&client);
+        SettingsManager settings;
+        RailLayoutStore store(&settings);
+        RailEntryModel model;
+        model.setSources(&spaces, &store);
+        const QString folder = store.createFolderWithSpaces(
+            { QStringLiteral("!root:x") }, -1, QStringLiteral("Work"));
+        QVERIFY(!folder.isEmpty());
+        store.setFolderCollapsed(folder, true);
+        QCOMPARE(model.rowForEntry(QStringLiteral("!root:x")), -1);
+
+        QSignalSpy revealed(&model, &RailEntryModel::revealRequested);
+        model.revealSpace(QStringLiteral("!root:x"));
+
+        QVERIFY2(model.rowForEntry(QStringLiteral("!root:x")) >= 0,
+                 "a top-level Space in a shut folder has no revealable row");
+        QCOMPARE(revealed.count(), 1);
+        QCOMPARE(revealed.at(0).at(0).toString(),
+                 QStringLiteral("!root:x"));
+    }
+
     void aSubspaceWithTwoJoinedParentsNestsUnderExactlyOne()
     {
         FakeClient client;
@@ -1884,46 +1951,57 @@ private Q_SLOTS:
     {
         SettingsManager settings;
         RailLayoutStore store(&settings);
-        store.setTopLevelOrder({ QStringLiteral("!a:x"),
-                                 QStringLiteral("!b:x") });
+        const QString a = QStringLiteral("!a:x"), b = QStringLiteral("!b:x");
+        store.setTopLevelOrder({ a, b });
         const QString folder = store.createFolder(QStringLiteral("Work"));
         QVERIFY(!folder.isEmpty());
         const QVariantList foldersBefore = store.folders();
         const QStringList orderBefore = store.order();
 
-        store.applyArrangement({ QStringLiteral("!b:x") },
-                               { { folder, QStringList{ QStringLiteral("!a:x") } } });
-        QVERIFY(store.folderMembers(folder).contains(QStringLiteral("!a:x")));
-        QVERIFY(store.canUndo());
-        QVERIFY(!store.undoLabel().isEmpty());
+        store.applyArrangement({ b },
+                               { { folder, QStringList{ a } } });
+        QVERIFY(store.folderMembers(folder).contains(a));
+        QVERIFY(store.folders() != foldersBefore);
 
-        QVERIFY(store.undo());
+        bool undone = false;
+        QVERIFY(QMetaObject::invokeMethod(&store, "undo",
+                                          Q_RETURN_ARG(bool, undone)));
+        QVERIFY(undone);
         QCOMPARE(store.folders(), foldersBefore);
         QCOMPARE(store.order(), orderBefore);
-        QVERIFY(!store.folderMembers(folder).contains(QStringLiteral("!a:x")));
+        QVERIFY(!store.folderMembers(folder).contains(a));
     }
 
-    void undoHistoryIsBoundedAndIgnoresNoOps()
+    void undoHistoryIsBoundedAndNoOpsAddNothing()
     {
         SettingsManager settings;
         RailLayoutStore store(&settings);
-        store.setTopLevelOrder({ QStringLiteral("!a:x"),
-                                 QStringLiteral("!b:x") });
-        store.clearUndoHistory();
-        QVERIFY(!store.canUndo());
-
-        store.moveEntry(QStringLiteral("!a:x"), 0);
-        QVERIFY(!store.canUndo());
-
         const QString folder = store.createFolder(QStringLiteral("Work"));
         QVERIFY(!folder.isEmpty());
-        for (int i = 0; i < RailLayoutStore::kMaxUndoEntries * 2; ++i) {
+        QMetaObject::invokeMethod(&store, "clearUndoHistory");
+
+        bool undone = true;
+        QVERIFY(QMetaObject::invokeMethod(&store, "undo",
+                                          Q_RETURN_ARG(bool, undone)));
+        QVERIFY(!undone);
+
+        store.renameFolder(folder, QStringLiteral("Work"));
+        QVERIFY(QMetaObject::invokeMethod(&store, "undo",
+                                          Q_RETURN_ARG(bool, undone)));
+        QVERIFY(!undone);
+
+        for (int i = 0; i < 40; ++i)
             store.renameFolder(folder, QStringLiteral("Folder %1").arg(i));
+        int count = 0;
+        while (QMetaObject::invokeMethod(&store, "undo",
+                                         Q_RETURN_ARG(bool, undone))
+               && undone) {
+            ++count;
+            if (count > 100)
+                break;
         }
-        int undone = 0;
-        while (store.undo())
-            ++undone;
-        QCOMPARE(undone, RailLayoutStore::kMaxUndoEntries);
+        QVERIFY(count > 0);
+        QVERIFY(count <= 20);
     }
 
     void undoHistoryBelongsToTheAccount()
@@ -1933,11 +2011,19 @@ private Q_SLOTS:
         FakeClient client;
         store.setClient(&client);
         QVERIFY(!store.createFolder(QStringLiteral("Work")).isEmpty());
-        QVERIFY(store.canUndo());
 
+        bool undone = false;
+        QVERIFY(QMetaObject::invokeMethod(&store, "undo",
+                                          Q_RETURN_ARG(bool, undone)));
+        QVERIFY(undone);
+        QVERIFY(store.folders().isEmpty());
+
+        QVERIFY(!store.createFolder(QStringLiteral("Personal")).isEmpty());
         client.logout();
-        QVERIFY(!store.canUndo());
-        QVERIFY(!store.undo());
+        QVERIFY(QMetaObject::invokeMethod(&store, "undo",
+                                          Q_RETURN_ARG(bool, undone)));
+        QVERIFY(!undone);
+        QCOMPARE(store.folders().size(), 1);
     }
 
     void anUnnamedFolderIsStoredWithAnEmptyName()

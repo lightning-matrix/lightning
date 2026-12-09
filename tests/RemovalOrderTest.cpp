@@ -82,7 +82,9 @@ QStringList accountFilesUnder(const QString &root)
              matrix::app_data::starredGifsDir(root) + QStringLiteral("/marker"),
              matrix::app_data::scrollPositionsFile(root),
              matrix::app_data::remindersFile(root),
-             matrix::app_data::followUpsFile(root) };
+             matrix::app_data::followUpsFile(root),
+             matrix::app_data::mediaBookmarksFile(root),
+             matrix::app_data::roomKnowledgeFile(root) };
 }
 
 void signInAliceAt(AppController &app, const QString &storeSlug)
@@ -321,6 +323,10 @@ private Q_SLOTS:
                  matrix::app_data::remindersFile(alice.accountRoot));
         QCOMPARE(app.followUps()->filePath(),
                  matrix::app_data::followUpsFile(alice.accountRoot));
+        QCOMPARE(app.playback()->mediaBookmarksPath(),
+                 matrix::app_data::mediaBookmarksFile(alice.accountRoot));
+        QCOMPARE(app.roomKnowledge()->filePath(),
+                 matrix::app_data::roomKnowledgeFile(alice.accountRoot));
     }
 
     void signOutDeletesTheFollowUpMarksTheSessionWrote()
@@ -365,6 +371,31 @@ private Q_SLOTS:
             "sign-out left reminders under the recorded root", 5000);
         QVERIFY(!app.reminders()->isSnoozed(QStringLiteral("!r:one.example")));
         QCOMPARE(app.reminders()->filePath(), QString());
+    }
+
+    void signOutDeletesMediaBookmarksTheSessionWrote()
+    {
+        ScriptedLabsBridge bridge;
+        BridgeScope bridgeScope(&bridge);
+        LabsEnvScope env(true);
+        AppController app(AppController::MockBackend, false, inMemoryKeyring());
+        signInAliceAt(app, QStringLiteral("Alice_bookmarks"));
+        const auto alice = identityOf(app, kAlice);
+        const QString file =
+            matrix::app_data::mediaBookmarksFile(alice.accountRoot);
+        QVERIFY(app.playback()->addMediaBookmark(
+            QStringLiteral("!r:one.example"), QStringLiteral("$e"),
+            12000, 30000));
+        QVERIFY(QFile::exists(file));
+
+        app.auth()->logout();
+
+        QTRY_VERIFY2_WITH_TIMEOUT(!QFile::exists(file),
+            "sign-out left media bookmarks under the recorded root", 5000);
+        QVERIFY(app.playback()->mediaBookmarksPath().isEmpty());
+        QCOMPARE(app.playback()->mediaBookmarkCount(
+                     QStringLiteral("!r:one.example"), QStringLiteral("$e")),
+                 0);
     }
 
     void signOutDeletesAccountFilesUnderTheRecordedRootOnceTheRecordIsGone()

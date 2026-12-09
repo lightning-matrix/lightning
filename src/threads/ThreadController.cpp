@@ -261,6 +261,8 @@ void ThreadController::setClient(MatrixClient *client)
                         && m_model.rowForStableId(m_rootEventId) < 0)
                         Q_EMIT rootInfoChanged();
                 });
+        connect(m_client, &MatrixClient::eventRedacted, this,
+                &ThreadController::onEventRedacted);
         connect(m_client, &MatrixClient::roomsChanged, this,
                 &ThreadController::refreshRoomThreadUnread);
         connect(m_client, &MatrixClient::roomUpdated, this,
@@ -446,6 +448,9 @@ void ThreadController::openThread(const QString &roomId,
     m_draftDebounce.stop();
     saveDraftNow();
 
+    const QString previousRoom = m_roomId;
+    const QString previousRoot = m_rootEventId;
+
     parkAttachments();
 
     stopHistoryFill();
@@ -463,7 +468,10 @@ void ThreadController::openThread(const QString &roomId,
     resetFollowState();
     m_lastMarkedReadEventId.clear();
     setState(Opening);
-    m_client->openThread(roomId, rootEventId);
+    if (!previousRoot.isEmpty()
+        && (previousRoom != roomId || previousRoot != rootEventId))
+        m_client->closeThreadView(previousRoom, previousRoot);
+    m_client->openThreadView(roomId, rootEventId);
     m_followBusy = true;
     Q_EMIT followStateChanged();
     m_client->queryThreadSubscription(roomId, rootEventId);
@@ -475,7 +483,8 @@ void ThreadController::reopen()
         || m_rootEventId.isEmpty())
         return;
     setState(Opening);
-    m_client->openThread(m_roomId, m_rootEventId);
+    m_client->closeThreadView(m_roomId, m_rootEventId);
+    m_client->openThreadView(m_roomId, m_rootEventId);
 }
 
 void ThreadController::close()
@@ -488,7 +497,7 @@ void ThreadController::close()
     if (wasActive)
         traceState("close_requested");
     if (m_client && wasActive)
-        m_client->closeThread();
+        m_client->closeThreadView(m_roomId, m_rootEventId);
     m_roomId.clear();
     m_slashJoinOp = 0;
     m_rootEventId.clear();
@@ -945,16 +954,19 @@ void ThreadController::dispatchEntry(AttachmentQueueModel::Entry &entry,
             entry.width, entry.height, entry.replyToEventId);
     } else if (entry.isVideo) {
         opId = m_client->sendThreadVideo(
-            roomId, rootEventId, entry.localPath, entry.mime, entry.caption,
-            entry.width, entry.height, entry.durationMs, entry.poster,
-            entry.posterWidth, entry.posterHeight, entry.replyToEventId);
+            roomId, rootEventId, entry.localPath,
+            AttachmentQueueModel::outgoingName(entry, sendPath), entry.mime,
+            entry.caption, entry.width, entry.height, entry.durationMs,
+            entry.poster, entry.posterWidth, entry.posterHeight,
+            entry.replyToEventId);
     } else if (entry.isSvg) {
         opId = 0;
     } else {
         opId = m_client->sendThreadAttachment(
-            roomId, rootEventId, sendPath, entry.mime, entry.caption,
-            entry.width, entry.height, entry.animated, entry.durationMs,
-            entry.replyToEventId);
+            roomId, rootEventId, sendPath,
+            AttachmentQueueModel::outgoingName(entry, sendPath), entry.mime,
+            entry.caption, entry.width, entry.height, entry.animated,
+            entry.durationMs, entry.replyToEventId);
     }
     if (opId == 0) {
         ImageSendPrep::discard(strippedSub);
@@ -1155,6 +1167,15 @@ void ThreadController::cancelReply()
     m_replyToSender.clear();
     m_replyToPreview.clear();
     Q_EMIT replyStateChanged();
+}
+
+void ThreadController::onEventRedacted(const QString &roomId,
+                                       const QString &eventId)
+{
+    if (eventId.isEmpty() || roomId != m_roomId)
+        return;
+    if (m_replyToEventId == eventId)
+        cancelReply();
 }
 
 QStringList ThreadController::participants() const

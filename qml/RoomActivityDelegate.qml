@@ -119,7 +119,7 @@ Item {
                     objectName: "stateActivityChevron"
                     visible: root.canExpand
                     name: root.expanded ? "expand_more" : "chevron_right"
-                    size: AppTheme.scaled(AppTheme.textSubtitle)
+                    size: AppTheme.textSubtitle
                     color: AppTheme.textMuted
                 }
                 Label {
@@ -148,7 +148,7 @@ Item {
                         return summary
                     }
                     color: AppTheme.textMuted
-                    font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                    font.pixelSize: AppTheme.textMeta
                     elide: Label.ElideRight
                 }
             }
@@ -203,7 +203,7 @@ Item {
                         text: root.dayLabel(entryBlock.modelData.timestamp)
                         textFormat: Text.PlainText
                         color: AppTheme.textMuted
-                        font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                        font.pixelSize: AppTheme.textMeta
                         font.weight: Font.DemiBold
                         topPadding: entryBlock.index === 0 ? 0 : AppTheme.spacingXS
                     }
@@ -256,7 +256,7 @@ Item {
 
                         Icon {
                             name: entryRow.entryGlyph
-                            size: AppTheme.scaled(AppTheme.textMeta)
+                            size: AppTheme.textMeta
                             color: AppTheme.textMuted
                             Layout.alignment: Qt.AlignTop
                             Layout.topMargin: 2
@@ -275,7 +275,7 @@ Item {
                         // fetch its URL. Plain text fetches nothing.
                         textFormat: Text.PlainText
                         color: AppTheme.textMuted
-                        font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                        font.pixelSize: AppTheme.textMeta
                         lineHeight: AppTheme.lineHeightBody
                         lineHeightMode: Text.ProportionalHeight
                         wrapMode: Text.WordWrap

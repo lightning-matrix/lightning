@@ -30,8 +30,8 @@ class RailLayoutStore : public QObject
     Q_PROPERTY(QStringList order READ order NOTIFY layoutChanged)
     Q_PROPERTY(int sortMode READ sortMode WRITE setSortMode
                    NOTIFY layoutChanged)
-    Q_PROPERTY(bool canUndo READ canUndo NOTIFY layoutChanged)
-    Q_PROPERTY(QString undoLabel READ undoLabel NOTIFY layoutChanged)
+    Q_PROPERTY(bool canUndo READ canUndo NOTIFY undoChanged)
+    Q_PROPERTY(QString undoLabel READ undoLabel NOTIFY undoChanged)
 
 public:
     explicit RailLayoutStore(SettingsManager *settings,
@@ -93,11 +93,11 @@ public:
     Q_INVOKABLE QString folderOf(const QString &spaceId) const;
 
     // Local arrangement only: a short in-memory history, cleared when the
-    // account changes. Protocol actions are never undoable here.
+    // account changes. Collapsing and expanding are view state, not history.
     bool canUndo() const { return !m_undo.isEmpty(); }
     QString undoLabel() const;
     Q_INVOKABLE bool undo();
-    void clearUndoHistory();
+    Q_INVOKABLE void clearUndoHistory();
 
     static constexpr int kMaxFolders = 32;
     static constexpr int kMaxNameLength = 40;
@@ -105,6 +105,9 @@ public:
 
 Q_SIGNALS:
     void layoutChanged();
+    void undoChanged();
+    void undoOffered(const QString &label);
+    void undoHistoryCleared();
 
 private:
     struct Folder {
@@ -148,7 +151,8 @@ private:
     QHash<QString, QVariantMap> sortKeys(
         const Layout &layout, const QHash<QString, QVariantMap> &byId) const;
     const Layout &load() const;
-    void save(const Layout &layout);
+    void save(const Layout &layout, bool undoable = true);
+    void recordUndo(const Layout &before);
     Layout dropEmptiedFolders(const Layout &layout) const;
     static QString makeFolderId(const Layout &layout);
 

@@ -94,6 +94,7 @@ private:
     bool write(const QString &text) { return write(text.toUtf8()); }
     QString bodyHtml(const TimelineEvent &event) const;
     QString formattedHtml(const QString &formatted) const;
+    QString coverageHtml() const;
 
     QIODevice *m_out = nullptr;
     Options m_options;
@@ -104,6 +105,8 @@ private:
     QByteArray m_payload;
     qsizetype m_payloadOffset = 0;
     QByteArray m_rowSuffix;
+    // Attachment outcomes, indexed by AttachmentState, for the footer summary.
+    int m_attachmentStates[6] = {0, 0, 0, 0, 0, 0};
 };
 
 QByteArray renderHtml(const QList<TimelineEvent> &events,

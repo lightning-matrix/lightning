@@ -169,7 +169,7 @@ ColumnLayout {
             text: qsTranslate("TimelinePane", "ROOMS AND SPACES")
             color: AppTheme.textSecondary
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+            font.pixelSize: AppTheme.textMeta
             font.weight: AppTheme.weightStrong
             font.letterSpacing: 0.8
             height: toolbar.rowHeight
@@ -181,7 +181,7 @@ ColumnLayout {
                               root.selectedCount)
             color: AppTheme.chipAccentInk
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+            font.pixelSize: AppTheme.textMeta
             font.weight: AppTheme.weightMedium
             height: toolbar.rowHeight
             verticalAlignment: Text.AlignVCenter
@@ -244,7 +244,7 @@ ColumnLayout {
             textFormat: Text.PlainText
             color: AppTheme.textMuted
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+            font.pixelSize: AppTheme.textMeta
             wrapMode: Text.Wrap
         }
         AppButton {
@@ -272,7 +272,7 @@ ColumnLayout {
         textFormat: Text.PlainText
         color: AppTheme.textMuted
         font.family: AppTheme.uiFont
-        font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+        font.pixelSize: AppTheme.textMeta
         wrapMode: Text.Wrap
         Accessible.role: Accessible.StaticText
         Accessible.name: text
@@ -288,7 +288,7 @@ ColumnLayout {
         textFormat: Text.PlainText
         color: AppTheme.textMuted
         font.family: AppTheme.uiFont
-        font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+        font.pixelSize: AppTheme.textMeta
         wrapMode: Text.Wrap
     }
 
@@ -313,7 +313,7 @@ ColumnLayout {
                       : qsTranslate("TimelinePane", "No rooms yet")
                 color: AppTheme.text
                 font.family: AppTheme.uiFont
-                font.pixelSize: AppTheme.scaled(AppTheme.textSubtitle)
+                font.pixelSize: AppTheme.textSubtitle
                 font.weight: AppTheme.weightStrong
             }
             Label {
@@ -325,7 +325,7 @@ ColumnLayout {
                                   + "it under this Space.")
                 color: AppTheme.textSecondary
                 font.family: AppTheme.uiFont
-                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                font.pixelSize: AppTheme.textMeta
                 wrapMode: Text.WordWrap
                 lineHeight: AppTheme.lineHeightBody
                 lineHeightMode: Text.ProportionalHeight
@@ -470,7 +470,7 @@ ColumnLayout {
                         textFormat: Text.PlainText
                         color: AppTheme.text
                         font.family: AppTheme.uiFont
-                        font.pixelSize: AppTheme.scaled(AppTheme.textBody)
+                        font.pixelSize: AppTheme.textBody
                         font.weight: AppTheme.weightStrong
                         elide: Label.ElideRight
                         Layout.maximumWidth: sectionHeader.width * 0.5
@@ -482,7 +482,7 @@ ColumnLayout {
                                                      .roomCount || 0))
                         color: AppTheme.textMuted
                         font.family: AppTheme.uiFont
-                        font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                        font.pixelSize: AppTheme.textMeta
                     }
                     SuggestedChip {
                         visible: !sectionItem.isRoot
@@ -510,7 +510,7 @@ ColumnLayout {
                                               .highlightTotal || 0) > 0
                                    ? AppTheme.mentionBadgeInk : AppTheme.unreadCountInk
                             font.family: AppTheme.uiFont
-                            font.pixelSize: AppTheme.scaled(AppTheme.textMicro)
+                            font.pixelSize: AppTheme.textMicro
                             font.weight: AppTheme.weightBold
                         }
                     }
@@ -578,7 +578,7 @@ ColumnLayout {
                                               : qsTranslate("TimelinePane", "No rooms yet")
                         color: AppTheme.textMuted
                         font.family: AppTheme.uiFont
-                        font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                        font.pixelSize: AppTheme.textMeta
                     }
                     Repeater {
                         model: (sectionItem.modelData.rows || []).length
@@ -682,7 +682,7 @@ ColumnLayout {
                                             textFormat: Text.PlainText
                                             color: AppTheme.text
                                             font.family: AppTheme.uiFont
-                                            font.pixelSize: AppTheme.scaled(AppTheme.textBody)
+                                            font.pixelSize: AppTheme.textBody
                                             font.weight: (row.modelData.hasUnread === true && !row.muted)
                                                          ? AppTheme.weightBold
                                                          : AppTheme.weightMedium
@@ -712,7 +712,7 @@ ColumnLayout {
                                             }
                                             color: AppTheme.textMuted
                                             font.family: AppTheme.uiFont
-                                            font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                                            font.pixelSize: AppTheme.textMeta
                                             elide: Label.ElideRight
                                             Layout.maximumWidth: row.width * 0.3
                                         }
@@ -726,7 +726,7 @@ ColumnLayout {
                                         textFormat: Text.PlainText
                                         color: AppTheme.textSecondary
                                         font.family: AppTheme.uiFont
-                                        font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                                        font.pixelSize: AppTheme.textMeta
                                         elide: Label.ElideRight
                                         maximumLineCount: 1
                                         wrapMode: Text.NoWrap
@@ -746,7 +746,7 @@ ColumnLayout {
                                         text: "@"
                                         color: AppTheme.mentionBadgeInk
                                         font.family: AppTheme.uiFont
-                                        font.pixelSize: AppTheme.scaled(AppTheme.textMicro)
+                                        font.pixelSize: AppTheme.textMicro
                                         font.weight: AppTheme.weightBold
                                     }
                                 }
@@ -765,7 +765,7 @@ ColumnLayout {
                                               ? "99+" : String(row.modelData.unreadCount || 0)
                                         color: AppTheme.unreadCountInk
                                         font.family: AppTheme.uiFont
-                                        font.pixelSize: AppTheme.scaled(AppTheme.textMicro)
+                                        font.pixelSize: AppTheme.textMicro
                                         font.weight: AppTheme.weightBold
                                     }
                                 }
@@ -774,7 +774,7 @@ ColumnLayout {
                                     text: qsTranslate("TimelinePane", "Request pending")
                                     color: AppTheme.chipWarningInk
                                     font.family: AppTheme.uiFont
-                                    font.pixelSize: AppTheme.scaled(AppTheme.textMicro)
+                                    font.pixelSize: AppTheme.textMicro
                                     font.weight: AppTheme.weightStrong
                                     leftPadding: AppTheme.chipPaddingH
                                     rightPadding: AppTheme.chipPaddingH
@@ -840,7 +840,7 @@ ColumnLayout {
         textFormat: Text.PlainText
         color: AppTheme.danger
         font.family: AppTheme.uiFont
-        font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+        font.pixelSize: AppTheme.textMeta
         wrapMode: Text.Wrap
     }
 
@@ -877,7 +877,7 @@ ColumnLayout {
         text: qsTranslate("TimelinePane", "Suggested")
         color: AppTheme.chipAccentInk
         font.family: AppTheme.uiFont
-        font.pixelSize: AppTheme.scaled(AppTheme.textMicro)
+        font.pixelSize: AppTheme.textMicro
         font.weight: AppTheme.weightStrong
         leftPadding: AppTheme.chipPaddingH
         rightPadding: AppTheme.chipPaddingH

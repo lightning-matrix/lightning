@@ -181,7 +181,7 @@ private Q_SLOTS:
         const QString pane = read("qml/TimelinePane.qml");
         const int at = pane.indexOf(QStringLiteral("objectName: \"threadsUnreadDot\""));
         QVERIFY2(at >= 0, "the header's Threads button has no unread dot");
-        QVERIFY(pane.contains(QStringLiteral("app.thread.roomThreadUnread")));
+        QVERIFY(pane.contains(QStringLiteral("pane.thread.roomThreadUnread")));
         for (const char *row : {"qml/RoomDelegate.qml", "qml/ChannelDelegate.qml"}) {
             const QString src = read(row);
             QVERIFY2(src.contains(QStringLiteral("ThreadUnreadBadge")), row);

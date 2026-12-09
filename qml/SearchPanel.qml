@@ -25,6 +25,7 @@ Rectangle {
     property string memberNeedle: ""
     property string memberSection: ""
     property string dateError: ""
+    property bool savingView: false
 
     color: AppTheme.surface
 
@@ -204,9 +205,24 @@ Rectangle {
         return qsTr("No matching messages")
     }
 
+    function commitSavedView() {
+        if (!root.savingView)
+            return
+        if (app.messageSearch.saveSearchView(savedViewNameField.text)) {
+            savedViewNameField.text = ""
+            root.savingView = false
+        }
+    }
+
+    function searchServerForShortQuery() {
+        app.messageSearch.source = "server"
+    }
+
     function activateResult(index) {
         var row = app.messageSearch.rowAt(index)
-        if (row.eventId) root.jumpToEventRequested(row.eventId)
+        if (!row.eventId)
+            return
+        root.jumpToEventRequested(row.eventId)
     }
 
     ColumnLayout {
@@ -227,6 +243,23 @@ Rectangle {
                 font.weight: AppTheme.weightBold
                 elide: Label.ElideRight
                 Layout.fillWidth: true
+            }
+            IconButton {
+                objectName: "roomSearchSaveViewButton"
+                visible: !root.filterEditing
+                iconName: "bookmark"
+                active: root.savingView
+                Accessible.name: qsTr("Save this search")
+                ToolTip.text: Accessible.name
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                onClicked: {
+                    root.savingView = !root.savingView
+                    if (root.savingView)
+                        Qt.callLater(function () {
+                            savedViewNameField.forceActiveFocus()
+                        })
+                }
             }
             IconButton {
                 visible: !root.filterEditing
@@ -262,6 +295,44 @@ Rectangle {
                 text: app.messageSearch.query
                 onTextChanged: app.messageSearch.query = text
                 onAccepted: app.messageSearch.search()
+            }
+
+            RowLayout {
+                objectName: "roomSearchSaveViewRow"
+                visible: root.savingView
+                Layout.fillWidth: true
+                Layout.leftMargin: AppTheme.spacing12
+                Layout.rightMargin: AppTheme.spacing12
+                spacing: AppTheme.spacing8
+                AppTextField {
+                    id: savedViewNameField
+                    objectName: "roomSearchSavedViewName"
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Name this search")
+                    onAccepted: root.commitSavedView()
+                    Keys.onEscapePressed: root.savingView = false
+                }
+                AppButton {
+                    objectName: "roomSearchSaveViewConfirm"
+                    text: qsTr("Save")
+                    enabled: savedViewNameField.text.trim().length > 0
+                    onClicked: root.commitSavedView()
+                }
+                AppButton {
+                    text: qsTr("Cancel")
+                    onClicked: root.savingView = false
+                }
+            }
+            Label {
+                objectName: "roomSearchSavedViewError"
+                Layout.fillWidth: true
+                Layout.leftMargin: AppTheme.spacing12
+                Layout.rightMargin: AppTheme.spacing12
+                visible: text.length > 0
+                text: app.messageSearch.savedViewsError
+                color: AppTheme.danger
+                font.pixelSize: AppTheme.textMeta
+                wrapMode: Text.Wrap
             }
 
             Rectangle {
@@ -423,7 +494,7 @@ Rectangle {
                                     text: resultDelegate.senderDisplayName
                                           || resultDelegate.sender
                                     color: AppTheme.userColor(resultDelegate.sender)
-                                    font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                                    font.pixelSize: AppTheme.textMeta
                                     font.weight: AppTheme.weightStrong
                                     elide: Label.ElideRight
                                     Layout.fillWidth: true
@@ -433,7 +504,7 @@ Rectangle {
                                               .toLocaleDateString(Qt.locale(AppLocale.name), Locale.ShortFormat)
                                     textFormat: Text.PlainText
                                     color: AppTheme.textMuted
-                                    font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                                    font.pixelSize: AppTheme.textMeta
                                 }
                             }
                             Label {
@@ -441,7 +512,7 @@ Rectangle {
                                 Layout.fillWidth: true
                                 text: resultDelegate.body
                                 color: AppTheme.textSecondary
-                                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                                font.pixelSize: AppTheme.textMeta
                                 lineHeight: AppTheme.lineHeightBody
                                 lineHeightMode: Text.ProportionalHeight
                                 wrapMode: Text.Wrap
@@ -455,9 +526,23 @@ Rectangle {
                                 Layout.fillWidth: true
                                 text: resultDelegate.filename
                                 color: AppTheme.textMuted
-                                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                                font.pixelSize: AppTheme.textMeta
                                 elide: Label.ElideMiddle
                             }
+                        }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.RightButton
+                        onClicked: resultMenu.popup()
+                    }
+                    AppMenu {
+                        id: resultMenu
+                        objectName: "roomSearchResultMenu"
+                        AppMenuItem {
+                            objectName: "roomSearchResultViewInChat"
+                            text: qsTr("View in chat")
+                            onTriggered: root.activateResult(resultDelegate.index)
                         }
                     }
                 }
@@ -490,6 +575,24 @@ Rectangle {
                             text: root.emptyText()
                             color: AppTheme.textMuted
                             font.pixelSize: AppTheme.textBody
+                        }
+                        RowLayout {
+                            objectName: "roomSearchTooShortActions"
+                            visible: app.messageSearch.state === "too_short"
+                            Layout.alignment: Qt.AlignHCenter
+                            spacing: AppTheme.spacing8
+                            AppButton {
+                                objectName: "roomSearchShortServerButton"
+                                visible: app.messageSearch.source === "local"
+                                         && app.messageSearch.serverAvailable
+                                text: qsTr("Search the server for this text")
+                                onClicked: root.searchServerForShortQuery()
+                            }
+                            AppButton {
+                                objectName: "roomSearchShortLoadedButton"
+                                text: qsTr("Find in loaded messages")
+                                onClicked: root.findLoadedRequested()
+                            }
                         }
                         SearchIndexEmptyState {
                             id: indexEmptyState

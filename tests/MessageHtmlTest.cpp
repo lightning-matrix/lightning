@@ -1485,6 +1485,66 @@ private Q_SLOTS:
         QVERIFY(mark(QStringLiteral("<code>@room</code> @room"))
                     .contains(QStringLiteral("<span")));
     }
+
+    void inlineCodeBecomesAnInternalCopyLink()
+    {
+        const auto mark = [](const QString &html) {
+            return MessageHtml::markInlineCodeCopies(sanitize(html));
+        };
+        QCOMPARE(mark(QStringLiteral("run <code>x &amp; y</code> now")),
+                 QStringLiteral("run <a href=\"copycode:x%20%26%20y\" "
+                                "style=\"text-decoration:none\">"
+                                "<code>x &amp; y</code></a> now"));
+        const QString themed = MessageHtml::markInlineCodeCopies(
+            MessageHtml::sanitize(QStringLiteral("<code>x</code>"), nullptr,
+                                 QString(),
+                                 MessageHtml::MentionStyle{
+                                     QString(), QString(),
+                                     QStringLiteral("#203040"), false}));
+        QCOMPARE(themed,
+                 QStringLiteral("<a href=\"copycode:x\" "
+                                "style=\"text-decoration:none\">"
+                                "<code style=\"background-color:#203040\">"
+                                "x</code></a>"));
+        // An empty run has no text to copy.
+        QVERIFY(!mark(QStringLiteral("a<code></code>b"))
+                     .contains(QStringLiteral("copycode:")));
+        // A code block keeps its own copy button.
+        QVERIFY(!mark(QStringLiteral("x<pre><code>y</code></pre>"))
+                     .contains(QStringLiteral("copycode:")));
+        // A link whose label is code keeps its click.
+        QVERIFY(!mark(QStringLiteral("<a href=\"https://e.x/\"><code>y"
+                                    "</code></a>"))
+                     .contains(QStringLiteral("copycode:")));
+        // A covered spoiler's own anchor keeps the click.
+        QVERIFY(!mark(QStringLiteral("<span data-mx-spoiler><code>y</code>"
+                                    "</span>"))
+                     .contains(QStringLiteral("copycode:")));
+        // A link inside the run would end up nested in the copy link.
+        QVERIFY(!mark(QStringLiteral("<code>see <a href=\"https://e.x\">x"
+                                    "</a></code>"))
+                     .contains(QStringLiteral("copycode:")));
+        // Each sibling run is its own link.
+        QCOMPARE(mark(QStringLiteral("<code>a</code> <code>b</code>"))
+                     .count(QStringLiteral("href=\"copycode:")), 2);
+    }
+
+    void inlineCodeCopyLinkCarriesTheVisibleText()
+    {
+        // The copied text is what the run shows: a tag inside contributes no
+        // glyph except <br>, and entities decode.
+        const QString out = MessageHtml::markInlineCodeCopies(sanitize(
+            QStringLiteral("<code>a&lt;b &amp; <em>c</em>d<br>e</code>")));
+        QVERIFY(out.contains(QStringLiteral("copycode:a%3Cb%20%26%20cd%0Ae")));
+        QCOMPARE(MessageHtml::markInlineCodeCopies(
+                     sanitize(QStringLiteral("<code><code>x</code></code>"))),
+                 QStringLiteral("<a href=\"copycode:x\" "
+                                "style=\"text-decoration:none\">"
+                                "<code><code>x</code></code></a>"));
+        const QString uni = MessageHtml::markInlineCodeCopies(
+            sanitize(QStringLiteral("<code>héllo</code>")));
+        QVERIFY(uni.contains(QStringLiteral("href=\"copycode:h%C3%A9llo\"")));
+    }
 };
 
 QTEST_APPLESS_MAIN(MessageHtmlTest)

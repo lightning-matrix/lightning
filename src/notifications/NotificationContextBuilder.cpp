@@ -31,7 +31,7 @@ NotificationContextBuilder::build(const NotificationContextInputs &in)
             && in.threadPanelAtLatest;
     } else {
         context.roomVisibleAtLatest =
-            in.roomId == in.currentRoomId && in.activeRoomAtLatest;
+            in.roomsVisibleAtLatest.contains(in.roomId);
     }
     context.roomHydrating =
         in.roomId == in.currentRoomId && in.activeRoomHydrating;
@@ -39,6 +39,7 @@ NotificationContextBuilder::build(const NotificationContextInputs &in)
     context.soundMode =
         static_cast<NotificationManager::SoundMode>(in.soundMode);
     context.senderIsIgnored = in.senderIsIgnored;
+    context.senderMuted = in.senderMuted;
     context.senderMemberName = in.senderMemberName;
     context.senderProfileName = in.senderProfileName;
     context.accountUserId = in.accountUserId;

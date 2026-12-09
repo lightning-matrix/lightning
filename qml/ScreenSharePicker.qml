@@ -363,13 +363,13 @@ AppDialog {
         FontMetrics {
             id: titleMetrics
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.scaled(AppTheme.textBody)
+            font.pixelSize: AppTheme.textBody
             font.weight: AppTheme.weightStrong
         }
         FontMetrics {
             id: metaMetrics
             font.family: AppTheme.uiFont
-            font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+            font.pixelSize: AppTheme.textMeta
         }
 
         Label {
@@ -378,7 +378,7 @@ AppDialog {
             lineHeight: AppTheme.lineHeightBody
             lineHeightMode: Text.ProportionalHeight
             color: AppTheme.stormTextMuted
-            font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+            font.pixelSize: AppTheme.textMeta
             text: root.windowCount === 0
                 ? qsTr("Everyone in the call sees the whole display you pick.")
                 : qsTr("A screen shares everything on it. A window shares only that window, even if something is in front of it.")
@@ -538,7 +538,7 @@ AppDialog {
                             text: root.primaryLabel(tile.row)
                             color: tile.chosen ? AppTheme.stormText
                                                : AppTheme.stormTextSecondary
-                            font.pixelSize: AppTheme.scaled(AppTheme.textBody)
+                            font.pixelSize: AppTheme.textBody
                             font.weight: AppTheme.weightStrong
                         }
                         Loader {
@@ -553,7 +553,7 @@ AppDialog {
                                 text: root.secondaryLabel(tile.row)
                                 color: AppTheme.stormTextMuted
                                 font.pixelSize:
-                                    AppTheme.scaled(AppTheme.textMeta)
+                                    AppTheme.textMeta
                             }
                         }
                         Item {
@@ -571,7 +571,7 @@ AppDialog {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.scaled(AppTheme.textBody)
+                font.pixelSize: AppTheme.textBody
                 text: root.tab !== root.tabApplications
                     ? qsTr("No screens were found.")
                     : (root.windowCaptureSupported
@@ -594,7 +594,7 @@ AppDialog {
                 Label {
                     text: qsTr("Sound")
                     color: AppTheme.stormTextSecondary
-                    font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                    font.pixelSize: AppTheme.textMeta
                 }
                 AppComboBox {
                     id: shareAudioCombo
@@ -644,7 +644,7 @@ AppDialog {
                     textFormat: Text.PlainText
                     text: app.groupCall ? app.groupCall.shareAudioStatus : ""
                     color: AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                    font.pixelSize: AppTheme.textMeta
                 }
             }
 
@@ -671,7 +671,7 @@ AppDialog {
                       : qsTr("This window's app isn't playing any sound right "
                              + "now, so its sound isn't chosen automatically.")
                 color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                font.pixelSize: AppTheme.textMeta
             }
 
             ScrollView {
@@ -700,7 +700,7 @@ AppDialog {
             Label {
                 text: qsTr("Quality")
                 color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                font.pixelSize: AppTheme.textMeta
             }
             AppComboBox {
                 id: shareResCombo
@@ -760,7 +760,7 @@ AppDialog {
                 visible: app.settings.shareQualityDemanding
                 text: qsTr("slow")
                 color: AppTheme.warning
-                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                font.pixelSize: AppTheme.textMeta
             }
 
             Item { Layout.fillWidth: true }

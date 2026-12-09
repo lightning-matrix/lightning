@@ -311,14 +311,17 @@ void DownloadsController::setSettings(SettingsManager *settings)
         disconnect(m_settings, nullptr, this, nullptr);
     m_settings = settings;
     m_restored = false;
+    m_accountKey = m_settings ? m_settings->activeAccountUserId() : QString();
+    m_sessionGeneration = 0;
     if (m_settings) {
         connect(m_settings, &SettingsManager::alwaysAskWhereToSaveChanged,
                 this, &DownloadsController::configurationChanged);
         connect(m_settings, &SettingsManager::downloadFolderChanged, this,
                 &DownloadsController::configurationChanged);
         connect(m_settings, &SettingsManager::sessionChanged, this, [this] {
-            clear();
-            restorePending();
+            ++m_sessionGeneration;
+            m_accountKey =
+                m_settings ? m_settings->activeAccountUserId() : QString();
         });
     }
     restorePending();
@@ -329,37 +332,68 @@ void DownloadsController::persistPending()
 {
     if (!m_settings)
         return;
-    QJsonArray entries;
-    for (const Item &item : m_items) {
-        if (item.state == State::Done)
-            continue;
+    const auto serialized = [](const QJsonArray &entries) {
+        return entries.isEmpty()
+            ? QString()
+            : QString::fromUtf8(
+                  QJsonDocument(entries).toJson(QJsonDocument::Compact));
+    };
+    const auto entryFor = [](const Item &item) {
         QJsonObject entry;
         entry.insert(QStringLiteral("mediaKey"), item.mediaKey);
+        entry.insert(QStringLiteral("account"), item.accountKey);
         entry.insert(QStringLiteral("rawName"), item.rawName);
         entry.insert(QStringLiteral("mime"), item.mime);
+        entry.insert(QStringLiteral("msgtype"), item.msgtype);
         entry.insert(QStringLiteral("asked"), item.asked);
         entry.insert(QStringLiteral("fileName"), item.fileName);
         entry.insert(QStringLiteral("state"),
                      item.state == State::Saving ? QStringLiteral("saving")
                                                  : QStringLiteral("failed"));
         entry.insert(QStringLiteral("message"), item.message);
-        entries.append(entry);
+        return entry;
+    };
+    QJsonArray current;
+    QHash<QString, QJsonArray> previous;
+    for (const Item &item : m_items) {
+        if (item.state == State::Done)
+            continue;
+        if (item.accountKey == m_accountKey)
+            current.append(entryFor(item));
+        else
+            previous[item.accountKey].append(entryFor(item));
     }
-    m_settings->setAccountScopedValue(
-        kPendingDownloadsKey,
-        entries.isEmpty()
-            ? QString()
-            : QString::fromUtf8(
-                  QJsonDocument(entries).toJson(QJsonDocument::Compact)));
+    // A switched-away account's list stays under that account; the new
+    // account's slot is never cleared with another account's items.
+    for (auto it = previous.cbegin(); it != previous.cend(); ++it) {
+        if (it.key().isEmpty() || !m_settings->hasSavedAccount(it.key()))
+            continue;
+        m_settings->setAccountScopedValueFor(it.key(), kPendingDownloadsKey,
+                                             serialized(it.value()));
+    }
+    if (previous.isEmpty() || !current.isEmpty())
+        m_settings->setAccountScopedValueFor(m_accountKey, kPendingDownloadsKey,
+                                             serialized(current));
+}
+
+void DownloadsController::restoreForCurrentAccount()
+{
+    m_restored = false;
+    restorePending();
 }
 
 void DownloadsController::restorePending()
 {
-    if (!m_settings || m_restored)
+    if (!m_settings || m_restored || !m_items.isEmpty())
+        return;
+    if (!m_accountKey.isEmpty()
+        && (!m_settings->hasSavedAccount(m_accountKey)
+            || m_settings->activeAccountUserId() != m_accountKey))
         return;
     m_restored = true;
     const QString json =
-        m_settings->accountScopedValue(kPendingDownloadsKey, QString())
+        m_settings->accountScopedValueFor(m_accountKey, kPendingDownloadsKey,
+                                          QString())
             .toString();
     if (json.isEmpty())
         return;
@@ -380,13 +414,18 @@ void DownloadsController::restorePending()
         item.mediaKey = mediaKey;
         item.rawName = entry.value(QStringLiteral("rawName")).toString();
         item.mime = entry.value(QStringLiteral("mime")).toString();
+        item.msgtype = entry.value(QStringLiteral("msgtype")).toString();
+        const QString account =
+            entry.value(QStringLiteral("account")).toString();
+        if (!account.isEmpty() && account != m_accountKey)
+            continue;
         item.asked = entry.value(QStringLiteral("asked")).toBool();
         item.fileName = entry.value(QStringLiteral("fileName")).toString();
+        item.accountKey = m_accountKey;
         item.state = State::Failed;
         const bool wasSaving =
             entry.value(QStringLiteral("state")).toString()
             == QLatin1String("saving");
-        item.interrupted = wasSaving;
         item.message = wasSaving
             ? tr("Interrupted when Lightning closed. Retrying starts the "
                  "download from the beginning.")
@@ -436,46 +475,56 @@ QString DownloadsController::folderDisplay() const
 }
 
 void DownloadsController::download(const QString &mediaKey,
-                                   const QString &rawName, const QString &mime)
+                                   const QString &rawName, const QString &mime,
+                                   const QString &msgtype)
 {
     if (mediaKey.isEmpty())
         return;
     if (asksWhereToSave())
-        startAsking(mediaKey, rawName, mime);
+        startAsking(mediaKey, rawName, mime, msgtype);
     else
-        startDirect(mediaKey, rawName, mime);
+        startDirect(mediaKey, rawName, mime, msgtype);
 }
 
 void DownloadsController::saveAs(const QString &mediaKey,
-                                 const QString &rawName, const QString &mime)
+                                 const QString &rawName, const QString &mime,
+                                 const QString &msgtype)
 {
     if (mediaKey.isEmpty())
         return;
-    startAsking(mediaKey, rawName, mime);
+    startAsking(mediaKey, rawName, mime, msgtype);
 }
 
 void DownloadsController::startDirect(const QString &mediaKey,
                                       const QString &rawName,
-                                      const QString &mime)
+                                      const QString &mime,
+                                      const QString &msgtype)
 {
     const QString folder = downloadFolder();
     if (folder.isEmpty() || !m_bridge || !pathReachesHost(m_sandbox, folder)
         || !QDir().mkpath(folder)) {
-        startAsking(mediaKey, rawName, mime);
+        startAsking(mediaKey, rawName, mime, msgtype);
         return;
     }
-    const QString leaf = savenaming::suggestedFileName(rawName, mime);
-    addItem(mediaKey, rawName, mime, false, leaf);
-    m_bridge->saveInto(mediaKey, folder, leaf);
+    const QString leaf = savenaming::suggestedFileName(rawName, mime, msgtype);
+    addItem(mediaKey, rawName, mime, msgtype, false, leaf);
+    MediaBridge::SaveHints hints;
+    hints.hasSenderMetadata = true;
+    hints.useSenderName = true;
+    hints.rawName = rawName;
+    hints.mime = mime;
+    hints.msgtype = msgtype;
+    m_bridge->saveInto(mediaKey, folder, leaf, hints);
 }
 
 void DownloadsController::startAsking(const QString &mediaKey,
                                       const QString &rawName,
-                                      const QString &mime)
+                                      const QString &mime,
+                                      const QString &msgtype)
 {
     if (!m_chooser || !m_bridge)
         return;
-    const QString leaf = savenaming::suggestedFileName(rawName, mime);
+    const QString leaf = savenaming::suggestedFileName(rawName, mime, msgtype);
     const QString extension = savenaming::extensionOf(leaf);
     FileChooser::Request request;
     request.mode = FileChooser::Mode::SaveFile;
@@ -488,10 +537,17 @@ void DownloadsController::startAsking(const QString &mediaKey,
     if (!folder.isEmpty() && QFileInfo(folder).isDir())
         request.folder = QUrl::fromLocalFile(folder);
     QPointer<DownloadsController> self(this);
-    m_chooser->open(request, [self, mediaKey, rawName, mime, extension](
+    const QString account = m_accountKey;
+    const quint64 generation = m_sessionGeneration;
+    m_chooser->open(request, [self, mediaKey, rawName, mime, msgtype,
+                              extension, account, generation](
                                  bool accepted, const QList<QUrl> &urls,
                                  const QString &) {
-        if (!self || !accepted || urls.isEmpty() || !self->m_bridge)
+        // The dialog outlived a session or account change: the request belongs
+        // to the previous account and must not reach this one.
+        if (!self || !accepted || urls.isEmpty() || !self->m_bridge
+            || self->m_sessionGeneration != generation
+            || self->m_accountKey != account)
             return;
         const QUrl chosen = urls.constFirst();
         if (!chosen.isLocalFile()) {
@@ -517,27 +573,34 @@ void DownloadsController::startAsking(const QString &mediaKey,
                 << "save refused: the chosen location exists only inside the "
                    "sandbox; portal:"
                 << viaPortal;
-            self->refuseSandboxOnlySave(mediaKey, rawName, mime, true,
-                                        QFileInfo(local).fileName());
+            self->refuseSandboxOnlySave(mediaKey, rawName, mime, msgtype,
+                                        true, QFileInfo(local).fileName());
             return;
         }
-        self->addItem(mediaKey, rawName, mime, true,
+        self->addItem(mediaKey, rawName, mime, msgtype, true,
                       QFileInfo(local).fileName());
-        self->m_bridge->saveAs(mediaKey, QUrl::fromLocalFile(local));
+        MediaBridge::SaveHints hints;
+        hints.hasSenderMetadata = true;
+        hints.rawName = rawName;
+        hints.mime = mime;
+        hints.msgtype = msgtype;
+        self->m_bridge->saveAs(mediaKey, QUrl::fromLocalFile(local), hints);
     });
 }
 
 int DownloadsController::addItem(const QString &mediaKey, const QString &rawName,
-                                 const QString &mime, bool asked,
-                                 const QString &fileName)
+                                 const QString &mime, const QString &msgtype,
+                                 bool asked, const QString &fileName)
 {
     Item item;
     item.id = m_nextId++;
     item.mediaKey = mediaKey;
     item.rawName = rawName;
     item.mime = mime;
+    item.msgtype = msgtype;
     item.asked = asked;
     item.fileName = fileName;
+    item.accountKey = m_accountKey;
     m_items.append(item);
     persistPending();
     Q_EMIT itemsChanged();
@@ -553,10 +616,11 @@ QString DownloadsController::sandboxOnlyMessage()
 
 void DownloadsController::refuseSandboxOnlySave(const QString &mediaKey,
                                                 const QString &rawName,
-                                                const QString &mime, bool asked,
+                                                const QString &mime,
+                                                const QString &msgtype, bool asked,
                                                 const QString &fileName)
 {
-    const int id = addItem(mediaKey, rawName, mime, asked, fileName);
+    const int id = addItem(mediaKey, rawName, mime, msgtype, asked, fileName);
     if (Item *item = itemById(id)) {
         item->state = State::Failed;
         item->message = sandboxOnlyMessage();
@@ -641,7 +705,6 @@ void DownloadsController::onSaveFinished(bool ok, const QString &message,
         ok = false;
     item->state = ok ? State::Done : State::Failed;
     item->message = message;
-    item->interrupted = false;
     trim();
     persistPending();
     Q_EMIT itemsChanged();
@@ -695,7 +758,6 @@ QVariantList DownloadsController::items() const
              savenaming::isRiskyToOpen(item.fileName, item.mime)},
             {QStringLiteral("canOpen"), canOpen(item)},
             {QStringLiteral("revealFailed"), item.revealFailed},
-            {QStringLiteral("interrupted"), item.interrupted},
         });
     }
     return out;
@@ -748,29 +810,9 @@ void DownloadsController::retry(int id)
     const Item copy = *item;
     dismiss(id);
     if (copy.asked)
-        startAsking(copy.mediaKey, copy.rawName, copy.mime);
+        startAsking(copy.mediaKey, copy.rawName, copy.mime, copy.msgtype);
     else
-        startDirect(copy.mediaKey, copy.rawName, copy.mime);
-}
-
-int DownloadsController::failedCount() const
-{
-    int count = 0;
-    for (const Item &item : m_items)
-        count += item.state == State::Failed ? 1 : 0;
-    return count;
-}
-
-int DownloadsController::retryFailed()
-{
-    QList<int> ids;
-    for (const Item &item : m_items) {
-        if (item.state == State::Failed)
-            ids.append(item.id);
-    }
-    for (const int id : ids)
-        retry(id);
-    return ids.size();
+        startDirect(copy.mediaKey, copy.rawName, copy.mime, copy.msgtype);
 }
 
 void DownloadsController::dismiss(int id)

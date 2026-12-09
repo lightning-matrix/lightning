@@ -287,7 +287,7 @@ Item {
                     ControlLabel {
                         text: qsTr("Verify")
                         color: AppTheme.stormTextSecondary
-                        font.pixelSize: 13
+                        font.pixelSize: AppTheme.scaled(13)
                         font.weight: Font.Bold
                     }
                 }

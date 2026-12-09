@@ -365,12 +365,14 @@ that predates the fix was NOT retested and is expected to stay refused.
   `2fc01443`, audio and camera from everyone else stopped at one decrypted frame.
   The answer filter must ship first, and the switch can move only once no
   supported release predates it. `docs/voice-calls.md`, "VP8 backup".
-- **Known limit, kept by decision: a video section with no codec in common is
-  fatal to the session.** A VP8-only client (any build with no H.264 receive chain)
+- **Known limit: a video section whose codecs this build does not know at all
+  is fatal to the session.** A section offering only codecs the build knows but
+  cannot receive (AV1, or VP9 on an unencrypted call) is now answered `inactive`
+  and keeps its tile; a codec this build has never heard of still makes
+  webrtcbin refuse its own answer (`local_sdp_rejected`). A VP8-only client
   watching an H.264-only publisher only waits for a picture, because LiveKit
-  1.13.10 keeps VP8 in every section it offers. An SFU that drops VP8 from a section
-  turns that wait into `local_sdp_rejected`: webrtcbin refuses its own answer.
-  Pinned in `anAnswerAdmitsOnlyWhatThisBuildDecodes`; such an SFU is NOT TESTED.
+  1.13.10 keeps VP8 in every section it offers. Pinned in
+  `anAnswerAdmitsOnlyWhatThisBuildDecodes`; such an SFU is NOT TESTED.
 - **The offer storm's fix: PASS live with an injected failure, a real one NOT
   TESTED.** A publish retired before its first answer repeated the same offer
   until the call ended (1110 in 138 s when NVENC ran out of memory 200 ms into a
@@ -2673,11 +2675,11 @@ ruma models as a TUPLE variant and which therefore lands on `Inconclusive` —
 bounded at 32 minutes and self-correcting once the SDK refreshes the version —
 so the `Forbidden` lever rarely fires on this endpoint.
 
-**KNOWN LIMITATION:** the hook is on the ROOM and THREAD timelines only. A thread's
-undecryptable replies are not covered, which matches the pre-existing shape of
-`retry_decryption_after_import` (active room only). A key imported for the
-room decrypts the thread's copy on that thread's next retry, but nothing
-triggers one automatically.
+**KNOWN LIMITATION:** the hook is on the ROOM and THREAD timelines only.
+`retry_decryption_after_import` now also retries the OPEN thread's own
+timeline, so a key imported for the room decrypts that thread's replies
+without a further retry. A thread that is not open when the key arrives still
+decrypts only on its next retry.
 
 **LIVE VALIDATION: PASS** (2026-09-15, on `e72d97d`). What it does NOT cover:
 Element interoperability, recovery across a room switch, and the THREAD

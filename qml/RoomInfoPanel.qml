@@ -88,8 +88,10 @@ Rectangle {
         if (!pinnedAvailable && section === "pinned")
             section = "overview"
     }
+    // Present whenever the controller exists, so a build that cannot read
+    // widgets still says so instead of the section being unreachable.
     readonly property bool widgetsAvailable:
-        app.widgets && app.widgets.supported
+        !!app.widgets
     onWidgetsAvailableChanged: {
         if (!widgetsAvailable && section === "widgets")
             section = "overview"
@@ -157,6 +159,9 @@ Rectangle {
         memberMenu.canBan = app.roomInfo.canModerate(member.userId, "ban")
         memberMenu.canUnban = app.roomInfo.canModerate(member.userId, "unban")
         memberMenu.canRemoveRecent = memberProfile.canRemoveRecentFor(member.userId)
+        memberMenu.canMute = !member.isOwn
+        memberMenu.userMuted = memberMenu.canMute
+                              && app.settings.isSenderMuted(member.userId)
         memberMenu.popup(anchor, x, y)
     }
 
@@ -170,6 +175,8 @@ Rectangle {
         property bool canBan: false
         property bool canUnban: false
         property bool canRemoveRecent: false
+        property bool canMute: false
+        property bool userMuted: false
         contextLabel: member && member.userId
                       ? (member.displayName || member.userId) : ""
 
@@ -178,6 +185,29 @@ Rectangle {
             iconName: "person"
             text: qsTr("View profile")
             onTriggered: memberProfile.openFor(memberMenu.member, memberMenu.rowItem)
+        }
+        AppMenuItem {
+            objectName: "roomMemberMenuMute"
+            visible: memberMenu.canMute
+            text: memberMenu.userMuted
+                  ? qsTr("Unmute notifications from this user")
+                  : qsTr("Mute notifications from this user")
+            Accessible.description: memberMenu.userMuted
+                ? qsTr("Let %1 notify you again")
+                  .arg(memberMenu.contextLabel)
+                : qsTr("No notifications from %1, in every "
+                       + "room of this account")
+                  .arg(memberMenu.contextLabel)
+            iconName: memberMenu.userMuted ? "notifications"
+                                          : "notifications_off"
+            onTriggered: {
+                if (memberMenu.userMuted)
+                    app.settings.unmuteSender(memberMenu.member.userId)
+                else
+                    app.settings.muteSender(memberMenu.member.userId,
+                                            memberMenu.member.displayName
+                                            || memberMenu.member.userId)
+            }
         }
         AppMenuSeparator {
             visible: memberMenu.canKick || memberMenu.canBan
@@ -255,7 +285,7 @@ Rectangle {
         title: qsTr("Choose room avatar")
         currentFolder: app.defaultFileDialogFolder()
         fileMode: "open"
-        nameFilters: [ qsTr("Images (*.png *.jpg *.jpeg *.gif *.webp *.bmp *.svg)") ]
+        nameFilters: [ ImageFormats.nameFilter(qsTr("Images (*.png *.jpg *.jpeg *.gif *.webp *.bmp *.svg)")) ]
         // The picker only chooses; the crop dialog is the gate: an SVG is converted
         // to a PNG locally first, never previewed or uploaded as SVG (CLAUDE.md §6).
         onAccepted: avatarCrop.openFor(selectedFile)
@@ -267,7 +297,7 @@ Rectangle {
         title: qsTr("Choose your avatar for this room")
         currentFolder: app.defaultFileDialogFolder()
         fileMode: "open"
-        nameFilters: [ qsTr("Images (*.png *.jpg *.jpeg *.gif *.webp *.bmp *.svg)") ]
+        nameFilters: [ ImageFormats.nameFilter(qsTr("Images (*.png *.jpg *.jpeg *.gif *.webp *.bmp *.svg)")) ]
         onAccepted: myAvatarCrop.openFor(selectedFile)
     }
     ImageCropDialog {
@@ -716,6 +746,7 @@ Rectangle {
                             copyHelper.text = app.roomInfo.roomId
                             copyHelper.selectAll()
                             copyHelper.copy()
+                            if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function") app.noteClipboardCopy()
                         }
                         ToolTip.text: app.roomInfo.roomId
                         ToolTip.visible: hovered
@@ -1819,7 +1850,7 @@ Rectangle {
                     id: memberSearch
                     Layout.fillWidth: true
                     Layout.minimumWidth: 40
-                    implicitHeight: Math.max(30, AppTheme.scaled(AppTheme.textBody) + 16)
+                    implicitHeight: Math.max(30, AppTheme.textBody + 16)
                     searchIcon: true
                     clearButton: true
                     placeholderText: qsTr("Type name…")
@@ -1878,7 +1909,7 @@ Rectangle {
                 sourceComponent: Label {
                     text: qsTr("Loading members…")
                     color: AppTheme.textMuted
-                    font.pixelSize: AppTheme.scaled(AppTheme.textBody)
+                    font.pixelSize: AppTheme.textBody
                     wrapMode: Text.WordWrap
                 }
             }
@@ -1896,7 +1927,7 @@ Rectangle {
                     lineHeight: AppTheme.lineHeightBody
                     lineHeightMode: Text.ProportionalHeight
                     wrapMode: Text.WordWrap
-                    font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                    font.pixelSize: AppTheme.textMeta
                 }
             }
 
@@ -1919,7 +1950,7 @@ Rectangle {
                     textFormat: Text.PlainText
                     color: AppTheme.textMuted
                     wrapMode: Text.WordWrap
-                    font.pixelSize: AppTheme.scaled(AppTheme.textBody)
+                    font.pixelSize: AppTheme.textBody
                 }
             }
 
@@ -1951,7 +1982,7 @@ Rectangle {
                         id: roleHeaderComponent
                         Item {
                             width: memberList.width
-                            height: Math.max(24, AppTheme.scaled(AppTheme.textSubtitle) + 10)
+                            height: Math.max(24, AppTheme.textSubtitle + 10)
                             MenuSectionLabel {
                                 color: AppTheme.sidePanelSection
                                 anchors.left: parent.left
@@ -1960,7 +1991,7 @@ Rectangle {
                                 anchors.rightMargin: AppTheme.spacing12
                                 anchors.bottom: parent.bottom
                                 anchors.bottomMargin: 2
-                                font.pixelSize: AppTheme.scaled(AppTheme.textSubtitle)
+                                font.pixelSize: AppTheme.textSubtitle
                                 text: qsTr("%1 — %2")
                                           .arg(memberLoader.modelData.label)
                                           .arg(memberLoader.modelData.count)
@@ -1972,7 +2003,7 @@ Rectangle {
                         id: memberRowComponent
                         ItemDelegate {
                             width: memberList.width
-                            height: Math.max(34, AppTheme.scaled(AppTheme.textTitle) + 16)
+                            height: Math.max(34, AppTheme.textTitle + 16)
                             padding: 0
                             hoverEnabled: true
                             focusPolicy: Qt.StrongFocus
@@ -2029,7 +2060,7 @@ Rectangle {
                                 spacing: AppTheme.spacing8
                                 Avatar {
                                     readonly property int px:
-                                        Math.max(24, AppTheme.scaled(AppTheme.textTitle) + 8)
+                                        Math.max(24, AppTheme.textTitle + 8)
                                     width: px; height: px
                                     size: px
                                     name: member.displayName.length > 0
@@ -2055,7 +2086,7 @@ Rectangle {
                                           ? member.displayName : member.userId
                                     textFormat: Text.PlainText
                                     color: AppTheme.userColor(member.userId || "")
-                                    font.pixelSize: AppTheme.scaled(AppTheme.textTitle)
+                                    font.pixelSize: AppTheme.textTitle
                                     elide: Label.ElideRight
                                 }
                                 StatusChip {
@@ -2101,11 +2132,21 @@ Rectangle {
                 spacing: AppTheme.spacing8
 
                 Label {
+                    objectName: "roomInfoWidgetsUnsupported"
+                    visible: app.widgets && !app.widgets.supported
+                    Layout.fillWidth: true
+                    text: qsTr("Widgets are not supported by this build.")
+                    color: AppTheme.textMuted
+                    font.pixelSize: AppTheme.textMeta
+                    wrapMode: Text.Wrap
+                }
+                Label {
+                    objectName: "roomInfoNoWidgets"
                     visible: app.widgets.supported && app.widgets.count === 0
                     Layout.fillWidth: true
                     text: qsTr("No widgets in this room.")
                     color: AppTheme.textMuted
-                    font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                    font.pixelSize: AppTheme.textMeta
                     wrapMode: Text.Wrap
                 }
                 Label {
@@ -2163,13 +2204,13 @@ Rectangle {
                                 Layout.fillWidth: true
                                 wrapMode: Text.WordWrap
                                 textFormat: Text.PlainText
-                                text: widgetRow.openable
-                                      ? widgetRow.kind
-                                      : app.widgets.refusalText(widgetRow.refusal)
-                                color: widgetRow.openable
-                                       ? AppTheme.textMuted
-                                       : AppTheme.danger
-                                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                                text: widgetRow.refusal.length > 0
+                                      ? app.widgets.refusalText(widgetRow.refusal)
+                                      : widgetRow.kind
+                                color: widgetRow.refusal.length > 0
+                                       ? AppTheme.danger
+                                       : AppTheme.textMuted
+                                font.pixelSize: AppTheme.textMeta
                             }
                         }
                         AppButton {
@@ -2189,12 +2230,11 @@ Rectangle {
                         AppButton {
                             objectName: "roomInfoOpenWidget"
                             text: qsTr("Open")
-                            enabled: widgetRow.openable
+                            visible: widgetRow.openable
+                                     && widgetRow.refusal.length === 0
                             onClicked: {
                                 widgetSheet.returnFocusItem = this
-                                widgetSheet.openFor(
-                                    widgetRow.index,
-                                    app.widgets.rowAt(widgetRow.index))
+                                widgetSheet.openFor(widgetRow.index)
                             }
                         }
                     }
@@ -2220,6 +2260,7 @@ Rectangle {
         copyHelper.text = app.roomInfo.canonicalAlias
         copyHelper.selectAll()
         copyHelper.copy()
+        if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function") app.noteClipboardCopy()
     }
     property var roomPermissionsDialog: null
     Component {

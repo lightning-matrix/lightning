@@ -67,20 +67,23 @@ public:
     QString downloadFolder() const;
 
     Q_INVOKABLE void download(const QString &mediaKey, const QString &rawName,
-                              const QString &mime);
+                              const QString &mime,
+                              const QString &msgtype = {});
     Q_INVOKABLE void saveAs(const QString &mediaKey, const QString &rawName,
-                            const QString &mime);
+                            const QString &mime,
+                            const QString &msgtype = {});
     Q_INVOKABLE bool open(int id);
     Q_INVOKABLE bool showInFolder(int id);
     Q_INVOKABLE void cancel(int id);
     Q_INVOKABLE void retry(int id);
-    int failedCount() const;
-    Q_INVOKABLE int retryFailed();
     Q_INVOKABLE void dismiss(int id);
     /// Account switch / sign-out: the previous account's items (finished,
     /// failed and in-flight alike) must not be shown to the next one.
     /// MediaBridge::clear() drops the saves themselves.
     void clear();
+    /// After an account switch's cache clearing: restore the now-active
+    /// account's interrupted downloads without resurrecting a signed-out one.
+    void restoreForCurrentAccount();
     Q_INVOKABLE void chooseFolder();
     Q_INVOKABLE void resetFolder();
 
@@ -100,25 +103,27 @@ private:
         QString mediaKey;
         QString rawName;
         QString mime;
+        QString msgtype;
         bool asked = false;
         QString fileName;
+        QString accountKey;
         QString path;
         QString hostPath;
         State state = State::Saving;
         QString message;
         bool revealFailed = false;
-        bool interrupted = false;
     };
 
     void startDirect(const QString &mediaKey, const QString &rawName,
-                     const QString &mime);
+                     const QString &mime, const QString &msgtype);
     void startAsking(const QString &mediaKey, const QString &rawName,
-                     const QString &mime);
+                     const QString &mime, const QString &msgtype);
     int addItem(const QString &mediaKey, const QString &rawName,
-                const QString &mime, bool asked, const QString &fileName);
+                const QString &mime, const QString &msgtype, bool asked,
+                const QString &fileName);
     void refuseSandboxOnlySave(const QString &mediaKey, const QString &rawName,
-                               const QString &mime, bool asked,
-                               const QString &fileName);
+                               const QString &mime, const QString &msgtype,
+                               bool asked, const QString &fileName);
     static QString sandboxOnlyMessage();
     Item *itemById(int id);
     const Item *itemById(int id) const;
@@ -140,6 +145,8 @@ private:
     Sandbox m_sandbox;
     bool m_sandboxBlocks = false;
     QList<Item> m_items;
+    QString m_accountKey;
+    quint64 m_sessionGeneration = 0;
     bool m_restored = false;
     int m_nextId = 1;
 };

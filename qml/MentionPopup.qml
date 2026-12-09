@@ -236,7 +236,7 @@ Popup {
                                    ? AppTheme.stormText
                                    : AppTheme.stormTextSecondary
                             font.family: AppTheme.menuFont
-                            font.pixelSize: AppTheme.scaled(AppTheme.textBody)
+                            font.pixelSize: AppTheme.textBody
                             font.weight: rowDelegate.isSelected
                                          ? AppTheme.weightBold
                                          : AppTheme.weightStrong
@@ -253,7 +253,7 @@ Popup {
                                   : model.userId
                             font.family: model.isRoom === true
                                          ? AppTheme.uiFont : AppTheme.monoFont
-                            font.pixelSize: AppTheme.scaled(AppTheme.fontMonoXS)
+                            font.pixelSize: AppTheme.fontMonoXS
                             color: rowDelegate.isSelected
                                    ? AppTheme.stormTextSecondary
                                    : AppTheme.stormTextMuted

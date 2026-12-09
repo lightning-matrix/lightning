@@ -1,4 +1,5 @@
 #include "stickers/StickerPackManager.h"
+#include "app/ClipboardWriteNotifier.h"
 
 #include <algorithm>
 
@@ -642,7 +643,22 @@ void StickerPackManager::onEditFinished(quint64 opId, bool ok,
 {
     if (opId == 0 || opId != m_editOp)
         return;
+    // A removed pack leaves an empty state event, so its key still exists on
+    // the server while absent from the snapshot; try the next key instead.
+    if (!ok && category == QLatin1String("pack_exists")
+        && opId == m_createOp && m_createTried.size() < 8) {
+        m_editOp = 0;
+        m_createOp = 0;
+        dispatchRoomPackCreate();
+        if (m_editOp != 0)
+            return;
+    }
     m_editOp = 0;
+    m_createOp = 0;
+    m_createTried.clear();
+    m_createRoomId.clear();
+    m_createName.clear();
+    m_createUsage.clear();
     if (ok) {
         m_stale = true;
         refresh();
@@ -741,9 +757,10 @@ StickerPackManager::roomSaveTarget(const QString &roomId) const
     return {};
 }
 
-QString StickerPackManager::freshStateKey(const QString &roomId) const
+QString StickerPackManager::freshStateKey(const QString &roomId,
+                                          const QSet<QString> &alsoTaken) const
 {
-    QSet<QString> taken;
+    QSet<QString> taken = alsoTaken;
     for (const stickers::Pack &pack : m_packs->packs()) {
         if (pack.roomId == roomId)
             taken.insert(pack.stateKey);
@@ -754,6 +771,21 @@ QString StickerPackManager::freshStateKey(const QString &roomId) const
     return key;
 }
 
+void StickerPackManager::dispatchRoomPackCreate()
+{
+    if (!m_client || !available()
+        || !(m_snapshotRoomId == m_createRoomId && m_snapshotRoomCanManage))
+        return;
+    const QString key = freshStateKey(m_createRoomId, m_createTried);
+    m_createTried.insert(key);
+    const quint64 opId = m_nextOpId++;
+    m_editOp = opId;
+    m_createOp = opId;
+    m_client->createStickerRoomPack(m_createRoomId, key, m_createName,
+                                    m_createUsage, opId);
+    emitStateChanged();
+}
+
 void StickerPackManager::createRoomPack(const QString &roomId,
                                         const QString &name,
                                         const QString &usage)
@@ -762,14 +794,13 @@ void StickerPackManager::createRoomPack(const QString &roomId,
         return;
     if (!(m_snapshotRoomId == roomId && m_snapshotRoomCanManage))
         return;
-    const QString kind = usage == QLatin1String("emoticon")
+    m_createRoomId = roomId;
+    m_createName = name.trimmed();
+    m_createUsage = usage == QLatin1String("emoticon")
             || usage == QLatin1String("sticker")
         ? usage : QStringLiteral("both");
-    const quint64 opId = m_nextOpId++;
-    m_editOp = opId;
-    m_client->createStickerRoomPack(roomId, freshStateKey(roomId),
-                                    name.trimmed(), kind, opId);
-    emitStateChanged();
+    m_createTried.clear();
+    dispatchRoomPackCreate();
 }
 
 void StickerPackManager::setPackUsage(const QString &packId,
@@ -1975,6 +2006,7 @@ bool StickerPackManager::copyShareText(const QString &packId) const
     if (text.isEmpty() || !clipboard)
         return false;
     clipboard->setText(text);
+    lightning::clipboard::noteWrite();
     return true;
 }
 

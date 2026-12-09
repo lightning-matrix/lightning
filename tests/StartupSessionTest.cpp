@@ -311,6 +311,46 @@ private Q_SLOTS:
         window->close();
     }
 
+    void undoToastRestoresTheMostRecentOrganizationChange()
+    {
+        seedSavedAccount();
+        AppController app(AppController::MockBackend);
+        QTRY_COMPARE(app.currentScreen(), AppController::MainScreen);
+
+        QQmlApplicationEngine engine;
+        QQuickWindow *window = loadMainWindow(engine, app);
+        QVERIFY(window != nullptr);
+
+        QVERIFY(!app.railLayout()
+                     ->createFolder(QStringLiteral("Work"))
+                     .isEmpty());
+        QQuickItem *toast = nullptr;
+        QTRY_VERIFY((toast = window->findChild<QQuickItem *>(
+                         QStringLiteral("organizationUndoToast"))) != nullptr);
+        QTRY_VERIFY(toast->isVisible());
+        QCOMPARE(toast->property("message").toString(),
+                 QStringLiteral("Spaces arrangement changed"));
+
+        const QString roomId = QStringLiteral("!general:mock.local");
+        app.roomList()->setRoomFavourite(roomId, true);
+        QTRY_COMPARE(toast->property("message").toString(),
+                     QStringLiteral("Favourites changed"));
+        QVERIFY(toast->isVisible());
+
+        QVERIFY(QMetaObject::invokeMethod(toast, "actionTriggered"));
+        QTRY_VERIFY(!app.roomList()->isRoomFavourite(roomId));
+        QCOMPARE(app.railLayout()->folders().size(), 1);
+
+        QObject *undo = app.property("organizationUndo").value<QObject *>();
+        QVERIFY(undo != nullptr);
+        bool undone = false;
+        QVERIFY(QMetaObject::invokeMethod(undo, "undo",
+                                          Q_RETURN_ARG(bool, undone)));
+        QVERIFY(undone);
+        QVERIFY(app.railLayout()->folders().isEmpty());
+        window->close();
+    }
+
     void loginHomeserverFieldPrefillsAndStaysEditable()
     {
         AppController app(AppController::MockBackend);

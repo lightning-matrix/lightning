@@ -111,7 +111,7 @@ Rectangle {
                         textFormat: Text.PlainText
                         text: logic.shownTitle
                         color: logic.readable(AppTheme.textPrimary, root.color)
-                        font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                        font.pixelSize: AppTheme.textMeta
                         font.weight: AppTheme.weightStrong
                         font.underline: sourceLink.hovered
                         elide: Text.ElideRight
@@ -126,7 +126,7 @@ Rectangle {
                             root.voice.fetchState === "failed"
                             ? AppTheme.danger : AppTheme.textSecondary,
                             root.color)
-                        font.pixelSize: AppTheme.scaled(AppTheme.textMicro + 1)
+                        font.pixelSize: AppTheme.textMicro + 1
                         elide: Text.ElideRight
                     }
                 }
@@ -139,7 +139,7 @@ Rectangle {
             text: root.roomForClock ? logic.clock
                                     : logic.formatPosition(root.voice.position)
             color: logic.readable(AppTheme.textSecondary, root.color)
-            font.pixelSize: AppTheme.scaled(AppTheme.textMicro + 1)
+            font.pixelSize: AppTheme.textMicro + 1
             Accessible.ignored: true
         }
         VoiceSpeedChip {
