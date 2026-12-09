@@ -2310,6 +2310,77 @@ private Q_SLOTS:
         QVERIFY(d.root->implicitHeight() < 120);
     }
 
+    void rightClickingAStateRowOpensItsMenuAndViewSourceNamesTheEvent()
+    {
+        AppController app(AppController::MockBackend);
+        QVariantMap f = baseFixture();
+        f.insert(QStringLiteral("isStateActivity"), true);
+        f.insert(QStringLiteral("stateGroupLeader"), true);
+        f.insert(QStringLiteral("stateGroupId"), QStringLiteral("g"));
+        QString stateEventId = QStringLiteral("$background-state");
+        QVariantMap entry;
+        entry.insert(QStringLiteral("eventId"), stateEventId);
+        entry.insert(QStringLiteral("eventKind"),
+                     QStringLiteral("org.lightning_matrix.room.background"));
+        entry.insert(QStringLiteral("actorUserId"), QStringLiteral("@a:mock.local"));
+        entry.insert(QStringLiteral("actorDisplayName"), QStringLiteral("A Sender"));
+        entry.insert(QStringLiteral("description"),
+                     QStringLiteral("A Sender changed the room background."));
+        entry.insert(QStringLiteral("timestamp"), QDateTime::currentDateTimeUtc());
+        f.insert(QStringLiteral("stateGroupEntries"), QVariantList{ entry });
+        Delegate d;
+        QVERIFY(build(app, f, d));
+
+        QQmlComponent viewComponent(d.engine.get());
+        viewComponent.setData(R"QML(
+import QtQuick
+Item {
+    id: view
+    property string requestedSource: ""
+    property var timelineModel: null
+    Component.onCompleted: timelineModel = view
+    function requestEventSource(id) { view.requestedSource = id }
+    function messagePermalink(id) {
+        return "https://matrix.to/#/%21room%3Amock.local/" + encodeURIComponent(id)
+    }
+    function stateGroupExpanded(groupId, entries) { return true }
+    function toggleStateGroup(groupId, entries) {}
+}
+)QML", QUrl());
+        std::unique_ptr<QObject> viewOwner(viewComponent.create());
+        QVERIFY2(viewOwner, qPrintable(viewComponent.errorString()));
+        d.root->setProperty("timelineView", QVariant::fromValue(viewOwner.get()));
+        QCoreApplication::processEvents();
+
+        auto *group = findVisual(d.root, QStringLiteral("stateActivityGroup"));
+        QVERIFY(group);
+        auto *row = findVisual(group, QStringLiteral("stateActivityEntryText"));
+        QVERIFY(row);
+        QTRY_VERIFY(row->isVisible());
+        QTest::mouseClick(d.window.get(), Qt::RightButton, Qt::NoModifier,
+                          row->mapToScene(QPointF(row->width() / 2,
+                                                  row->height() / 2)).toPoint());
+        auto *menu = d.root->findChild<QObject *>(
+            QStringLiteral("stateEventContextMenu"));
+        QVERIFY2(menu, "right-clicking a state row opened no menu");
+        QTRY_VERIFY(menu->property("opened").toBool());
+
+        auto *viewSource = d.root->findChild<QObject *>(
+            QStringLiteral("stateRowViewSourceMenuItem"));
+        auto *copyLink = d.root->findChild<QObject *>(
+            QStringLiteral("stateRowCopyLinkMenuItem"));
+        auto *copyId = d.root->findChild<QObject *>(
+            QStringLiteral("stateRowCopyEventIdMenuItem"));
+        QVERIFY(viewSource && copyLink && copyId);
+        QVERIFY(viewSource->property("visible").toBool());
+        QVERIFY(copyLink->property("enabled").toBool());
+        QVERIFY(copyId->property("enabled").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(viewSource, "triggered"));
+        QTRY_COMPARE(viewOwner->property("requestedSource").toString(),
+                     stateEventId);
+    }
+
     void theActionBarIsNotKeptBuiltForARowThatIsOffScreen()
     {
         AppController app(AppController::MockBackend);
