@@ -621,7 +621,8 @@ bool SharedPlaybackController::admitChallenge(const QString &nonce,
     encodedReply.insert(QStringLiteral("requester_user_id"), requester);
     if (serializedSize(encodedReply) > kMaxReplyBytes)
         return false;
-    if (m_challengeNonces.contains(nonce))
+    const QString requestKey = nonce + QLatin1Char(':') + requester;
+    if (m_challengeNonces.contains(requestKey))
         return false;
     if (pendingChallengeCount() >= kMaxChallenges)
         return false;
@@ -655,8 +656,8 @@ bool SharedPlaybackController::admitChallenge(const QString &nonce,
     if (!m_challenges.contains(requester))
         m_challengeUsers.append(requester);
     m_challenges[requester].append(Challenge{nonce, requester, nowMs});
-    m_challengeNonces.insert(nonce);
-    m_challengeNonceOrder.append(nonce);
+    m_challengeNonces.insert(requestKey);
+    m_challengeNonceOrder.append(requestKey);
     while (m_challengeNonceOrder.size() > kMaxChallengeNonces)
         m_challengeNonces.remove(m_challengeNonceOrder.takeFirst());
     return true;

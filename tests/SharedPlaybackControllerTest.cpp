@@ -1458,6 +1458,41 @@ private Q_SLOTS:
         QCOMPARE(h.controller.pendingChallengeCount(), 1);
     }
 
+    void aCopiedNonceCannotSuppressAnotherRequestersReply()
+    {
+        Harness h;
+        h.joinReady();
+        QVERIFY(h.controller.publishPlay());
+        h.controls.clear();
+        const QString localId = h.controller.localControlId();
+        const QString nonce =
+            QStringLiteral("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+        h.deliver(QStringLiteral("$carol-request:example.org"), CAROL,
+                  requestSample(1, localId, nonce));
+        h.deliver(QStringLiteral("$bob-request:example.org"), BOB,
+                  requestSample(1, localId, nonce));
+        QCOMPARE(h.controller.pendingChallengeCount(), 2);
+        h.deliver(QStringLiteral("$bob-duplicate:example.org"), BOB,
+                  requestSample(1, localId, nonce));
+        QCOMPARE(h.controller.pendingChallengeCount(), 2);
+
+        h.now += 1'000;
+        h.controller.tick(h.now);
+        QCOMPARE(h.samples.count(), 1);
+        const QVariantList replies = h.samples.takeFirst().at(8).toList();
+        QCOMPARE(replies.size(), 2);
+        QSet<QString> requesters;
+        for (const QVariant &entry : replies) {
+            requesters.insert(entry.toMap()
+                                  .value(QStringLiteral("requester_user_id"))
+                                  .toString());
+        }
+        QCOMPARE(requesters.size(), 2);
+        QVERIFY(requesters.contains(BOB));
+        QVERIFY(requesters.contains(CAROL));
+        QCOMPARE(h.controller.pendingChallengeCount(), 0);
+    }
+
     void duplicateAdmissionDoesNotExtendChallengeExpiry()
     {
         Harness h;
