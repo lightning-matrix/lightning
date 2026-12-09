@@ -258,8 +258,11 @@ void PaneManager::syncThread(Entry &entry)
     if (!entry.pane)
         return;
     ThreadController *thread = entry.pane->thread();
+    const RoomInfo info = m_client ? m_client->roomInfo(entry.pane->roomId())
+                                   : RoomInfo{};
     if (!thread || !entry.visible
-        || entry.pane->availability() != ConversationPane::Available) {
+        || entry.pane->availability() != ConversationPane::Available
+        || info.id.isEmpty() || info.membership != RoomInfo::Joined) {
         if (thread && thread->active()) {
             thread->close();
             entry.pane->advanceThreadComposerGeneration();
@@ -304,14 +307,12 @@ void PaneManager::showEntry(Entry &entry)
         return;
     entry.visible = true;
     entry.pane->timeline()->setRoomId(entry.pane->roomId());
+    entry.pane->setVisible(true);
     // Only the timeline's presentation gate can make it read-visible.
     if (entry.pane->pagination()) {
         const int mode = m_returnMode ? m_returnMode() : 0;
         entry.pane->pagination()->restoreConversation(entry.pane->roomId(), mode);
     }
-    if (entry.pane->readReceipts())
-        entry.pane->readReceipts()->setTimelineVisible(true);
-    entry.pane->setVisible(true);
 }
 
 void PaneManager::attachPane(ConversationPane *pane)

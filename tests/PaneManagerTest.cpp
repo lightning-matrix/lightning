@@ -670,6 +670,8 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(second->readReceipts()->windowActive(), 3000);
 
         second->readReceipts()->setNearBottom(true);
+        // QML supplies the presentation gate in the real shell.
+        second->readReceipts()->setTimelineVisible(true);
         QSignalSpy sent(second->readReceipts(),
                         &ReadReceiptCoordinator::receiptSent);
         second->readReceipts()->reevaluate();
