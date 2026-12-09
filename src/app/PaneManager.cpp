@@ -258,7 +258,8 @@ void PaneManager::syncThread(Entry &entry)
     if (!entry.pane)
         return;
     ThreadController *thread = entry.pane->thread();
-    if (!thread || !entry.visible) {
+    if (!thread || !entry.visible
+        || entry.pane->availability() != ConversationPane::Available) {
         if (thread && thread->active()) {
             thread->close();
             entry.pane->advanceThreadComposerGeneration();
@@ -308,6 +309,8 @@ void PaneManager::showEntry(Entry &entry)
         const int mode = m_returnMode ? m_returnMode() : 0;
         entry.pane->pagination()->restoreConversation(entry.pane->roomId(), mode);
     }
+    if (entry.pane->readReceipts())
+        entry.pane->readReceipts()->setTimelineVisible(true);
     entry.pane->setVisible(true);
 }
 
@@ -454,7 +457,8 @@ void PaneManager::rebuildBackendViews()
         const bool enteringSingle = m_lastVisibleCount != 1;
         if (!m_openRooms.contains(soleRoom)
             && (m_pendingSingleOpen == soleRoom
-                || (enteringSingle && m_everVisible))) {
+                || (enteringSingle && m_everVisible)
+                || m_entries.size() > 1)) {
             if (m_client && m_client->openRoomView(soleRoom)) {
                 m_openRooms.insert(soleRoom);
                 m_pendingSingleOpen.clear();

@@ -19,10 +19,6 @@ Item {
     readonly property bool narrowPanes:
         paneCount > 1 && width < paneCount * narrowPaneThreshold
     property int slotGeneration: 0
-    // Initial QML focus lands on the last delegate; do not let that replace
-    // the focus restored with the workspace.
-    property bool paneFocusArmed: false
-    property string initialFocusId: ""
     readonly property Item focusedPaneItem: {
         const focusedId = app.panes.focusedPaneId
         if (slotGeneration < 0)
@@ -105,14 +101,7 @@ Item {
     }
     Component.onCompleted: {
         applyDirection()
-        initialFocusId = app.panes.focusedPaneId
         updateRenderedPanes()
-        // Initial QML focus lands on the last delegate; put it back on the
-        // pane whose focus the workspace saved.
-        Qt.callLater(function() {
-            root.paneFocusArmed = true
-            root.focusSavedPane()
-        })
     }
     Connections {
         target: app.localization
@@ -126,25 +115,6 @@ Item {
     onWidthChanged: updateRenderedPanes()
     onPaneCountChanged: updateRenderedPanes()
     onNarrowPanesChanged: updateRenderedPanes()
-
-    function focusSavedPane() {
-        const wanted = initialFocusId !== ""
-            ? initialFocusId : app.panes.focusedPaneId
-        for (var i = 0; i < paneRepeater.count; ++i) {
-            var slot = paneRepeater.itemAt(i)
-            if (slot && slot.paneId === wanted && slot.timeline) {
-                slot.timeline.forceActiveFocus()
-                return
-            }
-        }
-    }
-    // The first frame can still hand focus to the last delegate.
-    Timer {
-        interval: 250
-        running: true
-        repeat: false
-        onTriggered: root.paneFocusArmed = true, root.focusSavedPane()
-    }
 
     function updateRenderedPanes() {
         if (!app.panes)
@@ -249,8 +219,7 @@ Item {
                     paneItem && paneItem.currentRoomTitle
                         ? paneItem.currentRoomTitle : qsTr("Room")
 
-                onActiveFocusChanged: if (activeFocus && root.paneFocusArmed
-                                         && slot.pane) {
+                onActiveFocusChanged: if (activeFocus && slot.pane) {
                     app.panes.focusPane(slot.paneId)
                     if (slot.pane.availability === ConversationPane.Unavailable)
                         paneItem.focusComposer()

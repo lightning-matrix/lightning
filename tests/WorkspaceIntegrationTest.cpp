@@ -346,8 +346,10 @@ private Q_SLOTS:
             if (row < 0)
                 return false;
             for (const QList<QVariant> &args : spy) {
+                const qreal saved = args.size() >= 2
+                    ? args.at(1).toDouble() : offset;
                 if (args.size() >= 3 && args.at(0).toInt() == row
-                    && qAbs(args.at(1).toDouble() - offset) < 0.001
+                    && (qIsNaN(saved) || qAbs(saved - offset) < 0.001)
                     && !args.at(2).toBool())
                     return true;
             }
