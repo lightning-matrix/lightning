@@ -5807,9 +5807,11 @@ QObject *AppController::summaries()
     if (!m_summaries) {
         m_summaries = std::make_unique<summaries::SummaryController>(this);
         m_summaries->setClient(m_client.get());
-        m_summaries->setTimelineModel(m_timeline.get());
-        m_summaries->setThreadController(m_thread.get());
-        m_summaries->setPaginationController(m_pagination.get());
+        if (auto *pane = focusedPane()) {
+            m_summaries->setTimelineModel(pane->timeline());
+            m_summaries->setThreadController(pane->thread());
+            m_summaries->setPaginationController(pane->pagination());
+        }
         m_summaries->setRoomListModel(m_roomList.get());
         m_summaries->setCurrentUserId([this]() -> QString {
             return m_auth ? m_auth->currentUserId() : QString();
@@ -5859,6 +5861,14 @@ QObject *AppController::summaries()
         };
         m_summaries->setEngine(engine);
 
+        connect(this, &AppController::focusedPaneChanged, m_summaries.get(),
+                [this] {
+                    if (auto *pane = focusedPane()) {
+                        m_summaries->setTimelineModel(pane->timeline());
+                        m_summaries->setThreadController(pane->thread());
+                        m_summaries->setPaginationController(pane->pagination());
+                    }
+                });
         if (m_ai)
             connectSummaryResults(m_ai.get(), m_summaries.get());
         if (m_roomInfo) {
@@ -5873,10 +5883,6 @@ QObject *AppController::summaries()
 #endif
 }
 
-QAbstractItemModel *AppController::timelineView() const
-{ return m_timelineView.get(); }
-MessageComposer *AppController::composer() const { return m_composer.get(); }
-QObject *AppController::richComposer() const { return m_richComposer.get(); }
 QObject *AppController::backup() const { return m_backup.get(); }
 QObject *AppController::accountPrefs() const { return m_accountPrefs.get(); }
 QObject *AppController::scheduledSends() const { return m_scheduledSends.get(); }
