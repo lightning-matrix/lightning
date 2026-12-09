@@ -5870,7 +5870,6 @@ QObject *AppController::summaries()
 #endif
 }
 
-
 void AppController::connectSummariesToAi()
 {
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
@@ -5894,6 +5893,7 @@ void AppController::connectSummariesToAi()
 #endif
 }
 
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
 std::optional<summaries::SummarySource> AppController::resolveSummarySource(
     const summaries::SummaryQuery &query) const
 {
