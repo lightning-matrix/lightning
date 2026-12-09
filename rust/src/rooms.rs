@@ -2961,6 +2961,64 @@ fn member_content_active(content: &str) -> Option<bool> {
     Some(membership == "join" || membership == "invite")
 }
 
+/// Ordered `?via=` servers for a room-id link: the room's own server first,
+/// then the servers with the most joined members. ACL-denied and IP-literal
+/// servers are dropped, and the list is capped at three.
+fn permalink_via_from_servers<'a>(
+    room_server: Option<&matrix_sdk::ruma::ServerName>,
+    joined_servers: impl Iterator<Item = &'a matrix_sdk::ruma::ServerName>,
+    acl: Option<&matrix_sdk::ruma::events::room::server_acl::RoomServerAclEventContent>,
+) -> Vec<String> {
+    let allowed = |server: &matrix_sdk::ruma::ServerName| {
+        !server.is_ip_literal() && acl.map_or(true, |acl| acl.is_allowed(server))
+    };
+    let mut counts = std::collections::BTreeMap::<String, u32>::new();
+    for server in joined_servers {
+        if allowed(server) {
+            *counts.entry(server.to_string()).or_default() += 1;
+        }
+    }
+    let mut out = Vec::new();
+    if let Some(server) = room_server.filter(|server| allowed(*server)) {
+        out.push(server.to_string());
+        counts.remove(&server.to_string());
+    }
+    let mut ranked: Vec<(String, u32)> = counts.into_iter().collect();
+    ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    for (server, _) in ranked {
+        if out.len() >= 3 {
+            break;
+        }
+        out.push(server);
+    }
+    out.truncate(3);
+    out
+}
+
+async fn permalink_via_servers(
+    room: &matrix_sdk::Room,
+    members: &[matrix_sdk::room::RoomMember],
+) -> Vec<String> {
+    use matrix_sdk::ruma::events::room::member::MembershipState;
+    use matrix_sdk::ruma::events::room::server_acl::RoomServerAclEventContent;
+    let acl_ev = room
+        .get_state_event_static::<RoomServerAclEventContent>()
+        .await
+        .ok()
+        .flatten()
+        .and_then(|ev| ev.deserialize().ok());
+    let acl = acl_ev.as_ref().and_then(|ev| match ev {
+        SyncOrStrippedState::Sync(ev) => ev.as_original().map(|ev| &ev.content),
+        SyncOrStrippedState::Stripped(ev) => Some(&ev.content),
+    });
+    let joined: Vec<_> = members
+        .iter()
+        .filter(|member| member.membership() == MembershipState::Join)
+        .map(|member| member.user_id().server_name())
+        .collect();
+    permalink_via_from_servers(room.room_id().server_name(), joined.into_iter(), acl)
+}
+
 async fn members_snapshot_json(
     room: &matrix_sdk::Room,
     members: &[matrix_sdk::room::RoomMember],
@@ -3168,6 +3226,7 @@ async fn members_snapshot_json(
             "own_can_change_history_visibility": can_change_history_visibility,
             "own_can_change_guest_access": can_change_guest_access,
         });
+        let via = permalink_via_servers(room, members).await;
 
         json!({
             "type": "room_members",
@@ -3207,6 +3266,7 @@ async fn members_snapshot_json(
             "canonical_space_parent": canonical_space_parent,
             "access": access_json,
             "members": rows,
+            "via": via,
         })
     }
 }
@@ -6686,6 +6746,38 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn permalink_via_puts_the_room_server_first_then_the_most_joined() {
+        use matrix_sdk::ruma::ServerName;
+        let server = |name: &str| ServerName::parse(name).unwrap().to_owned();
+        let room_server = server("example.org");
+        let joined = [
+            server("chat.example"),
+            server("chat.example"),
+            server("other.example"),
+            server("fourth.example"),
+            server("fourth.example"),
+            server("fifth.example"),
+        ];
+        let via = permalink_via_from_servers(
+            Some(room_server.as_ref()),
+            joined.iter().map(|server| server.as_ref()),
+            None,
+        );
+        assert_eq!(
+            via.iter().map(String::as_str).collect::<Vec<_>>(),
+            vec!["example.org", "chat.example", "fourth.example"]
+        );
+        assert!(
+            permalink_via_from_servers(
+                None,
+                [ServerName::parse("[::1]").unwrap()].into_iter(),
+                None,
+            )
+            .is_empty()
+        );
+    }
 
     fn original() -> serde_json::Value {
         json!({"type": "m.room.message", "event_id": "$o", "sender": "@a:x",

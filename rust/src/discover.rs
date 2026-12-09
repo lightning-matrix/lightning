@@ -697,6 +697,8 @@ mod tests {
         assert_eq!(t.target.to_string(), "!abc123:example.org");
         assert_eq!(t.event_id, "$evt");
         assert_eq!(t.via.len(), 2);
+        assert_eq!(t.via[0].as_str(), "example.org");
+        assert_eq!(t.via[1].as_str(), "second.example");
     }
 
     #[test]
@@ -707,6 +709,7 @@ mod tests {
             .unwrap();
         assert_eq!(id.target.to_string(), "!abc123:example.org");
         assert_eq!(id.via.len(), 1);
+        assert_eq!(id.via[0].as_str(), "example.org");
         let ev = parse_room_target(
             "matrix:roomid/abc123:example.org/e/evt?action=join",
         )

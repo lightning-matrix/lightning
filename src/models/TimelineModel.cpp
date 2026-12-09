@@ -3,6 +3,7 @@
 #include "matrix/EventPreview.h"
 #include "matrix/StateRowText.h"
 #include "matrix/MatrixClient.h"
+#include "matrix/Permalink.h"
 #include "matrix/PresentableName.h"
 #include "models/MessageHtml.h"
 #include "models/TextDiff.h"
@@ -3929,12 +3930,11 @@ QString TimelineModel::messagePermalink(const QString &eventId) const
         event->roomId.contains(QChar(0x1f))
             ? MatrixClient::threadTimelineRoomId(event->roomId)
             : event->roomId;
-    const auto encodeId = [](const QString &id) {
-        return QString::fromLatin1(QUrl::toPercentEncoding(
-            id, QByteArrayLiteral("!$:@")));
-    };
-    return QStringLiteral("https://matrix.to/#/%1/%2")
-        .arg(encodeId(realRoomId), encodeId(event->eventId));
+    const RoomInfo info =
+        m_client ? m_client->roomInfo(realRoomId) : RoomInfo{};
+    return matrix::permalink::eventLink(
+        realRoomId, event->eventId,
+        matrix::permalink::serversFor(info, realRoomId));
 }
 
 bool TimelineModel::canRedactEvent(const QString &eventId,

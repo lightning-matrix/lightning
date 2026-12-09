@@ -3427,7 +3427,8 @@ void TimelineModelDiffTest::messageActionsUseStableIdentityAndSafeMetadata()
              QStringLiteral("visible text"));
     const QString link = m_model->messagePermalink(own.eventId);
     QCOMPARE(link, QStringLiteral(
-        "https://matrix.to/#/!room:example.org/$own:example.org"));
+        "https://matrix.to/#/!room:example.org/$own:example.org"
+        "?via=example.org"));
     QVERIFY(!link.contains(QStringLiteral("token"), Qt::CaseInsensitive));
     QVERIFY(m_model->canEditEvent(own.eventId));
     QVERIFY(m_model->canRedactEvent(own.eventId));

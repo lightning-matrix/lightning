@@ -21,6 +21,7 @@
 #include <QTimer>
 
 #include "matrix/MatrixClient.h"
+#include "matrix/Permalink.h"
 #include "app/GuiStallTracer.h"
 #include "media/SvgRasterJob.h"
 #include "stickers/StickerImageModel.h"
@@ -1988,15 +1989,14 @@ QString StickerPackManager::shareLink(const QString &packId) const
     const stickers::Pack &pack = m_packs->packs().at(row);
     if (pack.source != QLatin1String("room") || pack.roomId.isEmpty())
         return {};
-    QString server = pack.roomId.section(QLatin1Char(':'), 1);
-    if (server.isEmpty() && m_client)
-        server = m_client->currentUserId().section(QLatin1Char(':'), 1);
-    QString link = QStringLiteral("https://matrix.to/#/")
+    QString fallbackServer = pack.roomId.section(QLatin1Char(':'), 1);
+    if (fallbackServer.isEmpty() && m_client)
+        fallbackServer = m_client->currentUserId().section(QLatin1Char(':'), 1);
+    const QString link = QStringLiteral("https://matrix.to/#/")
         + QString::fromUtf8(QUrl::toPercentEncoding(pack.roomId));
-    if (!server.isEmpty())
-        link += QStringLiteral("?via=")
-            + QString::fromUtf8(QUrl::toPercentEncoding(server));
-    return link;
+    const RoomInfo info = m_client ? m_client->roomInfo(pack.roomId) : RoomInfo{};
+    return matrix::permalink::withVia(
+        link, matrix::permalink::serversFor(info, pack.roomId, fallbackServer));
 }
 
 bool StickerPackManager::copyShareText(const QString &packId) const
