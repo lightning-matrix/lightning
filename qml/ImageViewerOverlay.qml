@@ -20,10 +20,12 @@ Popup {
             return
         var name = viewer.current.filename || ""
         var mime = viewer.current.mime || app.mediaBridge.cachedRasterMime(key)
+        var msgtype = viewer.current.kind
+                      || (viewer.current.isVideo === true ? "video" : "image")
         if (ask)
-            app.downloads.saveAs(key, name, mime)
+            app.downloads.saveAs(key, name, mime, msgtype)
         else
-            app.downloads.download(key, name, mime)
+            app.downloads.download(key, name, mime, msgtype)
     }
     // Only the request this viewer started may write its result into the
     // notice; other copy requests and stale ones are ignored.
@@ -170,6 +172,7 @@ Popup {
                 "row": -1,
                 "mediaKey": mediaKey,
                 "filename": entry.fileName || entry.host || "",
+                "kind": "image",
                 "sender": "",
                 "timestamp": undefined,
                 "mime": entry.mime || "",
@@ -201,6 +204,7 @@ Popup {
                 "row": -1,
                 "mediaKey": mediaKey,
                 "filename": "",
+                "kind": "image",
                 "sender": "",
                 "timestamp": undefined,
                 "mime": "",
@@ -223,6 +227,7 @@ Popup {
             "row": -1,
             "mediaKey": "",
             "filename": title || "",
+            "kind": "image",
             "sender": "",
             "timestamp": undefined,
             "mime": "",
@@ -245,6 +250,7 @@ Popup {
             "mediaKey": "",
             "mxc": mxc,
             "filename": title || "",
+            "kind": "image",
             "sender": "",
             "timestamp": undefined,
             "mime": "",
