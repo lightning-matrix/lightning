@@ -262,6 +262,8 @@ public:
     Q_INVOKABLE int imageGridLeaderRow(int row) const;
     Q_INVOKABLE QVariantMap layoutMetadataAt(int row) const;
 
+    // Whether the loaded event has thread replies (the same rule as the isThreadRoot role).
+    Q_INVOKABLE bool isThreadRootEvent(const QString &eventId) const;
     Q_INVOKABLE QString visibleTextForEvent(const QString &eventId) const;
     // What a copy of the row carries: covered spoilers masked, and nothing for
     // media without a caption.
@@ -269,9 +271,11 @@ public:
     // What a screen reader may read: the visible text, with a covered
     // spoiler replaced by a spoken placeholder rather than block glyphs.
     Q_INVOKABLE QString accessibleTextForEvent(const QString &eventId) const;
+    Q_INVOKABLE QVariantMap forwardSnapshotForEvent(const QString &eventId) const;
     Q_INVOKABLE QStringList messageIdsBetween(const QString &firstId,
                                               const QString &secondId) const;
     Q_INVOKABLE QStringList messageIdsInRows(int from, int to) const;
+    Q_INVOKABLE QString bodyTextForMessages(const QStringList &eventIds) const;
     Q_INVOKABLE QString plainTextForMessages(const QStringList &eventIds,
                                              const QString &timeFormat,
                                              const QString &firstTail = {},
