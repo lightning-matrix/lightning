@@ -1224,6 +1224,8 @@ int TimelineModel::stateGroupCount() const
 QVariantList TimelineModel::stateGroupEntriesFrom(int leaderRow) const
 {
     QVariantList entries;
+    // Index of the last row a repeated custom state event may merge into.
+    int collapseAt = -1;
     for (int i = leaderRow; i < m_events.size();) {
         const auto &e = m_events.at(i);
         if (isCallEventRow(e))
@@ -1237,6 +1239,27 @@ QVariantList TimelineModel::stateGroupEntriesFrom(int leaderRow) const
                 ++i;
                 continue;
             }
+            const bool collapsible =
+                e.stateKind == QLatin1String("org.lightning_matrix.room.background")
+                || e.stateKind == QLatin1String("im.ponies.room_emotes")
+                || e.stateKind == QLatin1String("m.room.image_pack");
+            const QString description = visibleBodyFor(e);
+            if (collapsible && collapseAt >= 0) {
+                QVariantMap last = entries.at(collapseAt).toMap();
+                if (last.value(QStringLiteral("eventKind")) == e.stateKind
+                    && last.value(QStringLiteral("actorUserId")) == e.sender
+                    && last.value(QStringLiteral("description")) == description) {
+                    const int count =
+                        last.value(QStringLiteral("count"), 1).toInt() + 1;
+                    last.insert(QStringLiteral("count"), count);
+                    last.insert(QStringLiteral("description"),
+                                matrix::preview::stateRowTextCounted(
+                                    e, senderDisplayName(e), count));
+                    entries.replace(collapseAt, last);
+                    ++i;
+                    continue;
+                }
+            }
             QVariantMap entry;
             entry.insert(QStringLiteral("stableEventId"),
                          e.itemId.isEmpty() ? e.eventId : e.itemId);
@@ -1248,9 +1271,11 @@ QVariantList TimelineModel::stateGroupEntriesFrom(int leaderRow) const
             entry.insert(QStringLiteral("actorDisplayName"),
                          senderDisplayName(e));
             entry.insert(QStringLiteral("affectedMemberDisplayName"), e.stateTarget);
-            entry.insert(QStringLiteral("description"), visibleBodyFor(e));
+            entry.insert(QStringLiteral("description"), description);
             entry.insert(QStringLiteral("timestamp"), e.timestamp);
+            entry.insert(QStringLiteral("count"), 1);
             entries.append(entry);
+            collapseAt = collapsible ? entries.size() - 1 : -1;
             ++i;
             continue;
         }

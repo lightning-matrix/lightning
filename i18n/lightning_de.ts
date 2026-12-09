@@ -6149,7 +6149,7 @@ EXIF-Ausrichtung: %4</translation>
 <context>
     <name>ChatBackgroundEditor</name>
     <message>
-        <location filename="../qml/ChatBackgroundEditor.qml" line="+149"/>
+        <location filename="../qml/ChatBackgroundEditor.qml" line="+167"/>
         <source>That file is not a picture Lightning can use (PNG, JPEG, WebP, GIF or BMP).</source>
         <translation>Diese Datei ist kein Bild, das Lightning verwenden kann (PNG, JPEG, WebP, GIF oder BMP).</translation>
     </message>
@@ -10180,7 +10180,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
 <context>
     <name>EventPreview</name>
     <message>
-        <location filename="../src/matrix/PreviewToken.h" line="+178"/>
+        <location filename="../src/matrix/PreviewToken.h" line="+236"/>
         <source>Unable to decrypt</source>
         <translation>Entschlüsselung nicht möglich</translation>
     </message>
@@ -10226,7 +10226,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Bild</translation>
     </message>
     <message>
-        <location line="-104"/>
+        <location line="-162"/>
         <source>%1 created the room.</source>
         <translation>%1 hat den Raum erstellt.</translation>
     </message>
@@ -10351,7 +10351,46 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Nicht unterstütztes Ereignis (%1)</translation>
     </message>
     <message>
-        <location line="+60"/>
+        <location line="+2"/>
+        <source>%1 changed the room background.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1 removed the room background.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1 updated the sticker pack %2.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <location line="+32"/>
+        <source>%1 changed the room background %n time(s).</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+6"/>
+        <source>%1 removed the room background %n time(s).</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+6"/>
+        <source>%1 updated the sticker pack %2 %n time(s).</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+68"/>
         <source>File</source>
         <translation>Datei</translation>
     </message>
@@ -10367,7 +10406,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../src/models/TimelineModel.cpp" line="+3629"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+3654"/>
         <source>Voice message</source>
         <translation>Sprachnachricht</translation>
     </message>
@@ -12465,7 +12504,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+6185"/>
+        <location filename="../qml/MessageDelegate.qml" line="+6187"/>
         <source>Image %1 of %2</source>
         <translation>Bild %1 von %2</translation>
     </message>
@@ -16461,7 +16500,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-5585"/>
+        <location filename="../qml/MessageDelegate.qml" line="-5587"/>
         <source>%1 B</source>
         <translation>%1 B</translation>
     </message>
@@ -16485,14 +16524,14 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <location line="-687"/>
         <location line="+57"/>
         <location line="+627"/>
-        <location line="+5083"/>
+        <location line="+5085"/>
         <location line="+1069"/>
         <location line="+93"/>
         <source>Video</source>
         <translation>Video</translation>
     </message>
     <message>
-        <location line="-6927"/>
+        <location line="-6929"/>
         <source>Voice message</source>
         <translation>Sprachnachricht</translation>
     </message>
@@ -16505,24 +16544,24 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     <message>
         <location line="-680"/>
         <location line="+678"/>
-        <location line="+4192"/>
+        <location line="+4194"/>
         <location line="+468"/>
         <location line="+801"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-6139"/>
+        <location line="-6141"/>
         <location line="+53"/>
         <location line="+624"/>
-        <location line="+5085"/>
+        <location line="+5087"/>
         <source>Image</source>
         <translation>Bild</translation>
     </message>
     <message>
-        <location line="-5761"/>
+        <location line="-5763"/>
         <location line="+680"/>
-        <location line="+5187"/>
+        <location line="+5189"/>
         <location line="+1272"/>
         <location line="+2"/>
         <location line="+29"/>
@@ -16530,7 +16569,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Datei</translation>
     </message>
     <message>
-        <location line="-7169"/>
+        <location line="-7171"/>
         <source>Attachment</source>
         <translation>Anhang</translation>
     </message>
@@ -16592,7 +16631,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+14"/>
-        <location line="+1158"/>
+        <location line="+1160"/>
         <source>Retry decryption</source>
         <translation>Entschlüsselung erneut versuchen</translation>
     </message>
@@ -16619,8 +16658,8 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Zurück zum Raum</translation>
     </message>
     <message>
-        <location line="-1920"/>
-        <location line="+1943"/>
+        <location line="-1922"/>
+        <location line="+1945"/>
         <source>in thread</source>
         <translation>im Thread</translation>
     </message>
@@ -16752,13 +16791,13 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>%1 • fehlgeschlagen</translation>
     </message>
     <message>
-        <location line="-2763"/>
-        <location line="+2765"/>
+        <location line="-2765"/>
+        <location line="+2767"/>
         <source>(edited)</source>
         <translation>(bearbeitet)</translation>
     </message>
     <message>
-        <location line="-2769"/>
+        <location line="-2771"/>
         <source>sending…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16768,7 +16807,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2592"/>
+        <location line="+2594"/>
         <source>Lightning&apos;s policy couldn&apos;t verify the sender&apos;s session</source>
         <translation type="unfinished"></translation>
     </message>
@@ -23050,7 +23089,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
 <context>
     <name>RoomActivityDelegate</name>
     <message>
-        <location filename="../qml/RoomActivityDelegate.qml" line="+68"/>
+        <location filename="../qml/RoomActivityDelegate.qml" line="+97"/>
         <source>Today</source>
         <translation>Heute</translation>
     </message>
@@ -23105,6 +23144,26 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <location line="+4"/>
         <source>%1 · permissions or security changed</source>
         <translation>%1 · Berechtigungen oder Sicherheit geändert</translation>
+    </message>
+    <message>
+        <location line="+157"/>
+        <source>Room update</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>View source</source>
+        <translation type="unfinished">Quelltext ansehen</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Copy link to event</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Copy event ID</source>
+        <translation type="unfinished">Ereignis-ID kopieren</translation>
     </message>
 </context>
 <context>

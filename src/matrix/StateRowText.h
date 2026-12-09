@@ -28,4 +28,23 @@ inline QString stateRowText(const TimelineEvent &event, const QString &actorLabe
     return actorSentence(event.body, event.sender, label, event.senderNameAmbiguous);
 }
 
+inline QString stateRowTextCounted(const TimelineEvent &event,
+                                   const QString &actorLabel, int count,
+                                   bool isolate = true)
+{
+    if (count <= 1)
+        return stateRowText(event, actorLabel, isolate);
+    const QString label = actorLabel.isEmpty() ? event.senderDisplayName : actorLabel;
+    if (!event.stateSentence.isEmpty()) {
+        const QString actor = presentable_name::presentable(
+            event.sender, label, event.senderNameAmbiguous);
+        const QString worded = stateSentenceCounted(
+            event.stateSentence, actor.isEmpty() ? event.sender : actor,
+            presentable_name::sanitized(event.stateTarget), count, isolate);
+        if (!worded.isEmpty())
+            return worded;
+    }
+    return stateRowText(event, actorLabel, isolate);
+}
+
 }

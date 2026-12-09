@@ -1762,6 +1762,7 @@ Item {
             objectName: "stateActivityGroup"
             groupId: model.stateGroupId || ""
             entries: root.stateActivityEntries
+            timelineModel: root.timelineModel
             expanded: root.timelineView
                       ? root.timelineView.stateGroupExpanded(groupId, entries)
                       : false
@@ -1769,6 +1770,7 @@ Item {
                 if (root.timelineView)
                     root.timelineView.toggleStateGroup(groupId, entries)
             }
+            onViewSourceRequested: (eventId) => root.openEventSource(eventId)
         }
     }
 

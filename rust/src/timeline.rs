@@ -6552,8 +6552,34 @@ pub(crate) fn state_sentence(kind: &str) -> &'static str {
         "m.call" => "call_started",
         "m.call.video" => "video_call_started",
         kind if is_policy_rule_type(kind) => "policy_rule_updated",
+        kind if kind == crate::backdrop::ROOM_BACKGROUND_EVENT => "room_background_changed",
+        kind if kind == crate::stickers::ROOM_EMOTES
+            || kind == crate::stickers::STABLE_ROOM_PACK =>
+        {
+            "sticker_pack_updated"
+        }
         _ => "settings_updated",
     }
+}
+
+fn room_background_sentence(content: &serde_json::Value) -> &'static str {
+    let has_picture = content
+        .get("url")
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(crate::backdrop::is_usable_url);
+    if has_picture {
+        "room_background_changed"
+    } else {
+        "room_background_removed"
+    }
+}
+
+fn event_content(event: &EventTimelineItem) -> serde_json::Value {
+    event
+        .original_json()
+        .and_then(|raw| raw.deserialize_as::<serde_json::Value>().ok())
+        .and_then(|value| value.get("content").cloned())
+        .unwrap_or(serde_json::Value::Null)
 }
 
 fn membership_sentence(change: Option<matrix_sdk_ui::timeline::MembershipChange>) -> &'static str {
@@ -6585,6 +6611,11 @@ fn state_sentence_english(sentence: &str, actor: &str, target: &str) -> String {
         "call_started" => format!("{actor} started a call."),
         "video_call_started" => format!("{actor} started a video call."),
         "policy_rule_updated" => format!("{actor} updated a moderation rule."),
+        "room_background_changed" => format!("{actor} changed the room background."),
+        "room_background_removed" => format!("{actor} removed the room background."),
+        "sticker_pack_updated" => {
+            format!("{actor} updated the sticker pack {target}.")
+        }
         "space_parent_removed" => format!("{actor} removed this room from a space."),
         "policy_rule_removed" => format!("{actor} removed a moderation rule."),
         "member_joined" => format!("{target} joined the room."),
@@ -7093,10 +7124,27 @@ fn event_item_to_json(
         TimelineItemContent::OtherState(state) => {
             let kind = state.content().event_type().to_string();
             let actor = event.sender().to_string();
+            let content = event_content(event);
+            let (sentence, target) =
+                if kind == crate::backdrop::ROOM_BACKGROUND_EVENT {
+                    (room_background_sentence(&content), String::new())
+                } else if kind == crate::stickers::ROOM_EMOTES
+                    || kind == crate::stickers::STABLE_ROOM_PACK
+                {
+                    (
+                        "sticker_pack_updated",
+                        crate::stickers::pack_state_name(&content),
+                    )
+                } else {
+                    (state_sentence(&kind), String::new())
+                };
             out["msgtype"] = "state".into();
-            out["state_kind"] = kind.clone().into();
-            out["state_sentence"] = state_sentence(&kind).into();
-            out["body"] = state_row_text(&kind, &actor).into();
+            out["state_kind"] = kind.into();
+            out["state_sentence"] = sentence.into();
+            if !target.is_empty() {
+                out["state_target"] = target.clone().into();
+            }
+            out["body"] = state_sentence_english(sentence, &actor, &target).into();
         }
         TimelineItemContent::FailedToParseMessageLike { .. } => {
             out["msgtype"] = "unsupported".into();
@@ -9919,6 +9967,9 @@ mod tests {
             ("org.example.custom", "settings_updated"),
             ("m.policy.rule.userx", "settings_updated"),
             ("m.room.name.extra", "settings_updated"),
+            ("org.lightning_matrix.room.background", "room_background_changed"),
+            ("im.ponies.room_emotes", "sticker_pack_updated"),
+            ("m.room.image_pack", "sticker_pack_updated"),
         ] {
             assert_eq!(state_sentence(kind), sentence, "{kind}");
         }
@@ -9931,6 +9982,30 @@ mod tests {
             Some("policy_rule_removed")
         );
         assert_eq!(failed_state_sentence("m.space.parent", "invalid type"), None);
+    }
+
+    #[test]
+    fn lightning_custom_state_has_its_own_words() {
+        assert_eq!(
+            room_background_sentence(&serde_json::json!({"url": "mxc://example.org/a"})),
+            "room_background_changed"
+        );
+        assert_eq!(
+            room_background_sentence(&serde_json::json!({})),
+            "room_background_removed"
+        );
+        assert_eq!(
+            state_sentence_english("room_background_changed", "@a:b.c", ""),
+            "@a:b.c changed the room background."
+        );
+        assert_eq!(
+            state_sentence_english("room_background_removed", "@a:b.c", ""),
+            "@a:b.c removed the room background."
+        );
+        assert_eq!(
+            state_sentence_english("sticker_pack_updated", "@a:b.c", "Cats"),
+            "@a:b.c updated the sticker pack Cats."
+        );
     }
 
     #[test]
