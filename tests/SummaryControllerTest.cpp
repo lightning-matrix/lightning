@@ -551,7 +551,15 @@ private Q_SLOTS:
         QCOMPARE(providerCalls, 1);
         QCOMPARE(controller.state(), QStringLiteral("running"));
         QTRY_COMPARE(ai->spawnCountForTest(), 1);
-        QTRY_COMPARE(int(m_factory.runtime.pending.size()), 1);
+        QVERIFY2(QTest::qWaitFor([&] {
+                     return int(m_factory.runtime.pending.size()) == 1
+                         || controller.state() == QStringLiteral("failed");
+                 }, 5000),
+                 "summary neither started nor failed");
+        if (controller.state() == QStringLiteral("failed")) {
+            QFAIL(qPrintable(QStringLiteral("summary failed: %1")
+                .arg(controller.result().value(QStringLiteral("error")).toString())));
+        }
         QCOMPARE(int(m_factory.runtime.requests.size()), 1);
 
         m_factory.runtime.text = QStringLiteral("- A [m1]");
