@@ -17,8 +17,10 @@ what has and has not been validated.
 kept because the refuted theories in it are expensive to re-derive.** The two
 phase-2 blocks still open with "no call has ever been completed between two
 clients", which was true when they were written and has not been true since
-2026-08-25; each carries a superseding note. The current position is this
-status line plus the last two sections of the document, and nothing else.
+2026-08-25; each carries a superseding note. The current repair position is
+this status line and the "Call-key repair: the boundary" section; validation
+blocks below are snapshots, and older claims are historical unless explicitly
+superseded.
 No in-call call-key repair exists; any future repair would require a fresh
 membership. See "Call-key repair: the boundary".
 
@@ -1198,7 +1200,10 @@ fresh write and fail-closed reconciliation of an indeterminate one, but there
 is no cooldown, no three-attempt budget and no oldest-focus guard; a repair
 controller would own them. The only implemented cadences near repair are the
 60 s per-sender diagnostic and the 60 s membership refresh, and neither
-repairs. No in-call repair has been measured. Before documenting it as
+repairs. D17's intended bound is one attempt per 60 s and three per call
+generation (an immediate validation refusal need not consume the budget;
+accepted or indeterminate outcomes do); neither limit is implemented or
+measured. No in-call repair has been measured. Before documenting it as
 supported, the integrated verification must establish the actual fresh
 membership publication and oldest-focus safety, observed pacing and limits,
 authenticated media resumption on the same SFU connection, fail-closed trust
