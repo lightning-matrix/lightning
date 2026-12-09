@@ -6769,7 +6769,6 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
         "url_preview_result", "gif_response", "gif_download_result",
         "media_ready", "media_failed",
     };
-    };
     const WiredTerminal *wired = nullptr;
     for (const WiredTerminal &row : kWired) {
         if (type == QLatin1String(row.type)) {

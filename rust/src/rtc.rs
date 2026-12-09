@@ -2817,7 +2817,7 @@ pub(crate) fn send_notification(
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
     if !bridge.spawn_correlated_action_emitting(
-                crate::opoutcome::Family::Calls,
+        crate::opoutcome::Family::Calls,
         op_id,
         async move {
             let result =
@@ -4192,7 +4192,7 @@ pub(crate) fn set_hand_raised(
             HAND_RAISED_KEY.to_owned(),
         ));
         if !bridge.spawn_correlated_action_emitting(
-                        crate::opoutcome::Family::Calls,
+            crate::opoutcome::Family::Calls,
             op_id,
             async move {
                 let result =
@@ -4233,7 +4233,7 @@ pub(crate) fn set_hand_raised(
         None => return Err("no raised hand to lower".to_owned()),
     };
     if !bridge.spawn_correlated_action_emitting(
-                crate::opoutcome::Family::Calls,
+        crate::opoutcome::Family::Calls,
         op_id,
         async move {
             let result = tokio::time::timeout(
@@ -4281,7 +4281,7 @@ pub(crate) fn read_raised_hands(
     let lifecycle = timelines.lifecycle();
     let now_ms = now_ms();
     if !bridge.spawn_correlated_action_emitting(
-                crate::opoutcome::Family::Calls,
+        crate::opoutcome::Family::Calls,
         op_id,
         async move {
             let session = read_session(&room, now_ms, false).await;
@@ -4487,7 +4487,7 @@ pub(crate) fn send_call_reaction(
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
     if !bridge.spawn_correlated_action_emitting(
-                crate::opoutcome::Family::Calls,
+        crate::opoutcome::Family::Calls,
         op_id,
         async move {
             let result =

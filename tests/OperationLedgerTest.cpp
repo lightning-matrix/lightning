@@ -2816,7 +2816,8 @@ private Q_SLOTS:
         for (quint64 op = 1000; op < 1000 + bounds.capacity(); ++op) {
             QCOMPARE(client.admitOperationForTest(
                          op, matrix::operations::Family::Calls,
-                         QStringLiteral("rtc_media_key")),
+                         QStringLiteral("rtc_media_key"),
+                         QStringLiteral("!room:example.org")),
                      op);
             deliver(client, rtcKeySentResult(op, true, QString(), 1, 0));
         }
@@ -3212,7 +3213,8 @@ private Q_SLOTS:
         for (quint64 op = 1000; op < 1000 + bounds.capacity(); ++op) {
             QCOMPARE(client.admitOperationForTest(
                          op, matrix::operations::Family::Calls,
-                         QStringLiteral("rtc_read_hands")),
+                         QStringLiteral("rtc_read_hands"),
+                         QStringLiteral("!room:example.org")),
                      op);
             deliver(client, rtcHandsEvent(op, QStringLiteral("!room:example.org")));
         }
