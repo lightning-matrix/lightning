@@ -53,7 +53,7 @@ struct MacWorkerReply {
 // Owns one helper process. prepare() spawns it, reads its measured footprint
 // and arms the parent-side ceiling before any frame is written; the coordinator
 // must not send the start frame or document bytes unless the result is Ready.
-class MacWorkerGuard final : public PlatformGuard
+class MacWorkerGuard final : public PlatformGuard, public HelperHandshake
 {
 public:
     explicit MacWorkerGuard(QString helperPath, MacWorkerBudget budget = {},
@@ -67,13 +67,13 @@ public:
     MacWorkerGuard &operator=(const MacWorkerGuard &) = delete;
 
     GuardResult prepare() override;
+    StartReply exchangeStart() override;
 
     bool ready() const { return m_ready; }
     qint64 processId() const { return m_processId; }
     bool reaped() const { return m_reaped; }
     QString helperPath() const { return m_helperPath; }
 
-    MacWorkerReply start(quint64 generation = 0);
     MacWorkerReply exchange(const QByteArray &header, const QByteArray &payload);
     bool waitForFinished(int timeoutMs);
     bool terminateAndReap(int timeoutMs = 2000);
@@ -81,7 +81,6 @@ public:
 private:
     GuardResult fail(UnavailableReason reason);
     MacWorkerReply transact(const QByteArray &header, const QByteArray &payload);
-    bool acceptsStart(const MacWorkerReply &reply, quint64 generation) const;
     enum class Watch { Ok, Exceeded, Unknown };
     Watch checkCeiling();
     bool writeAll(const QByteArray &bytes, int timeoutMs);

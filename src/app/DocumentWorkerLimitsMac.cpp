@@ -3,10 +3,6 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QJsonParseError>
-#include <QJsonValue>
 #include <QList>
 #include <QProcessEnvironment>
 
@@ -25,8 +21,6 @@ namespace lightning::documentworker {
 
 namespace {
 
-constexpr quint32 kMaxHeaderBytes = 16 * 1024;
-constexpr quint32 kMaxPayloadBytes = 64 * 1024;
 constexpr quint64 kNanosecondsPerSecond = 1000000000ull;
 
 quint32 readU32(const QByteArray &bytes, int offset)
@@ -35,14 +29,6 @@ quint32 readU32(const QByteArray &bytes, int offset)
         | (quint32(quint8(bytes.at(offset + 1))) << 16)
         | (quint32(quint8(bytes.at(offset + 2))) << 8)
         | quint32(quint8(bytes.at(offset + 3)));
-}
-
-void appendU32(QByteArray &out, quint32 value)
-{
-    out.append(char((value >> 24) & 0xff));
-    out.append(char((value >> 16) & 0xff));
-    out.append(char((value >> 8) & 0xff));
-    out.append(char(value & 0xff));
 }
 
 #if defined(Q_OS_MACOS)
@@ -208,52 +194,45 @@ GuardResult MacWorkerGuard::prepare()
     return GuardResult::ready();
 }
 
-MacWorkerReply MacWorkerGuard::start(quint64 generation)
+StartReply MacWorkerGuard::exchangeStart()
 {
-    MacWorkerReply reply;
+    StartReply reply;
     if (!m_ready || m_started) {
-        reply.reason = m_failure == UnavailableReason::None
-            ? UnavailableReason::PlatformGuardFailed
-            : m_failure;
+        reply.status = StartReply::Status::Failed;
         return reply;
     }
-    const QByteArray header =
-        "{\"v\":" + QByteArray::number(kProtocolVersion)
-        + ",\"id\":0,\"generation\":" + QByteArray::number(generation)
-        + ",\"op\":\"start\"}";
-    reply = transact(header, QByteArray());
-    if (!reply.ok)
-        return reply;
-    if (!acceptsStart(reply, generation)) {
-        reply.ok = false;
-        reply.reason = UnavailableReason::PlatformGuardFailed;
-        m_failure = reply.reason;
+
+    if (!writeAll(encodeStartRequest(kProtocolVersion, 0),
+                  m_budget.exchangeDeadlineMs)) {
+        reply.status = StartReply::Status::Failed;
+        m_failure = UnavailableReason::HelperHandshakeFailed;
         terminateAndReap();
         return reply;
     }
-    m_started = true;
-    return reply;
-}
 
-bool MacWorkerGuard::acceptsStart(const MacWorkerReply &reply,
-                                  quint64 generation) const
-{
-    if (!reply.ok || !reply.payload.isEmpty())
-        return false;
-    QJsonParseError error {};
-    const QJsonDocument document = QJsonDocument::fromJson(reply.header, &error);
-    if (error.error != QJsonParseError::NoError || !document.isObject())
-        return false;
-    const QJsonObject object = document.object();
-    return object.value(QStringLiteral("v")).toInteger(-1)
-            == qint64(kProtocolVersion)
-        && object.value(QStringLiteral("id")).toInteger(-1) == 0
-        && object.value(QStringLiteral("generation")).toInteger(-1)
-            == qint64(generation)
-        && object.value(QStringLiteral("kind")).toString()
-            == QStringLiteral("state")
-        && object.value(QStringLiteral("state")).toString()
-            == QStringLiteral("started");
+    if (!readFrame(m_budget.exchangeDeadlineMs, &reply.header, &reply.payload)) {
+        reply.status = m_process.state() == QProcess::NotRunning
+            ? StartReply::Status::Failed
+            : StartReply::Status::TimedOut;
+        m_failure = reply.status == StartReply::Status::TimedOut
+            ? UnavailableReason::HelperHandshakeTimeout
+            : UnavailableReason::HelperHandshakeFailed;
+        terminateAndReap();
+        return reply;
+    }
+
+    reply.status = StartReply::Status::Received;
+    reply.generation = 0;
+
+    const HandshakeResult validated =
+        validateStartReply(reply.header, reply.payload, kProtocolVersion, 0);
+    if (validated.state != GuardState::Ready) {
+        m_failure = validated.reason;
+        terminateAndReap();
+    } else {
+        m_started = true;
+    }
+    return reply;
 }
 
 MacWorkerReply MacWorkerGuard::exchange(const QByteArray &header,
@@ -279,11 +258,7 @@ MacWorkerReply MacWorkerGuard::transact(const QByteArray &header,
         return reply;
     }
 
-    QByteArray frame;
-    appendU32(frame, quint32(header.size()));
-    frame.append(header);
-    appendU32(frame, quint32(payload.size()));
-    frame.append(payload);
+    const QByteArray frame = encodeHelperFrame(header, payload);
 
     if (!writeAll(frame, m_budget.exchangeDeadlineMs)
         || !readFrame(m_budget.exchangeDeadlineMs, &reply.header, &reply.payload)) {

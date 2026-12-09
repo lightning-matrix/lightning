@@ -204,11 +204,28 @@ struct DocumentProbe {
         if (reply.ok && reply.header.contains("\"kind\":\"patch\""))
             text = QStringLiteral("patched");
     }
+
+    void apply(const StartReply &reply)
+    {
+        if (reply.status == StartReply::Status::Received
+            && reply.header.contains("\"kind\":\"patch\""))
+            text = QStringLiteral("patched");
+    }
 };
 
-bool startSucceeded(const MacWorkerReply &reply)
+HelperArtifact fixtureArtifact()
 {
-    return reply.ok && reply.header.contains("\"state\":\"started\"");
+    HelperArtifact artifact;
+    artifact.path = fixturePath();
+    artifact.exists = true;
+    artifact.executable = true;
+    return artifact;
+}
+
+bool startSucceeded(const StartReply &reply)
+{
+    return reply.status == StartReply::Status::Received
+        && validateStartReply(reply.header, reply.payload).state == GuardState::Ready;
 }
 
 } // namespace
@@ -258,9 +275,9 @@ private slots:
             QByteArrayLiteral("{\"v\":1,\"id\":1,\"generation\":0,\"op\":\"apply_change\"}");
         const QByteArray payload = QByteArrayLiteral("untrusted");
         QVERIFY(!guard.exchange(header, payload).ok);
-        QVERIFY(startSucceeded(guard.start(0)));
+        QVERIFY(startSucceeded(guard.exchangeStart()));
         QVERIFY(guard.exchange(header, payload).ok);
-        QVERIFY(!guard.start(0).ok);
+        QVERIFY(guard.exchangeStart().status != StartReply::Status::Received);
         QCOMPARE(guard.processId(), pid);
         QVERIFY(guard.terminateAndReap());
     }
@@ -305,8 +322,7 @@ private slots:
         QCOMPARE(result.reason, UnavailableReason::PlatformGuardUnsupported);
         QVERIFY(!guard.ready());
 
-        const MacWorkerReply start = guard.start(0);
-        QVERIFY(!start.ok);
+        QCOMPARE(guard.exchangeStart().status, StartReply::Status::Failed);
     }
 
     void functioningMeterAloneCannotAdmit()
@@ -319,7 +335,6 @@ private slots:
         artifact.path = fixturePath();
         artifact.exists = true;
         artifact.executable = true;
-        artifact.protocolVersion = kProtocolVersion;
 
         MacWorkerGuard guard(fixturePath(), MacWorkerBudget(), {}, meter);
         const GuardResult result = guard.prepare();
@@ -328,11 +343,11 @@ private slots:
         QVERIFY(!guard.ready());
         QCOMPARE(guard.processId(), qint64(0));
 
-        const Admission admission = admitDocumentWorker(artifact, &guard);
+        const Admission admission = admitDocumentWorker(artifact, &guard, &guard);
         QCOMPARE(admission.state, GuardState::Unsupported);
         QVERIFY(!admission.maySendStartFrame());
         QVERIFY(!admission.maySendDocumentPayload());
-        QVERIFY(!guard.start(0).ok);
+        QVERIFY(guard.exchangeStart().status != StartReply::Status::Received);
     }
 
     void wrongProtocolStartReplyIsRejected()
@@ -343,9 +358,11 @@ private slots:
         QCOMPARE(guard.prepare().state, GuardState::Ready);
         const qint64 pid = guard.processId();
 
-        const MacWorkerReply reply = guard.start(0);
-        QVERIFY(!reply.ok);
-        QCOMPARE(reply.reason, UnavailableReason::PlatformGuardFailed);
+        const Admission admission =
+            admitDocumentWorker(fixtureArtifact(), &guard, &guard);
+        QCOMPARE(admission.state, GuardState::Unsupported);
+        QCOMPARE(admission.reason, UnavailableReason::ProtocolMismatch);
+        QVERIFY(!admission.maySendDocumentPayload());
         QVERIFY(guard.reaped());
         QVERIFY(!processAlive(pid));
         QVERIFY(!guard.exchange(QByteArrayLiteral("{\"v\":1}"),
@@ -360,9 +377,11 @@ private slots:
         QCOMPARE(guard.prepare().state, GuardState::Ready);
         const qint64 pid = guard.processId();
 
-        const MacWorkerReply reply = guard.start(0);
-        QVERIFY(!reply.ok);
-        QCOMPARE(reply.reason, UnavailableReason::PlatformGuardFailed);
+        const Admission admission =
+            admitDocumentWorker(fixtureArtifact(), &guard, &guard);
+        QCOMPARE(admission.state, GuardState::Failed);
+        QCOMPARE(admission.reason, UnavailableReason::HelperHandshakeFailed);
+        QVERIFY(!admission.maySendDocumentPayload());
         QVERIFY(guard.reaped());
         QVERIFY(!processAlive(pid));
     }
@@ -375,9 +394,11 @@ private slots:
         QCOMPARE(guard.prepare().state, GuardState::Ready);
         const qint64 pid = guard.processId();
 
-        const MacWorkerReply reply = guard.start(0);
-        QVERIFY(!reply.ok);
-        QCOMPARE(reply.reason, UnavailableReason::PlatformGuardFailed);
+        const Admission admission =
+            admitDocumentWorker(fixtureArtifact(), &guard, &guard);
+        QCOMPARE(admission.state, GuardState::Failed);
+        QCOMPARE(admission.reason, UnavailableReason::HelperHandshakeFailed);
+        QVERIFY(!admission.maySendDocumentPayload());
         QVERIFY(guard.reaped());
         QVERIFY(!processAlive(pid));
     }
@@ -405,7 +426,7 @@ private slots:
                              QStringList{QStringLiteral("--document-worker-fixture=memory")},
                              {}, MacWorkerEnforcement::Proven);
         QCOMPARE(guard.prepare().state, GuardState::Ready);
-        QVERIFY(startSucceeded(guard.start(0)));
+        QVERIFY(startSucceeded(guard.exchangeStart()));
         const qint64 pid = guard.processId();
         DocumentProbe document;
 
@@ -435,7 +456,7 @@ private slots:
                              QStringList{QStringLiteral("--document-worker-fixture=cpu")},
                              {}, MacWorkerEnforcement::Proven);
         QCOMPARE(guard.prepare().state, GuardState::Ready);
-        QVERIFY(startSucceeded(guard.start(0)));
+        QVERIFY(startSucceeded(guard.exchangeStart()));
         const qint64 pid = guard.processId();
         DocumentProbe document;
 
@@ -462,7 +483,7 @@ private slots:
                              QStringList{QStringLiteral("--document-worker-fixture=hang")},
                              {}, MacWorkerEnforcement::Proven);
         QCOMPARE(guard.prepare().state, GuardState::Ready);
-        QVERIFY(startSucceeded(guard.start(0)));
+        QVERIFY(startSucceeded(guard.exchangeStart()));
         const qint64 pid = guard.processId();
         DocumentProbe document;
 
@@ -494,11 +515,11 @@ private slots:
 
         QElapsedTimer timer;
         timer.start();
-        const MacWorkerReply started = guard.start(0);
+        const StartReply started = guard.exchangeStart();
         const qint64 elapsed = timer.elapsed();
 
         document.apply(started);
-        QVERIFY(!started.ok);
+        QVERIFY(started.status != StartReply::Status::Received);
         QVERIFY(guard.reaped());
         QVERIFY(elapsed < 5000);
         QVERIFY(!processAlive(pid));
@@ -511,12 +532,11 @@ private slots:
         artifact.path = fixturePath();
         artifact.exists = true;
         artifact.executable = true;
-        artifact.protocolVersion = kProtocolVersion;
 
         MacWorkerGuard guard(fixturePath(), MacWorkerBudget(),
                              {QStringLiteral("--document-worker-fixture=echo")},
                              {}, MacWorkerEnforcement::Proven);
-        const Admission admission = admitDocumentWorker(artifact, &guard);
+        const Admission admission = admitDocumentWorker(artifact, &guard, &guard);
         QCOMPARE(admission.state, GuardState::Ready);
         QVERIFY(admission.maySendStartFrame());
         QVERIFY(admission.maySendDocumentPayload());
@@ -529,13 +549,12 @@ private slots:
         artifact.path = fixturePath();
         artifact.exists = true;
         artifact.executable = true;
-        artifact.protocolVersion = kProtocolVersion;
 
         const MacWorkerMeter noMeter = [](qint64) { return MacWorkerMeasurement(); };
         MacWorkerGuard guard(fixturePath(), MacWorkerBudget(),
                              {QStringLiteral("--document-worker-fixture=echo")},
                              noMeter, MacWorkerEnforcement::Proven);
-        const Admission admission = admitDocumentWorker(artifact, &guard);
+        const Admission admission = admitDocumentWorker(artifact, &guard, &guard);
         QCOMPARE(admission.state, GuardState::Unsupported);
         QVERIFY(!admission.maySendStartFrame());
         QVERIFY(!admission.maySendDocumentPayload());
