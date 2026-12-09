@@ -20,7 +20,8 @@ public:
     quint64 lastOp = 0;
     QStringList requestedUrls;
 
-    bool supportsUrlPreview() const override { return true; }
+    bool supports = true;
+    bool supportsUrlPreview() const override { return supports; }
     quint64 fetchUrlPreview(const QString &url) override
     {
         requestedUrls.append(url);
@@ -301,6 +302,99 @@ false);
     // A controller never handed a policy contacts nothing: the fetch is
     // client-side, so a fail-open default would leak the reader's IP to a host
     // the sender chose.
+    void issueAndPullLinksGetAContextCardWithoutFetching()
+    {
+        FakeClient client;
+        LinkPreviewController controller;
+        controller.setClient(&client);
+
+        const QVariantMap state = controller.previewFor(
+            QStringLiteral("$issue"),
+            QStringLiteral("See https://github.com/octo/repo/issues/7?access_token=SECRET"),
+            false);
+        QCOMPARE(state.value(QStringLiteral("state")).toString(),
+                 QStringLiteral("context"));
+        QCOMPARE(state.value(QStringLiteral("provider")).toString(),
+                 QStringLiteral("GitHub"));
+        QCOMPARE(state.value(QStringLiteral("kind")).toString(),
+                 QStringLiteral("issue"));
+        QCOMPARE(state.value(QStringLiteral("owner")).toString(),
+                 QStringLiteral("octo"));
+        QCOMPARE(state.value(QStringLiteral("repo")).toString(),
+                 QStringLiteral("repo"));
+        QCOMPARE(state.value(QStringLiteral("number")).toInt(), 7);
+        QCOMPARE(state.value(QStringLiteral("url")).toString(),
+                 QStringLiteral("https://github.com/octo/repo/issues/7"));
+        QVERIFY(!state.value(QStringLiteral("url")).toString().contains(
+            QStringLiteral("SECRET")));
+        QCOMPARE(client.requestedUrls.size(), 0);
+
+        const QVariantMap pull = controller.previewFor(
+            QStringLiteral("$pull"),
+            QStringLiteral("https://gitlab.com/group/repo/-/merge_requests/9"),
+            false);
+        QCOMPARE(pull.value(QStringLiteral("state")).toString(),
+                 QStringLiteral("context"));
+        QCOMPARE(pull.value(QStringLiteral("provider")).toString(),
+                 QStringLiteral("GitLab"));
+        QCOMPARE(pull.value(QStringLiteral("kind")).toString(),
+                 QStringLiteral("pull"));
+        QCOMPARE(client.requestedUrls.size(), 0);
+
+        controller.requestPreview(QStringLiteral("$issue"));
+        QCOMPARE(client.requestedUrls.size(), 1);
+    }
+
+    void anIssueCardDoesNotNeedPreviewSupport()
+    {
+        FakeClient client;
+        client.supports = false;
+        LinkPreviewController controller;
+        controller.setClient(&client);
+
+        const QVariantMap state = controller.previewFor(
+            QStringLiteral("$1"),
+            QStringLiteral("https://codeberg.org/a/b/issues/4"), false);
+        QCOMPARE(state.value(QStringLiteral("state")).toString(),
+                 QStringLiteral("context"));
+        QCOMPARE(client.requestedUrls.size(), 0);
+
+        const QVariantMap ordinary = controller.previewFor(
+            QStringLiteral("$2"),
+            QStringLiteral("https://example.org/a"), false);
+        QCOMPARE(ordinary.value(QStringLiteral("state")).toString(),
+                 QStringLiteral("none"));
+    }
+
+    void aHostOutsideTheForgeListStaysAnOrdinaryLink()
+    {
+        FakeClient client;
+        LinkPreviewController controller;
+        controller.setClient(&client);
+
+        const QVariantMap state = controller.previewFor(
+            QStringLiteral("$1"),
+            QStringLiteral("https://git.example.org/o/r/issues/1"), false);
+        QCOMPARE(state.value(QStringLiteral("state")).toString(),
+                 QStringLiteral("requires_action"));
+        QCOMPARE(client.requestedUrls.size(), 0);
+    }
+
+    void aConfiguredPreviewPolicyStillLoadsAnIssueLink()
+    {
+        FakeClient client;
+        LinkPreviewController controller;
+        controller.setAutoLoadUnencrypted(true);
+        controller.setClient(&client);
+
+        const QVariantMap state = controller.previewFor(
+            QStringLiteral("$1"),
+            QStringLiteral("https://github.com/octo/repo/issues/7"), false);
+        QCOMPARE(state.value(QStringLiteral("state")).toString(),
+                 QStringLiteral("loading"));
+        QCOMPARE(client.requestedUrls.size(), 1);
+    }
+
     void controllerDefaultsToNoAutomaticFetch()
     {
         FakeClient client;

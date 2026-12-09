@@ -154,6 +154,28 @@ TestCase {
         verify(ring && ring.visible)
     }
 
+    function test_removingTheCurrentTileSelectsItsNeighbour() {
+        var b = make("image", 5)
+        var grid = findAll(b, function(i) { return i.objectName === "" && i.cellWidth !== undefined }, [])[0]
+        verify(grid, "grid")
+        grid.forceActiveFocus()
+        verify(grid.activeFocus)
+        keyClick(Qt.Key_Right)
+        keyClick(Qt.Key_Right)
+        compare(grid.currentIndex, 2)
+        compare(grid.currentItem.eventId, "$e2")
+        b.model.remove(2)
+        compare(grid.currentIndex, 2)
+        tryVerify(function() {
+            return grid.currentItem !== null && grid.currentItem.eventId === "$e3"
+        }, 2000, "removing the current tile must select the next one")
+        keyClick(Qt.Key_Right)
+        compare(grid.currentIndex, 3)
+        tryVerify(function() {
+            return grid.currentItem !== null && grid.currentItem.eventId === "$e4"
+        }, 2000)
+    }
+
     function test_middleClickScrollerIsPresentOverTheResults() {
         var b = make("image", 3)
         var s = find(b, "mediaBrowserMiddleClickScroller")

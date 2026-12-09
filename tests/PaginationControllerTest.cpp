@@ -1494,6 +1494,69 @@ private Q_SLOTS:
         QCOMPARE(located.count(), 0);
     }
 
+    void aJumpBeforeTheTimelineIsReadyRunsWhenItArrives()
+    {
+        FakeClient client;
+        TimelineModel model;
+        model.setClient(&client);
+        model.setRoomId(kRoomA);
+        PaginationController controller;
+        controller.setClient(&client);
+        controller.setTimelineModel(&model);
+        controller.setRoomId(kRoomA);
+        QSignalSpy located(&controller, &PaginationController::targetLocated);
+
+        // The room's initial fill has already finished, so nothing but the
+        // jump itself can fetch the target.
+        Q_EMIT client.paginationStateChanged(kRoomA);
+        QCOMPARE(client.loadOlderCalls, 1);
+        client.beginLoading(kRoomA);
+        client.completeBatch(kRoomA, 1, false);
+        client.timelineActive = false;
+
+        const QString targetId = QStringLiteral("$not-loaded-yet:example.org");
+        controller.jumpToEvent(targetId);
+        QVERIFY(controller.navigating());
+        QCOMPARE(client.loadOlderCalls, 1);
+
+        client.timelineActive = true;
+        Q_EMIT client.paginationStateChanged(kRoomA);
+        QCOMPARE(client.loadOlderCalls, 2);
+        client.beginLoading(kRoomA);
+        client.completeEvents(kRoomA, { makeEvent(targetId) }, false);
+
+        QTRY_COMPARE_WITH_TIMEOUT(located.count(), 1, 2000);
+        QCOMPARE(controller.highlightedEventId(), targetId);
+        QCOMPARE(model.rowForStableId(targetId),
+                 located.first().at(0).toInt());
+    }
+
+    void aJumpSurvivesTheTargetRoomsFirstTimelineReset()
+    {
+        FakeClient client;
+        client.timelineActive = false;
+        TimelineModel model;
+        model.setClient(&client);
+        model.setRoomId(kRoomA);
+        PaginationController controller;
+        controller.setClient(&client);
+        controller.setTimelineModel(&model);
+        controller.setRoomId(kRoomA);
+        QSignalSpy located(&controller, &PaginationController::targetLocated);
+
+        const QString targetId = QStringLiteral("$search-hit:example.org");
+        controller.jumpToEvent(targetId);
+        QCOMPARE(client.loadOlderCalls, 0);
+        client.timelines[kRoomA] = { makeEvent(targetId) };
+        client.timelineActive = true;
+        Q_EMIT client.timelineReset(kRoomA);
+
+        QCOMPARE(located.count(), 1);
+        QCOMPARE(controller.highlightedEventId(), targetId);
+        QCOMPARE(model.rowForStableId(targetId),
+                 located.first().at(0).toInt());
+    }
+
     void roomScrollAnchorRestoresEventAndFollowingLatest()
     {
         FakeClient client;
@@ -1586,6 +1649,43 @@ private Q_SLOTS:
         QCOMPARE(controller.savedSelection(kRoomA), QString());
     }
 
+    void offscreenSelectionIsDiscardedInsteadOfOnlyIgnoringItsLanding()
+    {
+        FakeClient client;
+        client.timelines[kRoomA] = { makeEvent(QStringLiteral("$anchor")),
+                                     makeEvent(QStringLiteral("$picked")) };
+        TimelineModel model;
+        model.setClient(&client);
+        model.setRoomId(kRoomA);
+        PaginationController controller;
+        controller.setClient(&client);
+        controller.setTimelineModel(&model);
+        controller.setRoomId(kRoomA);
+        QSignalSpy located(&controller, &PaginationController::targetLocated);
+        QSignalSpy latest(&controller, &PaginationController::restoreLatestRequested);
+        controller.saveFollowingLatest(kRoomA);
+        controller.saveSelection(kRoomA, QStringLiteral("$picked"));
+        controller.setSelectionOnScreen(kRoomA, true);
+        QCOMPARE(controller.savedSelection(kRoomA), QStringLiteral("$picked"));
+        QVERIFY(controller.hasHistoricalReturn(kRoomA, 2));
+        controller.setSelectionOnScreen(kRoomA, false);
+        QCOMPARE(controller.savedSelection(kRoomA), QString());
+        QVERIFY(!controller.hasHistoricalReturn(kRoomA, 2));
+        controller.restoreConversation(kRoomA, 2);
+        QCOMPARE(latest.count(), 1);
+        QCOMPARE(located.count(), 0);
+
+        controller.saveScrollAnchor(kRoomA, QStringLiteral("$anchor"), 17.5, false);
+        controller.saveSelection(kRoomA, QStringLiteral("$picked"));
+        controller.setSelectionOnScreen(kRoomA, false);
+        QCOMPARE(controller.savedSelection(kRoomA), QString());
+        controller.restoreConversation(kRoomA, 2);
+        QCOMPARE(latest.count(), 1);
+        QCOMPARE(located.count(), 1);
+        QCOMPARE(located.last().at(0).toInt(), model.rowForStableId(QStringLiteral("$anchor")));
+        QCOMPARE(located.last().at(1).toReal(), 17.5);
+    }
+
     void anUnreachableSelectionFallsBackToThePreviousPosition()
     {
         FakeClient client;
@@ -1615,6 +1715,7 @@ private Q_SLOTS:
         QCOMPARE(located.first().at(0).toInt(),
                  model.rowForStableId(QStringLiteral("$anchor")));
         QCOMPARE(located.first().at(1).toReal(), 9.0);
+        QCOMPARE(controller.savedSelection(kRoomA), QString());
     }
 
     void forgetAccountClearsThatAccountsRoomScrollAnchors()

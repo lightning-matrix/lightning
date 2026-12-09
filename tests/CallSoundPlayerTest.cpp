@@ -1,5 +1,6 @@
 #include "calls/CallSoundPlayer.h"
 #include "calls/CallSoundRebuild.h"
+#include "calls/SoundSourceSnapshot.h"
 #include "calls/PulseServerProbe.h"
 
 #include <QElapsedTimer>
@@ -346,6 +347,37 @@ false);
             QStringLiteral(R"(\bQSoundEffect\s*(\*|::|\(|\{)|new\s+QSoundEffect\b)"));
         QVERIFY2(!usesQSoundEffect.match(code.mid(begin, end - begin)).hasMatch(),
                  "the mixed cues use QSoundEffect");
+    }
+
+    void delayedEffectsWorkOutlivesPlayerTeardown()
+    {
+        auto snapshot = std::make_shared<SoundSourceSnapshot>();
+        QHash<QString, QString> paths;
+        paths.insert(QStringLiteral("ring"),
+                     QStringLiteral(SOUNDS_DIR "/connected.wav"));
+        snapshot->replace(paths);
+
+        QSemaphore started;
+        QSemaphore release;
+        QSemaphore answered;
+        QString seen;
+        {
+            CallSoundPlayer player(CallSoundPlayer::ForTest{}, true, snapshot);
+            player.postSourcePathAfterForTest(
+                QStringLiteral("ring"),
+                [&] {
+                    started.release();
+                    release.acquire();
+                },
+                [&](QString path) {
+                    seen = std::move(path);
+                    answered.release();
+                });
+            QVERIFY(started.tryAcquire(1, 2000));
+        }
+        release.release();
+        QVERIFY(answered.tryAcquire(1, 5000));
+        QCOMPARE(seen, QStringLiteral(SOUNDS_DIR "/connected.wav"));
     }
 
     void thePulseServerSocketIsFoundAsLibpulseFindsIt()

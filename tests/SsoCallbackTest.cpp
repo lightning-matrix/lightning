@@ -97,6 +97,13 @@ QString pathOf(const OAuthCallbackServer &server)
     return slash < 0 ? QString() : uri.mid(slash);
 }
 
+QStringList capturedLogLines;
+
+void captureLogLine(QtMsgType, const QMessageLogContext &, const QString &message)
+{
+    capturedLogLines.append(message);
+}
+
 }
 
 class SsoCallbackTest : public QObject
@@ -519,6 +526,226 @@ private Q_SLOTS:
                                                         "&error_description=nope")));
         QVERIFY(failed.wait(3000));
         QCOMPARE(failed.at(0).at(0).toString(), QStringLiteral("access_denied"));
+    }
+
+    void aWrongOAuthCallbackSecretIsNotConsumedAsTheCallback()
+    {
+        OAuthCallbackServer server;
+        server.setFlow(OAuthCallbackServer::Flow::OAuth);
+        QVERIFY(server.listen());
+        const quint16 port = portOf(server);
+        QString wrongPath = pathOf(server);
+        wrongPath[wrongPath.size() - 1] =
+            wrongPath.endsWith(QLatin1Char('0')) ? QLatin1Char('1') : QLatin1Char('0');
+        QVERIFY(wrongPath != pathOf(server));
+
+        QSignalSpy received(&server, &OAuthCallbackServer::callbackReceived);
+        QSignalSpy failed(&server, &OAuthCallbackServer::callbackFailed);
+        QVERIFY(deliver(port, wrongPath + QStringLiteral("?code=attacker&state=x")));
+        QTest::qWait(200);
+        QCOMPARE(received.count(), 0);
+        QCOMPARE(failed.count(), 0);
+        QVERIFY(server.isListening());
+
+        QVERIFY(deliver(port, pathOf(server) + QStringLiteral("?code=real&state=x")));
+        QVERIFY(received.wait(3000));
+        QCOMPARE(received.count(), 1);
+        QVERIFY(received.at(0).at(0).toString().contains(QStringLiteral("code=real")));
+    }
+
+    void anOAuthCallbackWithNeitherCodeNorErrorEndsAsAFailure()
+    {
+        for (const QString &suffix : { QString(),
+                                       QStringLiteral("?state=xyz"),
+                                       QStringLiteral("?code=&state=xyz") }) {
+            OAuthCallbackServer server;
+            server.setFlow(OAuthCallbackServer::Flow::OAuth);
+            QVERIFY(server.listen());
+            QSignalSpy received(&server, &OAuthCallbackServer::callbackReceived);
+            QSignalSpy failed(&server, &OAuthCallbackServer::callbackFailed);
+            QVERIFY(deliver(portOf(server), pathOf(server) + suffix));
+            QVERIFY2(failed.wait(3000), qPrintable(suffix));
+            QCOMPARE(received.count(), 0);
+            QCOMPARE(failed.count(), 1);
+            QCOMPARE(failed.at(0).at(0).toString(), QStringLiteral("invalid_response"));
+            QVERIFY(!server.isListening());
+        }
+    }
+
+    void anOverlargeOAuthRequestDoesNotConsumeTheCallback()
+    {
+        OAuthCallbackServer server;
+        server.setFlow(OAuthCallbackServer::Flow::OAuth);
+        server.setRequestDeadline(std::chrono::milliseconds(30000));
+        QVERIFY(server.listen());
+        const quint16 port = portOf(server);
+        QSignalSpy received(&server, &OAuthCallbackServer::callbackReceived);
+        QSignalSpy failed(&server, &OAuthCallbackServer::callbackFailed);
+
+        QTcpSocket flood;
+        flood.connectToHost(QHostAddress::LocalHost, port);
+        QVERIFY(flood.waitForConnected(3000));
+        flood.write("GET " + pathOf(server).toUtf8() + "?code="
+                    + QByteArray(64 * 1024, 'x'));
+        flood.flush();
+        // The listener must drop it well before the idle deadline, with the
+        // client still open.
+        QTRY_COMPARE_WITH_TIMEOUT(flood.state(), QAbstractSocket::UnconnectedState, 3000);
+        QCOMPARE(received.count(), 0);
+        QCOMPARE(failed.count(), 0);
+        QVERIFY(server.isListening());
+        QCOMPARE(server.pendingConnectionCount(), 0);
+
+        QVERIFY(deliver(port, pathOf(server) + QStringLiteral("?code=real&state=x")));
+        QVERIFY(received.wait(3000));
+        QCOMPARE(received.count(), 1);
+        QVERIFY(!server.isListening());
+    }
+
+    void aCallbackDoesNotPutItsSecretInTheLog()
+    {
+        OAuthCallbackServer server;
+        server.setFlow(OAuthCallbackServer::Flow::OAuth);
+        QVERIFY(server.listen());
+        QSignalSpy received(&server, &OAuthCallbackServer::callbackReceived);
+        const QString code = QStringLiteral("code-9f3a2b7c1d");
+        const QString state = QStringLiteral("state-5c1b4e8d2a");
+        const QString target = pathOf(server)
+            + QStringLiteral("?code=%1&state=%2").arg(code, state);
+
+        capturedLogLines.clear();
+        const QtMessageHandler previous = qInstallMessageHandler(captureLogLine);
+        const bool delivered = deliver(portOf(server), target);
+        if (delivered)
+            received.wait(3000);
+        QTest::qWait(100);
+        qInstallMessageHandler(previous);
+
+        QVERIFY(delivered);
+        QCOMPARE(received.count(), 1);
+        const QString logs = capturedLogLines.join(QLatin1Char('\n'));
+        QVERIFY2(!logs.contains(code), "the callback code appeared in a log line");
+        QVERIFY2(!logs.contains(state), "the callback state appeared in a log line");
+        QVERIFY2(!logs.contains(QStringLiteral("/callback/")),
+                 "the callback path appeared in a log line");
+        QVERIFY(!logs.isEmpty());
+    }
+
+    void aMatrixIdTypedAsTheServerIsProbedByItsServerName()
+    {
+        SsoMock client;
+        AuthManager auth(&client);
+        auth.discoverAuthMethods(QStringLiteral("@alice:example.org"));
+        QCOMPARE(client.discoveryRequests,
+                 QStringList{ QStringLiteral("https://example.org") });
+        QCOMPARE(auth.discoveredHomeserver(), QStringLiteral("https://example.org"));
+        QCOMPARE(auth.discoveryState(), QStringLiteral("probing"));
+
+        client.announce(QStringLiteral("https://example.org"), true, true, false);
+        QCOMPARE(auth.discoveryState(), QStringLiteral("done"));
+        QVERIFY(auth.serverOffersBrowserLogin());
+    }
+
+    void aServerTypedWithoutASchemeIsProbedOverHttps()
+    {
+        SsoMock client;
+        AuthManager auth(&client);
+        auth.discoverAuthMethods(QStringLiteral("example.org"));
+        QCOMPARE(client.discoveryRequests,
+                 QStringList{ QStringLiteral("https://example.org") });
+        QCOMPARE(auth.discoveredHomeserver(), QStringLiteral("https://example.org"));
+    }
+
+    void aServerWithNeitherBrowserMethodStillOffersItsPassword()
+    {
+        SsoMock client;
+        AuthManager auth(&client);
+        client.announce(QStringLiteral("https://password.example"), true, false, false);
+        QCOMPARE(auth.discoveryState(), QStringLiteral("done"));
+        QVERIFY(auth.serverOffersPassword());
+        QVERIFY(!auth.serverOffersBrowserLogin());
+        QVERIFY(!auth.serverOffersSso());
+        QVERIFY(!auth.serverCanCreateAccount());
+    }
+
+    void aFailedDiscoveryOffersNoSignInMethod()
+    {
+        SsoMock client;
+        AuthManager auth(&client);
+        auth.discoverAuthMethods(QStringLiteral("example.org"));
+        client.announce(QStringLiteral("https://example.org"), false, false, false);
+        QCOMPARE(auth.discoveryState(), QStringLiteral("failed"));
+        QVERIFY(!auth.serverOffersPassword());
+        QVERIFY(!auth.serverOffersBrowserLogin());
+        QVERIFY(!auth.serverOffersSso());
+        QCOMPARE(auth.discoveryProblem(), QStringLiteral("unreachable"));
+    }
+
+    void aLateDiscoveryAnswerCannotSpeakForTheServerOnScreen()
+    {
+        SsoMock client;
+        AuthManager auth(&client);
+        const QString first = QStringLiteral("https://first.example");
+        const QString second = QStringLiteral("https://second.example");
+        auth.discoverAuthMethods(first);
+        auth.discoverAuthMethods(second);
+        QCOMPARE(client.discoveryRequests, QStringList({ first, second }));
+        QCOMPARE(auth.discoveredHomeserver(), second);
+        QCOMPARE(auth.discoveryState(), QStringLiteral("probing"));
+
+        client.announce(first, false, true, false);
+        QCOMPARE(auth.discoveredHomeserver(), second);
+        QCOMPARE(auth.discoveryState(), QStringLiteral("probing"));
+        QVERIFY(!auth.serverOffersBrowserLogin());
+        QCOMPARE(client.discoveryRequests.size(), 2);
+
+        client.announce(second, false, false, false);
+        QCOMPARE(auth.discoveredHomeserver(), second);
+        QCOMPARE(auth.discoveryState(), QStringLiteral("failed"));
+        QVERIFY(!auth.serverOffersBrowserLogin());
+    }
+
+    void aLateDiscoveryAnswerCannotSpeakAfterTheFieldIsClearedOrInvalid()
+    {
+        const QString first = QStringLiteral("https://first.example");
+        const QString second = QStringLiteral("https://second.example");
+        const QString third = QStringLiteral("https://third.example");
+        for (const QString &deadInput : { QString(),
+                                          QStringLiteral("not an address") }) {
+            SsoMock client;
+            AuthManager auth(&client);
+            auth.discoverAuthMethods(first);
+            auth.discoverAuthMethods(second);
+            QCOMPARE(client.discoveryRequests, QStringList({ first, second }));
+            auth.discoverAuthMethods(deadInput);
+            const QString stateAfterClear = auth.discoveryState();
+            QVERIFY(stateAfterClear == QLatin1String("idle")
+                    || stateAfterClear == QLatin1String("failed"));
+            QVERIFY(auth.discoveredHomeserver().isEmpty());
+
+            client.announce(first, false, true, false);
+            client.announce(second, true, true, false);
+            QCOMPARE(auth.discoveryState(), stateAfterClear);
+            QVERIFY(auth.discoveredHomeserver().isEmpty());
+            QVERIFY(!auth.serverOffersBrowserLogin());
+            QVERIFY(!auth.serverCanCreateAccount());
+            QVERIFY(!auth.serverOffersPassword());
+            QVERIFY(!auth.serverOffersSso());
+            QCOMPARE(client.discoveryRequests.size(), 2);
+
+            auth.discoverAuthMethods(third);
+            QCOMPARE(client.discoveryRequests,
+                     QStringList({ first, second, third }));
+            client.announce(third, true, true, false);
+            QCOMPARE(auth.discoveryState(), QStringLiteral("done"));
+            QCOMPARE(auth.discoveredHomeserver(), third);
+            QVERIFY(auth.serverOffersBrowserLogin());
+
+            client.announce(second, false, true, false);
+            QCOMPARE(auth.discoveredHomeserver(), third);
+            QCOMPARE(auth.discoveryState(), QStringLiteral("done"));
+            QVERIFY(auth.serverOffersBrowserLogin());
+        }
     }
 
     void discoveryOffersSsoOnlyWhenTheServerAndTheBuildBothHaveIt()

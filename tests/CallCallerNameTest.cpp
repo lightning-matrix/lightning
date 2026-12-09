@@ -50,12 +50,41 @@ public:
             const QString user = it.key().mid(prefix.size());
             room.members.insert(user, MemberInfo{user, it.value(), QString()});
         }
+        if (roomId == kRoom) {
+            MemberInfo self;
+            self.userId = QStringLiteral("@me:x");
+            room.members.insert(self.userId, self);
+            MemberInfo caller;
+            caller.userId = kCaller;
+            caller.displayName =
+                names.value(prefix + kCaller, kCaller);
+            room.members.insert(caller.userId, caller);
+            if (names.contains(prefix + kCaller))
+                room.joinedMemberCount = 2;
+        }
         return room;
     }
     quint64 requestRoomMembers(const QString &roomId) override
     {
         memberRequests.append(roomId);
-        return 1;
+        const quint64 op = 1;
+        QVariantList rows;
+        for (const QString &user :
+             {QStringLiteral("@me:x"), QString(kCaller)}) {
+            QVariantMap row;
+            row.insert(QStringLiteral("user_id"), user);
+            row.insert(QStringLiteral("membership"), QStringLiteral("joined"));
+            rows.append(row);
+        }
+        QVariantMap snapshot;
+        snapshot.insert(QStringLiteral("ok"), true);
+        snapshot.insert(QStringLiteral("partial"), false);
+        snapshot.insert(QStringLiteral("current"), true);
+        snapshot.insert(QStringLiteral("truncated"), false);
+        snapshot.insert(QStringLiteral("joinedCount"), rows.size());
+        snapshot.insert(QStringLiteral("members"), rows);
+        Q_EMIT roomMembersReceived(op, roomId, snapshot);
+        return op;
     }
     QHash<QString, QString> names;
     QStringList memberRequests;
@@ -264,7 +293,7 @@ private Q_SLOTS:
         calls2.setBacklogSuppressed(false);
         known.emitCallSignalForTest(invite(QStringLiteral("call-k")));
         QCOMPARE(calls2.state(), CallController::State::Ringing);
-        QVERIFY(known.memberRequests.isEmpty());
+        QCOMPARE(known.memberRequests, QStringList{kRoom});
     }
 };
 

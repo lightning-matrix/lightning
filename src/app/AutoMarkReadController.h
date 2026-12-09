@@ -26,6 +26,8 @@ public:
     bool armed() const { return m_interval.isActive(); }
     bool passRunning() const { return !m_active.isEmpty() || !m_queue.isEmpty(); }
     QString account() const { return m_account; }
+    QStringList excludedRoomsForTest() const
+    { return m_excluded ? m_excluded() : QStringList{}; }
 
     void setIntervalMsForTest(int ms) { m_testIntervalMs = ms; rearm(); }
     void setStepTimeoutMsForTest(int ms) { m_stepTimeout.setInterval(ms); }

@@ -106,7 +106,7 @@ private Q_SLOTS:
                          "motion state.").arg(forbidden)));
         }
         QVERIFY(src.contains(QStringLiteral("property Timer ticker:")));
-        QVERIFY(!src.contains(QStringLiteral("app.timelineScroll.motionActive")));
+        QVERIFY(!src.contains(QStringLiteral("pane.timelineScroll.motionActive")));
         QVERIFY(src.contains(QStringLiteral("controller.motionStep(")));
     }
 
