@@ -59,6 +59,9 @@ public:
         QString fileName;
         QString mime;
         qint64 sizeBytes = 0;
+        // Modification time recorded for an externally supplied file; 0 for
+        // bytes and owned renditions.
+        qint64 attachedModifiedMs = 0;
         int width = 0;
         int height = 0;
         bool isImage = false;

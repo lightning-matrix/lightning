@@ -430,6 +430,7 @@ QString AttachmentQueueModel::addFile(const QUrl &fileUrl)
     entry.fileName =
         matrix::presentable_name::withoutFormatCharacters(info.fileName());
     entry.sizeBytes = info.size();
+    entry.attachedModifiedMs = info.lastModified().toMSecsSinceEpoch();
 
     const int row = static_cast<int>(m_entries.size());
     beginInsertRows({}, row, row);

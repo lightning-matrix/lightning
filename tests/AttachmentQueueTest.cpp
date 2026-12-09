@@ -2075,6 +2075,56 @@ private Q_SLOTS:
         QCOMPARE(client.fileSends, 2);
     }
 
+    void aFileChangedAfterAttachingIsNotSentWithStaleMetadata()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+
+        QTemporaryDir dir;
+        const QString path =
+            writeFile(dir, QStringLiteral("doc.bin"), QByteArray(16, 'a'));
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        QCOMPARE(composer.attachments()->rowCount(), 1);
+
+        writeFile(dir, QStringLiteral("doc.bin"), QByteArray(32, 'b'));
+        composer.send();
+
+        QCOMPARE(client.fileSends, 0);
+        const QModelIndex idx = composer.attachments()->index(0, 0);
+        QCOMPARE(composer.attachments()
+                     ->data(idx, AttachmentQueueModel::StateRole).toString(),
+                 QStringLiteral("failed"));
+        QVERIFY(composer.attachments()
+                    ->data(idx, AttachmentQueueModel::ErrorRole).toString()
+                    .contains(QStringLiteral("changed")));
+    }
+
+    void aSameSizeFileRewrittenAfterAttachingIsNotSent()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+
+        QTemporaryDir dir;
+        const QString path =
+            writeFile(dir, QStringLiteral("doc.bin"), QByteArray(16, 'a'));
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        QCOMPARE(composer.attachments()->rowCount(), 1);
+
+        QTest::qSleep(1100);
+        writeFile(dir, QStringLiteral("doc.bin"), QByteArray(16, 'b'));
+        composer.send();
+
+        QCOMPARE(client.fileSends, 0);
+        QCOMPARE(composer.attachments()
+                     ->data(composer.attachments()->index(0, 0),
+                            AttachmentQueueModel::StateRole).toString(),
+                 QStringLiteral("failed"));
+    }
+
     void audioSendCarriesItsDecodedDuration()
     {
         FakeClient client;
