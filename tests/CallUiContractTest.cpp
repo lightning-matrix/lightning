@@ -6652,7 +6652,7 @@ Item {
                 unwired.append(id);
         }
         QVERIFY2(timelineRows >= 4, "no TimelineContext rows were checked");
-        QCOMPARE(dialogRows, 3);
+        QCOMPARE(dialogRows, 6);
         QCOMPARE(settingsRows, 6);
         QCOMPARE(repliesRows, 3);
         const QString settingsSource = code(read(dir.filePath(QStringLiteral("SettingsScreen.qml"))));

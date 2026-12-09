@@ -2136,13 +2136,13 @@ private slots:
     {
         openSection(QStringLiteral("appearance"));
         auto *screen = item("settingsScreenRoot");
-        auto *row = item("settingsNavRow_shortcuts");
+        auto *row = item("settingsNavRow_about");
         QVERIFY(screen && row);
         QVERIFY(!row->property("hasOutline").toBool());
         QVERIFY(clickNavRowBody(row, nullptr));
-        QCOMPARE(screen->property("section").toString(), QStringLiteral("shortcuts"));
+        QCOMPARE(screen->property("section").toString(), QStringLiteral("about"));
         QVERIFY(clickNavRowBody(row, nullptr));
-        QCOMPARE(screen->property("section").toString(), QStringLiteral("shortcuts"));
+        QCOMPARE(screen->property("section").toString(), QStringLiteral("about"));
         openSection(QStringLiteral("appearance"));
     }
 

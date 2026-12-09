@@ -6544,6 +6544,7 @@ Item {
                                         objectName: shortcutCategoryCard.isDialogCategory
                                             ? "shortcutDialogsHeading" : ""
                                         text: shortcutCategoryCard.modelData.label
+                                        textFormat: Text.PlainText
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
                                         font.weight: AppTheme.weightStrong
