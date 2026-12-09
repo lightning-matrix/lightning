@@ -256,6 +256,7 @@ private:
     bool rosterIsExactlyTwo(const QString &sender) const;
     bool pendingInviteTerminal(const CallSignal &signal) const;
     void cancelPendingInvite();
+    void settlePendingInvite();
     void invalidateMembership(const QString &roomId);
     void invalidateRoomMembership(const QString &roomId);
     void requestCallerMembershipCheck(const QString &roomId,

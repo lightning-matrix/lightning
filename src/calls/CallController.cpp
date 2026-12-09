@@ -59,6 +59,11 @@ void CallController::onLifetimeExpired()
 {
     if (!sessionLive())
         return;
+    // The answer-production deadline can fire before the invite expires; fail the accepted call, not re-arm the ring.
+    if (m_state == State::Ringing && m_session.answerPending) {
+        onMediaFailed(m_session.callId, QStringLiteral("media_connection"));
+        return;
+    }
     if (m_state == State::Ringing && m_session.ringDeadlineMs > 0) {
         const qint64 remaining =
             m_session.ringDeadlineMs - QDateTime::currentMSecsSinceEpoch();
@@ -1411,6 +1416,13 @@ void CallController::cancelPendingInvite()
     m_membershipTimer.stop();
 }
 
+void CallController::settlePendingInvite()
+{
+    const QString callId = m_pendingInvite.signal.callId;
+    cancelPendingInvite();
+    rememberEnded(callId);
+}
+
 void CallController::invalidateMembership(const QString &roomId)
 {
     if (!m_client || roomId.isEmpty())
@@ -1620,7 +1632,7 @@ void CallController::acceptIncomingInvite(const CallSignal &signal,
 void CallController::handleAnswer(const CallSignal &signal)
 {
     if (pendingInviteTerminal(signal)) {
-        cancelPendingInvite();
+        settlePendingInvite();
         return;
     }
     if (!matchesSession(signal))
@@ -1707,7 +1719,7 @@ void CallController::handleStreamMetadata(const CallSignal &signal)
 void CallController::handleHangup(const CallSignal &signal)
 {
     if (pendingInviteTerminal(signal)) {
-        cancelPendingInvite();
+        settlePendingInvite();
         return;
     }
     if (!matchesSession(signal))
@@ -1728,7 +1740,7 @@ void CallController::handleHangup(const CallSignal &signal)
 void CallController::handleReject(const CallSignal &signal)
 {
     if (pendingInviteTerminal(signal)) {
-        cancelPendingInvite();
+        settlePendingInvite();
         return;
     }
     if (!matchesSession(signal))
@@ -1748,7 +1760,7 @@ void CallController::handleReject(const CallSignal &signal)
 void CallController::handleSelectAnswer(const CallSignal &signal)
 {
     if (pendingInviteTerminal(signal)) {
-        cancelPendingInvite();
+        settlePendingInvite();
         return;
     }
     if (!matchesSession(signal))

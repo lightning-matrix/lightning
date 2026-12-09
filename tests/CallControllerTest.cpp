@@ -3769,9 +3769,52 @@ private Q_SLOTS:
         QCOMPARE(calls.state(), CallController::State::Idle);
 
         client.flushRoomMembers();
-        QCOMPARE(started.size(), 1);
-        QCOMPARE(calls.state(), CallController::State::Ringing);
+        QCOMPARE(started.size(), 0);
+        QCOMPARE(calls.state(), CallController::State::Idle);
         QVERIFY(client.sent.isEmpty());
+    }
+
+    void aCancelledPendingInviteIsNotRungAgainByItsReplay()
+    {
+        RecordingCallClient client;
+        client.simulatedUserId = QStringLiteral("@me:x");
+        CallController calls;
+        calls.setClient(&client);
+        calls.setOwnUserId(QStringLiteral("@me:x"));
+        RoomInfo room;
+        room.id = QStringLiteral("!pending-replay:x");
+        MemberInfo self;
+        self.userId = QStringLiteral("@me:x");
+        room.members.insert(self.userId, self);
+        MemberInfo peer;
+        peer.userId = QStringLiteral("@peer:x");
+        room.members.insert(peer.userId, peer);
+        client.roomOverrides.insert(room.id, room);
+        client.deferMemberReplies = true;
+
+        QSignalSpy started(&calls, &CallController::incomingCallStarted);
+        const CallSignal invite =
+            freshInvite(QStringLiteral("call-pending-replay"), room.id);
+        client.emitSignal(invite);
+        QCOMPARE(client.memberRequests, 1);
+
+        CallSignal hangup;
+        hangup.kind = CallSignal::Kind::Hangup;
+        hangup.roomId = room.id;
+        hangup.eventId = QStringLiteral("$pending-replay-hangup");
+        hangup.sender = QStringLiteral("@peer:x");
+        hangup.callId = invite.callId;
+        hangup.partyId = QStringLiteral("peer-party");
+        hangup.reason = QStringLiteral("user_hangup");
+        client.emitSignal(hangup);
+        client.flushRoomMembers();
+        QCOMPARE(started.size(), 0);
+
+        client.emitSignal(invite);
+        client.flushRoomMembers();
+        QCOMPARE(client.memberRequests, 1);
+        QCOMPARE(started.size(), 0);
+        QCOMPARE(calls.state(), CallController::State::Idle);
     }
 
     void answerRevalidatesTheCurrentJoinedMembers()
@@ -5538,6 +5581,36 @@ true));
         QCOMPARE(calls.state(), CallController::State::Ended);
         QCOMPARE(calls.endReason(), CallController::EndReason::MediaFailed);
         QVERIFY(client.sent.isEmpty());
+    }
+
+    void anAnsweredInboundMediaProductionTimeoutEndsWithAConnectionFailure()
+    {
+        RecordingCallClient client;
+        FakeMediaBackend media;
+        CallController calls;
+        calls.setClient(&client);
+        calls.setMediaBackend(&media);
+        const auto invite = freshInvite(QStringLiteral("call-answer-media"));
+        client.storedDescriptions.insert(invite.eventId, QStringLiteral("v=0 offer"));
+        client.emitSignal(invite);
+        QCOMPARE(calls.state(), CallController::State::Ringing);
+        QVERIFY(calls.answer());
+        QCOMPARE(media.answerRequests.size(), 1);
+
+        QSignalSpy ended(&calls, &CallController::mediaFailureEnded);
+        QVERIFY(QMetaObject::invokeMethod(&calls, "onLifetimeExpired"));
+        QCOMPARE(calls.state(), CallController::State::Ended);
+        QCOMPARE(calls.endReason(), CallController::EndReason::MediaFailed);
+        QCOMPARE(ended.count(), 1);
+        QCOMPARE(ended.first().at(0).toString(), QStringLiteral("media_connection"));
+        QCOMPARE(ended.first().at(1).toBool(), false);
+        bool announced = false;
+        for (const auto &event : client.sent)
+            if (event.kind == QLatin1String("hangup")
+                && event.callId == invite.callId
+                && event.extra == QLatin1String("user_media_failed"))
+                announced = true;
+        QVERIFY(announced);
     }
 
     void sdpStoreIsBoundedSingleShotAndClearable()
