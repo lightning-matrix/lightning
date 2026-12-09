@@ -231,6 +231,15 @@ In room and thread composers, **Previous item** and **Next item** move the
 the highlighted emoji without sending the message. **Dismiss** closes the
 suggestions and leaves the draft and focus in the editor.
 
+In the compact reaction picker, **Previous item** and **Next item** move
+across the quick reactions and **More**. **Activate** highlights an item if
+none is selected, then picks the highlighted emoji or expands **More** on a
+separate press. In the expanded picker, the same keys move into
+and through the emoji grid, **Activate** reacts with the highlighted cell,
+and **Focus the text field** returns to search. **Dismiss** closes the
+skin-tone chooser first if it is open; a separate press closes the picker.
+`Ctrl+Enter` does not react unless you have assigned it to **Activate**.
+
 Settings also offers six unbound actions under **Settings navigation**:
 `settings.previousPage`, `settings.nextPage`,
 `settings.previousSubsection`, `settings.nextSubsection`,

@@ -247,9 +247,9 @@ private Q_SLOTS:
     {
         const QString picker = read(QStringLiteral(QML_DIR "/EmojiPicker.qml"));
         QVERIFY(picker.contains(QStringLiteral(
-            "Keys.onReturnPressed: picker.chooseFirstResult()")));
+            "Keys.onReturnPressed: (event) => { if (picker.canNativeActivate(event)) picker.chooseFirstResult() }")));
         QVERIFY(picker.contains(QStringLiteral(
-            "Keys.onEnterPressed: picker.chooseFirstResult()")));
+            "Keys.onEnterPressed: (event) => { if (picker.canNativeActivate(event)) picker.chooseFirstResult() }")));
         const int fn = picker.indexOf(QStringLiteral("function chooseFirstResult()"));
         QVERIFY(fn > 0);
         const int end = picker.indexOf(QStringLiteral("function choose(emoji"), fn);
@@ -286,8 +286,10 @@ private Q_SLOTS:
         const int emitAt = picker.indexOf(QStringLiteral("emojiChosen(emoji)"), chooseStart);
         QVERIFY(chooseStart >= 0 && recordAt > chooseStart && emitAt > recordAt);
         QVERIFY(picker.contains(QStringLiteral("if (closeAfterSelection) close()")));
-        QVERIFY(picker.contains(QStringLiteral("Keys.onReturnPressed: picker.choose(emoji)")));
-        QVERIFY(picker.contains(QStringLiteral("Keys.onSpacePressed: picker.choose(emoji)")));
+        QVERIFY(picker.contains(QStringLiteral(
+            "Keys.onReturnPressed: (event) => { if (picker.canNativeActivate(event)) picker.choose(emoji) }")));
+        QVERIFY(picker.contains(QStringLiteral(
+            "Keys.onSpacePressed: (event) => { if (picker.canNativeActivate(event)) picker.choose(emoji) }")));
         QVERIFY(picker.contains(QStringLiteral("Keys.onMenuPressed: if (hasSkinTones) openVariants()")));
         QVERIFY(picker.contains(QStringLiteral("No recently used emoji")));
         QVERIFY(picker.contains(QStringLiteral("No emoji found")));

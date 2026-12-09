@@ -1,7 +1,7 @@
 .pragma library
 .import QtQuick as Quick
 
-function visibleOrRevealCurrent(list, requireFullRow = false) {
+function visibleOrRevealCurrent(list, requireFullRow = false, containMode = Quick.ListView.Contain) {
     list.forceLayout()
     const index = list.currentIndex
     if (index < 0 || index >= list.count || !list.visible || list.height <= 0)
@@ -15,6 +15,6 @@ function visibleOrRevealCurrent(list, requireFullRow = false) {
             return true
     }
     list.cancelFlick()
-    list.positionViewAtIndex(index, Quick.ListView.Contain)
+    list.positionViewAtIndex(index, containMode)
     return false
 }
