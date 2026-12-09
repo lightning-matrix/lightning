@@ -1478,7 +1478,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+10313"/>
+        <location filename="../src/app/AppController.cpp" line="+10319"/>
         <source>Room invitation</source>
         <translation>Приглашение в комнату</translation>
     </message>
@@ -1602,7 +1602,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Входящий вызов</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-7779"/>
+        <location filename="../src/app/AppController.cpp" line="-7785"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>Выход отменён, потому что учётная запись изменилась. Ничего не сброшено.</translation>
     </message>
@@ -1654,13 +1654,13 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     <message>
         <location line="+1"/>
         <location line="+44"/>
-        <location line="+6239"/>
+        <location line="+6245"/>
         <location line="+1178"/>
         <source>Not connected</source>
         <translation>Нет подключения</translation>
     </message>
     <message>
-        <location line="-7458"/>
+        <location line="-7464"/>
         <source>Connecting…</source>
         <translation>Подключение…</translation>
     </message>
@@ -1731,27 +1731,27 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4806"/>
+        <location line="+4812"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning не смог прочитать выбранный файл.</translation>
     </message>
     <message>
-        <location line="-4812"/>
+        <location line="-4818"/>
         <location line="+23"/>
-        <location line="+4804"/>
+        <location line="+4810"/>
         <source>A room-key import is already in progress.</source>
         <translation>Импорт ключей комнат уже выполняется.</translation>
     </message>
     <message>
-        <location line="-4824"/>
-        <location line="+4825"/>
+        <location line="-4830"/>
+        <location line="+4831"/>
         <location line="+1178"/>
         <source>Not signed in.</source>
         <translation>Вход не выполнен.</translation>
     </message>
     <message>
-        <location line="-5998"/>
+        <location line="-6004"/>
         <source>Room-key import failed.</source>
         <translation>Не удалось импортировать ключи комнат.</translation>
     </message>
@@ -1766,7 +1766,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1578"/>
+        <location line="+1584"/>
         <source>No answer.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1836,7 +1836,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Используйте реальные даты в формате YYYY-MM-DD; дата «С» не должна быть позже даты «По».</translation>
     </message>
     <message>
-        <location line="-7047"/>
+        <location line="-7053"/>
         <location line="+3305"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
@@ -1872,7 +1872,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2074"/>
+        <location line="+2080"/>
         <source>Calls aren&apos;t available while this account uses a proxy.</source>
         <translation>Звонки недоступны, пока эта учётная запись использует прокси.</translation>
     </message>
@@ -2142,8 +2142,8 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Отображаемые имена ограничены %1 символами.</translation>
     </message>
     <message>
-        <location line="-5816"/>
-        <location line="+5974"/>
+        <location line="-5822"/>
+        <location line="+5980"/>
         <location line="+919"/>
         <source>That account is not signed in on this device.</source>
         <translation>Вход в эту учётную запись на этом устройстве не выполнен.</translation>
