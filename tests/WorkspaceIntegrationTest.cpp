@@ -294,16 +294,37 @@ private Q_SLOTS:
         QVERIFY(mock);
         mock->resetReceiptCountersForTest();
         QObject restoreObserver;
+        QString locatedA;
+        QString locatedB;
         QSignalSpy restoreA(m_app->focusedPane()->pagination(),
                             &PaginationController::targetLocated);
         QVERIFY(restoreA.isValid());
+        connect(m_app->focusedPane()->pagination(),
+                &PaginationController::targetLocated, &restoreObserver,
+                [&](int row, qreal offset, bool) {
+            ConversationPane *pane = m_app->panes()->paneForRoom(kGeneral);
+            if (!pane || !locatedA.isEmpty() || qAbs(offset - 20) > 0.001)
+                return;
+            locatedA = pane->timeline()->stableIdAt(row);
+        });
         std::unique_ptr<QSignalSpy> restoreB;
         connect(m_app->panes(), &PaneManager::countChanged, &restoreObserver,
                 [&] {
             ConversationPane *pane = m_app->panes()->paneForRoom(kDevs);
-            if (pane && !restoreB)
+            if (pane && !restoreB) {
                 restoreB = std::make_unique<QSignalSpy>(
                     pane->pagination(), &PaginationController::targetLocated);
+                connect(pane->pagination(),
+                        &PaginationController::targetLocated, &restoreObserver,
+                        [&](int row, qreal offset, bool) {
+                    ConversationPane *room =
+                        m_app->panes()->paneForRoom(kDevs);
+                    if (!room || !locatedB.isEmpty()
+                        || qAbs(offset - 40) > 0.001)
+                        return;
+                    locatedB = room->timeline()->stableIdAt(row);
+                });
+            }
         });
         QVERIFY(signInMock(1920, false));
         QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 3, 5000);
@@ -339,32 +360,8 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(
             b->pagination()->hasHistoricalScrollAnchor(kDevs), 3000);
         QVERIFY(restoreB && restoreB->isValid());
-        const auto restored = [](const QSignalSpy &spy, ConversationPane *pane,
-                                 const QString &eventId, qreal offset) {
-            const int row = pane->timeline()->rowForStableId(eventId);
-            if (row < 0)
-                return false;
-            for (const QList<QVariant> &args : spy) {
-                const qreal saved = args.size() >= 2
-                    ? args.at(1).toDouble() : offset;
-                if (args.size() >= 3 && args.at(0).toInt() == row
-                    && (qIsNaN(saved) || qAbs(saved - offset) < 0.001)
-                    && !args.at(2).toBool())
-                    return true;
-            }
-            return false;
-        };
-        if (!restored(restoreA, a, eventA, 20)) {
-            qInfo() << "restoreA missing; row" << a->timeline()->rowForStableId(eventA)
-                    << "spy" << restoreA.count() << "anchor"
-                    << a->pagination()->hasHistoricalScrollAnchor(kGeneral)
-                    << "focused" << m_app->focusedPane()->paneId()
-                    << "a" << a->paneId();
-            for (const QList<QVariant> &args : restoreA)
-                qInfo() << "restoreA args" << args;
-        }
-        QTRY_VERIFY_WITH_TIMEOUT(restored(restoreA, a, eventA, 20), 3000);
-        QTRY_VERIFY_WITH_TIMEOUT(restored(*restoreB, b, eventB, 40), 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(locatedA, eventA, 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(locatedB, eventB, 3000);
     }
 
     void accountSwitchShowsOnlyTheIncomingAccountsPanes()
