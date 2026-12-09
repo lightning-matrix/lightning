@@ -11895,6 +11895,13 @@ void AppController::onLiveSwitchReleased(const QString &target, int result)
             endLiveSwitchWithoutSession();
         return;
     }
+    if (m_pendingMatrixLink && m_pendingMatrixLink->userId == target) {
+        const quint64 request = m_pendingMatrixLink->request;
+        QMetaObject::invokeMethod(this, [this, request] {
+            if (m_pendingMatrixLink && m_pendingMatrixLink->request == request)
+                dispatchMatrixLink();
+        }, Qt::QueuedConnection);
+    }
     switch (Release(result)) {
     case Release::Free:
         noteLiveAccountsStep(QStringLiteral("switch:free"), target);
@@ -11906,14 +11913,6 @@ void AppController::onLiveSwitchReleased(const QString &target, int result)
             dispatchAccountAction(action);
         } else {
             switchToAccount(target);
-        }
-        if (m_pendingMatrixLink && m_pendingMatrixLink->userId == target) {
-            const quint64 request = m_pendingMatrixLink->request;
-            QMetaObject::invokeMethod(this, [this, request] {
-                if (m_pendingMatrixLink
-                    && m_pendingMatrixLink->request == request)
-                    dispatchMatrixLink();
-            }, Qt::QueuedConnection);
         }
         m_liveSwitchReleased.clear();
         if (m_sessionPool && !m_accountSwitching
@@ -11927,8 +11926,6 @@ void AppController::onLiveSwitchReleased(const QString &target, int result)
         return;
     case Release::StoreBusy:
         noteLiveAccountsStep(QStringLiteral("switch:store-busy"), target);
-        if (m_pendingMatrixLink && m_pendingMatrixLink->userId == target)
-            clearPendingMatrixLink();
         cancelParkedOpenFor(target);
         m_sessionPool->abandonRelease(target);
         if (m_sessionPool->liveState(target) == AccountActivityModel::StoreBusy) {
@@ -11945,8 +11942,6 @@ void AppController::onLiveSwitchReleased(const QString &target, int result)
         return;
     case Release::Cancelled:
         noteLiveAccountsStep(QStringLiteral("switch:cancelled"), target);
-        if (m_pendingMatrixLink && m_pendingMatrixLink->userId == target)
-            clearPendingMatrixLink();
         cancelParkedOpenFor(target);
         endLiveSwitchWithoutSession();
         if (auto *queue = notificationActionQueue(this))
@@ -12116,11 +12111,16 @@ bool AppController::openUnifiedInboxEntry(const QString &accountUserId,
             && !m_accountSwitching && m_client->isLoggedIn()
             && accountUserId == m_client->currentUserId()))
         return false;
-    if (m_liveRemovals.contains(accountUserId))
-        return false;
-    if (m_accountActivity) {
-        if (m_accountActivity->isRemoved(accountUserId))
+    const bool removed = m_liveRemovals.contains(accountUserId)
+        || (m_accountActivity && m_accountActivity->isRemoved(accountUserId));
+    if (removed) {
+        // A refused click is still handled: the row must not fall back to the
+        // foreground account.
+        if (m_settings->hasSavedAccount(accountUserId))
             return false;
+        Q_EMIT errorReported(
+            tr("That account is not signed in on this device."));
+        return true;
     }
     qCInfo(lcApp) << "unified inbox open for another account acct="
                   << matrix::app_data::safeUserSlug(accountUserId);
