@@ -28,6 +28,34 @@ class DiscoverJoinDialogContractTest : public QObject
     Q_OBJECT
 
 private slots:
+    void anEventLinkToAThreadRootOpensTheThreadAfterTheJump()
+    {
+        const QString src = read(QStringLiteral("DiscoverJoinDialog.qml"));
+        QVERIFY(!src.isEmpty());
+        const QString open = block(src, QStringLiteral("function openLinkedThreadIfRoot("),
+                                   QStringLiteral("\n    }"));
+        QVERIFY(!open.isEmpty());
+        QVERIFY2(open.contains(QStringLiteral("model.eventIdAt(row) !== eventId")),
+                 "an unrelated navigation must not consume the armed link");
+        QVERIFY2(open.contains(QStringLiteral("model.isThreadRootEvent(eventId)")),
+                 "the thread must only open for an event that is a thread root");
+        QVERIFY2(open.contains(QStringLiteral("app.thread.openThread(root.threadLinkRoom, eventId)")),
+                 "the thread must open in the linked room");
+        QVERIFY2(src.contains(QStringLiteral("openLinkedThreadIfRoot(app.timeline, row)")),
+                 "the loaded-room jump must be covered");
+        QVERIFY2(src.contains(QStringLiteral("openLinkedThreadIfRoot(app.eventContext.model, row)")),
+                 "the context-open jump (an event that is not loaded) must be covered");
+        const QString joined = block(src, QStringLiteral("var eventId = root.resolved.eventId"),
+                                     QStringLiteral("root.finishLinkFlow()"));
+        QVERIFY2(joined.contains(QStringLiteral("root.threadLinkEvent = eventId")),
+                 "the link flow must arm the thread open before it jumps");
+        const QString reset = block(src, QStringLiteral("function resetAll()"),
+                                    QStringLiteral("\n    }"));
+        QVERIFY2(!reset.isEmpty(), "resetAll must be found");
+        QVERIFY2(!reset.contains(QStringLiteral("threadLink")),
+                 "finishLinkFlow calls resetAll, which would disarm it");
+    }
+
     void resetAllClearsTheBrowseState()
     {
         const QString src = read(QStringLiteral("DiscoverJoinDialog.qml"));
