@@ -61,8 +61,7 @@ bool paletteOnly(const QString &id)
 bool allowsUnboundDefault(const QString &id, int context)
 {
     return context == ShortcutRegistry::SettingsContext || paletteOnly(id)
-           || id == QStringLiteral("dialog.activate")
-           || id == QStringLiteral("dialog.focusInput");
+           || id == QStringLiteral("dialog.activate");
 }
 }
 
@@ -236,7 +235,7 @@ private Q_SLOTS:
                                            QStringLiteral("Esc")).isEmpty());
     }
 
-    void dialogActivationAndInputFocusAreOptInAndPersist()
+    void dialogActionsHaveScopedDefaultsAndPersistOverrides()
     {
         SettingsManager settings;
         const QString activate = QStringLiteral("dialog.activate");
@@ -247,7 +246,9 @@ private Q_SLOTS:
             QCOMPARE(roleFor(registry, activate, ShortcutRegistry::ContextRole), context);
             QCOMPARE(roleFor(registry, focus, ShortcutRegistry::ContextRole), context);
             QVERIFY(registry.defaultSequenceFor(activate).isEmpty());
-            QVERIFY(registry.defaultSequenceFor(focus).isEmpty());
+            QCOMPARE(registry.defaultSequenceFor(focus), QStringLiteral("Ctrl+L"));
+            QCOMPARE(registry.dialogActionForKey(Qt::Key_L, Qt::ControlModifier), focus);
+            QCOMPARE(registry.sequenceFor(QStringLiteral("composer.focus")), QStringLiteral("Ctrl+L"));
             QVERIFY(!registry.validationError(focus, QStringLiteral("J")).isEmpty());
             QCOMPARE(registry.setBinding(activate, QStringLiteral("Alt+Return")), QString());
             QCOMPARE(registry.setBinding(focus, QStringLiteral("Alt+F")), QString());
@@ -1056,8 +1057,13 @@ private Q_SLOTS:
                  QStringList({ QStringLiteral("Ctrl+B"),
                                QStringLiteral("Ctrl+C"),
                                QStringLiteral("Ctrl+K"),
+                               QStringLiteral("Ctrl+L"),
                                QStringLiteral("Ctrl+Shift+G"),
                                QStringLiteral("Ctrl+U") }));
+        auto focusIds = idsBySequence.value(QStringLiteral("Ctrl+L"));
+        focusIds.sort();
+        QCOMPARE(focusIds, (QStringList{QStringLiteral("composer.focus"),
+                                        QStringLiteral("dialog.focusInput")}));
         QCOMPARE(idsBySequence.value(QStringLiteral("Ctrl+U")).size(), 2);
         QCOMPARE(idsBySequence.value(QStringLiteral("Ctrl+C")).size(), 2);
         QCOMPARE(idsBySequence.value(QStringLiteral("Ctrl+K")).size(), 2);

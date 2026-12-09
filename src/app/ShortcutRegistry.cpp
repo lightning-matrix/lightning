@@ -597,7 +597,7 @@ void ShortcutRegistry::buildTables()
         { QStringLiteral("dialog.activate"), dialogCat,
           tr("Activate the selected item"), {}, DialogContext },
         { QStringLiteral("dialog.focusInput"), dialogCat,
-          tr("Focus the text field"), {}, DialogContext },
+          tr("Focus the text field"), QStringLiteral("Ctrl+L"), DialogContext },
         { QStringLiteral("dialog.close"), dialogCat,
           tr("Dismiss the current dialog, popup or menu"),
           QStringLiteral("Ctrl+C"), DialogContext },

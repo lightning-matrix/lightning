@@ -171,7 +171,7 @@ under **Dialogs** in Settings → Keyboard shortcuts:
 | Ctrl+J | `dialog.nextItem` | Select the next item or Settings section. |
 | Ctrl+C | `dialog.close` | Dismiss the current surface or Settings layer. |
 | Unbound | `dialog.activate` | Activate the highlighted result, command or menu item. |
-| Unbound | `dialog.focusInput` | Return focus to the search field without changing the query. |
+| Ctrl+L | `dialog.focusInput` | Return focus to the search field without changing the query. |
 
 Activity opens with its list focused. From search, **Next item** moves
 focus to the first result and **Previous item** to the last. Down still
