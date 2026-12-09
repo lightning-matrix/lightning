@@ -2619,6 +2619,7 @@ private Q_SLOTS:
         client.m_rustHandle =
             mx_rust_create(store.path().toUtf8().constData());
         QVERIFY(client.m_rustHandle);
+        client.m_handleGeneration = client.m_lifecycle.beginSession();
         const auto cleanup = qScopeGuard([&] {
             mx_rust_destroy(client.m_rustHandle);
             client.m_rustHandle = nullptr;
@@ -2747,6 +2748,31 @@ private Q_SLOTS:
         QCOMPARE(published.count(), 1);
 
         QCOMPARE(client.admitOperationForTest(
+                     90, matrix::operations::Family::Calls,
+                     QStringLiteral("rtc_publish"),
+                     QStringLiteral("!room:example.org")),
+                 90ull);
+        deliver(client, rtcPublishedResult(90, true, QString()));
+        QCOMPARE(published.count(), 2);
+        QCOMPARE(published.at(1).at(0).toULongLong(), 90ull);
+        QCOMPARE(published.at(1).at(1).toBool(), true);
+        QCOMPARE(published.at(1).at(2).toString(), QString());
+        QCOMPARE(published.at(1).at(3).toString(), QStringLiteral("$event"));
+        QCOMPARE(published.at(1).at(4).toString(), QStringLiteral("delay-1"));
+
+        QCOMPARE(client.admitOperationForTest(
+                     92, matrix::operations::Family::Calls,
+                     QStringLiteral("rtc_publish"),
+                     QStringLiteral("!room:example.org")),
+                 92ull);
+        deliver(client, rtcPublishedResult(92, false,
+                                           QStringLiteral("cancelled")));
+        QCOMPARE(published.count(), 3);
+        QCOMPARE(published.at(2).at(1).toBool(), false);
+        QCOMPARE(published.at(2).at(2).toString(),
+                 QStringLiteral("cancelled"));
+
+        QCOMPARE(client.admitOperationForTest(
                      83, matrix::operations::Family::Calls,
                      QStringLiteral("rtc_restart")),
                  83ull);
@@ -2767,8 +2793,15 @@ private Q_SLOTS:
                  84ull);
         deliver(client, rtcRetractedResult(84, false,
                                            QStringLiteral("network")));
-        QCOMPARE(retracted.count(), 2);
-        QCOMPARE(retracted.at(1).at(1).toBool(), false);
+        QCOMPARE(client.admitOperationForTest(
+                     91, matrix::operations::Family::Calls,
+                     QStringLiteral("rtc_retract"),
+                     QStringLiteral("!room:example.org")),
+                 91ull);
+        deliver(client, rtcRetractedResult(91, true, QString()));
+        QCOMPARE(retracted.count(), 3);
+        QCOMPARE(retracted.at(2).at(0).toULongLong(), 91ull);
+        QCOMPARE(retracted.at(2).at(1).toBool(), true);
         QCOMPARE(client.operationDiagnosticsForTest().duplicate, 2ull);
     }
 
@@ -2777,17 +2810,48 @@ private Q_SLOTS:
         SettingsManager settings;
         settings.setSecretStore(nullptr);
         RustSdkMatrixClient client(&settings);
+        QSignalSpy session(&client, &MatrixClient::rtcSessionReceived);
+        QSignalSpy transports(&client, &MatrixClient::rtcTransportsReceived);
+        QSignalSpy published(&client, &MatrixClient::rtcMembershipPublished);
+        QSignalSpy retracted(&client, &MatrixClient::rtcMembershipRetracted);
         QCOMPARE(client.admitOperationForTest(
                      85, matrix::operations::Family::Calls,
                      QStringLiteral("rtc_session"),
                      QStringLiteral("!room:example.org")),
                  85ull);
-        QSignalSpy session(&client, &MatrixClient::rtcSessionReceived);
+        QCOMPARE(client.admitOperationForTest(
+                     93, matrix::operations::Family::Calls,
+                     QStringLiteral("rtc_publish"),
+                     QStringLiteral("!room:example.org")),
+                 93ull);
+        QCOMPARE(client.admitOperationForTest(
+                     94, matrix::operations::Family::Calls,
+                     QStringLiteral("rtc_retract"),
+                     QStringLiteral("!room:example.org")),
+                 94ull);
+        QCOMPARE(client.admitOperationForTest(
+                     95, matrix::operations::Family::Calls,
+                     QStringLiteral("rtc_transports"),
+                     QStringLiteral("!room:example.org")),
+                 95ull);
+        QCOMPARE(client.admitOperationForTest(
+                     96, matrix::operations::Family::Calls,
+                     QStringLiteral("rtc_restart")),
+                 96ull);
         client.retireOperationsForTest();
         deliver(client, rtcSessionResult(85,
                                          QStringLiteral("!room:example.org")));
+        deliver(client, rtcPublishedResult(93, true, QString()));
+        deliver(client, rtcRetractedResult(94, true, QString()));
+        deliver(client, rtcTransportsResult(95, QString()));
+        deliver(client, rtcRetractedResult(
+                           96, true, QString(),
+                           QStringLiteral("rtc_delayed_updated")));
         QCOMPARE(session.count(), 0);
-        QCOMPARE(client.operationDiagnosticsForTest().stale, 1ull);
+        QCOMPARE(published.count(), 0);
+        QCOMPARE(retracted.count(), 0);
+        QCOMPARE(transports.count(), 0);
+        QCOMPARE(client.operationDiagnosticsForTest().stale, 5ull);
     }
 
     void rtcGenericFailureUsesTheFamilySignal()

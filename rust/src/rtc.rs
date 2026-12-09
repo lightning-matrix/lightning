@@ -3456,9 +3456,13 @@ pub(crate) fn publish_membership(
 ) -> Result<(), String> {
     if let Some(category) = unsupported_protocol_category(protocol) {
         let lifecycle = bridge.timelines.lifecycle();
-        enqueue(&bridge.events, membership_published_event(
-            lifecycle, &room_id, op_id, false, category,
-            "", "", "", false));
+        if !bridge.emit_correlated_terminal(
+            crate::opoutcome::Family::Calls, op_id,
+            membership_published_event(
+                lifecycle, &room_id, op_id, false, category,
+                "", "", "", false)) {
+            return Err("the operation queue is busy".to_owned());
+        }
         return Ok(());
     }
 
@@ -3467,9 +3471,13 @@ pub(crate) fn publish_membership(
         Ok(room) => room,
         Err(_) => {
             let lifecycle = bridge.timelines.lifecycle();
-            enqueue(&bridge.events, membership_published_event(
-                lifecycle, &room_id, op_id, false, "not_joined",
-                "", "", "", false));
+            if !bridge.emit_correlated_terminal(
+                crate::opoutcome::Family::Calls, op_id,
+                membership_published_event(
+                    lifecycle, &room_id, op_id, false, "not_joined",
+                    "", "", "", false)) {
+                return Err("the operation queue is busy".to_owned());
+            }
             return Ok(());
         }
     };
@@ -3520,8 +3528,11 @@ pub(crate) fn publish_membership(
     if !accept_membership_operation(
         &bridge.rtc_membership_operations, &publish_key, op_id, write)
     {
-        enqueue(&bridge.events,
-                cancelled_publish_event(lifecycle, &room_id, op_id));
+        if !bridge.emit_correlated_terminal(
+            crate::opoutcome::Family::Calls, op_id,
+            cancelled_publish_event(lifecycle, &room_id, op_id)) {
+            return Err("the operation queue is busy".to_owned());
+        }
         return Ok(());
     }
 
@@ -4089,8 +4100,11 @@ pub(crate) fn retract_membership(
         &bridge.rtc_membership_operations, &publish_key, op_id,
         MembershipWrite::Leave)
     {
-        enqueue(&bridge.events,
-                cancelled_retract_event(lifecycle, &room_id, op_id));
+        if !bridge.emit_correlated_terminal(
+            crate::opoutcome::Family::Calls, op_id,
+            cancelled_retract_event(lifecycle, &room_id, op_id)) {
+            return Err("the operation queue is busy".to_owned());
+        }
         return Ok(());
     }
 
@@ -6300,16 +6314,19 @@ mod tests {
 
     #[test]
     fn a_superseded_operation_settles_once_as_cancelled_with_its_id() {
+        let bridge = crate::tests::test_bridge();
         let operations = Mutex::new(MembershipOperations::default());
-        let events = Arc::new(Mutex::new(VecDeque::new()));
+        let events = &bridge.command_events;
         let key = "room\u{1f}device";
         assert!(accept_membership_operation(
             &operations, key, 51, MembershipWrite::Refresh));
         assert!(accept_membership_operation(
             &operations, key, 52, MembershipWrite::Fresh));
+        assert!(crate::reserve_terminal(events, 51));
+        assert!(crate::reserve_terminal(events, 52));
 
         enqueue_membership_result(
-            &operations, &events, key, 51,
+            &operations, events, key, 51,
             membership_published_event(
                 9, "!r:x", 51, true, "", "$old", "", "", false),
             cancelled_publish_event(9, "!r:x", 51));
@@ -6325,7 +6342,7 @@ mod tests {
         }
 
         enqueue_membership_result(
-            &operations, &events, key, 52,
+            &operations, events, key, 52,
             membership_published_event(
                 9, "!r:x", 52, true, "", "$new", "", "", false),
             cancelled_publish_event(9, "!r:x", 52));
@@ -6338,20 +6355,25 @@ mod tests {
             assert_eq!(event["ok"], json!(true));
             assert_eq!(event["event_id"], json!("$new"));
         }
+        assert!(bridge.events.lock().unwrap().iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .all(|event| event["type"] != "rtc_membership_published"));
     }
 
     #[test]
     fn a_superseded_retraction_settles_once_as_cancelled() {
+        let bridge = crate::tests::test_bridge();
         let operations = Mutex::new(MembershipOperations::default());
-        let events = Arc::new(Mutex::new(VecDeque::new()));
+        let events = &bridge.command_events;
         let key = "room\u{1f}device";
         assert!(accept_membership_operation(
             &operations, key, 95, MembershipWrite::Leave));
         assert!(accept_membership_operation(
             &operations, key, 96, MembershipWrite::Join));
+        assert!(crate::reserve_terminal(events, 95));
 
         enqueue_membership_result(
-            &operations, &events, key, 95,
+            &operations, events, key, 95,
             json!({ "type": "rtc_membership_retracted", "op_id": 95,
                     "ok": true, "category": "" }),
             cancelled_retract_event(9, "!r:x", 95));
@@ -6361,6 +6383,10 @@ mod tests {
             serde_json::from_str(queued.front().unwrap()).unwrap();
         assert_eq!(event["op_id"], json!(95));
         assert_eq!(event["category"], json!("cancelled"));
+        drop(queued);
+        assert!(bridge.events.lock().unwrap().iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .all(|event| event["type"] != "rtc_membership_retracted"));
     }
 
     #[test]
@@ -9085,7 +9111,7 @@ mod tests {
             77,
         )
         .expect("a known-session refusal is queued, not returned");
-        let events = bridge.events.lock().unwrap();
+        let events = bridge.command_events.lock().unwrap();
         let event = events
             .iter()
             .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
@@ -9093,12 +9119,15 @@ mod tests {
                 event["type"] == "rtc_membership_published"
                     && event["op_id"] == json!(77)
             })
-            .expect("the unjoined-room refusal");
+            .expect("the unjoined-room refusal on the reserved lane");
         assert_eq!(event["lifecycle"], json!(lifecycle));
         assert_eq!(event["ok"], json!(false));
         assert_eq!(event["category"], json!("not_joined"));
         assert_eq!(event["indeterminate"], json!(false));
         drop(events);
+        assert!(bridge.events.lock().unwrap().iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .all(|event| event["type"] != "rtc_membership_published"));
         // RustClient::drop blocks on its own runtime; do it outside the test runtime.
         std::thread::spawn(move || drop(bridge))
             .join()
@@ -11849,6 +11878,24 @@ mod tests {
         client
     }
 
+    fn membership_key_for(bridge: &RustClient, room_id: &str) -> String {
+        let client = bridge.client.lock().expect("client");
+        let client = client.as_ref().expect("client");
+        let id = matrix_sdk::ruma::RoomId::parse(room_id).expect("room id");
+        let room = client.get_room(id.as_ref()).expect("joined room");
+        let version = room
+            .clone_info()
+            .room_version()
+            .map(|v| v.to_string())
+            .unwrap_or_default();
+        let state_key = membership_state_key(
+            client.user_id().expect("user").as_str(),
+            client.device_id().expect("device").as_str(),
+            &version,
+        );
+        membership_publish_key(room_id, &state_key)
+    }
+
     fn typed_events(bridge: &RustClient, kind: &str) -> Vec<serde_json::Value> {
         [&bridge.events, &bridge.command_events]
             .into_iter()
@@ -11959,6 +12006,150 @@ mod tests {
         assert_eq!(bridge.completions.state(&key), None);
         assert_eq!(bridge.completions.reserved(), 0);
         assert_protected_terminal(&bridge, "rtc_delayed_updated", 9_003);
+    }
+
+    #[test]
+    fn rtc_outcome_refuses_transports_before_its_read() {
+        let bridge = crate::tests::test_bridge();
+        attach_session(&bridge);
+        for op in 1..=crate::COMMAND_QUEUE_CAP as u64 {
+            assert!(crate::reserve_terminal(&bridge.command_events, op));
+        }
+        let result = request_transports(&bridge, "!room:localhost".to_owned(), 9_004);
+        assert_eq!(result, Err("the operation queue is busy".to_owned()));
+        assert!(
+            bridge.room_action_tasks.lock().expect("pool").is_empty(),
+            "a refused transports read still started its task"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn rtc_outcome_refuses_a_session_before_its_read() {
+        let bridge = call_key_bridge(false).await;
+        for op in 1..=crate::COMMAND_QUEUE_CAP as u64 {
+            assert!(crate::reserve_terminal(&bridge.command_events, op));
+        }
+        let result = request_session(
+            &bridge, "!call:localhost".to_owned(), false, 9_005);
+        assert_eq!(result, Err("the operation queue is busy".to_owned()));
+        assert!(bridge.room_action_tasks.lock().expect("pool").is_empty());
+        std::thread::spawn(move || drop(bridge))
+            .join()
+            .expect("bridge drop");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn rtc_outcome_refuses_a_publish_before_its_write() {
+        let bridge = call_key_bridge(false).await;
+        for op in 1..=crate::COMMAND_QUEUE_CAP as u64 {
+            assert!(crate::reserve_terminal(&bridge.command_events, op));
+        }
+        let result = publish_membership(
+            &bridge,
+            "!call:localhost".to_owned(),
+            String::new(),
+            "audio".to_owned(),
+            false,
+            false,
+            "",
+            9_006,
+        );
+        assert_eq!(result, Err("the operation queue is busy".to_owned()));
+        assert!(bridge.room_action_tasks.lock().expect("pool").is_empty());
+        std::thread::spawn(move || drop(bridge))
+            .join()
+            .expect("bridge drop");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn rtc_outcome_refuses_a_retract_before_its_write() {
+        let bridge = call_key_bridge(false).await;
+        for op in 1..=crate::COMMAND_QUEUE_CAP as u64 {
+            assert!(crate::reserve_terminal(&bridge.command_events, op));
+        }
+        let result = retract_membership(
+            &bridge,
+            "!call:localhost".to_owned(),
+            String::new(),
+            9_007,
+        );
+        assert_eq!(result, Err("the operation queue is busy".to_owned()));
+        assert!(bridge.room_action_tasks.lock().expect("pool").is_empty());
+        std::thread::spawn(move || drop(bridge))
+            .join()
+            .expect("bridge drop");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_superseded_publish_uses_the_reserved_lane() {
+        let bridge = call_key_bridge(false).await;
+        let key = membership_key_for(&bridge, "!call:localhost");
+        assert!(accept_membership_operation(
+            &bridge.rtc_membership_operations, &key, 9_201,
+            MembershipWrite::Leave));
+        publish_membership(
+            &bridge,
+            "!call:localhost".to_owned(),
+            String::new(),
+            "audio".to_owned(),
+            false,
+            false,
+            "",
+            9_200,
+        )
+        .expect("the superseded publish is accepted and settled");
+        let events = bridge.command_events.lock().expect("command events");
+        let event = events
+            .iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .find(|event| {
+                event["type"] == "rtc_membership_published"
+                    && event["op_id"] == json!(9_200)
+            })
+            .expect("the cancelled publish on the reserved lane");
+        assert_eq!(event["category"], json!("cancelled"));
+        assert_eq!(event["ok"], json!(false));
+        drop(events);
+        assert!(bridge.events.lock().unwrap().iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .all(|event| event["type"] != "rtc_membership_published"));
+        std::thread::spawn(move || drop(bridge))
+            .join()
+            .expect("bridge drop");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_superseded_retract_uses_the_reserved_lane() {
+        let bridge = call_key_bridge(false).await;
+        let key = membership_key_for(&bridge, "!call:localhost");
+        assert!(accept_membership_operation(
+            &bridge.rtc_membership_operations, &key, 9_203,
+            MembershipWrite::Leave));
+        retract_membership(
+            &bridge,
+            "!call:localhost".to_owned(),
+            String::new(),
+            9_202,
+        )
+        .expect("the superseded retract is accepted and settled");
+        let events = bridge.command_events.lock().expect("command events");
+        let event = events
+            .iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .find(|event| {
+                event["type"] == "rtc_membership_retracted"
+                    && event["op_id"] == json!(9_202)
+            })
+            .expect("the cancelled retract on the reserved lane");
+        assert_eq!(event["category"], json!("cancelled"));
+        assert_eq!(event["ok"], json!(false));
+        drop(events);
+        assert!(bridge.events.lock().unwrap().iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .all(|event| event["type"] != "rtc_membership_retracted"));
+        std::thread::spawn(move || drop(bridge))
+            .join()
+            .expect("bridge drop");
     }
 
 }

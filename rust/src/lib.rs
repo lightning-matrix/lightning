@@ -901,6 +901,25 @@ impl RustClient {
         true
     }
 
+    /// Settles an accepted operation whose typed answer is known synchronously.
+    pub(crate) fn emit_correlated_terminal(
+        &self, family: opoutcome::Family, op_id: u64,
+        event: serde_json::Value,
+    ) -> bool {
+        let Some(mut action) = self.admit_correlated_action(family, op_id) else {
+            return false;
+        };
+        let Some(event) = event.as_object().cloned() else {
+            action.complete(
+                opoutcome::Terminal::Failed(opoutcome::Category::Internal),
+                None,
+            );
+            return true;
+        };
+        action.complete(opoutcome::Terminal::Succeeded, Some(event));
+        true
+    }
+
     /// The download stays abortable after command-lane admission.
     // Scoped actions deliver the typed result before any additional work.
     fn spawn_scoped_correlated_action<F>(
