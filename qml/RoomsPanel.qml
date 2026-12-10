@@ -296,6 +296,7 @@ Rectangle {
 
             RailHiddenActions {
                 id: railHiddenActions
+                chooserHost: !root.compact
                 anchors {
                     right: parent.right
                     verticalCenter: parent.verticalCenter
@@ -1176,6 +1177,7 @@ Rectangle {
         }
         RailHiddenActions {
             objectName: "compactRailHiddenActions"
+            chooserHost: root.compact
             Layout.alignment: Qt.AlignHCenter
             vertical: true
         }

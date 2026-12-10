@@ -22,6 +22,8 @@ Popup {
     readonly property bool connected: app.connectionStatus === qsTr("Connected")
     // Only the chooser host the current layout shows answers the link prompt.
     property bool chooserHostActive: true
+    // Set only by the host that opened the prompt, so a duplicate cannot cancel it.
+    property bool linkChoiceHosted: false
     property var linkChoiceCandidates: []
 
     readonly property int rowH: AppTheme.scaled(44)
@@ -113,9 +115,10 @@ Popup {
     }
     onClosed: {
         root.syncRowIds(true)
-        if (app.matrixLinkAccountChoicePending
+        if (root.linkChoiceHosted && app.matrixLinkAccountChoicePending
                 && typeof app.cancelMatrixLinkChoice === "function")
             app.cancelMatrixLinkChoice()
+        root.linkChoiceHosted = false
         root.linkChoiceCandidates = []
     }
     Connections {
@@ -123,6 +126,7 @@ Popup {
         ignoreUnknownSignals: true
         function onMatrixLinkAccountChoiceRequested(link, accountUserIds) {
             if (root.chooserHostActive) {
+                root.linkChoiceHosted = true
                 root.linkChoiceCandidates = accountUserIds
                 root.open()
             }
