@@ -269,8 +269,8 @@ quint64 MockMatrixClient::fetchMedia(const QString &mediaKey, int kind,
         const QByteArray bytes = injected->bytes;
         const QString mime = injected->mime;
         const QString filename = mediaKey;
-        QTimer::singleShot(0, this, [this, op, mediaKey, kind, bytes, mime,
-                                     filename] {
+        QTimer::singleShot(m_mediaDelayForTest, this, [this, op, mediaKey, kind,
+                                                       bytes, mime, filename] {
             Q_EMIT mediaReady(op, mediaKey, kind, bytes, mime, filename);
         });
         return op;

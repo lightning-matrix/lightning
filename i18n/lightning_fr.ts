@@ -43230,7 +43230,7 @@ Audience proposée
 <context>
     <name>TimelinePane</name>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="+1023"/>
+        <location filename="../qml/TimelinePane.qml" line="+1025"/>
         <source>Seen by 1 person</source>
         <translation>Vu par 1 personne</translation>
     </message>
@@ -43250,12 +43250,12 @@ Audience proposée
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-520"/>
         <location filename="../qml/TimelinePane.qml" line="+322"/>
-        <location line="+5822"/>
+        <location line="+5798"/>
         <source>Space</source>
         <translation>Espace</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-5821"/>
+        <location filename="../qml/TimelinePane.qml" line="-5797"/>
         <source>Home</source>
         <translation>Accueil</translation>
     </message>
@@ -43357,12 +43357,12 @@ Audience proposée
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4222"/>
+        <location line="+4198"/>
         <source>Room information</source>
         <translation>Informations du salon</translation>
     </message>
     <message>
-        <location line="-4211"/>
+        <location line="-4187"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Autres actions du salon</translation>
@@ -43614,13 +43614,13 @@ Audience proposée
         <translation>La recherche n&apos;a pas pu aboutir.</translation>
     </message>
     <message>
-        <location line="+2943"/>
+        <location line="+2923"/>
         <source>Downloading files…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
-        <location line="+30"/>
+        <location line="+0"/>
+        <location line="+27"/>
         <location line="+470"/>
         <source>Loading older messages…</source>
         <translation>Chargement des messages plus anciens…</translation>
@@ -44014,8 +44014,8 @@ Audience proposée
     </message>
     <message>
         <location line="+299"/>
-        <location filename="../qml/TimelinePane.qml" line="-7214"/>
-        <location line="+7391"/>
+        <location filename="../qml/TimelinePane.qml" line="-7190"/>
+        <location line="+7367"/>
         <source>Room</source>
         <translation>Salon</translation>
     </message>
@@ -44082,13 +44082,13 @@ Audience proposée
         <translation>Annuler</translation>
     </message>
     <message>
-        <location line="-6421"/>
+        <location line="-6397"/>
         <location line="+65"/>
         <source>View profile</source>
         <translation>Voir le profil</translation>
     </message>
     <message>
-        <location line="+5641"/>
+        <location line="+5617"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
@@ -44165,7 +44165,7 @@ Audience proposée
         <translation>Déposez des fichiers pour les joindre</translation>
     </message>
     <message>
-        <location line="-5738"/>
+        <location line="-5714"/>
         <source>Join space</source>
         <translation>Rejoindre l&apos;espace</translation>
     </message>

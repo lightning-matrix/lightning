@@ -43230,7 +43230,7 @@ Público proposto
 <context>
     <name>TimelinePane</name>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="+1023"/>
+        <location filename="../qml/TimelinePane.qml" line="+1025"/>
         <source>Seen by 1 person</source>
         <translation>Visto por 1 pessoa</translation>
     </message>
@@ -43250,12 +43250,12 @@ Público proposto
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-520"/>
         <location filename="../qml/TimelinePane.qml" line="+322"/>
-        <location line="+5822"/>
+        <location line="+5798"/>
         <source>Space</source>
         <translation>Espaço</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-5821"/>
+        <location filename="../qml/TimelinePane.qml" line="-5797"/>
         <source>Home</source>
         <translation>Início</translation>
     </message>
@@ -43357,12 +43357,12 @@ Público proposto
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4222"/>
+        <location line="+4198"/>
         <source>Room information</source>
         <translation>Informações da sala</translation>
     </message>
     <message>
-        <location line="-4211"/>
+        <location line="-4187"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Mais ações da sala</translation>
@@ -43614,13 +43614,13 @@ Público proposto
         <translation>Não foi possível concluir a procura.</translation>
     </message>
     <message>
-        <location line="+2943"/>
+        <location line="+2923"/>
         <source>Downloading files…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
-        <location line="+30"/>
+        <location line="+0"/>
+        <location line="+27"/>
         <location line="+470"/>
         <source>Loading older messages…</source>
         <translation>A carregar mensagens mais antigas…</translation>
@@ -44014,8 +44014,8 @@ Público proposto
     </message>
     <message>
         <location line="+299"/>
-        <location filename="../qml/TimelinePane.qml" line="-7214"/>
-        <location line="+7391"/>
+        <location filename="../qml/TimelinePane.qml" line="-7190"/>
+        <location line="+7367"/>
         <source>Room</source>
         <translation>Sala</translation>
     </message>
@@ -44082,13 +44082,13 @@ Público proposto
         <translation>Cancelar</translation>
     </message>
     <message>
-        <location line="-6421"/>
+        <location line="-6397"/>
         <location line="+65"/>
         <source>View profile</source>
         <translation>Ver perfil</translation>
     </message>
     <message>
-        <location line="+5641"/>
+        <location line="+5617"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>Imagens (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
@@ -44165,7 +44165,7 @@ Público proposto
         <translation>Largue ficheiros para os anexar</translation>
     </message>
     <message>
-        <location line="-5738"/>
+        <location line="-5714"/>
         <source>Join space</source>
         <translation>Entrar no espaço</translation>
     </message>

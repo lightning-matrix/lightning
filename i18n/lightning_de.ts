@@ -43244,7 +43244,7 @@ Vorgeschlagene Zielgruppe
     </message>
     <message>
         <location line="+21"/>
-        <location filename="../qml/TimelinePane.qml" line="+7773"/>
+        <location filename="../qml/TimelinePane.qml" line="+7751"/>
         <source>Remove</source>
         <translation>Entfernen</translation>
     </message>
@@ -43288,8 +43288,8 @@ Vorgeschlagene Zielgruppe
     </message>
     <message>
         <location line="+29"/>
-        <location filename="../qml/TimelinePane.qml" line="-6314"/>
-        <location line="+5822"/>
+        <location filename="../qml/TimelinePane.qml" line="-6290"/>
+        <location line="+5798"/>
         <source>Space</source>
         <translation>Space</translation>
     </message>
@@ -43313,8 +43313,8 @@ Vorgeschlagene Zielgruppe
     </message>
     <message>
         <location filename="../qml/SpaceLobby.qml" line="+142"/>
-        <location filename="../qml/TimelinePane.qml" line="-6747"/>
-        <location line="+7391"/>
+        <location filename="../qml/TimelinePane.qml" line="-6723"/>
+        <location line="+7367"/>
         <source>Room</source>
         <translation>Raum</translation>
     </message>
@@ -43368,7 +43368,7 @@ Vorgeschlagene Zielgruppe
         <translation>%1 auswählen</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-6927"/>
+        <location filename="../qml/TimelinePane.qml" line="-6903"/>
         <source>Seen by 1 person</source>
         <translation>Von 1 Person gesehen</translation>
     </message>
@@ -43494,12 +43494,12 @@ Vorgeschlagene Zielgruppe
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4222"/>
+        <location line="+4198"/>
         <source>Room information</source>
         <translation>Rauminformationen</translation>
     </message>
     <message>
-        <location line="-4211"/>
+        <location line="-4187"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Weitere Raumaktionen</translation>
@@ -43751,13 +43751,13 @@ Vorgeschlagene Zielgruppe
         <translation>Die Suche konnte nicht abgeschlossen werden.</translation>
     </message>
     <message>
-        <location line="+2943"/>
+        <location line="+2923"/>
         <source>Downloading files…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
-        <location line="+30"/>
+        <location line="+0"/>
+        <location line="+27"/>
         <location line="+470"/>
         <source>Loading older messages…</source>
         <translation>Ältere Nachrichten werden geladen …</translation>
@@ -44165,7 +44165,7 @@ Vorgeschlagene Zielgruppe
         <translation>Dateien zum Anhängen hier ablegen</translation>
     </message>
     <message>
-        <location line="-5738"/>
+        <location line="-5714"/>
         <source>Join space</source>
         <translation>Space beitreten</translation>
     </message>

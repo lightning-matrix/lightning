@@ -43458,7 +43458,7 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+21"/>
-        <location filename="../qml/TimelinePane.qml" line="+7773"/>
+        <location filename="../qml/TimelinePane.qml" line="+7751"/>
         <source>Remove</source>
         <translation>Usuń</translation>
     </message>
@@ -43502,8 +43502,8 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+29"/>
-        <location filename="../qml/TimelinePane.qml" line="-6314"/>
-        <location line="+5822"/>
+        <location filename="../qml/TimelinePane.qml" line="-6290"/>
+        <location line="+5798"/>
         <source>Space</source>
         <translation>Przestrzeń</translation>
     </message>
@@ -43519,8 +43519,8 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+142"/>
-        <location filename="../qml/TimelinePane.qml" line="-6722"/>
-        <location line="+7391"/>
+        <location filename="../qml/TimelinePane.qml" line="-6698"/>
+        <location line="+7367"/>
         <source>Room</source>
         <translation>Pokój</translation>
     </message>
@@ -43577,7 +43577,7 @@ Proponowani odbiorcy
         <translation>Wybierz %1</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-6927"/>
+        <location filename="../qml/TimelinePane.qml" line="-6903"/>
         <source>Seen by 1 person</source>
         <translation>Widziane przez 1 osobę</translation>
     </message>
@@ -43704,12 +43704,12 @@ Proponowani odbiorcy
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4222"/>
+        <location line="+4198"/>
         <source>Room information</source>
         <translation>Informacje o pokoju</translation>
     </message>
     <message>
-        <location line="-4211"/>
+        <location line="-4187"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Więcej działań w pokoju</translation>
@@ -43977,13 +43977,13 @@ Proponowani odbiorcy
         <translation>Nie udało się ukończyć wyszukiwania.</translation>
     </message>
     <message>
-        <location line="+2943"/>
+        <location line="+2923"/>
         <source>Downloading files…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
-        <location line="+30"/>
+        <location line="+0"/>
+        <location line="+27"/>
         <location line="+470"/>
         <source>Loading older messages…</source>
         <translation>Wczytywanie starszych wiadomości…</translation>

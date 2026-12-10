@@ -14338,9 +14338,13 @@ private Q_SLOTS:
         QVERIFY(bar != nullptr);
         QTRY_VERIFY(!bar->isVisible());
 
+        mock->setMediaBytesForTest(QStringLiteral("$dlbar-pending"),
+                                   QByteArray("pending"),
+                                   QStringLiteral("application/pdf"));
         mock->setMediaBytesForTest(QStringLiteral("$dlbar-done"),
                                    QByteArray("done"),
                                    QStringLiteral("application/pdf"));
+        mock->setMediaDelayForTest(600000);
         controller.downloads()->download(
             QStringLiteral("$dlbar-pending"),
             QStringLiteral("pending.pdf"), QStringLiteral("application/pdf"));
@@ -14348,6 +14352,7 @@ private Q_SLOTS:
         QVERIFY(bar->property("indeterminate").toBool());
         QCOMPARE(controller.downloads()->downloadProgress(), 0.0);
 
+        mock->setMediaDelayForTest(0);
         controller.downloads()->download(
             QStringLiteral("$dlbar-done"), QStringLiteral("done.pdf"),
             QStringLiteral("application/pdf"));
