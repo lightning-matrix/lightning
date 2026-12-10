@@ -9,6 +9,7 @@
 #include <QScopeGuard>
 
 #include "app/AppController.h"
+#include "app/ShortcutRegistry.h"
 #include "app/SettingsManager.h"
 #include "matrix/MockMatrixClient.h"
 #include "models/MessageComposer.h"
@@ -324,6 +325,63 @@ private Q_SLOTS:
         type(QStringLiteral("m"));
         QTRY_VERIFY(popup->property("visible").toBool());
         QTest::keyClick(m_window, Qt::Key_Escape);
+    }
+
+    void normalModeEntryKeyIsRebindable()
+    {
+        m_controller->settings()->setVimComposer(true);
+        QCOMPARE(m_controller->shortcuts()->setBinding(
+                     QStringLiteral("composer.vimInsertEscape"),
+                     QStringLiteral("Ctrl+[")), QString());
+        focusFresh();
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QVERIFY(!vim()->normal());
+        QTest::keyClick(m_window, Qt::Key_BracketLeft, Qt::ControlModifier);
+        QVERIFY(vim()->normal());
+    }
+
+    void twoKeyEntrySequenceHonoursTheTimeout()
+    {
+        m_controller->settings()->setVimComposer(true);
+        QCOMPARE(m_controller->shortcuts()->setBinding(
+                     QStringLiteral("composer.vimInsertEscape"),
+                     QStringLiteral("J, K")), QString());
+        focusFresh();
+        QTest::keyClick(m_window, Qt::Key_J);
+        QTest::qWait(700);
+        QTest::keyClick(m_window, Qt::Key_K);
+        QVERIFY(!vim()->normal());
+        QCOMPARE(text(), QStringLiteral("jk"));
+
+        focusFresh();
+        QTest::keyClick(m_window, Qt::Key_J);
+        QTest::keyClick(m_window, Qt::Key_K);
+        QVERIFY(vim()->normal());
+        QCOMPARE(text(), QString());
+    }
+
+    void hiddenBadgeMarksTheCursorByMode()
+    {
+        m_controller->settings()->setVimComposer(true);
+        m_controller->settings()->setVimShowModeBadge(false);
+        focusFresh();
+        auto *badge = item("composerVimMode");
+        auto *idle = item("composerIdleCaret");
+        QVERIFY(badge && idle);
+        QVERIFY(!badge->isVisible());
+        QCOMPARE(idle->property("block").toBool(), false);
+        QCOMPARE(idle->property("accent").toBool(), false);
+
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QVERIFY(vim()->normal());
+        QVERIFY(!badge->isVisible());
+        QCOMPARE(idle->property("block").toBool(), true);
+        QCOMPARE(idle->property("accent").toBool(), true);
+
+        type(QStringLiteral("i"));
+        QVERIFY(!vim()->normal());
+        QCOMPARE(idle->property("block").toBool(), false);
+        QCOMPARE(idle->property("accent").toBool(), false);
     }
 
     void disablingTheSettingReturnsToInsert()

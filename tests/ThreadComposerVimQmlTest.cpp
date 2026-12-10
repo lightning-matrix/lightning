@@ -14,6 +14,7 @@
 #include <QTextDocument>
 
 #include "app/AppController.h"
+#include "app/ShortcutRegistry.h"
 #include "app/SettingsManager.h"
 #include "auth/AuthManager.h"
 #include "matrix/MockMatrixClient.h"
@@ -427,6 +428,45 @@ ApplicationWindow {
         QVERIFY(!thread->inReply());
         QVERIFY(thread->active());
         QVERIFY(!vim()->normal());
+    }
+
+    void hiddenBadgeMarksTheThreadCursorByMode()
+    {
+        m_controller->settings()->setVimComposer(true);
+        m_controller->settings()->setVimShowModeBadge(false);
+        openThreadPanel();
+        auto *editor = item("threadComposerInput");
+        auto *badge = item("threadVimMode");
+        auto *caret = item("threadIdleCaret");
+        QVERIFY(editor && badge && caret);
+        QVERIFY(!badge->isVisible());
+        editor->forceActiveFocus();
+        QTRY_VERIFY(editor->hasActiveFocus());
+        QCOMPARE(caret->property("block").toBool(), false);
+        QCOMPARE(caret->property("accent").toBool(), false);
+
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QVERIFY(vim()->normal());
+        QVERIFY(!badge->isVisible());
+        QCOMPARE(caret->property("block").toBool(), true);
+        QCOMPARE(caret->property("accent").toBool(), true);
+    }
+
+    void threadUsesTheRebindableNormalModeEntry()
+    {
+        m_controller->settings()->setVimComposer(true);
+        QCOMPARE(m_controller->shortcuts()->setBinding(
+                     QStringLiteral("composer.vimInsertEscape"),
+                     QStringLiteral("Ctrl+[")), QString());
+        openThreadPanel();
+        auto *editor = item("threadComposerInput");
+        QVERIFY(editor);
+        editor->forceActiveFocus();
+        QTRY_VERIFY(editor->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QVERIFY(!vim()->normal());
+        QTest::keyClick(m_window, Qt::Key_BracketLeft, Qt::ControlModifier);
+        QVERIFY(vim()->normal());
     }
 
     void withVimOffEscapeStillClosesThePanel()

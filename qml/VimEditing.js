@@ -57,3 +57,53 @@ function selectionStepAction(vim, event) {
         return "timeline.newerMessage"
     return ""
 }
+
+// The portable sequence currently under the event, from the registry's
+// layout-aware mapper when it has seen the press.
+function pressedSequence(app, event) {
+    if (!app || !app.shortcuts)
+        return ""
+    return app.shortcuts.normalize(
+                app.shortcuts.sequenceFromKeyEvent(event.key, event.modifiers))
+}
+
+function actionChords(app, actionId) {
+    if (!app || !app.shortcuts)
+        return []
+    return app.shortcuts.sequenceChords(app.shortcuts.sequenceFor(actionId))
+}
+
+function actionMatches(app, actionId, event) {
+    var chords = actionChords(app, actionId)
+    var pressed = pressedSequence(app, event)
+    return pressed.length > 0 && chords.length === 1 && pressed === chords[0]
+}
+
+// One step of a two-key Insert-mode entry sequence. The first chord is left
+// to type; the caller removes it when the second chord arrives in time.
+function entryStep(app, actionId, event, armed, start, cursor) {
+    var chords = actionChords(app, actionId)
+    var pressed = pressedSequence(app, event)
+    var step = { pressed: pressed, matched: false, armed: armed,
+                 start: start, remove: 0 }
+    if (pressed.length === 0 || chords.length === 0)
+        return step
+    if (chords.length === 1) {
+        step.matched = pressed === chords[0]
+        return step
+    }
+    if (pressed === chords[0]) {
+        step.armed = true
+        if (!armed)
+            step.start = cursor
+        return step
+    }
+    if (armed && pressed === chords[1]) {
+        step.matched = true
+        step.armed = false
+        step.remove = Math.max(0, cursor - start)
+        return step
+    }
+    step.armed = false
+    return step
+}

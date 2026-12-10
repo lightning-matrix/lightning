@@ -3548,9 +3548,13 @@ Rectangle {
                             && (modifiers & ~(Qt.ShiftModifier | Qt.KeypadModifier)) === 0
                             && key > 0 && key < Qt.Key_Escape && key !== Qt.Key_Space)
                         return ""
-                    return activeFocus && root.timelineFocusable
+                    var action = activeFocus && root.timelineFocusable
                         ? app.shortcuts.messageSelectionActionForKey(key, modifiers)
                         : ""
+                    if (action === "timeline.focusComposerFromSelection"
+                            && root.activeSelectionId === "")
+                        return ""
+                    return action
                 }
 
                 function pageTimeline(direction) {
@@ -3572,6 +3576,12 @@ Rectangle {
                             stepSelectedMessage(1)
                         break
                     case "timeline.newerMessage": stepSelectedMessage(-1); break
+                    case "timeline.focusComposerFromSelection":
+                        if (root.activeSelectionId === "")
+                            return false
+                        root.engageComposer()
+                        root.focusComposerForTyping()
+                        break
                     case "timeline.extendSelectionOlder":
                         setRangeEnd(root.rangeAnchorEventId,
                                     function() { stepSelectedMessage(1) })
@@ -4954,13 +4964,6 @@ Rectangle {
                     }
                     if (messageDragSelection.active && event.key === Qt.Key_Escape) {
                         messageDragSelection.clear()
-                        event.accepted = true
-                        return
-                    }
-                    if (event.key === Qt.Key_Escape && root.activeSelectionId !== ""
-                            && event.modifiers === Qt.NoModifier) {
-                        root.engageComposer()
-                        root.focusComposerForTyping()
                         event.accepted = true
                         return
                     }

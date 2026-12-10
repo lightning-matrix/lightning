@@ -1913,6 +1913,69 @@ private Q_SLOTS:
         QCOMPARE(registry.sequenceFor(QStringLiteral("pane.close")), QString());
     }
 
+    void vimActionsAreScopedToTheirModes()
+    {
+        SettingsManager settings;
+        ShortcutRegistry registry(&settings);
+        const QString insert = QStringLiteral("composer.vimInsertEscape");
+        const QString normal = QStringLiteral("composer.vimNormalEscape");
+        const QString selection = QStringLiteral("timeline.focusComposerFromSelection");
+
+        QCOMPARE(registry.defaultSequenceFor(insert), QStringLiteral("Esc"));
+        QCOMPARE(registry.defaultSequenceFor(normal), QStringLiteral("Esc"));
+        QCOMPARE(registry.defaultSequenceFor(selection), QStringLiteral("Esc"));
+        QCOMPARE(roleFor(registry, insert, ShortcutRegistry::ContextRole),
+                 QString::number(int(ShortcutRegistry::ComposerInsertContext)));
+        QCOMPARE(roleFor(registry, normal, ShortcutRegistry::ContextRole),
+                 QString::number(int(ShortcutRegistry::ComposerNormalContext)));
+        QCOMPARE(roleFor(registry, selection, ShortcutRegistry::ContextRole),
+                 QString::number(int(ShortcutRegistry::MessageSelectionContext)));
+        QCOMPARE(registry.messageSelectionActionForKey(Qt::Key_Escape,
+                                                       Qt::NoModifier),
+                 selection);
+        QVERIFY(registry.isReserved(QStringLiteral("Esc")));
+        QCOMPARE(registry.validationError(selection, QStringLiteral("Esc")),
+                 QString());
+        QCOMPARE(registry.validationError(insert, QStringLiteral("Esc")),
+                 QString());
+        QCOMPARE(registry.conflictCount(), 0);
+
+        // Insert and Normal are exclusive, so one key may do both jobs.
+        QCOMPARE(registry.setBinding(insert, QStringLiteral("Ctrl+[")),
+                 QString());
+        QCOMPARE(registry.setBinding(normal, QStringLiteral("Ctrl+[")),
+                 QString());
+        QCOMPARE(registry.sequenceFor(insert), QStringLiteral("Ctrl+["));
+        QCOMPARE(registry.sequenceFor(normal), QStringLiteral("Ctrl+["));
+        QCOMPARE(registry.conflictCount(), 0);
+
+        // Inside one mode a chosen key is still unique.
+        QCOMPARE(registry.setBinding(insert, QStringLiteral("Ctrl+]")),
+                 QString());
+        QVERIFY(!registry.validationError(normal, QStringLiteral("Ctrl+]"))
+                     .isEmpty());
+
+        // Only Insert supports the two-key entry sequence.
+        QCOMPARE(registry.validationError(insert, QStringLiteral("J, K")),
+                 QString());
+        QVERIFY(!registry.validationError(normal, QStringLiteral("J, K"))
+                     .isEmpty());
+        QCOMPARE(registry.sequenceChords(QStringLiteral("J, K")),
+                 (QStringList{ QStringLiteral("J"), QStringLiteral("K") }));
+
+        // A Global binding is shadowed by the composer, not a conflict.
+        QCOMPARE(registry.setBinding(
+                     insert, registry.sequenceFor(QStringLiteral("room.find"))),
+                 QString());
+        QCOMPARE(registry.conflictCount(), 0);
+
+        // The non-Vim editor is the same surface, so it does conflict.
+        QCOMPARE(registry.setBinding(QStringLiteral("composer.code"),
+                                     QStringLiteral("Ctrl+Alt+B")), QString());
+        QVERIFY(!registry.validationError(insert, QStringLiteral("Ctrl+Alt+B"))
+                     .isEmpty());
+    }
+
 private:
     QTemporaryDir m_configHome;
 };

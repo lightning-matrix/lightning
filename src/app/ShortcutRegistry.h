@@ -74,6 +74,13 @@ public:
         /// blocked while a popup is open, app-wide ones are not.
         MessageMenuContext = 6,
         RepliesPopupContext = 7,
+        /// Vim Insert mode in the message box. Bare keys are typing, so these
+        /// actions are dispatched from the editor's key handlers, never as
+        /// window shortcuts.
+        ComposerInsertContext = 8,
+        /// Vim Normal mode in the message box. Mutually exclusive with Insert,
+        /// so the same key may be bound in both.
+        ComposerNormalContext = 9,
     };
     Q_ENUM(ActionContext)
 
@@ -137,6 +144,8 @@ public:
                                           bool hasSelection) const;
 
     Q_INVOKABLE static QString normalize(const QString &sequence);
+    /// PortableText of each chord; empty for an unparseable sequence.
+    Q_INVOKABLE QStringList sequenceChords(const QString &sequence) const;
 
     Q_INVOKABLE static QString displayText(const QString &sequence);
 

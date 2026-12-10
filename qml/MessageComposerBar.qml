@@ -142,6 +142,70 @@ Item {
     }
     function _vimOverride(event) {
         return VimEditing.shortcutOverride(root.vimNormal, event)
+            || (root.vimNormal
+                && VimEditing.actionMatches(app, "composer.vimNormalEscape",
+                                            event))
+            || root._vimInsertOverride(event)
+    }
+    property bool vimLeaderArmed: false
+    property int vimLeaderStart: 0
+    Timer {
+        id: vimLeaderTimer
+        interval: 500
+        onTriggered: root.vimLeaderArmed = false
+    }
+    function _vimEscapeAction(editor) {
+        if (pane.composer.isReplying || pane.composer.isEditing
+                || pane.composer.inThread)
+            pane.composer.cancelReplyOrEdit()
+        else
+            return false
+        return true
+    }
+    function _vimInsertEscape(event, editor) {
+        if (!root.vimEnabled || root.vimNormal)
+            return false
+        var step = VimEditing.entryStep(app, "composer.vimInsertEscape", event,
+                                        root.vimLeaderArmed, root.vimLeaderStart,
+                                        editor.cursorPosition)
+        if (step.matched) {
+            vimLeaderTimer.stop()
+            root.vimLeaderArmed = false
+            if (step.remove > 0)
+                editor.remove(step.start, step.remove)
+            root._vimEnterNormal(editor)
+            event.accepted = true
+            return true
+        }
+        if (step.armed) {
+            root.vimLeaderArmed = true
+            root.vimLeaderStart = step.start
+            vimLeaderTimer.restart()
+            return false
+        }
+        vimLeaderTimer.stop()
+        root.vimLeaderArmed = false
+        return false
+    }
+    function _vimNormalEscape(event) {
+        if (!root.vimEnabled || !root.vimNormal
+                || !VimEditing.actionMatches(app, "composer.vimNormalEscape",
+                                             event))
+            return false
+        return root._vimEscapeAction(root.activeEditor())
+    }
+    function _vimInsertOverride(event) {
+        if (!root.vimEnabled || root.vimNormal)
+            return false
+        var chords = VimEditing.actionChords(app, "composer.vimInsertEscape")
+        var pressed = VimEditing.pressedSequence(app, event)
+        if (pressed.length === 0 || chords.length === 0)
+            return false
+        if (chords.length === 1)
+            return pressed === chords[0]
+        var chord = event.modifiers & (Qt.ControlModifier | Qt.AltModifier
+                                       | Qt.MetaModifier)
+        return pressed === chords[1] || (pressed === chords[0] && chord !== 0)
     }
     function _vimKey(event, editor) {
         if (!root.vimNormal)
@@ -2642,6 +2706,7 @@ Item {
                         objectName: "composerVimMode"
                         labelObjectName: "composerVimModeLabel"
                         visible: root.vimEnabled
+                                 && (!app.settings || app.settings.vimShowModeBadge)
                         Layout.alignment: root.composerExpanded ? Qt.AlignBottom : Qt.AlignVCenter
                         normal: root.vimNormal
                         pending: pane.composer.vim.pending
@@ -2691,7 +2756,14 @@ Item {
                             }
                             readOnly: root.vimNormal
                             cursorDelegate: richIdleCaret.delegate
-                            IdleCaret { id: richIdleCaret; block: root.vimNormal; field: richInput }
+                            IdleCaret {
+                                id: richIdleCaret
+                                objectName: "composerRichIdleCaret"
+                                block: root.vimNormal
+                                accent: root.vimNormal && !!app.settings
+                                        && !app.settings.vimShowModeBadge
+                                field: richInput
+                            }
                             onWidthChanged: richSpellTimer.restart()
                             Timer {
                                 id: richSpellTimer
@@ -2861,12 +2933,12 @@ Item {
                                     root.emojiPopupDismissed = true
                                     emojiPopup.close()
                                     event.accepted = true
-                                } else if (root.vimEnabled && !root.vimNormal) {
-                                    root._vimEnterNormal(richInput)
-                                    event.accepted = true
-                                } else if (pane.composer.isReplying
-                                           || pane.composer.isEditing
-                                           || pane.composer.inThread) {
+                                } else if (root._vimInsertEscape(event, richInput)
+                                           || root._vimNormalEscape(event)) {
+                                } else if (!root.vimEnabled
+                                           && (pane.composer.isReplying
+                                               || pane.composer.isEditing
+                                               || pane.composer.inThread)) {
                                     pane.composer.cancelReplyOrEdit()
                                     event.accepted = true
                                 } else {
@@ -2881,6 +2953,8 @@ Item {
                                     event.accepted = true
                                     return
                                 }
+                                if (root._vimInsertEscape(event, richInput))
+                                    return
                                 if (root._vimKey(event, richInput))
                                     return
                                 if (event.matches(StandardKey.Copy)
@@ -2992,7 +3066,14 @@ Item {
                         }
                         readOnly: root.vimNormal
                         cursorDelegate: idleCaret.delegate
-                        IdleCaret { id: idleCaret; block: root.vimNormal; field: input }
+                        IdleCaret {
+                            id: idleCaret
+                            objectName: "composerIdleCaret"
+                            block: root.vimNormal
+                            accent: root.vimNormal && !!app.settings
+                                    && !app.settings.vimShowModeBadge
+                            field: input
+                        }
                         placeholderText: {
                             if (pane.roomId === "")
                                 return qsTr("Select a room to start typing")
@@ -3134,12 +3215,12 @@ Item {
                                 root.emojiPopupDismissed = true
                                 emojiPopup.close()
                                 event.accepted = true
-                            } else if (root.vimEnabled && !root.vimNormal) {
-                                root._vimEnterNormal(input)
-                                event.accepted = true
-                            } else if (pane.composer.isReplying
-                                       || pane.composer.isEditing
-                                       || pane.composer.inThread) {
+                            } else if (root._vimInsertEscape(event, input)
+                                       || root._vimNormalEscape(event)) {
+                            } else if (!root.vimEnabled
+                                       && (pane.composer.isReplying
+                                           || pane.composer.isEditing
+                                           || pane.composer.inThread)) {
                                 pane.composer.cancelReplyOrEdit()
                                 event.accepted = true
                             } else {
@@ -3260,6 +3341,8 @@ Item {
                                 event.accepted = true
                                 return
                             }
+                            if (root._vimInsertEscape(event, input))
+                                return
                             if (root._vimKey(event, input))
                                 return
                             if (event.matches(StandardKey.Copy)

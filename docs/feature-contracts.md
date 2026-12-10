@@ -2811,7 +2811,13 @@ Normal mode still closes the panel. The setting is exported and synced.
 
 - **Esc order.** Insert: open completion popup, then Normal. Normal: a pending
   count/operator, then reply/edit/thread cancel, then the key leaves the
-  composer as it did before.
+  composer as it did before. Both mode keys are registry actions
+  (`composer.vimInsertEscape`, `composer.vimNormalEscape`), and the Insert one
+  may be a two-key sequence with a 500 ms timeout. Focusing the composer from
+  a selected message is `timeline.focusComposerFromSelection`.
+- **Badge.** Settings › Chat › Message box can hide the INSERT/NORMAL badge; the
+  cursor then shows the mode: a bar while typing, an accent-coloured block in
+  Normal mode, in both the room and thread composers.
 - **Normal never types.** The editor is `readOnly` there, which also disables
   the input method; unbound printable keys are swallowed, chords other than
   Ctrl+R pass to the app, and formatting shortcuts do nothing. Completion
