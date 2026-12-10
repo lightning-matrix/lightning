@@ -2196,7 +2196,7 @@ AppController::AppController(Backend backend, bool screenshotDemo,
         processInviteNotices();
         if (!m_restoreRoomId.isEmpty()) {
             if (!m_currentRoomId.isEmpty() || m_currentScreen == SettingsScreen) {
-                m_restoreRoomId.clear();
+                clearRestoreRoom();
             } else {
                 const auto wanted = std::find_if(
                     rooms.cbegin(), rooms.cend(), [this](const RoomInfo &room) {
@@ -2205,12 +2205,18 @@ AppController::AppController(Backend backend, bool screenshotDemo,
                     });
                 if (wanted != rooms.cend()) {
                     const QString target = std::exchange(m_restoreRoomId, {});
+                    const bool focusComposer =
+                        std::exchange(m_restoreComposerFocus, false);
                     qCInfo(lcApp) << "reopening the last room for this account";
                     // A restore must not claim the room for whatever Space
                     // scope happens to be active.
                     const QScopedValueRollback restoring(
                         m_reopeningRestoredRoom, true);
                     openRoom(target);
+                    if (focusComposer) {
+                        m_startupComposerFocusRoom = target;
+                        scheduleStartupComposerFocus();
+                    }
                 }
             }
         }
@@ -7129,6 +7135,8 @@ void AppController::applyRoomGlobals(const QString &roomId)
     m_currentRoomId = roomId;
     retireDateJumps();
     ++m_currentRoomOpenSerial;
+    if (roomId != m_startupComposerFocusRoom)
+        m_startupComposerFocusRoom.clear();
     if (!roomId.isEmpty()) {
         m_restoreRoomId.clear();
         if (!m_accountSwitching)
@@ -7967,7 +7975,7 @@ void AppController::openRoom(const QString &roomId)
 
 void AppController::openSpaceHome(const QString &spaceId)
 {
-    m_restoreRoomId.clear();
+    clearRestoreRoom();
     if (!m_currentRoomId.isEmpty()) {
 #ifdef ENABLE_RUST_SDK_BACKEND
         if (auto *rust = qobject_cast<RustSdkMatrixClient *>(m_client.get()))
@@ -8540,6 +8548,26 @@ void AppController::requestComposerFocus(const QString &roomId)
     if (roomId.isEmpty() || roomId != m_currentRoomId)
         return;
     Q_EMIT composerFocusRequested(roomId);
+}
+
+void AppController::consumeStartupComposerFocus(const QString &roomId)
+{
+    if (m_startupComposerFocusRoom == roomId)
+        m_startupComposerFocusRoom.clear();
+}
+
+void AppController::scheduleStartupComposerFocus()
+{
+    if (m_startupComposerFocusRoom.isEmpty())
+        return;
+    const QString roomId = m_startupComposerFocusRoom;
+    QTimer::singleShot(0, this, [this, roomId] {
+        if (m_startupComposerFocusRoom != roomId
+                || m_currentScreen != MainScreen
+                || m_currentRoomId != roomId)
+            return;
+        Q_EMIT startupComposerFocusRequested(roomId);
+    });
 }
 
 bool AppController::trimHistoryAndJumpToLive()
@@ -9671,6 +9699,8 @@ void AppController::setCurrentScreen(Screen s)
     if (m_panes)
         m_panes->setMainScreenShown(s == MainScreen);
     Q_EMIT currentScreenChanged();
+    if (s == MainScreen)
+        scheduleStartupComposerFocus();
 }
 
 void AppController::setConnectionStatus(const QString &s)
@@ -9683,13 +9713,23 @@ void AppController::setConnectionStatus(const QString &s)
 
 void AppController::armRestoreRoom(const QString &roomId)
 {
+    m_restoreComposerFocus = false;
     if (roomId.isEmpty())
         return;
     m_restoreRoomId = roomId;
+    // An account switch already has its own screen and focus; only a launch
+    // restore hands the keyboard to the composer.
+    m_restoreComposerFocus = !m_accountSwitching && !m_screenshotDemo;
     QTimer::singleShot(m_restoreWindowMs, this, [this, roomId] {
         if (m_restoreRoomId == roomId)
-            m_restoreRoomId.clear();
+            clearRestoreRoom();
     });
+}
+
+void AppController::clearRestoreRoom()
+{
+    m_restoreRoomId.clear();
+    m_restoreComposerFocus = false;
 }
 
 void AppController::onLoginSucceeded()
@@ -9789,7 +9829,7 @@ void AppController::onLoginSucceeded()
     }
     m_accounts->setActiveUser(uid);
     m_accounts->clearSessionRevoked(uid);
-    m_restoreRoomId.clear();
+    clearRestoreRoom();
     ConversationPane *focusBeforeLoad = focusedPane();
     m_workspaceLoading = true;
     if (m_workspaces)

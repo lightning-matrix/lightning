@@ -965,6 +965,8 @@ public Q_SLOTS:
     void clearRoomHistoryForTest() { m_roomHistory.clear(); }
     Q_INVOKABLE bool dismissPopupForEscape(QQuickItem *within);
     Q_INVOKABLE void requestComposerFocus(const QString &roomId);
+    // Clears the launch focus request once QML has acted on it.
+    Q_INVOKABLE void consumeStartupComposerFocus(const QString &roomId);
 
     Q_INVOKABLE void setRoomNotificationMode(const QString &roomId, int mode);
     Q_INVOKABLE void setSpaceMuted(const QString &spaceId, bool mute);
@@ -1202,6 +1204,7 @@ Q_SIGNALS:
     void currentRoomIdChanged();
     void focusedPaneChanged();
     void composerFocusRequested(const QString &roomId);
+    void startupComposerFocusRequested(const QString &roomId);
     void loggedInChanged();
     void quietHoursActiveChanged();
     void connectionStatusChanged();
@@ -1412,7 +1415,11 @@ private:
     QString m_restoreRoomId;
     int m_restoreWindowMs = 30000;
     bool m_reopeningRestoredRoom = false;
+    bool m_restoreComposerFocus = false;
+    QString m_startupComposerFocusRoom;
     void armRestoreRoom(const QString &roomId);
+    void clearRestoreRoom();
+    void scheduleStartupComposerFocus();
     bool stepRoomHistory(bool forward);
     bool roomHistoryNavigationAllowed() const;
     QPointer<lightning::MouseNavigationFilter> m_mouseNavigation;

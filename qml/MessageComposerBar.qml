@@ -599,6 +599,51 @@ Item {
         editor.forceActiveFocus()
         return true
     }
+    // A launch restore hands the keyboard over only while the app is the
+    // active window, no dialog or menu owns it, and nobody is typing in
+    // another field (search, sign-in).
+    function focusFromLaunch(roomId) {
+        if (roomId !== pane.roomId || pane !== app.focusedPane)
+            return false
+        if (app.appLock.locked || app.currentScreen !== 1 || !app.loggedIn
+                || app.accountSwitching)
+            return false
+        if (root.Window.active !== true || app.hasOpenPopup(root))
+            return false
+        const focused = root.Window.activeFocusItem
+        if (focused && (focused instanceof TextInput || focused instanceof TextEdit))
+            return false
+        const editor = activeEditor()
+        if (!editor || !editor.visible || !editor.enabled || editor.readOnly
+                || pane.thread.active)
+            return false
+        editor.forceActiveFocus()
+        return editor.activeFocus
+    }
+    property string launchFocusRoom: ""
+    property int launchFocusAttempts: 0
+    function attemptLaunchFocus() {
+        const roomId = root.launchFocusRoom
+        if (roomId === "")
+            return
+        if (root.focusFromLaunch(roomId)) {
+            root.launchFocusRoom = ""
+            app.consumeStartupComposerFocus(roomId)
+            return
+        }
+        // The restored pane may not have been laid out yet on the first tick.
+        if (++root.launchFocusAttempts >= 20) {
+            root.launchFocusRoom = ""
+            app.consumeStartupComposerFocus(roomId)
+            return
+        }
+        launchFocusRetry.restart()
+    }
+    Timer {
+        id: launchFocusRetry
+        interval: 150
+        onTriggered: root.attemptLaunchFocus()
+    }
     function insertSnippetText(text) {
         if (!root.focusForTyping())
             return false
@@ -633,6 +678,11 @@ Item {
             })
             composerFocusSettle.roomId = roomId
             composerFocusSettle.restart()
+        }
+        function onStartupComposerFocusRequested(roomId) {
+            root.launchFocusRoom = roomId
+            root.launchFocusAttempts = 0
+            Qt.callLater(root.attemptLaunchFocus)
         }
     }
     Timer {
