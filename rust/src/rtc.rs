@@ -6243,12 +6243,13 @@ mod tests {
     }
 
     fn typed_events(bridge: &RustClient, kind: &str) -> Vec<serde_json::Value> {
-        bridge
-            .events
-            .lock()
-            .expect("events")
-            .iter()
-            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+        [&bridge.events, &bridge.command_events]
+            .into_iter()
+            .flat_map(|queue| {
+                queue.lock().expect("events").iter()
+                    .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+                    .collect::<Vec<_>>()
+            })
             .filter(|event| event["type"] == kind)
             .collect()
     }

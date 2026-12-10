@@ -707,7 +707,8 @@ private slots:
         RustSdkMatrixClient client(&settings);
         QCOMPARE(client.admitOperationForTest(
                      7, matrix::operations::Family::Calls,
-                     QStringLiteral("rtc_publish")),
+                     QStringLiteral("rtc_publish"),
+                     QStringLiteral("!r:example.org")),
                  7ull);
         QSignalSpy spy(&client, &MatrixClient::rtcMembershipPublished);
         client.handleRustEventForTest(
@@ -781,7 +782,8 @@ private slots:
         RustSdkMatrixClient client(&settings);
         QCOMPARE(client.admitOperationForTest(
                      7, matrix::operations::Family::Calls,
-                     QStringLiteral("rtc_publish")),
+                     QStringLiteral("rtc_publish"),
+                     QStringLiteral("!r:example.org")),
                  7ull);
         QSignalSpy spy(&client, &MatrixClient::rtcMembershipPublished);
         client.handleRustEventForTest(
@@ -885,6 +887,7 @@ private slots:
             mx_rust_destroy(client.m_rustHandle);
             client.m_rustHandle = nullptr;
         });
+        client.handleRustEventForTest(QJsonObject{});
         QSignalSpy outcome(&client, &MatrixClient::rtcMembershipPublishOutcome);
         QSignalSpy published(&client, &MatrixClient::rtcMembershipPublished);
 
@@ -940,6 +943,11 @@ private slots:
         RustSdkMatrixClient client(&settings);
         QSignalSpy outcome(&client, &MatrixClient::rtcMembershipPublishOutcome);
         QSignalSpy published(&client, &MatrixClient::rtcMembershipPublished);
+        QCOMPARE(client.admitOperationForTest(
+                     7, matrix::operations::Family::Calls,
+                     QStringLiteral("rtc_publish"),
+                     QStringLiteral("!r:example.org")),
+                 7ull);
 
         QJsonObject event = publishedEvent(QString(), QString());
         event.insert(QStringLiteral("ok"), false);
