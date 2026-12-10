@@ -4570,3 +4570,73 @@ passcode or preserving the local encryption identity.
   A source without a media key cannot start or redirect playback.
 - The UI contract does not establish engine accuracy, inference time or peak
   memory; those require the real-engine evidence on the authorized test host.
+### Reporting
+
+A report goes only to the administrators of the reporter's own homeserver
+(`recipientServer()` from the own user id); never to the reported person, room
+moderators or a policy list. Message, room and user reports share the draft,
+the reason string and the state machine; the review step shows the recipient,
+report type, room id, event/user id and the exact submitted reason as fields.
+
+A message report carries the event by reference (room id + event id in the
+request path, a permalink in the reason). Extra evidence is limited to ticked
+rows from the already-loaded timeline that holds the event (main or thread,
+at most four extras); nothing is paginated, fetched or reconstructed.
+Redacted, undecryptable, not-sent and state rows are listed as not includable.
+Decrypted text is quoted only after the explicit include-text choice; in an
+encrypted room that choice carries the warning. Quotes are capped per item and
+in total; links are never truncated. No attachments are uploaded.
+
+Message report is offered whenever the backend supports it. Room and user
+reports are hidden until the homeserver probe answers and then shown only when
+the probe accepts them; an advertised-but-rejected request fails as
+`unsupported`. Entry points are hidden, not disabled, while the probe is
+unknown.
+
+States are `editing -> sending -> sent | failed`. One request is in flight; a
+second send is ignored while sending and after sent. Retry from failed submits
+the identical stored reason. A timeout is a failure whose text says the server
+may still have received it.
+
+Reporting is independent of Ignore/Block and of Local AI: a report never
+ignores, bans or kicks anyone, and it works with Local AI absent or disabled.
+The draft is memory only: cleared on cancel/close, logout and account switch,
+and a late result for a stale operation is dropped. Never log the reason, note,
+quoted text, display names, room id or event ids.
+
+### Summaries (experimental)
+
+A summary covers one conversation and only rows already loaded: selected
+messages, from a message to the newest loaded row, unread rows after the read
+marker, or a thread's root and loaded replies. It never paginates, searches or
+reads another room. The entry points exist only when the summarization
+capability is ready (master switch, runtime present, model installed), and
+every surface says Experimental.
+
+Caps: at most 2000 rows scanned, 200 included messages, 1500 characters per
+message and 12 000 characters total. Over a cap the oldest included messages
+are dropped and counted. Coverage counts undecryptable, redacted, not-sent,
+state/virtual and call rows, which are never sent to the engine; captionless
+media becomes a placeholder and a poll becomes its question. Missing history
+is counted, not hidden: a scope starting at the oldest loaded row without
+knowing the room start, and Unread without a loaded read marker, say so.
+
+The prompt is fixed instructions followed by a delimited data block; delimiter
+sequences, `[mN]` tokens, control characters and newlines inside message text
+and speaker names are neutralised and speakers capped. The prompt is not a
+safety boundary.
+
+Citation validation is structural: only contract lines survive, references
+must be in the request's source map, duplicates are removed, claims are capped,
+and uncited statements are dropped and counted. At navigation time the target
+is re-checked against the result's source set and redaction. Output is plain
+text: URLs are not links, and the only navigation is a citation chip to its own
+source event. Nothing is inserted into the composer, sent, reacted, redacted or
+marked read; a citation click is ordinary navigation.
+
+Redaction of a source discards the result; an edit marks it stale. Either
+cancels a running job. A summary is memory only: never written to disk,
+settings, caches or the search index, and logs carry scope kind, counts,
+durations and error category only. Model choice lives in Settings -> Labs ->
+Local AI; summaries make no network request, inference runs in the separate
+runtime process.

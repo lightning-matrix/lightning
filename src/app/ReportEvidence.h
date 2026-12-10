@@ -40,3 +40,8 @@ QList<ReportEvidenceItem> collectEvidence(const QList<TimelineModel *> &models,
                                           const QString &eventId);
 
 }
+
+/// The rows a message report may quote from one loaded timeline.
+QList<ReportEvidenceItem> reportEvidenceFrom(const TimelineModel &model,
+                                             const QString &eventId,
+                                             int radius = 10);

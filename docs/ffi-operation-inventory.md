@@ -47,11 +47,11 @@ specification.
 
 ## Totals
 
-- Exported declarations: **372** (344 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
-- Kinds: accepted 161, send 73, auth 35, sub 36, sync 38, control 15, job 14.
+- Exported declarations: **373** (345 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
+- Kinds: accepted 162, send 73, auth 35, sub 36, sync 38, control 15, job 14.
 - Asynchronous rows without a usable correlation key: **51** (recorded per row above).
-- Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **55**
-  (31 legacy-contract, 24 fire-and-forget).
+- Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **56**
+  (32 legacy-contract, 24 fire-and-forget).
 - Every row names `ffi-wrapper-contract` as its structural test; runtime behaviour belongs to
   the dependent cards.
 
@@ -274,6 +274,7 @@ mx_rust_set_room_alt_aliases	accepted	setRoomAltAliases	op_id	checked (error str
 mx_rust_request_room_versions	accepted	requestRoomVersions	none (bridge-global; additive entry point required)	IGNORED (legacy contract: room_versions)	room_versions	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_upgrade_room	accepted	upgradeRoom	op_id	checked (error string)	room_upgrade_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_probe_delayed_events	accepted	probeDelayedEvents	none (bridge-global; additive entry point required)	IGNORED (legacy contract: delayed_events_support)	delayed_events_support	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
+mx_rust_probe_report_support	accepted	probeReportSupport	none (bridge-global; additive entry point required)	IGNORED (legacy contract: report_support)	report_support	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_schedule_message	send	scheduleMessage	op_id	checked (error string)	scheduled_send_result	lifecycle+room	handleRoomCommandEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
 mx_rust_prepare_scheduled_media	send	mediaUpload	op_id	checked (error string)	scheduled_media_prepared	lifecycle+room	handleRoomCommandEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
 mx_rust_schedule_content	send	scheduleContent	op_id	checked (error string)	scheduled_send_result	lifecycle+room	handleRoomCommandEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
@@ -434,7 +435,7 @@ mx_rust_store_protection_state	sync	storeProtectionState	none	n/a (synchronous)	
 mx_rust_rtc_check_media_key_envelope	sync	RtcBridgePayloadTest	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Validates the shared Rust and C++ media-key envelope fixtures.
 mx_rust_drain_room_actions	control	drainShutdownActions	none	n/a (synchronous report)	n/a (synchronous report)	lifecycle	none (no poll event)	ffi-wrapper-contract	Drains the tracked room actions before stopping the session.
 ```
-<!-- ffi-inventory:end --><!-- ffi-inventory:end --><!-- ffi-inventory:end -->
+<!-- ffi-inventory:end -->
 
 ## Ignored-return sites
 
@@ -482,6 +483,7 @@ src/matrix/RustSdkMatrixClient.cpp	mx_rust_fetch_unread_events	flushHighlightGap
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_resync_rooms	requestRoomListReset	legacy-contract	room_list_reset
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_request_room_directory_visibility	requestRoomDirectoryVisibility	legacy-contract	room_directory_visibility
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_probe_delayed_events	probeDelayedEvents	legacy-contract	delayed_events_support
+src/matrix/RustSdkMatrixClient.cpp	mx_rust_probe_report_support	probeReportSupport	legacy-contract	report_support
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_request_edit_history	requestEditHistory	legacy-contract	message_edit_history
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_cancel_room_search_index	cancelRoomSearchIndex	fire-and-forget	none (no poll event; synchronous path)
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_search_index_forget_event	forgetIndexedEvent	fire-and-forget	none (no poll event; synchronous path)

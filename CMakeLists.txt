@@ -1656,6 +1656,7 @@ set(APP_QML_FILES
     qml/LocalAiResultBlock.qml
     qml/LocalAiResultLoaders.qml
     qml/LocalAiTranslationResultBar.qml
+    qml/SummaryCard.qml
     qml/TrustCard.qml
     qml/RecoveryKeyEntry.qml
     qml/RecoveryCenterSection.qml
@@ -2451,6 +2452,17 @@ if(BUILD_TESTING)
         set_tests_properties(ai-ocr PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+        qt_add_executable(summary-card-qml-test
+            tests/SummaryCardQmlTest.cpp)
+        lightning_configure_qml_test(summary-card-qml-test)
+        target_include_directories(summary-card-qml-test PRIVATE src)
+        target_compile_definitions(summary-card-qml-test PRIVATE
+            QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
+        target_link_libraries(summary-card-qml-test PRIVATE Qt6::Test)
+        add_test(NAME summary-card-qml COMMAND summary-card-qml-test)
+        set_tests_properties(summary-card-qml PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
         qt_add_executable(ai-audio-pcm-test tests/AudioPcmTest.cpp)
         target_include_directories(ai-audio-pcm-test PRIVATE src)
         target_link_libraries(ai-audio-pcm-test
@@ -2513,6 +2525,50 @@ if(BUILD_TESTING)
             PRIVATE lightning-app-testlib Qt6::Test)
         add_test(NAME summary-controller COMMAND summary-controller-test)
         set_tests_properties(summary-controller PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(reporting-summaries-privacy-test
+            tests/ReportingSummariesPrivacyTest.cpp
+            tests/SummaryNetworkProbe.cpp
+            tests/SummaryNetworkProbe.h)
+        lightning_configure_qml_test(reporting-summaries-privacy-test)
+        target_include_directories(reporting-summaries-privacy-test PRIVATE src)
+        target_compile_definitions(reporting-summaries-privacy-test PRIVATE
+            QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
+            LIGHTNING_SUMMARY_INJECTION_JSON="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/summary/injection.json")
+        target_link_libraries(reporting-summaries-privacy-test
+            PRIVATE Qt6::Test)
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            target_compile_definitions(reporting-summaries-privacy-test PRIVATE
+                LIGHTNING_WRAP_SUMMARY_NAM=1)
+            # Wrap calls from the static app test library, not Qt's private ABI.
+            set(_summary_nam_methods
+                4headERK15QNetworkRequest
+                3getERK15QNetworkRequest
+                4postERK15QNetworkRequestP9QIODevice
+                4postERK15QNetworkRequestRK10QByteArray
+                4postERK15QNetworkRequestP14QHttpMultiPart
+                3putERK15QNetworkRequestP9QIODevice
+                3putERK15QNetworkRequestRK10QByteArray
+                3putERK15QNetworkRequestP14QHttpMultiPart
+                14deleteResourceERK15QNetworkRequest
+                17sendCustomRequestERK15QNetworkRequestRK10QByteArrayP9QIODevice
+                17sendCustomRequestERK15QNetworkRequestRK10QByteArrayS5_
+                17sendCustomRequestERK15QNetworkRequestRK10QByteArrayP14QHttpMultiPart)
+            if(Qt6_VERSION VERSION_GREATER_EQUAL 6.7)
+                list(APPEND _summary_nam_methods
+                    3getERK15QNetworkRequestP9QIODevice
+                    3getERK15QNetworkRequestRK10QByteArray)
+            endif()
+            foreach(_method IN LISTS _summary_nam_methods)
+                target_link_options(reporting-summaries-privacy-test PRIVATE
+                    "LINKER:--wrap=_ZN21QNetworkAccessManager${_method}")
+            endforeach()
+            unset(_summary_nam_methods)
+        endif()
+        add_test(NAME reporting-summaries-privacy
+            COMMAND reporting-summaries-privacy-test)
+        set_tests_properties(reporting-summaries-privacy PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
         qt_add_executable(local-ai-settings-qml-test
@@ -5685,29 +5741,17 @@ if(BUILD_TESTING)
         target_compile_definitions(moderation-test PRIVATE HAVE_QT_DBUS=1)
     endif()
     add_test(NAME moderation COMMAND moderation-test)
+    set_tests_properties(moderation PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # A report's evidence must come from whichever loaded timeline holds the
     # event, including a thread reply absent from the main timeline.
-    qt_add_executable(report-evidence-test
-        tests/ReportEvidenceTest.cpp
-        src/app/ReportEvidence.h
-        src/app/ReportEvidence.cpp
-        src/app/ReportComposer.h
-        src/app/ReportComposer.cpp
-        src/models/TimelineModel.h
-        src/models/TimelineModel.cpp
-        src/profile/UserProfileResolver.h
-        src/profile/UserProfileResolver.cpp
-        src/models/MessageHtml.h
-        src/models/MessageHtml.cpp
-        src/models/UserLookup.h
-        src/models/UserLookup.cpp
-        src/matrix/MatrixClient.h
-        src/matrix/MatrixClient.cpp
-    )
+    qt_add_executable(report-evidence-test tests/ReportEvidenceTest.cpp)
+    lightning_configure_qml_test(report-evidence-test)
     target_include_directories(report-evidence-test PRIVATE src)
-    target_link_libraries(report-evidence-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME report-evidence COMMAND report-evidence-test)
+    set_tests_properties(report-evidence PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # The report reason string is the one free-form value that reaches a
     # homeserver administrator: exact format, per-quote cap, total cap.
@@ -7287,6 +7331,20 @@ if(BUILD_TESTING)
     set_tests_properties(redact-reason-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # The guided report dialog: exact review fields, one Send before send,
+    # the sending/sent/failed states, dirty close, and server-gated entries.
+    qt_add_executable(report-dialog-qml-test
+        tests/ReportDialogQmlTest.cpp
+    )
+    lightning_configure_qml_test(report-dialog-qml-test)
+    target_include_directories(report-dialog-qml-test PRIVATE src)
+    target_compile_definitions(report-dialog-qml-test PRIVATE
+        QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
+    add_test(NAME report-dialog-qml COMMAND report-dialog-qml-test)
+    set_tests_properties(report-dialog-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+
     # Thread style: inline (Nheko-like) interleaving, tags, thread filters and
     # the narrowed composer; thread panel shortcode completion, double-click
     # reply and selection shortcuts.
@@ -8346,18 +8404,6 @@ if(BUILD_TESTING)
     # Labs activity settings loaded for real: Escape on a draft, the Remove
     # double click, focus hand-off, and the checkbox focus ring on every
     # palette. Run from the source directory (one case reads a QML file).
-    # The guided report dialog: review text equals the controller's exact
-    # preview, Back/Next drive the steps, and no binding loop is emitted.
-    qt_add_executable(report-dialog-qml-test
-        tests/ReportDialogQmlTest.cpp
-    )
-    lightning_configure_qml_test(report-dialog-qml-test)
-    target_include_directories(report-dialog-qml-test PRIVATE src)
-    add_test(NAME report-dialog-qml COMMAND report-dialog-qml-test)
-    set_tests_properties(report-dialog-qml PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
-
     qt_add_executable(activity-settings-qml-test
         tests/ActivitySettingsQmlTest.cpp
     )

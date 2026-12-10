@@ -1157,6 +1157,16 @@ AppController::AppController(Backend backend, bool screenshotDemo,
                 models.append(m_eventContext->model());
             return report::collectEvidence(models, roomId, eventId);
         });
+    m_moderation->setRoomEncryptedLookup([this](const QString &roomId) {
+        if (m_client) {
+            for (const RoomInfo &room : m_client->rooms()) {
+                if (room.id == roomId)
+                    return !room.encryptionKnown || room.encrypted;
+            }
+        }
+        // Unknown room state is disclosed as encrypted: the warning fails closed.
+        return true;
+    });
     m_pushRules = std::make_unique<PushRulesController>(this);
     connect(m_pushRules.get(), &PushRulesController::stateChanged,
             this, [this] {
@@ -6405,6 +6415,14 @@ QObject *AppController::summaries()
         };
         m_summaries->setEngine(engine);
 
+        connect(this, &AppController::focusedPaneChanged, m_summaries.get(),
+                [this] {
+                    if (auto *pane = focusedPane()) {
+                        m_summaries->setTimelineModel(pane->timeline());
+                        m_summaries->setThreadController(pane->thread());
+                        m_summaries->setPaginationController(pane->pagination());
+                    }
+                });
         if (m_ai)
             connectSummaryResults(m_ai.get(), m_summaries.get());
         if (m_roomInfo) {
@@ -6418,6 +6436,7 @@ QObject *AppController::summaries()
     return nullptr;
 #endif
 }
+
 QObject *AppController::backup() const { return m_backup.get(); }
 QObject *AppController::accountPrefs() const { return m_accountPrefs.get(); }
 QObject *AppController::scheduledSends() const { return m_scheduledSends.get(); }
