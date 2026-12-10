@@ -455,6 +455,27 @@ pub(crate) enum MediaPrivacy {
     Unknown,
 }
 
+fn stored_media_uris(media: &StoredMedia) -> Vec<String> {
+    let mut out = Vec::new();
+    for source in [Some(&media.source), media.thumbnail.as_ref()].into_iter().flatten() {
+        let uri = match source {
+            MediaSource::Plain(uri) => uri,
+            MediaSource::Encrypted(file) => &file.url,
+        };
+        if !uri.as_str().is_empty() {
+            let text = uri.to_string();
+            if !out.contains(&text) {
+                out.push(text);
+            }
+        }
+    }
+    out
+}
+
+fn is_local_media_uri(uri: &str) -> bool {
+    uri.starts_with("mxc://send-queue.localhost/")
+}
+
 struct MediaRegistry {
     entries: HashMap<String, (StoredMedia, u64)>,
     order: VecDeque<(u64, String)>,
@@ -706,6 +727,9 @@ pub struct TimelineRegistry {
     lifecycle_commit: Mutex<()>,
     media_sources: Mutex<MediaRegistry>,
     encrypted_room_media: Mutex<EncryptedRoomMedia>,
+    // URIs whose media key was released but whose store deletion failed; the
+    // next release retries them.
+    pending_media_evictions: Mutex<Vec<String>>,
     export_media: Mutex<HashMap<String, (StoredMedia, bool)>>,
     reaction_inflight: Mutex<std::collections::HashSet<String>>,
     send_lanes: Mutex<HashMap<String, SendLane>>,
@@ -781,6 +805,7 @@ impl TimelineRegistry {
             lifecycle_commit: Mutex::new(()),
             media_sources: Mutex::new(MediaRegistry::with_cap(MEDIA_SOURCE_CAP)),
             encrypted_room_media: Mutex::new(EncryptedRoomMedia::default()),
+            pending_media_evictions: Mutex::new(Vec::new()),
             export_media: Mutex::new(HashMap::new()),
             reaction_inflight: Mutex::new(std::collections::HashSet::new()),
             send_lanes: Mutex::new(HashMap::new()),
@@ -1187,6 +1212,82 @@ impl TimelineRegistry {
         }
     }
 
+    /// Drops every media key an event owns: its own key, gallery items and
+    /// edited-file keys all start with the event id. Returns the unreferenced
+    /// on-disk URIs the SDK store may evict; a URI another key still points at
+    /// (for example a second event sharing one MXC) is kept.
+    pub(crate) fn take_event_media(&self, event_id: &str) -> (usize, Vec<String>) {
+        if event_id.is_empty() {
+            return (0, Vec::new());
+        }
+        let owned = |key: &str| {
+            key == event_id
+                || key.strip_prefix(event_id).is_some_and(|rest| rest.starts_with('#'))
+        };
+        let mut retry = self
+            .pending_media_evictions
+            .lock()
+            .map(|mut pending| std::mem::take(&mut *pending))
+            .unwrap_or_default();
+        let keys;
+        {
+            let Ok(mut sources) = self.media_sources.lock() else {
+                return (0, retry);
+            };
+            let removed_keys: Vec<String> = sources
+                .entries
+                .keys()
+                .filter(|key| owned(key))
+                .cloned()
+                .collect();
+            let mut removed = Vec::with_capacity(removed_keys.len());
+            for key in removed_keys {
+                if let Some((media, _)) = sources.entries.remove(&key) {
+                    removed.push(media);
+                }
+            }
+            keys = removed.len();
+            for media in &removed {
+                for uri in stored_media_uris(media) {
+                    if retry.contains(&uri) || is_local_media_uri(&uri) {
+                        continue;
+                    }
+                    let shared = sources
+                        .entries
+                        .values()
+                        .any(|(media, _)| stored_media_uris(media).contains(&uri));
+                    if !shared && !retry.contains(&uri) {
+                        retry.push(uri);
+                    }
+                }
+            }
+        }
+        if let Ok(mut marks) = self.encrypted_room_media.lock() {
+            marks.pending.retain(|key, _| !owned(key));
+            marks.private.retain(|key| !owned(key));
+            marks.public.retain(|key| !owned(key));
+        }
+        (keys, retry)
+    }
+
+    /// Puts failed store deletions back for the next release to retry.
+    pub(crate) fn retry_media_eviction(&self, uris: Vec<String>) {
+        if uris.is_empty() {
+            return;
+        }
+        if let Ok(mut pending) = self.pending_media_evictions.lock() {
+            for uri in uris {
+                if !pending.contains(&uri) {
+                    pending.push(uri);
+                }
+            }
+            if pending.len() > MEDIA_SOURCE_CAP {
+                let drop = pending.len() - MEDIA_SOURCE_CAP;
+                pending.drain(..drop);
+            }
+        }
+    }
+
     pub fn media_source(
         &self,
         key: &str,
@@ -1252,6 +1353,9 @@ impl TimelineRegistry {
         }
         if let Ok(mut guard) = self.encrypted_room_media.lock() {
             *guard = EncryptedRoomMedia::default();
+        }
+        if let Ok(mut guard) = self.pending_media_evictions.lock() {
+            guard.clear();
         }
     }
 
