@@ -30645,6 +30645,7 @@ mod sync_probe_selection_tests {
                     Arc::new(Mutex::new(Default::default())),
                     timelines,
                     Arc::new(AtomicBool::new(false)),
+                    Arc::new(Mutex::new(None)),
                     verification_live,
                     Arc::new(syncnotify::SyncNotify::default()),
                     0,
