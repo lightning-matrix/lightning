@@ -762,6 +762,9 @@ public:
     quint64 rtcSendMediaKey(const QString &roomId, const QString &keyBase64,
                             int keyIndex,
                             const QString &targetsJson) override;
+    bool callHandoffBegin(const CallHandoffCommand &command) override;
+    quint64 callHandoffSend(const CallHandoffCommand &command) override;
+    void callHandoffFinish(const QString &handoffId) override;
     bool supportsSfu() const override { return true; }
     quint64 sfuConnect(const QString &serviceUrl,
                        const QString &roomId) override;

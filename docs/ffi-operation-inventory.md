@@ -47,8 +47,8 @@ specification.
 
 ## Totals
 
-- Exported declarations: **367** (339 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
-- Kinds: accepted 159, send 73, auth 35, sub 36, sync 36, control 15, job 13.
+- Exported declarations: **370** (342 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
+- Kinds: accepted 159, send 74, auth 35, sub 36, sync 36, control 17, job 13.
 - Asynchronous rows without a usable correlation key: **51** (recorded per row above).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **55**
   (31 legacy-contract, 24 fire-and-forget).
@@ -343,6 +343,9 @@ mx_rust_rtc_publish_membership	send	rtcPublishMembership	op_id	checked (error st
 mx_rust_rtc_restart_delayed_leave	send	rtcRestartDelayedLeave	op_id	checked (error string)	rtc_delayed_updated	lifecycle+room	handleRoomCommandEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
 mx_rust_rtc_retract_membership	send	rtcRetractMembership	op_id	checked (error string)	rtc_membership_retracted	lifecycle+room	handleRoomCommandEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
 mx_rust_rtc_send_media_key	send	rtcSendMediaKey	op_id	checked (error string)	rtc_send_result / rtc_key_received (inbound)	lifecycle+room	handleRoomCommandEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
+mx_rust_handoff_begin	control	callHandoffBegin	none	checked (error string)	n/a (local binding)	lifecycle	none (no poll event)	ffi-wrapper-contract	Installs the one handoff binding for this bridge; no terminal event by design.
+mx_rust_handoff_finish	control	callHandoffFinish	none	checked (error string)	n/a (local tombstone)	lifecycle	none (no poll event)	ffi-wrapper-contract	Retires the binding and tombstones its handoff id; no terminal event by design.
+mx_rust_handoff_send	send	callHandoffSend	op_id	checked (error string)	call_handoff_sent	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	SDK-owned Olm to-device send path; the outcome carries ok and category, and a non-refusal failure is indeterminate.
 mx_rust_sfu_connect	sub	sfuConnect	op_id	checked (error string)	sfu_state, sfu_joined, sfu_participants, sfu_track_published, sfu_speakers, sfu_quality, sfu_server_mute	lifecycle+room	handleRoomCommandEvent	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
 mx_rust_sfu_connect_many	sub	sfuConnectMany	op_id	checked (error string)	sfu_state, sfu_joined, sfu_participants	lifecycle+room	handleRoomCommandEvent	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
 mx_rust_sfu_local_description_for	sub	sfuLocalDescriptionFor	generation	IGNORED (legacy contract: sfu_remote_description (peer); sfu_state)	sfu_remote_description (peer); sfu_state	lifecycle+room	handleRoomCommandEvent	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
