@@ -14319,6 +14319,7 @@ private Q_SLOTS:
         });
         settings->setAlwaysAskWhereToSave(false);
         settings->setDownloadFolder(folder.path());
+        mock->setSupportsMediaBridgeForTest(true);
 
         QQmlApplicationEngine engine;
         QQuickWindow window;
