@@ -84,7 +84,7 @@ Dialog {
         searchField: filterField
         ready: root.visible && !root.submitted && !root.sending && !root.finished
         canToggle: true
-        confirmWithoutHighlight: true
+        hasCheckedRecipients: root.targets.length > 0
         handlesDismiss: root.visible
         onDismissRequested: root.dismiss()
         onToggleRequested: (roomId) => root.toggleTarget(roomId)
@@ -126,10 +126,10 @@ Dialog {
 
     contentItem: ColumnLayout {
         Keys.onShortcutOverride: (event) => {
-            if (pickerKeys.claims(event))
+            if (pickerKeys.claims(event, false))
                 event.accepted = true
         }
-        Keys.onPressed: (event) => pickerKeys.handleDismiss(event)
+        Keys.onPressed: (event) => pickerKeys.handle(event, false)
         spacing: AppTheme.spacing12
 
         Label {
@@ -272,7 +272,8 @@ Dialog {
                     objectName: "forwardDestinationBackground"
                     radius: AppTheme.radiusMd
                     color: destRow.highlighted ? AppTheme.stormSelection
-                           : destRow.hovered ? AppTheme.hover : "transparent"
+                           : pickerKeys.pointerIsOn(destRow.index, destRow.roomId)
+                             ? AppTheme.hover : "transparent"
                 }
                 contentItem: RowLayout {
                     spacing: AppTheme.spacing8
