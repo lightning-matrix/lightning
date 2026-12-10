@@ -2079,10 +2079,8 @@ mod tests {
             );
             {
                 use std::ops::Deref as _;
-                let machine = tgt
-                    .olm_machine_for_testing()
-                    .await
-                    .expect("olm machine present");
+                let machine_guard = tgt.olm_machine_for_testing().await;
+                let machine = machine_guard.as_ref().expect("olm machine");
                 let base_device = src_device_on_tgt.deref().clone();
                 let (requests, withheld) = machine
                     .encrypt_content_for_devices(
