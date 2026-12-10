@@ -2256,22 +2256,33 @@ mod cross_signing_server_tests {
             Arc::clone(&timelines),
             pending,
         ));
-        let approved = |bridge: &RustClient| {
+        let seen = |bridge: &RustClient| -> Vec<serde_json::Value> {
             bridge
                 .events
                 .lock()
                 .unwrap()
                 .iter()
                 .filter_map(|event| serde_json::from_str::<serde_json::Value>(event).ok())
-                .any(|value| {
-                    value["type"] == "cross_signing_approval" && value["op_id"] == 97
-                })
+                .filter(|value| value["op_id"] == 97)
+                .collect()
         };
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-        while !approved(&bridge) && std::time::Instant::now() < deadline {
+        while std::time::Instant::now() < deadline {
+            let events = seen(&bridge);
+            if events.iter().any(|value| value["type"] == "cross_signing_approval")
+                || events
+                    .iter()
+                    .any(|value| value["type"] != "cross_signing_approval")
+            {
+                break;
+            }
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        assert!(approved(&bridge), "the drive must reach the approval wait");
+        let events = seen(&bridge);
+        assert!(
+            events.iter().any(|value| value["type"] == "cross_signing_approval"),
+            "the drive must reach the approval wait: {events:?}"
+        );
         let record = attempt_record(&dir);
         assert_eq!(record["action"], "enable");
         assert_eq!(record["phase"], "mutation_started");
