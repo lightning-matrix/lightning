@@ -2076,9 +2076,14 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         const auto *target = eventForId(e.replyToEventId);
         return target && target->redacted;
     }
-    case ReplyToMeRole:
-        return !m_selfUserId.isEmpty()
-            && replySenderUserId(e) == m_selfUserId;
+    case ReplyToMeRole: {
+        if (m_selfUserId.isEmpty())
+            return false;
+        if (replySenderUserId(e) == m_selfUserId)
+            return true;
+        const auto *target = eventForId(e.replyToEventId);
+        return target && target->sender == m_selfUserId;
+    }
     case MediaMxcUrlRole:        return e.mediaMxcUrl;
     case MediaHttpUrlRole:       return mediaHttp(e.mediaMxcUrl);
     case MediaThumbnailHttpUrlRole: {
@@ -3571,8 +3576,13 @@ void TimelineModel::refreshQuotesOfRepliesTo(const QSet<QString> &inserted)
         if (target && !target->redacted
             && (!e.replyToPreview.isEmpty() || !e.replyToSender.isEmpty()
                 || !e.replyToSenderId.isEmpty() || !e.replyToKind.isEmpty())) {
+            QList<int> roles;
             if (target->mediaSpoiler && !e.replyToMediaKey.isEmpty())
-                Q_EMIT dataChanged(index(row), index(row), { ReplyToMediaKeyRole });
+                roles.append(ReplyToMediaKeyRole);
+            if (!m_selfUserId.isEmpty() && target->sender == m_selfUserId)
+                roles.append(ReplyToMeRole);
+            if (!roles.isEmpty())
+                Q_EMIT dataChanged(index(row), index(row), roles);
             continue;
         }
         Q_EMIT dataChanged(index(row), index(row), roles);
