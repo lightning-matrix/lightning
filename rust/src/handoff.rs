@@ -816,7 +816,7 @@ pub(crate) fn forget(bridge_id: u64) {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct SendPlan {
     pub(crate) user: String,
     pub(crate) device: String,
@@ -1285,7 +1285,7 @@ mod tests {
     #[test]
     fn handoff_schema_bounds_envelope_ids_enums_and_members() {
         let mut large = content(Op::Request);
-        large["room_id"] = json!("!".to_owned() + &"a".repeat(MAX_DECODED));
+        large["room_id"] = json!(format!("!{}", "a".repeat(MAX_DECODED)));
         assert_eq!(decode(&large), Err(Reject::TooLarge));
         for id in [
             "AABBCCDDEEFF00112233445566778899",
