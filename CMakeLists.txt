@@ -1622,6 +1622,8 @@ set(APP_QML_FILES
     qml/CatchUpCard.qml
     qml/FollowUpsList.qml
     qml/OutboxList.qml
+    qml/DocumentsSheet.qml
+    qml/DocumentEditor.qml
     qml/CallAgendaPanel.qml
     qml/LabsConcurrentAccountsCard.qml
     qml/LocalAiSettings.qml
@@ -7609,6 +7611,16 @@ if(BUILD_TESTING)
     target_link_libraries(outbox-list-qml-test PRIVATE Qt6::Test)
     add_test(NAME outbox-list-qml COMMAND outbox-list-qml-test)
     set_tests_properties(outbox-list-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    qt_add_executable(document-editor-qml-test
+        tests/DocumentEditorQmlTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(document-editor-qml-test)
+    target_link_libraries(document-editor-qml-test PRIVATE Qt6::Test)
+    add_test(NAME document-editor-qml COMMAND document-editor-qml-test)
+    set_tests_properties(document-editor-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # The saved-messages panel: the backdrop close is withheld while a row is edited.
