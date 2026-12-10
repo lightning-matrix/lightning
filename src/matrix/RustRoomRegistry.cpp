@@ -104,6 +104,12 @@ RoomInfo roomInfoFromJson(const QJsonObject &obj, const RoomInfo &previous)
         obj.value(QStringLiteral("successor_room_id")).toString(room.successorRoomId);
     room.predecessorRoomId =
         obj.value(QStringLiteral("predecessor_room_id")).toString(room.predecessorRoomId);
+    if (obj.contains(QStringLiteral("via"))) {
+        room.viaServers.clear();
+        for (const auto &value : obj.value(QStringLiteral("via")).toArray())
+            room.viaServers.append(value.toString());
+        room.viaServersKnown = true;
+    }
     const QString membership = obj.value(QStringLiteral("membership")).toString(
         QStringLiteral("joined"));
     room.membership = membership == QLatin1String("invited") ? RoomInfo::Invited

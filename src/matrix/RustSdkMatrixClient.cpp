@@ -15223,6 +15223,11 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
                     if (!it->avatarMxcUrl.isEmpty())
                         slot.avatarMxcUrl = it->avatarMxcUrl;
                 }
+                roomIt->viaServers.clear();
+                for (const auto &value :
+                     event.value(QStringLiteral("via")).toArray())
+                    roomIt->viaServers.append(value.toString());
+                roomIt->viaServersKnown = true;
                 QHash<QString, qsizetype> counts;
                 for (auto r = m_rooms.constBegin(); r != m_rooms.constEnd(); ++r) {
                     if (r->members.size() >= matrix::rust_timeline::kLargeMemberList)

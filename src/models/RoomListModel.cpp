@@ -1,4 +1,6 @@
 #include "models/RoomListModel.h"
+
+#include "matrix/Permalink.h"
 #include <QSettings>
 
 #include "matrix/RoomUnreadRule.h"
@@ -1624,12 +1626,13 @@ void RoomListModel::clearTagUndoHistory()
 }
 
 QString RoomListModel::roomPermalink(const QString &roomId,
-                                     const QString &canonicalAlias)
+                                     const QString &canonicalAlias) const
 {
-    const QString target = !canonicalAlias.isEmpty() ? canonicalAlias : roomId;
-    if (target.isEmpty())
+    if (!canonicalAlias.isEmpty())
+        return matrix::permalink::roomLink(canonicalAlias, {});
+    if (roomId.isEmpty())
         return {};
-    return QStringLiteral("https://matrix.to/#/%1")
-        .arg(QString::fromLatin1(QUrl::toPercentEncoding(
-            target, QByteArrayLiteral("!$:@"))));
+    const RoomInfo info = m_client ? m_client->roomInfo(roomId) : RoomInfo{};
+    return matrix::permalink::roomLink(
+        roomId, matrix::permalink::serversFor(info, roomId));
 }

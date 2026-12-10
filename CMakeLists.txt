@@ -801,6 +801,7 @@ set(APP_SOURCES
     src/matrix/RustSessionPolicy.cpp
     src/matrix/SessionLifecycleGuard.h
     src/matrix/RoomInfo.h
+    src/matrix/Permalink.h
     src/matrix/TimelineEvent.h
     src/summaries/SummarySource.h
     src/summaries/SummarySource.cpp
@@ -8077,6 +8078,7 @@ if(BUILD_TESTING)
         src/spaces/SpaceManager.cpp
         src/matrix/MatrixClient.h
         src/matrix/MatrixClient.cpp
+        src/matrix/Permalink.h
     )
     target_include_directories(room-permalink-test PRIVATE src)
     target_link_libraries(room-permalink-test PRIVATE Qt6::Core Qt6::Test)
