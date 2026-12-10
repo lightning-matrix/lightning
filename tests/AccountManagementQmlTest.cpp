@@ -4,6 +4,7 @@
 
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQuickItem>
 #include <QSignalSpy>
 #include <QtTest/QtTest>
 
@@ -60,6 +61,16 @@ bool click(QObject *button)
     return QMetaObject::invokeMethod(button, "clicked");
 }
 
+QList<QObject *> named(QObject *root, const QString &name)
+{
+    QList<QObject *> out;
+    for (auto *item : root->findChildren<QQuickItem *>()) {
+        if (item->property("objectName").toString() == name)
+            out << item;
+    }
+    return out;
+}
+
 struct Loaded {
     QQmlApplicationEngine engine;
     QObject *root = nullptr;
@@ -111,8 +122,7 @@ private Q_SLOTS:
         QCOMPARE(root->property("mode").toString(), QStringLiteral("form"));
 
         QTRY_COMPARE_WITH_TIMEOUT(
-            root->findChildren<QObject *>(QStringLiteral("removeEmailButton")).size(),
-            2, 5000);
+            named(root, QStringLiteral("removeEmailButton")).size(), 2, 5000);
 
         QObject *field = root->findChild<QObject *>(QStringLiteral("emailAddressField"));
         QObject *addButton = root->findChild<QObject *>(QStringLiteral("addEmailButton"));
@@ -141,14 +151,11 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(!root->property("awaiting").toBool(), 5000);
         QVERIFY(field->property("text").toString().isEmpty());
 
-        QObject *remove = root->findChildren<QObject *>(
-                              QStringLiteral("removeEmailButton"))
-                              .first();
+        QObject *remove = named(root, QStringLiteral("removeEmailButton")).first();
         QVERIFY(click(remove));
         QCOMPARE(client->lastDeletedEmail, QStringLiteral("old@example.org"));
         QTRY_COMPARE_WITH_TIMEOUT(
-            root->findChildren<QObject *>(QStringLiteral("removeEmailButton")).size(),
-            1, 5000);
+            named(root, QStringLiteral("removeEmailButton")).size(), 1, 5000);
     }
 
     void deactivateNeedsTheTypedWordAndCarriesErase()

@@ -414,9 +414,10 @@ private Q_SLOTS:
         QVERIFY(ctl.awaitingVerification());
 
         uia.submitPassword(client.goodPassword);
+        QVERIFY(ctl.emailResultOk());
+        client.listed(client.lastListOp, {});
         QTRY_VERIFY(!ctl.busy());
         QVERIFY(!uia.challengeActive());
-        QVERIFY(ctl.emailResultOk());
         QVERIFY(!ctl.awaitingVerification());
     }
 
