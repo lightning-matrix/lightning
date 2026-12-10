@@ -1404,7 +1404,9 @@ QString ShortcutRegistry::shadowNote(int row) const
         if (i == row)
             continue;
         const Action &other = m_actions.at(i);
-        if (actionsClash(other, a) || other.context == MessageMenuContext)
+        if (actionsClash(other, a) || other.context == MessageMenuContext
+            || other.context == ComposerInsertContext
+            || other.context == ComposerNormalContext)
             continue;
         if (m_resolved.at(i) != mine)
             continue;

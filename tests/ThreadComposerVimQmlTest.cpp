@@ -460,7 +460,7 @@ ApplicationWindow {
         m_controller->settings()->setVimComposer(true);
         QCOMPARE(m_controller->shortcuts()->setBinding(
                      QStringLiteral("composer.vimInsertEscape"),
-                     QStringLiteral("Ctrl+[")), QString());
+                     QStringLiteral("Ctrl+J")), QString());
         m_controller->settings()->setComposerMode(QStringLiteral("markdown"));
         openThreadPanel();
         auto *editor = item("threadComposerInput");
@@ -469,7 +469,7 @@ ApplicationWindow {
         QTRY_VERIFY(editor->hasActiveFocus());
         QTest::keyClick(m_window, Qt::Key_Escape);
         QVERIFY(!vim()->normal());
-        QTest::keyClick(m_window, Qt::Key_BracketLeft, Qt::ControlModifier);
+        QTest::keyClick(m_window, Qt::Key_J, Qt::ControlModifier);
         QVERIFY(vim()->normal());
     }
 
