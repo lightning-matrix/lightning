@@ -190,6 +190,24 @@ private Q_SLOTS:
                  SharedPlaybackController::State::JoinedPaused);
     }
 
+    void winningControlSenderIsTheAuthenticatedControlAuthor()
+    {
+        Harness h;
+        h.joinReady();
+        QCOMPARE(h.controller.controllerUserId(), QString());
+
+        h.deliverControl(5, MID_ID, BOB, 1'000, true,
+                         QStringLiteral("$control-bob:example.org"));
+        QCOMPARE(h.controller.controllerUserId(), BOB);
+
+        h.deliverControl(6, MID_ID, CAROL, 2'000, false,
+                         QStringLiteral("$control-carol:example.org"));
+        QCOMPARE(h.controller.controllerUserId(), CAROL);
+
+        h.controller.leave();
+        QCOMPARE(h.controller.controllerUserId(), QString());
+    }
+
     void remotePlayNeedsArmAndMatchingReply()
     {
         Harness h;

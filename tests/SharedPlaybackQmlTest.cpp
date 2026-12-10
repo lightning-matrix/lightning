@@ -6,13 +6,16 @@
 #include "media/SharedPlaybackController.h"
 #include "media/SharedPlaybackPlayer.h"
 
+#include <QAccessible>
 #include <QAudioOutput>
 #include <QDataStream>
+#include <QJSValue>
 #include <QFile>
 #include <QMediaPlayer>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
+#include <QQmlExpression>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTemporaryDir>
@@ -29,6 +32,9 @@ const QString SOURCE = QStringLiteral("$media:example.org");
 const QString REV = QStringLiteral(
     "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
 const QString ALICE = QStringLiteral("@alice:example.org");
+const QString BOB = QStringLiteral("@bob:example.org");
+constexpr quint64 VIEW = 7;
+const QString CONTROL_ID = QStringLiteral("11111111111111111111111111111111");
 const QString MEDIA_KEY = QStringLiteral("mk-shared-qml");
 constexpr quint64 MAX_MS = 14'400'000;
 
@@ -84,6 +90,29 @@ QVariantMap refusedSource(const QString &category, const QString &reason,
     };
 }
 
+QVariantMap relation()
+{
+    return {
+        { QStringLiteral("rel_type"), QStringLiteral("m.reference") },
+        { QStringLiteral("event_id"), SESSION },
+    };
+}
+
+QVariantMap control(quint64 clock, qint64 position, bool playing)
+{
+    return {
+        { QStringLiteral("v"), 1 },
+        { QStringLiteral("kind"), QStringLiteral("control") },
+        { QStringLiteral("clock"), clock },
+        { QStringLiteral("control_id"), CONTROL_ID },
+        { QStringLiteral("source_revision"), REV },
+        { QStringLiteral("position_ms"), position },
+        { QStringLiteral("playing"), playing },
+        { QStringLiteral("rate_milli"), 1000 },
+        { QStringLiteral("m.relates_to"), relation() },
+    };
+}
+
 struct Harness {
     explicit Harness(const QString &wav)
     {
@@ -98,6 +127,14 @@ struct Harness {
               [this](const QString &) { ++pins; },
               [this](const QString &) { ++unpins; },
               [this](const QString &) { ++cancels; } });
+    }
+
+    void deliverControl(quint64 clock, const QString &sender, qint64 position,
+                        bool playing, const QString &eventId)
+    {
+        controller.handlePlaybackEvent(ROOM, SESSION, eventId, sender,
+                                       control(clock, position, playing),
+                                       false, false, VIEW);
     }
 
     SharedPlaybackController controller;
@@ -128,6 +165,9 @@ ApplicationWindow {
     width: 900
     height: 620
     visible: true
+    property bool mirrorLayout: false
+    LayoutMirroring.enabled: mirrorLayout
+    LayoutMirroring.childrenInherit: true
 
     QtObject {
         id: timelineStub
@@ -172,7 +212,8 @@ ApplicationWindow {
 }
 )QML";
 
-bool makeScene(Harness &h, const QVariantMap &source, Scene &scene)
+bool makeScene(Harness &h, const QVariantMap &source, Scene &scene,
+               const QString &memberName = QString())
 {
     scene.engine = std::make_unique<QQmlEngine>();
     QObject::connect(scene.engine.get(), &QQmlEngine::warnings,
@@ -180,6 +221,18 @@ bool makeScene(Harness &h, const QVariantMap &source, Scene &scene)
                          for (const auto &error : errors)
                              scene.warnings << error.toString();
                      });
+    QJSValue memberFor = scene.engine->evaluate(QStringLiteral(
+        "(function(userId, roomId) {"
+        " if (userId === '@bob:example.org')"
+        "   return { displayName: mockMemberName };"
+        " return {}; })"));
+    scene.engine->globalObject().setProperty("mockMemberName", memberName);
+    QJSValue roomInfo = scene.engine->newObject();
+    roomInfo.setProperty(QStringLiteral("memberFor"), memberFor);
+    QJSValue appObject = scene.engine->newObject();
+    appObject.setProperty(QStringLiteral("roomInfo"), roomInfo);
+    scene.engine->rootContext()->setContextProperty(
+        "app", QVariant::fromValue(appObject));
     scene.engine->rootContext()->setContextProperty("sharedController",
                                                     &h.controller);
     scene.engine->rootContext()->setContextProperty("sharedPlayer", &h.player);
@@ -243,6 +296,24 @@ bool propBool(QObject *object, const char *name)
 QQuickItem *named(Scene &scene, const QString &name)
 {
     return scene.window ? scene.window->findChild<QQuickItem *>(name) : nullptr;
+}
+
+QRectF sceneRect(QQuickItem *item)
+{
+    return QRectF(item->mapToScene(QPointF(0, 0)),
+                  QSizeF(item->width(), item->height()));
+}
+
+QString accessibleName(QObject *object)
+{
+    QAccessibleInterface *iface = QAccessible::queryAccessibleInterface(object);
+    return iface ? iface->text(QAccessible::Name) : QString();
+}
+
+QString accessibleDescription(QObject *object)
+{
+    QAccessibleInterface *iface = QAccessible::queryAccessibleInterface(object);
+    return iface ? iface->text(QAccessible::Description) : QString();
 }
 
 } // namespace
@@ -476,6 +547,207 @@ private Q_SLOTS:
         QCOMPARE(propBool(scene.bar, "usable"), false);
         QVERIFY(scene.bar->property("statusText").toString().contains(
             QStringLiteral("could not be played")));
+    }
+
+    void barNamesTheAuthenticatedControlSender()
+    {
+        Harness h(m_wav);
+        Scene scene;
+        QVERIFY(makeScene(h, eligibleSource(QStringLiteral("audio")), scene,
+                          QStringLiteral("Bob")));
+        QCOMPARE(callBool(scene.card, "join"), true);
+        QTRY_VERIFY(h.player.loaded());
+        h.controller.setViewGeneration(VIEW);
+        QCOMPARE(scene.bar->property("controllerText").toString(), QString());
+
+        h.deliverControl(5, BOB, 1000, true,
+                         QStringLiteral("$control-one:example.org"));
+        QTRY_COMPARE(scene.bar->property("controllerName").toString(),
+                     QStringLiteral("Bob"));
+        QTRY_COMPARE(scene.bar->property("controllerText").toString(),
+                     QStringLiteral("Last control from Bob"));
+        QVERIFY(accessibleDescription(scene.bar).contains(
+            QStringLiteral("Last control from Bob")));
+
+        h.deliverControl(6, ALICE, 0, false,
+                         QStringLiteral("$control-two:example.org"));
+        QTRY_COMPARE(scene.bar->property("controllerText").toString(),
+                     QStringLiteral("Last control from you"));
+    }
+
+    void maliciousTitlesAndSenderNamesStayPlainText()
+    {
+        const QString hostileTitle =
+            QStringLiteral("<b>Clip</b><img src=x onerror=alert(1)>");
+        const QString hostileName =
+            QStringLiteral("<img src=x onerror=alert(2)>");
+        QVariantMap source = eligibleSource(QStringLiteral("audio"));
+        source.insert(QStringLiteral("filename"), hostileTitle);
+
+        Harness h(m_wav);
+        Scene scene;
+        QVERIFY(makeScene(h, source, scene, hostileName));
+        scene.card->setProperty("inviterName", hostileName);
+        QCOMPARE(callBool(scene.card, "join"), true);
+        QTRY_VERIFY(h.player.loaded());
+        h.controller.setViewGeneration(VIEW);
+        h.deliverControl(5, BOB, 1000, true,
+                         QStringLiteral("$control-hostile:example.org"));
+
+        auto *title = named(scene, QStringLiteral("sharedPlaybackTitleLabel"));
+        auto *status = named(scene, QStringLiteral("sharedPlaybackStatusText"));
+        auto *cardSource = named(scene, QStringLiteral("sharedPlaybackCardSource"));
+        QVERIFY(title && status && cardSource);
+        QCOMPARE(title->property("text").toString(), hostileTitle);
+        QCOMPARE(title->property("textFormat").toInt(), int(Qt::PlainText));
+        QTRY_VERIFY(status->property("text").toString().contains(hostileName));
+        QCOMPARE(status->property("textFormat").toInt(), int(Qt::PlainText));
+        QVERIFY(cardSource->property("text").toString().contains(hostileName));
+        QCOMPARE(cardSource->property("textFormat").toInt(), int(Qt::PlainText));
+    }
+
+    void keyboardReachesEveryControlAndFocusSurvivesStatusChanges()
+    {
+        Harness h(m_wav);
+        Scene scene;
+        QVERIFY(makeScene(h, eligibleSource(QStringLiteral("video")), scene));
+        QCOMPARE(callBool(scene.card, "join"), true);
+        QTRY_VERIFY(h.player.loaded());
+        h.controller.setViewGeneration(VIEW);
+
+        auto *follow = named(scene, QStringLiteral("sharedPlaybackFollowControl"));
+        auto *play = named(scene, QStringLiteral("sharedPlaybackPlayPause"));
+        auto *seek = named(scene, QStringLiteral("sharedPlaybackSeek"));
+        auto *expand = named(scene, QStringLiteral("sharedPlaybackExpand"));
+        auto *leave = named(scene, QStringLiteral("sharedPlaybackLeave"));
+        QVERIFY(follow && play && seek && expand && leave);
+        for (QQuickItem *item : { follow, play, seek, expand, leave }) {
+            QVERIFY2(item->isVisible(), qPrintable(item->objectName()));
+            QVERIFY2(item->property("focusPolicy").toInt() != Qt::NoFocus,
+                     qPrintable(item->objectName()));
+            QVERIFY2(!accessibleName(item).isEmpty(),
+                     qPrintable(item->objectName()));
+        }
+
+        follow->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(follow->hasActiveFocus());
+        QTest::keyClick(scene.window, Qt::Key_Return);
+        QTRY_VERIFY(h.controller.followArmed());
+
+        play->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(play->hasActiveFocus());
+        QTest::keyClick(scene.window, Qt::Key_Return);
+        QTRY_COMPARE(h.player.playerStartsForTest(), 1);
+
+        seek->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(seek->hasActiveFocus());
+        QTRY_VERIFY(seek->isEnabled());
+        QTest::keyClick(scene.window, Qt::Key_Right);
+        QTRY_VERIFY(h.controller.positionMs() > 0
+                    || seek->property("value").toReal() > 0);
+
+        leave->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(leave->hasActiveFocus());
+        h.controller.handleDisconnected();
+        QTRY_COMPARE(h.controller.state(),
+                     SharedPlaybackController::State::Disconnected);
+        QVERIFY2(leave->hasActiveFocus(),
+                 "a status change must not move keyboard focus");
+
+        h.now += 1000;
+        h.controller.tick(h.now);
+        QVERIFY2(leave->hasActiveFocus(),
+                 "a heartbeat update must not steal keyboard focus");
+    }
+
+    void cardJoinAndLeaveReturnKeyboardFocus()
+    {
+        Harness h(m_wav);
+        Scene scene;
+        QVERIFY(makeScene(h, eligibleSource(QStringLiteral("audio")), scene));
+        auto *join = named(scene, QStringLiteral("sharedPlaybackJoinButton"));
+        auto *follow = named(scene, QStringLiteral("sharedPlaybackFollowButton"));
+        auto *leave = named(scene, QStringLiteral("sharedPlaybackLeaveButton"));
+        QVERIFY(join && follow && leave);
+
+        join->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(join->hasActiveFocus());
+        QTest::keyClick(scene.window, Qt::Key_Return);
+        QTRY_VERIFY(h.player.loaded());
+        QTRY_VERIFY2(follow->hasActiveFocus(),
+                     "Join must hand focus to Follow");
+
+        leave->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(leave->hasActiveFocus());
+        QTest::keyClick(scene.window, Qt::Key_Return);
+        QTRY_COMPARE(h.controller.state(), SharedPlaybackController::State::Idle);
+        QTRY_VERIFY(join->isVisible());
+        QTRY_VERIFY2(join->hasActiveFocus(),
+                     "Leave must return focus to Join");
+    }
+
+    void narrowLargeTextAndRtlKeepControlsOnScreen()
+    {
+        Harness h(m_wav);
+        Scene scene;
+        QVERIFY(makeScene(h, eligibleSource(QStringLiteral("video")), scene));
+        QCOMPARE(callBool(scene.card, "join"), true);
+        QTRY_VERIFY(h.player.loaded());
+        h.controller.setViewGeneration(VIEW);
+
+        scene.window->resize(480, 700);
+        QQmlExpression scale(qmlContext(scene.bar), scene.bar,
+                             QStringLiteral("AppTheme.textScale = 1.5"));
+        QCOMPARE(scale.evaluate().toDouble(), 1.5);
+        scene.window->setProperty("mirrorLayout", true);
+        QTest::qWait(50);
+
+        auto *bar = named(scene, QStringLiteral("sharedPlaybackBar"));
+        QVERIFY(bar);
+        const QRectF bounds = sceneRect(bar);
+        QVERIFY(bounds.width() > 0 && bounds.height() > 0);
+        for (const QString &name :
+             { QStringLiteral("sharedPlaybackFollowControl"),
+               QStringLiteral("sharedPlaybackPlayPause"),
+               QStringLiteral("sharedPlaybackSeek"),
+               QStringLiteral("sharedPlaybackExpand"),
+               QStringLiteral("sharedPlaybackLeave") }) {
+            QQuickItem *item = named(scene, name);
+            QVERIFY2(item && item->isVisible(), qPrintable(name));
+            const QRectF rect = sceneRect(item);
+            QVERIFY2(rect.width() > 0 && rect.height() > 0, qPrintable(name));
+            QVERIFY2(bounds.adjusted(-1, -1, 1, 1).contains(rect),
+                     qPrintable(name + " is clipped"));
+            QVERIFY2(!accessibleName(item).isEmpty(), qPrintable(name));
+        }
+
+        QQmlExpression restore(qmlContext(scene.bar), scene.bar,
+                               QStringLiteral("AppTheme.textScale = 1.0"));
+        restore.evaluate();
+    }
+
+    void accessibleNamesDescribeTheCardAndBar()
+    {
+        Harness h(m_wav);
+        Scene scene;
+        QVERIFY(makeScene(h, eligibleSource(QStringLiteral("audio")), scene));
+        QCOMPARE(callBool(scene.card, "join"), true);
+        QTRY_VERIFY(h.player.loaded());
+        h.controller.setViewGeneration(VIEW);
+        h.deliverControl(5, BOB, 1000, false,
+                         QStringLiteral("$control-a11y:example.org"));
+
+        QVERIFY(accessibleName(scene.bar).contains(
+            QStringLiteral("Shared playback")));
+        QVERIFY(accessibleDescription(scene.bar).contains(
+            QStringLiteral("Joined. Playback is paused.")));
+        QVERIFY(accessibleName(scene.card).contains(
+            QStringLiteral("Listen together")));
+        QVERIFY(accessibleName(scene.card).contains(
+            QStringLiteral("clip.wav")));
+        QCOMPARE(accessibleName(named(scene,
+                                      QStringLiteral("sharedPlaybackSeek"))),
+                 QStringLiteral("Playback position"));
     }
 
     void messageDelegateOffersTheDescriptorDrivenMenu()

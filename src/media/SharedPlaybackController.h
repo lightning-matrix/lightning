@@ -37,6 +37,8 @@ class SharedPlaybackController : public QObject
     Q_PROPERTY(qint64 positionMs READ positionMs NOTIFY positionChanged)
     Q_PROPERTY(int bootstrapAttempts READ bootstrapAttempts NOTIFY consentChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY stateChanged)
+    Q_PROPERTY(QString controllerUserId READ controllerUserId
+               NOTIFY controllerChanged)
 
 public:
     enum State {
@@ -94,6 +96,7 @@ public:
     qint64 positionMs() const { return m_positionMs; }
     int bootstrapAttempts() const { return m_bootstrapAttempts; }
     QString lastError() const { return m_lastError; }
+    QString controllerUserId() const;
     QString pendingNonce() const;
     quint64 viewGeneration() const { return m_viewGeneration; }
     QString localControlId() const { return m_localControlId; }
@@ -151,6 +154,7 @@ Q_SIGNALS:
     void synchronizationChanged();
     void playbackChanged();
     void positionChanged();
+    void controllerChanged();
     void startRequested(qint64 positionMs);
     void pauseRequested();
     void seekRequested(qint64 positionMs);

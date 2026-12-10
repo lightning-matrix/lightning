@@ -63,6 +63,20 @@ Rectangle {
     border.width: 1
     Accessible.role: Accessible.Grouping
     Accessible.name: root.actionLabel + ", " + root.sourceTitle
+    Accessible.description: {
+        const parts = []
+        if (root.inviterName.length > 0)
+            parts.push(qsTr("Invited by %1").arg(root.inviterName))
+        if (root.expired)
+            parts.push(qsTr("This invitation has expired."))
+        else if (!root.eligible)
+            parts.push(root.reasonFor(root.source))
+        if (root.localError.length > 0)
+            parts.push(root.localError)
+        else if (root.statusText.length > 0)
+            parts.push(root.statusText)
+        return parts.join(", ")
+    }
 
     function isVideoSource(sourceMap) {
         return !!sourceMap && sourceMap.kind === "video"
@@ -145,6 +159,7 @@ Rectangle {
     }
 
     function join() {
+        const restoreFocus = joinButton.visualFocus || joinButton.activeFocus
         localError = ""
         if (!canJoin) {
             localError = joinBlockedReason()
@@ -164,7 +179,14 @@ Rectangle {
             if (!load)
                 localError = qsTr("The source could not be loaded.")
         }
+        if (restoreFocus)
+            Qt.callLater(root.focusFollow)
         return true
+    }
+
+    function focusFollow() {
+        if (followButton.visible && followButton.enabled)
+            followButton.forceActiveFocus(Qt.TabFocusReason)
     }
 
     function follow() {
@@ -181,11 +203,19 @@ Rectangle {
     }
 
     function leave() {
+        const restoreFocus = leaveButton.visualFocus || leaveButton.activeFocus
         localError = ""
         if (controller)
             controller.leave()
         if (player)
             player.unload()
+        if (restoreFocus)
+            Qt.callLater(root.focusJoin)
+    }
+
+    function focusJoin() {
+        if (joinButton.visible && joinButton.enabled)
+            joinButton.forceActiveFocus(Qt.TabFocusReason)
     }
 
     function recordSeekability() {
@@ -297,31 +327,37 @@ Rectangle {
             Layout.fillWidth: true
             spacing: AppTheme.spacing6
             AppButton {
+                id: joinButton
                 objectName: "sharedPlaybackJoinButton"
                 size: "sm"
                 kind: "primary"
                 text: qsTr("Join")
                 enabled: root.canJoin
                 visible: !root.joinedHere
+                Accessible.name: qsTr("Join shared playback")
                 onClicked: root.join()
             }
             AppButton {
+                id: followButton
                 objectName: "sharedPlaybackFollowButton"
                 size: "sm"
                 kind: "secondary"
                 text: qsTr("Follow playback")
                 enabled: root.followEnabled
                 visible: root.joinedHere
+                Accessible.name: qsTr("Follow playback")
                 onClicked: root.follow()
             }
             Item { Layout.fillWidth: true }
             AppButton {
+                id: leaveButton
                 objectName: "sharedPlaybackLeaveButton"
                 size: "sm"
                 kind: "ghost"
                 text: qsTr("Leave")
                 enabled: root.joinedHere && !root.busy
                 visible: root.joinedHere
+                Accessible.name: qsTr("Leave shared playback")
                 onClicked: root.leave()
             }
         }
