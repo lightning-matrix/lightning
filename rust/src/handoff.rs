@@ -2000,6 +2000,10 @@ mod tests {
                 .await;
             for client in [&src, &tgt] {
                 client.update_tracked_users_for_testing([&*user]).await;
+                client
+                    .encryption()
+                    .wait_for_e2ee_initialization_tasks()
+                    .await;
             }
             for client in [&src, &tgt] {
                 server.mock_sync().ok_and_run(client, |_| {}).await;
@@ -2008,6 +2012,9 @@ mod tests {
                 .bootstrap_cross_signing(None)
                 .await
                 .expect("bootstrap the owner identity");
+            if let Ok(Some(identity)) = tgt.encryption().get_user_identity(user).await {
+                let _ = identity.verify().await;
+            }
             for client in [&src, &tgt, &src, &tgt] {
                 server
                     .mock_sync()
@@ -2066,6 +2073,10 @@ mod tests {
                 .await
                 .expect("store")
                 .expect("source device known to the target");
+            assert!(
+                src_device_on_tgt.is_verified_with_cross_signing(),
+                "fixture: the source device is verified with cross-signing on the target"
+            );
             let raw = Raw::new(&content(Op::Request))
                 .expect("raw content")
                 .cast_unchecked::<AnyToDeviceEventContent>();
