@@ -7,6 +7,7 @@
 #include <exception>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "common/logging.h"
@@ -87,8 +88,13 @@ public:
             static const std::atomic_bool notCancelled{false};
             QString warmupError;
             translate(QStringLiteral("a"), notCancelled, &warmupError);
-            if (!warmupError.isEmpty())
-                throw std::runtime_error("model backend failed");
+            if (!warmupError.isEmpty()) {
+                m_model.reset();
+                m_service.reset();
+                m_version.clear();
+                fail(errorId, QStringLiteral("model_incompatible"));
+                return false;
+            }
         } catch (const std::exception &) {
             m_model.reset();
             m_service.reset();
