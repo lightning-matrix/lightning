@@ -195,7 +195,8 @@ public:
         m_process.waitForBytesWritten(2000);
         return waitFor(
                    [job](const QJsonObject &object) {
-                       return object.value(QStringLiteral("job")).toInteger() == job;
+                       return object.value(QStringLiteral("job")).toInteger() == job
+                           && object.contains(QStringLiteral("ok"));
                    },
                    timeoutMs)
             .value_or(QJsonObject{});
@@ -476,13 +477,15 @@ void BergamotRuntimeTest::malformedModelFailsTruthfully()
              "LIGHTNING_BERGAMOT_MODEL_DIR must name the pinned fr-en model");
     QTemporaryDir temp;
     QVERIFY(temp.isValid());
-    QByteArray corrupt(8, '\0');
-    corrupt.append(8, '\0');
-    corrupt[8] = 1;
-    const QString dir = buildModel(
-        temp.path(), QStringLiteral("fr-en"), QStringLiteral("fr"),
-        QStringLiteral("en"), {}, corrupt);
+    const QString dir = buildModel(temp.path(), QStringLiteral("fr-en"),
+                                   QStringLiteral("fr"), QStringLiteral("en"));
     QVERIFY(!dir.isEmpty());
+    const QString modelFile = modelName(dir);
+    QVERIFY(!modelFile.isEmpty());
+    QVERIFY(QFile::remove(dir + QLatin1Char('/') + modelFile));
+    QFile truncated(dir + QLatin1Char('/') + modelFile);
+    QVERIFY(truncated.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    truncated.close();
 
     RuntimeClient client(runtimePath());
     QVERIFY(client.start());
@@ -526,7 +529,8 @@ void BergamotRuntimeTest::cancellationReturnsCancelledWithoutText()
 
     const auto result = client.waitFor(
         [](const QJsonObject &object) {
-            return object.value(QStringLiteral("job")).toInteger() == 5;
+            return object.value(QStringLiteral("job")).toInteger() == 5
+                && object.contains(QStringLiteral("ok"));
         });
     QVERIFY(result.has_value());
     QVERIFY(!result->value(QStringLiteral("ok")).toBool());

@@ -40,6 +40,16 @@ QString trimmedOutput(const QString &text)
     return output;
 }
 
+std::shared_ptr<marian::bergamot::BlockingService> sharedService()
+{
+    // One service owns Marian's process-wide loggers; a second instance
+    // collides with the first and fails to construct during pivoting.
+    static std::shared_ptr<marian::bergamot::BlockingService> service =
+        std::make_shared<marian::bergamot::BlockingService>(
+            marian::bergamot::BlockingService::Config{});
+    return service;
+}
+
 class BergamotTranslationEngine final : public TranslationEngine
 {
 public:
@@ -68,10 +78,8 @@ public:
             options->set("check-bytearray", true);
             auto model =
                 std::make_shared<marian::bergamot::TranslationModel>(options, 1);
-            auto service = std::make_unique<marian::bergamot::BlockingService>(
-                marian::bergamot::BlockingService::Config{});
+            m_service = sharedService();
             m_model = std::move(model);
-            m_service = std::move(service);
             m_version = QString::fromStdString(marian::buildVersion());
         } catch (const std::exception &) {
             m_model.reset();
@@ -126,7 +134,7 @@ private:
     }
 
     std::shared_ptr<marian::bergamot::TranslationModel> m_model;
-    std::unique_ptr<marian::bergamot::BlockingService> m_service;
+    std::shared_ptr<marian::bergamot::BlockingService> m_service;
     QString m_version;
 };
 
