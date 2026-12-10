@@ -635,6 +635,7 @@ Item {
         function onStartupComposerFocusRequested(roomId) {
             console.log("launch composer focus signal", roomId)
             Qt.callLater(function () {
+                const e = root.activeEditor()
                 console.log("launch composer focus guard",
                     roomId === pane.roomId, pane === app.focusedPane,
                     app.appLock.locked, app.currentScreen, app.loggedIn,
@@ -642,7 +643,10 @@ Item {
                     app.hasOpenPopup(root),
                     root.Window.activeFocusItem
                         ? root.Window.activeFocusItem.objectName : "<none>")
-                root.focusFromLaunch(roomId)
+                console.log("launch composer focus editor",
+                    root.visible, pane.roomId, pane.thread.active,
+                    !!e, e ? e.visible : false, e ? e.enabled : false,
+                    e ? e.readOnly : false, root.focusForTyping())
                 app.consumeStartupComposerFocus(roomId)
             })
         }
