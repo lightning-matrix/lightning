@@ -2006,6 +2006,9 @@ mod tests {
         assert!(matches!(media, OpenedMedia::Memory));
         assert_eq!(fs::read(dir.join(KEY_ID_FILE)).unwrap(), key_id_before);
         assert!(dir.join(MEDIA_DB).is_file(), "the mismatched store was removed");
+        let on_disk_bytes = bytes_of_every_file(&dir);
+        assert!(!contains(&on_disk_bytes, MARKER), "media reached disk in plaintext");
+        assert!(!contains(&on_disk_bytes, URI.as_bytes()), "the media's URI reached disk");
         assert_eq!(on_disk(&dir, &KEY_A), OnDisk::Matches);
 
         set_key(13, &store.0, Some(KeyBytes(KEY_A)), true);

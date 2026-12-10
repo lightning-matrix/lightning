@@ -23,6 +23,7 @@ struct CallParticipantRow {
     QString cameraTrackKey;
     bool screenSharing = false;
     QString screenTrackKey;
+    QString mediaBlockReason;
 };
 
 class CallParticipantModel : public QAbstractListModel
@@ -49,6 +50,7 @@ public:
         CameraTrackKeyRole,
         ScreenSharingRole,
         ScreenTrackKeyRole,
+        MediaBlockReasonRole,
         SpeakingRole,
         SpeakingLevelRole,
         HandRaisedRole,
