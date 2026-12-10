@@ -1267,6 +1267,7 @@ private Q_SLOTS:
         const QString owner = identity.userId;
         client.m_openingIdentity = identity;
         client.m_storeProtectionRequested = true;
+        client.applyStoreProtection(slug);
         client.applySearchStoreKey(slug, path);
         namespace stk = matrix::store_key;
         const stk::AccountBinding binding{ slug, owner };
