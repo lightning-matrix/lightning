@@ -41,6 +41,23 @@ bool validCategory(const QString &category)
         || category == QLatin1String("other");
 }
 
+QString kindLabelFor(const QString &kind)
+{
+    if (kind == QLatin1String("message"))
+        return QCoreApplication::translate("ModerationController", "Message");
+    if (kind == QLatin1String("room"))
+        return QCoreApplication::translate("ModerationController", "Room");
+    if (kind == QLatin1String("user"))
+        return QCoreApplication::translate("ModerationController", "User");
+    return {};
+}
+
+QString networkWarning()
+{
+    return QCoreApplication::translate(
+        "ModerationController", "The server may still have received it.");
+}
+
 QString safeEvidenceLabel(const ReportEvidenceItem &item)
 {
     return item.sender.isEmpty() ? item.eventId : item.sender;
@@ -74,6 +91,8 @@ void ModerationController::setClient(MatrixClient *client)
                 &ModerationController::onReportRoomFinished);
         connect(m_client, &MatrixClient::reportUserFinished, this,
                 &ModerationController::onReportUserFinished);
+        connect(m_client, &MatrixClient::reportSupportChanged, this,
+                &ModerationController::stateChanged);
         connect(m_client, &MatrixClient::eventRedacted, this,
                 &ModerationController::onEventRedacted);
         connect(m_client, &MatrixClient::initialSyncDoneChanged, this,
@@ -87,6 +106,12 @@ void ModerationController::setClient(MatrixClient *client)
 void ModerationController::setEvidenceSource(ReportEvidenceSource source)
 {
     m_evidenceSource = std::move(source);
+}
+
+void ModerationController::setRoomEncryptedLookup(
+    std::function<bool(const QString &roomId)> lookup)
+{
+    m_roomEncryptedLookup = std::move(lookup);
 }
 
 bool ModerationController::supported() const
@@ -183,6 +208,7 @@ void ModerationController::beginMessageReport(const QString &roomId,
     draft.roomId = roomId;
     draft.eventId = eventId;
     draft.state = QStringLiteral("editing");
+    const bool fromRoom = m_roomEncryptedLookup && m_roomEncryptedLookup(roomId);
     if (m_evidenceSource)
         draft.evidence = m_evidenceSource(roomId, eventId);
     if (draft.evidence.isEmpty()) {
@@ -190,6 +216,7 @@ void ModerationController::beginMessageReport(const QString &roomId,
         item.eventId = eventId;
         item.permalink = report::matrixToPermalink(roomId, eventId);
         item.preview = eventId;
+        item.encrypted = fromRoom;
         draft.evidence.append(item);
     }
     bool reportedFound = false;
@@ -206,8 +233,11 @@ void ModerationController::beginMessageReport(const QString &roomId,
         item.eventId = eventId;
         item.permalink = report::matrixToPermalink(roomId, eventId);
         item.preview = eventId;
+        item.encrypted = fromRoom;
         draft.evidence.prepend(item);
     }
+    if (!draft.encrypted)
+        draft.encrypted = fromRoom;
     draft.selectedIds = QStringList{eventId};
     m_draft = std::move(draft);
     applyRedactions();
@@ -257,6 +287,7 @@ void ModerationController::setCategory(const QString &category)
         return;
     m_draft.category = category;
     m_draft.error.clear();
+    markDraftEdited();
     refreshDraft();
 }
 
@@ -280,6 +311,7 @@ void ModerationController::setEvidence(const QStringList &extraEventIds)
         return;
     m_draft.selectedIds = selected;
     m_draft.error.clear();
+    markDraftEdited();
     refreshDraft();
 }
 
@@ -289,6 +321,7 @@ void ModerationController::setIncludeText(bool on)
         return;
     m_draft.includeText = on;
     m_draft.error.clear();
+    markDraftEdited();
     refreshDraft();
 }
 
@@ -301,6 +334,7 @@ void ModerationController::setNote(const QString &note)
         return;
     m_draft.note = capped;
     m_draft.error.clear();
+    markDraftEdited();
     refreshDraft();
 }
 
@@ -357,6 +391,16 @@ void ModerationController::beginDraft(Draft draft)
     Q_EMIT stateChanged();
 }
 
+void ModerationController::markDraftEdited()
+{
+    if (m_draft.state != QLatin1String("failed"))
+        return;
+    m_draft.state = QStringLiteral("editing");
+    m_draft.submittedReason.clear();
+    m_draft.error.clear();
+    Q_EMIT reportPromptChanged();
+}
+
 void ModerationController::refreshDraft()
 {
     Q_EMIT reportDraftChanged();
@@ -406,8 +450,17 @@ QString ModerationController::composeCurrentReason(QString *problem) const
         entry.reported = item.eventId == m_draft.eventId;
         evidence.append(entry);
     }
-    return report::composeReason(m_draft.category, m_draft.note, evidence,
-                                 m_draft.includeText, 500, 4000, problem);
+    QString reason = report::composeReason(
+        m_draft.category, m_draft.note, evidence, m_draft.includeText, 500,
+        4000, problem);
+    reason.replace(QChar(0), QChar::ReplacementCharacter);
+    return reason;
+}
+
+QString ModerationController::currentReason() const
+{
+    return m_draft.submittedReason.isEmpty() ? composeCurrentReason()
+                                              : m_draft.submittedReason;
 }
 
 void ModerationController::applyRedactions()
@@ -561,7 +614,34 @@ QVariantMap ModerationController::draftMap() const
     map.insert(QStringLiteral("state"), m_draft.state);
     map.insert(QStringLiteral("error"), m_draft.error);
     map.insert(QStringLiteral("recipient"), recipientServer());
-    map.insert(QStringLiteral("previewText"), composeCurrentReason());
+    const QString reason = currentReason();
+    map.insert(QStringLiteral("previewText"), reason);
+
+    QVariantList request;
+    const auto addRow = [&request](const QString &label, const QString &value) {
+        request.append(QVariantMap{
+            { QStringLiteral("label"), label },
+            { QStringLiteral("value"), value },
+        });
+    };
+    addRow(QCoreApplication::translate("ModerationController", "Recipient"),
+           QCoreApplication::translate("ModerationController",
+                                       "Administrators of %1")
+               .arg(recipientServer()));
+    addRow(QCoreApplication::translate("ModerationController", "Report type"),
+           kindLabelFor(m_draft.kind));
+    if (m_draft.kind != QLatin1String("user")) {
+        addRow(QCoreApplication::translate("ModerationController", "Room ID"),
+               m_draft.roomId);
+        if (m_draft.kind == QLatin1String("message"))
+            addRow(QCoreApplication::translate("ModerationController", "Event ID"),
+                   m_draft.eventId);
+    }
+    if (m_draft.kind == QLatin1String("user"))
+        addRow(QCoreApplication::translate("ModerationController", "User ID"),
+               m_draft.userId);
+    addRow(QCoreApplication::translate("ModerationController", "Reason"), reason);
+    map.insert(QStringLiteral("request"), request);
 
     QString targetId;
     QString target;
@@ -635,24 +715,35 @@ void ModerationController::submitDraft()
     const QString prior = composeCurrentReason();
     applyRedactions();
     if (composeCurrentReason() != prior) {
+        m_draft.submittedReason.clear();
+        markDraftEdited();
         refreshDraft();
         return;
     }
     const QString before = composeCurrentReason();
     if (revalidateEvidence()) {
-        refreshDraft();
-        if (composeCurrentReason() != before)
+        const bool reasonChanged = composeCurrentReason() != before;
+        if (reasonChanged) {
+            m_draft.submittedReason.clear();
+            markDraftEdited();
+            refreshDraft();
             return;
+        }
+        refreshDraft();
     }
-    QString problem;
-    const QString reason = composeCurrentReason(&problem);
-    if (!problem.isEmpty()) {
-        m_draft.state = QStringLiteral("editing");
-        m_draft.error = problem;
-        Q_EMIT reportDraftChanged();
-        Q_EMIT reportPromptChanged();
-        Q_EMIT stateChanged();
-        return;
+    QString reason = m_draft.submittedReason;
+    if (reason.isEmpty()) {
+        QString problem;
+        reason = composeCurrentReason(&problem);
+        if (!problem.isEmpty()) {
+            m_draft.state = QStringLiteral("editing");
+            m_draft.error = problem;
+            Q_EMIT reportDraftChanged();
+            Q_EMIT reportPromptChanged();
+            Q_EMIT stateChanged();
+            return;
+        }
+        m_draft.submittedReason = reason;
     }
     quint64 opId = 0;
     if (m_draft.kind == QLatin1String("room"))
@@ -664,7 +755,8 @@ void ModerationController::submitDraft()
 
     if (opId == 0) {
         m_draft.state = QStringLiteral("failed");
-        m_draft.error = describeCategory(QStringLiteral("network"));
+        m_draft.error = describeCategory(QStringLiteral("network"))
+            + QLatin1Char(' ') + networkWarning();
         Q_EMIT reportFinished(false, m_draft.error);
         Q_EMIT reportDraftChanged();
         Q_EMIT reportPromptChanged();
@@ -711,6 +803,8 @@ void ModerationController::finishDraft(bool ok, const QString &category)
             m_draft.error = describeUnsupported(m_draft.kind);
         else
             m_draft.error = describeCategory(category);
+        if (category == QLatin1String("network"))
+            m_draft.error += QLatin1Char(' ') + networkWarning();
         message = m_draft.error;
     }
     Q_EMIT reportFinished(ok, message);
@@ -832,6 +926,7 @@ void ModerationController::onInitialSyncDoneChanged()
     if (m_client && m_client->initialSyncDone() && !m_initialListLoaded) {
         m_initialListLoaded = true;
         refreshIgnoredUsers();
+        m_client->probeReportSupport();
     }
 }
 

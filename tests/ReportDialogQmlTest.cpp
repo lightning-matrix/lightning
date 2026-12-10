@@ -597,6 +597,30 @@ private Q_SLOTS:
         const qreal bottom =
             send->mapToItem(nullptr, QPointF(0, send->height())).y();
         QVERIFY(bottom <= m_window->height());
+    void aSentUserReportOffersTheIgnoreAction()
+    {
+        auto *mock = m_app->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString user = QStringLiteral("@troll:mock.local");
+        m_app->moderation()->beginUserReport(user,
+                                             QStringLiteral("!room:mock.local"));
+        m_app->moderation()->setCategory(QStringLiteral("spam"));
+        m_app->moderation()->submitReportDraft();
+        QTRY_COMPARE_WITH_TIMEOUT(
+            m_app->moderation()->reportDraft()
+                .value(QStringLiteral("state")).toString(),
+            QStringLiteral("sent"), 2000);
+        QCOMPARE(mock->mockIgnoreCallCount, 0);
+
+        auto *ignore = findVisual(content(),
+                                  QStringLiteral("reportIgnoreCheck"));
+        QVERIFY2(ignore, "a sent user report has no ignore action");
+        QVERIFY2(ignore->isVisible(),
+                 "the ignore action is hidden on a user report");
+        ignore->setProperty("checked", true);
+        QMetaObject::invokeMethod(ignore, "clicked");
+        QTRY_VERIFY_WITH_TIMEOUT(m_app->moderation()->isIgnored(user), 2000);
+        QCOMPARE(mock->mockIgnoreCallCount, 1);
     }
 
     void theStateReasonIsNamed()
