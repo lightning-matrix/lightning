@@ -2463,7 +2463,7 @@ mod tests {
 
         let exact = stale_scopes.activate(
             &room,
-            root_id,
+            root_id.clone(),
             12,
             ProbeSink {
                 opens: Arc::new(AtomicUsize::new(0)),
