@@ -3,6 +3,8 @@
 
 #include <QDir>
 #include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QFileInfo>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -12,13 +14,7 @@ namespace {
 class FakeVaultCodec final : public PassphraseVaultCodec
 {
 public:
-    struct Entry {
-        QString passphrase;
-        Account account;
-        QHash<QString, QString> secrets;
-    };
     struct Shared {
-        QHash<QString, Entry> vaults;
         bool failWrites = false;
         bool dropWrites = false;
     };
@@ -30,26 +26,38 @@ public:
     bool read(const QString &path, const QString &passphrase, const Account &account,
               QHash<QString, QString> *out, QString *error) override
     {
-        const auto it = state->vaults.constFind(path);
-        if (it == state->vaults.constEnd()) {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly)) {
             if (error)
                 *error = QStringLiteral("no vault");
             return false;
         }
-        if (it->account.recordId != account.recordId
-            || it->account.userId != account.userId
-            || it->account.providerIdentity != account.providerIdentity) {
+        const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
+        if (!document.isObject()) {
+            if (error)
+                *error = QStringLiteral("unreadable vault");
+            return false;
+        }
+        const QJsonObject object = document.object();
+        if (object.value(QStringLiteral("recordId")).toString() != account.recordId
+            || object.value(QStringLiteral("userId")).toString() != account.userId
+            || object.value(QStringLiteral("providerIdentity")).toString()
+                   != account.providerIdentity) {
             if (error)
                 *error = QStringLiteral("account-mismatch");
             return false;
         }
-        if (it->passphrase != passphrase) {
+        if (object.value(QStringLiteral("passphrase")).toString() != passphrase) {
             if (error)
                 *error = QStringLiteral("wrong-passphrase");
             return false;
         }
-        if (out)
-            *out = it->secrets;
+        if (out) {
+            out->clear();
+            const QJsonObject secrets = object.value(QStringLiteral("secrets")).toObject();
+            for (auto it = secrets.constBegin(); it != secrets.constEnd(); ++it)
+                out->insert(it.key(), it.value().toString());
+        }
         return true;
     }
 
@@ -61,17 +69,26 @@ public:
                 *error = QStringLiteral("write-failed");
             return false;
         }
-        if (!state->dropWrites) {
-            Entry entry;
-            entry.passphrase = passphrase;
-            entry.account = account;
-            entry.secrets = secrets;
-            state->vaults.insert(path, entry);
-            QFile file(path);
-            if (file.open(QIODevice::WriteOnly | QIODevice::Truncate))
-                file.write("sealed-vault-fixture");
+        if (state->dropWrites)
+            return true;
+        QJsonObject secretObject;
+        for (auto it = secrets.constBegin(); it != secrets.constEnd(); ++it)
+            secretObject.insert(it.key(), it.value());
+        QJsonObject object;
+        object.insert(QStringLiteral("passphrase"), passphrase);
+        object.insert(QStringLiteral("recordId"), account.recordId);
+        object.insert(QStringLiteral("userId"), account.userId);
+        object.insert(QStringLiteral("providerIdentity"), account.providerIdentity);
+        object.insert(QStringLiteral("secrets"), secretObject);
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            if (error)
+                *error = QStringLiteral("write-failed");
+            return false;
         }
-        return true;
+        file.write(QJsonDocument(object).toJson(QJsonDocument::Compact));
+        file.close();
+        return file.error() == QFileDevice::NoError;
     }
 
     QString kind() const override
