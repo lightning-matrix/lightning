@@ -157,6 +157,7 @@ constexpr const char *kComponents[] = {
     "WorkspaceNameDialog",
     "WorkspaceDeleteDialog",
     "InvitePreviewCard",
+    "ReportDialog",
     "LabsConcurrentAccountsCard",
     "LocalAiSettings",
     "LocalAiCapabilityCard",
