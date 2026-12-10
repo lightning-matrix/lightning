@@ -624,8 +624,7 @@ void AiJobManagerTest::reloadsAfterShutdownBeforeTheProcessExits()
 {
     const QString runtimePath = mockRuntimePath();
     const QFileInfo runtimeFile(runtimePath);
-    if (!runtimeFile.exists())
-        QSKIP("mock AI runtime is not built");
+    QVERIFY2(runtimeFile.isExecutable(), qPrintable(runtimePath));
 
     AiRuntimeClient client(runtimePath);
     AiClientFactory factory(&client);
