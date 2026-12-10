@@ -164,7 +164,7 @@ private:
         std::unique_ptr<QObject> appOwner;
         QObject *app = nullptr;
         QObject *controller = nullptr;
-        QObject *windowOwner = nullptr;
+        std::unique_ptr<QObject> windowOwner;
         QQuickWindow *window = nullptr;
         QStringList warnings;
 
