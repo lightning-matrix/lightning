@@ -70,6 +70,7 @@ ColumnLayout {
         spacing: AppTheme.spacing8
 
         Repeater {
+            objectName: "emailRepeater"
             model: root.ctl ? root.ctl.emails : []
             delegate: RowLayout {
                 required property var modelData
