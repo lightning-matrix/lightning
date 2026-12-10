@@ -34,7 +34,6 @@ QtObject {
     property string lastSpanInsert: ""
     property int flushCalls: 0
     property int closeCalls: 0
-    signal textChanged()
     signal changed()
     function applyLocalEdit(s, d, i) {
         localEditCalls++
