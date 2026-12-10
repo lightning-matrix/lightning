@@ -88,10 +88,7 @@ fn api_category(status: u16, errcode: &str) -> &'static str {
     }
 }
 
-fn failed_category(err: &HttpError) -> &'static str {
-    if let HttpError::Cached(inner) = err {
-        return failed_category(inner);
-    }
+fn failed_category(err: &matrix_sdk::Error) -> &'static str {
     if let Some(api) = err.as_client_api_error() {
         return api_category(
             api.status_code.as_u16(),
@@ -99,7 +96,8 @@ fn failed_category(err: &HttpError) -> &'static str {
         );
     }
     match err {
-        HttpError::Reqwest(_) => "network",
+        matrix_sdk::Error::Http(http) if matches!(**http, HttpError::Reqwest(_)) => "network",
+        matrix_sdk::Error::Timeout => "network",
         _ => "failed",
     }
 }
@@ -349,7 +347,7 @@ fn list_emails(bridge: &RustClient, op_id: u64) -> Result<(), String> {
                     .iter()
                     .filter(|entry| matches!(entry.medium, Medium::Email))
                     .map(|entry| {
-                        json!({ "address": entry.address, "validated": entry.validated })
+                        json!({ "address": entry.address, "validated": entry.validated_at.is_some() })
                     })
                     .collect();
                 json!({
