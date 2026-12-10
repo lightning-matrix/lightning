@@ -440,7 +440,8 @@ TestCase {
         verify(player.source.toString() !== "",
                "another event's redaction stopped this card")
         bridge.eventMediaInvalidated("!room", "$video")
-        tryCompare(player, "source", "")
+        tryVerify(function() { return player.source.toString() === "" },
+                  1000, "the redacted video kept its source")
         compare(card.sourceKey, "")
     }
 
