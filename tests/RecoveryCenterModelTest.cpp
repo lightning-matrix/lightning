@@ -620,8 +620,11 @@ private Q_SLOTS:
                  QStringLiteral("known"));
         QCOMPARE(row.value(QString::fromLatin1(kActionId)).toString(),
                  QStringLiteral("openBackupSetup"));
-        QVERIFY(row.value(QString::fromLatin1(kExplanation)).toString()
-                    .contains(QStringLiteral("interrupted")));
+        const QString explanation =
+            row.value(QString::fromLatin1(kExplanation)).toString();
+        QVERIFY(explanation.contains(QStringLiteral("interrupted")));
+        QVERIFY(!explanation.contains(QStringLiteral("never given")));
+        QVERIFY(!explanation.contains(QStringLiteral("could be shown")));
         QVERIFY(!issueIds(f.model).contains(
             QStringLiteral("keyNotAcknowledged")));
     }

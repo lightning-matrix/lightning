@@ -310,11 +310,12 @@ QString BackupController::failureText(const QString &category) const
     }
     if (category == QLatin1String("setup_interrupted")) {
         return tr("Setting up recovery (or creating a new recovery key) was "
-                  "interrupted, when Lightning closed or switched accounts, "
-                  "before the new recovery key could be shown. Your account may "
-                  "now have secret storage whose key you were never given. "
+                  "interrupted when Lightning closed or switched accounts. "
+                  "Some of it may already have been applied on your account, "
+                  "and you may not hold a saved copy of any new recovery key. "
                   "Check the state above: if recovery reads as set up, create a "
-                  "new recovery key so that you hold one that works.");
+                  "new recovery key so that you hold one that works; otherwise "
+                  "set recovery up again.");
     }
     if (category == QLatin1String("key_changed")) {
         return tr("The recovery key on your account has changed since this one "

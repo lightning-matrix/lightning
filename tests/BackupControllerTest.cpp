@@ -538,6 +538,8 @@ private Q_SLOTS:
                                            QStringLiteral("setup_interrupted"));
         QCOMPARE(c.errorCategory(), QStringLiteral("setup_interrupted"));
         QVERIFY2(c.error().contains(QStringLiteral("interrupted")), qPrintable(c.error()));
+        QVERIFY(!c.error().contains(QStringLiteral("never given")));
+        QVERIFY(!c.error().contains(QStringLiteral("could be shown")));
         QVERIFY(c.recoveryKey().isEmpty());
         QVERIFY(!c.busy());
         QCOMPARE(stale.count(), 1);
