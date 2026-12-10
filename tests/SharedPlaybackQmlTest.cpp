@@ -400,14 +400,20 @@ private Q_SLOTS:
         QCOMPARE(h.player.playerStartsForTest(), 1);
     }
 
-    void pauseLocallyResumesWithoutStartingSoundByItself()
+    void pauseLocallyResumesWithoutStartingAgain()
     {
         Harness h(m_wav);
         Scene scene;
         QVERIFY(makeScene(h, eligibleSource(QStringLiteral("audio")), scene));
         QCOMPARE(callBool(scene.card, "join"), true);
         QTRY_VERIFY(h.player.loaded());
+
+        QCOMPARE(callBool(scene.bar, "togglePlayPause"), true);
+        QTRY_COMPARE(h.player.playerStartsForTest(), 1);
+        QCOMPARE(h.controller.state(),
+                 SharedPlaybackController::State::Following);
         QCOMPARE(callBool(scene.bar, "toggleFollowLocal"), true);
+        QCOMPARE(h.controller.followArmed(), true);
 
         QCOMPARE(callBool(scene.bar, "toggleFollowLocal"), true);
         QCOMPARE(h.controller.state(),
@@ -417,8 +423,8 @@ private Q_SLOTS:
 
         QCOMPARE(callBool(scene.bar, "toggleFollowLocal"), true);
         QCOMPARE(h.controller.state(),
-                 SharedPlaybackController::State::JoinedPaused);
-        QCOMPARE(h.player.playerStartsForTest(), 0);
+                 SharedPlaybackController::State::Following);
+        QCOMPARE(h.player.playerStartsForTest(), 1);
     }
 
     void endedAndDisconnectedStatesDisableControls()
