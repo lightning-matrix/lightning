@@ -27,7 +27,9 @@ ColumnLayout {
             var listed = models[i].languagePairs || []
             for (var j = 0; j < listed.length; ++j) {
                 var pair = listed[j]
-                if (pair && pair.length >= 2)
+                if (pair && pair.source && pair.target)
+                    pairs.push([String(pair.source), String(pair.target)])
+                else if (pair && pair.length >= 2)
                     pairs.push([String(pair[0]), String(pair[1])])
             }
         }

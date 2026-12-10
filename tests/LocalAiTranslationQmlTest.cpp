@@ -67,8 +67,12 @@ ApplicationWindow {
 QVariantList modelPairs(const QList<QPair<QString, QString>> &pairs)
 {
     QVariantList list;
-    for (const auto &pair : pairs)
-        list.append(QVariantList{ pair.first, pair.second });
+    for (const auto &pair : pairs) {
+        list.append(QVariantMap{
+            { QStringLiteral("source"), pair.first },
+            { QStringLiteral("target"), pair.second },
+        });
+    }
     return list;
 }
 
@@ -610,20 +614,6 @@ private Q_SLOTS:
                  QStringLiteral("de"));
         QVERIFY(sourceCombo->property("activeFocusOnTab").toBool());
         QVERIFY(targetCombo->property("activeFocusOnTab").toBool());
-
-        {
-            auto *bar = findItem(m_root,
-                                 QStringLiteral("translationResultBar"));
-            qWarning() << "diag installedPairs="
-                       << (bar ? QQmlProperty::read(bar, "installedPairs")
-                                   .toList().size()
-                               : -1)
-                       << "fakeModels=" << m_fakeAi->m_models.size()
-                       << "targetCount="
-                       << targetCombo->property("count").toInt()
-                       << "sourceCount="
-                       << sourceCombo->property("count").toInt();
-        }
 
         targetCombo->forceActiveFocus();
         QTRY_VERIFY(targetCombo->hasActiveFocus());

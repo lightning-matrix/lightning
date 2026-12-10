@@ -491,8 +491,12 @@ QVariantList AiController::models(const QString &capability) const
         map.insert(QStringLiteral("sizeBytes"), info.sizeBytes);
         map.insert(QStringLiteral("languages"), info.languages);
         QVariantList pairs;
-        for (const auto &pair : info.languagePairs)
-            pairs.append(QVariantList{ pair.first, pair.second });
+        for (const auto &pair : info.languagePairs) {
+            pairs.append(QVariantMap{
+                { QStringLiteral("source"), pair.first },
+                { QStringLiteral("target"), pair.second },
+            });
+        }
         map.insert(QStringLiteral("languagePairs"), pairs);
         map.insert(QStringLiteral("minEngineVersion"), info.minEngineVersion);
         map.insert(QStringLiteral("imported"), info.imported);
