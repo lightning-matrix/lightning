@@ -20,7 +20,7 @@ Rectangle {
 
     property var openImage: function(mediaKey, httpUrl) {}
     property var openArtwork: function(source, title) {}
-    property var saveMedia: function(mediaKey, filename, mime, ask) {}
+    property var saveMedia: function(mediaKey, filename, mime, ask, msgtype) {}
     property var openReactionPicker: function(eventId, point, expanded) {}
     property var openSenderProfile: function(member, anchor) {}
     property var openReceiptList: function(readers, totalOthers, point, eventId) {}

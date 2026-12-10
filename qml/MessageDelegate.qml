@@ -3,6 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 import "LinkMenuLogic.js" as LinkLogic
+import "DialogEditorKeys.js" as DialogEditorKeys
+import "DialogListKeys.js" as DialogListKeys
 
 Item {
     id: root
@@ -443,6 +445,11 @@ Item {
     readonly property string actionKey: (model.itemId && model.itemId.length > 0)
                                         ? model.itemId
                                         : (model.eventId || "")
+    readonly property string mediaMsgtype:
+        model.isImage === true || model.isSticker === true ? "image"
+        : model.isVideo === true ? "video"
+        : model.isAudio === true ? "audio"
+        : model.isFile === true ? "file" : ""
     readonly property bool mediaHideable:
         (model.isImage === true || model.isSticker === true)
         && model.redacted !== true
@@ -4327,19 +4334,24 @@ Item {
         root.timelineView.dragSelection.copy(app.settings.clockTimeFormat)
         return true
     }
-    function copyMessageText() {
-        if (root.copyDragSelection())
-            return
-        if (root.copyableText)
-            root.copyToClipboard(
-                root.timelineModel.copyTextForEvent(root.menuEventId))
+    // The keyboard range leaves out rows with no copy text, so the selected end
+    // itself may be missing from it while the rest of the range still copies.
+    function messageIdsForCopy(fromKeyboard) {
+        return root.inMessageRange
+               || (fromKeyboard === true && root.messageRangeIds.length > 0)
+               ? root.messageRangeIds : [root.menuEventId]
     }
-    function copyMessages() {
+    function copyMessageText(fromKeyboard) {
         if (root.copyDragSelection())
             return
-        var ids = root.inMessageRange ? root.messageRangeIds : [root.menuEventId]
+        root.copyToClipboard(root.timelineModel.bodyTextForMessages(
+            root.messageIdsForCopy(fromKeyboard)))
+    }
+    function copyMessages(fromKeyboard) {
+        if (root.copyDragSelection())
+            return
         root.copyToClipboard(root.timelineModel.plainTextForMessages(
-            ids, app.settings.clockTimeFormat))
+            root.messageIdsForCopy(fromKeyboard), app.settings.clockTimeFormat))
     }
     function copyMessageLink() {
         if (root.menuEventId !== "")
@@ -4413,9 +4425,9 @@ Item {
             else
                 deleteThisMessage()
             return true
-        case "timeline.copyMessageText": copyMessageText(); return true
+        case "timeline.copyMessageText": copyMessageText(true); return true
         case "timeline.copyMessageLink": copyMessageLink(); return true
-        case "timeline.copyMessages": copyMessages(); return true
+        case "timeline.copyMessages": copyMessages(true); return true
         case "timeline.viewMessageSource":
             if (root.timelineModel.requestEventSource)
                 openEventSource(root.menuEventId)
@@ -4453,10 +4465,68 @@ Item {
             property var action: null
             property bool askReason: false
             property alias reasonText: reasonField.text
+            readonly property string submitHint: {
+                const revision = app.shortcuts.bindingRevision
+                return askReason
+                    ? app.shortcuts.displayText(app.shortcuts.sequenceFor("dialog.submit")) : ""
+            }
             onOpened: confirmCancelButton.forceActiveFocus()
             title: destructiveConfirm.heading
+
+            function dialogAction(event) {
+                if (!destructiveConfirm.opened || !destructiveConfirm.askReason || app.appLock.locked)
+                    return ""
+                const action = app.shortcuts.dialogActionForKey(event.key, event.modifiers)
+                if (DialogEditorKeys.ownsKey(reasonField, event, action)
+                        || (action === "dialog.submit" && DialogEditorKeys.ownsSubmitKey(reasonField, event)))
+                    return ""
+                return action
+            }
+            function handleDialogKey(event) {
+                const action = destructiveConfirm.dialogAction(event)
+                if (action === "")
+                    return
+                event.accepted = true
+                if (event.isAutoRepeat)
+                    return
+                switch (action) {
+                case "dialog.close":
+                    destructiveConfirm.close()
+                    break
+                case "dialog.focusInput":
+                    reasonField.forceActiveFocus(Qt.ShortcutFocusReason)
+                    break
+                case "dialog.previousItem":
+                    confirmCancelButton.forceActiveFocus(Qt.ShortcutFocusReason)
+                    break
+                case "dialog.nextItem":
+                    confirmAcceptButton.forceActiveFocus(Qt.ShortcutFocusReason)
+                    break
+                case "dialog.submit":
+                    if (confirmAcceptButton.enabled && destructiveConfirm.action)
+                        confirmAcceptButton.clicked()
+                    break
+                case "dialog.activate":
+                    if (confirmCancelButton.activeFocus)
+                        confirmCancelButton.clicked()
+                    else if (confirmAcceptButton.activeFocus)
+                        confirmAcceptButton.clicked()
+                    break
+                }
+            }
+
             contentItem: ColumnLayout {
+                Keys.onShortcutOverride: (event) => {
+                    if (destructiveConfirm.dialogAction(event) !== "")
+                        event.accepted = true
+                }
+                Keys.onPressed: (event) => destructiveConfirm.handleDialogKey(event)
                 spacing: AppTheme.spacing12
+                Item {
+                    id: confirmDialogKeys
+                    parent: destructiveConfirm.background
+                    Keys.onPressed: (event) => destructiveConfirm.handleDialogKey(event)
+                }
                 Label {
                     font.pixelSize: AppTheme.textBody
                     Layout.fillWidth: true
@@ -4467,6 +4537,7 @@ Item {
                 AppTextField {
                     id: reasonField
                     objectName: "messageRedactionReason"
+                    Keys.forwardTo: [confirmDialogKeys]
                     visible: destructiveConfirm.askReason
                     Layout.fillWidth: true
                     Layout.preferredHeight: visible ? implicitHeight : 0
@@ -4480,14 +4551,24 @@ Item {
                     AppButton {
                         id: confirmCancelButton
                         objectName: "messageDestructiveConfirmCancel"
+                        Keys.forwardTo: [confirmDialogKeys]
                         kind: "secondary"
                         text: qsTr("Cancel")
                         onClicked: destructiveConfirm.close()
                     }
+                    MenuKeycap {
+                        objectName: "messageDestructiveSubmitHint"
+                        visible: keys.length > 0
+                        keys: destructiveConfirm.submitHint
+                        storm: false
+                    }
                     AppButton {
+                        id: confirmAcceptButton
                         objectName: "messageDestructiveConfirmAccept"
+                        Keys.forwardTo: [confirmDialogKeys]
                         kind: "dangerPrimary"
                         text: destructiveConfirm.acceptText
+                        Accessible.description: destructiveConfirm.submitHint
                         onClicked: {
                             var reason = destructiveConfirm.askReason
                                          ? reasonField.text.trim() : ""
@@ -4534,6 +4615,11 @@ Item {
         AppMenu {
             id: moreMenu
             objectName: "messageContextMenu"
+            dialogShortcuts: app.appLock.locked ? null : app.shortcuts
+            ownsLocalShortcut: (event) => {
+                const key = app.shortcuts.sequenceFromKeyEvent(event.key, event.modifiers)
+                return key !== "" && Object.values(moreMenu.menuKeys).includes(key)
+            }
             menuWidth: AppTheme.menuWidthMessage
             contextLabel: qsTr("Message · %1 · %2")
                 .arg(model.senderDisplayName || model.sender || "")
@@ -5044,7 +5130,8 @@ Item {
                         root.timelineView.saveMedia(
                             model.mediaKey || "",
                             model.mediaFilename || "",
-                            model.mediaMimetype || "", true)
+                            model.mediaMimetype || "", true,
+                            root.mediaMsgtype)
                 }
             }
             AppMenuItem {
@@ -5308,55 +5395,32 @@ Item {
     property var detailsDialogItem: null
     Component {
         id: detailsDialogComponent
-        AppDialog {
+        MessageDetailsDialog {
                 id: messageDetailsDialog
-                objectName: "messageDetailsDialog"
+                title: qsTr("Message details")
                 parent: Overlay.overlay
                 anchors.centerIn: parent
-                modal: true
-                title: qsTr("Message details")
-                standardButtons: Dialog.Ok
-                storm: false
-                property var details: ({})
-                width: Math.min(520, parent ? parent.width - 32 : 520)
-                contentItem: ColumnLayout {
-                    spacing: AppTheme.spacingS
-                    Repeater {
-                        model: [
-                            [qsTr("Sender"), messageDetailsDialog.details.senderName || ""],
-                            [qsTr("Sender ID"), messageDetailsDialog.details.senderId || ""],
-                            [qsTr("Timestamp"), messageDetailsDialog.details.timestamp || ""],
-                            [qsTr("Room ID"), messageDetailsDialog.details.roomId || ""],
-                            [qsTr("Event ID"), messageDetailsDialog.details.eventId || ""],
-                            [qsTr("Type"), messageDetailsDialog.details.eventType || ""],
-                            [qsTr("Delivery"), messageDetailsDialog.details.delivery || ""],
-                            [qsTr("Encryption"), messageDetailsDialog.details.encryption || ""],
-                            [qsTr("Decryption"), messageDetailsDialog.details.decryption || ""],
-                            [qsTr("Edited"), messageDetailsDialog.details.edited ? qsTr("Yes") : qsTr("No")],
-                            [qsTr("Redacted"), messageDetailsDialog.details.redacted ? qsTr("Yes") : qsTr("No")],
-                            [qsTr("Reply target"), messageDetailsDialog.details.replyTargetId || ""]
-                        ]
-                        RowLayout {
-                            visible: modelData[1] !== ""
-                            Layout.fillWidth: true
-                            Label {
-                                font.pixelSize: AppTheme.textBody
-                                text: modelData[0]
-                                color: AppTheme.textMuted
-                                Layout.preferredWidth: 110
-                            }
-                            Label {
-                                font.pixelSize: AppTheme.textBody
-                                text: modelData[1]
-                                color: AppTheme.text
-                                wrapMode: Text.WrapAnywhere
-                                textFormat: Text.PlainText
-                                Layout.fillWidth: true
-                            }
-                        }
-                    }
-                }
-            }
+                labels: [
+                    qsTr("Sender"), qsTr("Sender ID"), qsTr("Timestamp"),
+                    qsTr("Room ID"), qsTr("Event ID"), qsTr("Type"),
+                    qsTr("Delivery"), qsTr("Encryption"), qsTr("Decryption"),
+                    qsTr("Edited"), qsTr("Redacted"), qsTr("Reply target")
+                ]
+                values: [
+                    messageDetailsDialog.details.senderName || "",
+                    messageDetailsDialog.details.senderId || "",
+                    messageDetailsDialog.details.timestamp || "",
+                    messageDetailsDialog.details.roomId || "",
+                    messageDetailsDialog.details.eventId || "",
+                    messageDetailsDialog.details.eventType || "",
+                    messageDetailsDialog.details.delivery || "",
+                    messageDetailsDialog.details.encryption || "",
+                    messageDetailsDialog.details.decryption || "",
+                    messageDetailsDialog.details.edited ? qsTr("Yes") : qsTr("No"),
+                    messageDetailsDialog.details.redacted ? qsTr("Yes") : qsTr("No"),
+                    messageDetailsDialog.details.replyTargetId || ""
+                ]
+        }
     }
 
     Connections {
@@ -6446,7 +6510,8 @@ Item {
                                             galleryTile.key,
                                             galleryTile.modelData.filename || "",
                                             galleryTile.modelData.mimetype || "",
-                                            false)
+                                            false,
+                                            galleryTile.modelData.kind || "")
                                     }
                                 }
                             }
@@ -6511,7 +6576,8 @@ Item {
                                     galleryFile.modelData.mediaKey,
                                     galleryFile.modelData.filename || "",
                                     galleryFile.modelData.mimetype || "",
-                                    false)
+                                    false,
+                                    galleryFile.modelData.kind || "")
                             }
                         }
                     }
@@ -6861,7 +6927,8 @@ Item {
                         root.timelineView.saveMedia(model.mediaKey || "",
                                                     model.mediaFilename || "",
                                                     model.mediaMimetype
-                                                    || "image/svg+xml", true)
+                                                    || "image/svg+xml", true,
+                                                    "m.image")
                     return
                 }
                 if (root.timelineView && root.timelineView.openImage)
@@ -7420,7 +7487,7 @@ Item {
                     root.timelineView.saveMedia(model.mediaKey || "",
                                                  model.mediaFilename || "",
                                                  model.mediaMimetype || "",
-                                                 false)
+                                                 false, root.mediaMsgtype)
             }
 
             readonly property bool showPlaceholder:
@@ -7673,7 +7740,7 @@ Item {
                     root.timelineView.saveMedia(model.mediaKey || "",
                                                  model.mediaFilename || "",
                                                  model.mediaMimetype || "",
-                                                 false)
+                                                 false, root.mediaMsgtype)
             }
             onOpenExternalRequested: {
                 if (model.mediaUrl && model.mediaUrl.toString().length > 0)
@@ -7870,7 +7937,7 @@ Item {
                             root.timelineView.saveMedia(model.mediaKey || "",
                                                          model.mediaFilename || "",
                                                          model.mediaMimetype || "",
-                                                         false)
+                                                         false, root.mediaMsgtype)
                     }
                 }
                 Loader {
@@ -8537,7 +8604,8 @@ Item {
                 const action = dialogAction(event)
                 if (action === "replies.close") {
                     event.accepted = true
-                    close()
+                    if (!event.isAutoRepeat)
+                        close()
                     return
                 }
                 const key = event.modifiers === Qt.NoModifier ? event.key : 0
@@ -8550,11 +8618,14 @@ Item {
                     row = 0
                 else if (key === Qt.Key_End)
                     row = rows.length - 1
-                else if (key === Qt.Key_Return || key === Qt.Key_Space
+                else if (action === "dialog.activate"
+                         || key === Qt.Key_Return || key === Qt.Key_Space
                          || (event.key === Qt.Key_Enter
                              && (event.modifiers & ~Qt.KeypadModifier) === Qt.NoModifier)) {
                     event.accepted = true
-                    if (!event.isAutoRepeat && row >= 0 && row < rows.length)
+                    if (!event.isAutoRepeat && row >= 0 && row < rows.length
+                            && (action !== "dialog.activate"
+                                || DialogListKeys.visibleOrRevealCurrent(repliesPopupList)))
                         root.navigateToReplyEvent(rows[row].eventId, true)
                     return
                 } else {

@@ -2058,6 +2058,8 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         if (target && !target->redacted && target->type == TimelineEvent::Audio
             && target->mediaIsVoice)
             return replyPreviewForEvent(e.replyToEventId);
+        if (target && !target->redacted && target->type == TimelineEvent::Poll)
+            return replyPreviewForEvent(e.replyToEventId);
         if (target && target->formattedBody.contains(QLatin1String("data-mx-spoiler"),
                                                      Qt::CaseInsensitive))
             return replyPreviewForEvent(e.replyToEventId);
@@ -2501,6 +2503,7 @@ QVariantList TimelineModel::mediaEntries() const
                 entry.insert(QStringLiteral("row"), raw);
                 entry.insert(QStringLiteral("mediaKey"), g.mediaKey);
                 entry.insert(QStringLiteral("filename"), g.filename);
+                entry.insert(QStringLiteral("kind"), g.kind);
                 entry.insert(QStringLiteral("sender"), senderDisplayName(e));
                 entry.insert(QStringLiteral("timestamp"), e.timestamp);
                 entry.insert(QStringLiteral("mime"), g.mimetype);
@@ -2518,6 +2521,15 @@ QVariantList TimelineModel::mediaEntries() const
         entry.insert(QStringLiteral("row"), raw);
         entry.insert(QStringLiteral("mediaKey"), e.mediaKey);
         entry.insert(QStringLiteral("filename"), e.mediaFilename);
+        entry.insert(QStringLiteral("kind"),
+                     e.type == TimelineEvent::Image
+                         || e.type == TimelineEvent::Sticker
+                         ? QStringLiteral("image")
+                         : e.type == TimelineEvent::Video
+                             ? QStringLiteral("video")
+                             : e.type == TimelineEvent::Audio
+                                 ? QStringLiteral("audio")
+                                 : QStringLiteral("file"));
         entry.insert(QStringLiteral("sender"), senderDisplayName(e));
         entry.insert(QStringLiteral("timestamp"), e.timestamp);
         entry.insert(QStringLiteral("mime"), e.mediaMimetype);
@@ -3439,6 +3451,12 @@ const TimelineEvent *TimelineModel::eventForId(const QString &eventId) const
     return row >= 0 ? &m_events.at(row) : nullptr;
 }
 
+bool TimelineModel::isThreadRootEvent(const QString &eventId) const
+{
+    const auto *event = eventForId(eventId);
+    return event && (event->isThreadRoot || m_threadReplyCounts.contains(event->eventId));
+}
+
 QString TimelineModel::visibleTextForEvent(const QString &eventId) const
 {
     const auto *event = eventForId(eventId);
@@ -3543,6 +3561,21 @@ QStringList TimelineModel::messageIdsInRows(int from, int to) const
     return ids;
 }
 
+QString TimelineModel::bodyTextForMessages(const QStringList &eventIds) const
+{
+    QStringList bodies;
+    bodies.reserve(eventIds.size());
+    for (const auto &id : eventIds) {
+        const auto *event = eventForId(id);
+        if (!event || event->undecryptable)
+            continue;
+        const QString text = copyTextForEvent(id);
+        if (!text.isEmpty())
+            bodies.append(text);
+    }
+    return bodies.join(QStringLiteral("\n\n"));
+}
+
 static QString normalizedCopyText(QString text)
 {
     text.replace(QChar::ParagraphSeparator, QLatin1Char('\n'));
@@ -3596,6 +3629,15 @@ QString TimelineModel::replyPreviewForEvent(const QString &eventId) const
     if (event && !event->redacted && event->type == TimelineEvent::Audio
         && event->mediaIsVoice)
         return QCoreApplication::translate("EventPreview", "Voice message");
+    if (event && !event->redacted && event->type == TimelineEvent::Poll) {
+        QString question = event->pollQuestion.trimmed();
+        if (question.isEmpty())
+            question = event->body.section(QLatin1Char('\n'), 0, 0).trimmed();
+        return question.isEmpty()
+            ? QCoreApplication::translate("EventPreview", "Poll")
+            : QCoreApplication::translate("EventPreview", "Poll: %1")
+                  .arg(question);
+    }
     if (event && !event->redacted
         && event->formattedBody.contains(QLatin1String("data-mx-spoiler"),
                                          Qt::CaseInsensitive)) {
@@ -4004,30 +4046,31 @@ QVariantMap TimelineModel::messageDetails(const QString &eventId) const
     case TimelineEvent::Video:       type = QStringLiteral("m.room.message (video)"); break;
     case TimelineEvent::Audio:       type = QStringLiteral("m.room.message (audio)"); break;
     case TimelineEvent::Sticker:     type = QStringLiteral("m.sticker"); break;
-    case TimelineEvent::Unknown:     type = QStringLiteral("Unknown message"); break;
+    case TimelineEvent::Poll:        type = QStringLiteral("m.poll.start"); break;
+    case TimelineEvent::Unknown:     type = tr("Unknown message"); break;
     default:                         return {};
     }
 
     QString delivery;
     if (event->isLocalEcho)
-        delivery = QStringLiteral("Local echo");
+        delivery = tr("Local echo");
     else if (event->status == TimelineEvent::Sending)
-        delivery = QStringLiteral("Sending");
+        delivery = tr("Sending");
     else if (event->status == TimelineEvent::Failed)
-        delivery = QStringLiteral("Failed");
+        delivery = tr("Failed");
     else
-        delivery = QStringLiteral("Sent");
+        delivery = tr("Sent");
 
-    QString encryption = QStringLiteral("Not encrypted");
-    QString decryption = QStringLiteral("Not applicable");
+    QString encryption = tr("Not encrypted");
+    QString decryption = tr("Not applicable");
     if (event->isEncrypted) {
-        encryption = QStringLiteral("Encrypted");
+        encryption = tr("Encrypted");
         if (event->undecryptable)
-            decryption = QStringLiteral("Unable to decrypt");
+            decryption = tr("Unable to decrypt");
         else if (event->isDecrypted)
-            decryption = QStringLiteral("Decrypted");
+            decryption = tr("Decrypted");
         else
-            decryption = QStringLiteral("Pending");
+            decryption = tr("Pending");
     }
 
     QVariantMap details;

@@ -57,6 +57,13 @@ bool paletteOnly(const QString &id)
     };
     return ids.contains(id);
 }
+
+bool allowsUnboundDefault(const QString &id, int context)
+{
+    return context == ShortcutRegistry::SettingsContext || paletteOnly(id)
+           || id == QStringLiteral("dialog.activate")
+           || id == QStringLiteral("dialog.submit");
+}
 }
 
 class ShortcutRegistryTest : public QObject
@@ -229,6 +236,75 @@ private Q_SLOTS:
                                            QStringLiteral("Esc")).isEmpty());
     }
 
+    void dialogActionsHaveScopedDefaultsAndPersistOverrides()
+    {
+        SettingsManager settings;
+        const QString activate = QStringLiteral("dialog.activate");
+        const QString focus = QStringLiteral("dialog.focusInput");
+        const QString submit = QStringLiteral("dialog.submit");
+        {
+            ShortcutRegistry registry(&settings);
+            const auto context = QString::number(int(ShortcutRegistry::DialogContext));
+            QCOMPARE(roleFor(registry, activate, ShortcutRegistry::ContextRole), context);
+            QCOMPARE(roleFor(registry, focus, ShortcutRegistry::ContextRole), context);
+            QCOMPARE(roleFor(registry, submit, ShortcutRegistry::ContextRole), context);
+            QVERIFY(registry.defaultSequenceFor(activate).isEmpty());
+            QVERIFY(registry.defaultSequenceFor(submit).isEmpty());
+            QCOMPARE(registry.defaultSequenceFor(focus), QStringLiteral("Ctrl+L"));
+            QCOMPARE(registry.dialogActionForKey(Qt::Key_L, Qt::ControlModifier), focus);
+            QCOMPARE(registry.sequenceFor(QStringLiteral("composer.focus")), QStringLiteral("Ctrl+L"));
+            QVERIFY(!registry.validationError(focus, QStringLiteral("J")).isEmpty());
+            QVERIFY(!registry.validationError(submit, QStringLiteral("Return")).isEmpty());
+            QCOMPARE(registry.setBinding(activate, QStringLiteral("Alt+Return")), QString());
+            QCOMPARE(registry.setBinding(focus, QStringLiteral("Alt+F")), QString());
+            QCOMPARE(registry.setBinding(submit, QStringLiteral("Ctrl+Return")), QString());
+            QVERIFY(!registry.validationError(submit, QStringLiteral("Alt+Return")).isEmpty());
+        }
+        ShortcutRegistry reopened(&settings);
+        QCOMPARE(reopened.dialogActionForKey(Qt::Key_Return, Qt::AltModifier), activate);
+        QCOMPARE(reopened.dialogActionForKey(Qt::Key_F, Qt::AltModifier), focus);
+        QCOMPARE(reopened.dialogActionForKey(Qt::Key_Return, Qt::ControlModifier), submit);
+        QVERIFY(reopened.dialogActionForKey(Qt::Key_F, Qt::AltModifier, true).isEmpty());
+        QVERIFY(reopened.settingsActionForKey(Qt::Key_Return, Qt::AltModifier).isEmpty());
+        QVERIFY(reopened.settingsActionForKey(Qt::Key_Return, Qt::ControlModifier).isEmpty());
+        QCOMPARE(reopened.settingsActionForKey(Qt::Key_F, Qt::AltModifier), focus);
+        QCOMPARE(reopened.repliesPopupActionForKey(Qt::Key_Return, Qt::AltModifier), activate);
+        QVERIFY(reopened.repliesPopupActionForKey(Qt::Key_Return, Qt::ControlModifier).isEmpty());
+        QVERIFY(reopened.repliesPopupActionForKey(Qt::Key_F, Qt::AltModifier).isEmpty());
+    }
+
+    void dialogShortcutsHaveDistinctLabelsAndHelp()
+    {
+        SettingsManager settings;
+        ShortcutRegistry registry(&settings);
+        QCOMPARE(registry.descriptionFor(QStringLiteral("dialog.previousItem")),
+                 QStringLiteral("Select previous item"));
+        QCOMPARE(registry.descriptionFor(QStringLiteral("dialog.nextItem")),
+                 QStringLiteral("Select next item"));
+        QCOMPARE(registry.descriptionFor(QStringLiteral("dialog.activate")),
+                 QStringLiteral("Activate selected item"));
+        QCOMPARE(registry.descriptionFor(QStringLiteral("dialog.submit")),
+                 QStringLiteral("Submit primary action"));
+        QCOMPARE(registry.descriptionFor(QStringLiteral("dialog.focusInput")),
+                 QStringLiteral("Focus text field"));
+        QCOMPARE(registry.descriptionFor(QStringLiteral("dialog.close")),
+                 QStringLiteral("Dismiss current dialog, popup or menu"));
+        for (const auto *id : {"dialog.previousItem", "dialog.nextItem", "dialog.focusInput", "dialog.close"}) {
+            const QString help = roleFor(registry, QString::fromLatin1(id), ShortcutRegistry::ShadowNoteRole);
+            QVERIFY(!help.isEmpty());
+            QVERIFY(!help.contains(QStringLiteral("In dialogs")));
+        }
+        QCOMPARE(roleFor(registry, QStringLiteral("dialog.activate"), ShortcutRegistry::ShadowNoteRole),
+                 QStringLiteral("An optional alternative to Enter. Acts on the highlighted item or focused button. "
+                                "Enter may do something different depending on where focus is."));
+        QCOMPARE(roleFor(registry, QStringLiteral("dialog.focusInput"), ShortcutRegistry::ShadowNoteRole),
+                 QStringLiteral("Focuses the search or input field without changing its text or moving the caret."));
+        QCOMPARE(roleFor(registry, QStringLiteral("dialog.submit"), ShortcutRegistry::ShadowNoteRole),
+                 QStringLiteral("Run the primary action without moving focus. "
+                                "Required choices and confirmations still apply.\n"
+                                "With Delete/Remove confirmation open, Submit confirms even when Cancel has focus."));
+    }
+
     void repliesPopupInheritsDialogKeysUntilOverridden()
     {
         SettingsManager settings;
@@ -342,6 +418,18 @@ private Q_SLOTS:
         QVERIFY(registry.messageSelectionActionForKey(Qt::Key_O, Qt::NoModifier).isEmpty());
         QCOMPARE(registry.messageSelectionActionForKey(Qt::Key_B, Qt::NoModifier), id);
         QVERIFY(registry.editorActionForKey(Qt::Key_B, Qt::NoModifier).isEmpty());
+    }
+
+    void timelineCopyFormatsAreAdjacentInSettings()
+    {
+        SettingsManager settings;
+        ShortcutRegistry registry(&settings);
+        QStringList ids;
+        for (int row = 0; row < registry.rowCount(); ++row)
+            ids.append(registry.data(registry.index(row), ShortcutRegistry::IdRole).toString());
+        const int bodies = ids.indexOf(QStringLiteral("timeline.copyMessageText"));
+        QVERIFY(bodies >= 0);
+        QCOMPARE(ids.value(bodies + 1), QStringLiteral("timeline.copyMessages"));
     }
 
     void noSelectionDefaultTakesAKeyAnotherContextHolds()
@@ -558,8 +646,7 @@ private Q_SLOTS:
             const QString id =
                 registry.data(idx, ShortcutRegistry::IdRole).toString();
             if (seq.isEmpty()) {
-                if (!paletteOnly(id))
-                    QCOMPARE(ctx, QString::number(int(ShortcutRegistry::SettingsContext)));
+                QVERIFY2(allowsUnboundDefault(id, ctx.toInt()), qPrintable(id));
                 continue;
             }
             auto &seen = seenPerContext[ctx];
@@ -698,10 +785,8 @@ private Q_SLOTS:
             const QString seq =
                 registry.data(idx, ShortcutRegistry::DefaultSequenceRole)
                     .toString();
-            if (seq.isEmpty()
-                && (registry.data(idx, ShortcutRegistry::ContextRole).toInt()
-                        == ShortcutRegistry::SettingsContext
-                    || paletteOnly(id)))
+            if (seq.isEmpty() && allowsUnboundDefault(
+                    id, registry.data(idx, ShortcutRegistry::ContextRole).toInt()))
                 continue;
             QVERIFY2(!seq.isEmpty(),
                      qPrintable(QStringLiteral("%1 has an unparseable default")
@@ -726,10 +811,8 @@ private Q_SLOTS:
             const QString seq =
                 registry.data(idx, ShortcutRegistry::DefaultSequenceRole)
                     .toString();
-            if (seq.isEmpty()
-                && (registry.data(idx, ShortcutRegistry::ContextRole).toInt()
-                        == ShortcutRegistry::SettingsContext
-                    || paletteOnly(id)))
+            if (seq.isEmpty() && allowsUnboundDefault(
+                    id, registry.data(idx, ShortcutRegistry::ContextRole).toInt()))
                 continue;
             if (registry.data(idx, ShortcutRegistry::ContextRole).toInt()
                     == ShortcutRegistry::MessageMenuContext) {
@@ -1015,8 +1098,13 @@ private Q_SLOTS:
                  QStringList({ QStringLiteral("Ctrl+B"),
                                QStringLiteral("Ctrl+C"),
                                QStringLiteral("Ctrl+K"),
+                               QStringLiteral("Ctrl+L"),
                                QStringLiteral("Ctrl+Shift+G"),
                                QStringLiteral("Ctrl+U") }));
+        auto focusIds = idsBySequence.value(QStringLiteral("Ctrl+L"));
+        focusIds.sort();
+        QCOMPARE(focusIds, (QStringList{QStringLiteral("composer.focus"),
+                                        QStringLiteral("dialog.focusInput")}));
         QCOMPARE(idsBySequence.value(QStringLiteral("Ctrl+U")).size(), 2);
         QCOMPARE(idsBySequence.value(QStringLiteral("Ctrl+C")).size(), 2);
         QCOMPARE(idsBySequence.value(QStringLiteral("Ctrl+K")).size(), 2);

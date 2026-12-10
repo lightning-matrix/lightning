@@ -1345,7 +1345,7 @@ private Q_SLOTS:
         QTRY_COMPARE_WITH_TIMEOUT(ai->availability(QStringLiteral("transcription")),
                                   QStringLiteral("ready"), 10000);
 
-        const QVariantMap params{ { QStringLiteral("mock"), QStringLiteral("slow") } };
+        const QVariantMap params{ { QStringLiteral("mock"), QStringLiteral("hold") } };
         QVERIFY(QMetaObject::invokeMethod(
             &app, "runLocalAiForModel",
             Q_ARG(QString, QStringLiteral("transcription")),
@@ -1364,7 +1364,7 @@ private Q_SLOTS:
         QTRY_COMPARE_WITH_TIMEOUT(app.panes()->rowCount(), 1, 3000);
 
         Q_EMIT mock->eventChangedAt(kRoomA, index, alreadyEdited);
-        QTest::qWait(300);
+        QTest::qWait(1500);
         QCOMPARE(aiState(ai, eventId), QStringLiteral("running"));
 
         TimelineEvent realEdit = alreadyEdited;
