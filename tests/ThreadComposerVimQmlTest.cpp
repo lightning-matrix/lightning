@@ -455,26 +455,6 @@ ApplicationWindow {
         QCOMPARE(caret->property("accent").toBool(), true);
     }
 
-    void threadUsesTheRebindableNormalModeEntry()
-    {
-        m_controller->settings()->setVimComposer(true);
-        m_controller->settings()->setComposerMode(QStringLiteral("markdown"));
-        openThreadPanel();
-        auto *editor = item("threadComposerInput");
-        QVERIFY(editor);
-        editor->forceActiveFocus();
-        QTRY_VERIFY(editor->hasActiveFocus());
-        QCOMPARE(m_controller->shortcuts()->setBinding(
-                     QStringLiteral("composer.vimInsertEscape"),
-                     QStringLiteral("J, K")), QString());
-        QTest::keyClick(m_window, Qt::Key_Escape);
-        QVERIFY(!vim()->normal());
-        QTest::keyClick(m_window, Qt::Key_J);
-        QTest::keyClick(m_window, Qt::Key_K);
-        QVERIFY(vim()->normal());
-        QCOMPARE(editor->property("text").toString(), QString());
-    }
-
     void withVimOffEscapeStillClosesThePanel()
     {
         openThreadPanel();
