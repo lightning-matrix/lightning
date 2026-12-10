@@ -678,9 +678,9 @@ mod tests {
         assert!(batcher.flush_due(start + Duration::from_millis(300)));
 
         let mut batcher = EditBatcher::default();
-        for step in 0..10 {
+        for step in 0..10u64 {
             batcher
-                .push(vec![step], start + Duration::from_millis(step * 200))
+                .push(vec![step as u8], start + Duration::from_millis(step * 200))
                 .unwrap();
         }
         assert!(!batcher.flush_due(start + Duration::from_millis(1_999)));
@@ -735,10 +735,10 @@ mod tests {
         let mut changes = Vec::new();
         for _ in 0..300 {
             let change = writer
-                .splice_utf16(expected.encode_utf16().count(), 0, block)
+                .splice_utf16(expected.encode_utf16().count(), 0, &block)
                 .expect("splice")
                 .expect("change");
-            expected.push_str(block);
+            expected.push_str(&block);
             changes.push(change);
         }
         assert!(changes.len() > MAX_BATCH_CHANGES);
