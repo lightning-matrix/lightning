@@ -1986,6 +1986,7 @@ mod tests {
                     outcome: None,
                     hash: None,
                     reason: Some("malformed".into()),
+                    conflict: None,
                 };
                 Ok((serde_json::to_vec(&reply).unwrap(), self.payload.clone()))
             }

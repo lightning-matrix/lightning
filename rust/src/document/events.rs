@@ -2315,11 +2315,14 @@ mod tests {
             .mock_room_event()
             .room(room_id.clone())
             .match_event_id()
-            .ok(encrypted_root)
+            .ok(matrix_sdk::deserialized_responses::TimelineEvent::from_plaintext(
+                Raw::from_json_string(encrypted_root.to_string()).unwrap(),
+            ))
             .mount()
             .await;
 
         let scopes = DocumentEvents::default();
+        let stale_scopes = DocumentEvents::default();
         let input = scopes.activate(&room, root_id.clone(), 9, TestSink::default());
         input.attach(tokio::spawn(input.clone().watch_room(room.clone())).abort_handle());
         let (cache, _handles) = room.event_cache().await.unwrap();
@@ -2390,12 +2393,14 @@ mod tests {
             .mock_room_event()
             .room(other_room_id.clone())
             .match_event_id()
-            .ok(other_encrypted_root)
+            .ok(matrix_sdk::deserialized_responses::TimelineEvent::from_plaintext(
+                Raw::from_json_string(other_encrypted_root.to_string()).unwrap(),
+            ))
             .mount()
             .await;
         let stale_opens = Arc::new(AtomicUsize::new(0));
         let stale_applies = Arc::new(AtomicUsize::new(0));
-        let stale = scopes.activate(
+        let stale = stale_scopes.activate(
             &other_room,
             other_root_id.clone(),
             10,
@@ -2417,7 +2422,7 @@ mod tests {
 
         // Retire the UTD-only scope before importing its key; the stale watcher
         // and any queued decryption result must not reach a helper.
-        let replacement = scopes.activate(
+        let replacement = stale_scopes.activate(
             &other_room,
             other_root_id.clone(),
             11,
@@ -2456,7 +2461,7 @@ mod tests {
         );
         assert_eq!(stale_opens.load(Ordering::SeqCst), 0);
 
-        let exact = scopes.activate(
+        let exact = stale_scopes.activate(
             &room,
             root_id,
             12,
