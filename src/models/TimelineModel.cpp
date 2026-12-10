@@ -3757,11 +3757,41 @@ namespace {
 
 QString escapedQuoteLiteral(const QString &line)
 {
-    static const QString reserved = QStringLiteral("\\`*_[]<>#+-.!|~&");
+    static const QString reserved = QStringLiteral("\\`*[]");
     QString out;
     out.reserve(line.size() + line.size() / 4);
-    for (const QChar c : line) {
-        if (reserved.contains(c))
+    int first = 0;
+    while (first < line.size() && line[first] == QLatin1Char(' ') && first < 3)
+        ++first;
+    int ordered = first;
+    while (ordered < line.size() && line[ordered].isDigit())
+        ++ordered;
+    const bool orderedList = ordered > first && ordered < line.size()
+        && (line[ordered] == QLatin1Char('.') || line[ordered] == QLatin1Char(')'))
+        && (ordered + 1 == line.size() || line[ordered + 1] == QLatin1Char(' '));
+    for (int pos = 0; pos < line.size(); ++pos) {
+        const QChar c = line[pos];
+        bool escape = reserved.contains(c);
+        if (!escape && c == QLatin1Char('<') && pos + 1 < line.size()) {
+            const QChar next = line[pos + 1];
+            escape = next.isLetter() || next == QLatin1Char('/')
+                || next == QLatin1Char('!') || next == QLatin1Char('?');
+        }
+        if (!escape && c == QLatin1Char('~') && pos + 1 < line.size()
+            && line[pos + 1] == QLatin1Char('~'))
+            escape = true;
+        if (!escape && c == QLatin1Char('_')) {
+            const bool intraword = pos > 0 && line[pos - 1].isLetterOrNumber()
+                && pos + 1 < line.size() && line[pos + 1].isLetterOrNumber();
+            escape = !intraword;
+        }
+        if (!escape && pos == first
+            && (c == QLatin1Char('#') || c == QLatin1Char('>')
+                || c == QLatin1Char('-') || c == QLatin1Char('+')))
+            escape = true;
+        if (!escape && orderedList && pos == ordered)
+            escape = true;
+        if (escape)
             out += QLatin1Char('\\');
         out += c;
     }
@@ -3844,10 +3874,9 @@ QString TimelineModel::quoteBodyForEvent(const TimelineEvent &event) const
         return escapedQuoteText(normalizedCopyText(text));
     }
 
-    const bool coveredSpoiler = !m_spoilersRevealed.contains(event.eventId)
-        && event.formattedBody.contains(QLatin1String("data-mx-spoiler"),
-                                        Qt::CaseInsensitive);
-    if (!event.formattedBody.isEmpty() && !coveredSpoiler) {
+    const bool hasSpoiler = event.formattedBody.contains(
+        QLatin1String("data-mx-spoiler"), Qt::CaseInsensitive);
+    if (!event.formattedBody.isEmpty() && !hasSpoiler) {
         const auto resolve = [this](const QString &userId) {
             return mentionNameFor(userId, false);
         };

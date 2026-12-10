@@ -4390,19 +4390,68 @@ Item {
         root.copyToClipboard(root.timelineModel.plainTextForMessages(
             root.messageIdsForCopy(fromKeyboard), app.settings.clockTimeFormat))
     }
+    readonly property bool quoteTargetAccepts:
+        root.inThreadPanel ? pane.thread.active : !pane.thread.active
     function insertQuote(text) {
-        if (text === "")
+        if (text === "" || !root.quoteTargetAccepts)
             return
-        if (root.inThreadPanel)
-            pane.thread.requestQuote(text)
-        else
-            pane.composer.requestQuote(text)
+        var target = root.inThreadPanel ? pane.thread : pane.composer
+        if (target && target.requestQuote)
+            target.requestQuote(text)
+    }
+    function delegateForEventId(eventId) {
+        if (!root.timelineView || !root.timelineModel || eventId === "")
+            return null
+        var row = root.timelineModel.rowForEventId(eventId)
+        if (row < 0)
+            return null
+        var stableId = root.timelineModel.stableIdAt(row)
+        if (stableId !== "" && stableId === root.actionKey)
+            return root
+        if (root.timelineView.delegateForStableId && stableId !== "")
+            return root.timelineView.delegateForStableId(stableId)
+        if (root.timelineView.itemAtIndex)
+            return root.timelineView.itemAtIndex(row)
+        return null
+    }
+    function dragSelectedTextOf(item) {
+        return item && item.dragSelectedText ? item.dragSelectedText() : ""
+    }
+    function quotePartsForIds(ids, endSelectionOnly) {
+        var parts = []
+        for (var i = 0; i < ids.length; ++i) {
+            var text = ""
+            if (!endSelectionOnly || i === 0 || i === ids.length - 1)
+                text = root.dragSelectedTextOf(
+                    root.delegateForEventId(ids[i]))
+            parts.push({ eventId: ids[i], text: text })
+        }
+        return parts
     }
     function quoteMessage() {
+        if (root.inDragSelection
+                && root.timelineView.dragSelection.ids.length > 0) {
+            root.insertQuote(root.timelineModel.quoteTextForParts(
+                root.quotePartsForIds(
+                    root.timelineView.dragSelection.ids.slice(), false)))
+            return
+        }
+        if (root.messageRangeIds.length > 1
+                && root.messageRangeIds.indexOf(root.menuEventId) >= 0) {
+            root.insertQuote(root.timelineModel.quoteTextForParts(
+                root.quotePartsForIds(root.messageRangeIds.slice(), true)))
+            return
+        }
         root.insertQuote(
             root.timelineModel.quoteTextForEvent(root.menuEventId))
     }
     function quoteSelection() {
+        if (root.inDragSelection
+                || (root.messageRangeIds.length > 1
+                    && root.messageRangeIds.indexOf(root.menuEventId) >= 0)) {
+            root.quoteMessage()
+            return
+        }
         if (root.menuSelection === "")
             return
         root.insertQuote(root.timelineModel.quoteTextForParts([
@@ -5073,8 +5122,9 @@ Item {
                 objectName: "quoteSelectionMenuItem"
                 iconName: "format_quote"
                 text: qsTr("Quote selection")
-                visible: root.menuSelection !== ""
-                enabled: visible
+                visible: root.menuSelection !== "" || root.inDragSelection
+                         || root.inMessageRange
+                enabled: visible && root.quoteTargetAccepts
                 onTriggered: root.quoteSelection()
             }
             AppMenuItem {
@@ -5083,7 +5133,7 @@ Item {
                 iconName: "format_quote"
                 text: qsTr("Quote")
                 accel: moreMenu.menuKeys.quote
-                enabled: root.menuEventId !== ""
+                enabled: root.menuEventId !== "" && root.quoteTargetAccepts
                          && root.timelineModel.canQuoteEvent(root.menuEventId)
                 onTriggered: root.quoteMessage()
             }

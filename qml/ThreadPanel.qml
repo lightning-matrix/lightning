@@ -3914,6 +3914,13 @@ Rectangle {
     function insertQuoteText(text) {
         if (!pane.thread.active)
             return false
+        if (panel.richMode) {
+            var current = pane.richComposer.toMarkdown(threadRichInput.textDocument)
+            var separator = current === "" || current.endsWith("\n") ? "" : "\n"
+            pane.thread.text = current + separator + text
+            panel.activeThreadEditor().forceActiveFocus()
+            return true
+        }
         var editor = panel.activeThreadEditor()
         if (!editor)
             return false

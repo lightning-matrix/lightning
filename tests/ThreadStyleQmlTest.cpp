@@ -382,19 +382,84 @@ private slots:
         QTRY_COMPARE(label->property("replies").toInt(), live);
     }
 
-    void aQuoteRequestedInAThreadLandsInTheThreadComposer()
+    void aKeyboardRangeQuotesEveryMessageIntoTheThreadComposer()
     {
         QString root;
         openThreadPanel(&root);
+        auto *list = item("threadReplyList");
+        QVERIFY(list);
+        auto *model = m_controller->thread()->model();
+        const QString newest = model->eventIdAt(model->rowCount() - 1);
+        QTest::keyClick(m_window, Qt::Key_Space,
+                        Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_VERIFY(list->hasActiveFocus());
+        QTRY_COMPARE(list->property("keyboardSelectedEventId").toString(),
+                     newest);
+        QTest::keyClick(m_window, Qt::Key_K);
+        QTest::keyClick(m_window, Qt::Key_K, Qt::ShiftModifier);
+        const QStringList ids = list->property("messageRangeIds")
+                                    .toStringList();
+        QVERIFY2(ids.size() >= 2, qPrintable(ids.join(QLatin1Char(','))));
+        const QStringList bodies = { model->copyTextForEvent(ids.first()),
+                                     model->copyTextForEvent(ids.last()) };
+        const QString mainBefore = m_controller->composer()->text();
+        QTest::keyClick(m_window, Qt::Key_Q);
         auto *input = item("threadComposerInput");
         QVERIFY(input);
-        const QString mainBefore = m_controller->composer()->text();
-        m_controller->thread()->requestQuote(
-            QStringLiteral("> quoted in thread\n\n"));
         QTRY_VERIFY(input->property("text").toString()
-                        .contains(QStringLiteral("> quoted in thread")));
+                        .contains(QStringLiteral("linked to the message")));
+        const QString quoted = input->property("text").toString();
+        QCOMPARE(quoted.count(QStringLiteral("linked to the message")),
+                 ids.size());
+        for (const QString &body : bodies)
+            QVERIFY2(quoted.contains(QStringLiteral("> ")
+                                     + body.section(QLatin1Char('\n'), 0, 0)),
+                     qPrintable(quoted));
+        const int firstLink = quoted.indexOf(model->messagePermalink(ids.first()));
+        const int lastLink = quoted.indexOf(model->messagePermalink(ids.last()));
+        QVERIFY(firstLink >= 0 && lastLink > firstLink);
         QCOMPARE(m_controller->composer()->text(), mainBefore);
         m_controller->thread()->setText(QString());
+        m_controller->thread()->close();
+    }
+
+    void quotingFromTheTimelineWhileAThreadIsOpenChangesNothing()
+    {
+        openDevRoom();
+        m_controller->composer()->setText(QString());
+        const QString id = plainMessage(QStringLiteral("Shipped: smooth"));
+        QVERIFY(!id.isEmpty());
+        auto *row = rowFor(id);
+        QVERIFY(row);
+        bool handled = false;
+        QVERIFY(QMetaObject::invokeMethod(
+            row, "runSelectionAction", Q_RETURN_ARG(bool, handled),
+            Q_ARG(QString, QStringLiteral("timeline.quoteMessage"))));
+        QVERIFY(handled);
+        QTRY_VERIFY(!m_controller->composer()->text().isEmpty());
+        m_controller->composer()->setText(QString());
+
+        QString root;
+        openThreadPanel(&root);
+        row = rowFor(id);
+        QVERIFY(row);
+        const QString threadBefore = m_controller->thread()->text();
+        handled = false;
+        QVERIFY(QMetaObject::invokeMethod(
+            row, "runSelectionAction", Q_RETURN_ARG(bool, handled),
+            Q_ARG(QString, QStringLiteral("timeline.quoteMessage"))));
+        QVERIFY(handled);
+        QTest::qWait(150);
+        QVERIFY(m_controller->composer()->text().isEmpty());
+        QCOMPARE(m_controller->thread()->text(), threadBefore);
+        QVERIFY(QMetaObject::invokeMethod(row, "ensureContextMenu"));
+        auto *menu = row->findChild<QObject *>(
+            QStringLiteral("messageContextMenu"));
+        QVERIFY(menu);
+        auto *quoteItem = menu->findChild<QObject *>(
+            QStringLiteral("quoteMenuItem"));
+        QVERIFY(quoteItem);
+        QVERIFY(!quoteItem->property("enabled").toBool());
         m_controller->thread()->close();
     }
 

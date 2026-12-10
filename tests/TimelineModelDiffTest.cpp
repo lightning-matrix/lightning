@@ -4459,19 +4459,23 @@ void TimelineModelDiffTest::copiedMessagesMaskCoveredSpoilersAndSkipUncaptionedM
 
 void TimelineModelDiffTest::aQuoteIsABlockquoteWithALinkedAttribution()
 {
-    auto text = makeEvent(QStringLiteral("$q1"), QStringLiteral("hello\nagain"));
+    auto text = makeEvent(QStringLiteral("$q1"),
+                          QStringLiteral("hello\nwell-known again"));
     auto captioned = makeEvent(QStringLiteral("$q2"), QStringLiteral("look at this"));
     captioned.type = TimelineEvent::Image;
     captioned.mediaFilename = QStringLiteral("dog.png");
     auto bare = makeEvent(QStringLiteral("$q3"), QStringLiteral("cat.png"));
     bare.type = TimelineEvent::Image;
     bare.mediaFilename = QStringLiteral("cat.png");
-    m_client->mirror = { text, captioned, bare };
+    auto spoiler = makeEvent(QStringLiteral("$q4"), QStringLiteral("a secret b"));
+    spoiler.formattedBody =
+        QStringLiteral("a <span data-mx-spoiler=\"why\">secret</span> b");
+    m_client->mirror = { text, captioned, bare, spoiler };
     Q_EMIT m_client->timelineReset(kRoom);
 
     QVERIFY(m_model->canQuoteEvent(text.eventId));
     const QString quote = m_model->quoteTextForEvent(text.eventId);
-    QVERIFY2(quote.startsWith(QStringLiteral("> hello\n> again\n")),
+    QVERIFY2(quote.startsWith(QStringLiteral("> hello\n> well-known again\n")),
              qPrintable(quote));
     QVERIFY(quote.endsWith(QStringLiteral("\n\n")));
     QVERIFY2(quote.contains(QStringLiteral(", linked to the message](")
@@ -4481,9 +4485,17 @@ void TimelineModelDiffTest::aQuoteIsABlockquoteWithALinkedAttribution()
     QVERIFY(m_model->quoteTextForEvent(captioned.eventId)
                 .contains(QStringLiteral("> look at this")));
     QVERIFY(m_model->quoteTextForEvent(bare.eventId)
-                .contains(QStringLiteral("> cat\\.png")));
+                .contains(QStringLiteral("> cat.png")));
     QVERIFY(!m_model->canQuoteEvent(QStringLiteral("$missing")));
     QCOMPARE(m_model->quoteTextForEvent(QStringLiteral("$missing")), QString());
+
+    const QString covered = m_model->quoteTextForEvent(spoiler.eventId);
+    QVERIFY2(!covered.contains(QStringLiteral("secret")), qPrintable(covered));
+    QVERIFY2(covered.contains(QStringLiteral("\u2588")), qPrintable(covered));
+    m_model->toggleSpoilers(spoiler.eventId);
+    const QString revealed = m_model->quoteTextForEvent(spoiler.eventId);
+    QVERIFY2(revealed.contains(QStringLiteral("> a secret b")),
+             qPrintable(revealed));
 }
 
 void TimelineModelDiffTest::aQuoteKeepsCodeFencedAndEscapesTheRest()
