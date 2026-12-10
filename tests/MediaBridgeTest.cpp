@@ -854,6 +854,99 @@ private Q_SLOTS:
         QCOMPARE(client.fetches.size(), 1);
     }
 
+    void permanentlyRejectedMediaStaysBlocked()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        bridge.setFailureRetryMsForTest(0);
+        QSignalSpy retryable(&bridge, &MediaBridge::mediaRetryable);
+        const QList<QPair<QString, QString>> cases = {
+            { QStringLiteral("mxc://remote.example/forbidden"),
+              QStringLiteral("forbidden") },
+            { QStringLiteral("mxc://remote.example/too-large"),
+              QStringLiteral("too_large") },
+            { QStringLiteral("mxc://remote.example/expired"),
+              QStringLiteral("unauthorized") },
+            { QStringLiteral("mxc://remote.example/wrong-digest"),
+              QStringLiteral("decryption_failed") },
+        };
+        for (int i = 0; i < cases.size(); ++i) {
+            const auto &entry = cases.at(i);
+            bridge.avatarSource(entry.first, 64);
+            QCOMPARE(client.fetches.size(), i + 1);
+            client.fail(client.fetches.last().opId, entry.second);
+            QCOMPARE(bridge.avatarFailureCategory(entry.first), entry.second);
+            bridge.checkInflightTimeouts();
+            QCOMPARE(bridge.avatarSource(entry.first, 64), QString());
+            QCOMPARE(client.fetches.size(), i + 1);
+        }
+        QCOMPARE(retryable.count(), 0);
+    }
+
+    void aRateLimitedSourceIsRetriedOnlyAfterItsMarkWindow()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        QSignalSpy retryable(&bridge, &MediaBridge::mediaRetryable);
+        const QString mxc = QStringLiteral("mxc://busy.example/a");
+        bridge.avatarSource(mxc, 64);
+        QCOMPARE(client.fetches.size(), 1);
+        client.fail(client.fetches.first().opId, QStringLiteral("rate_limited"));
+
+        QCOMPARE(bridge.avatarSource(mxc, 64), QString());
+        QCOMPARE(client.fetches.size(), 1);
+        QCOMPARE(retryable.count(), 0);
+
+        bridge.setFailureRetryMsForTest(0);
+        bridge.checkInflightTimeouts();
+        QCOMPARE(retryable.count(), 1);
+        bridge.avatarSource(mxc, 64);
+        QCOMPARE(client.fetches.size(), 2);
+    }
+
+    void anUnauthorizedSourceUnblocksOnlyAfterANewSession()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        bridge.setFailureRetryMsForTest(0);
+        const QString mxc = QStringLiteral("mxc://remote.example/session");
+        bridge.avatarSource(mxc, 64);
+        QCOMPARE(client.fetches.size(), 1);
+        client.fail(client.fetches.first().opId,
+                    QStringLiteral("unauthorized"));
+        bridge.checkInflightTimeouts();
+
+        QCOMPARE(bridge.avatarSource(mxc, 64), QString());
+        QCOMPARE(client.fetches.size(), 1);
+
+        client.logout();
+        client.sessionReady();
+        bridge.avatarSource(mxc, 64);
+        QCOMPARE(client.fetches.size(), 2);
+    }
+
+    void aDuplicateCompletionAfterAFailureChangesNothing()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        const QString mxc = QStringLiteral("mxc://remote.example/duplicate");
+        bridge.avatarSource(mxc, 64);
+        QCOMPARE(client.fetches.size(), 1);
+        const quint64 op = client.fetches.first().opId;
+        client.fail(op, QStringLiteral("server_error"));
+        client.fail(op, QStringLiteral("server_error"));
+        client.succeed(op, QByteArray("late bytes"));
+
+        QCOMPARE(client.fetches.size(), 1);
+        QCOMPARE(bridge.avatarFailureCategory(mxc),
+                 QStringLiteral("server_error"));
+        QCOMPARE(bridge.cacheBytesUsed(), 0);
+    }
+
     void breakerRefusalBlocksForItsOwnBackoffAndReportsTheWait()
     {
         FakeClient client;
