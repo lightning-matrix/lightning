@@ -9587,10 +9587,11 @@ bool AppController::eventFilter(QObject *watched, QEvent *event)
         if (inside && focused
             && !focused->objectName().startsWith(QStringLiteral("shortcutCaptureSink_"))) {
             const auto *key = static_cast<QKeyEvent *>(event);
-            const bool copying = key->matches(QKeySequence::Copy)
+            const bool editingSelectedText = (key->matches(QKeySequence::Copy)
+                                               || key->matches(QKeySequence::Cut))
                 && !focused->property("selectedText").toString().isEmpty();
             const QString action = m_shortcuts->settingsActionForKey(
-                key->key(), int(key->modifiers()), copying);
+                key->key(), int(key->modifiers()), editingSelectedText);
             if (!action.isEmpty()) {
                 event->accept();
                 if (event->type() == QEvent::KeyPress)

@@ -13,7 +13,8 @@ MenuItem {
     property bool radio: false
     property bool radioSelected: false
 
-    readonly property bool _active: root.highlighted || root.hovered
+    readonly property bool _active: root.highlighted
+        || (root.hovered && (!root.menu?.dialogShortcuts || root.menu.currentIndex < 0))
     readonly property color _ink: !root.enabled ? AppTheme.stormTextFaint
                                   : root.danger ? AppTheme.menuDangerText
                                   : root._active ? AppTheme.menuItemActiveText
