@@ -946,8 +946,7 @@ quint64 AiController::startForEvent(const QString &paneId,
                                     WorkOrigin origin)
 {
     const auto cap = capabilityFromId(capability);
-    if (!cap || m_retiring || (m_policy && m_accountId.isEmpty())
-        || origin == WorkOrigin::ModelDownload
+    if (!cap || m_retiring || origin == WorkOrigin::ModelDownload
         || roomId.isEmpty() || eventId.isEmpty() || m_admissionBlocked)
         return 0;
     const auto preparer = m_preparers.value(*cap);
@@ -1011,9 +1010,11 @@ quint64 AiController::startForEvent(const QString &paneId,
     if (scope.isValid())
         Q_EMIT operationStarted(scope, eventId);
 
+    const QString admissionAccount = m_accountId.isEmpty() && scope.isValid()
+        ? scope.accountId : m_accountId;
     PrepareDescriptor descriptor;
     descriptor.key = key;
-    descriptor.accountId = m_accountId;
+    descriptor.accountId = admissionAccount;
     descriptor.capability = capability;
     descriptor.roomId = roomId;
     descriptor.eventId = eventId;
@@ -1128,7 +1129,7 @@ bool AiController::preparedBudgetBlocked(qint64 reservationBytes) const
 
 void AiController::drainDescriptors()
 {
-    if (m_retiring || (m_policy && m_accountId.isEmpty()))
+    if (m_retiring)
         return;
     for (int i = m_descriptors.size() - 1; i >= 0; --i) {
         PrepareDescriptor &descriptor = m_descriptors[i];
@@ -1166,7 +1167,7 @@ void AiController::drainDescriptors()
         return;
     PrepareDescriptor descriptor = m_descriptors.at(chosen);
 
-    if (!m_policy || m_accountId.isEmpty()) {
+    if (!m_policy) {
         if (m_preparingAdmissionId != 0)
             return;
         m_descriptors.removeAt(chosen);
@@ -1185,7 +1186,7 @@ void AiController::drainDescriptors()
 
     AiWorkRequest request;
     request.origin = descriptor.origin;
-    request.accountId = m_accountId;
+    request.accountId = descriptor.accountId;
     request.sessionGeneration = descriptor.generation;
     request.jobId = descriptor.admissionId;
     request.preparedBytes = 0;
@@ -1193,12 +1194,12 @@ void AiController::drainDescriptors()
 
     if (decision.state == AiAdmissionState::Admit) {
         if (preparing) {
-            m_policy->releaseAiWork(descriptor.admissionId, m_accountId,
+            m_policy->releaseAiWork(descriptor.admissionId, descriptor.accountId,
                                     descriptor.generation, nowMs());
             return;
         }
         if (preparedBudgetBlocked(descriptor.reservedBytes)) {
-            m_policy->releaseAiWork(descriptor.admissionId, m_accountId,
+            m_policy->releaseAiWork(descriptor.admissionId, descriptor.accountId,
                                     descriptor.generation, nowMs());
             return;
         }
@@ -1362,6 +1363,8 @@ void AiController::startPreparation(const PrepareDescriptor &descriptor)
             }
             resizePreparedCharge(chargeId, actualBytes);
             request->origin = origin;
+            if (request->source.accountId.isEmpty())
+                request->source.accountId = accountId;
             request->source.roomId = request->source.roomId.isEmpty()
                 ? room : request->source.roomId;
             if (request->source.eventIds.isEmpty())
