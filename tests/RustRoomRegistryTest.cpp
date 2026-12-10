@@ -461,6 +461,22 @@ private Q_SLOTS:
         QVERIFY(!map.value(roomId(0)).isArchived);
     }
 
+    void viaServersFollowTheRoomPayload()
+    {
+        QJsonObject obj = roomJson(roomId(0));
+        obj.insert(QStringLiteral("via"), QJsonArray{ QStringLiteral("a"),
+                                                      QStringLiteral("b") });
+        RoomInfo room = matrix::rust_rooms::roomInfoFromJson(obj, RoomInfo{});
+        QCOMPARE(room.viaServers, (QStringList{ QStringLiteral("a"),
+                                               QStringLiteral("b") }));
+        QVERIFY(room.viaServersKnown);
+
+        room = matrix::rust_rooms::roomInfoFromJson(roomJson(roomId(0)), room);
+        QCOMPARE(room.viaServers, (QStringList{ QStringLiteral("a"),
+                                               QStringLiteral("b") }));
+        QVERIFY(room.viaServersKnown);
+    }
+
     void aPayloadWithoutTheResolvedFlagKeepsAnUnresolvedName()
     {
         RoomInfo previous;

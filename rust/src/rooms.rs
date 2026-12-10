@@ -6778,6 +6778,30 @@ mod tests {
         );
     }
 
+    #[test]
+    fn permalink_via_drops_servers_the_room_acl_denies() {
+        use matrix_sdk::ruma::events::room::server_acl::RoomServerAclEventContent;
+        use matrix_sdk::ruma::ServerName;
+        let server = |name: &str| ServerName::parse(name).unwrap().to_owned();
+        let acl: RoomServerAclEventContent = serde_json::from_value(json!({
+            "allow": [],
+            "deny": ["blocked.example"],
+            "allow_ip_literals": false,
+        }))
+        .expect("acl content");
+        let room_server = server("example.org");
+        let joined = [server("blocked.example"), server("good.example")];
+        let via = permalink_via_from_servers(
+            Some(&*room_server),
+            joined.iter().map(|server| &**server),
+            Some(&acl),
+        );
+        assert_eq!(
+            via.iter().map(String::as_str).collect::<Vec<_>>(),
+            vec!["example.org", "good.example"]
+        );
+    }
+
     fn original() -> serde_json::Value {
         json!({"type": "m.room.message", "event_id": "$o", "sender": "@a:x",
                "origin_server_ts": 1, "content": {"msgtype": "m.text", "body": "old"}})
@@ -8802,6 +8826,7 @@ mod member_freshness_tests {
         assert_eq!(first["ok"], json!(true), "{first}");
         assert_eq!(first["current"], json!(true), "{first}");
         assert_eq!(first["joined_count"], json!(3), "{first}");
+        assert_eq!(first["via"], json!(["example.org"]), "{first}");
 
         rt.block_on(async {
             let ban = json!({
