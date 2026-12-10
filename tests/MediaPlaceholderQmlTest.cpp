@@ -1763,6 +1763,64 @@ QtObject {
         check(true);
     }
 
+    void pollReplyActionSendsRelationToPollStart()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(loginToGeneral(controller));
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+
+        const QString room = QStringLiteral("!general:mock.local");
+        mock->createPoll(room, {}, QStringLiteral("Lunch?"),
+                         { QStringLiteral("Pizza"), QStringLiteral("Salad") },
+                         true, 1);
+        auto *timeline = controller.timeline();
+        QString pollId;
+        for (int row = 0; row < timeline->rowCount(); ++row) {
+            const QModelIndex index = timeline->index(row, 0);
+            if (timeline->data(index, TimelineModel::IsPollRole).toBool())
+                pollId = timeline->data(index, TimelineModel::EventIdRole).toString();
+        }
+        QVERIFY(!pollId.isEmpty());
+
+        QVariantMap fixture = baseFixture(controller);
+        fixture.insert(QStringLiteral("eventId"), pollId);
+        fixture.insert(QStringLiteral("body"), QStringLiteral("Lunch?"));
+        fixture.insert(QStringLiteral("isPoll"), true);
+        fixture.insert(QStringLiteral("pollQuestion"), QStringLiteral("Lunch?"));
+        Delegate d;
+        QVERIFY(createDelegate(controller, fixture, d));
+
+        auto *barLoader = d.root->findChild<QQuickItem *>(
+            QStringLiteral("messageActionBarLoader"));
+        QVERIFY(barLoader);
+        QVERIFY(QQmlProperty::write(barLoader, QStringLiteral("active"), true));
+        QVERIFY(QQmlProperty::write(barLoader, QStringLiteral("visible"), true));
+        auto *reply = d.root->findChild<QQuickItem *>(
+            QStringLiteral("messageReplyButton"));
+        QTRY_VERIFY(reply && reply->isVisible());
+        QVERIFY(reply->isEnabled());
+
+        QVERIFY(QMetaObject::invokeMethod(d.root, "beginReply",
+                                          Q_ARG(QVariant, pollId)));
+        QTRY_COMPARE(controller.composer()->replyingToEventId(), pollId);
+        const int previousRows = timeline->rowCount();
+        controller.composer()->setText(QStringLiteral("Pizza"));
+        controller.composer()->send();
+
+        QTRY_VERIFY(timeline->rowCount() > previousRows);
+        QString sentReplyTo;
+        for (int row = 0; row < timeline->rowCount(); ++row) {
+            const QModelIndex index = timeline->index(row, 0);
+            if (timeline->data(index, TimelineModel::ReplyToEventIdRole).toString()
+                == pollId) {
+                sentReplyTo = timeline->data(index, TimelineModel::ReplyToEventIdRole)
+                                  .toString();
+            }
+        }
+        QCOMPARE(sentReplyTo, pollId);
+    }
+
     void doubleClickOnAHuggingBubblesEdgePixelStartsAReply()
     {
         AppController controller(AppController::MockBackend);

@@ -5156,16 +5156,15 @@ pub(crate) fn prepare_scheduled_media(
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
     bridge.spawn_room_action(async move {
-        let prepared = tokio::time::timeout(
-            crate::spoiler::upload_timeout(upload_bytes),
-            crate::spoiler::prepare_spoiler(&client, &room, request),
+        let prepared = crate::spoiler::prepare_spoiler(
+            &client, &room, request, &timelines, upload_bytes,
         )
         .await;
         if !timelines.lifecycle_current(lifecycle) {
             return;
         }
         enqueue(&events, match prepared {
-            Ok(Ok(content)) => json!({
+            Ok(content) => json!({
                 "type": "scheduled_media_prepared", "op_id": op_id,
                 "lifecycle": lifecycle, "room_id": room_id, "ok": true,
                 "encrypted": content.get("file").is_some(),
@@ -5872,8 +5871,7 @@ pub(crate) fn send_thread_voice_path(
     )
 }
 
-/// The source a path send goes out as: the SDK's own File source unless the
-/// caller edited the outgoing name away from the path's own.
+/// Keep the path-derived name unless the caller supplied a different one.
 pub(crate) fn attachment_source_for(
     path: &str,
     filename: &str,
