@@ -8,7 +8,6 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
-#include <QFileInfo>
 #include <QLoggingCategory>
 #include <QMutexLocker>
 #include <QPointer>
@@ -58,12 +57,23 @@ CopyOutcome copyIntoFile(const AttachmentArtifactJob &job,
                          qint64 shortReadAfter)
 {
     CopyOutcome out;
+    if (cancelled && cancelled()) {
+        out.abandoned = true;
+        return out;
+    }
+    const bool fileSource = !job.sourcePath.isEmpty();
+    qint64 expectedSize = job.expectedSize;
     QFile source;
     QBuffer buffer;
     QIODevice *input = nullptr;
-    if (!job.sourcePath.isEmpty()) {
+    if (fileSource) {
         source.setFileName(job.sourcePath);
         if (!source.open(QIODevice::ReadOnly)) {
+            out.category = QStringLiteral("unreadable");
+            return out;
+        }
+        expectedSize = source.size();
+        if (expectedSize < 0) {
             out.category = QStringLiteral("unreadable");
             return out;
         }
@@ -89,7 +99,7 @@ CopyOutcome copyIntoFile(const AttachmentArtifactJob &job,
             return out;
         }
         QCryptographicHash hash(QCryptographicHash::Sha256);
-        while (out.copied < job.expectedSize) {
+        while (out.copied < expectedSize) {
             if (cancelled && cancelled()) {
                 out.abandoned = true;
                 break;
@@ -100,7 +110,7 @@ CopyOutcome copyIntoFile(const AttachmentArtifactJob &job,
             }
             const qint64 want = std::min(
                 AttachmentArtifactStore::kChunkBytes,
-                job.expectedSize - out.copied);
+                expectedSize - out.copied);
             const QByteArray chunkBytes = input->read(want);
             if (chunkBytes.size() != want) {
                 out.category = QStringLiteral("short-read");
@@ -114,6 +124,10 @@ CopyOutcome copyIntoFile(const AttachmentArtifactJob &job,
             out.copied += chunkBytes.size();
             if (chunk)
                 chunk(chunkBytes.size());
+        }
+        if (!out.abandoned && out.category.isEmpty() && fileSource
+            && !input->read(1).isEmpty()) {
+            out.category = QStringLiteral("source-changed");
         }
         if (!out.abandoned && out.category.isEmpty() && file.commit()) {
             out.ok = true;
@@ -134,9 +148,13 @@ AttachmentArtifactStore::AttachmentArtifactStore(QObject *parent)
     , m_thread(new QThread)
     , m_worker(new AttachmentArtifactWorker(m_control))
 {
-    m_dir = std::make_unique<QTemporaryDir>(
+    m_dir = std::shared_ptr<QTemporaryDir>(new QTemporaryDir(
         lightning::portable::mediaScratchRoot()
-        + QStringLiteral("/lightning-attachment-XXXXXX"));
+        + QStringLiteral("/lightning-attachment-XXXXXX")), [](QTemporaryDir *dir) {
+        if (dir->isValid())
+            lightning::portable::releaseScratchDir(dir->path());
+        delete dir;
+    });
     if (m_dir->isValid())
         lightning::portable::holdScratchDirLive(m_dir->path());
     else
@@ -147,16 +165,14 @@ AttachmentArtifactStore::AttachmentArtifactStore(QObject *parent)
     connect(m_thread, &QThread::finished, m_worker, &QObject::deleteLater);
     connect(m_worker, &AttachmentArtifactWorker::copyFinished,
             this, &AttachmentArtifactStore::onCopyFinished);
+    connect(m_worker, &AttachmentArtifactWorker::jobRetired,
+            this, &AttachmentArtifactStore::onJobRetired);
     m_thread->start();
 }
 
 AttachmentArtifactStore::~AttachmentArtifactStore()
 {
     clearAccount();
-    if (m_dir) {
-        lightning::portable::releaseScratchDir(m_dir->path());
-        m_dir.reset();
-    }
     if (!lightning::media::quitAndJoinWorkerForShutdown(m_thread, 2000)) {
         qCWarning(lcAttachmentArtifact)
             << "quit: attachment copy worker exceeded 2000 ms; detaching thread";
@@ -186,9 +202,7 @@ QString AttachmentArtifactStore::beginFromFile(const QString &path,
     entry.mime = mime;
     entry.nextRevision = 2;
     m_entries.insert(id, entry);
-    enqueueJob(id, 1, path, {},
-               qMax<qint64>(0, QFileInfo(path).size()), m_generation,
-               displayName);
+    enqueueJob(id, 1, path, {}, 0, m_generation, displayName);
     return id;
 }
 
@@ -229,7 +243,7 @@ QString AttachmentArtifactStore::beginFromFileNow(const QString &path,
     job.id = id;
     job.revision = 1;
     job.sourcePath = path;
-    job.expectedSize = qMax<qint64>(0, QFileInfo(path).size());
+    job.expectedSize = 0;
     job.destPath = destinationPath(id, 1, displayName);
     job.generation = m_generation;
 
@@ -312,8 +326,7 @@ quint64 AttachmentArtifactStore::newRevisionFromFile(const QString &id,
         || m_liveTasks.size() >= kMaxPendingCopies)
         return 0;
     const quint64 revision = it.value().nextRevision++;
-    enqueueJob(id, revision, path, {},
-               qMax<qint64>(0, QFileInfo(path).size()), m_generation, {});
+    enqueueJob(id, revision, path, {}, 0, m_generation, {});
     return revision;
 }
 
@@ -367,13 +380,18 @@ bool AttachmentArtifactStore::storeRevision(const QString &id, quint64 revision,
         if (previous != it.value().revisions.end()) {
             previous.value().superseded = true;
             if (previous.value().readers == 0) {
-                QFile::remove(previous.value().path);
                 it.value().revisions.erase(previous);
             }
         }
     }
     Revision stored;
     stored.path = path;
+    stored.file = std::shared_ptr<const QString>(new QString(path),
+        [dir = m_dir](const QString *ownedPath) {
+            (void)dir;
+            QFile::remove(*ownedPath);
+            delete ownedPath;
+        });
     stored.length = byteLength;
     stored.sha256 = sha256;
     it.value().revisions.insert(revision, stored);
@@ -391,6 +409,17 @@ QString AttachmentArtifactStore::pathFor(const QString &id,
     return rit == it.value().revisions.constEnd() ? QString() : rit.value().path;
 }
 
+std::shared_ptr<const void> AttachmentArtifactStore::retainRevision(
+    const QString &id, quint64 revision) const
+{
+    const auto it = m_entries.constFind(id);
+    if (it == m_entries.constEnd() || it.value().released)
+        return {};
+    const auto rit = it.value().revisions.constFind(revision);
+    return rit == it.value().revisions.constEnd()
+        ? std::shared_ptr<const void>{} : rit.value().file;
+}
+
 std::unique_ptr<QIODevice> AttachmentArtifactStore::openReader(
     const QString &id, quint64 revision)
 {
@@ -403,7 +432,8 @@ std::unique_ptr<QIODevice> AttachmentArtifactStore::openReader(
 
     QPointer<AttachmentArtifactStore> guard(this);
     auto reader = std::make_unique<ArtifactReader>(
-        rit.value().path, [guard, id, revision] {
+        rit.value().path, [guard, id, revision, file = rit.value().file] {
+            (void)file;
             if (guard)
                 guard->closeReader(id, revision);
         });
@@ -424,7 +454,6 @@ void AttachmentArtifactStore::closeReader(const QString &id, quint64 revision)
     if (rit.value().readers > 0)
         --rit.value().readers;
     if (rit.value().readers == 0 && rit.value().superseded) {
-        QFile::remove(rit.value().path);
         it.value().revisions.erase(rit);
     }
     if (it.value().revisions.isEmpty())
@@ -449,13 +478,9 @@ bool AttachmentArtifactStore::discardEntry(const QString &id)
 
     {
         QMutexLocker locker(&m_control->mutex);
-        for (auto task = m_liveTasks.begin(); task != m_liveTasks.end();) {
-            if (task.value() == id) {
+        for (auto task = m_liveTasks.cbegin(); task != m_liveTasks.cend(); ++task) {
+            if (task.value() == id)
                 m_control->cancelled.insert(task.key());
-                task = m_liveTasks.erase(task);
-            } else {
-                ++task;
-            }
         }
     }
     it.value().released = true;
@@ -463,7 +488,6 @@ bool AttachmentArtifactStore::discardEntry(const QString &id)
          revision != it.value().revisions.end();) {
         revision.value().superseded = true;
         if (revision.value().readers == 0) {
-            QFile::remove(revision.value().path);
             revision = it.value().revisions.erase(revision);
         } else {
             ++revision;
@@ -481,11 +505,6 @@ void AttachmentArtifactStore::clearAccount()
         QMutexLocker locker(&m_control->mutex);
         for (auto task = m_liveTasks.cbegin(); task != m_liveTasks.cend(); ++task)
             m_control->cancelled.insert(task.key());
-        m_liveTasks.clear();
-    }
-    for (const Entry &entry : std::as_const(m_entries)) {
-        for (const Revision &revision : entry.revisions)
-            QFile::remove(revision.path);
     }
     m_entries.clear();
 }
@@ -533,18 +552,17 @@ void AttachmentArtifactStore::onCopyFinished(
         if (!path.isEmpty())
             QFile::remove(path);
     };
-    auto task = m_liveTasks.find(serial);
-    if (task == m_liveTasks.end()) {
+    const auto task = m_liveTasks.constFind(serial);
+    if (task == m_liveTasks.cend() || task.value() != id) {
         removeOwned();
         return;
     }
-    m_liveTasks.erase(task);
     if (generation != m_generation) {
         removeOwned();
         return;
     }
     auto it = m_entries.find(id);
-    if (it == m_entries.end()) {
+    if (it == m_entries.end() || it.value().released) {
         removeOwned();
         return;
     }
@@ -559,6 +577,15 @@ void AttachmentArtifactStore::onCopyFinished(
         return;
     }
     Q_EMIT ready(id, revision, byteLength, sha256);
+}
+
+void AttachmentArtifactStore::onJobRetired(quint64 serial)
+{
+    {
+        QMutexLocker locker(&m_control->mutex);
+        m_control->cancelled.remove(serial);
+    }
+    m_liveTasks.remove(serial);
 }
 
 AttachmentArtifactWorker::AttachmentArtifactWorker(
@@ -577,13 +604,14 @@ void AttachmentArtifactWorker::copy(const AttachmentArtifactJob &job)
         [this](qint64 bytes) { runChunkHook(bytes); },
         shortAfter);
     retire(job.serial);
-    if (out.abandoned)
-        return;
-    QString category = out.category;
-    if (!out.ok && category.isEmpty())
-        category = QStringLiteral("write-failed");
-    Q_EMIT copyFinished(job.serial, job.id, job.revision, out.ok, job.destPath,
+    if (!out.abandoned) {
+        QString category = out.category;
+        if (!out.ok && category.isEmpty())
+            category = QStringLiteral("write-failed");
+        Q_EMIT copyFinished(job.serial, job.id, job.revision, out.ok, job.destPath,
                         out.copied, out.digest, category, job.generation);
+    }
+    Q_EMIT jobRetired(job.serial);
 }
 
 bool AttachmentArtifactWorker::cancelled(quint64 serial) const

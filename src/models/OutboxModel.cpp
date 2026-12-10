@@ -2,6 +2,7 @@
 
 #include "matrix/MatrixClient.h"
 
+#include <QSet>
 #include <utility>
 
 OutboxModel::OutboxModel(QObject *parent)
@@ -20,12 +21,12 @@ void OutboxModel::setClient(MatrixClient *client)
     connect(m_client, &MatrixClient::outboxSnapshot, this,
             [this](quint64 revision, const QString &health,
                    const QVariantList &rows) {
-                applyRows(true, revision, health, rows);
+                applyRows(revision, health, rows);
             });
     connect(m_client, &MatrixClient::outboxUpdated, this,
             [this](quint64, quint64 revision, const QString &health,
                    const QVariantList &rows) {
-                applyRows(false, revision, health, rows);
+                applyRows(revision, health, rows);
             });
     connect(m_client, &MatrixClient::outboxActionResult, this,
             [this](quint64 opId, const QString &category) {
@@ -45,14 +46,13 @@ void OutboxModel::setClient(MatrixClient *client)
                         Q_EMIT countChanged();
                     } else if (category == QLatin1String("too_late")) {
                         setRowState(row, QStringLiteral("sent"));
-                    } else {
+                    } else if (m_rows.at(row).state != QLatin1String("sent")) {
                         setRowState(row, QStringLiteral("unknown"));
                     }
-                } else if (category == QLatin1String("retried")) {
-                    setRowState(row, QStringLiteral("queued"));
                 } else if (category == QLatin1String("too_late")) {
                     setRowState(row, QStringLiteral("sent"));
-                } else {
+                } else if (category != QLatin1String("retried")
+                           && m_rows.at(row).state != QLatin1String("sent")) {
                     setRowState(row, QStringLiteral("unknown"));
                 }
             });
@@ -69,7 +69,6 @@ void OutboxModel::clear()
     ++m_generation;
     m_pendingActions.clear();
     m_revision = 0;
-    m_snapshotSeen = false;
     const int before = int(m_rows.size());
     if (!m_rows.isEmpty()) {
         beginResetModel();
@@ -117,8 +116,6 @@ QVariant OutboxModel::data(const QModelIndex &index, int role) const
         return row.state;
     case ProgressRole:
         return row.progress.isEmpty() ? QVariant() : row.progress;
-    case ProgressRestartedRole:
-        return row.progressRestarted;
     case RetryableRole:
         return row.retryable;
     case CancelableRole:
@@ -141,7 +138,6 @@ QHash<int, QByteArray> OutboxModel::roleNames() const
         { AttachmentRole, "attachment" },
         { StateRole, "state" },
         { ProgressRole, "progress" },
-        { ProgressRestartedRole, "progressRestarted" },
         { RetryableRole, "retryable" },
         { CancelableRole, "cancelable" },
         { ErrorCategoryRole, "errorCategory" },
@@ -183,8 +179,6 @@ void OutboxModel::setRowState(int index, const QString &state)
         return;
     Row &row = m_rows[index];
     row.state = state;
-    row.progress.clear();
-    row.progressRestarted = false;
     row.retryable = false;
     row.cancelable = false;
     row.errorCategory.clear();
@@ -197,6 +191,12 @@ void OutboxModel::replaceRows(const QVariantList &rows)
 {
     QVector<Row> fresh;
     fresh.reserve(rows.size());
+    QSet<QString> seen;
+    QSet<QString> cancelling;
+    for (const PendingAction &action : m_pendingActions) {
+        if (action.type == PendingAction::Cancel)
+            cancelling.insert(action.key);
+    }
     for (const QVariant &value : rows) {
         const QVariantMap map = value.toMap();
         Row row;
@@ -205,6 +205,10 @@ void OutboxModel::replaceRows(const QVariantList &rows)
             map.value(QStringLiteral("transactionId")).toString();
         if (row.roomId.isEmpty() || row.transactionId.isEmpty())
             continue;
+        const QString key = keyFor(row.roomId, row.transactionId);
+        if (seen.contains(key))
+            continue;
+        seen.insert(key);
         row.roomName = m_client ? m_client->roomInfo(row.roomId).name
                                 : QString();
         row.threadRoot = map.value(QStringLiteral("threadRoot")).toString();
@@ -212,29 +216,17 @@ void OutboxModel::replaceRows(const QVariantList &rows)
         row.attachment = map.value(QStringLiteral("attachment")).toMap();
         row.state = map.value(QStringLiteral("state")).toString();
         row.progress = map.value(QStringLiteral("progress")).toMap();
-        row.progressRestarted =
-            map.value(QStringLiteral("progressRestarted")).toBool();
         row.retryable = map.value(QStringLiteral("retryable")).toBool();
         row.cancelable = map.value(QStringLiteral("cancelable")).toBool();
         row.errorCategory =
             map.value(QStringLiteral("errorCategory")).toString();
-        fresh.append(row);
-    }
-    // A cancel stays visible until its result arrives; a progress update
-    // from before the cancel must not put the row back to sending.
-    for (const PendingAction &action : std::as_const(m_pendingActions)) {
-        if (action.type != PendingAction::Cancel)
-            continue;
-        for (Row &row : fresh) {
-            if (keyFor(row.roomId, row.transactionId) != action.key)
-                continue;
+        if (cancelling.contains(key) && row.state != QLatin1String("sent")) {
             row.state = QStringLiteral("cancelling");
-            row.progress.clear();
-            row.progressRestarted = false;
             row.retryable = false;
             row.cancelable = false;
             row.errorCategory.clear();
         }
+        fresh.append(row);
     }
     const int before = int(m_rows.size());
     const int pendingBefore = pendingCount();
@@ -245,17 +237,11 @@ void OutboxModel::replaceRows(const QVariantList &rows)
         Q_EMIT countChanged();
 }
 
-void OutboxModel::applyRows(bool snapshot, quint64 revision,
-                            const QString &health, const QVariantList &rows)
+void OutboxModel::applyRows(quint64 revision, const QString &health,
+                            const QVariantList &rows)
 {
     if (revision < m_revision)
         return;
-    // Until the new session's snapshot arrives, updates still belong to the
-    // previous account and must not repopulate the cleared view.
-    if (!snapshot && !m_snapshotSeen)
-        return;
-    if (snapshot)
-        m_snapshotSeen = true;
     m_revision = revision;
     if (health != m_health) {
         m_health = health;

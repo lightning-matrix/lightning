@@ -61,6 +61,10 @@ Item {
         property QtObject composer: QtObject { property var mentionRanges: %1.live }
         property QtObject thread: QtObject { property var mentionRanges: %1.live }
     }
+    property QtObject pane: QtObject {
+        property QtObject composer: %1.app.composer
+        property QtObject thread: %1.app.thread
+    }
     property int mentionTokenStart: -1
     property int threadMentionTokenStart: -1
     property var mentionHighlightRanges: []

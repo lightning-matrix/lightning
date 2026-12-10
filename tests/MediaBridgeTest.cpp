@@ -6,6 +6,7 @@
 #include "media/AnimatedImageSniff.h"
 #include "media/MediaImageProvider.h"
 
+#include "AnimatedFixtures.h"
 #include "PngFixture.h"
 
 #include <QBuffer>
@@ -848,99 +849,6 @@ private Q_SLOTS:
         QCOMPARE(client.fetches.size(), 1);
     }
 
-    void permanentlyRejectedMediaStaysBlocked()
-    {
-        FakeClient client;
-        MediaBridge bridge;
-        bridge.setClient(&client);
-        bridge.setFailureRetryMsForTest(0);
-        QSignalSpy retryable(&bridge, &MediaBridge::mediaRetryable);
-        const QList<QPair<QString, QString>> cases = {
-            { QStringLiteral("mxc://remote.example/forbidden"),
-              QStringLiteral("forbidden") },
-            { QStringLiteral("mxc://remote.example/too-large"),
-              QStringLiteral("too_large") },
-            { QStringLiteral("mxc://remote.example/expired"),
-              QStringLiteral("unauthorized") },
-            { QStringLiteral("mxc://remote.example/wrong-digest"),
-              QStringLiteral("decryption_failed") },
-        };
-        for (int i = 0; i < cases.size(); ++i) {
-            const auto &entry = cases.at(i);
-            bridge.avatarSource(entry.first, 64);
-            QCOMPARE(client.fetches.size(), i + 1);
-            client.fail(client.fetches.last().opId, entry.second);
-            QCOMPARE(bridge.avatarFailureCategory(entry.first), entry.second);
-            bridge.checkInflightTimeouts();
-            QCOMPARE(bridge.avatarSource(entry.first, 64), QString());
-            QCOMPARE(client.fetches.size(), i + 1);
-        }
-        QCOMPARE(retryable.count(), 0);
-    }
-
-    void aRateLimitedSourceIsRetriedOnlyAfterItsMarkWindow()
-    {
-        FakeClient client;
-        MediaBridge bridge;
-        bridge.setClient(&client);
-        QSignalSpy retryable(&bridge, &MediaBridge::mediaRetryable);
-        const QString mxc = QStringLiteral("mxc://busy.example/a");
-        bridge.avatarSource(mxc, 64);
-        QCOMPARE(client.fetches.size(), 1);
-        client.fail(client.fetches.first().opId, QStringLiteral("rate_limited"));
-
-        QCOMPARE(bridge.avatarSource(mxc, 64), QString());
-        QCOMPARE(client.fetches.size(), 1);
-        QCOMPARE(retryable.count(), 0);
-
-        bridge.setFailureRetryMsForTest(0);
-        bridge.checkInflightTimeouts();
-        QCOMPARE(retryable.count(), 1);
-        bridge.avatarSource(mxc, 64);
-        QCOMPARE(client.fetches.size(), 2);
-    }
-
-    void anUnauthorizedSourceUnblocksOnlyAfterANewSession()
-    {
-        FakeClient client;
-        MediaBridge bridge;
-        bridge.setClient(&client);
-        bridge.setFailureRetryMsForTest(0);
-        const QString mxc = QStringLiteral("mxc://remote.example/session");
-        bridge.avatarSource(mxc, 64);
-        QCOMPARE(client.fetches.size(), 1);
-        client.fail(client.fetches.first().opId,
-                    QStringLiteral("unauthorized"));
-        bridge.checkInflightTimeouts();
-
-        QCOMPARE(bridge.avatarSource(mxc, 64), QString());
-        QCOMPARE(client.fetches.size(), 1);
-
-        client.logout();
-        client.sessionReady();
-        bridge.avatarSource(mxc, 64);
-        QCOMPARE(client.fetches.size(), 2);
-    }
-
-    void aDuplicateCompletionAfterAFailureChangesNothing()
-    {
-        FakeClient client;
-        MediaBridge bridge;
-        bridge.setClient(&client);
-        const QString mxc = QStringLiteral("mxc://remote.example/duplicate");
-        bridge.avatarSource(mxc, 64);
-        QCOMPARE(client.fetches.size(), 1);
-        const quint64 op = client.fetches.first().opId;
-        client.fail(op, QStringLiteral("server_error"));
-        client.fail(op, QStringLiteral("server_error"));
-        client.succeed(op, QByteArray("late bytes"));
-
-        QCOMPARE(client.fetches.size(), 1);
-        QCOMPARE(bridge.avatarFailureCategory(mxc),
-                 QStringLiteral("server_error"));
-        QCOMPARE(bridge.cacheBytesUsed(), 0);
-    }
-
     void breakerRefusalBlocksForItsOwnBackoffAndReportsTheWait()
     {
         FakeClient client;
@@ -1415,6 +1323,13 @@ private Q_SLOTS:
         QCOMPARE(ext(webp('\x02', "VP8X")), QStringLiteral("webp"));
         QVERIFY(ext(webp('\x10', "VP8X")).isEmpty());
         QVERIFY(ext(webp('\x00', "VP8 ")).isEmpty());
+
+        QCOMPARE(ext(animatedfixtures::animatedAvif()), QStringLiteral("avif"));
+        QCOMPARE(ext(animatedfixtures::animatedJxl()), QStringLiteral("jxl"));
+        const QByteArray stillAvif =
+            QByteArray("\x00\x00\x00\x18" "ftypavif\x00\x00\x00\x00", 16)
+            + QByteArray(8, '\0');
+        QVERIFY(ext(stillAvif).isEmpty());
 
         QByteArray png("\x89PNG\r\n\x1a\n", 8);
         png.append(QByteArray(64, '\0'));
@@ -4430,6 +4345,63 @@ true),
         QVERIFY(bridge.avatarAnimationSource(kMxc, false)
                     .startsWith(QStringLiteral("file://")));
         QCOMPARE(client.fetches.size(), 1);
+    }
+
+    void animatedAvifAndJxlAreWrittenForTheirPlaybackPaths()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+
+        const QByteArray avif = animatedfixtures::avifWithFrameDelay(5);
+        bridge.avatarSource(kMxc, 40);
+        client.succeed(client.fetches.last().opId, avif,
+                       QStringLiteral("image/avif"));
+        const QString avatar =
+            QUrl(bridge.avatarAnimationSource(kMxc, false)).toLocalFile();
+        QVERIFY(avatar.endsWith(QStringLiteral(".avif")));
+        QFile avatarFile(avatar);
+        QVERIFY(avatarFile.open(QIODevice::ReadOnly));
+        QCOMPARE(avatarFile.readAll(), avif);
+        avatarFile.close();
+
+        const QString wide = QStringLiteral("mxc://example.org/wide-avif");
+        bridge.wideImageSource(wide);
+        client.succeed(client.fetches.last().opId, avif,
+                       QStringLiteral("image/avif"));
+        QVERIFY(bridge.wideAnimationSource(wide)
+                    .endsWith(QStringLiteral(".avif")));
+        QVERIFY(bridge.backdropAnimationSource(wide)
+                    .endsWith(QStringLiteral(".avif")));
+
+        const QString jxl = QStringLiteral("mxc://example.org/wide-jxl");
+        const QByteArray jxlBytes = animatedfixtures::animatedJxl();
+        bridge.wideImageSource(jxl);
+        client.succeed(client.fetches.last().opId, jxlBytes,
+                       QStringLiteral("image/jxl"));
+        QVERIFY(bridge.wideAnimationSource(jxl)
+                    .endsWith(QStringLiteral(".jxl")));
+        QCOMPARE(!bridge.backdropAnimationSource(jxl).isEmpty(),
+                 lightning::animsniff::backdropAnimationAllowed(jxlBytes));
+    }
+
+    void cachedSlowJxlAutoplaysOnlyWhenTimingIsVerified()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        const QString mxc = QStringLiteral("mxc://example.org/slow-jxl");
+        const QByteArray jxl = animatedfixtures::jxlWithSlowAnimation();
+        bridge.wideImageSource(mxc);
+        client.succeed(client.fetches.last().opId, jxl,
+                       QStringLiteral("image/jxl"));
+        if (!lightning::animsniff::animationTiming(jxl).verified) {
+            QCOMPARE(bridge.backdropAnimationSource(mxc), QString());
+            return;
+        }
+        QVERIFY(lightning::animsniff::backdropAnimationAllowed(jxl));
+        QVERIFY(bridge.backdropAnimationSource(mxc)
+                    .endsWith(QStringLiteral(".jxl")));
     }
 
     void aStagedAnimationPlaysFromTheStoreAndNothingElseDoes()

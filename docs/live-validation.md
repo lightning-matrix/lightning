@@ -16,99 +16,40 @@ record exists. scripted: an automated or headless run; maintainer: run by hand
 | Anything on macOS | none | macOS | none | NOT TESTED | everything | none |
 | Live SFU audio source switching | 0.10.7+git20261201.1af80d1 Flatpak (fork pipeline 3139181946) | Linux Wayland (headless), Flatpak and direct lanes | Two Lightning peers | PASS (scripted) | physical devices, busy device, legacy lane, Windows, macOS | 2026-12-01 |
 | Live camera source switching | same Flatpak | Linux Wayland (headless), Flatpak and direct lanes | Two Lightning peers and mock camera portal | NOT TESTED | physical cameras, camera-to-camera switch, far-end video render, legacy lane, Windows, macOS | 2026-12-01 |
-| Durable outbox and attachment transfers | `0.10.7+git20261201.95c85ef` Flatpak (fork pipeline 3139409926) | Linux Wayland (headless), Flatpak | Continuwuity and matrix-nio second client | PASS (scripted) | attachment queued across restart; concurrent-accounts-off background wait; revoked permission, disk-full, pre-enqueue shutdown, direct routes; Windows, macOS | 2026-12-01 |
+| Durable outbox and attachment transfers | `0.10.7+git20261201.95c85ef` Flatpak (fork pipeline 3139409926) | Linux Wayland (headless), Flatpak | Continuwuity and matrix-nio second client | NOT TESTED | every scenario: the run's raw outputs are no longer available | 2026-12-01 |
 
 ## 2026-12-01 — REL-O06/REL-T06: durable outbox and attachment transfers
 
-An agent's scripted run, not Rokas's confirmation. Binary: the Flatpak built
-by fork package pipeline 3139409926 (build-flatpak job 18541312749,
-validate-flatpak job 18541312750) as
+Binary: the Flatpak built by fork package pipeline 3139409926 (build-flatpak
+job 18541312749, validate-flatpak job 18541312750) as
 `lightning_0.10.7+git20261201.95c85ef_amd64.flatpak`, source
-`95c85ef3ec2382360b1b5f4c78c4e471281dd0e1`. The docs-only commits after that
-SHA do not change the binary. Installed in a private Flatpak under
-`/mnt/storage/scratch/oc-live/rel-29/`; runtime `org.kde.Platform` 6.11, Qt
-6.11.3, GStreamer 1.26.11, Flatpak 1.18.4. The later `main` merge on this
-branch was not re-tested live.
+`95c85ef3ec2382360b1b5f4c78c4e471281dd0e1`; runtime `org.kde.Platform` 6.11,
+Qt 6.11.3, GStreamer 1.26.11, Flatpak 1.18.4. The docs-only commits after that
+SHA do not change the binary.
 
-Environment: private Continuwuity 26.9.1 on `127.0.0.1:18029` (proxied to
-18030), test-only nginx 1.30.8 for fault injection, private headless sway 1.12
-(pixman), private HOME/XDG/keyring and a private PulseAudio null sink. A
-matrix-nio second client logged in as `rel29rx` on fixed device `RL29RXD`,
-decrypted room/thread media and wrote the received bytes under their SHA-256.
-Synthetic fixtures only; the record contains no bodies, tokens, keys or raw
-room/event ids, and every correlation id below is a SHA-256-derived
-pseudonym (`ev-`, `tx-`). The test image has no FileChooser/Documents portal,
-so the run used a test-only read-only filesystem override for the fixtures.
+Environment: private Continuwuity 26.9.1, test-only nginx 1.30.8 for fault
+injection, private headless sway 1.12 (pixman), private HOME/XDG/keyring and a
+private PulseAudio null sink. A matrix-nio second client used a fixed device
+and decrypted room and thread media. Synthetic fixtures only; no bodies,
+tokens, keys or raw room or event ids are recorded here.
 
-Commands, sanitized:
+**Status: NOT TESTED.** The run's sender query, receiver JSONL, nginx
+responses and app log were kept outside this repository and are no longer
+available, so no scenario from that run has a committed record. The item
+therefore remains NOT TESTED for acceptance and does not certify c13-1
+complete.
 
-```
-# launch / restart (private HOME, XDG, keyring, pulse null sink)
-bash rig/app.sh                    # flatpak run ... --backend=rust
-bash rig/stop-app.sh; bash rig/app.sh
-# network control and observation
-bash rig/hs-stop.sh                # SIGTERM the homeserver
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18029/_matrix/client/versions   # 000
-bash rig/hs-start.sh               # 200 after restart
-# deliberate 413, then lift it and press the outbox Retry action
-grep -n client_max_body_size run/nginx/nginx.conf   # client_max_body_size 2m
-sed -i 's/client_max_body_size 2m;/client_max_body_size 100m;/' run/nginx/nginx.conf
-# second client: sync, decrypt, hash the received bytes
-RX_HISTORY=1 python3 rig/receiver.py 8
-# server inspection: accepted events and transaction ids
-python3 rig/inspect.py             # account events 22 transactions 18 duplicate_txns 0
-```
+Scenarios that must be re-run with committed sanitized outputs before any
+PASS claim: text sent offline then reconnect; restart while still offline;
+a deliberately rejected attachment plus Retry; leave a room with a pending
+send; a thread send while switching rooms; a background-account send; the
+room/thread x encrypted/unencrypted upload matrix with complete reviewed and
+received SHA-256 values; one accepted event per SDK transaction. An
+attachment queued across a restart/retry was not exercised in the run.
 
-**Results.** The one-event counts below come from the sender's own
-`/rooms/{room}/messages` view, keyed by the SDK transaction id the homeserver
-returns in `unsigned.transaction_id`; `rig/received.jsonl` independently
-reports the receiver's decrypted bytes. Repeated rows in that JSONL are the
-same event re-delivered by a full re-sync (the receiver was restarted several
-times), not repeated accepted events; the server-side event ids distinguish
-them.
-
-| Scenario | Transaction | Accepted event | Result |
-| --- | --- | --- | --- |
-| Text sent while offline, app restarted while still offline, then reconnect | `tx-b2db0657` | `ev-97975c55` in the plain room | one event; body SHA-256 `a7f49eaac7cb2132b2db3846ef1f3831783c4a3627ab90bb7a2465830e8073be`; the row was "Waiting to retry" before and after the restart, "Sent" after reconnect |
-| 4 MiB attachment rejected by nginx 413, limit lifted, outbox Retry | `tx-f0aef9df` | `ev-cd22b632` in the plain room | one event; reviewed and received SHA-256 both `a83c21ddfbdca8c25eaccbddb9ce94569402c5560ce513e6c89b5920d23100bf`, size 4,194,304; UI "Needs attention" then "Sent" |
-| Send queued, then leave the room, then Retry | none | none in the sender's rooms | UI "Needs attention" then "Outcome unknown"; nginx returned 403 on `/send/`; the sender room query returned no G1 event and the receiver JSONL has zero rows with the G1 body SHA-256 `c6da7c51a2e12cc879488e5c8cdc3d7b7ed2d5b42f3a178008d72b8ebab082d7`. Unknown is not proof of non-acceptance. |
-| Thread attachment queued, then room switched before the send finished | `tx-9e6321a5` | `ev-bf5a66d7` in the plain room, root `ev-20e72b53` | exactly one thread event; reviewed and received SHA-256 both `3a370c921e1d689daae1f95c1bc8fd70c3a2294d9a602603866c88f1678133ed`. The outbox row showed "Outcome unknown" even though the server accepted it. |
-| Background account's send while another account was active | `tx-110d2e83` | `ev-20e3bb73` in the B room | exactly one event after switching back to B. This run had Labs concurrent accounts **enabled** (`live accounts "labs:on"`, `pool started max_live=5`), so it does not validate the disabled-mode wait. |
-
-**Upload matrix.** Each row was a separate reviewed file. The plain and
-encrypted room rows were ordinary sends; the plain-thread row was queued
-while changing rooms and the encrypted-thread row was an ordinary thread
-send; both carry the shown thread root. None of these rows
-was a restart: the only restart in this run was the text row above, and no
-attachment was queued across it.
-
-| Target | Fixture | Reviewed SHA-256 | Received/decrypted SHA-256 | Transaction / event | Outcome |
-| --- | --- | --- | --- | --- | --- |
-| Plain room | `at-limit.bin`, 10,485,760 B | `336f575fec94bcb5a1f0b0a4187246bee38cdb1eaab5e7d61a513a7f57072ab4` | `336f575fec94bcb5a1f0b0a4187246bee38cdb1eaab5e7d61a513a7f57072ab4` | `tx-bffa6e78` / `ev-c758cfdd` | one event |
-| Encrypted room | `enc3.bin`, 4,096 B | `5432a671a8a515fd5a1d60469655992550e56e23e1916e3fce481cb3314db98a` | `5432a671a8a515fd5a1d60469655992550e56e23e1916e3fce481cb3314db98a` | `tx-5ccc25ea` / `ev-5d0acb7d` | one event |
-| Plain thread | `thread-plain.bin`, 4,096 B | `3a370c921e1d689daae1f95c1bc8fd70c3a2294d9a602603866c88f1678133ed` | `3a370c921e1d689daae1f95c1bc8fd70c3a2294d9a602603866c88f1678133ed` | `tx-9e6321a5` / `ev-bf5a66d7`; root `ev-20e72b53` | one event |
-| Encrypted thread | `thread-enc.bin`, 4,096 B | `fd098ab405660defdd58bb3c7acd4709a4cd959c1e13f9c96dbb245b99c80ad4` | `fd098ab405660defdd58bb3c7acd4709a4cd959c1e13f9c96dbb245b99c80ad4` | `tx-7384932b` / `ev-2d2e7ace`; root `ev-8dc575ef` | one event |
-
-**One accepted event per SDK transaction.** The sender-account query found
-22 message events in 18 distinct transaction ids and zero transaction with
-more than one event. The 413-rejected, restarted and thread-switched
-scenarios each appear once under their transaction above. A retransmitted
-HTTP attempt therefore did not create a second accepted event. The initial
-encrypted upload attempts in the receiver failed with a matrix-nio
-`AttributeError` while reading the attachment key; after the test client was
-corrected, the same three encrypted files decrypted to the hashes above. That
-was a defect in the test client, not in Lightning.
-
-**Not tested.** No attachment was queued across a restart; only the text row
-was. The earlier report label "concurrent accounts off" is wrong: the
-2026-12-01 log shows `live accounts "labs:on"` and a started pool, so the
-background-account wait was not exercised with concurrent accounts disabled,
-and that result does not cover pinned or concurrent live sessions.
-Power-level revocation, a disk-full enqueue, a pre-enqueue shutdown, each
-direct route left by rel-17, Windows, macOS and a real public server were not
-exercised. The app log showed the missing FileChooser/Documents portal and
-the document-portal FUSE mount failure from the test image, plus Mesa/Zink
-warnings; no binding or polish loops appeared.
+Limitation-only cases, not exercised: revoked permissions, a disk-full
+enqueue, a pre-enqueue shutdown, each direct route left by rel-17, Windows,
+macOS and a real public server.
 
 ## 2026-12-01 — MEDIA-SW-06: source switching and the device/platform matrix
 

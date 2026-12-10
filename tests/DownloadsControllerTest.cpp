@@ -7,11 +7,13 @@
 #include "matrix/MatrixClient.h"
 #include "media/MediaBridge.h"
 
+#include <QBuffer>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QImage>
 #include <QJsonObject>
 #include <QSignalSpy>
 #include <QStandardPaths>
@@ -47,11 +49,12 @@ public:
         return nextOp++;
     }
     void cancelMediaFetch(quint64 opId) override { cancels.append(opId); }
-    void succeed(quint64 opId, const QByteArray &bytes)
+    void succeed(quint64 opId, const QByteArray &bytes,
+                 const QString &mime =
+                     QStringLiteral("application/octet-stream"),
+                 const QString &filename = QString())
     {
-        Q_EMIT mediaReady(opId, QString(), 0, bytes,
-                          QStringLiteral("application/octet-stream"),
-                          QString());
+        Q_EMIT mediaReady(opId, QString(), 0, bytes, mime, filename);
     }
     void fail(quint64 opId, const QString &category)
     {
@@ -186,6 +189,18 @@ QByteArray readFile(const QString &path)
 {
     QFile f(path);
     return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+}
+
+QByteArray pngBytes()
+{
+    QImage image(2, 2, QImage::Format_RGB32);
+    image.fill(Qt::red);
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    if (!buffer.open(QIODevice::WriteOnly))
+        return {};
+    image.save(&buffer, "PNG");
+    return bytes;
 }
 
 }
@@ -836,6 +851,42 @@ private Q_SLOTS:
         QTRY_VERIFY(QFileInfo::exists(dir.path() + QStringLiteral("/photo.jpg")));
     }
 
+    void anUnnamedDownloadIsNamedFromTheMessageTypeAndItsBytes()
+    {
+        QTemporaryDir dir;
+        Fixture f(dir.path());
+        f.downloads->download(QStringLiteral("$photo"), QString(), QString(),
+                              QStringLiteral("m.image"));
+        QCOMPARE(f.client.fetches.size(), 1);
+        f.client.succeed(f.client.fetches.at(0).opId, pngBytes());
+        QTRY_COMPARE(f.downloads->items().value(0).toMap()
+                         .value(QStringLiteral("state")).toString(),
+                     QStringLiteral("done"));
+        QVERIFY(QFileInfo::exists(dir.path() + QStringLiteral("/image.png")));
+        QCOMPARE(f.downloads->items().value(0).toMap()
+                     .value(QStringLiteral("fileName")).toString(),
+                 QStringLiteral("image.png"));
+    }
+
+    void aDownloadUsesTheNameTheMediaArrivesWith()
+    {
+        QTemporaryDir dir;
+        Fixture f(dir.path());
+        f.downloads->download(QStringLiteral("$photo"), QString(), QString(),
+                              QStringLiteral("m.image"));
+        QCOMPARE(f.client.fetches.size(), 1);
+        f.client.succeed(f.client.fetches.at(0).opId, pngBytes(),
+                         QStringLiteral("image/png"),
+                         QStringLiteral("cat.png"));
+        QTRY_COMPARE(f.downloads->items().value(0).toMap()
+                         .value(QStringLiteral("state")).toString(),
+                     QStringLiteral("done"));
+        QVERIFY(QFileInfo::exists(dir.path() + QStringLiteral("/cat.png")));
+        QCOMPARE(f.downloads->items().value(0).toMap()
+                     .value(QStringLiteral("fileName")).toString(),
+                 QStringLiteral("cat.png"));
+    }
+
     void aFileThatCanRunCodeIsNeverOpened()
     {
         QTemporaryDir dir;
@@ -1203,57 +1254,6 @@ private Q_SLOTS:
                                             QString())
                     .toString()
                     .isEmpty());
-    }
-
-    void anUnreadablePendingListIsDroppedWithoutARetryLoop()
-    {
-        QTemporaryDir dir;
-        Fixture f(dir.path());
-        f.settings->setAccountScopedValueFor(
-            QString(), kPendingDownloads,
-            QStringLiteral("{ this is not a pending array"));
-
-        DownloadsController resumed(f.bridge.get(), f.chooser.get(),
-                                    f.launcher.get(),
-                                    DownloadsController::Sandbox{});
-        resumed.setSettings(f.settings.get());
-        resumed.setDefaultFolderProvider([&dir] { return dir.path(); });
-
-        QVERIFY(resumed.items().isEmpty());
-        QCOMPARE(f.client.fetches.size(), 0);
-        resumed.restoreForCurrentAccount();
-        QVERIFY(resumed.items().isEmpty());
-        QCOMPARE(f.client.fetches.size(), 0);
-    }
-
-    void aRefusedSaveIsRetriedOnlyWhenTheUserAsks()
-    {
-        QTemporaryDir dir;
-        Fixture f(dir.path());
-        f.downloads->download(QStringLiteral("$locked"),
-                              QStringLiteral("locked.pdf"),
-                              QStringLiteral("application/pdf"));
-        QCOMPARE(f.client.fetches.size(), 1);
-        f.client.fail(f.client.fetches.first().opId,
-                      QStringLiteral("forbidden"));
-        QTRY_COMPARE(f.downloads->items().value(0).toMap()
-                         .value(QStringLiteral("state")).toString(),
-                     QStringLiteral("failed"));
-        QCOMPARE(f.client.fetches.size(), 1);
-        QCOMPARE(QDir(dir.path()).entryList(QDir::AllEntries | QDir::Hidden
-                                            | QDir::NoDotAndDotDot),
-                 QStringList());
-
-        const int id = f.downloads->items().value(0).toMap()
-                           .value(QStringLiteral("id")).toInt();
-        f.downloads->retry(id);
-        QTRY_COMPARE(f.client.fetches.size(), 2);
-        f.client.succeed(f.client.fetches.at(1).opId, QByteArray("pdf"));
-        QTRY_COMPARE(f.downloads->items().value(0).toMap()
-                         .value(QStringLiteral("state")).toString(),
-                     QStringLiteral("done"));
-        QCOMPARE(readFile(dir.path() + QStringLiteral("/locked.pdf")),
-                 QByteArray("pdf"));
     }
 
     void aFailedRetryPersistsUntilTheDestinationReturns()

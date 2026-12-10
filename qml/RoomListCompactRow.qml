@@ -14,6 +14,8 @@ ItemDelegate {
     property bool selected: false
     property bool folder: false
     property bool folderCollapsed: false
+    property bool spaceHeader: false
+    property string spaceColour: ""
     property int unreadCount: 0
     property int highlightCount: 0
     property bool hasUnread: false
@@ -52,11 +54,27 @@ ItemDelegate {
     ToolTip.visible: hovered && label.length > 0
     ToolTip.delay: 500
 
+    Rectangle {
+        objectName: "compactSpaceDivider"
+        visible: root.spaceHeader
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.leftMargin: 8
+        anchors.rightMargin: 8
+        height: 1
+        color: AppTheme.headerDivider
+    }
     background: Rectangle {
+        objectName: "compactRoomPlate"
         x: 4; y: 2; width: root.width - 8; height: root.height - 4
         radius: AppTheme.radiusMd
         color: root.selected ? AppTheme.roomSelected
-             : root.hovered ? AppTheme.roomHover : "transparent"
+             : root.spaceHeader ? (root.spaceColour.length > 0
+                                   ? AppTheme.spaceColourFor(root.spaceColour)
+                                   : AppTheme.spaceHeaderPlate)
+             : root.hovered ? AppTheme.roomHover
+             : "transparent"
         border.width: root.activeFocus ? 2 : 0
         border.color: AppTheme.focusRing
     }

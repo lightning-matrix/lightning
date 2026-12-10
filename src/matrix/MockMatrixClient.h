@@ -52,9 +52,9 @@ public:
 
     bool supportsPolls() const override { return m_screenshotDemoMode; }
     bool supportsJoinByAddress() const override { return true; }
-    void sendPollResponse(const QString &roomId, const QString &threadRootId,
-                          const QString &pollStartEventId,
-                          const QStringList &answerIds) override;
+    quint64 sendPollResponse(const QString &roomId, const QString &threadRootId,
+                             const QString &pollStartEventId,
+                             const QStringList &answerIds) override;
     quint64 createPoll(const QString &roomId, const QString &threadRootId,
                        const QString &question, const QStringList &answers,
                        bool undisclosed, int maxSelections) override;
@@ -123,6 +123,29 @@ public:
     bool supportsThreadTimelines() const override { return true; }
     void openThread(const QString &roomId, const QString &rootEventId) override;
     void closeThread() override;
+    int maxRoomViews() const override { return m_maxRoomViewsForTest; }
+    void setMaxRoomViewsForTest(int count) { m_maxRoomViewsForTest = count; }
+    bool openRoomView(const QString &roomId) override;
+    void closeRoomView(const QString &roomId) override;
+    bool openThreadView(const QString &roomId, const QString &rootEventId) override;
+    void closeThreadView(const QString &roomId, const QString &rootEventId) override;
+    QStringList openRoomViews() const override { return m_openRoomViews; }
+    void clearViewCallLogForTest()
+    {
+        m_roomViewOpens = m_roomViewCloses = 0;
+        m_threadViewOpens = m_threadViewCloses = 0;
+    }
+    int roomViewOpensForTest() const { return m_roomViewOpens; }
+    int roomViewClosesForTest() const { return m_roomViewCloses; }
+    int threadViewOpensForTest() const { return m_threadViewOpens; }
+    int threadViewClosesForTest() const { return m_threadViewCloses; }
+    QStringList openThreadViewsForTest() const
+    {
+        QStringList out;
+        for (const QString &timelineId : m_openThreadTimelineIds)
+            out.append(timelineId);
+        return out;
+    }
     void setThreadRepliesInLiveTimeline(bool inLive) override
     { m_threadRepliesInLive = inLive; }
     void setUnthreadedReadReceipts(bool on) override
@@ -158,6 +181,10 @@ public:
     QString openEventContextTimelineId() const { return m_openContextTimelineId; }
     void setHoldEventContext(bool hold) { m_holdEventContext = hold; }
     void deliverHeldEventContext();
+
+    // Ordered log of the room-scoped requests a test made the app issue.
+    void clearClientRequestLogForTest() { m_clientRequestLog.clear(); }
+    QStringList clientRequestLogForTest() const { return m_clientRequestLog; }
     static constexpr int kContextRadius = 2;
     void setEventContextRadius(int radius) { m_contextRadius = radius; }
     void sendThreadReplyTo(const QString &roomId,
@@ -251,6 +278,16 @@ public:
         }
         Q_EMIT roomsChanged();
     }
+    void addRoomForTest(const QString &roomId,
+                        RoomInfo::Membership membership = RoomInfo::Joined)
+    {
+        RoomInfo room;
+        room.id = roomId;
+        room.name = roomId;
+        room.membership = membership;
+        m_rooms.append(room);
+        Q_EMIT roomsChanged();
+    }
     void setRoomAvatarForTest(const QString &roomId, const QString &mxc)
     {
         for (auto &r : m_rooms) {
@@ -273,6 +310,8 @@ public:
             Q_EMIT roomUpdated(roomId);
         }
     }
+    void setRoomUnreadCountsForTest(const QString &roomId, int unreadCount,
+                                    int highlightCount = 0);
     void setAutoAcceptThreadReadsForTest(bool on) { m_autoAcceptThreadReads = on; }
     int markThreadReadCallsForTest() const { return m_markThreadReadCalls; }
     QList<quint64> threadReadOpIdsForTest() const { return m_threadReadOpIds; }
@@ -340,6 +379,8 @@ public:
     void changeEventAtForTest(const QString &roomId, int index,
                               const TimelineEvent &event);
     void appendEventForTest(const QString &roomId, const TimelineEvent &event);
+    void replaceEventForTest(const QString &roomId, const QString &oldEventId,
+                             const TimelineEvent &newEvent);
     void setPaginationDelayForTest(int ms) { m_paginationDelayMs = ms; }
     void setPaginationChunkForTest(const QList<TimelineEvent> &chunk)
     { m_paginationChunkOverride = chunk; }
@@ -378,6 +419,9 @@ public:
     void setRefuseMediaWhileSignedOutForTest(bool on) { m_refuseMediaSignedOut = on; }
     void setSupportsMediaBridgeForTest(bool on)
     { m_mediaBridgeSupportedForTest = on; }
+    void setMediaBytesForTest(const QString &mediaKey, const QByteArray &bytes,
+                              const QString &mime)
+    { m_mediaBytesForTest.insert(mediaKey, { bytes, mime }); }
     void setAvatarBytesForTest(const QString &mxc, const QByteArray &bytes,
                                const QString &mime)
     { m_avatarBytesForTest.insert(mxc, { bytes, mime }); }
@@ -474,13 +518,22 @@ private:
         QString mime;
     };
     QHash<QString, AvatarBytesFixture> m_avatarBytesForTest;
+    QHash<QString, AvatarBytesFixture> m_mediaBytesForTest;
 
     quint64 m_eventCounter = 0;
     quint64 m_txnCounter = 0;
 
-    // The single open mock thread timeline (composite id), rebuilt from the
-    // room timeline on open and kept in sync by sendThreadReply.
-    QString m_openThreadTimelineId;
+    // Open mock thread timelines (composite ids), rebuilt from the room
+    // timeline on open and kept in sync by sendThreadReply.
+    QSet<QString> m_openThreadTimelineIds;
+    QStringList m_openRoomViews;
+    QHash<QString, quint64> m_openRoomViewGenerations;
+    QHash<QString, int> m_openRoomViewRefs;
+    int m_maxRoomViewsForTest = 4;
+    int m_roomViewOpens = 0;
+    int m_roomViewCloses = 0;
+    int m_threadViewOpens = 0;
+    int m_threadViewCloses = 0;
     bool m_eventContextEnabled = false;
     bool m_holdEventContext = false;
     int m_contextRadius = kContextRadius;
@@ -490,7 +543,7 @@ private:
     int m_eventContextOpens = 0;
     int m_eventContextCloses = 0;
     int m_eventContextPaginates = 0;
-    void rebuildOpenThreadTimeline();
+    void rebuildOpenThreadTimelines();
     QString m_openThreadListRoom;
     QHash<QString, bool> m_threadSubscriptions;
     int m_markThreadReadCalls = 0;
@@ -550,6 +603,8 @@ public:
     // Widgets. Serves whatever `mockWidgets` holds, so the list, consent sheet
     // and refusal rows are reachable without a homeserver.
     bool supportsWidgets() const override { return true; }
+    // No SDK send path here, so typed product events stay unavailable.
+    bool supportsProductEvents() const override { return false; }
     bool supportsNameColors() const override { return true; }
     void fetchNameColor(const QString &userId, quint64 opId) override;
     void setNameColor(const QString &value, quint64 opId) override;
@@ -633,6 +688,8 @@ public:
     int indexAllCancels = 0;
     unsigned indexAllHold = 0;
     int indexAllHoldCalls = 0;
+    /// The job a progress or control snapshot belongs to; 0 means no job.
+    quint64 indexAllJobOp = 0;
     /// A run the mock considers interrupted and resumable.
     bool mockIndexAllPending = false;
     static constexpr int kMockMinQueryChars = 3;
@@ -695,6 +752,10 @@ public:
     quint64 lastDeleteOp = 0;
     QStringList lastDeletedDevices;
     QStringList joinedTargets;
+
+    void recordClientRequest(const char *name)
+    { m_clientRequestLog.append(QString::fromLatin1(name)); }
+    QStringList m_clientRequestLog;
 
     QHash<QString, QString> mockDisplayNames;
     QHash<QString, QString> mockAvatarUrls;

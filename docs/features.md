@@ -7,8 +7,12 @@ that file and the source win.
 
 **Messaging.** Live SDK timelines with replies, edits, reactions, redactions,
 mentions, typing indicators and read receipts, shown as clickable avatar chips.
-Pinned messages, polls (MSC3381), drafts that survive a room switch, and
-`@room` where your power level allows. Forward several messages to several
+Pinned messages, polls (MSC3381), drafts that survive a room switch (with a
+draft shelf and a bounded history of replaced text), and `@room` where your
+power level allows. An optional short undo delay holds a text message before
+it is sent and can take it back. A private scratchpad keeps unsent
+notes on your device for the account; moving a note makes it that room's
+draft, which you review before sending. Forward several messages to several
 rooms at once and be told which copies failed. Search prefers a local index
 kept on your computer, which covers encrypted rooms as well, and offers the
 homeserver's search as an explicit choice where the server can read the room;
@@ -51,11 +55,16 @@ posters and waveforms; encrypted attachments throughout; voice messages
 (MSC3245); a two-provider GIF browser (GIPHY and KLIPY) that sends only your
 search term; emoji picker; MSC2545 sticker packs with editing; custom emoji
 with `:shortcode` completion; a media browser that walks a room's full history
-and reports how much it has read; JPEG XL; drag-and-drop. Images open in a
+and reports how much it has read; saved snippets with `{{placeholder}}`
+fields; send later with an account-wide list and an opt-in daily or weekly
+repeat in Lightning's own queue; JPEG XL; drag-and-drop. Images open in a
 viewer with click-to-zoom, wheel-pan and wrapping navigation, and long media
 or link embeds can collapse to a single line. Link previews are
 off by default; Lightning asks your homeserver first and, if it has no
 preview, fetches the page itself, which shows your IP address to that site.
+Issue and pull-request links on GitHub, GitLab and Codeberg show a small
+provider/repository card built from the URL alone, with no request until you
+ask for a preview or open it.
 
 **Moderation and safety.** Mjolnir-style policy lists: read a room's published
 ban rules, publish your own where permitted, and follow lists others maintain.
@@ -68,8 +77,9 @@ languages, switchable without a restart, including right-to-left Arabic.
 Native notifications with per-room modes written to your account's server push
 rules, with reply and mark-as-read from the notification where supported.
 Floating always-on-top call window, close-to-tray, quick switcher (Ctrl-K),
-rebindable shortcuts, spell checking, imported fonts, and keyboard navigation
-throughout. Read receipts can be private or off; typing notices can be off.
+rebindable shortcuts, spell checking, imported fonts, keyboard navigation
+throughout, and bounded local automation rules that only add your own "Needs
+reply"/"Waiting" marks, with a preview, a run log and a pause switch. Read receipts can be private or off; typing notices can be off.
 
 **Updates.** Settings, Updates checks for a new release and installs it where
 the package format allows. An Ed25519-signed manifest fixes the filename, size
