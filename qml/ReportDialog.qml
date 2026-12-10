@@ -231,7 +231,9 @@ Dialog {
             text: root.active ? root.draft.targetPreview : ""
             color: AppTheme.stormTextSecondary
             font.pixelSize: AppTheme.textMeta
-            wrapMode: Text.Wrap
+            wrapMode: Text.NoWrap
+            maximumLineCount: 1
+            elide: Text.ElideRight
             textFormat: Text.PlainText
         }
 

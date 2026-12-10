@@ -1,7 +1,9 @@
 #include "app/ModerationController.h"
 
 #include "app/ReportComposer.h"
+#include "matrix/EventPreview.h"
 #include "matrix/MatrixClient.h"
+#include "matrix/MediaHelpers.h"
 
 #include <QCoreApplication>
 #include <QHash>
@@ -586,7 +588,8 @@ QVariantMap ModerationController::draftMap() const
                 continue;
             targetId = item.sender.isEmpty() ? m_draft.eventId : item.sender;
             target = item.senderName.isEmpty() ? targetId : item.senderName;
-            targetPreview = item.preview;
+            targetPreview = matrix::media::previewSnippet(
+                item.preview, matrix::preview::kReplyPreviewMaxChars);
             break;
         }
     }

@@ -525,6 +525,46 @@ private Q_SLOTS:
                  QStringLiteral("<b>bold</b>"));
     }
 
+    void aLongMessagePreviewStaysOnOneLineAndKeepsSendOnScreen()
+    {
+        QString longPreview;
+        for (int i = 0; i < 200; ++i)
+            longPreview += QStringLiteral("line %1 of a very long message\n").arg(i);
+        m_app->moderation()->setEvidenceSource(
+            [&longPreview](const QString &, const QString &eventId) {
+                ReportEvidenceItem item;
+                item.eventId = eventId;
+                item.permalink = QStringLiteral("https://m/") + eventId;
+                item.sender = QStringLiteral("@troll:mock.local");
+                item.senderName = QStringLiteral("Troll");
+                item.preview = longPreview;
+                item.text = QStringLiteral("body");
+                return QList<ReportEvidenceItem>{ item };
+            });
+        m_app->moderation()->beginMessageReport(
+            QStringLiteral("!room:mock.local"),
+            QStringLiteral("$event:mock.local"));
+        m_app->moderation()->setCategory(QStringLiteral("spam"));
+        setStep(4);
+
+        auto *detail = findVisual(content(),
+                                  QStringLiteral("reportTargetDetail"));
+        QVERIFY2(detail, "the review has no target preview label");
+        QVERIFY2(detail->property("text").toString().size() <= 320,
+                 "the target preview was not capped to one line of text");
+        QCOMPARE(detail->property("maximumLineCount").toInt(), 1);
+        QCOMPARE(detail->property("elide").toInt(), int(Qt::ElideRight));
+
+        auto *send = findVisual(content(), QStringLiteral("reportSendButton"));
+        QVERIFY(send);
+        QVERIFY(send->isVisible());
+        const qreal bottom =
+            send->mapToItem(nullptr, QPointF(0, send->height())).y();
+        QVERIFY2(bottom <= m_window->height(),
+                 qPrintable(QStringLiteral("Send fell below the window: %1 > %2")
+                                .arg(bottom).arg(m_window->height())));
+    }
+
     void theStateReasonIsNamed()
     {
         QVariant value;
