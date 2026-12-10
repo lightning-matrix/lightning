@@ -148,6 +148,7 @@ Item {
         spacing: AppTheme.spacing10
 
         Avatar {
+            objectName: "roomAvatar"
             size: 32
             name: model.name || ""
             // A stranger's invite picture loads only when the account allows

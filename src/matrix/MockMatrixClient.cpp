@@ -3094,6 +3094,23 @@ void MockMatrixClient::setRoomMarkedUnread(const QString &roomId, bool unread)
     }
 }
 
+void MockMatrixClient::setRoomUnreadCountsForTest(const QString &roomId,
+                                                  int unreadCount,
+                                                  int highlightCount)
+{
+    for (RoomInfo &r : m_rooms) {
+        if (r.id != roomId)
+            continue;
+        r.unreadCount = qMax(0, unreadCount);
+        r.highlightCount = qMax(0, highlightCount);
+        r.hasUnreadMessages = r.unreadCount > 0 || r.highlightCount > 0;
+        r.unreadThreadsOnly = false;
+        r.mentionInThreads = false;
+        Q_EMIT roomUpdated(roomId);
+        return;
+    }
+}
+
 void MockMatrixClient::setRoomFavourite(const QString &roomId, bool favourite)
 {
     for (RoomInfo &r : m_rooms) {

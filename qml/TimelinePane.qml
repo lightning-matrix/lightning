@@ -8,6 +8,30 @@ Rectangle {
     id: root
     property ConversationPane pane: app.focusedPane
 
+    Keys.onShortcutOverride: (event) => {
+        if (selectionBar.claimsSubmit(event))
+            event.accepted = true
+    }
+    Keys.onPressed: (event) => {
+        if (!selectionBar.claimsSubmit(event))
+            return
+        event.accepted = true
+        if (!event.isAutoRepeat)
+            selectionBar.submit()
+    }
+
+    property string replySelectionTarget: ""
+    onPaneChanged: replySelectionTarget = ""
+
+    function jumpFromReply(eventId, selectTarget) {
+        if (!eventId)
+            return
+        root.stopAutoscroll()
+        timeline.cancelWheelMotion()
+        root.replySelectionTarget = selectTarget === true ? eventId : ""
+        pane.pagination.jumpToEvent(eventId)
+    }
+
     readonly property bool isFocusedPane: root.pane === app.focusedPane
     readonly property bool focusedContextActive:
         root.isFocusedPane && app.eventContext.active
@@ -40,14 +64,36 @@ Rectangle {
         return null
     }
 
-    function startDownload(mediaKey, filename, mime, ask, surface) {
+    function forwardKeyboardRange(model, ids) {
+        if (app.forward.selecting || app.forward.busy || forwardSelectionDialog.visible)
+            return
+        const roomId = model.realRoomIdForEvent(ids[0])
+        const roomName = app.roomList.findRoom(roomId).name || ""
+        const snapshots = []
+        for (let i = 0; i < ids.length; ++i) {
+            if (model.realRoomIdForEvent(ids[i]) !== roomId)
+                continue
+            const snapshot = model.forwardSnapshotForEvent(ids[i])
+            if (!snapshot.eventId)
+                continue
+            snapshot.sourceRoomName = roomName
+            snapshots.push(snapshot)
+        }
+        app.forward.beginSelection(roomId, snapshots)
+        forwardSelectionDialog.rangeSelection = true
+        forwardSelectionDialog.openDialog()
+    }
+
+    function startDownload(mediaKey, filename, mime, ask, surface, msgtype) {
         if (!mediaKey || mediaKey.length === 0 || !app.downloads)
             return
         DownloadNotices.begin(mediaKey, surface || "")
         if (ask === true)
-            app.downloads.saveAs(mediaKey, filename || "", mime || "")
+            app.downloads.saveAs(mediaKey, filename || "", mime || "",
+                                 msgtype || "")
         else
-            app.downloads.download(mediaKey, filename || "", mime || "")
+            app.downloads.download(mediaKey, filename || "", mime || "",
+                                   msgtype || "")
     }
     color: AppTheme.timelineBackground
 
@@ -93,12 +139,14 @@ Rectangle {
         ignoreUnknownSignals: true
         function onSpacesChanged() { root.spacesTick++ }
     }
-    readonly property bool composerFocusable:
+    readonly property bool composerFocusTarget:
         app.currentScreen === 1 && app.loggedIn && !app.accountSwitching
         && currentRoom.membership === "joined" && currentRoom.isSpace !== true
         && !pane.thread.active
         && messageComposer.visible && messageComposer.enabled
         && messageComposer.activeEditor().enabled
+    readonly property bool composerFocusable:
+        root.composerFocusTarget
         && !messageComposer.activeEditor().readOnly
 
     readonly property bool threadPanelHoldsKeys:
@@ -107,13 +155,20 @@ Rectangle {
     readonly property bool composerShortcutAvailable:
         root.composerFocusable
         || (root.threadPanelHoldsKeys && threadPanel.composerFocusable)
+    readonly property bool composerFocusShortcutAvailable:
+        root.composerFocusTarget
+        || (root.threadPanelHoldsKeys && threadPanel.composerFocusable)
     readonly property bool selectionShortcutAvailable:
         root.timelineFocusable
         || (root.threadPanelHoldsKeys && threadPanel.selectionFocusable)
     function focusComposerShortcut() {
         if (root.threadPanelHoldsKeys)
             return threadPanel.focusComposer()
-        return root.focusComposerForTyping()
+        if (!root.composerFocusTarget)
+            return false
+        root.engageComposer()
+        messageComposer.focusEditor()
+        return true
     }
     function focusTimelineShortcut() {
         if (root.threadPanelHoldsKeys)
@@ -166,6 +221,7 @@ Rectangle {
     }
 
     function focusComposerForTyping() {
+        root.replySelectionTarget = ""
         if (!root.composerFocusable)
             return false
         root.engageComposer()
@@ -402,7 +458,10 @@ Rectangle {
         // firstUnreadRow NOTIFYs on countChanged; roomId covers a model that
         // loads its rows before it names the room.
         function onCountChanged() { root.noteLoadedReadMarker() }
-        function onRoomIdChanged() { root.noteLoadedReadMarker() }
+        function onRoomIdChanged() {
+            root.replySelectionTarget = ""
+            root.noteLoadedReadMarker()
+        }
     }
     Connections {
         target: pane.readReceipts
@@ -3559,6 +3618,8 @@ Rectangle {
                             root.focusComposerForTyping()
                         }
                         break
+                    case "timeline.jumpToRepliedMessage":
+                    case "timeline.showReplies":
                     case "timeline.forwardMessage":
                     case "timeline.replyInThread":
                     case "timeline.editMessage":
@@ -3570,6 +3631,10 @@ Rectangle {
                     case "timeline.copyMessageLink":
                     case "timeline.copyMessages":
                     case "timeline.viewMessageSource":
+                        if (action === "timeline.forwardMessage" && messageRangeIds.length > 1) {
+                            root.forwardKeyboardRange(pane.timeline, messageRangeIds)
+                            break
+                        }
                         return runSelectedMessageAction(action)
                     default: return false
                     }
@@ -3765,6 +3830,7 @@ Rectangle {
                 property int navigationEpoch: 0
                 property int resetEpoch: 0
                 function noteReaderTookControl() {
+                    root.replySelectionTarget = ""
                     readerControlledSinceReset = true
                     wheelLeftNewest = false
                     ++navigationEpoch
@@ -3858,6 +3924,18 @@ Rectangle {
                     } else {
                         positionViewAtViewRow(viewRow, false)
                         setPositionY(anchorPositionForItem(item) + pixelOffset, "saved-restore")
+                    }
+                    const landedId = pane.timeline.eventIdAt(row)
+                    if (highlight && root.replySelectionTarget !== ""
+                            && root.replySelectionTarget === landedId) {
+                        root.replySelectionTarget = ""
+                        const selected = navigableEventAt(viewRow)
+                        if (selected !== "" && root.isFocusedPane) {
+                            forceActiveFocus()
+                            root.rangeAnchorEventId = ""
+                            root.keyboardSelectedEventId = selected
+                            selectionDetached = false
+                        }
                     }
                     stickToBottom = atBottomEdge()
                     ++diagNavigationLandings
@@ -4046,13 +4124,7 @@ Rectangle {
                 property var openSenderProfile: function(member, anchor) {
                     senderProfilePopover.openFor(member, anchor)
                 }
-                property var navigateToEvent: function(eventId) {
-                    if (!eventId || eventId.length === 0)
-                        return
-                    root.stopAutoscroll()
-                    timeline.cancelWheelMotion()
-                    pane.pagination.jumpToEvent(eventId)
-                }
+                property var navigateToEvent: root.jumpFromReply
                 readonly property string navigationHighlightEventId:
                     pane.pagination.highlightedEventId
                 property var openReceiptList: function(readers, totalOthers,
@@ -4093,8 +4165,10 @@ Rectangle {
                     pane.thread.openThread(pane.roomId, rootId)
                 }
                 property string downloadSurface: "main"
-                property var saveMedia: function(mediaKey, filename, mime, ask) {
-                    root.startDownload(mediaKey, filename, mime, ask, "main")
+                property var saveMedia: function(mediaKey, filename, mime, ask,
+                                                 msgtype) {
+                    root.startDownload(mediaKey, filename, mime, ask, "main",
+                                       msgtype)
                 }
                 property string saveInFlightKey: ""
                 property string lastSavedKey: ""
@@ -5302,6 +5376,10 @@ Rectangle {
                                                             locatedId)
                         })
                     }
+                    function onNavigationChanged() {
+                        if (pane.pagination.navigationMessage !== "")
+                            root.replySelectionTarget = ""
+                    }
                     function onRestoreLatestRequested() {
                         root.applyReturnSelection()
                         timeline.releaseRestoreHold()
@@ -6216,6 +6294,9 @@ Rectangle {
                 id: contextView
                 pane: root.pane
                 visible: root.focusedContextActive
+                replySelectionTarget: root.replySelectionTarget
+                onReplySelectionConsumed: root.replySelectionTarget = ""
+                jumpFromReply: root.jumpFromReply
                 anchors.fill: parent
                 z: 100
                 currentRoom: root.currentRoom
@@ -6225,8 +6306,9 @@ Rectangle {
                 openArtwork: function(source, title) {
                     imageViewer.openArtwork(source, title)
                 }
-                saveMedia: function(mediaKey, filename, mime, ask) {
-                    root.startDownload(mediaKey, filename, mime, ask, "context")
+                saveMedia: function(mediaKey, filename, mime, ask, msgtype) {
+                    root.startDownload(mediaKey, filename, mime, ask, "context",
+                                       msgtype)
                 }
                 openReactionPicker: timeline.openReactionPicker
                 openSenderProfile: timeline.openSenderProfile
@@ -6324,6 +6406,7 @@ Rectangle {
         }
 
         Rectangle {
+            id: selectionBar
             objectName: "messageSelectionBar"
             visible: app.forward.selecting === true
             Layout.fillWidth: true
@@ -6375,6 +6458,7 @@ Rectangle {
                     }
                 }
                 AppButton {
+                    id: forwardSelectedButton
                     objectName: "forwardSelectedButton"
                     text: qsTr("Forward…")
                     kind: "primary"
@@ -6383,11 +6467,34 @@ Rectangle {
                     onClicked: forwardSelectionDialog.openDialog()
                 }
             }
+            function ownsSubmitFocus() {
+                for (let focused = root.Window.activeFocusItem; focused; focused = focused.parent) {
+                    if (focused.inputMethodHints !== undefined && focused.cursorPosition !== undefined)
+                        return false
+                    if (focused === root)
+                        return true
+                }
+                return false
+            }
+
+            function claimsSubmit(event) {
+                return selectionBar.visible && forwardSelectedButton.enabled
+                    && !app.appLock.locked && app.currentScreen === 1 && app.loggedIn
+                    && !app.accountSwitching && root.isFocusedPane && !root.focusInOverlay
+                    && app.forward.sourceRoomId === pane.roomId && !app.forward.busy
+                    && !forwardSelectionDialog.visible && selectionBar.ownsSubmitFocus()
+                    && app.shortcuts.dialogActionForKey(event.key, event.modifiers) === "dialog.submit"
+                    && !app.hasOpenPopup(root)
+            }
+            function submit() {
+                forwardSelectedButton.clicked()
+            }
             Shortcut {
                 sequence: "Escape"
                 enabled: !app.appLock.locked
                          && app.forward.selecting === true
                          && app.currentScreen === 1
+                         && !forwardSelectionDialog.visible
                          && !middleClickScroller.active
                 onActivated: app.forward.cancelSelecting()
             }
@@ -6498,14 +6605,16 @@ Rectangle {
             root.closeThreadSurface()
         }
         onOpenInRoomRequested: (eventId) => root.openThreadRootInRoom(eventId)
+        onForwardRangeRequested: (ids) => root.forwardKeyboardRange(pane.thread.model, ids)
         openImage: function(mediaKey, httpUrl) {
             imageViewer.openFor(mediaKey || "", httpUrl)
         }
         openArtwork: function(source, title) {
             imageViewer.openArtwork(source, title)
         }
-        saveMedia: function(mediaKey, filename, mime, ask) {
-            root.startDownload(mediaKey, filename, mime, ask, "thread")
+        saveMedia: function(mediaKey, filename, mime, ask, msgtype) {
+            root.startDownload(mediaKey, filename, mime, ask, "thread",
+                               msgtype)
         }
     }
 
