@@ -24,7 +24,10 @@
 #include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLoggingCategory>
 #include <QMimeData>
+
+Q_LOGGING_CATEGORY(lcComposer, "matrix.composer")
 
 namespace {
 // The SDK advertises a four-second typing timeout and suppresses redundant
@@ -253,6 +256,26 @@ void MessageComposer::setClient(MatrixClient *client)
         connect(m_client, &MatrixClient::sendsAbandoned, this, [this] {
             if (std::exchange(m_pendingPollOp, 0) != 0)
                 Q_EMIT pollCreateFinished(false);
+            // The backend handle is gone, so nothing can still read these.
+            m_imagePrep.releaseAll();
+            int pending = m_attachments->failDispatching();
+            for (auto it = m_parkedAttachments.begin();
+                 it != m_parkedAttachments.end(); ++it) {
+                for (auto &entry : it.value()) {
+                    if (entry.state != QLatin1String("dispatching"))
+                        continue;
+                    entry.state = QStringLiteral("failed");
+                    entry.error = tr("Upload failed. Retry or remove.");
+                    entry.opId = 0;
+                    entry.retryable = true;
+                    ++pending;
+                }
+            }
+            m_attachments->abandonInFlight();
+            if (pending > 0)
+                qCInfo(lcComposer) << "attachment sends abandoned"
+                                   << "pending=" << pending
+                                   << "state=failed";
             const auto votes = m_pendingPollVotes;
             m_pendingPollVotes.clear();
             for (auto it = votes.cbegin(); it != votes.cend(); ++it)
@@ -1115,7 +1138,7 @@ void MessageComposer::unparkAttachments()
     pumpAttachments();
 }
 
-bool MessageComposer::finishParkedAttachment(quint64 opId, bool ok)
+bool MessageComposer::finishParkedAttachment(quint64 opId, bool settled)
 {
     for (auto it = m_parkedAttachments.begin(); it != m_parkedAttachments.end();
          ++it) {
@@ -1124,8 +1147,9 @@ bool MessageComposer::finishParkedAttachment(quint64 opId, bool ok)
             auto &entry = entries[row];
             if (entry.opId != opId)
                 continue;
-            if (ok) {
+            if (settled) {
                 m_attachments->discardEntries({entry});
+                m_attachments->finishOp(opId);
                 entries.removeAt(row);
                 if (entries.isEmpty())
                     m_parkedAttachments.erase(it);
