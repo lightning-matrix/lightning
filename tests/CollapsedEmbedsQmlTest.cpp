@@ -283,6 +283,23 @@ private Q_SLOTS:
                  "and decodes the picture");
     }
 
+    void aCollapsedRowWithABlurhashStaysCollapsed()
+    {
+        AppController controller(AppController::MockBackend);
+        controller.settings()->setCollapseEmbeds(true);
+        QVariantMap fixture = imageFixture(controller);
+        fixture.insert(QStringLiteral("mediaBlurhash"),
+                       QStringLiteral("005?}k"));
+        Delegate d;
+        QVERIFY(createDelegate(controller, fixture, d));
+        settle();
+
+        QVERIFY(find(d, "collapsedEmbedRow") != nullptr);
+        QVERIFY2(find(d, "imageMedia") == nullptr,
+                 "a blurhash un-collapsed a row the user collapsed");
+        QVERIFY(find(d, "imageBlurhashPlaceholder") == nullptr);
+    }
+
     void theLineSaysWhatTheAttachmentIs()
     {
         AppController controller(AppController::MockBackend);

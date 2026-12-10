@@ -353,7 +353,7 @@ private Q_SLOTS:
         auto *still = arrived.root->findChild<QQuickItem *>(
             QStringLiteral("messageStillImage"));
         QVERIFY(still != nullptr);
-        QTRY_VERIFY(still->property("status").toInt() == 2);
+        QTRY_VERIFY(still->property("status").toInt() == 1);
         auto *arrivedBox = arrived.root->findChild<QQuickItem *>(
             QStringLiteral("imageMedia"));
         QVERIFY(arrivedBox != nullptr && arrivedBox->isVisible());
@@ -366,35 +366,6 @@ private Q_SLOTS:
             QStringLiteral("imageBlurhashPlaceholder"));
         QVERIFY(placeholder != nullptr);
         QVERIFY(!placeholder->isVisible());
-    }
-
-    void aCollapsedImageRowStaysCollapsedWhenItHasABlurhash()
-    {
-        AppController controller(AppController::MockBackend);
-        controller.settings()->setCollapseEmbeds(true);
-        QVariantMap fixture = baseFixture(controller);
-        fixture.insert(QStringLiteral("isImage"), true);
-        fixture.insert(QStringLiteral("mediaWidth"), 897);
-        fixture.insert(QStringLiteral("mediaHeight"), 238);
-        fixture.insert(QStringLiteral("mediaFilename"),
-                       QStringLiteral("pasted-image.png"));
-        fixture.insert(QStringLiteral("body"),
-                       QStringLiteral("pasted-image.png"));
-        fixture.insert(QStringLiteral("mediaMimetype"),
-                       QStringLiteral("image/png"));
-        fixture.insert(QStringLiteral("mediaBlurhash"),
-                       QStringLiteral("005?}k"));
-
-        Delegate d;
-        QVERIFY(createDelegate(controller, fixture, d));
-        QCoreApplication::processEvents();
-        QVERIFY(d.root->findChild<QQuickItem *>(
-                    QStringLiteral("collapsedEmbedRow")) != nullptr);
-        QVERIFY2(d.root->findChild<QQuickItem *>(
-                     QStringLiteral("imageMedia")) == nullptr,
-                 "a blurhash un-collapsed a row the user collapsed");
-        QVERIFY(d.root->findChild<QQuickItem *>(
-                    QStringLiteral("imageBlurhashPlaceholder")) == nullptr);
     }
 
     void videoPlaceholderShowsItsBlurhash()
