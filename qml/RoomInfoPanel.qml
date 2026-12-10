@@ -54,6 +54,14 @@ Rectangle {
     signal saveMediaRequested(string mediaKey, string filename)
 
     property string section: "overview"
+    property int identityTick: 0
+
+    Connections {
+        target: app.identityChanges
+        function onWarningsChanged(changedRoomId) {
+            root.identityTick = root.identityTick + 1;
+        }
+    }
     readonly property int nameMaxLines: 3
     readonly property int topicFoldedLines: 6
     property bool topicExpanded: false
@@ -2100,6 +2108,19 @@ Rectangle {
                                     visible: member.membership === "invited"
                                     tone: "warning"
                                     label: qsTr("Invited")
+                                }
+                                StatusChip {
+                                    objectName: "memberIdentityWarningChip"
+                                    visible: {
+                                        var _ = root.identityTick;
+                                        return app.roomInfo.roomId.length > 0
+                                            && app.identityChanges.warningKind(
+                                                   app.roomInfo.roomId,
+                                                   member.userId || "") !== "";
+                                    }
+                                    tone: "warning"
+                                    iconName: "warning"
+                                    label: qsTr("Identity warning")
                                 }
                                 StatusChip {
                                     visible: member.membership === "banned"

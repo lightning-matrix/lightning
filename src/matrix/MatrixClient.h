@@ -798,6 +798,29 @@ public:
     virtual void clearOwnAvatar(quint64 opId) { Q_UNUSED(opId); }
     virtual quint64 fetchMutualRooms(const QString &userId)
     { Q_UNUSED(userId); return 0; }
+    // Pin/withdraw act only on the identity whose public fingerprint the
+    // caller reviewed; 0 when refused synchronously. Completion arrives via
+    // identityActionFinished().
+    virtual quint64 pinUserIdentity(const QString &userId,
+                                    const QString &expectedFingerprint,
+                                    quint64 expectedLifecycle)
+    {
+        Q_UNUSED(userId); Q_UNUSED(expectedFingerprint);
+        Q_UNUSED(expectedLifecycle);
+        return 0;
+    }
+    virtual quint64 withdrawUserVerification(const QString &userId,
+                                             const QString &expectedFingerprint,
+                                             quint64 expectedLifecycle)
+    {
+        Q_UNUSED(userId); Q_UNUSED(expectedFingerprint);
+        Q_UNUSED(expectedLifecycle);
+        return 0;
+    }
+    // Explicit other-user verification start; may create/re-invite a DM in
+    // Rust. The flow itself arrives via the verification signals.
+    virtual quint64 startUserVerification(const QString &userId)
+    { Q_UNUSED(userId); return 0; }
     virtual quint64 fetchMemberJoinDate(const QString &roomId,
                                         const QString &userId)
     { Q_UNUSED(roomId); Q_UNUSED(userId); return 0; }
@@ -1812,7 +1835,7 @@ Q_SIGNALS:
     void roomViewClosed(const QString &roomId);
     // Room-scoped SDK identity warnings: {room_id, view_generation,
     // lifecycle, revision, state:"ready"|"update"|"failed", complete,
-    // warnings:[{user_id, kind}], added, removed, category}. kind is
+    // warnings:[{user_id, kind, fingerprint}], added, removed, category}. kind is
     // pin_violation or verification_violation only; Pinned/Verified/leave
     // remove an entry and are never a trust value. "ready" with an empty
     // warnings list is the completed initial snapshot.
@@ -1843,6 +1866,13 @@ Q_SIGNALS:
                              const QString &category);
     void ownDisplayNameChanged(quint64 opId, bool ok, const QString &error);
     void ownAvatarChanged(quint64 opId, bool ok, const QString &error);
+    // action is "pin" or "withdraw_verification"; category is a sanitized
+    // label on failure. verified/verificationViolation are fresh SDK facts
+    // when factsKnown, never a locally promoted trust value.
+    void identityActionFinished(quint64 opId, const QString &action,
+                                const QString &userId, bool ok,
+                                const QString &category, bool factsKnown,
+                                bool verified, bool verificationViolation);
     void mutualRoomsReceived(quint64 opId, const QString &userId,
                              const QVariantList &rooms, bool complete);
     void memberJoinDateReceived(quint64 opId, const QString &roomId,

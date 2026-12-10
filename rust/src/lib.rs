@@ -7075,6 +7075,14 @@ pub unsafe extern "C" fn mx_rust_identity_withdraw_verification(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn mx_rust_timeline_lifecycle(ptr: *mut c_void) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        Ok(bridge.timelines.lifecycle().to_string())
+    })
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn mx_rust_thread_view_open(
     ptr: *mut c_void,
     room_id: *const c_char,

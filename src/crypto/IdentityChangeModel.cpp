@@ -111,7 +111,9 @@ QVariantList IdentityChangeModel::warnings(const QString &roomId) const
          ++warning) {
         QVariantMap entry;
         entry.insert(QStringLiteral("userId"), warning.key());
-        entry.insert(QStringLiteral("kind"), warning.value());
+        entry.insert(QStringLiteral("kind"), warning.value().kind);
+        entry.insert(QStringLiteral("fingerprint"),
+                     warning.value().fingerprint);
         QString displayName;
         QString avatarUrl;
         if (m_client) {
@@ -127,11 +129,27 @@ QVariantList IdentityChangeModel::warnings(const QString &roomId) const
 }
 
 QString IdentityChangeModel::warningKind(const QString &roomId,
-                                         const QString &userId) const
+                                          const QString &userId) const
 {
     const auto it = m_rooms.constFind(roomId);
-    return it == m_rooms.constEnd() ? QString()
-                                    : it->warnings.value(userId);
+    return it == m_rooms.constEnd()
+               ? QString()
+               : it->warnings.value(userId).kind;
+}
+
+QString IdentityChangeModel::warningFingerprint(const QString &roomId,
+                                                const QString &userId) const
+{
+    const auto it = m_rooms.constFind(roomId);
+    return it == m_rooms.constEnd()
+               ? QString()
+               : it->warnings.value(userId).fingerprint;
+}
+
+quint64 IdentityChangeModel::roomLifecycle(const QString &roomId) const
+{
+    const auto it = m_rooms.constFind(roomId);
+    return it == m_rooms.constEnd() ? 0 : it->lifecycle;
 }
 
 QString IdentityChangeModel::failureCategory(const QString &roomId) const
@@ -195,7 +213,7 @@ void IdentityChangeModel::applyEvent(const QVariantMap &event)
         room.warnings.clear();
         room.state = Failed;
     } else {
-        QMap<QString, QString> warnings;
+        QMap<QString, Warning> warnings;
         const QVariantList entries =
             event.value(QStringLiteral("warnings")).toList();
         for (const QVariant &entry : entries) {
@@ -205,7 +223,10 @@ void IdentityChangeModel::applyEvent(const QVariantMap &event)
             const QString kind = map.value(QStringLiteral("kind")).toString();
             if (userId.isEmpty() || !isWarningKind(kind))
                 continue;
-            warnings.insert(userId, kind);
+            warnings.insert(userId,
+                            Warning{kind,
+                                    map.value(QStringLiteral("fingerprint"))
+                                        .toString()});
         }
         room.warnings = warnings;
         room.failureCategory.clear();

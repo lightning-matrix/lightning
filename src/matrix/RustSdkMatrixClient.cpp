@@ -6842,6 +6842,33 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
                                                      const QJsonObject &event,
                                                      quint64 eventGeneration)
 {
+    // Pin/withdraw success carries fresh SDK facts the generic outcome
+    // cannot; the action label picks the ledger kind admitted at the call.
+    if (type == QLatin1String("identity_action_result")) {
+        const qint64 opId = event.value(QStringLiteral("op_id")).toInteger();
+        const QString action = event.value(QStringLiteral("action")).toString();
+        const QString userId = event.value(QStringLiteral("user_id")).toString();
+        if (opId <= 0
+            || (action != QLatin1String("pin")
+                && action != QLatin1String("withdraw_verification"))) {
+            qCWarning(lcRust) << "discarded malformed identity action result";
+            return true;
+        }
+        const auto settled = m_operations.settle(
+            quint64(opId), eventGeneration, matrix::operations::Family::Identity,
+            matrix::operations::Outcome::Succeeded, { action, QString(), userId });
+        if (settled.verdict != matrix::operations::Settlement::Won) {
+            qCInfo(lcRust) << "rejected identity action result"
+                           << "verdict=" << static_cast<int>(settled.verdict);
+            return true;
+        }
+        const bool factsKnown = event.value(QStringLiteral("facts_known")).toBool(false);
+        Q_EMIT identityActionFinished(
+            quint64(opId), action, userId, true, QString(), factsKnown,
+            event.value(QStringLiteral("verified")).toBool(false),
+            event.value(QStringLiteral("verification_violation")).toBool(false));
+        return true;
+    }
     struct WiredTerminal {
         const char *type;
         matrix::operations::Family family;
@@ -7040,7 +7067,7 @@ void RustSdkMatrixClient::dispatchGenericOperationTerminal(
     case matrix::operations::Family::Identity:
         emitIdentityOperationTerminal(settled.context.kind,
                                       settled.context.callerOpId ? settled.context.callerOpId : opId,
-                                      ok, error);
+                                      ok, error, settled.context.detail);
         break;
     case matrix::operations::Family::RoomWidgets:
         if (settled.context.kind == QLatin1String("widget_write"))
@@ -10265,10 +10292,15 @@ quint64 RustSdkMatrixClient::fetchUserProfile(const QString &userId)
 }
 
 void RustSdkMatrixClient::emitIdentityOperationTerminal(const QString &kind, quint64 opId,
-                                                        bool ok, const QString &error)
+                                                        bool ok, const QString &error,
+                                                        const QString &userId)
 {
     if (kind == QLatin1String("avatar"))
         Q_EMIT ownAvatarChanged(opId, ok, error);
+    else if (kind == QLatin1String("pin")
+             || kind == QLatin1String("withdraw_verification"))
+        Q_EMIT identityActionFinished(opId, kind, userId, ok, error, false,
+                                      false, false);
     else
         Q_EMIT ownDisplayNameChanged(opId, ok, error);
 }
@@ -10324,6 +10356,86 @@ void RustSdkMatrixClient::clearOwnAvatar(quint64 opId)
                            [this](quint64 wireOpId) {
         return takeRustString(mx_rust_clear_own_avatar(m_rustHandle, wireOpId));
     });
+}
+
+quint64 RustSdkMatrixClient::pinUserIdentity(const QString &userId,
+                                             const QString &expectedFingerprint,
+                                             quint64 expectedLifecycle)
+{
+    if (!m_rustHandle || !m_loggedIn || userId.isEmpty()
+        || expectedFingerprint.isEmpty() || expectedLifecycle == 0)
+        return 0;
+    const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Identity,
+                           { QStringLiteral("pin"), QString(), userId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
+    const QByteArray user = userId.toUtf8();
+    const QByteArray fingerprint = expectedFingerprint.toUtf8();
+    const QString result = takeRustString(mx_rust_identity_pin(
+        m_rustHandle, user.constData(), fingerprint.constData(),
+        static_cast<uint64_t>(expectedLifecycle), opId));
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "identity pin rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
+}
+
+quint64 RustSdkMatrixClient::withdrawUserVerification(const QString &userId,
+                                                      const QString &expectedFingerprint,
+                                                      quint64 expectedLifecycle)
+{
+    if (!m_rustHandle || !m_loggedIn || userId.isEmpty()
+        || expectedFingerprint.isEmpty() || expectedLifecycle == 0)
+        return 0;
+    const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Identity,
+                           { QStringLiteral("withdraw_verification"),
+                             QString(), userId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
+    const QByteArray user = userId.toUtf8();
+    const QByteArray fingerprint = expectedFingerprint.toUtf8();
+    const QString result = takeRustString(mx_rust_identity_withdraw_verification(
+        m_rustHandle, user.constData(), fingerprint.constData(),
+        static_cast<uint64_t>(expectedLifecycle), opId));
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "identity withdrawal rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
+}
+
+quint64 RustSdkMatrixClient::startUserVerification(const QString &userId)
+{
+    if (!m_rustHandle || !m_loggedIn || userId.isEmpty()
+        || userId == m_userId)
+        return 0;
+    const QString lifecycleText =
+        takeRustString(mx_rust_timeline_lifecycle(m_rustHandle));
+    bool ok = false;
+    const quint64 lifecycle = lifecycleText.toULongLong(&ok);
+    if (!ok || lifecycle == 0) {
+        qCWarning(lcRust) << "user verification start refused: no lifecycle";
+        return 0;
+    }
+    const quint64 opId = nextOpId();
+    const QByteArray user = userId.toUtf8();
+    const QString result = takeRustString(mx_rust_start_user_verification(
+        m_rustHandle, user.constData(),
+        static_cast<unsigned long long>(lifecycle), opId));
+    if (!result.isEmpty()) {
+        qCWarning(lcRust) << "user verification start rejected";
+        return 0;
+    }
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::fetchMutualRooms(const QString &userId)

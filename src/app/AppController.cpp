@@ -784,6 +784,7 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     m_media        = std::make_unique<MediaManager>(this);
     m_crypto       = std::make_unique<CryptoManager>(this);
     m_cryptoHealth = std::make_unique<CryptoHealthModel>(this);
+    m_identityChanges = std::make_unique<IdentityChangeModel>(this);
     m_backup       = std::make_unique<BackupController>(this);
     m_accountPrefs = std::make_unique<AccountPrefsController>(this);
     m_privacyOverview = std::make_unique<PrivacyOverview>(this);
@@ -2157,6 +2158,7 @@ AppController::AppController(Backend backend, bool screenshotDemo,
         connect(m_settings.get(), &SettingsManager::roomNotificationModeChanged, this,
                 [this](const QString &) { m_trayUnreadCoalesce.start(); });
 
+    m_identityChanges->setClient(m_client.get());
     m_mediaHistory->setClient(m_client.get());
     m_qrLogin->setClient(m_client.get());
     m_policy->setClient(m_client.get());
@@ -3607,6 +3609,27 @@ true, ringSeconds, acceptOffered,
             || event.sender != m_client->currentUserId())
             return;
         refreshOwnProfile(kOwnProfileEventRefreshMs);
+    });
+    connect(m_client.get(), &MatrixClient::identityActionFinished, this,
+            [this](quint64 opId, const QString &, const QString &userId,
+                   bool ok, const QString &category, bool, bool, bool) {
+        if (opId == 0 || opId != m_identityActionOp)
+            return;
+        m_identityActionOp = 0;
+        m_identityActionUserId = userId;
+        m_identityActionErrorCategory = ok ? QString() : category;
+        Q_EMIT identityActionStateChanged();
+        if (!ok) {
+            Q_EMIT errorReported(tr("That identity change could not be saved."));
+        }
+    });
+    connect(m_client.get(), &MatrixClient::loggedOut, this, [this] {
+        m_identityActionOp = 0;
+        m_pendingUserVerificationOp = 0;
+        m_pendingUserVerificationTarget.clear();
+        m_pendingUserVerificationGeneration = 0;
+        m_identityActionErrorCategory.clear();
+        Q_EMIT identityActionStateChanged();
     });
     connect(m_client.get(), &MatrixClient::ownAvatarChanged, this,
             [this](quint64 opId, bool ok, const QString &error) {
@@ -8892,6 +8915,9 @@ void AppController::cancelVerification()
     m_verificationFailureCategory.clear();
     m_verificationEmojis.clear();
     m_verificationDecimals.clear();
+    m_pendingUserVerificationOp = 0;
+    m_pendingUserVerificationTarget.clear();
+    m_pendingUserVerificationGeneration = 0;
     clearVerificationQr();
     Q_EMIT verificationStateChanged();
 #endif
@@ -8944,6 +8970,9 @@ void AppController::startOwnVerification()
     m_verificationFailureCategory.clear();
     m_verificationEmojis.clear();
     m_verificationDecimals.clear();
+    m_pendingUserVerificationOp = 0;
+    m_pendingUserVerificationTarget.clear();
+    m_pendingUserVerificationGeneration = 0;
     clearVerificationQr();
     m_verificationState = QStringLiteral("starting");
     Q_EMIT verificationStateChanged();
