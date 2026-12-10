@@ -1105,7 +1105,7 @@ struct BlockedMediaCall {
         call.setRtcController(&rtc);
         RtcSessionData session;
         session.roomId = room;
-        const auto addMember = [&session](const QString &userId,
+        const auto addMember = [&session, ownOldest](const QString &userId,
                                           const QString &deviceId) {
             RtcParticipant member;
             member.userId = userId;
