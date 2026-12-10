@@ -10372,7 +10372,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../src/models/TimelineModel.cpp" line="+3631"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+3761"/>
         <source>Voice message</source>
         <translation>Sprachnachricht</translation>
     </message>
@@ -12409,7 +12409,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation type="unfinished">Kopiert</translation>
     </message>
     <message>
-        <location line="+381"/>
+        <location line="+575"/>
         <source>Copy image</source>
         <translation>Bild kopieren</translation>
     </message>
@@ -12420,18 +12420,18 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+728"/>
+        <location line="+750"/>
         <location line="+1"/>
         <source>Open in browser</source>
         <translation>Im Browser öffnen</translation>
     </message>
     <message>
-        <location line="-721"/>
+        <location line="-743"/>
         <source>Close</source>
         <translation>Schließen</translation>
     </message>
     <message>
-        <location line="+300"/>
+        <location line="+318"/>
         <source>This image is too large to preview. Download it to view it.</source>
         <translation>Dieses Bild ist zu groß für eine Vorschau. Lade es herunter, um es anzusehen.</translation>
     </message>
@@ -12466,13 +12466,13 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Bildbetrachter schließen</translation>
     </message>
     <message>
-        <location line="+155"/>
+        <location line="+159"/>
         <source>Image %1 of %2, shown</source>
         <translation>Bild %1 von %2, angezeigt</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+6238"/>
+        <location filename="../qml/MessageDelegate.qml" line="+6275"/>
         <source>Image %1 of %2</source>
         <translation>Bild %1 von %2</translation>
     </message>
@@ -14715,7 +14715,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
 <context>
     <name>MediaBridge</name>
     <message>
-        <location filename="../src/media/MediaBridge.cpp" line="+1548"/>
+        <location filename="../src/media/MediaBridge.cpp" line="+1554"/>
         <location line="+715"/>
         <source>The file could not be downloaded.</source>
         <translation>Die Datei konnte nicht heruntergeladen werden.</translation>
@@ -42926,7 +42926,7 @@ Vorgeschlagene Zielgruppe
 <context>
     <name>TimelineModel</name>
     <message>
-        <location filename="../src/models/TimelineModel.cpp" line="-2099"/>
+        <location filename="../src/models/TimelineModel.cpp" line="-2229"/>
         <source>%1 changed their display name from “%2” to “%3” and changed their avatar.</source>
         <translation>%1 hat den Anzeigenamen von „%2“ in „%3“ geändert und den Avatar geändert.</translation>
     </message>
@@ -42976,7 +42976,7 @@ Vorgeschlagene Zielgruppe
         <translation>%1 hat einen Anruf gestartet.</translation>
     </message>
     <message>
-        <location line="+1665"/>
+        <location line="+1795"/>
         <source>%1 is typing…</source>
         <translation>%1 schreibt …</translation>
     </message>
