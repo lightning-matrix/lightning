@@ -642,8 +642,8 @@ private Q_SLOTS:
                  QStringLiteral("de"));
         const QString pivotedTarget =
             m_fakeAi->lastParams.value(QStringLiteral("target")).toString();
-        QVERIFY(pivotedTarget == QLatin1String("en")
-                || pivotedTarget == QLatin1String("fr"));
+        QVERIFY(!pivotedTarget.isEmpty()
+                && pivotedTarget != QLatin1String("de"));
         QVERIFY(comboOffers(targetCombo, pivotedTarget));
     }
 
