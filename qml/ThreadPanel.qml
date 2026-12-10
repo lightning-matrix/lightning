@@ -452,6 +452,8 @@ Rectangle {
                 + (canOpenInNewPane ? openInNewPaneButton.implicitWidth + AppTheme.headerActionSpacing : 0)
                 + (pane.thread.followSupported ? followButton.implicitWidth + AppTheme.headerActionSpacing : 0)
                 + 2 * (AppTheme.headerActionSize + AppTheme.headerActionSpacing)
+                + (app.summaries && app.summaries.available
+                   ? AppTheme.headerActionSize + AppTheme.headerActionSpacing : 0)
             readonly property bool foldActions: pane.thread.active
                                                 && panel.width < inlineWidth
             IconButton {
@@ -562,6 +564,8 @@ Rectangle {
                 id: overflowButton
                 objectName: "threadHeaderOverflowButton"
                 visible: threadHeader.foldActions
+                         || (pane.thread.active && !!app.summaries
+                             && app.summaries.available)
                 iconName: "more_vert"
                 active: overflowMenu.opened
                 Accessible.name: qsTr("More actions")
@@ -576,19 +580,32 @@ Rectangle {
                     objectName: "threadHeaderOverflowMenu"
                     AppMenuItem {
                         objectName: "threadFollowButtonItem"
-                        visible: pane.thread.followSupported
+                        visible: threadHeader.foldActions
+                                 && pane.thread.followSupported
                         enabled: !pane.thread.followBusy
                         text: followButton.text
                         onTriggered: pane.thread.setFollowed(!pane.thread.followed)
                     }
                     AppMenuItem {
                         objectName: "threadMarkReadButtonItem"
+                        visible: threadHeader.foldActions
                         iconName: "done_all"
                         text: qsTr("Mark this thread read")
                         onTriggered: pane.thread.markReadNow()
                     }
                     AppMenuItem {
+                        objectName: "summarizeThreadMenuItem"
+                        iconName: "description"
+                        text: qsTr("Summarize thread… (experimental)")
+                        visible: !!app.summaries && app.summaries.available
+                                 && pane.thread.active
+                        enabled: visible
+                        onTriggered: app.summaries.summarizeThread(
+                                         pane.thread.roomId, pane.thread.rootEventId)
+                    }
+                    AppMenuItem {
                         objectName: "threadPlacementButtonItem"
+                        visible: threadHeader.foldActions
                         iconName: placementButton.iconName
                         text: placementButton.Accessible.name
                         onTriggered: app.settings.threadPlacement =
@@ -596,7 +613,8 @@ Rectangle {
                     }
                     AppMenuItem {
                         objectName: "threadOpenInNewPaneItem"
-                        visible: app.workspaces.canOpenPane
+                        visible: threadHeader.foldActions
+                                 && app.workspaces.canOpenPane
                         iconName: "open_in_full"
                         text: qsTr("Open in new pane")
                         onTriggered: panel.openThreadInNewPane()
@@ -605,6 +623,30 @@ Rectangle {
             }
         }
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: AppTheme.headerDivider }
+
+        Loader {
+            id: threadSummaryCardLoader
+            objectName: "threadSummaryCardLoader"
+            Layout.fillWidth: true
+            Layout.preferredHeight: active && item ? item.implicitHeight : 0
+            active: {
+                if (!app.summaries)
+                    return false
+                var revision = app.summaries.revision
+                return app.summaries.available && app.summaries.state !== "idle"
+                    && pane.thread.active
+                    && app.summaries.result.roomId === pane.thread.roomId
+                    && (app.summaries.result.threadRootId || "")
+                       === (pane.thread.rootEventId || "")
+                    && (pane.thread.rootEventId || "") !== ""
+            }
+            visible: active
+            sourceComponent: SummaryCard {
+                maximumHeight: panel.height * 0.45
+                viewThreadRootId: panel.pane.thread.rootEventId || ""
+                pane: panel.pane
+            }
+        }
 
         Item {
             Layout.fillWidth: true

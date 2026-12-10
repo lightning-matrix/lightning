@@ -6415,6 +6415,14 @@ QObject *AppController::summaries()
         };
         m_summaries->setEngine(engine);
 
+        connect(this, &AppController::focusedPaneChanged, m_summaries.get(),
+                [this] {
+                    if (auto *pane = focusedPane()) {
+                        m_summaries->setTimelineModel(pane->timeline());
+                        m_summaries->setThreadController(pane->thread());
+                        m_summaries->setPaginationController(pane->pagination());
+                    }
+                });
         if (m_ai)
             connectSummaryResults(m_ai.get(), m_summaries.get());
         if (m_roomInfo) {
@@ -6428,6 +6436,7 @@ QObject *AppController::summaries()
     return nullptr;
 #endif
 }
+
 QObject *AppController::backup() const { return m_backup.get(); }
 QObject *AppController::accountPrefs() const { return m_accountPrefs.get(); }
 QObject *AppController::scheduledSends() const { return m_scheduledSends.get(); }

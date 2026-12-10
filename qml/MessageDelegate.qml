@@ -4424,6 +4424,27 @@ Item {
         root.copyToClipboard(root.timelineModel.plainTextForMessages(
             root.messageIdsForCopy(fromKeyboard), app.settings.clockTimeFormat))
     }
+    function summarizeSelection() {
+        var ids = root.inDragSelection ? root.timelineView.dragSelection.ids
+                : root.inMessageRange ? root.messageRangeIds : []
+        if (ids.length === 0)
+            return
+        var roomId = root.timelineModel.realRoomIdForEvent(root.menuEventId || "")
+        if (roomId === "")
+            return
+        app.summaries.summarizeSelection(
+            roomId, ids, root.inThreadPanel ? (pane.thread.rootEventId || "") : "")
+    }
+    function summarizeFromHere() {
+        if (root.menuEventId === "")
+            return
+        var roomId = root.timelineModel.realRoomIdForEvent(root.menuEventId)
+        if (roomId === "")
+            return
+        app.summaries.summarizeFrom(
+            roomId, root.menuEventId,
+            root.inThreadPanel ? (pane.thread.rootEventId || "") : "")
+    }
     function copyMessageLink() {
         if (root.menuEventId !== "")
             root.copyToClipboard(
@@ -5075,6 +5096,27 @@ Item {
                 visible: root.inMessageRange || root.inDragSelection
                 enabled: visible
                 onTriggered: root.copyMessages()
+            }
+            AppMenuItem {
+                id: summarizeSelectionMenuItem
+                objectName: "summarizeSelectionMenuItem"
+                iconName: "description"
+                text: qsTr("Summarize selected messages… (experimental)")
+                visible: !!app.summaries && app.summaries.available
+                         && (root.inMessageRange || root.inDragSelection)
+                enabled: visible
+                onTriggered: root.summarizeSelection()
+            }
+            AppMenuItem {
+                id: summarizeFromHereMenuItem
+                objectName: "summarizeFromHereMenuItem"
+                iconName: "description"
+                text: qsTr("Summarize from here… (experimental)")
+                visible: !!app.summaries && app.summaries.available
+                         && root.menuEventId !== ""
+                         && model.redacted !== true && model.isVirtual !== true
+                enabled: visible
+                onTriggered: root.summarizeFromHere()
             }
             AppMenuItem {
                 iconName: "link"

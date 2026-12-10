@@ -1946,6 +1946,17 @@ Rectangle {
                             onTriggered: memberPanelButton.clicked()
                         }
                         AppMenuItem {
+                            objectName: "summarizeUnreadMenuItem"
+                            iconName: "description"
+                            text: qsTr("Summarize unread… (experimental)")
+                            visible: !!app.summaries && app.summaries.available
+                                     && (pane.timeline.firstUnreadRow >= 0
+                                         || (root.currentRoom.unreadCount || 0) > 0)
+                            enabled: visible
+                            onTriggered: app.summaries.summarizeUnread(
+                                             pane.roomId)
+                        }
+                        AppMenuItem {
                             objectName: "overflowRoomKnowledge"
                             iconName: "bookmark"
                             text: qsTr("Room knowledge…")
@@ -2878,6 +2889,27 @@ Rectangle {
                 font.pixelSize: AppTheme.textMeta
                 elide: Label.ElideRight
             }
+            }
+        }
+
+        Loader {
+            id: roomSummaryCardLoader
+            objectName: "roomSummaryCardLoader"
+            Layout.fillWidth: true
+            Layout.preferredHeight: active && item ? item.implicitHeight : 0
+            active: {
+                if (!app.summaries)
+                    return false
+                var revision = app.summaries.revision
+                return app.summaries.available && app.summaries.state !== "idle"
+                    && app.summaries.result.roomId === pane.roomId
+                    && (app.summaries.result.threadRootId || "") === ""
+            }
+            visible: active
+            sourceComponent: SummaryCard {
+                maximumHeight: root.height * 0.45
+                viewThreadRootId: ""
+                pane: root.pane
             }
         }
 

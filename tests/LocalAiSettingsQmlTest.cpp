@@ -182,6 +182,7 @@ private Q_SLOTS:
         QVERIFY(!item(QStringLiteral("localAiCard_ocr")));
         QVERIFY(!item(QStringLiteral("localAiCard_translation")));
         QVERIFY(!item(QStringLiteral("localAiCard_dictation")));
+        QVERIFY(!item(QStringLiteral("localAiCard_summarization")));
     }
 
     void noRuntimeShowsNotInstalledText()
@@ -193,7 +194,8 @@ private Q_SLOTS:
         QVERIFY(ai());
         ai()->engineRegistry()->setSearchDirectoriesForTest({ m_emptyRuntimeDir.path() });
         setMasterOn();
-        for (const char *cap : { "transcription", "ocr", "translation", "dictation" }) {
+        for (const char *cap : { "transcription", "ocr", "translation", "dictation",
+                                 "summarization" }) {
             auto *card = item(QStringLiteral("localAiCard_") + QString::fromLatin1(cap));
             QVERIFY2(card, cap);
             QVERIFY(card->isVisible());
@@ -304,6 +306,22 @@ private Q_SLOTS:
         QQuickItem *hint = nullptr;
         QTRY_VERIFY((hint = item(QStringLiteral("localAiMaxHint_ocr"))));
         QVERIFY(hint->isVisible());
+    }
+
+    void settingsSearchFindsSummarizeMessages()
+    {
+        QSettings().clear();
+        load();
+        if (QTest::currentTestFailed())
+            return;
+        auto *screen = findItem(m_root, QStringLiteral("settingsScreenRoot"));
+        QVERIFY(screen);
+        screen->setProperty("settingsSearchQuery",
+                            QStringLiteral("Summarize messages"));
+        QQuickItem *title = nullptr;
+        QTRY_VERIFY((title = item(QStringLiteral("settingsSearchResultTitle_0"))));
+        QVERIFY(title->property("text").toString().contains(
+            QStringLiteral("Summarize messages")));
     }
 
     void settingsSearchFindsTranslateMessages()
