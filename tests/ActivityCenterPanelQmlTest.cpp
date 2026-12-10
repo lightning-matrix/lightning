@@ -442,6 +442,75 @@ private Q_SLOTS:
         QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
     }
 
+    static QQuickItem *findByIconName(QQuickItem *item, const QString &icon)
+    {
+        if (!item)
+            return nullptr;
+        if (item->property("iconName").toString() == icon)
+            return item;
+        for (QQuickItem *child : item->childItems()) {
+            if (auto *found = findByIconName(child, icon))
+                return found;
+        }
+        return nullptr;
+    }
+
+    void aClickOnTheBackdropClosesThePanel()
+    {
+        Fixture f;
+        QVERIFY(make(f));
+        auto *w = qobject_cast<QQuickWindow *>(f.window);
+        QVERIFY(w);
+        QVERIFY(f.panel->property("visible").toBool());
+        const QRectF box(f.panel->property("x").toReal(), f.panel->property("y").toReal(),
+                         f.panel->property("width").toReal(), f.panel->property("height").toReal());
+        QVERIFY(box.left() > 40 && box.top() > 40);
+        QTest::mouseClick(w, Qt::LeftButton, {}, QPoint(10, 10));
+        QTRY_VERIFY(!f.panel->property("visible").toBool());
+        QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
+    }
+
+    void aClickInsideThePanelKeepsItOpen()
+    {
+        Fixture f;
+        QVERIFY(make(f));
+        auto *w = qobject_cast<QQuickWindow *>(f.window);
+        QVERIFY(w);
+        const QPoint padding(f.panel->property("x").toInt() + 6,
+                             f.panel->property("y").toInt() + f.panel->property("height").toInt() / 2);
+        QTest::mouseClick(w, Qt::LeftButton, {}, padding);
+        settle();
+        QVERIFY(f.panel->property("visible").toBool());
+    }
+
+    void aDragThatStartsInsideAndEndsOutsideKeepsThePanelOpen()
+    {
+        Fixture f;
+        QVERIFY(make(f));
+        auto *w = qobject_cast<QQuickWindow *>(f.window);
+        QVERIFY(w);
+        const QPoint start(f.panel->property("x").toInt() + 6,
+                           f.panel->property("y").toInt() + f.panel->property("height").toInt() / 2);
+        const QPoint end(10, 10);
+        QTest::mousePress(w, Qt::LeftButton, {}, start);
+        for (int step = 1; step <= 8; ++step)
+            QTest::mouseMove(w, start + (end - start) * step / 8);
+        QTest::mouseRelease(w, Qt::LeftButton, {}, end);
+        settle();
+        QVERIFY(f.panel->property("visible").toBool());
+    }
+
+    void theCloseButtonStillClosesThePanel()
+    {
+        Fixture f;
+        QVERIFY(make(f));
+        auto *button = findByIconName(qobject_cast<QQuickItem *>(f.panel->property("contentItem").value<QObject *>()),
+                                      QStringLiteral("close"));
+        QVERIFY(button);
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QTRY_VERIFY(!f.panel->property("visible").toBool());
+    }
+
     void dialogKeysNavigateCloseAndStayInsideTheModal()
     {
         Fixture f;
