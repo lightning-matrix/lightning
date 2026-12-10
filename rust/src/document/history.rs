@@ -156,7 +156,7 @@ pub(crate) struct RelationsPage {
     pub next_batch: Option<String>,
 }
 
-pub(crate) trait RelationSource {
+pub(crate) trait RelationSource: Send {
     fn next_page<'a>(
         &'a mut self,
         from: Option<String>,
@@ -1256,7 +1256,8 @@ mod tests {
     }
 
     struct SaveOnFetchSource {
-        cache: RoomEventCache,
+        client: matrix_sdk::Client,
+        room_id: OwnedRoomId,
         event: TimelineEvent,
         pages: VecDeque<RelationsPage>,
         saved: bool,
@@ -1267,20 +1268,36 @@ mod tests {
             &'a mut self,
             _from: Option<String>,
         ) -> BoxFuture<'a, Result<RelationsPage, Stop>> {
-            let cache = if self.saved {
+            let inject = if self.saved {
                 None
             } else {
                 self.saved = true;
-                Some(self.cache.clone())
+                Some((
+                    self.client.clone(),
+                    self.room_id.clone(),
+                    self.event.clone(),
+                ))
             };
-            let event = self.event.clone();
             let page = self.pages.pop_front().unwrap_or(RelationsPage {
                 events: Vec::new(),
                 next_batch: None,
             });
             Box::pin(async move {
-                if let Some(cache) = cache {
-                    cache.save_events([event]).await;
+                if let Some((client, room_id, event)) = inject {
+                    use matrix_sdk::ruma::api::client::sync::sync_events::v5;
+                    use matrix_sdk_base::RequestedRequiredStates;
+                    let mut response = v5::Response::new("history-live".to_owned());
+                    let mut entry = v5::response::Room::default();
+                    entry.timeline =
+                        vec![Raw::from_json(event.raw().json().to_owned())];
+                    response.rooms.insert(room_id, entry);
+                    client
+                        .process_sliding_sync_test_helper(
+                            &response,
+                            &RequestedRequiredStates::default(),
+                        )
+                        .await
+                        .unwrap();
                 }
                 Ok(page)
             })
@@ -1694,8 +1711,7 @@ mod tests {
         let (root_content, creator, init) = root_payload();
         let root_event = sdk_event(ROOT_ID, DOCUMENT, ALICE, &root_content);
         let changes = chained_changes(&init, &creator, &["a"]);
-        let mut live = subscribe_live(&room).await.expect("cache subscription");
-        let cache = live.cache.clone();
+        let live = subscribe_live(&room).await.expect("cache subscription");
         let scopes = DocumentEvents::default();
         let input = scopes.activate(
             &room,
@@ -1704,7 +1720,8 @@ mod tests {
             RealSink::default(),
         );
         let mut source = SaveOnFetchSource {
-            cache,
+            client: room.client().clone(),
+            room_id: room.room_id().to_owned(),
             event: utd_event("$utd-live:localhost"),
             pages: vec![page(
                 vec![sdk_event("$a:localhost", CHANGE, BOB, &change_content(BOB_NONCE, ROOT_ID, &changes[0]))],
@@ -1741,7 +1758,6 @@ mod tests {
         let root_event = sdk_event(ROOT_ID, DOCUMENT, ALICE, &root_content);
         let changes = chained_changes(&init, &creator, &["a", "b", "c", "d"]);
         let live = subscribe_live(&room).await.expect("cache subscription");
-        let cache = live.cache.clone();
         let scopes = DocumentEvents::default();
         let input = scopes.activate(
             &room,
@@ -1750,7 +1766,8 @@ mod tests {
             RealSink::default(),
         );
         let mut source = SaveOnFetchSource {
-            cache,
+            client: room.client().clone(),
+            room_id: room.room_id().to_owned(),
             event: sdk_event(
                 "$d:localhost",
                 CHANGE,
