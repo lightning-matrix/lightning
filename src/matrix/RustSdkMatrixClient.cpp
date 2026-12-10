@@ -4891,6 +4891,28 @@ void RustSdkMatrixClient::editStickerPack(
     }
 }
 
+void RustSdkMatrixClient::saveStickerRoomPack(
+    const QString &roomId, const QString &stateKey, const QString &ns,
+    const QString &payload, quint64 opId)
+{
+    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty()) {
+        Q_EMIT stickerPackEditFinished(opId, false, QStringLiteral("rejected"),
+                                       QString());
+        return;
+    }
+    const QByteArray room = roomId.toUtf8();
+    const QByteArray key = stateKey.toUtf8();
+    const QByteArray dialect = ns.toUtf8();
+    const QByteArray body = payload.toUtf8();
+    const QString result = takeRustString(mx_rust_stickers_save_room_pack(
+        m_rustHandle, room.constData(), key.constData(), dialect.constData(),
+        body.constData(), opId));
+    if (!result.isEmpty()) {
+        Q_EMIT stickerPackEditFinished(opId, false, QStringLiteral("rejected"),
+                                       QString());
+    }
+}
+
 void RustSdkMatrixClient::addStickerToUserPack(
     const QString &shortcode, const QString &url, const QString &body,
     const QString &mimetype, quint64 width, quint64 height, quint64 size,
@@ -7751,6 +7773,18 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
     if (type == QLatin1String("room_refreshed")) {
         const QJsonObject room = event.value(QStringLiteral("room")).toObject();
         if (matrix::rust_rooms::applyRoomRefresh({m_rooms, m_roomOrder}, room)) {
+            if (qEnvironmentVariableIsSet("LIGHTNING_UNREAD_TRACE")) {
+                qCDebug(lcRust).noquote()
+                    << "unread-trace row-refreshed room="
+                    << matrix::e2ee::redactId(room.value(QStringLiteral("id")).toString())
+                    << "unread=" << room.value(QStringLiteral("unread_count")).toInt()
+                    << "highlight=" << room.value(QStringLiteral("highlight_count")).toInt()
+                    << "has_unread=" << room.value(QStringLiteral("has_unread_messages")).toBool()
+                    << "unread_threads_only="
+                    << room.value(QStringLiteral("unread_threads_only")).toBool()
+                    << "mention_in_threads="
+                    << room.value(QStringLiteral("mention_in_threads")).toBool();
+            }
             observeHighlightCounts(QJsonArray{ room });
             noteRoomsChanged();
         }
@@ -13939,6 +13973,15 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
             event.value(QStringLiteral("key")).toString());
         return true;
     }
+    if (type == QLatin1String("rtc_media_key_trust_refused")) {
+        Q_EMIT rtcMediaKeyTrustRefused(
+            event.value(QStringLiteral("room_id")).toString(),
+            static_cast<quint64>(
+                event.value(QStringLiteral("call_generation")).toDouble()),
+            event.value(QStringLiteral("sender")).toString(),
+            event.value(QStringLiteral("device_id")).toString());
+        return true;
+    }
     if (type == QLatin1String("rtc_key_discarded")) {
         static QHash<QString, qint64> lastSaid;
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
@@ -13954,10 +13997,7 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
         if (due && (lastSaid.size() < 256 || said != lastSaid.cend())) {
             lastSaid.insert(subject, now);
             qCWarning(lcRust)
-                << "call diagnosis: a media key from" << sender
-                << "was DISCARDED before it could be installed —" << reason
-                << ". Their audio and video will be dropped for want of a "
-                   "key until this is resolved.";
+                << "call diagnosis: to-device event discarded —" << reason;
         }
         return true;
     }

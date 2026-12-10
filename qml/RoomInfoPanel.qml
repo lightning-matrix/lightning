@@ -797,6 +797,13 @@ Rectangle {
                         scopeId: app.currentRoomId
                     }
                 }
+
+                RoomPackCreateRow {
+                    Layout.fillWidth: true
+                    Layout.margins: AppTheme.spacing12
+                    roomId: app.roomInfo.roomId
+                    roomName: root.roomData.name || ""
+                }
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: 1

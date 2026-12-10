@@ -341,6 +341,9 @@ private slots:
         entries.append(warningEntry(QStringLiteral("@alice:example.org"),
                                     QStringLiteral("pin_violation"),
                                     QStringLiteral("FP-ALICE")));
+        entries.append(warningEntry(QStringLiteral("@bob:example.org"),
+                                    QStringLiteral("verification_violation"),
+                                    QStringLiteral("FP-BOB")));
         QMetaObject::invokeMethod(
             m_client.get(), "identityWarningsChanged",
             Q_ARG(QVariantMap,
@@ -349,6 +352,56 @@ private slots:
         auto *refreshed = visibleItem("identityPinButton");
         QTRY_VERIFY(refreshed->isEnabled());
         QCOMPARE(intResult(m_client.get(), "identityPinCallsForTest"), 1);
+    }
+
+    void aDifferentIdentityChangeStillRequiresReview_data()
+    {
+        QTest::addColumn<bool>("refreshFirst");
+        QTest::newRow("refresh-before-outcome") << true;
+        QTest::newRow("outcome-before-refresh") << false;
+    }
+
+    void aDifferentIdentityChangeStillRequiresReview()
+    {
+        QFETCH(bool, refreshFirst);
+        QVERIFY(openReview(QStringLiteral("@alice:example.org")));
+        QVERIFY(QMetaObject::invokeMethod(m_client.get(),
+            "setIdentityActionsCompleteForTest", Q_ARG(bool, false)));
+        click(visibleItem("identityPinButton"));
+
+        const auto refresh = [&] {
+            const QVariantList entries{warningEntry(
+                QStringLiteral("@bob:example.org"),
+                QStringLiteral("verification_violation"),
+                QStringLiteral("FP-BOB-2"))};
+            m_client->publishIdentityWarningsForTest(warningEvent(
+                m_room, m_lifecycle, m_generation, 2, entries));
+        };
+        if (refreshFirst)
+            refresh();
+        QVERIFY(QMetaObject::invokeMethod(m_client.get(),
+            "completeIdentityActionForTest", Q_ARG(bool, true),
+            Q_ARG(QString, QString())));
+        if (!refreshFirst)
+            refresh();
+
+        auto *again = visibleItem("identityReviewAgainButton");
+        QVERIFY(again);
+        auto *verify = visibleItem("identityVerifyButton");
+        QVERIFY(verify);
+        QVERIFY(!verify->isEnabled());
+        click(again);
+        QTRY_VERIFY(verify->isEnabled());
+    }
+
+    void theOpenedMemberReceivesKeyboardFocus()
+    {
+        QVERIFY(openReview(QStringLiteral("@bob:example.org")));
+        auto *verify = m_window->activeFocusItem();
+        QVERIFY(verify);
+        QCOMPARE(verify->objectName(), QStringLiteral("identityVerifyButton"));
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTRY_COMPARE(m_app->lastVerifyUser, QStringLiteral("@bob:example.org"));
     }
 
     void verifyIsSeparateAndExplicit()

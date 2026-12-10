@@ -5802,13 +5802,17 @@ Rectangle {
                             visible: running
                         }
                         Label {
+                            objectName: "paginationStatusLabel"
                             anchors.verticalCenter: parent.verticalCenter
                             text: pane.pagination.presentationState
                                   === PaginationController.Loading
                                   ? qsTr("Loading older messages…")
-                                  : qsTr("Could not load older messages —")
+                                  : pane.pagination.offline
+                                    ? qsTr("Offline — older messages need the server")
+                                    : qsTr("Could not load older messages —")
                             color: pane.pagination.presentationState
                                    === PaginationController.Failed
+                                   && !pane.pagination.offline
                                    ? AppTheme.danger : AppTheme.textMuted
                             font.family: AppTheme.uiFont
                             font.pixelSize: AppTheme.textMeta
@@ -5820,6 +5824,7 @@ Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: pane.pagination.presentationState
                                      === PaginationController.Failed
+                                     && !pane.pagination.offline
                             focusPolicy: Qt.StrongFocus
                             hoverEnabled: true
                             implicitWidth: paginationRetryLabel.implicitWidth

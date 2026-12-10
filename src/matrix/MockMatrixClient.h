@@ -394,6 +394,7 @@ public:
 
     void failNextPaginationForTest(bool transient = false)
     { m_failNextPagination = true; m_nextPaginationFailureTransient = transient; }
+    void setConnectionStateForTest(ConnectionState state) { setState(state); }
 
     void resetTimelineForTest(const QString &roomId,
                               const QList<TimelineEvent> &events,

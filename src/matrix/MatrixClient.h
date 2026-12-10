@@ -741,6 +741,14 @@ public:
         Q_UNUSED(roomId); Q_UNUSED(stateKey); Q_UNUSED(ns); Q_UNUSED(action);
         Q_UNUSED(argA); Q_UNUSED(argB); Q_UNUSED(opId);
     }
+    virtual void saveStickerRoomPack(const QString &roomId,
+                                     const QString &stateKey,
+                                     const QString &ns,
+                                     const QString &payload, quint64 opId)
+    {
+        Q_UNUSED(roomId); Q_UNUSED(stateKey); Q_UNUSED(ns); Q_UNUSED(payload);
+        Q_UNUSED(opId);
+    }
     virtual void clearRoomNotificationMode(const QString &roomId)
     {
         Q_UNUSED(roomId);
@@ -2206,6 +2214,15 @@ Q_SIGNALS:
     void rtcMediaKeyReceived(const QString &roomId, const QString &sender,
                              const QString &claimedDeviceId, int keyIndex,
                              const QString &keyBase64);
+    /// The SDK refused a decrypted call media key because the authenticated
+    /// sender device failed strict trust. `roomId` is the key's call room and
+    /// `callGeneration` the live SFU producer registration that observed it;
+    /// the controller rejects it unless both are current. No key material is
+    /// carried.
+    void rtcMediaKeyTrustRefused(const QString &roomId,
+                                 quint64 callGeneration,
+                                 const QString &sender,
+                                 const QString &deviceId);
 
     void sfuStateChanged(const QString &state, const QString &category);
     void sfuConnectionEvent(const QVariantMap &event);
