@@ -33,6 +33,8 @@ pub const ACTOR_PROTOCOL_LABEL: &[u8] = b"org.lightning.document.actor.v1";
 const MAX_SEEN_EVENTS: usize = 20_000;
 const MAX_CLAIMED_ACTORS: usize = 512;
 
+pub(crate) mod history;
+
 /// Where an event reached the reducer from. All paths share the same reducer,
 /// so the source only documents intent and never changes admission.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -151,6 +153,10 @@ pub trait DocumentSink {
     /// Drop materialized text and version views; the sink must not be reused
     /// for edits after this root became unavailable.
     fn invalidate(&mut self);
+    /// Unresolved changes waiting for a dependency they have not seen yet.
+    fn pending_changes(&mut self) -> usize {
+        0
+    }
 }
 
 struct Root {
@@ -191,6 +197,7 @@ pub struct DocumentEventReducer<S> {
     changes: HashSet<String>,
     seen: HashSet<String>,
     redacted: HashSet<String>,
+    history: history::Coverage,
 }
 
 impl<S: DocumentSink> DocumentEventReducer<S> {
@@ -212,6 +219,7 @@ impl<S: DocumentSink> DocumentEventReducer<S> {
             changes: HashSet::new(),
             seen: HashSet::new(),
             redacted: HashSet::new(),
+            history: history::Coverage::Complete,
         }
     }
 
@@ -252,7 +260,9 @@ impl<S: DocumentSink> DocumentEventReducer<S> {
     }
 
     pub fn editable(&self, root_event_id: &str) -> bool {
-        !self.retired && self.root_state(root_event_id) == Some(RootState::Open)
+        !self.retired
+            && self.history.is_complete()
+            && self.root_state(root_event_id) == Some(RootState::Open)
     }
 
     pub fn submit(
@@ -264,6 +274,9 @@ impl<S: DocumentSink> DocumentEventReducer<S> {
     ) -> Result<Option<Vec<u8>>, Refusal> {
         if self.retired {
             return Err(Refusal::UnknownRoot);
+        }
+        if !self.history.is_complete() {
+            return Err(Refusal::HistoryIncomplete);
         }
         self.require_open(root_event_id)?;
         self.sink
@@ -497,6 +510,7 @@ impl<S: DocumentSink> DocumentEventReducer<S> {
     }
 
     fn mark_incomplete(&mut self) {
+        self.history = history::Coverage::Incomplete(history::Stop::Unavailable);
         if let Some(root) = &mut self.root {
             if root.state == RootState::Open {
                 root.state = RootState::HistoryIncomplete;
@@ -938,6 +952,14 @@ impl DocumentSink for WorkerSink {
     ) -> Result<(ApplyOutcome, Option<ConflictTombstone>), WorkerError> {
         let result = self.worker()?.apply_changes(changes, actor)?;
         Ok((result.outcome, result.conflict))
+    }
+
+    fn pending_changes(&mut self) -> usize {
+        self.worker()
+            .ok()
+            .and_then(|worker| worker.view_heads().ok())
+            .map(|heads| heads.pending_changes)
+            .unwrap_or(0)
     }
 
     fn save_version(
