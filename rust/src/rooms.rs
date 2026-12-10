@@ -6268,13 +6268,13 @@ impl MediaCacheClear for matrix_sdk::Media {
     }
 }
 
-async fn clear_kept_files(store_path: &std::path::Path) -> (u64, u64, bool) {
+async fn clear_kept_files(store_path: &std::path::Path) -> (crate::mediafiles::ClearReport, bool) {
     let Some(dir) = crate::cachelayout::kept_files_dir(store_path) else {
-        return (0, 0, true);
+        return (crate::mediafiles::ClearReport::default(), true);
     };
-    match tokio::task::spawn_blocking(move || crate::mediafiles::clear(&dir)).await {
-        Ok(Ok(counts)) => (counts.0, counts.1, true),
-        _ => (0, 0, false),
+    match tokio::task::spawn_blocking(move || crate::mediafiles::clear_report(&dir)).await {
+        Ok(Ok(report)) => (report, true),
+        _ => (crate::mediafiles::ClearReport { failed: 1, ..Default::default() }, false),
     }
 }
 
@@ -6299,14 +6299,13 @@ pub(crate) async fn clear_kept_media(
         .await
         .unwrap_or(0) > 0
     };
-    let (files, bytes, kept_ok) = clear_kept_files(store_path).await;
-    clear_media(&client.media(), files, bytes, kept_ok, media_on_disk).await
+    let (counts, kept_ok) = clear_kept_files(store_path).await;
+    clear_media(&client.media(), counts, kept_ok, media_on_disk).await
 }
 
 async fn clear_media<M: MediaCacheClear>(
     media: &M,
-    files: u64,
-    bytes: u64,
+    counts: crate::mediafiles::ClearReport,
     kept_ok: bool,
     media_on_disk: bool,
 ) -> ClearReport {
@@ -6315,18 +6314,20 @@ async fn clear_media<M: MediaCacheClear>(
         .with_max_file_size(Some(0));
     let clean_ok = media.set_retention_policy(empty).await && media.clean().await;
     let restored = media.set_retention_policy(media_retention_policy()).await;
-    let outcome = if !kept_ok || !clean_ok {
+    // A kept file the OS refuses to remove leaves a copy the user asked to
+    // clear; report the clear failed but keep the counts of what did go.
+    let outcome = if !kept_ok || !clean_ok || counts.failed > 0 {
         ClearOutcome::CleanFailed
     } else if !restored {
         ClearOutcome::PolicyRestoreFailed
-    } else if files > 0 {
+    } else if counts.removed > 0 {
         ClearOutcome::Cleaned
     } else if media_on_disk {
         ClearOutcome::CleanUnverified
     } else {
         ClearOutcome::NothingToClean
     };
-    ClearReport { outcome, files, bytes }
+    ClearReport { outcome, files: counts.removed, bytes: counts.bytes }
 }
 
 fn emit_media_failed(
@@ -10316,7 +10317,7 @@ mod rel_s04 {
             restore_ok: true,
             sets: AtomicUsize::new(0),
         };
-        let report = clear_media(&unverified, 0, 0, true, true).await;
+        let report = clear_media(&unverified, Default::default(), true, true).await;
         assert_eq!(report.outcome, ClearOutcome::CleanUnverified);
         assert_ne!(report.outcome, ClearOutcome::Cleaned);
         assert_ne!(report.outcome, ClearOutcome::NothingToClean);
@@ -10326,7 +10327,7 @@ mod rel_s04 {
             restore_ok: true,
             sets: AtomicUsize::new(0),
         };
-        let report = clear_media(&clean_failed, 0, 0, true, false).await;
+        let report = clear_media(&clean_failed, Default::default(), true, false).await;
         assert_eq!(report.outcome, ClearOutcome::CleanFailed);
 
         let restore_failed = FakeMedia {
@@ -10334,8 +10335,16 @@ mod rel_s04 {
             restore_ok: false,
             sets: AtomicUsize::new(0),
         };
-        let report = clear_media(&restore_failed, 0, 0, true, false).await;
+        let report = clear_media(&restore_failed, Default::default(), true, false).await;
         assert_eq!(report.outcome, ClearOutcome::PolicyRestoreFailed);
+
+        let blocked = crate::mediafiles::ClearReport {
+            removed: 2, bytes: 5, failed: 1,
+        };
+        let report = clear_media(&unverified, blocked, true, true).await;
+        assert_eq!(report.outcome, ClearOutcome::CleanFailed);
+        assert_eq!((report.files, report.bytes), (2, 5));
+        assert!(!report.outcome.ok(), "a partial clear must ask for a retry");
     }
 }
 
