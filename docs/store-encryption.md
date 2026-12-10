@@ -453,9 +453,11 @@ system SQLite.
   finds no plaintext marker in the main file or WAL, reopens with the correct
   key, and rejects a wrong key without modifying the file.
 
-The package byte delta and the packaged build smoke are measured by PJ-EHM-18
-(section 6.2). The focused runner does not execute the Windows or macOS package
-lanes.
+The package byte delta and the packaged build smoke in section 6.2 are
+historical records at `1956c79d`/`e66a4040` from a seeded `searchStoreKey`
+test fixture, not the production key-creation path and not measurements of
+the current SHA. The focused runner does not execute the Windows or macOS
+package lanes.
 
 **Platform status.** Linux x86-64 is proved by the runner above. Windows and
 macOS remain **blocked** for a package claim: the vendored OpenSSL path is
@@ -778,7 +780,7 @@ assumed from another platform's result.
 | Gate | Owner | Status at this SHA | Blocks |
 |---|---|---|---|
 | SQLCipher-capable provider selection, single SQLite provider, FTS5 parity, package linkage and byte delta per platform | PJ-EHM-08 | Provider, FTS5 parity and Linux linkage proved (section 6.1); flatpak amd64 package delta and smoke proved (section 6.2); Windows/macOS and the other Linux formats remain blocked; Opus review pending | search encryption, migration, any package claim |
-| Search A/B resource measurement against the section 6 thresholds | PJ-EHM-18 | Measured pass at `7b5287f0` (Linux test build, section 6.2); earlier passes retained as historical records. Integrated package linkage/restore evidence missing; other lanes NOT TESTED | enabling SQLCipher search on any lane |
+| Search A/B resource measurement against the section 6 thresholds | PJ-EHM-18 | Measured pass at `7b5287f0` (Linux test build, section 6.2); earlier passes and the package byte delta/smoke at `1956c79d`/`e66a4040` (seeded fixture) are historical records, not measurements of this SHA. Integrated package linkage/restore evidence missing; other lanes NOT TESTED | enabling SQLCipher search on any lane |
 | Preservation prerequisite: rel-2/rel-3 (or an equivalent account-scoped mode) must stop destructive legacy/key-mismatch/layout cleanup before preflight | rel-2, rel-3, migration cards | BASELINE BEHAVIOUR IS DESTRUCTIVE; not in force at `83f82652` | every existing-store migration card |
 | Upstream-compatible connection hook in the pinned SDK SQLite crate, with Opus-approved patch/licence/provenance and negative tests | PJ-EHM-09 | NOT STARTED / UNRESOLVED | every existing-store migration card |
 | `age` release pin, source/lock hashes, licence and KDF bounds for the passphrase vault | PJ-EHM-12 | PINNED: `age 0.12.1`, see section 11; envelope module and tests landed | keyringless protected path (the pin itself does not unlock anything until the dependent cards wire it up) |
