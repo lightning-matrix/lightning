@@ -12581,7 +12581,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+6275"/>
+        <location filename="../qml/MessageDelegate.qml" line="+6273"/>
         <source>Image %1 of %2</source>
         <translation>Obraz %1 z %2</translation>
     </message>
@@ -16598,7 +16598,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-5944"/>
+        <location filename="../qml/MessageDelegate.qml" line="-5942"/>
         <source>sending…</source>
         <translation>wysyłanie…</translation>
     </message>
@@ -16609,12 +16609,12 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+2765"/>
+        <location line="+2763"/>
         <source>(edited)</source>
         <translation>(edytowano)</translation>
     </message>
     <message>
-        <location line="-2763"/>
+        <location line="-2761"/>
         <location line="+1943"/>
         <source>in thread</source>
         <translation>w wątku</translation>
@@ -16644,14 +16644,14 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <location line="-687"/>
         <location line="+57"/>
         <location line="+627"/>
-        <location line="+5134"/>
+        <location line="+5132"/>
         <location line="+1069"/>
         <location line="+93"/>
         <source>Video</source>
         <translation>Wideo</translation>
     </message>
     <message>
-        <location line="-6978"/>
+        <location line="-6976"/>
         <source>Voice message</source>
         <translation>Wiadomość głosowa</translation>
     </message>
@@ -16664,24 +16664,24 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     <message>
         <location line="-680"/>
         <location line="+678"/>
-        <location line="+4243"/>
+        <location line="+4241"/>
         <location line="+468"/>
         <location line="+801"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-6190"/>
+        <location line="-6188"/>
         <location line="+53"/>
         <location line="+624"/>
-        <location line="+5136"/>
+        <location line="+5134"/>
         <source>Image</source>
         <translation>Obraz</translation>
     </message>
     <message>
-        <location line="-5812"/>
+        <location line="-5810"/>
         <location line="+680"/>
-        <location line="+5238"/>
+        <location line="+5236"/>
         <location line="+1272"/>
         <location line="+2"/>
         <location line="+29"/>
@@ -16689,7 +16689,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Plik</translation>
     </message>
     <message>
-        <location line="-7220"/>
+        <location line="-7218"/>
         <source>Attachment</source>
         <translation>Załącznik</translation>
     </message>
@@ -16753,12 +16753,12 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+14"/>
-        <location line="+1158"/>
+        <location line="+1156"/>
         <source>Retry decryption</source>
         <translation>Ponów odszyfrowanie</translation>
     </message>
     <message>
-        <location line="-958"/>
+        <location line="-956"/>
         <location line="+182"/>
         <source>Avatar for %1</source>
         <translation>Awatar: %1</translation>
@@ -16801,14 +16801,14 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+91"/>
-        <location line="+1026"/>
+        <location line="+1024"/>
         <location line="+1373"/>
         <location line="+1566"/>
         <source>Reply</source>
         <translation>Odpowiedz</translation>
     </message>
     <message>
-        <location line="-3952"/>
+        <location line="-3950"/>
         <source>Original message removed</source>
         <translation>Oryginalna wiadomość usunięta</translation>
     </message>
@@ -16833,12 +16833,12 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Wiadomość usunięta</translation>
     </message>
     <message>
-        <location line="+137"/>
+        <location line="+136"/>
         <source>Missing room key. Restore your recovery key in Settings, or wait for another verified device to share the key.</source>
         <translation>Brak klucza pokoju. Przywróć klucz odzyskiwania w Ustawieniach lub poczekaj, aż inne zweryfikowane urządzenie udostępni klucz.</translation>
     </message>
     <message>
-        <location line="+222"/>
+        <location line="+221"/>
         <source>This session can&apos;t unlock encrypted messages</source>
         <translation>Ta sesja nie może odblokować zaszyfrowanych wiadomości</translation>
     </message>
@@ -45902,7 +45902,7 @@ Proponowani odbiorcy
         <translation>Pozycja odtwarzania</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+2"/>
         <source>Seek to %1</source>
         <translation>Przewiń do %1</translation>
     </message>

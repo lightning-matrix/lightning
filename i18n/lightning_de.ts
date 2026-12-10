@@ -12528,7 +12528,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+6275"/>
+        <location filename="../qml/MessageDelegate.qml" line="+6273"/>
         <source>Image %1 of %2</source>
         <translation>Bild %1 von %2</translation>
     </message>
@@ -16529,7 +16529,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-5636"/>
+        <location filename="../qml/MessageDelegate.qml" line="-5634"/>
         <source>%1 B</source>
         <translation>%1 B</translation>
     </message>
@@ -16553,14 +16553,14 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <location line="-687"/>
         <location line="+57"/>
         <location line="+627"/>
-        <location line="+5134"/>
+        <location line="+5132"/>
         <location line="+1069"/>
         <location line="+93"/>
         <source>Video</source>
         <translation>Video</translation>
     </message>
     <message>
-        <location line="-6978"/>
+        <location line="-6976"/>
         <source>Voice message</source>
         <translation>Sprachnachricht</translation>
     </message>
@@ -16573,24 +16573,24 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     <message>
         <location line="-680"/>
         <location line="+678"/>
-        <location line="+4243"/>
+        <location line="+4241"/>
         <location line="+468"/>
         <location line="+801"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-6190"/>
+        <location line="-6188"/>
         <location line="+53"/>
         <location line="+624"/>
-        <location line="+5136"/>
+        <location line="+5134"/>
         <source>Image</source>
         <translation>Bild</translation>
     </message>
     <message>
-        <location line="-5812"/>
+        <location line="-5810"/>
         <location line="+680"/>
-        <location line="+5238"/>
+        <location line="+5236"/>
         <location line="+1272"/>
         <location line="+2"/>
         <location line="+29"/>
@@ -16598,7 +16598,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Datei</translation>
     </message>
     <message>
-        <location line="-7220"/>
+        <location line="-7218"/>
         <source>Attachment</source>
         <translation>Anhang</translation>
     </message>
@@ -16660,12 +16660,12 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+14"/>
-        <location line="+1158"/>
+        <location line="+1156"/>
         <source>Retry decryption</source>
         <translation>Entschlüsselung erneut versuchen</translation>
     </message>
     <message>
-        <location line="-958"/>
+        <location line="-956"/>
         <location line="+182"/>
         <source>Avatar for %1</source>
         <translation>Avatar von %1</translation>
@@ -16709,14 +16709,14 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+91"/>
-        <location line="+1026"/>
+        <location line="+1024"/>
         <location line="+1373"/>
         <location line="+1566"/>
         <source>Reply</source>
         <translation>Antworten</translation>
     </message>
     <message>
-        <location line="-3952"/>
+        <location line="-3950"/>
         <source>Original message removed</source>
         <translation>Ursprüngliche Nachricht entfernt</translation>
     </message>
@@ -16740,12 +16740,12 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Nachricht gelöscht</translation>
     </message>
     <message>
-        <location line="+137"/>
+        <location line="+136"/>
         <source>Missing room key. Restore your recovery key in Settings, or wait for another verified device to share the key.</source>
         <translation>Raumschlüssel fehlt. Stelle deinen Wiederherstellungsschlüssel in den Einstellungen wieder her oder warte, bis ein anderes verifiziertes Gerät den Schlüssel teilt.</translation>
     </message>
     <message>
-        <location line="+222"/>
+        <location line="+221"/>
         <source>This session can&apos;t unlock encrypted messages</source>
         <translation>Diese Sitzung kann verschlüsselte Nachrichten nicht entsperren</translation>
     </message>
@@ -16820,13 +16820,13 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>%1 • fehlgeschlagen</translation>
     </message>
     <message>
-        <location line="-2763"/>
-        <location line="+2765"/>
+        <location line="-2761"/>
+        <location line="+2763"/>
         <source>(edited)</source>
         <translation>(bearbeitet)</translation>
     </message>
     <message>
-        <location line="-2769"/>
+        <location line="-2767"/>
         <source>sending…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16836,7 +16836,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2592"/>
+        <location line="+2590"/>
         <source>Lightning&apos;s policy couldn&apos;t verify the sender&apos;s session</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17351,12 +17351,12 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Löschen</translation>
     </message>
     <message>
-        <location line="-3110"/>
+        <location line="-3108"/>
         <source>Open this thread</source>
         <translation>Diesen Thread öffnen</translation>
     </message>
     <message numerus="yes">
-        <location line="+1382"/>
+        <location line="+1380"/>
         <source>%1 and %n other(s)</source>
         <translation>
             <numerusform>%1 und %n weitere Person</numerusform>
@@ -45678,7 +45678,7 @@ Vorgeschlagene Zielgruppe
         <translation>Wiedergabeposition</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+2"/>
         <source>Seek to %1</source>
         <translation>Springen zu %1</translation>
     </message>

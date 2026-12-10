@@ -2549,9 +2549,8 @@ Item {
                                       ? AppTheme.scaled(root.compactMode
                                                         || root.inThreadPanel ? 48 : 60)
                                       : AppTheme.scaled(
-                                            bodyLoader.isMediaCaption ? 12
-                                            : root.compactMode || root.inThreadPanel
-                                              ? 13 : 14),
+                                            root.compactMode || root.inThreadPanel
+                                            ? 13 : 14),
                                   model.redacted || model.undecryptable === true
                                   || root.isEmoteRow)
                         sourceComponent: TextEdit {
@@ -2722,9 +2721,8 @@ Item {
                                                    : AppTheme.otherBubbleText
                                             font.family: AppTheme.uiFont
                                             font.pixelSize: AppTheme.scaled(
-                                                root.mediaCaptionBody ? 12
-                                                : root.compactMode
-                                                  || root.inThreadPanel
+                                                root.compactMode
+                                                || root.inThreadPanel
                                                 ? 13 : 14)
                                             wrapMode: Text.Wrap
                                             readOnly: true
