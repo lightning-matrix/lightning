@@ -229,6 +229,14 @@ private slots:
 
     void onlyTheLayoutHostAnswersALinkAccountChoice()
     {
+        QFile panel(QStringLiteral(QML_DIR "/RoomsPanel.qml"));
+        QVERIFY(panel.open(QIODevice::ReadOnly));
+        const QString panelSource = QString::fromUtf8(panel.readAll());
+        QVERIFY(panelSource.contains(
+            QStringLiteral("chooserHost: !root.compact")));
+        QVERIFY(panelSource.contains(
+            QStringLiteral("chooserHost: root.compact")));
+
         QSettings config;
         config.setValue(QStringLiteral("labs/concurrentAccounts"), false);
         config.sync();
