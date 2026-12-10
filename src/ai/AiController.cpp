@@ -2143,7 +2143,7 @@ quint64 AiController::submitInternal(JobRequest request,
             || request.origin == WorkOrigin::ModelDownload)
             return 0;
         request.origin = WorkOrigin::Dictation;
-    } else if (request.origin == WorkOrigin::CallCaptions) {
+    } else if (request.origin == WorkOrigin::CallCaptions && !deferred) {
         return 0;
     }
     m_jobRequested = true;
