@@ -385,7 +385,7 @@ async fn reply_target_sender(timeline: &Timeline, reply_to: &EventId) -> Option<
     )
     .await
     {
-        Ok(Ok(Some(event))) => Some(event.sender().to_owned()),
+        Ok(Ok(event)) => Some(event.sender().to_owned()),
         _ => None,
     }
 }
