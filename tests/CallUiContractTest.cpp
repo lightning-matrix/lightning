@@ -7637,6 +7637,52 @@ Item {
 #endif
     }
 
+    void anAv1OnlyScreenShareStillGetsATileAndItsReason()
+    {
+#ifndef HAVE_LIGHTNING_WEBRTC
+        QSKIP("the group-call media engine is not built in");
+#else
+        AppController controller(AppController::MockBackend);
+        QSignalSpy loginSpy(controller.auth(), &AuthManager::loginSucceeded);
+        controller.auth()->login(QStringLiteral("https://mock.local"),
+                                 QStringLiteral("alice"),
+                                 QStringLiteral("unused"));
+        QVERIFY(loginSpy.wait(3000));
+
+        SfuCallController *call = controller.groupCall();
+        QVERIFY(call);
+
+        QVariantMap track;
+        track.insert(QStringLiteral("source"), QStringLiteral("screen_share"));
+        track.insert(QStringLiteral("kind"), QStringLiteral("video"));
+        track.insert(QStringLiteral("sid"), QStringLiteral("TR_av1_tile"));
+        track.insert(QStringLiteral("muted"), false);
+        track.insert(QStringLiteral("codecs"),
+                     QStringList{QStringLiteral("video/AV1")});
+        QVariantMap sharer;
+        sharer.insert(QStringLiteral("identity"), QStringLiteral("bob"));
+        sharer.insert(QStringLiteral("sid"), QStringLiteral("PA_bob"));
+        sharer.insert(QStringLiteral("tracks"), QVariantList{track});
+        call->ingestParticipantsForTest({sharer});
+
+        // An undecodable share must still have a tile, or its reason has
+        // nowhere to appear and the viewer waits for a picture that cannot come.
+        QCOMPARE(call->shareModel()->rowCount(), 1);
+        const QVariantMap share = call->shareModel()->get(0);
+        QCOMPARE(share.value(QStringLiteral("trackKey")).toString(),
+                 QStringLiteral("TR_av1_tile"));
+        QCOMPARE(share.value(QStringLiteral("ownerIdentity")).toString(),
+                 QStringLiteral("bob"));
+        QCOMPARE(call->unsupportedVideoCodec(QStringLiteral("TR_av1_tile")),
+                 QStringLiteral("AV1"));
+
+        track.insert(QStringLiteral("muted"), true);
+        sharer.insert(QStringLiteral("tracks"), QVariantList{track});
+        call->ingestParticipantsForTest({sharer});
+        QCOMPARE(call->shareModel()->rowCount(), 0);
+#endif
+    }
+
     void aVideoCallPanelKeepsEnoughHeightToShowAPicture()
     {
         QQmlEngine engine;
