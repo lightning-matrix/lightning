@@ -105,9 +105,10 @@ public:
 
     // Starts a paused join and returns its load generation, or 0 when the
     // arguments are invalid or another session is still active.
-    quint64 join(const QString &roomId, const QString &sessionId,
-                 const QString &sourceEventId, const QString &sourceRevision,
-                 quint64 maxDurationMs);
+    Q_INVOKABLE quint64 join(const QString &roomId, const QString &sessionId,
+                             const QString &sourceEventId,
+                             const QString &sourceRevision,
+                             quint64 maxDurationMs);
     void sourceReady(quint64 joinGeneration);
     void sourceFailed(quint64 joinGeneration, const QString &category);
     void setSourceDuration(qint64 durationMs);
