@@ -513,6 +513,9 @@ void SettingsSessionTest::clearingAnAccountRemovesEveryStoreKeyFromTheSharedLega
     const QString token = QStringLiteral("alice-token-fixture");
     settings.saveSession(QStringLiteral("https://matrix.example"), alice,
                          QStringLiteral("ALICEDEVICE"), token);
+    settings.saveSession(QStringLiteral("https://matrix.example"), bob,
+                         QStringLiteral("BOBDEVICE"),
+                         QStringLiteral("bob-token"));
 
     const QStringList storeKeys{QStringLiteral("stateStoreKey"),
                                 QStringLiteral("eventCacheStoreKey"),
