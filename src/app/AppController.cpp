@@ -8295,14 +8295,10 @@ void AppController::scheduleStartupComposerFocus()
         return;
     const QString roomId = m_startupComposerFocusRoom;
     QTimer::singleShot(0, this, [this, roomId] {
-        qCInfo(lcApp) << "launch composer focus check"
-                      << m_startupComposerFocusRoom << m_currentScreen
-                      << m_currentRoomId << roomId;
         if (m_startupComposerFocusRoom != roomId
                 || m_currentScreen != MainScreen
                 || m_currentRoomId != roomId)
             return;
-        qCInfo(lcApp) << "launch composer focus emit" << roomId;
         Q_EMIT startupComposerFocusRequested(roomId);
     });
 }

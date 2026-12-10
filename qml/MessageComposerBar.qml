@@ -595,7 +595,36 @@ Item {
         const focused = root.Window.activeFocusItem
         if (focused && (focused instanceof TextInput || focused instanceof TextEdit))
             return false
-        return root.focusForTyping()
+        const editor = activeEditor()
+        if (!editor || !editor.visible || !editor.enabled || editor.readOnly
+                || pane.thread.active)
+            return false
+        editor.forceActiveFocus()
+        return editor.activeFocus
+    }
+    property string launchFocusRoom: ""
+    property int launchFocusAttempts: 0
+    function attemptLaunchFocus() {
+        const roomId = root.launchFocusRoom
+        if (roomId === "")
+            return
+        if (root.focusFromLaunch(roomId)) {
+            root.launchFocusRoom = ""
+            app.consumeStartupComposerFocus(roomId)
+            return
+        }
+        // The restored pane may not have been laid out yet on the first tick.
+        if (++root.launchFocusAttempts >= 20) {
+            root.launchFocusRoom = ""
+            app.consumeStartupComposerFocus(roomId)
+            return
+        }
+        launchFocusRetry.restart()
+    }
+    Timer {
+        id: launchFocusRetry
+        interval: 150
+        onTriggered: root.attemptLaunchFocus()
     }
     function insertSnippetText(text) {
         if (!root.focusForTyping())
@@ -633,22 +662,9 @@ Item {
             composerFocusSettle.restart()
         }
         function onStartupComposerFocusRequested(roomId) {
-            console.log("launch composer focus signal", roomId)
-            Qt.callLater(function () {
-                const e = root.activeEditor()
-                console.log("launch composer focus guard",
-                    roomId === pane.roomId, pane === app.focusedPane,
-                    app.appLock.locked, app.currentScreen, app.loggedIn,
-                    app.accountSwitching, root.Window.active,
-                    app.hasOpenPopup(root),
-                    root.Window.activeFocusItem
-                        ? root.Window.activeFocusItem.objectName : "<none>")
-                console.log("launch composer focus editor",
-                    root.visible, pane.roomId, pane.thread.active,
-                    !!e, e ? e.visible : false, e ? e.enabled : false,
-                    e ? e.readOnly : false, root.focusForTyping())
-                app.consumeStartupComposerFocus(roomId)
-            })
+            root.launchFocusRoom = roomId
+            root.launchFocusAttempts = 0
+            Qt.callLater(root.attemptLaunchFocus)
         }
     }
     Timer {
