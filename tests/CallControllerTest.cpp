@@ -1050,7 +1050,7 @@ struct BlockedMediaCall {
     SfuCallController call;
     const QString room = kBlockedMediaRoom;
 
-    BlockedMediaCall()
+    explicit BlockedMediaCall(bool withParticipants = true)
     {
         rtc.setClient(&client);
         rtc.setPokeCoalesceMsForTest(0);
@@ -1077,10 +1077,12 @@ struct BlockedMediaCall {
         call.setMembershipForTest(room, QString());
         call.setCallStateForTest(SfuCallController::State::Connected);
         call.setOwnIdentityForTest(QStringLiteral("@me:example.org:MEDEV"));
-        call.ingestParticipantsForTest({
-            sfuParticipant(kBlockedAlice, kBlockedAliceStream, {}),
-            sfuParticipant(kBlockedBob, kBlockedBobStream, {}),
-        });
+        if (withParticipants) {
+            call.ingestParticipantsForTest({
+                sfuParticipant(kBlockedAlice, kBlockedAliceStream, {}),
+                sfuParticipant(kBlockedBob, kBlockedBobStream, {}),
+            });
+        }
         QMetaObject::invokeMethod(&call, "setMediaBlockGenerationForTest",
                                   Qt::DirectConnection,
                                   Q_ARG(quint64, kGeneration));
@@ -1679,6 +1681,63 @@ private Q_SLOTS:
         QCOMPARE(unidentifiedMediaBlocks(call), 0);
     }
 
+    void aTrustRefusalFindsAHashedStableRow()
+    {
+        RecordingCallClient client;
+        RtcController rtc;
+        SfuCallController call;
+        const QString room = QStringLiteral("!hashed:example.org");
+        const QString hash = QStringLiteral("HASH_ALICE");
+        rtc.setClient(&client);
+        rtc.setPokeCoalesceMsForTest(0);
+        call.setClient(&client);
+        call.setRtcController(&rtc);
+        RtcSessionData session;
+        session.roomId = room;
+        RtcParticipant alice;
+        alice.userId = QStringLiteral("@alice:example.org");
+        alice.deviceId = QStringLiteral("ALICEDEV");
+        alice.rtcIdentity = QStringLiteral("@alice:example.org:ALICEDEV");
+        alice.hashedRtcIdentity = hash;
+        alice.intent = QStringLiteral("audio");
+        alice.wireFormat = QStringLiteral("rtc");
+        session.participants.append(alice);
+        rtc.refresh(room);
+        client.answerSession(client.lastSessionOp, session);
+        call.setMembershipForTest(room, QString());
+        call.setCallStateForTest(SfuCallController::State::Connected);
+        call.setOwnIdentityForTest(QStringLiteral("@me:example.org:MEDEV"));
+        call.ingestParticipantsForTest(
+            { sfuParticipant(hash, QStringLiteral("PA_ALICE"), {}) });
+        QVERIFY(setSfuGeneration(call, 7));
+
+        Q_EMIT client.rtcMediaKeyTrustRefused(
+            room, 7, QStringLiteral("@alice:example.org"),
+            QStringLiteral("ALICEDEV"));
+        QCOMPARE(mediaBlockReason(call, hash),
+                 QStringLiteral("device_trust_refused"));
+        auto *model = call.participantModel();
+        const int row = participantRowFor(model, hash);
+        QVERIFY(row >= 0);
+        QCOMPARE(participantRoleNamed(model, row, "mediaBlockReason").toString(),
+                 QStringLiteral("device_trust_refused"));
+    }
+
+    void aTrustRefusalBeforeTheParticipantResolvesIsApplied()
+    {
+        BlockedMediaCall fixture(false);
+        SfuCallController &call = fixture.call;
+        Q_EMIT fixture.client.rtcMediaKeyTrustRefused(
+            fixture.room, BlockedMediaCall::kGeneration,
+            QStringLiteral("@alice:example.org"), QStringLiteral("ALICEDEV"));
+        QVERIFY(mediaBlockReason(call, kBlockedAlice).isEmpty());
+
+        call.ingestParticipantsForTest(
+            { sfuParticipant(kBlockedAlice, kBlockedAliceStream, {}) });
+        QCOMPARE(mediaBlockReason(call, kBlockedAlice),
+                 QStringLiteral("device_trust_refused"));
+    }
+
     void aTrustRefusalIsRetiredWhenThePeerLeaves()
     {
         BlockedMediaCall fixture;
@@ -1925,10 +1984,13 @@ private Q_SLOTS:
         healthInput.insert(QStringLiteral("peers"), QVariantList{
             QVariantMap{{QStringLiteral("displayName"), QStringLiteral("Alpha")},
                         {QStringLiteral("mediaBlocked"), true},
-                        {QStringLiteral("blockReason"), QStringLiteral("no_key")}},
+                        {QStringLiteral("blockReason"), QStringLiteral("missing_key")}},
             QVariantMap{{QStringLiteral("displayName"), QStringLiteral("Beta")},
                         {QStringLiteral("mediaBlocked"), true},
-                        {QStringLiteral("blockReason"), QStringLiteral("undecryptable")}},
+                        {QStringLiteral("blockReason"), QStringLiteral("authentication_failure")}},
+            QVariantMap{{QStringLiteral("displayName"), QStringLiteral("Gamma")},
+                        {QStringLiteral("mediaBlocked"), true},
+                        {QStringLiteral("blockReason"), QStringLiteral("device_trust_refused")}},
         });
         QVariantList rows;
         QVERIFY2(QMetaObject::invokeMethod(
@@ -1947,8 +2009,12 @@ private Q_SLOTS:
         const QVariantMap noKey = rowFor(QStringLiteral("no_key"));
         const QVariantMap undecryptable =
             rowFor(QStringLiteral("undecryptable"));
+        const QVariantMap trust = rowFor(QStringLiteral("trust_refused"));
         QVERIFY(!noKey.isEmpty());
         QVERIFY(!undecryptable.isEmpty());
+        QVERIFY(!trust.isEmpty());
+        QVERIFY(trust.value(QStringLiteral("detail")).toString()
+                    .contains(QStringLiteral("Verify")));
         const QString noKeyLabel =
             noKey.value(QStringLiteral("label")).toString();
         const QString undecryptableLabel =
@@ -1973,6 +2039,38 @@ private Q_SLOTS:
                  "call health report is missing");
         QVERIFY(report.contains(QStringLiteral("state=no_key")));
         QVERIFY(report.contains(QStringLiteral("state=undecryptable")));
+        QVERIFY(report.contains(QStringLiteral("state=trust_refused")));
+    }
+
+    void callHealthDerivesTheFiniteStateFromTheLiveBlock()
+    {
+        BlockedMediaCall fixture;
+        SfuCallController &call = fixture.call;
+        call.setStreamInfoVisible(true);
+        QVERIFY(ingestMediaBlock(call, kBlockedAliceStream,
+                                 QStringLiteral("authentication_failure")));
+        QVERIFY(QMetaObject::invokeMethod(&call, "refreshCallHealth"));
+        const QVariantList rows = call.callHealth();
+        bool sawFinite = false;
+        for (const QVariant &value : rows) {
+            const QVariantMap row = value.toMap();
+            const QString state = row.value(QStringLiteral("state")).toString();
+            QVERIFY2(state != QStringLiteral("no_key"),
+                     "an authentication failure was reported as a missing key");
+            if (state == QStringLiteral("undecryptable"))
+                sawFinite = true;
+        }
+        QVERIFY(sawFinite);
+        const QString report = call.callHealthReport();
+        QVERIFY(report.contains(QStringLiteral("state=undecryptable")));
+        QVERIFY(!report.contains(QStringLiteral("state=no_key")));
+
+        Q_EMIT fixture.client.rtcMediaKeyTrustRefused(
+            fixture.room, BlockedMediaCall::kGeneration,
+            QStringLiteral("@bob:example.org"), QStringLiteral("BOBDEV"));
+        QVERIFY(QMetaObject::invokeMethod(&call, "refreshCallHealth"));
+        const QString trustReport = call.callHealthReport();
+        QVERIFY(trustReport.contains(QStringLiteral("state=trust_refused")));
     }
 
     void callHealthOutgoingStatesCoverPublishAndEncryption()

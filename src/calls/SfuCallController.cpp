@@ -1912,6 +1912,7 @@ bool SfuCallController::join(const QString &roomId, bool withVideo)
     if (!m_blockedMediaTracks.isEmpty() || !m_trustRefusedPeers.isEmpty()) {
         m_blockedMediaTracks.clear();
         m_trustRefusedPeers.clear();
+        m_pendingTrustRefusals.clear();
         Q_EMIT remoteMediaBlockedChanged();
     }
     m_retiredProbeLimits.clear();
@@ -2649,6 +2650,7 @@ void SfuCallController::suspendSfuSession()
     if (!m_blockedMediaTracks.isEmpty() || !m_trustRefusedPeers.isEmpty()) {
         m_blockedMediaTracks.clear();
         m_trustRefusedPeers.clear();
+        m_pendingTrustRefusals.clear();
         Q_EMIT remoteMediaBlockedChanged();
         Q_EMIT participantsChanged();
     }
@@ -3647,6 +3649,7 @@ void SfuCallController::onMediaKeyReceived(const QString &roomId,
         return;
     }
     if (roomId == m_roomId) {
+        m_pendingTrustRefusals.remove(sender + QChar(0x1f) + claimedDeviceId);
         const QString identity =
             mediaKeyPeerIdentity(sender, claimedDeviceId);
         if (!identity.isEmpty() && m_trustRefusedPeers.remove(identity) > 0) {
@@ -3732,11 +3735,12 @@ void SfuCallController::onMediaKeyTrustRefused(const QString &roomId,
     if (callGeneration == 0 || current == 0 || callGeneration != current)
         return;
     const QString identity = mediaKeyPeerIdentity(sender, deviceId);
-    if (identity.isEmpty())
+    if (identity.isEmpty()) {
+        rememberPendingTrustRefusal(sender, deviceId, current);
         return;
-    if (m_trustRefusedPeers.value(identity) == current)
+    }
+    if (!applyTrustRefusal(identity, current))
         return;
-    m_trustRefusedPeers.insert(identity, current);
     Q_EMIT remoteMediaBlockedChanged();
     Q_EMIT participantsChanged();
     rebuildModels();
@@ -3747,21 +3751,85 @@ QString SfuCallController::mediaKeyPeerIdentity(const QString &sender,
 {
     if (sender.isEmpty() || deviceId.isEmpty())
         return {};
-    QStringList candidates;
-    if (m_rtc && !m_roomId.isEmpty()) {
-        const QString rtcIdentity =
-            m_rtc->rtcIdentityFor(m_roomId, sender, deviceId);
-        if (!rtcIdentity.isEmpty())
-            candidates << rtcIdentity;
-    }
-    candidates << sender + QLatin1Char(':') + deviceId;
+    const QString plain = sender + QLatin1Char(':') + deviceId;
     for (const QVariant &row : m_participants) {
         const QString identity =
             row.toMap().value(QStringLiteral("identity")).toString();
-        if (!identity.isEmpty() && candidates.contains(identity))
+        if (identity.isEmpty())
+            continue;
+        if (m_rtc && !m_roomId.isEmpty()) {
+            // A stable membership row is keyed by the hashed member id, so a
+            // plain sender:device comparison misses it.
+            const QVariantMap person =
+                m_rtc->participantForIdentity(m_roomId, identity);
+            if (person.value(QStringLiteral("userId")).toString() == sender
+                && person.value(QStringLiteral("deviceId")).toString()
+                    == deviceId) {
+                return identity;
+            }
+        }
+        if (identity == plain)
             return identity;
     }
     return {};
+}
+
+bool SfuCallController::applyTrustRefusal(const QString &identity,
+                                         quint64 generation)
+{
+    if (identity.isEmpty() || generation == 0)
+        return false;
+    if (m_trustRefusedPeers.value(identity) == generation)
+        return false;
+    m_trustRefusedPeers.insert(identity, generation);
+    return true;
+}
+
+void SfuCallController::rememberPendingTrustRefusal(const QString &sender,
+                                                    const QString &deviceId,
+                                                    quint64 generation)
+{
+    if (sender.isEmpty() || deviceId.isEmpty() || generation == 0)
+        return;
+    constexpr int kMaxPendingTrustRefusals = 64;
+    const QString key = sender + QChar(0x1f) + deviceId;
+    if (!m_pendingTrustRefusals.contains(key)
+        && m_pendingTrustRefusals.size() >= kMaxPendingTrustRefusals) {
+        auto oldest = m_pendingTrustRefusals.begin();
+        for (auto it = m_pendingTrustRefusals.begin();
+             it != m_pendingTrustRefusals.end(); ++it) {
+            if (it->sequence < oldest->sequence)
+                oldest = it;
+        }
+        m_pendingTrustRefusals.erase(oldest);
+    }
+    PendingTrustRefusal pending;
+    pending.sender = sender;
+    pending.deviceId = deviceId;
+    pending.generation = generation;
+    pending.sequence = ++m_pendingTrustRefusalSequence;
+    m_pendingTrustRefusals.insert(key, pending);
+}
+
+void SfuCallController::applyPendingTrustRefusals(bool &trustChanged)
+{
+    const quint64 current = trustRefusalGeneration();
+    for (auto it = m_pendingTrustRefusals.begin();
+         it != m_pendingTrustRefusals.end();) {
+        if (it->generation != current) {
+            it = m_pendingTrustRefusals.erase(it);
+            continue;
+        }
+        const QString identity =
+            mediaKeyPeerIdentity(it->sender, it->deviceId);
+        if (identity.isEmpty()) {
+            ++it;
+            continue;
+        }
+        if (applyTrustRefusal(identity, it->generation))
+            trustChanged = true;
+        it = m_pendingTrustRefusals.erase(it);
+    }
 }
 
 void SfuCallController::pruneDepartedInboundRings()
@@ -4182,6 +4250,7 @@ void SfuCallController::noteParticipantStreamOwners()
             ++it;
         }
     }
+    applyPendingTrustRefusals(trustChanged);
     if (trustChanged)
         Q_EMIT remoteMediaBlockedChanged();
     for (auto it = m_streamOwners.cbegin(); it != m_streamOwners.cend();
@@ -5444,6 +5513,7 @@ void SfuCallController::teardown(State finalState, const QString &error)
     if (!m_blockedMediaTracks.isEmpty() || !m_trustRefusedPeers.isEmpty()) {
         m_blockedMediaTracks.clear();
         m_trustRefusedPeers.clear();
+        m_pendingTrustRefusals.clear();
         Q_EMIT remoteMediaBlockedChanged();
     }
     m_retiredProbeLimits.clear();
@@ -7689,9 +7759,16 @@ QString callHealthOutgoingState(const SfuCallController::CallHealthInput &in)
 
 QString callHealthPeerState(const SfuCallController::CallHealthPeer &peer)
 {
-    if (peer.mediaBlocked)
-        return peer.blockReason == QLatin1String("undecryptable")
-            ? QStringLiteral("undecryptable") : QStringLiteral("no_key");
+    if (peer.mediaBlocked) {
+        if (peer.blockReason == QLatin1String("device_trust_refused"))
+            return QStringLiteral("trust_refused");
+        if (peer.blockReason == QLatin1String("authentication_failure")
+            || peer.blockReason == QLatin1String("undecryptable")
+            || peer.blockReason == QLatin1String("unknown")) {
+            return QStringLiteral("undecryptable");
+        }
+        return QStringLiteral("no_key");
+    }
     if (!peer.unsupportedVideoCodec.isEmpty())
         return QStringLiteral("decoder");
     if (peer.connectionQuality == QLatin1String("poor"))
@@ -7833,6 +7910,13 @@ QVariantList SfuCallController::explainCallHealth(const CallHealthInput &in)
                    "device has.").arg(name),
                 QStringLiteral("copy_diagnostics"), tr("Copy diagnostics"),
                 QString());
+        } else if (state == QLatin1String("trust_refused")) {
+            add(QStringLiteral("incoming"), name, state,
+                tr("%1's device isn't verified, so this device refused "
+                   "their call media.").arg(name),
+                QStringLiteral("copy_diagnostics"), tr("Copy diagnostics"),
+                tr("Verify their device, or ask them to sign in on a "
+                   "verified device."));
         } else if (state == QLatin1String("decoder")) {
             add(QStringLiteral("incoming"), name, state,
                 tr("Video from %1 can't be played because this build can't "

@@ -1099,6 +1099,16 @@ private:
     /// Authenticated senders whose media keys the SDK refused on trust, with
     /// the call generation that observed the refusal.
     QHash<QString, quint64> m_trustRefusedPeers;
+    /// Refusals whose SFU row has not resolved to a Matrix device yet. Bounded;
+    /// a refusal older than the live call generation is discarded.
+    struct PendingTrustRefusal {
+        QString sender;
+        QString deviceId;
+        quint64 generation = 0;
+        quint64 sequence = 0;
+    };
+    QHash<QString, PendingTrustRefusal> m_pendingTrustRefusals;
+    quint64 m_pendingTrustRefusalSequence = 0;
     QHash<QString, quint64> m_retiredProbeLimits;
     QHash<QString, QString> m_streamOwners;
     void applyRemoteMediaBlock(const QString &streamId, const QString &trackId,
@@ -1114,6 +1124,11 @@ private:
     QString identityForStreamId(const QString &streamId) const;
     QString mediaKeyPeerIdentity(const QString &sender,
                                  const QString &deviceId) const;
+    bool applyTrustRefusal(const QString &identity, quint64 generation);
+    void rememberPendingTrustRefusal(const QString &sender,
+                                     const QString &deviceId,
+                                     quint64 generation);
+    void applyPendingTrustRefusals(bool &trustChanged);
     quint64 m_mediaBlockGenerationForTest = 0;
     QSet<QString> m_unsupportedCodecLogged;
     int m_participantsRevision = 0;

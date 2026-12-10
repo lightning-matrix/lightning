@@ -4,7 +4,9 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use matrix_sdk::deserialized_responses::{EncryptionInfo, RawAnySyncOrStrippedState};
+use matrix_sdk::deserialized_responses::{
+    EncryptionInfo, RawAnySyncOrStrippedState, VerificationLevel, VerificationState,
+};
 use matrix_sdk::event_handler::EventHandlerDropGuard;
 use matrix_sdk::ruma::events::macros::EventContent;
 use matrix_sdk::ruma::events::relation::Reference;
@@ -5761,9 +5763,12 @@ fn media_key_admission_is_current(
 }
 
 fn media_key_device_verified(encryption: &EncryptionInfo) -> bool {
+    // The strict policy is `CrossSignedOrLegacy`, which also admits a
+    // legacy-verified device; admission must not be stricter than the SDK.
     matches!(
         encryption.verification_state,
-        matrix_sdk::deserialized_responses::VerificationState::Verified
+        VerificationState::Verified
+            | VerificationState::Unverified(VerificationLevel::UnverifiedIdentity)
     )
 }
 
@@ -7772,6 +7777,37 @@ mod tests {
             },
             "claimed device does not match the olm device"
         );
+    }
+
+    fn verification_info(state: VerificationState) -> EncryptionInfo {
+        use matrix_sdk::deserialized_responses::AlgorithmInfo;
+        EncryptionInfo {
+            sender: matrix_sdk::ruma::owned_user_id!("@a:x"),
+            sender_device: Some(matrix_sdk::ruma::owned_device_id!("DEV")),
+            forwarder: None,
+            algorithm_info: AlgorithmInfo::OlmV1Curve25519AesSha2 {
+                curve25519_public_key_base64: "sender".to_owned(),
+            },
+            verification_state: state,
+        }
+    }
+
+    #[test]
+    fn strict_trust_admits_a_legacy_verified_device_like_the_sdk() {
+        use matrix_sdk::deserialized_responses::VerificationLevel;
+        assert!(media_key_device_verified(&verification_info(
+            VerificationState::Verified)));
+        assert!(media_key_device_verified(&verification_info(
+            VerificationState::Unverified(VerificationLevel::UnverifiedIdentity))));
+    }
+
+    #[test]
+    fn an_unsigned_device_is_not_strictly_trusted() {
+        use matrix_sdk::deserialized_responses::VerificationLevel;
+        assert!(!media_key_device_verified(&verification_info(
+            VerificationState::Unverified(VerificationLevel::UnsignedDevice))));
+        assert!(!media_key_device_verified(&verification_info(
+            VerificationState::Unverified(VerificationLevel::VerificationViolation))));
     }
 
     fn session_content() -> serde_json::Value {
