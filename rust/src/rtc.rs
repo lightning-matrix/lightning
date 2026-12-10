@@ -4241,7 +4241,7 @@ pub(crate) fn set_hand_raised(
 
     let client = require_client(bridge)?;
     let room = joined_room(&client, &room_id)?;
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
 
@@ -4255,33 +4255,40 @@ pub(crate) fn set_hand_raised(
             target,
             HAND_RAISED_KEY.to_owned(),
         ));
-        bridge.spawn_room_action(async move {
-            let result =
-                tokio::time::timeout(HAND_TIMEOUT, room.send(content)).await;
-            if !timelines.lifecycle_current(lifecycle) {
-                return;
-            }
-            let (ok, category, event_id) = match result {
-                Ok(Ok(sent)) => {
-                    (true, String::new(), sent.response.event_id.to_string())
+        if !bridge.spawn_correlated_action(
+            "rtc_hand_raise",
+            crate::opoutcome::Family::Calls,
+            op_id,
+            async move {
+                let result =
+                    tokio::time::timeout(HAND_TIMEOUT, room.send(content)).await;
+                if !timelines.lifecycle_current(lifecycle) {
+                    return;
                 }
-                Ok(Err(err)) => (
-                    false,
-                    classify_room_error(&err.to_string()).to_owned(),
-                    String::new(),
-                ),
-                Err(_) => (false, "network".to_owned(), String::new()),
-            };
-            enqueue(&events, json!({
-                "type": "rtc_hand_result",
-                "op_id": op_id,
-                "lifecycle": lifecycle,
-                "ok": ok,
-                "raised": true,
-                "category": category,
-                "event_id": event_id,
-            }));
-        });
+                let (ok, category, event_id) = match result {
+                    Ok(Ok(sent)) => {
+                        (true, String::new(), sent.response.event_id.to_string())
+                    }
+                    Ok(Err(err)) => (
+                        false,
+                        classify_room_error(&err.to_string()).to_owned(),
+                        String::new(),
+                    ),
+                    Err(_) => (false, "network".to_owned(), String::new()),
+                };
+                crate::enqueue_terminal_routed(&terminal, None, None, json!({
+                    "type": "rtc_hand_result",
+                    "op_id": op_id,
+                    "lifecycle": lifecycle,
+                    "ok": ok,
+                    "raised": true,
+                    "category": category,
+                    "event_id": event_id,
+                }));
+            },
+        ) {
+            return Err("the operation queue is busy".to_owned());
+        }
         return Ok(());
     }
 
@@ -4290,32 +4297,39 @@ pub(crate) fn set_hand_raised(
             .map_err(|_| "invalid reaction event id".to_owned())?,
         None => return Err("no raised hand to lower".to_owned()),
     };
-    bridge.spawn_room_action(async move {
-        let result = tokio::time::timeout(
-            HAND_TIMEOUT,
-            room.redact(&target, None, None),
-        )
-        .await;
-        if !timelines.lifecycle_current(lifecycle) {
-            return;
-        }
-        let (ok, category) = match result {
-            Ok(Ok(_)) => (true, String::new()),
-            Ok(Err(err)) => {
-                (false, classify_room_error(&err.to_string()).to_owned())
+    if !bridge.spawn_correlated_action(
+        "rtc_hand_lower",
+        crate::opoutcome::Family::Calls,
+        op_id,
+        async move {
+            let result = tokio::time::timeout(
+                HAND_TIMEOUT,
+                room.redact(&target, None, None),
+            )
+            .await;
+            if !timelines.lifecycle_current(lifecycle) {
+                return;
             }
-            Err(_) => (false, "network".to_owned()),
-        };
-        enqueue(&events, json!({
-            "type": "rtc_hand_result",
-            "op_id": op_id,
-            "lifecycle": lifecycle,
-            "ok": ok,
-            "raised": false,
-            "category": category,
-            "event_id": String::new(),
-        }));
-    });
+            let (ok, category) = match result {
+                Ok(Ok(_)) => (true, String::new()),
+                Ok(Err(err)) => {
+                    (false, classify_room_error(&err.to_string()).to_owned())
+                }
+                Err(_) => (false, "network".to_owned()),
+            };
+            crate::enqueue_terminal_routed(&terminal, None, None, json!({
+                "type": "rtc_hand_result",
+                "op_id": op_id,
+                "lifecycle": lifecycle,
+                "ok": ok,
+                "raised": false,
+                "category": category,
+                "event_id": String::new(),
+            }));
+        },
+    ) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -4529,35 +4543,43 @@ pub(crate) fn send_call_reaction(
         relates_to: Reference::new(target),
     };
 
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    bridge.spawn_room_action(async move {
-        let result =
-            tokio::time::timeout(REACTION_TIMEOUT, room.send(content)).await;
-        if !timelines.lifecycle_current(lifecycle) {
-            return;
-        }
-        let (ok, category, event_id) = match result {
-            Ok(Ok(sent)) => {
-                (true, String::new(), sent.response.event_id.to_string())
+    if !bridge.spawn_correlated_action(
+        "rtc_call_reaction",
+        crate::opoutcome::Family::Calls,
+        op_id,
+        async move {
+            let result =
+                tokio::time::timeout(REACTION_TIMEOUT, room.send(content)).await;
+            if !timelines.lifecycle_current(lifecycle) {
+                return;
             }
-            Ok(Err(err)) => (
-                false,
-                classify_room_error(&err.to_string()).to_owned(),
-                String::new(),
-            ),
-            Err(_) => (false, "network".to_owned(), String::new()),
-        };
-        enqueue(&events, json!({
-            "type": "rtc_send_result",
-            "op_id": op_id,
-            "lifecycle": lifecycle,
-            "ok": ok,
-            "category": category,
-            "event_id": event_id,
-        }));
-    });
+            let (ok, category, event_id) = match result {
+                Ok(Ok(sent)) => {
+                    (true, String::new(), sent.response.event_id.to_string())
+                }
+                Ok(Err(err)) => (
+                    false,
+                    classify_room_error(&err.to_string()).to_owned(),
+                    String::new(),
+                ),
+                Err(_) => (false, "network".to_owned(), String::new()),
+            };
+            crate::enqueue_terminal_routed(&terminal, None, None, json!({
+                "type": "rtc_send_result",
+                "kind": "rtc_call_reaction",
+                "op_id": op_id,
+                "lifecycle": lifecycle,
+                "ok": ok,
+                "category": category,
+                "event_id": event_id,
+            }));
+        },
+    ) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -4943,40 +4965,46 @@ where
         strategy,
     };
 
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
 
-    bridge.spawn_room_action(async move {
-        let delivery = deliver(plan).await;
-        let report = key_send_report(
-            delivery.sent,
-            &delivery.failures,
-            &delivery.unresolved,
-            delivery.failed,
-        );
-        let KeySendReport {
-            ok,
-            category,
-            delivered,
-            undelivered,
-        } = report;
-
-        if !timelines.lifecycle_current(lifecycle) {
-            return;
-        }
-        enqueue(&events, json!({
-            "type": "rtc_key_sent",
-            "op_id": op_id,
-            "lifecycle": lifecycle,
-            "room_id": room_id,
-            "ok": ok,
-            "category": category,
-            "delivered": delivered,
-            "undelivered": undelivered,
-            "key_index": key_index,
-        }));
-    });
+    if !bridge.spawn_correlated_action(
+        "rtc_media_key",
+        crate::opoutcome::Family::Calls,
+        op_id,
+        async move {
+            let delivery = deliver(plan).await;
+            let report = key_send_report(
+                delivery.sent,
+                &delivery.failures,
+                &delivery.unresolved,
+                delivery.failed,
+            );
+            let KeySendReport {
+                ok,
+                category,
+                delivered,
+                undelivered,
+            } = report;
+            if !timelines.lifecycle_current(lifecycle) {
+                return;
+            }
+            crate::enqueue_terminal_routed(&terminal, None, None, json!({
+                "type": "rtc_key_sent",
+                "op_id": op_id,
+                "lifecycle": lifecycle,
+                "room_id": room_id,
+                "ok": ok,
+                "category": category,
+                "delivered": delivered,
+                "undelivered": undelivered,
+                "key_index": key_index,
+            }));
+        },
+    ) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
