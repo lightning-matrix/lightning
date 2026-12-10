@@ -258,6 +258,42 @@ private Q_SLOTS:
         QCOMPARE(permits->optionalActive(), 0);
     }
 
+    void failedPreparationReleasesItsPermitAndTheNextRequestRuns()
+    {
+        auto permits = std::make_shared<lightning::WorkPermits>();
+        permits->setOptionalLimit(1);
+        std::unique_ptr<lightning::WorkPermits::Permit> held;
+        permits->request(false, [&](lightning::WorkPermits::Permit permit) {
+            held = std::make_unique<lightning::WorkPermits::Permit>(
+                std::move(permit));
+        });
+        VideoPosterExtractor extractor;
+        extractor.setWorkPermits(permits);
+        QSignalSpy ready(&extractor, &VideoPosterExtractor::posterReady);
+
+        extractor.requestPoster(
+            QStringLiteral("failed"),
+            m_dir.filePath(QStringLiteral("missing.mp4")));
+        QCOMPARE(permits->optionalQueued(), 1);
+        QCOMPARE(permits->optionalActive(), 1);
+
+        held.reset();
+        QVERIFY2(ready.wait(15000), "the failed extraction never answered");
+        QCOMPARE(ready.count(), 1);
+        QCOMPARE(ready.at(0).at(0).toString(), QStringLiteral("failed"));
+        QVERIFY(ready.at(0).at(1).toByteArray().isEmpty());
+        QCOMPARE(permits->optionalActive(), 0);
+        QCOMPARE(permits->optionalQueued(), 0);
+
+        extractor.requestPoster(QStringLiteral("after"), m_path);
+        QCOMPARE(permits->optionalActive(), 1);
+        QVERIFY2(ready.wait(15000), "a later optional poster was not admitted");
+        QCOMPARE(ready.count(), 2);
+        QCOMPARE(ready.at(1).at(0).toString(), QStringLiteral("after"));
+        QCOMPARE(permits->optionalActive(), 0);
+        QCOMPARE(permits->optionalQueued(), 0);
+    }
+
     void workerStartsItsWatchdogWithoutACrossThreadWarning()
     {
         for (const QString &message : capturedMessages()) {
