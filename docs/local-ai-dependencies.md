@@ -692,7 +692,7 @@ vehicle only. The GUI still links no engine; the prefix exists for the
 
 | Path | Contents |
 |---|---|
-| `include/bergamot/tree/` | Headers from the Bergamot source closure, mirroring the include roots the pinned build used. |
+| `include/bergamot/tree/` | Headers and the few implementation units a header embeds (`spdlog/details/format.cc`, `threadsafe_batching_pool.cpp`), mirroring the pinned include roots. |
 | `include/bergamot/build/` | Generated headers from the build tree. |
 | `lib/*.a` | Every static archive the pinned build produced (`bergamot-translator`, `marian`, `ssplit`, `sentencepiece`, `intgemm`, …). |
 | `lib/libbergamot.a` | GNU ld script grouping those archives in order-independent form, plus the recorded external libraries. |

@@ -14,7 +14,10 @@ let
     out = Path(sys.argv[3])
     external_dirs = [Path(p) for p in sys.argv[4].split(":") if p]
 
-    HEADERS = {".h", ".hpp", ".hh", ".hxx", ".inl", ".inc", ".def", ".tcc"}
+    # Some public headers embed an implementation unit (spdlog's format.cc,
+    # the batching pool's .cpp); they travel with the headers they belong to.
+    TREE_FILES = {".h", ".hpp", ".hh", ".hxx", ".inl", ".inc", ".def", ".tcc",
+                  ".c", ".cc", ".cpp"}
 
 
     def fail(message):
@@ -22,19 +25,19 @@ let
         sys.exit(1)
 
 
-    def headers(base):
+    def tree_files(base):
         found = []
         for dirpath, dirnames, filenames in os.walk(base):
             if ".git" in dirnames:
                 dirnames.remove(".git")
             for name in filenames:
-                if Path(name).suffix in HEADERS:
+                if Path(name).suffix in TREE_FILES:
                     full = Path(dirpath) / name
                     found.append(full.relative_to(base))
         return found
 
 
-    def copy_headers(base, files, dest):
+    def copy_files(base, files, dest):
         for relative in files:
             target = dest / relative
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -83,9 +86,9 @@ let
         "3rd_party/bergamot-translator/3rd_party/marian-dev/src/3rd_party/intgemm",
         "3rd_party/bergamot-translator/3rd_party/marian-dev/src/3rd_party/sentencepiece",
     ]
-    copy_headers(bergamot, headers(bergamot), include_out / "tree")
+    copy_files(bergamot, tree_files(bergamot), include_out / "tree")
     if bergamot_build.is_dir():
-        copy_headers(bergamot_build, headers(bergamot_build), include_out / "build")
+        copy_files(bergamot_build, tree_files(bergamot_build), include_out / "build")
 
     include_dirs = []
     for kind, roots in (("tree", source_roots), ("build", build_roots)):
