@@ -633,7 +633,15 @@ Item {
             composerFocusSettle.restart()
         }
         function onStartupComposerFocusRequested(roomId) {
+            console.log("launch composer focus signal", roomId)
             Qt.callLater(function () {
+                console.log("launch composer focus guard",
+                    roomId === pane.roomId, pane === app.focusedPane,
+                    app.appLock.locked, app.currentScreen, app.loggedIn,
+                    app.accountSwitching, root.Window.active,
+                    app.hasOpenPopup(root),
+                    root.Window.activeFocusItem
+                        ? root.Window.activeFocusItem.objectName : "<none>")
                 root.focusFromLaunch(roomId)
                 app.consumeStartupComposerFocus(roomId)
             })
