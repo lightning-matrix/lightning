@@ -720,6 +720,14 @@ public:
         Q_UNUSED(roomId); Q_UNUSED(stateKey); Q_UNUSED(ns); Q_UNUSED(action);
         Q_UNUSED(argA); Q_UNUSED(argB); Q_UNUSED(opId);
     }
+    virtual void saveStickerRoomPack(const QString &roomId,
+                                     const QString &stateKey,
+                                     const QString &ns,
+                                     const QString &payload, quint64 opId)
+    {
+        Q_UNUSED(roomId); Q_UNUSED(stateKey); Q_UNUSED(ns); Q_UNUSED(payload);
+        Q_UNUSED(opId);
+    }
     virtual void clearRoomNotificationMode(const QString &roomId)
     {
         Q_UNUSED(roomId);
