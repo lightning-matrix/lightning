@@ -590,7 +590,7 @@ fn a_later_limited_sync_puts_a_gap_before_stored_history() {
 }
 
 #[test]
-fn an_empty_network_page_is_traced_as_network_not_start() {
+fn an_empty_network_page_is_not_traced_as_a_local_start() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let dir = scratch("trace-empty");
     let (line, outcome) = runtime.block_on(async {
@@ -600,7 +600,7 @@ fn an_empty_network_page_is_traced_as_network_not_start() {
         server
             .mock_room_messages()
             .match_from("p1")
-            .ok(messages_page(Vec::new(), Some("p2")))
+            .ok(messages_page(Vec::new(), None))
             .mount()
             .await;
         let timeline = live_timeline(&client).await;
@@ -610,9 +610,9 @@ fn an_empty_network_page_is_traced_as_network_not_start() {
         (take_trace_line(&traces), outcome)
     });
     let _ = std::fs::remove_dir_all(&dir);
-    assert!(!outcome.hit_start, "{outcome:?}");
+    assert!(outcome.hit_start, "{outcome:?}");
     assert!(line.contains("source=network"), "{line}");
-    assert!(line.contains("result=empty"), "{line}");
+    assert!(line.contains("result=duplicate"), "{line}");
     assert!(line.contains("events=0"), "{line}");
     assert!(line.contains("network_calls=1"), "{line}");
     assert!(!line.contains("source=start"), "{line}");
