@@ -422,14 +422,21 @@ private Q_SLOTS:
         model.setSupported(true);
         QVariantMap snapshot = healthySnapshot();
         snapshot.insert(QStringLiteral("recovery_reconciliation"),
-                        QStringLiteral("unknown"));
-        snapshot.insert(QStringLiteral("recovery_facts_known"), false);
-        snapshot.insert(QStringLiteral("key_acknowledged"), QVariant());
-        model.applySnapshot(snapshot, model.generation());
+                        QStringLiteral("reconciled"));
+        snapshot.insert(QStringLiteral("recovery_facts_known"), true);
+        snapshot.insert(QStringLiteral("key_acknowledged"), true);
+        const quint64 staleGeneration = model.generation();
+        model.applySnapshot(snapshot, staleGeneration);
+        QCOMPARE(model.property("recoveryReconciliation").toInt(), kReconciled);
+        QCOMPARE(model.property("keyAcknowledged").toInt(), kAckYes);
+
+        model.resetForNewGeneration();
+        model.applySnapshot(snapshot, staleGeneration);
 
         QCOMPARE(model.property("recoveryReconciliation").toInt(),
                  kReconciliationUnknown);
         QCOMPARE(model.property("keyAcknowledged").toInt(), kAckUnknown);
+        QVERIFY(!model.property("recoveryFactsKnown").toBool());
         QVERIFY(!model.statusSummary().contains(
             QStringLiteral("key backup is active")));
     }
