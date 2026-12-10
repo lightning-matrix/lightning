@@ -103,9 +103,12 @@ public:
     int liveHostCount() const;
     quint64 epochFor(const QString &uid) const;
 
-    // Vault lock: retire every live account and answer Locked only after each
-    // store owner has confirmed closure. OwnersRemain means the keys must not
-    // be released; the caller keeps the account visible and retries later.
+    // Vault lock: retire every live background host and answer Locked only
+    // after each store owner has confirmed closure. OwnersRemain means the
+    // keys must not be released; the caller keeps the account visible and
+    // retries later. This pool retires only its background hosts: the caller
+    // must have closed the foreground store (its registry record) first,
+    // otherwise the request can only answer OwnersRemain.
     enum class VaultLockResult : quint8 { Locked, OwnersRemain, Cancelled };
     quint64 requestVaultLock(std::function<void(VaultLockResult)> done);
     void cancelVaultLock(quint64 ticket);
@@ -227,6 +230,7 @@ private:
     void checkShutdownDrained();
     void checkVaultLocks();
     void answerVaultLock(VaultLockResult result);
+    void answerExpiredVaultLocks();
     bool vaultLockHeld() const { return m_vaultLockHold || !m_vaultLocks.isEmpty(); }
     void updateIdleTimers();
     bool writeParked(const QString &uid);

@@ -1571,6 +1571,28 @@ void SessionPool::answerVaultLock(VaultLockResult result)
     }
 }
 
+void SessionPool::answerExpiredVaultLocks()
+{
+    QList<std::function<void(VaultLockResult)>> expired;
+    for (auto it = m_vaultLocks.begin(); it != m_vaultLocks.end();) {
+        if (!it->deadline.hasExpired()) {
+            ++it;
+            continue;
+        }
+        expired.append(std::move(it->done));
+        it = m_vaultLocks.erase(it);
+    }
+    for (const auto &done : expired) {
+        if (done)
+            done(VaultLockResult::OwnersRemain);
+    }
+    if (!m_vaultLocks.isEmpty())
+        return;
+    m_vaultLockTimer.stop();
+    m_vaultLockHold = false;
+    schedule();
+}
+
 void SessionPool::checkVaultLocks()
 {
     if (m_vaultLocks.isEmpty()) {
@@ -1583,7 +1605,8 @@ void SessionPool::checkVaultLocks()
     if (!ownersLeft) {
         m_vaultLockHold = true;
         answerVaultLock(VaultLockResult::Locked);
-        m_vaultLockTimer.stop();
+        if (m_vaultLocks.isEmpty())
+            m_vaultLockTimer.stop();
         return;
     }
     bool expired = false;
@@ -1595,10 +1618,7 @@ void SessionPool::checkVaultLocks()
     }
     if (!expired)
         return;
-    m_vaultLockHold = false;
-    answerVaultLock(VaultLockResult::OwnersRemain);
-    m_vaultLockTimer.stop();
-    schedule();
+    answerExpiredVaultLocks();
 }
 
 void SessionPool::beginQuit()

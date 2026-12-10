@@ -345,7 +345,10 @@ bool PassphraseSecretStore::storeSecret(const QString &userId, const QString &ke
         return false;
     }
     QHash<QString, QString> candidate = m_secrets;
-    candidate.insert(key, value);
+    if (value.isEmpty())
+        candidate.remove(key);
+    else
+        candidate.insert(key, value);
     return persist(candidate);
 }
 

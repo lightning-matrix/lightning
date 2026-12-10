@@ -122,6 +122,7 @@ private Q_SLOTS:
     void aWrongPassphraseLeavesTheVaultLockedAndIntact();
     void aRestartedProviderReadsOnlyAfterUnlock();
     void aFailedWriteKeepsThePreviousSecret();
+    void anEmptyStoreClearsTheStaleSecretAndLetsTheNextWriteProceed();
     void anUnconfirmedWriteIsRejected();
     void twoAccountsAndProvidersStayIndependent();
     void aProviderWithoutACodecIsUnavailableAndNeverFallsBack();
@@ -259,6 +260,29 @@ void PassphraseSecretStoreTest::aFailedWriteKeepsThePreviousSecret()
                                QStringLiteral("second-value")));
     QCOMPARE(store.readSecret(user, QStringLiteral("accessToken")),
              QStringLiteral("first-value"));
+}
+
+void PassphraseSecretStoreTest::anEmptyStoreClearsTheStaleSecretAndLetsTheNextWriteProceed()
+{
+    QTemporaryDir root;
+    FakeVaultCodec codec;
+    const QString user = QStringLiteral("@alice:example.org");
+    PassphraseSecretStore store(vaultPathIn(root, QStringLiteral("alice")),
+                                accountFor(QStringLiteral("acct-alice"), user),
+                                factoryFor(&codec));
+
+    QVERIFY(store.enroll(QStringLiteral("empty passphrase")));
+    QVERIFY(store.storeSecret(user, QStringLiteral("refreshToken"),
+                              QStringLiteral("stale-refresh-token")));
+    QVERIFY2(store.storeSecret(user, QStringLiteral("refreshToken"), QString()),
+             qPrintable(store.lastError()));
+    QVERIFY(store.readSecret(user, QStringLiteral("refreshToken")).isEmpty());
+    QVERIFY(!store.lastReadFailed());
+    QVERIFY2(store.storeSecret(user, QStringLiteral("accessToken"),
+                               QStringLiteral("new-access-token")),
+             qPrintable(store.lastError()));
+    QCOMPARE(store.readSecret(user, QStringLiteral("accessToken")),
+             QStringLiteral("new-access-token"));
 }
 
 void PassphraseSecretStoreTest::anUnconfirmedWriteIsRejected()
@@ -419,6 +443,18 @@ void PassphraseSecretStoreTest::theRealVaultCodecIsNotPlaintextAndOnlyOpensWithI
              QStringLiteral("very-secret-access-token"));
     QCOMPARE(store.readSecret(user, QStringLiteral("mediaStoreKey")),
              QString(64, QLatin1Char('a')));
+    QVERIFY2(store.storeSecret(user, QStringLiteral("refreshToken"),
+                               QStringLiteral("stale-refresh-token")),
+             qPrintable(store.lastError()));
+    QVERIFY2(store.storeSecret(user, QStringLiteral("refreshToken"), QString()),
+             qPrintable(store.lastError()));
+    QVERIFY(store.readSecret(user, QStringLiteral("refreshToken")).isEmpty());
+    QVERIFY(!store.lastReadFailed());
+    QVERIFY2(store.storeSecret(user, QStringLiteral("accessToken"),
+                               QStringLiteral("new-access-token")),
+             qPrintable(store.lastError()));
+    QCOMPARE(store.readSecret(user, QStringLiteral("accessToken")),
+             QStringLiteral("new-access-token"));
 }
 #endif
 

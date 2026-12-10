@@ -125,6 +125,8 @@ private Q_SLOTS:
     void anAccountAdoptedIntoTheForegroundRestartsWhenItLeaves();
     void aRapidReturnToTheForegroundDoesNotLeaveASecondHostBehind();
     void vaultLockWaitsForEveryStoreOwner();
+    void vaultLockCanBeReRequestedFromAnOwnersRemainCallback();
+    void vaultLockTicketsDoNotExpireEachOther();
 
     void aBackgroundRotationIsAnsweredOnlyOnceTheKeyringHoldsIt();
     void anAbandonedReleaseLetsThePinRunAgain();
@@ -2178,6 +2180,88 @@ void SessionPoolTest::vaultLockWaitsForEveryStoreOwner()
     SessionPool::VaultLockResult second = SessionPool::VaultLockResult::OwnersRemain;
     pool->requestVaultLock([&](SessionPool::VaultLockResult result) { second = result; });
     QCOMPARE(second, SessionPool::VaultLockResult::Locked);
+
+    pool->resumeAfterVaultLock();
+    pool->shutdownAsync([] {});
+}
+
+void SessionPoolTest::vaultLockCanBeReRequestedFromAnOwnersRemainCallback()
+{
+    auto pool = makePool();
+    startPool(*pool);
+
+    const QString a = uidOf(1);
+    saveAccount(a);
+    const quint64 serial = claimForegroundStore(a);
+    QVERIFY(serial != 0);
+    m_registry->noteReleasing(serial);
+
+    SessionPool::VaultLockResult first = SessionPool::VaultLockResult::Locked;
+    SessionPool::VaultLockResult second = SessionPool::VaultLockResult::OwnersRemain;
+    bool secondAnswered = false;
+    bool rearmed = false;
+    pool->setVaultLockBudgetForTest(0);
+    pool->requestVaultLock([&](SessionPool::VaultLockResult result) {
+        first = result;
+        pool->setVaultLockBudgetForTest(5000);
+        pool->requestVaultLock([&](SessionPool::VaultLockResult secondResult) {
+            second = secondResult;
+            secondAnswered = true;
+        });
+        rearmed = true;
+    });
+
+    QVERIFY(rearmed);
+    QCOMPARE(first, SessionPool::VaultLockResult::OwnersRemain);
+    QVERIFY(!secondAnswered);
+    QVERIFY(!m_registry->records().isEmpty());
+
+    m_registry->noteClosed(serial, true);
+    m_registry->clearForTest();
+    QTRY_VERIFY_WITH_TIMEOUT(secondAnswered
+                                 && second == SessionPool::VaultLockResult::Locked,
+                             1000);
+
+    pool->resumeAfterVaultLock();
+    pool->shutdownAsync([] {});
+}
+
+void SessionPoolTest::vaultLockTicketsDoNotExpireEachOther()
+{
+    auto pool = makePool();
+    startPool(*pool);
+
+    const QString a = uidOf(1);
+    saveAccount(a);
+    const quint64 serial = claimForegroundStore(a);
+    QVERIFY(serial != 0);
+    m_registry->noteReleasing(serial);
+
+    bool longAnswered = false;
+    SessionPool::VaultLockResult longResult = SessionPool::VaultLockResult::OwnersRemain;
+    pool->setVaultLockBudgetForTest(5000);
+    pool->requestVaultLock([&](SessionPool::VaultLockResult result) {
+        longResult = result;
+        longAnswered = true;
+    });
+
+    bool shortAnswered = false;
+    SessionPool::VaultLockResult shortResult = SessionPool::VaultLockResult::Locked;
+    pool->setVaultLockBudgetForTest(0);
+    pool->requestVaultLock([&](SessionPool::VaultLockResult result) {
+        shortResult = result;
+        shortAnswered = true;
+    });
+
+    QVERIFY(shortAnswered);
+    QCOMPARE(shortResult, SessionPool::VaultLockResult::OwnersRemain);
+    QVERIFY(!longAnswered);
+
+    m_registry->noteClosed(serial, true);
+    m_registry->clearForTest();
+    QTRY_VERIFY_WITH_TIMEOUT(longAnswered
+                                 && longResult == SessionPool::VaultLockResult::Locked,
+                             1000);
 
     pool->resumeAfterVaultLock();
     pool->shutdownAsync([] {});

@@ -134,9 +134,18 @@ fn document_from_json(
             continue;
         }
         match name.as_str() {
-            ACCESS_TOKEN => credentials.access_token = Some(text.to_owned()),
-            REFRESH_TOKEN => credentials.refresh_token = Some(text.to_owned()),
-            OAUTH_CLIENT_ID => credentials.oauth_client_id = Some(text.to_owned()),
+            ACCESS_TOKEN => {
+                credentials.access_token =
+                    (!text.is_empty()).then(|| text.to_owned())
+            }
+            REFRESH_TOKEN => {
+                credentials.refresh_token =
+                    (!text.is_empty()).then(|| text.to_owned())
+            }
+            OAUTH_CLIENT_ID => {
+                credentials.oauth_client_id =
+                    (!text.is_empty()).then(|| text.to_owned())
+            }
             _ => return Err("unsupported-secret-name".to_owned()),
         }
     }
@@ -460,5 +469,38 @@ mod tests {
         );
         assert!(bad_key.contains("invalid-key"), "{bad_key}");
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn empty_credential_values_are_absent_from_the_vault() {
+        let path = temp_path("empty-credentials");
+        let reply = write(
+            &path,
+            PASSPHRASE,
+            "https://matrix.example.org",
+            PROVIDER,
+            "LIGHTNINGDEVICE1",
+            PROVIDER,
+            "{\"accessToken\":\"access-token-fixture\",\"refreshToken\":\"\"}",
+        );
+        assert!(parse(&reply)["ok"].as_bool().unwrap_or(false), "{reply}");
+
+        let reply = open(
+            &path,
+            PASSPHRASE,
+            "https://matrix.example.org",
+            PROVIDER,
+            "LIGHTNINGDEVICE1",
+            PROVIDER,
+        );
+        let value = parse(&reply);
+        assert!(value["ok"].as_bool().unwrap_or(false), "{reply}");
+        let secrets = value["secrets"].as_object().expect("secrets object");
+        assert_eq!(
+            secrets[ACCESS_TOKEN],
+            Value::String("access-token-fixture".to_owned())
+        );
+        assert!(!secrets.contains_key(REFRESH_TOKEN));
+        let _ = fs::remove_file(&path);
     }
 }
