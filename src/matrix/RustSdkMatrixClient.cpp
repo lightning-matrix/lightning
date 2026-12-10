@@ -7651,7 +7651,11 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
                     << matrix::e2ee::redactId(room.value(QStringLiteral("id")).toString())
                     << "unread=" << room.value(QStringLiteral("unread_count")).toInt()
                     << "highlight=" << room.value(QStringLiteral("highlight_count")).toInt()
-                    << "has_unread=" << room.value(QStringLiteral("has_unread_messages")).toBool();
+                    << "has_unread=" << room.value(QStringLiteral("has_unread_messages")).toBool()
+                    << "unread_threads_only="
+                    << room.value(QStringLiteral("unread_threads_only")).toBool()
+                    << "mention_in_threads="
+                    << room.value(QStringLiteral("mention_in_threads")).toBool();
             }
             observeHighlightCounts(QJsonArray{ room });
             noteRoomsChanged();

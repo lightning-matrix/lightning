@@ -1,7 +1,10 @@
 use super::*;
 use matrix_sdk::ruma::room_id;
+use std::ffi::{CStr, CString, c_void};
 use std::io::{Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 use std::time::{Duration, Instant};
 
 const ME: &str = "@example:localhost";
@@ -23,6 +26,7 @@ fn receipt(event_id: &str, thread: Option<&str>) -> serde_json::Value {
 struct Srv {
     bodies: Arc<Mutex<VecDeque<String>>>,
     addr: String,
+    refused_receipts: Arc<Mutex<std::collections::HashSet<String>>>,
 }
 
 fn read_request(stream: &mut TcpStream) -> String {
@@ -69,13 +73,16 @@ fn respond(stream: &mut TcpStream, status: &str, payload: &str) {
 
 fn serve() -> Srv {
     let bodies: Arc<Mutex<VecDeque<String>>> = Arc::new(Mutex::new(VecDeque::new()));
+    let refused_receipts = Arc::new(Mutex::new(std::collections::HashSet::new()));
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap().to_string();
     let queue = Arc::clone(&bodies);
+    let refused = Arc::clone(&refused_receipts);
     std::thread::spawn(move || {
         for stream in listener.incoming() {
             let Ok(mut stream) = stream else { break };
             let queue = Arc::clone(&queue);
+            let refused = Arc::clone(&refused);
             std::thread::spawn(move || {
                 let line = read_request(&mut stream);
                 let target = line.split_whitespace().nth(1).unwrap_or("").to_owned();
@@ -87,6 +94,17 @@ fn serve() -> Srv {
                     let body = queue.lock().unwrap().pop_front()
                         .unwrap_or_else(|| r#"{"next_batch":"idle"}"#.to_owned());
                     respond(&mut stream, "200 OK", &body);
+                } else if path.contains("/receipt/") {
+                    let event = path.rsplit('/').next().unwrap_or("")
+                        .replace("%24", "$").replace("%21", "!");
+                    if refused.lock().unwrap().contains(&event) {
+                        respond(&mut stream, "403 Forbidden",
+                                r#"{"errcode":"M_FORBIDDEN","error":"refused"}"#);
+                    } else {
+                        respond(&mut stream, "200 OK", "{}");
+                    }
+                } else if path.ends_with("/read_markers") {
+                    respond(&mut stream, "200 OK", "{}");
                 } else {
                     respond(&mut stream, "404 Not Found",
                             r#"{"errcode":"M_UNRECOGNIZED","error":"not served"}"#);
@@ -94,7 +112,7 @@ fn serve() -> Srv {
             });
         }
     });
-    Srv { bodies, addr }
+    Srv { bodies, addr, refused_receipts }
 }
 
 async fn sync_with_server_counts(client: &Client, srv: &Srv,
@@ -185,6 +203,67 @@ async fn client() -> (Srv, Client) {
     (srv, client)
 }
 
+static NEXT_BRIDGE: AtomicU64 = AtomicU64::new(0);
+
+struct Bridge {
+    handle: usize,
+    dir: PathBuf,
+}
+
+impl Bridge {
+    fn handle(&self) -> *mut c_void {
+        self.handle as *mut c_void
+    }
+}
+
+impl Drop for Bridge {
+    fn drop(&mut self) {
+        unsafe { crate::mx_rust_destroy(self.handle()) };
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+fn bridge(client: &Client) -> Bridge {
+    let dir = std::env::temp_dir().join(format!(
+        "lightning-unread-bridge-{}-{}",
+        std::process::id(),
+        NEXT_BRIDGE.fetch_add(1, AtomicOrdering::Relaxed),
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("store dir");
+    let store = CString::new(dir.to_string_lossy().as_ref()).expect("store path");
+    let handle = crate::mx_rust_create(store.as_ptr());
+    assert!(!handle.is_null(), "bridge handle");
+    let state = unsafe { &*(handle as *const crate::RustClient) };
+    *state.client.lock().unwrap() = Some(client.clone());
+    Bridge { handle: handle as usize, dir }
+}
+
+fn take_string(ptr: *mut std::ffi::c_char) -> String {
+    if ptr.is_null() {
+        return String::new();
+    }
+    let text = unsafe { CStr::from_ptr(ptr) }.to_string_lossy().into_owned();
+    unsafe { crate::mx_rust_free_cstring(ptr) };
+    text
+}
+
+async fn wait_for_queued(bridge: &Bridge, kind: &str) -> serde_json::Value {
+    let state = unsafe { &*(bridge.handle() as *const crate::RustClient) };
+    let deadline = Instant::now() + Duration::from_millis(3000);
+    while Instant::now() < deadline {
+        let queued: Vec<String> = state.events.lock().unwrap().drain(..).collect();
+        for raw in queued {
+            let value: serde_json::Value = serde_json::from_str(&raw).expect("queued JSON");
+            if value["type"] == kind {
+                return value;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("no {kind} event was queued");
+}
+
 async fn latest_visible(client: &Client) -> Option<String> {
     let room = client.get_room(room_id!("!unread:localhost")).unwrap();
     let timeline = TimelineBuilder::new(&room)
@@ -233,7 +312,7 @@ async fn our_receipt_on_the_newest_event_refreshes_the_row_cleared_before_the_sy
     assert_eq!(before["unread_count"], 2, "the server's count is shown at first: {before}");
 
     let target = matrix_sdk::ruma::EventId::parse("$m2").unwrap();
-    let (after, cleared) = crate::room_payload_after_receipt(&room, &*target).await;
+    let (after, cleared) = crate::room_payload_after_receipt(&room, &*target, false).await;
     assert!(cleared, "the receipt names the newest cached event");
     assert_eq!(after["unread_count"], 0, "the row follows our receipt: {after}");
     assert_eq!(after["highlight_count"], 0, "{after}");
@@ -248,7 +327,7 @@ async fn an_older_receipt_does_not_clear_a_row_with_a_newer_event() {
     wait_for_newest_cached(&client, "$m2").await;
     let room = client.get_room(room_id!("!unread:localhost")).unwrap();
     let target = matrix_sdk::ruma::EventId::parse("$m1").unwrap();
-    let (after, cleared) = crate::room_payload_after_receipt(&room, &*target).await;
+    let (after, cleared) = crate::room_payload_after_receipt(&room, &*target, false).await;
     assert!(!cleared, "the newest event is not covered");
     assert_eq!(after["unread_count"], 2, "the unseen message keeps its badge: {after}");
 }
@@ -292,4 +371,63 @@ async fn a_stable_poll_start_no_row_shows_does_not_leave_the_room_unread() {
         "m.poll":{"kind":"m.disclosed","max_selections":1,"question":{"m.text":[{"body":"q2"}]},
         "answers":[{"m.id":"a","m.text":[{"body":"a"}]},{"m.id":"b","m.text":[{"body":"b"}]}]}}});
     assert_eq!(read_then_receipt_where_lightning_puts_it(vec![edit]).await, 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_accepted_receipt_through_the_bridge_enqueues_a_cleared_row() {
+    let (srv, client) = client().await;
+    sync_with_server_counts(&client, &srv, vec![msg("$m1", 1), msg("$m2", 2)],
+                            None, "1", Some((2, 0))).await;
+    wait_for_newest_cached(&client, "$m2").await;
+    let bridge = bridge(&client);
+    let room = CString::new("!unread:localhost").unwrap();
+    let event = CString::new("$m2").unwrap();
+    let result = unsafe {
+        crate::mx_rust_send_read_receipt(bridge.handle(), room.as_ptr(), event.as_ptr())
+    };
+    assert_eq!(take_string(result), "");
+
+    let refreshed = wait_for_queued(&bridge, "room_refreshed").await;
+    assert_eq!(refreshed["room"]["unread_count"], 0, "{refreshed}");
+    assert_eq!(refreshed["room"]["highlight_count"], 0, "{refreshed}");
+    assert_eq!(refreshed["room"]["has_unread_messages"], false, "{refreshed}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_refused_moved_receipt_keeps_the_row_for_the_accepted_original() {
+    let (srv, client) = client().await;
+    let reaction = json!({"type":"m.reaction","event_id":"$react","sender":ALICE,
+        "origin_server_ts":3,"content":{"m.relates_to":
+            {"rel_type":"m.annotation","event_id":"$m2","key":"x"}}});
+    sync_with_server_counts(&client, &srv, vec![msg("$m1", 1), msg("$m2", 2), reaction],
+                            None, "1", Some((2, 0))).await;
+    wait_for_newest_cached(&client, "$react").await;
+    srv.refused_receipts.lock().unwrap().insert("$react".to_owned());
+    let bridge = bridge(&client);
+    let room = CString::new("!unread:localhost").unwrap();
+    let event = CString::new("$m2").unwrap();
+    let result = unsafe {
+        crate::mx_rust_send_read_receipt(bridge.handle(), room.as_ptr(), event.as_ptr())
+    };
+    assert_eq!(take_string(result), "");
+
+    let refreshed = wait_for_queued(&bridge, "room_refreshed").await;
+    assert_eq!(refreshed["room"]["unread_count"], 2,
+               "the moved $react receipt was refused, the accepted $m2 does not cover it: {refreshed}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn mark_room_read_sends_a_receipt_and_enqueues_a_cleared_row() {
+    let (srv, client) = client().await;
+    sync_with_server_counts(&client, &srv, vec![msg("$m1", 1), msg("$m2", 2)],
+                            None, "1", Some((2, 0))).await;
+    wait_for_newest_cached(&client, "$m2").await;
+    let bridge = bridge(&client);
+    let room = CString::new("!unread:localhost").unwrap();
+    let result = unsafe { crate::mx_rust_mark_room_read(bridge.handle(), room.as_ptr()) };
+    assert_eq!(take_string(result), "");
+
+    let refreshed = wait_for_queued(&bridge, "room_refreshed").await;
+    assert_eq!(refreshed["room"]["unread_count"], 0, "{refreshed}");
+    assert_eq!(refreshed["room"]["has_unread_messages"], false, "{refreshed}");
 }
