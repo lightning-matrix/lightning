@@ -26705,17 +26705,23 @@ mod group3_outcome_tests {
     enum Wrapper {
         PushRule,
         Report,
+        RoomReport,
+        UserReport,
         EventCache,
         MediaCache,
     }
 
     impl Wrapper {
-        const ALL: [Self; 4] = [Self::PushRule, Self::Report, Self::EventCache, Self::MediaCache];
+        const ALL: [Self; 6] = [
+            Self::PushRule, Self::Report, Self::RoomReport, Self::UserReport,
+            Self::EventCache, Self::MediaCache,
+        ];
 
         fn family(self) -> opoutcome::Family {
             match self {
                 Self::PushRule => opoutcome::Family::SettingsSync,
-                Self::Report | Self::EventCache => opoutcome::Family::Rooms,
+                Self::Report | Self::RoomReport | Self::UserReport
+                | Self::EventCache => opoutcome::Family::Rooms,
                 Self::MediaCache => opoutcome::Family::Media,
             }
         }
@@ -26737,6 +26743,18 @@ mod group3_outcome_tests {
                         take(super::mx_rust_report_message(
                             handle, room.as_ptr(), event.as_ptr(), reason.as_ptr(), op_id))
                     }
+                    Self::RoomReport => {
+                        let room = CString::new("!report:localhost").unwrap();
+                        let reason = CString::new("spam").unwrap();
+                        take(super::mx_rust_report_room(
+                            handle, room.as_ptr(), reason.as_ptr(), op_id))
+                    }
+                    Self::UserReport => {
+                        let user = CString::new("@troll:localhost").unwrap();
+                        let reason = CString::new("spam").unwrap();
+                        take(super::mx_rust_report_user(
+                            handle, user.as_ptr(), reason.as_ptr(), op_id))
+                    }
                     Self::EventCache => take(super::aboutinfo::mx_rust_event_cache_clear(handle, op_id)),
                     Self::MediaCache => take(super::mx_rust_media_cache_clear(handle, op_id)),
                 }
@@ -26755,7 +26773,7 @@ mod group3_outcome_tests {
         let (handle, dir) = bridge(&format!("ffi-group3-{wrapper:?}-{exception:?}-{retire}"));
         let bridge = state(handle);
         let lifecycle = bridge.timelines.lifecycle();
-        let server = if matches!(wrapper, Wrapper::Report) {
+        let server = if matches!(wrapper, Wrapper::Report | Wrapper::RoomReport) {
             attach_mock_joined(bridge, room_id!("!report:localhost"))
         } else {
             attach_mock(bridge)
@@ -27063,6 +27081,66 @@ mod group3_outcome_tests {
             assert_eq!(
                 request_count(bridge, &server, "POST", "/report/"), 1,
                 "one accepted report is exactly one backend request",
+            );
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn a_report_room_failure_is_one_reserved_typed_terminal() {
+        let (handle, dir) = bridge("ffi-group3-report-room");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let server = attach_mock_joined(bridge, room_id!("!report:localhost"));
+        let room = CString::new("!report:localhost").unwrap();
+        let reason = CString::new("spam").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_report_room(
+                handle, room.as_ptr(), reason.as_ptr(), 14301));
+            assert!(err.is_empty(), "room report refused: {err}");
+            let (command, found, _) = wait_any(handle, "room report result", 14301, |value| {
+                value["type"] == "report_room_result" && value["op_id"] == 14301
+            });
+            assert!(command, "the typed failure did not use the reserved terminal lane");
+            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
+            assert_eq!(found["room_id"], "!report:localhost");
+            assert_eq!(found["ok"], false);
+            assert!(!found["category"].as_str().unwrap_or_default().is_empty());
+            assert!(found.get("reason").is_none());
+            wait_settled(bridge, 14301, lifecycle);
+            assert_eq!(
+                request_count(bridge, &server, "POST", "/report"), 1,
+                "one accepted room report is exactly one backend request",
+            );
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn a_report_user_failure_is_one_reserved_typed_terminal() {
+        let (handle, dir) = bridge("ffi-group3-report-user");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let server = attach_mock(bridge);
+        let user = CString::new("@troll:localhost").unwrap();
+        let reason = CString::new("spam").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_report_user(
+                handle, user.as_ptr(), reason.as_ptr(), 14302));
+            assert!(err.is_empty(), "user report refused: {err}");
+            let (command, found, _) = wait_any(handle, "user report result", 14302, |value| {
+                value["type"] == "report_user_result" && value["op_id"] == 14302
+            });
+            assert!(command, "the typed failure did not use the reserved terminal lane");
+            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
+            assert_eq!(found["user_id"], "@troll:localhost");
+            assert_eq!(found["ok"], false);
+            assert!(!found["category"].as_str().unwrap_or_default().is_empty());
+            assert!(found.get("reason").is_none());
+            wait_settled(bridge, 14302, lifecycle);
+            assert_eq!(
+                request_count(bridge, &server, "POST", "/report"), 1,
+                "one accepted user report is exactly one backend request",
             );
             finish(handle, dir);
         }

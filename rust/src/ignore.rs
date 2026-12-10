@@ -140,17 +140,28 @@ fn report_request_config() -> RequestConfig {
     RequestConfig::new().disable_retry()
 }
 
-fn report_failure_category(http: &matrix_sdk::HttpError) -> &'static str {
+fn report_failure_category(
+    http: &matrix_sdk::HttpError,
+    unsupported_on_missing: bool,
+) -> &'static str {
     let http = match http {
         matrix_sdk::HttpError::Cached(inner) => inner.as_ref(),
         other => other,
     };
     if let Some(api) = http.as_client_api_error() {
         let status = api.status_code.as_u16();
-        if status == 404 || status == 405
-            || matches!(api.error_kind(), Some(ErrorKind::Unrecognized))
-        {
-            return "unsupported";
+        let unrecognized =
+            matches!(api.error_kind(), Some(ErrorKind::Unrecognized));
+        if status == 404 || status == 405 || unrecognized {
+            if unsupported_on_missing {
+                return "unsupported";
+            }
+            if unrecognized {
+                return "unrecognized";
+            }
+            if status == 404 {
+                return "not_found";
+            }
         }
         if status == 429 {
             return "rate_limited";
@@ -217,7 +228,7 @@ pub(crate) fn report_room(
         }
         let (ok, category) = match result {
             Ok(Ok(_)) => (true, ""),
-            Ok(Err(err)) => (false, report_failure_category(&err)),
+            Ok(Err(err)) => (false, report_failure_category(&err, true)),
             Err(_) => (false, "uncertain"),
         };
         crate::enqueue_terminal_routed(&terminal, None, None, report_result_payload(
@@ -262,7 +273,7 @@ pub(crate) fn report_user(
         }
         let (ok, category) = match result {
             Ok(Ok(_)) => (true, ""),
-            Ok(Err(err)) => (false, report_failure_category(&err)),
+            Ok(Err(err)) => (false, report_failure_category(&err, true)),
             Err(_) => (false, "uncertain"),
         };
         crate::enqueue_terminal_routed(&terminal, None, None, report_result_payload(
@@ -311,7 +322,7 @@ pub(crate) fn report_message(
         }
         let (ok, category) = match result {
             Ok(Ok(_)) => (true, ""),
-            Ok(Err(err)) => (false, report_failure_category(&err)),
+            Ok(Err(err)) => (false, report_failure_category(&err, false)),
             Err(_) => (false, "uncertain"),
         };
         crate::enqueue_terminal_routed(&terminal, None, None, json!({
@@ -502,7 +513,7 @@ mod tests {
             .await
             .expect_err("a 502 must not be retried into success");
         assert_eq!(reports.load(Ordering::SeqCst), 1);
-        assert_eq!(report_failure_category(&error), "uncertain");
+        assert_eq!(report_failure_category(&error, true), "uncertain");
     }
 
     #[tokio::test]
@@ -519,7 +530,7 @@ mod tests {
             .await
             .expect_err("a dropped response must fail");
         assert_eq!(reports.load(Ordering::SeqCst), 1);
-        assert_eq!(report_failure_category(&error), "uncertain");
+        assert_eq!(report_failure_category(&error, true), "uncertain");
     }
 
     #[tokio::test]
@@ -536,7 +547,7 @@ mod tests {
             .await
             .expect_err("403 is a refusal");
         assert_eq!(reports.load(Ordering::SeqCst), 1);
-        assert_eq!(report_failure_category(&error), "forbidden");
+        assert_eq!(report_failure_category(&error, true), "forbidden");
     }
 
     #[tokio::test]
@@ -560,13 +571,30 @@ mod tests {
             .await
             .expect_err("user endpoint is absent");
         assert_eq!(reports.load(Ordering::SeqCst), 2);
-        assert_eq!(report_failure_category(&room), "unsupported");
-        assert_eq!(report_failure_category(&user), "unsupported");
+        assert_eq!(report_failure_category(&room, true), "unsupported");
+        assert_eq!(report_failure_category(&user, true), "unsupported");
         let seen = lines.lock().unwrap();
         assert!(seen.iter().any(|line| line.contains("/rooms/")
             && line.contains("/report")));
         assert!(seen.iter().any(|line| line.contains("/users/")
             && line.contains("/report")));
+    }
+
+    #[tokio::test]
+    async fn a_missing_message_report_stays_not_found() {
+        let (homeserver, reports, _) = serve(Reply::Unsupported);
+        let client = test_client(&homeserver).await;
+        let request = report_content::v3::Request::new(
+            room_id!("!r:example.org").to_owned(),
+            event_id!("$e:example.org").to_owned(),
+        );
+        let error = client
+            .send(request)
+            .with_request_config(report_request_config())
+            .await
+            .expect_err("a missing event must fail");
+        assert_eq!(reports.load(Ordering::SeqCst), 1);
+        assert_eq!(report_failure_category(&error, false), "not_found");
     }
 
     #[test]
