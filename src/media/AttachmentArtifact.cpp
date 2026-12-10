@@ -544,10 +544,6 @@ void AttachmentArtifactStore::clearAccount()
         m_permits->cancel(m_permitRequests.take(serial));
         onJobRetired(serial);
     }
-    for (const Entry &entry : std::as_const(m_entries)) {
-        for (const Revision &revision : entry.revisions)
-            QFile::remove(revision.path);
-    }
     m_entries.clear();
 }
 
