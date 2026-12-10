@@ -1339,8 +1339,10 @@ mod tests {
         use matrix_sdk::ruma::events::room::message::{
             MessageType, RoomMessageEventContent,
         };
+        use matrix_sdk::ruma::events::room::MediaSource;
         use matrix_sdk::ruma::events::AnyMessageLikeEventContent;
         use matrix_sdk::ruma::{event_id, mxc_uri, room_id, RoomId};
+        use matrix_sdk_base::media::store::IgnoreMediaRetentionPolicy;
         use matrix_sdk::send_queue::{LocalEchoContent, RoomSendQueueUpdate};
         use matrix_sdk::test_utils::client::MockClientBuilder;
         use matrix_sdk::test_utils::mocks::MatrixMockServer;
@@ -1357,6 +1359,14 @@ mod tests {
         const KEY: [u8; 32] = [0x5C; 32];
         const OWNER: usize = 42_014;
         const ATTACHMENT_BYTES: &[u8] = b"durable attachment bytes";
+        const PREPARED_BYTES: &[u8] = b"reviewed but never handed to the SDK";
+
+        fn prepared_request() -> MediaRequestParameters {
+            MediaRequestParameters {
+                source: MediaSource::Plain(mxc_uri!("mxc://localhost/prepared").to_owned()),
+                format: MediaFormat::File,
+            }
+        }
 
         struct Store(PathBuf);
 
@@ -1859,11 +1869,18 @@ mod tests {
             let room = client.get_room(&rid).expect("the seeded room is loaded");
             match mode {
                 "prepared" => {
-                    std::fs::write(
-                        store.join("prepared-attachment.bin"),
-                        b"reviewed but never handed to the SDK",
-                    )
-                    .expect("prepared bytes");
+                    client
+                        .media_store()
+                        .lock()
+                        .await
+                        .expect("media store")
+                        .add_media_content(
+                            &prepared_request(),
+                            PREPARED_BYTES.to_vec(),
+                            IgnoreMediaRetentionPolicy::No,
+                        )
+                        .await
+                        .expect("prepared payload");
                     std::fs::write(&marker, b"prepared").expect("marker");
                 }
                 "queued_text" => {
@@ -1964,6 +1981,16 @@ mod tests {
                 snapshot.rows.is_empty(),
                 "an unaccepted preparation appeared as an accepted outbox row"
             );
+            let kept = client
+                .media_store()
+                .lock()
+                .await
+                .expect("media store")
+                .get_media_content(&prepared_request())
+                .await
+                .expect("prepared payload read")
+                .expect("the prepared payload survived the restart");
+            assert_eq!(kept, PREPARED_BYTES);
         }
 
         #[tokio::test(flavor = "multi_thread")]

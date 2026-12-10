@@ -2,6 +2,7 @@
 
 #include <QByteArray>
 #include <QHash>
+#include <QList>
 #include <QMutex>
 #include <QObject>
 #include <QSet>
@@ -70,6 +71,8 @@ public:
     // its last reader is closed; later revisions do not replace its bytes.
     std::unique_ptr<QIODevice> openReader(const QString &id, quint64 revision);
     QString pathFor(const QString &id, quint64 revision) const;
+    // The returned token may outlive this store and be destroyed on a worker.
+    std::shared_ptr<const void> retainRevision(const QString &id, quint64 revision) const;
 
     bool release(const QString &id);
     void cancel(const QString &id);
@@ -95,6 +98,7 @@ private:
     struct Revision
     {
         QString path;
+        std::shared_ptr<const void> file;
         qint64 length = 0;
         QByteArray sha256;
         int readers = 0;
@@ -130,7 +134,7 @@ private:
     QHash<quint64, QString> m_liveTasks;
     quint64 m_nextSerial = 1;
     quint64 m_generation = 0;
-    std::unique_ptr<QTemporaryDir> m_dir;
+    std::shared_ptr<QTemporaryDir> m_dir;
     std::shared_ptr<AttachmentArtifactControl> m_control;
     QThread *m_thread = nullptr;
     AttachmentArtifactWorker *m_worker = nullptr;
