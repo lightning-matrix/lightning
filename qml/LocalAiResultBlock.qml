@@ -98,10 +98,10 @@ Rectangle {
             visible: active
             source: "LocalAiTranslationResultBar.qml"
             onLoaded: if (item) {
-                item.roomId = root.roomId
-                item.eventId = root.eventId
-                item.paneId = root.paneId
-                item.viewRootId = root.viewRootId
+                item.roomId = Qt.binding(function() { return root.roomId })
+                item.eventId = Qt.binding(function() { return root.eventId })
+                item.paneId = Qt.binding(function() { return root.paneId })
+                item.viewRootId = Qt.binding(function() { return root.viewRootId })
             }
         }
 
