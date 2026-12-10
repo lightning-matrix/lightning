@@ -611,6 +611,20 @@ private Q_SLOTS:
         QVERIFY(sourceCombo->property("activeFocusOnTab").toBool());
         QVERIFY(targetCombo->property("activeFocusOnTab").toBool());
 
+        {
+            auto *bar = findItem(m_root,
+                                 QStringLiteral("translationResultBar"));
+            qWarning() << "diag installedPairs="
+                       << (bar ? QQmlProperty::read(bar, "installedPairs")
+                                   .toList().size()
+                               : -1)
+                       << "fakeModels=" << m_fakeAi->m_models.size()
+                       << "targetCount="
+                       << targetCombo->property("count").toInt()
+                       << "sourceCount="
+                       << sourceCombo->property("count").toInt();
+        }
+
         targetCombo->forceActiveFocus();
         QTRY_VERIFY(targetCombo->hasActiveFocus());
         QVERIFY(activateCombo(targetCombo, QStringLiteral("fr")));
