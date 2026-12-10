@@ -504,7 +504,7 @@ private Q_SLOTS:
                                           QStringLiteral("outboxList"));
         QVERIFY(outboxList);
         QTRY_VERIFY(rowAt(outboxList, 0));
-        QVERIFY(outboxList->forceActiveFocus());
+        QTRY_VERIFY(outboxList->hasActiveFocus());
         QSignalSpy opened(f.outbox.get(), &OutboxModel::openConversationRequested);
         QTest::keyClick(f.window, Qt::Key_A, Qt::ControlModifier);
         QTRY_COMPARE(opened.count(), 1);

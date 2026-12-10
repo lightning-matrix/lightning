@@ -306,8 +306,10 @@ terminal update becomes `unknown`.
 
 Only `LocalEchoContent::Event` rows are projected; redactions and reactions are
 not outbox messages. The SDK global broadcast carries no `MediaUpload`
-progress (that event is per-room only), so `progress` is null and a queued
-request stays `queued` until an error or `sent` update arrives.
+progress (that event is per-room only), so `progress` stays null until an
+error or `sent` update arrives. An attachment whose stored content already
+has a media URI is projected as `uploaded`; retrying an attachment whose
+upload never finished marks it as restarted from byte zero.
 
 ### FFI
 
@@ -352,9 +354,10 @@ redaction.
         "size": 4096,
         "filename": "display name only, no directory"
       } | null,
-      "state": "queued" | "sending" | "waiting_retry" | "action_needed" |
-               "cancelling" | "sent" | "unknown",
+      "state": "queued" | "sending" | "uploaded" | "waiting_retry" |
+               "action_needed" | "cancelling" | "sent" | "unknown",
       "progress": { "current": 0, "total": 0 } | null,
+      "progress_restarted": false,
       "retryable": false,
       "cancelable": true,
       "error_category": "network" | "rate_limited" | "forbidden" | "invalid" |
