@@ -148,6 +148,23 @@ enum LaggedOutcome<'a> {
 /// Reconciles a lagged receiver from the queue's echo snapshot: a present
 /// queued echo resumes on the fresh receiver, a wedged echo is terminal, and
 /// a missing echo must not wait for a sent update that may have been dropped.
+fn wedge_category(error: &matrix_sdk::QueueWedgeError) -> &'static str {
+    // Only the variant name is exposed; its payload can carry ids or server text.
+    let debug = format!("{error:?}");
+    let variant: String = debug
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+        .collect();
+    match variant.as_str() {
+        "InvalidMimeType" => "unsupported_media",
+        "MissingMediaContent" => "media_unavailable",
+        "InsecureDevices" | "IdentityViolations" => "unverified_devices",
+        "CrossVerificationRequired" => "verification_required",
+        "GenericApiError" => "server_refused",
+        _ => "action_needed",
+    }
+}
+
 fn lagged_outcome<'a>(
     echoes: impl IntoIterator<Item = (impl AsRef<str>, Option<&'a str>)>,
     transaction_id: &str,
@@ -334,7 +351,7 @@ pub(crate) fn send_durable(
                                 matrix_sdk::send_queue::LocalEchoContent::Event {
                                     send_error: Some(error),
                                     ..
-                                } => Some(classify_send_error(error)),
+                                } => Some(wedge_category(error)),
                                 _ => None,
                             };
                             (echo.transaction_id.as_str().to_owned(), category)
