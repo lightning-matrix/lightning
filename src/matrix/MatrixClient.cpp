@@ -1,6 +1,34 @@
 #include "matrix/MatrixClient.h"
 
 #include <QCoreApplication>
+#include <utility>
+
+MatrixClient::MatrixClient(QObject *parent) : QObject(parent)
+{
+    connect(this, &MatrixClient::attachmentQueueFinished, this,
+            [this](quint64 opId) {
+        auto it = m_attachmentSources.find(sessionGeneration());
+        if (it == m_attachmentSources.end())
+            return;
+        it.value().remove(opId);
+        if (it.value().isEmpty())
+            m_attachmentSources.erase(it);
+    });
+    connect(this, &MatrixClient::backendRetired, this,
+            [this](quint64 generation) { takeAttachmentSources(generation); });
+}
+
+void MatrixClient::retainAttachmentSource(
+    quint64 opId, std::shared_ptr<const void> source)
+{
+    if (opId != 0)
+        m_attachmentSources[sessionGeneration()].insert(opId, std::move(source));
+}
+
+MatrixClient::AttachmentSources MatrixClient::takeAttachmentSources(quint64 generation)
+{
+    return m_attachmentSources.take(generation);
+}
 
 // The interface's moc code lives here, plus the one piece of shared wording
 // every client needs: the text for a redaction failure category.
