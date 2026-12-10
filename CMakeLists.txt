@@ -1610,6 +1610,7 @@ set(APP_QML_FILES
     qml/UnifiedInboxSection.qml
     qml/CatchUpCard.qml
     qml/FollowUpsList.qml
+    qml/OutboxList.qml
     qml/CallAgendaPanel.qml
     qml/LabsConcurrentAccountsCard.qml
     qml/LocalAiSettings.qml
