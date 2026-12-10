@@ -1129,6 +1129,8 @@ private:
                                      const QString &deviceId,
                                      quint64 generation);
     void applyPendingTrustRefusals(bool &trustChanged);
+    void learnSfuGeneration(quint64 generation);
+    void drainPendingTrustRefusals();
     quint64 m_mediaBlockGenerationForTest = 0;
     QSet<QString> m_unsupportedCodecLogged;
     int m_participantsRevision = 0;

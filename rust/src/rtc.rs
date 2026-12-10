@@ -6200,11 +6200,7 @@ pub(crate) fn register_rtc_handlers(
                     );
                     enqueue(&events, olm_failure_event(
                         sender,
-                        format!(
-                            "an olm to-device message from them would not \
-                             decrypt on this device, so if it was carrying \
-                             the key the key never arrived ({cause})"
-                        ),
+                        generic_to_device_failure_reason(&cause),
                         timelines.lifecycle(),
                     ));
                 }
@@ -6214,6 +6210,13 @@ pub(crate) fn register_rtc_handlers(
     }
 
     RtcHandlerGuards { _guards: guards }
+}
+
+fn generic_to_device_failure_reason(cause: &str) -> String {
+    format!(
+        "a to-device event from them could not be processed on this \
+         device; if it carried a call key, the key did not arrive ({cause})"
+    )
 }
 
 fn olm_failure_event(
@@ -6422,6 +6425,18 @@ mod tests {
             events.lock().expect("events queue").is_empty(),
             "another room's key must not warn the live call",
         );
+    }
+
+    #[test]
+    fn a_generic_discard_does_not_claim_the_call_media_failed() {
+        let reason = generic_to_device_failure_reason("cause: unknown device");
+        assert!(reason.contains("could not be processed"));
+        assert!(!reason.contains("would not decrypt"));
+        assert!(!reason.contains("audio and video"));
+        let event = olm_failure_event("@alice:example.org", reason, 11);
+        assert_eq!(event["type"], "rtc_key_discarded");
+        assert!(event.get("room_id").is_none());
+        assert!(event.get("call_generation").is_none());
     }
 
     #[test]

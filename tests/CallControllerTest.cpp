@@ -1738,6 +1738,73 @@ private Q_SLOTS:
                  QStringLiteral("device_trust_refused"));
     }
 
+    void aTrustRefusalWaitsForTheSfuGeneration()
+    {
+        BlockedMediaCall fixture;
+        SfuCallController &call = fixture.call;
+        QVERIFY(setSfuGeneration(call, 0));
+        Q_EMIT fixture.client.rtcMediaKeyTrustRefused(
+            fixture.room, BlockedMediaCall::kGeneration,
+            QStringLiteral("@alice:example.org"), QStringLiteral("ALICEDEV"));
+        QVERIFY(mediaBlockReason(call, kBlockedAlice).isEmpty());
+
+        QSignalSpy blocked(&call,
+                           &SfuCallController::remoteMediaBlockedChanged);
+        QSignalSpy participants(&call,
+                                &SfuCallController::participantsChanged);
+        QVERIFY(setSfuGeneration(call, BlockedMediaCall::kGeneration));
+        QCOMPARE(mediaBlockReason(call, kBlockedAlice),
+                 QStringLiteral("device_trust_refused"));
+        QVERIFY(blocked.count() > 0);
+        QVERIFY(participants.count() > 0);
+    }
+
+    void aHashedRefusalWaitsForTheDelayedMembership()
+    {
+        RecordingCallClient client;
+        RtcController rtc;
+        SfuCallController call;
+        const QString room = QStringLiteral("!hashed-delayed:example.org");
+        const QString hash = QStringLiteral("HASH_ALICE");
+        rtc.setClient(&client);
+        rtc.setPokeCoalesceMsForTest(0);
+        call.setClient(&client);
+        call.setRtcController(&rtc);
+        RtcSessionData session;
+        session.roomId = room;
+        RtcParticipant alice;
+        alice.userId = QStringLiteral("@alice:example.org");
+        alice.deviceId = QStringLiteral("ALICEDEV");
+        alice.rtcIdentity = QStringLiteral("@alice:example.org:ALICEDEV");
+        alice.hashedRtcIdentity = hash;
+        alice.intent = QStringLiteral("audio");
+        alice.wireFormat = QStringLiteral("rtc");
+        session.participants.append(alice);
+        rtc.refresh(room);
+        const quint64 sessionOp = client.lastSessionOp;
+        call.setMembershipForTest(room, QString());
+        call.setCallStateForTest(SfuCallController::State::Connected);
+        call.setOwnIdentityForTest(QStringLiteral("@me:example.org:MEDEV"));
+        call.ingestParticipantsForTest(
+            { sfuParticipant(hash, QStringLiteral("PA_ALICE"), {}) });
+        QVERIFY(setSfuGeneration(call, 7));
+
+        Q_EMIT client.rtcMediaKeyTrustRefused(
+            room, 7, QStringLiteral("@alice:example.org"),
+            QStringLiteral("ALICEDEV"));
+        QVERIFY(mediaBlockReason(call, hash).isEmpty());
+
+        QSignalSpy blocked(&call,
+                           &SfuCallController::remoteMediaBlockedChanged);
+        QSignalSpy participants(&call,
+                                &SfuCallController::participantsChanged);
+        client.answerSession(sessionOp, session);
+        QCOMPARE(mediaBlockReason(call, hash),
+                 QStringLiteral("device_trust_refused"));
+        QVERIFY(blocked.count() > 0);
+        QVERIFY(participants.count() > 0);
+    }
+
     void aTrustRefusalIsRetiredWhenThePeerLeaves()
     {
         BlockedMediaCall fixture;

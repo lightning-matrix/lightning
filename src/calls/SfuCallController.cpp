@@ -404,6 +404,7 @@ void SfuCallController::setRtcController(RtcController *rtc)
                 distributeKeyIfNeeded();
                 rebuildModels();
                 reconcileBlockedMediaStreams();
+                drainPendingTrustRefusals();
                 retryPendingAnnotations();
                 if (m_state == State::Connected && m_sfuGeneration != 0
                     && !m_publishFallbackTried) {
@@ -1909,10 +1910,11 @@ bool SfuCallController::join(const QString &roomId, bool withVideo)
     m_publisherParticipants.clear();
     m_inboundRingKeys.clear();
     clearIdentityReconciliationState();
+    m_pendingTrustRefusals.clear();
+    m_pendingTrustRefusalSequence = 0;
     if (!m_blockedMediaTracks.isEmpty() || !m_trustRefusedPeers.isEmpty()) {
         m_blockedMediaTracks.clear();
         m_trustRefusedPeers.clear();
-        m_pendingTrustRefusals.clear();
         Q_EMIT remoteMediaBlockedChanged();
     }
     m_retiredProbeLimits.clear();
@@ -2349,7 +2351,7 @@ void SfuCallController::onSfuConnectionEvent(const QVariantMap &event)
     if (id < 0 || id >= m_connectionFocusUrls.size() || generation == 0)
         return;
     if (m_sfuGeneration == 0)
-        m_sfuGeneration = generation;
+        learnSfuGeneration(generation);
     if (generation != m_sfuGeneration || id == 0)
         return;
 #ifdef HAVE_LIGHTNING_WEBRTC
@@ -2647,10 +2649,11 @@ void SfuCallController::suspendSfuSession()
         Q_EMIT mediaStateChanged();
         Q_EMIT shareAudioStatusChanged();
     }
+    m_pendingTrustRefusals.clear();
+    m_pendingTrustRefusalSequence = 0;
     if (!m_blockedMediaTracks.isEmpty() || !m_trustRefusedPeers.isEmpty()) {
         m_blockedMediaTracks.clear();
         m_trustRefusedPeers.clear();
-        m_pendingTrustRefusals.clear();
         Q_EMIT remoteMediaBlockedChanged();
         Q_EMIT participantsChanged();
     }
@@ -3730,13 +3733,19 @@ void SfuCallController::onMediaKeyTrustRefused(const QString &roomId,
     const quint64 current = trustRefusalGeneration();
     // The producer captured the live SFU registration; a refusal for another
     // room or an older call/receive instance cannot touch this call's peers.
-    if (!active() || m_roomId.isEmpty() || roomId != m_roomId)
+    if (!active() || m_roomId.isEmpty() || roomId != m_roomId
+        || callGeneration == 0)
         return;
-    if (callGeneration == 0 || current == 0 || callGeneration != current)
+    if (current == 0) {
+        // The live call's SFU generation may arrive after its first key.
+        rememberPendingTrustRefusal(sender, deviceId, callGeneration);
+        return;
+    }
+    if (callGeneration != current)
         return;
     const QString identity = mediaKeyPeerIdentity(sender, deviceId);
     if (identity.isEmpty()) {
-        rememberPendingTrustRefusal(sender, deviceId, current);
+        rememberPendingTrustRefusal(sender, deviceId, callGeneration);
         return;
     }
     if (!applyTrustRefusal(identity, current))
@@ -3816,6 +3825,10 @@ void SfuCallController::applyPendingTrustRefusals(bool &trustChanged)
     const quint64 current = trustRefusalGeneration();
     for (auto it = m_pendingTrustRefusals.begin();
          it != m_pendingTrustRefusals.end();) {
+        if (current == 0) {
+            ++it;
+            continue;
+        }
         if (it->generation != current) {
             it = m_pendingTrustRefusals.erase(it);
             continue;
@@ -3830,6 +3843,25 @@ void SfuCallController::applyPendingTrustRefusals(bool &trustChanged)
             trustChanged = true;
         it = m_pendingTrustRefusals.erase(it);
     }
+}
+
+void SfuCallController::learnSfuGeneration(quint64 generation)
+{
+    const bool first = m_sfuGeneration == 0;
+    m_sfuGeneration = generation;
+    if (first && generation != 0)
+        drainPendingTrustRefusals();
+}
+
+void SfuCallController::drainPendingTrustRefusals()
+{
+    bool trustChanged = false;
+    applyPendingTrustRefusals(trustChanged);
+    if (!trustChanged)
+        return;
+    Q_EMIT remoteMediaBlockedChanged();
+    Q_EMIT participantsChanged();
+    rebuildModels();
 }
 
 void SfuCallController::pruneDepartedInboundRings()
@@ -5510,10 +5542,11 @@ void SfuCallController::teardown(State finalState, const QString &error)
     m_publisherParticipants.clear();
     m_remoteTrackMuted.clear();
     m_unsupportedCodecLogged.clear();
+    m_pendingTrustRefusals.clear();
+    m_pendingTrustRefusalSequence = 0;
     if (!m_blockedMediaTracks.isEmpty() || !m_trustRefusedPeers.isEmpty()) {
         m_blockedMediaTracks.clear();
         m_trustRefusedPeers.clear();
-        m_pendingTrustRefusals.clear();
         Q_EMIT remoteMediaBlockedChanged();
     }
     m_retiredProbeLimits.clear();
@@ -7582,7 +7615,7 @@ void SfuCallController::setMediaBlockGenerationForTest(quint64 generation)
 
 void SfuCallController::setSfuGenerationForTest(quint64 generation)
 {
-    m_sfuGeneration = generation;
+    learnSfuGeneration(generation);
 }
 
 void SfuCallController::setMediaProbeSequenceForTest(quint64 sequence)
