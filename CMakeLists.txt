@@ -1446,6 +1446,8 @@ set(APP_QML_FILES
     qml/CreatePollDialog.qml
     qml/VideoPlayerCard.qml
     qml/SharedPlaybackVideo.qml
+    qml/SharedPlaybackCard.qml
+    qml/SharedPlaybackBar.qml
     qml/AudioPlayerCard.qml
     qml/CoverArtButton.qml
     qml/VoiceMiniPlayer.qml
@@ -7682,6 +7684,23 @@ if(BUILD_TESTING)
     add_test(NAME shared-playback-video-qml
              COMMAND shared-playback-video-qml-test)
     set_tests_properties(shared-playback-video-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # Contextual invitation and joined-player controls: menu eligibility,
+    # paused Join, explicit Follow, local pause, seek and Leave with no sound
+    # before consent and finite ended/disconnected/error states.
+    qt_add_executable(shared-playback-qml-test
+        tests/SharedPlaybackQmlTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(shared-playback-qml-test)
+    target_compile_definitions(shared-playback-qml-test PRIVATE
+        QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
+    target_link_libraries(shared-playback-qml-test
+        PRIVATE Qt6::Multimedia Qt6::Test)
+    add_test(NAME shared-playback-qml
+             COMMAND shared-playback-qml-test)
+    set_tests_properties(shared-playback-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # The app-owned voice/audio player: a clip survives a room switch with its

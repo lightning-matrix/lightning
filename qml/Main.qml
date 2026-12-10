@@ -673,6 +673,40 @@ ApplicationWindow {
                        && !(window.voicePane
                             && window.voicePane.voiceDockShown)))
     }
+    SharedPlaybackBar {
+        id: sharedPlaybackDock
+        objectName: "sharedPlaybackDock"
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: voiceDockFallback.visible ? voiceDockFallback.top
+                                                   : parent.bottom
+        z: 6
+        controller: app.sharedPlayback
+        player: {
+            if (typeof app.sharedPlaybackPlayer === "undefined"
+                    || !app.sharedPlaybackPlayer)
+                return null
+            return app.sharedPlaybackPlayer
+        }
+        timelineModel: app.timeline
+        video: {
+            var invitation = typeof app.sharedPlaybackInvitation !== "undefined"
+                             ? app.sharedPlaybackInvitation : ({})
+            var source = invitation && invitation.source
+                         ? invitation.source : ({})
+            return source.kind === "video"
+        }
+        title: {
+            var invitation = typeof app.sharedPlaybackInvitation !== "undefined"
+                             ? app.sharedPlaybackInvitation : ({})
+            var source = invitation && invitation.source
+                         ? invitation.source : ({})
+            return source.filename || ""
+        }
+        shown: app.sharedPlayback.sessionId.length > 0
+               && !app.appLock.locked
+               && (app.currentScreen === 1 || app.currentScreen === 2)
+    }
     function focusVoicePlayer() {
         if (voiceMiniPlayer.wanted) {
             voiceMiniPlayer.focusCard()
