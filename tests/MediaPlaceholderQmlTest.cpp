@@ -1445,11 +1445,20 @@ QtObject {
         QVERIFY(captionBody != nullptr && captionBody->isVisible());
 
         QVariantMap segmentFixture = captionFixture;
+        QVariantMap richSegment;
+        richSegment.insert(QStringLiteral("kind"), 0);
+        richSegment.insert(QStringLiteral("text"),
+                           QStringLiteral("Sunset over the harbour"));
+        richSegment.insert(QStringLiteral("language"), QString{});
+        QVariantMap codeSegment;
+        codeSegment.insert(QStringLiteral("kind"), 1);
+        codeSegment.insert(QStringLiteral("text"), QStringLiteral("x = 1"));
+        codeSegment.insert(QStringLiteral("language"), QString{});
         segmentFixture.insert(QStringLiteral("messageSegments"),
-                              QVariantList{ QVariantMap{
-                                  { QStringLiteral("kind"), 0 },
-                                  { QStringLiteral("text"),
-                                    QStringLiteral("Sunset over the harbour") } } });
+                              QVariantList{richSegment, codeSegment});
+        segmentFixture.insert(
+            QStringLiteral("formattedBody"),
+            QStringLiteral("<p>Sunset over the harbour</p><pre>x = 1</pre>"));
         Delegate segmented;
         QVERIFY(createDelegate(controller, segmentFixture, segmented));
         QVERIFY2(QQmlProperty::read(segmented.root,
@@ -1463,9 +1472,24 @@ QtObject {
                 QStringLiteral("messageSegmentText"));
             if (segmentBody && segmentBody->isVisible())
                 break;
+            segmented.root->polish();
             QTest::qWait(20);
         }
-        QVERIFY(segmentBody != nullptr && segmentBody->isVisible());
+        QVERIFY2(segmentBody != nullptr && segmentBody->isVisible(),
+                 qPrintable(QStringLiteral(
+                                "segmentBody=%1 hasSegments=%2 segments=%3 "
+                                "warnings=%4")
+                     .arg(segmentBody != nullptr)
+                     .arg(QQmlProperty::read(
+                              segmented.root,
+                              QStringLiteral("hasMessageSegments"))
+                              .toBool())
+                     .arg(QQmlProperty::read(
+                              segmented.root,
+                              QStringLiteral("messageSegments"))
+                              .toList()
+                              .size())
+                     .arg(segmented.warnings.join(QLatin1Char('|')))));
 
         setScale(ordinary);
         setScale(caption);
