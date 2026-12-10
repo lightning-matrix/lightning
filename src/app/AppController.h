@@ -65,6 +65,9 @@
 #include "models/UnifiedInboxModel.h"
 #include "app/NotificationNotices.h"
 #include "text/SpellChecker.h"
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+#include "summaries/SummaryController.h"
+#endif
 
 #include <QByteArray>
 #include <QElapsedTimer>
@@ -309,12 +312,10 @@ class AppController : public QObject
     Q_PROPERTY(QString verificationState READ verificationState NOTIFY verificationStateChanged)
     // Wording only, never trust: which side the flow verifies, read when it
     // started ("this_session", "other_session", "other_user", or "" when
-    // this session's state was undetermined), and the closed category a
-    // terminal flow ended with.
+    // this session's state was undetermined), and why a "cancelled" flow
+    // ended ("mismatch", "user", "timeout", or "").
     Q_PROPERTY(QString verificationRole READ verificationRole NOTIFY verificationStateChanged)
     Q_PROPERTY(QString verificationCancelReason READ verificationCancelReason NOTIFY verificationStateChanged)
-    Q_PROPERTY(QString verificationFailureCategory READ verificationFailureCategory NOTIFY verificationStateChanged)
-    Q_PROPERTY(QString verificationTerminalText READ verificationTerminalText NOTIFY verificationStateChanged)
     Q_PROPERTY(QVariantList verificationEmojis READ verificationEmojis NOTIFY verificationStateChanged)
     Q_PROPERTY(QVariantList verificationDecimals READ verificationDecimals NOTIFY verificationStateChanged)
 
@@ -486,6 +487,7 @@ class AppController : public QObject
                    CONSTANT)
     Q_PROPERTY(VoiceRecorder* voiceRecorder READ voiceRecorder CONSTANT)
     Q_PROPERTY(QObject *ai READ ai CONSTANT)
+    Q_PROPERTY(QObject *summaries READ summaries CONSTANT)
     Q_PROPERTY(QString voiceOwner READ voiceOwner NOTIFY voiceOwnerChanged)
     Q_PROPERTY(MediaPlaybackController* playback READ playback CONSTANT)
     Q_PROPERTY(VoicePlaybackController* voicePlayback READ voicePlayback
@@ -873,6 +875,7 @@ public:
         return m_voiceRecorder.get();
     }
     QObject *ai();
+    QObject *summaries();
     int aiSourceTrackingCountForTest() const;
     TimelineModel *aiModelForSource(const lightning::ai::SourceScope &source,
                                     const QString &eventId) const;
@@ -1113,8 +1116,7 @@ public:
     QString verificationState() const { return m_verificationState; }
     QString verificationRole() const { return m_verificationRole; }
     QString verificationCancelReason() const { return m_verificationCancelReason; }
-    QString verificationFailureCategory() const { return m_verificationFailureCategory; }
-    QString verificationTerminalText() const;
+    static QString verificationCancelReasonFor(const QString &message);
     static QString sessionTrustStateFor(const QString &sdkVerificationState,
                                         bool ownIdentityAvailable,
                                         bool deviceCrossSigned);
@@ -1262,7 +1264,6 @@ private:
                               const QString &threadRootId,
                               bool *known) const;
     QString verificationRoleAtStart(bool isSelf) const;
-    bool verificationEventIsCurrent(const QString &flowId) const;
     void armStatusErrorExpiry(quint64 seq);
     void clearStatusError(bool keepCallNotice);
     bool statusErrorIsRunningCallNotice() const;
@@ -1782,6 +1783,7 @@ private:
     std::unique_ptr<VoiceRecorder> m_voiceRecorder;
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
     std::unique_ptr<lightning::ai::AiController> m_ai;
+    std::unique_ptr<summaries::SummaryController> m_summaries;
 #endif
     QString m_voiceOwner;
     void retryFailedNotificationModes();
@@ -1854,10 +1856,7 @@ private:
     QString m_verificationOtherDevice;
     bool    m_verificationIsSelf = false;
     QString m_verificationRole;
-    QString m_verificationAccountId;
-    QString m_verificationDirection;
     QString m_verificationCancelReason;
-    QString m_verificationFailureCategory;
     QString m_verificationState;
     QVariantList m_verificationEmojis;
     QVariantList m_verificationDecimals;

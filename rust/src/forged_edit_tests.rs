@@ -383,7 +383,7 @@ async fn a_forged_mention_edit_inside_the_gap_is_not_fetched_as_evidence() {
     let events: Queue = Arc::new(Mutex::new(VecDeque::new()));
     let room = client.get_room(room()).unwrap();
     let notify = syncnotify::SyncNotify::default();
-    enqueue_unread_gap_events(&room, 0, &events, &notify, || true).await;
+    enqueue_unread_gap_events(&room, 0, &events, &notify, 0, &|| true, false).await;
     let rows: Vec<serde_json::Value> =
         events.lock().unwrap().iter().map(|raw| serde_json::from_str(raw).unwrap()).collect();
     assert!(!rows.iter().any(|row| row.to_string().contains("FORGED")), "{rows:?}");
@@ -438,7 +438,7 @@ async fn dropped_room_updates_sweep_the_rooms_that_hold_unread_events() {
     }
     let events: Queue = Arc::new(Mutex::new(VecDeque::new()));
     let notify = Arc::new(syncnotify::SyncNotify::default());
-    let watch = spawn_unread_gap_watch_on(&client, &events, receiver, notify, || true);
+    let watch = spawn_unread_gap_watch_on(&client, &events, receiver, notify, 0, || true);
     let rows = || -> Vec<serde_json::Value> {
         events.lock().unwrap().iter().map(|raw| serde_json::from_str(raw).unwrap()).collect()
     };

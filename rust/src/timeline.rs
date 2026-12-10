@@ -11,7 +11,7 @@ use std::{
     collections::{HashMap, HashSet, VecDeque},
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
-        Arc, Mutex,
+        Arc, Mutex, RwLock,
     },
 };
 
@@ -44,7 +44,8 @@ use matrix_sdk::{
             },
             AnyMessageLikeEventContent, Mentions,
         },
-        EventId, OwnedEventId, OwnedUserId, RoomId, UserId,
+        EventId, OwnedEventId, OwnedTransactionId, OwnedUserId, RoomId,
+        TransactionId, UserId,
     },
     Client,
 };
@@ -66,10 +67,40 @@ use serde_json::json;
 
 use crate::enqueue;
 
+// A blocking filesystem read may survive cancellation of its Tokio future.
+// Closing this per-handle gate waits for such reads and excludes queued readers.
+#[derive(Clone, Default)]
+struct AttachmentReads(Arc<RwLock<bool>>);
+
+impl AttachmentReads {
+    fn with_open<T>(&self, read: impl FnOnce() -> T) -> Option<T> {
+        let closed = self.0.read().unwrap_or_else(|e| e.into_inner());
+        if *closed {
+            return None;
+        }
+        let result = read();
+        drop(closed);
+        Some(result)
+    }
+
+    async fn read(&self, path: std::path::PathBuf) -> Option<Vec<u8>> {
+        let reads = self.clone();
+        tokio::task::spawn_blocking(move || {
+            reads.with_open(|| std::fs::read(path).ok()).flatten()
+        })
+        .await
+        .ok()
+        .flatten()
+    }
+
+    fn close(&self) {
+        *self.0.write().unwrap_or_else(|e| e.into_inner()) = true;
+    }
+}
+
 /// What an outgoing attachment send starts from. The SDK derives a File
-/// source's name from the path, so an edited outgoing name is carried by
-/// reading the file inside the send task and using the SDK's Data source —
-/// which reads File sources in full anyway, so this adds no memory.
+/// source's name from the path unless an explicit outgoing name was supplied.
+/// Resolve both file forms under the retirement gate before giving the SDK data.
 pub(crate) enum OutgoingSource {
     Plain(AttachmentSource),
     FileNamed {
@@ -85,31 +116,37 @@ impl From<AttachmentSource> for OutgoingSource {
 }
 
 impl OutgoingSource {
-    /// None when a named file could not be read; the send reports failed.
-    async fn resolve(self) -> Option<AttachmentSource> {
-        match self {
-            Self::Plain(source) => Some(source),
-            Self::FileNamed { path, filename } => tokio::fs::read(&path)
-                .await
-                .ok()
-                .map(|bytes| AttachmentSource::Data { bytes, filename }),
-        }
+    async fn resolve(self, reads: &AttachmentReads) -> Option<AttachmentSource> {
+        let (path, filename) = match self {
+            Self::Plain(AttachmentSource::File(path)) => {
+                let filename = path.file_name()?.to_str()?.to_owned();
+                (path, filename)
+            }
+            Self::Plain(source) => return Some(source),
+            Self::FileNamed { path, filename } => (path, filename),
+        };
+        let bytes = reads.read(path).await?;
+        Some(AttachmentSource::Data { bytes, filename })
     }
 
     /// Resolves and sends on the timeline. Out of line so the callers' async
     /// blocks hold one named future instead of two inlined ones — a generator
     /// layout with both inlined overflowed rustc's depth limit. Unwedges here,
     /// immediately before the queue-backed send.
+    ///
+    /// Returns the queue's transaction id only once it has accepted the
+    /// payload; the caller releases its own copy on that, not on delivery.
     async fn send_on(
         self,
         timeline: &Timeline,
+        reads: &AttachmentReads,
         mime: mime::Mime,
         mut config: AttachmentConfig,
-    ) -> Option<matrix_sdk::ruma::OwnedTransactionId> {
-        let source = self.resolve().await?;
+    ) -> Option<OwnedTransactionId> {
+        let source = self.resolve(reads).await?;
         let transaction_id = config
             .txn_id
-            .get_or_insert_with(matrix_sdk::ruma::TransactionId::new)
+            .get_or_insert_with(TransactionId::new)
             .clone();
         unwedge_send_queue(timeline);
         timeline
@@ -672,6 +709,7 @@ pub struct TimelineRegistry {
     export_media: Mutex<HashMap<String, (StoredMedia, bool)>>,
     reaction_inflight: Mutex<std::collections::HashSet<String>>,
     send_lanes: Mutex<HashMap<String, SendLane>>,
+    attachment_reads: AttachmentReads,
     send_lane_seq: AtomicU64,
     backup_download_attempts: Mutex<BackupAttemptBook>,
     start_checks: Mutex<std::collections::HashSet<(u64, String)>>,
@@ -746,6 +784,7 @@ impl TimelineRegistry {
             export_media: Mutex::new(HashMap::new()),
             reaction_inflight: Mutex::new(std::collections::HashSet::new()),
             send_lanes: Mutex::new(HashMap::new()),
+            attachment_reads: AttachmentReads::default(),
             send_lane_seq: AtomicU64::new(0),
             backup_download_attempts: Mutex::new(BackupAttemptBook {
                 epoch: 0,
@@ -2783,6 +2822,14 @@ impl TimelineRegistry {
         }
     }
 
+    pub(crate) async fn read_attachment_path(&self, path: std::path::PathBuf) -> Option<Vec<u8>> {
+        self.attachment_reads.read(path).await
+    }
+
+    pub(crate) fn stop_attachment_reads(&self) {
+        self.attachment_reads.close();
+    }
+
     pub fn shutdown(&self, runtime: &tokio::runtime::Runtime) {
         self.clear_send_lanes();
         {
@@ -2882,6 +2929,9 @@ impl TimelineRegistry {
                 "state": "loading",
             }),
         );
+        let trace = crate::pagewalk::pagination_trace_enabled().then(|| {
+            crate::pagewalk::PageTrace { events: Arc::clone(&events), room_gen }
+        });
         runtime.spawn(async move {
             let walk = crate::pagewalk::walk_backwards(
                 &timeline,
@@ -2889,6 +2939,7 @@ impl TimelineRegistry {
                 crate::pagewalk::FILTERED_RUN_WALK,
                 || registry.view_current(&room_id, room_gen, lifecycle),
                 &registry.start_check_claim(&room_id, lifecycle),
+                trace.as_ref(),
             )
             .await;
             let walked_pages = walk.as_ref().map(|walk| walk.outcome.pages).unwrap_or(0);
@@ -3003,12 +3054,16 @@ impl TimelineRegistry {
         let lane = send_lane_key(&room_id, "");
         self.spawn_ordered(runtime, lane, async move {
             let config = attachment_config(info, thumbnail, caption, in_reply_to);
-            let transaction = source.send_on(&timeline, mime, config).await;
+            let accepted = source
+                .send_on(&timeline, &registry.attachment_reads, mime, config)
+                .await;
             if !registry.lifecycle_current(lifecycle) {
                 return;
             }
-            let accepted = transaction.is_some();
-            let transaction_id = transaction.map(|id| id.to_string()).unwrap_or_default();
+            let was_accepted = accepted.is_some();
+            let transaction_id = accepted
+                .map(|txn| txn.to_string())
+                .unwrap_or_default();
             enqueue(
                 &events,
                 json!({
@@ -3017,10 +3072,10 @@ impl TimelineRegistry {
                     "room_id": room_id,
                     "room_generation": room_gen,
                     "lifecycle": lifecycle,
-                    "ok": accepted,
-                    "accepted": accepted,
+                    "ok": was_accepted,
+                    "accepted": was_accepted,
                     "transaction_id": transaction_id,
-                    "category": if accepted { "" } else { "rejected" },
+                    "category": if was_accepted { "" } else { "rejected" },
                 }),
             );
         });
@@ -3154,7 +3209,7 @@ impl TimelineRegistry {
                 let registry = Arc::clone(&registry);
                 let room_id = room_id.clone();
                 let root = root.clone();
-                move |sent: bool| {
+                move |accepted: bool, transaction_id: Option<OwnedTransactionId>| {
                     if !registry.lifecycle_current(lifecycle) {
                         return;
                     }
@@ -3163,8 +3218,12 @@ impl TimelineRegistry {
                         "op_id": op_id,
                         "room_id": room_id,
                         "lifecycle": lifecycle,
-                        "ok": sent,
-                        "category": if sent { "" } else { "rejected" },
+                        "ok": accepted,
+                        "accepted": accepted,
+                        "transaction_id": transaction_id
+                            .map(|txn| txn.to_string())
+                            .unwrap_or_default(),
+                        "category": if accepted { "" } else { "rejected" },
                     });
                     if !root.is_empty() {
                         result["thread_root_id"] = root.into();
@@ -3172,15 +3231,14 @@ impl TimelineRegistry {
                     enqueue(&events, result);
                 }
             };
-            let prepared = tokio::time::timeout(
-                crate::spoiler::upload_timeout(upload_bytes),
-                crate::spoiler::prepare_spoiler(&client, &room, request),
+            let prepared = crate::spoiler::prepare_spoiler(
+                &client, &room, request, &registry, upload_bytes,
             )
             .await;
             let content = match prepared {
-                Ok(Ok(content)) if registry.lifecycle_current(lifecycle) => content,
+                Ok(content) if registry.lifecycle_current(lifecycle) => content,
                 _ => {
-                    report(false);
+                    report(false, None);
                     return;
                 }
             };
@@ -3192,14 +3250,21 @@ impl TimelineRegistry {
                 } else {
                     bounded(watch_thread_send(&client, &room_id)).await.flatten()
                 };
-                let sent = lane_registry.lifecycle_current(lifecycle)
-                    && crate::spoiler::queue_spoiler(&room, content).await.is_ok();
-                if sent && !root.is_empty() {
+                let (accepted, transaction_id) =
+                    if lane_registry.lifecycle_current(lifecycle) {
+                        match crate::spoiler::queue_spoiler(&room, content).await {
+                            Ok(transaction_id) => (true, transaction_id),
+                            Err(_) => (false, None),
+                        }
+                    } else {
+                        (false, None)
+                    };
+                if accepted && !root.is_empty() {
                     lane_registry.subscribe_after_thread_send(
                         client.clone(), &room_id, &root, watcher, lifecycle,
                     );
                 }
-                report(sent);
+                report(accepted, transaction_id);
             });
         });
         Ok(())
@@ -3245,7 +3310,9 @@ impl TimelineRegistry {
             };
             let transaction = if let Some(timeline) = timeline {
                 let config = attachment_config(info, thumbnail, caption, in_reply_to);
-                source.send_on(&timeline, mime, config).await
+                source
+                    .send_on(&timeline, &registry.attachment_reads, mime, config)
+                    .await
             } else {
                 None
             };
@@ -12455,6 +12522,7 @@ mod attachment_handoff_tests {
         let _ = client;
     }
 }
+
 
 /// Plain thread message through the thread-focused send path; answered by
 /// `acked_send_result`.

@@ -215,6 +215,7 @@ struct RustClient {
     dm_creates: Arc<rooms::DmCreateRegistry>,
     call_media_capable: Arc<std::sync::atomic::AtomicBool>,
     sfu: sfu::SfuState,
+    rtc_call: rtc::RtcCallRegistry,
     rtc_membership_delays: Arc<tokio::sync::Mutex<rtc::MembershipDelayRegistry>>,
     rtc_membership_operations: Arc<Mutex<rtc::MembershipOperations>>,
     sfu_generation: Arc<std::sync::atomic::AtomicU64>,
@@ -393,6 +394,7 @@ impl RustClient {
             outbox_session: Arc::new(Mutex::new(outbox::Session::default())),
             identities: Arc::new(identities::Registry::new()),
             sfu: sfu::SfuState::default(),
+            rtc_call: Arc::new(Mutex::new(None)),
             rtc_membership_delays: Arc::new(tokio::sync::Mutex::new(rtc::MembershipDelayRegistry::default())),
             rtc_membership_operations: Arc::new(Mutex::new(rtc::MembershipOperations::default())),
             sfu_generation: Arc::new(std::sync::atomic::AtomicU64::new(0)),
@@ -1615,6 +1617,7 @@ fn retire_bridge_tagged(
     bridge: Box<RustClient>,
     close_token: Option<u64>,
 ) -> storeclose::Released {
+    bridge.timelines.stop_attachment_reads();
     if let Ok(mut jobs) = bridge.index_jobs.lock() {
         for guard in jobs.retire() {
             detach_index_guard(&bridge.command_events, guard);
@@ -2174,6 +2177,7 @@ pub unsafe extern "C" fn mx_rust_start_sync(ptr: *mut c_void) {
         let active_subscription = Arc::clone(&bridge.active_room_subscription);
         let sync_timelines = Arc::clone(&bridge.timelines);
         let sync_media_capable = Arc::clone(&bridge.call_media_capable);
+        let sync_rtc_call = Arc::clone(&bridge.rtc_call);
         let sync_verification_live: VerificationLive = {
             let request = Arc::clone(&bridge.active_request);
             let sas = Arc::clone(&bridge.active_sas);
@@ -2209,8 +2213,8 @@ pub unsafe extern "C" fn mx_rust_start_sync(ptr: *mut c_void) {
                         sync_client, events, sync_search_index, sync_index_all,
                         sync_index_shutdown, sync_mode, room_list_slot,
                         entries_slot, active_subscription, sync_timelines,
-                        sync_media_capable, sync_verification_live, sync_notify,
-                        sync_bridge_id, sync_trust, cancel_rx,
+                        sync_media_capable, sync_rtc_call, sync_verification_live,
+                        sync_notify, sync_bridge_id, sync_trust, cancel_rx,
                     )) => {}
                     _ = stale_invites => {}
                     _ = lost_rooms => {}
@@ -2503,7 +2507,7 @@ async fn run_crypto_bootstrap_observer(
         run_backup_download_pass(&client, &timelines).await;
     }
 
-    loop {
+    'observer: loop {
         tokio::select! {
             _ = &mut cancel_rx => break,
             state = verification.next() => {
@@ -2676,6 +2680,9 @@ async fn run_crypto_bootstrap_observer(
                             &events, lifecycle, "utds_resolved", "",
                             resolved.len() as u64,
                         );
+                        if !timelines.lifecycle_current(lifecycle) {
+                            break 'observer;
+                        }
                         let ids: Vec<String> =
                             resolved.iter().map(|id| id.to_string()).collect();
                         let missing = timelines
@@ -2683,6 +2690,9 @@ async fn run_crypto_bootstrap_observer(
                                 &client, room_id.as_str(), &ids,
                             )
                             .await;
+                        if !timelines.lifecycle_current(lifecycle) {
+                            break 'observer;
+                        }
                         if missing > 0 {
                             emit_crypto_bootstrap(
                                 &events, lifecycle, "thread_reply_out_of_view", "",
@@ -2699,15 +2709,40 @@ async fn run_crypto_bootstrap_observer(
                         // the redecryptor already replaced the event in the cache.
                         if let Some(room) = client.get_room(&room_id) {
                             for event_id in &resolved {
-                                let Some(backlog) = sync_notify.take_utd(&room_id, event_id)
-                                else {
-                                    continue;
+                                if !timelines.lifecycle_current(lifecycle) {
+                                    break 'observer;
+                                }
+                                let backlog = match sync_notify.resolve_gap_utd(
+                                    &room_id, event_id,
+                                ) {
+                                    // The fetch still owns publication: it replaces
+                                    // the row itself after appending the placeholder.
+                                    syncnotify::GapResolution::Deferred => continue,
+                                    syncnotify::GapResolution::Owner => sync_notify
+                                        .take_utd(&room_id, event_id)
+                                        .unwrap_or(true),
+                                    syncnotify::GapResolution::NotGap => {
+                                        let Some(backlog) =
+                                            sync_notify.take_utd(&room_id, event_id)
+                                        else {
+                                            // A gap fetch may still be paging this in.
+                                            sync_notify.note_resolved_before_registration(
+                                                &room_id, event_id,
+                                            );
+                                            continue;
+                                        };
+                                        backlog
+                                    }
                                 };
-                                let Some(event) = decrypted_event_json(
+                                let event = decrypted_event_json(
                                     &room, event_id, backlog, &decrypted_verdicts,
                                 )
-                                .await
-                                else {
+                                .await;
+                                if !timelines.lifecycle_current(lifecycle) {
+                                    sync_notify.abandon_gap_utd(&room_id, event_id);
+                                    break 'observer;
+                                }
+                                let Some(event) = event else {
                                     enqueue(
                                         &events,
                                         json!({
@@ -2729,6 +2764,7 @@ async fn run_crypto_bootstrap_observer(
                                     "room_id": room_id.to_string(),
                                     "event": event,
                                 }));
+                                sync_notify.settle_gap_utd(&room_id, event_id);
                             }
                         }
                     }
@@ -3110,19 +3146,70 @@ pub unsafe extern "C" fn mx_rust_send_read_receipt(
             let event_id = in_room_receipt_target(&room, event_id).await;
             let (receipt_type, thread, event_id) = automatic_receipt(event_id, mode, unthreaded);
             let moved = event_id.as_str() != answered;
+            let mut accepted = event_id.clone();
+            use matrix_sdk::ruma::{api::client::receipt::create_receipt::v3::ReceiptType,
+                events::receipt::ReceiptThread};
+            let thread_kind = match &thread {
+                ReceiptThread::Main => "main",
+                ReceiptThread::Unthreaded => "unthreaded",
+                ReceiptThread::Thread(_) => "thread",
+                _ => "unknown",
+            };
+            let receipt_kind = match &receipt_type {
+                ReceiptType::Read => "read",
+                ReceiptType::ReadPrivate => "read_private",
+                ReceiptType::FullyRead => "fully_read",
+                _ => "unknown",
+            };
             let mut sent = room
-                .send_single_receipt(receipt_type.clone(), thread.clone(), event_id)
+                .send_single_receipt(receipt_type.clone(), thread.clone(), event_id.clone())
                 .await;
             if moved && sent.is_err() {
                 if let Ok(original) = EventId::parse(&answered) {
-                    sent = room.send_single_receipt(receipt_type, thread, original).await;
+                    sent = room
+                        .send_single_receipt(receipt_type, thread, original.clone())
+                        .await;
+                    if sent.is_ok() {
+                        accepted = original;
+                    }
                 }
             }
+            if std::env::var_os("LIGHTNING_UNREAD_TRACE").is_some() {
+                eprintln!(
+                    "unread-trace receipt room={} event={} target={} type={} thread={} moved={} ok={}",
+                    redact_matrix_id(room_id.as_str()),
+                    redact_matrix_id(&answered),
+                    redact_matrix_id(accepted.as_str()),
+                    receipt_kind,
+                    thread_kind,
+                    moved,
+                    sent.is_ok(),
+                );
+            }
             match sent {
-                Ok(()) => enqueue(&events, json!({
-                    "type": "read_marker_advanced", "room_id": room_id,
-                    "event_id": answered
-                })),
+                Ok(()) => {
+                    enqueue(&events, json!({
+                        "type": "read_marker_advanced", "room_id": room_id,
+                        "event_id": answered
+                    }));
+                    // The SDK leaves the unread counts to the next sync; clear
+                    // the row now only when this receipt is the newest event.
+                    let (payload, clears_now) =
+                        room_payload_after_receipt(&room, &accepted, false).await;
+                    if std::env::var_os("LIGHTNING_UNREAD_TRACE").is_some() {
+                        eprintln!(
+                            "unread-trace row-refresh room={} local_clear={} unread={} highlight={} has_unread={}",
+                            redact_matrix_id(room_id.as_str()),
+                            clears_now,
+                            payload["unread_count"],
+                            payload["highlight_count"],
+                            payload["has_unread_messages"],
+                        );
+                    }
+                    enqueue(&events, json!({
+                        "type": "room_refreshed", "room": payload
+                    }));
+                }
                 Err(error) => {
                     let mut event = roomaction::failure_event("read_receipt", &error, 1);
                     event["room_id"] = json!(room_id);
@@ -3400,6 +3487,54 @@ pub(crate) fn receipt_target_past_relations(
     }
 }
 
+async fn newest_cached_event_id(room: &Room) -> Option<OwnedEventId> {
+    match room.event_cache().await {
+        Ok((cache, _drop_handles)) => cache.events().await.ok().and_then(|events| {
+            events.iter().rev().find_map(|event| event.event_id())
+        }),
+        Err(_) => None,
+    }
+}
+
+pub(crate) fn receipt_clears_row(
+    target: &EventId,
+    cache_newest: Option<&EventId>,
+    latest_event: Option<&EventId>,
+    fetched_fallback: bool,
+) -> bool {
+    match cache_newest.or(latest_event) {
+        Some(newest) => newest.as_str() == target.as_str(),
+        // The fetched-newest fallback only exists when nothing is cached.
+        None => fetched_fallback,
+    }
+}
+
+fn clear_row_for_local_receipt(payload: &mut serde_json::Value) {
+    payload["unread_count"] = json!(0);
+    payload["highlight_count"] = json!(0);
+    payload["has_unread_messages"] = json!(false);
+}
+
+async fn room_payload_after_receipt(
+    room: &Room,
+    target: &EventId,
+    fetched_fallback: bool,
+) -> (serde_json::Value, bool) {
+    let mut payload = room_payload(room).await;
+    let cache_newest = newest_cached_event_id(room).await;
+    let latest_event = room.latest_event().event_id();
+    let clears_now = receipt_clears_row(
+        target,
+        cache_newest.as_deref(),
+        latest_event.as_deref(),
+        fetched_fallback,
+    );
+    if clears_now {
+        clear_row_for_local_receipt(&mut payload);
+    }
+    (payload, clears_now)
+}
+
 async fn in_room_receipt_target(room: &Room, chosen: OwnedEventId) -> OwnedEventId {
     let Ok((cache, _drop_handles)) = room.event_cache().await else {
         return chosen;
@@ -3475,13 +3610,16 @@ pub unsafe extern "C" fn mx_rust_mark_room_read(
         bridge.spawn_room_action(async move {
             let delays = &roomaction::ROOM_ACTION_RETRY_DELAYS;
             let latest = resolve_mark_read_target(&room).await;
+            let receipt_target = latest.clone();
             let mut failure: Option<(matrix_sdk::Error, u32)> = None;
+            let mut receipt_ok = false;
             if let Some(event_id) = latest {
                 let (result, attempts) = roomaction::with_transport_retry(delays, || {
                     let room = room.clone();
                     let receipts = receipts_for_mode(event_id.clone(), mode);
                     async move { room.send_multiple_receipts(receipts).await }
                 }).await;
+                receipt_ok = result.is_ok();
                 if let Err(error) = result {
                     failure = Some((error, attempts));
                 }
@@ -3490,14 +3628,39 @@ pub unsafe extern "C" fn mx_rust_mark_room_read(
             if let Err(error) = result {
                 failure.get_or_insert((error, attempts));
             }
+            if std::env::var_os("LIGHTNING_UNREAD_TRACE").is_some() {
+                let receipt_kind = if matches!(mode, 1 | 2) {
+                    "read_private+fully_read"
+                } else {
+                    "read+fully_read"
+                };
+                let target = receipt_target
+                    .as_ref()
+                    .map(|id| redact_matrix_id(id.as_str()))
+                    .unwrap_or_else(|| "<none>".to_owned());
+                eprintln!(
+                    "unread-trace mark-read room={} event={} target={} type={} thread=main ok={}",
+                    redact_matrix_id(room_id.as_str()),
+                    target,
+                    target,
+                    receipt_kind,
+                    receipt_ok,
+                );
+            }
             match failure {
                 None => {
                     enqueue(&events, json!({
                         "type": "read_marker_advanced", "room_id": room_id
                     }));
                     // One room, not the whole list: a bulk pass marks rooms one by one.
+                    let payload = match receipt_target.as_ref() {
+                        Some(target) => {
+                            room_payload_after_receipt(&room, &**target, true).await.0
+                        }
+                        None => room_payload(&room).await,
+                    };
                     enqueue(&events, json!({
-                        "type": "room_refreshed", "room": room_payload(&room).await
+                        "type": "room_refreshed", "room": payload
                     }));
                 }
                 Some((error, attempts)) => {
@@ -6620,6 +6783,36 @@ fn sync_identity_views(bridge: &RustClient, client: Option<&Client>) {
     }
 }
 
+/// Reconciles subscriptions, then replays the stored state to a room whose
+/// view just opened, since a reused subscription emits nothing on its own.
+fn open_identity_view(bridge: &RustClient, client: &Client, room_id: &str) {
+    sync_identity_views(bridge, Some(client));
+    if let Some(event) = bridge.identities.replay_snapshot(room_id) {
+        bridge.enqueue(event);
+    }
+}
+
+/// "<lifecycle>:<generation>" of the room's open identity subscription, read
+/// right after a view opens so its warnings can be bound before any snapshot.
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_identity_warning_binding(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        if room_id.trim().is_empty() {
+            return Err("empty room id".to_owned());
+        }
+        let (lifecycle, generation) = bridge
+            .identities
+            .binding(&room_id)
+            .ok_or_else(|| "error: no identity subscription".to_owned())?;
+        Ok(format!("{lifecycle}:{generation}"))
+    })
+}
+
 fn start_identity_subscription(
     bridge: &RustClient,
     client: &Client,
@@ -6710,7 +6903,7 @@ pub unsafe extern "C" fn mx_rust_timeline_open(
             apply_room_subscription(bridge);
         }
         bridge.timelines.open_room(&bridge.runtime, client.clone(), room_id.clone());
-        sync_identity_views(bridge, Some(&client));
+        open_identity_view(bridge, &client, &room_id);
         Ok(String::new())
     })
 }
@@ -6761,7 +6954,7 @@ pub unsafe extern "C" fn mx_rust_timeline_reload_at_live(
         bridge
             .timelines
             .reload_room_at_live(&bridge.runtime, client.clone(), room_id.clone());
-        sync_identity_views(bridge, Some(&client));
+        open_identity_view(bridge, &client, &room_id);
         Ok(String::new())
     })
 }
@@ -6803,7 +6996,7 @@ pub unsafe extern "C" fn mx_rust_timeline_view_open(
             }
             apply_room_subscription(bridge);
         }
-        sync_identity_views(bridge, Some(&client));
+        open_identity_view(bridge, &client, &room_id);
         Ok(String::new())
     })
 }
@@ -8827,12 +9020,36 @@ pub unsafe extern "C" fn mx_rust_stickers_edit_pack(
             }
             "set_name" => stickers::PackEdit::SetName { name: arg_a },
             "set_usage" => stickers::PackEdit::SetUsage { usage: arg_a },
+            "create_user_pack" => {
+                stickers::PackEdit::CreateUserPack { name: arg_a, usage: arg_b }
+            }
             "set_body" => stickers::PackEdit::SetBody { key: arg_a, body: arg_b },
             "delete_pack" => stickers::PackEdit::DeletePack,
             "remove_pack" => stickers::PackEdit::RemovePack,
             _ => return Err("unknown pack edit".to_owned()),
         };
         stickers::edit_pack(bridge, op_id, room_id, state_key, edit, namespace)
+            .map(|_| String::new())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_stickers_save_room_pack(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    state_key: *const c_char,
+    ns: *const c_char,
+    payload_json: *const c_char,
+    op_id: u64,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        let state_key = unsafe { cstr_arg(state_key) }?;
+        let namespace_text = unsafe { cstr_arg(ns) }?;
+        let namespace = pack_namespace(&namespace_text)?;
+        let payload = unsafe { cstr_arg(payload_json) }?;
+        stickers::save_room_pack(bridge, op_id, room_id, state_key, namespace, payload)
             .map(|_| String::new())
     })
 }
@@ -9798,6 +10015,21 @@ fn unread_tail(
 
 const UNREAD_FETCH_PAGES: [u32; 3] = [30, 85, 85];
 
+/// A pending UTD pushed past the cap is terminal for its producer; say so.
+fn enqueue_evicted_utd(
+    events: &Arc<Mutex<VecDeque<String>>>,
+    evicted: Option<(OwnedRoomId, OwnedEventId)>,
+) {
+    if let Some((room_id, event_id)) = evicted {
+        enqueue(events, json!({
+            "type": "event_utd_expired",
+            "room_id": room_id.to_string(),
+            "event_id": event_id.to_string(),
+            "reason": "evicted",
+        }));
+    }
+}
+
 /// Whether the event reached the server before `since_ms` on our clock.
 /// `unsigned.age` needs no clock agreement, so it decides when present.
 fn sent_before(
@@ -9863,31 +10095,159 @@ async fn enqueue_unread_gap_events(
     since_ms: u64,
     events: &Arc<Mutex<VecDeque<String>>>,
     notify: &syncnotify::SyncNotify,
-    current: impl Fn() -> bool + Send + Sync,
+    lifecycle: u64,
+    current: &(dyn Fn() -> bool + Send + Sync),
+    announce_gap: bool,
 ) {
+    let room_lock = notify.gap_room_lock(room.room_id());
+    let _room_owner = room_lock.lock().await;
+    if !current() {
+        return;
+    }
+    if announce_gap {
+        enqueue(events, json!({
+            "type": "room_gap", "room_id": room.room_id().as_str(),
+        }));
+    }
     let verdicts = push_verdict::SyncVerdicts::default();
     for held in unread_gap_events(room, since_ms).await {
         let Some(mut event) = held_event_json(room, &held, true, &verdicts).await else {
             continue;
         };
+        let undecryptable = event["undecryptable"].as_bool() == Some(true);
+        let event_id = undecryptable
+            .then(|| event["event_id"].as_str().and_then(|id| EventId::parse(id).ok()))
+            .flatten();
         event["fetched"] = true.into();
         if !current() {
             return;
         }
-        if event["undecryptable"].as_bool() == Some(true) {
-            let Some(event_id) = event["event_id"].as_str().and_then(|id| EventId::parse(id).ok())
-            else {
+
+        // A replay can return the SDK's decrypted row instead of the encrypted
+        // one; it must not add a second copy of a row already published.
+        if !undecryptable && event["is_encrypted"].as_bool() == Some(true) {
+            if let Some(id) = event["event_id"].as_str().and_then(|id| EventId::parse(id).ok()) {
+                if !notify.claim_decrypted_gap_utd(room.room_id(), &id) {
+                    continue;
+                }
+            }
+        }
+
+        if let Some(event_id) = &event_id {
+            if !notify.begin_gap_utd(room.room_id(), event_id) {
                 continue;
-            };
-            if !notify.remember_utd(room.room_id(), &event_id, true).0 {
+            }
+            // Paging saves each page before the whole fetch ends, so the SDK
+            // may already have decrypted this row.
+            let decrypted = decrypted_event_json(room, event_id, true, &verdicts).await;
+            if !current() {
+                notify.abandon_gap_utd(room.room_id(), event_id);
+                return;
+            }
+            if let Some(mut decrypted) = decrypted {
+                let pending = notify.take_utd(room.room_id(), event_id);
+                notify.settle_gap_utd(room.room_id(), event_id);
+                if let Some(backlog) = pending {
+                    // A live placeholder is already in the model; replace it once.
+                    decrypted["backlog"] = backlog.into();
+                    trace_remote_edit(
+                        "late-decrypted",
+                        event_id.as_str(),
+                        decrypted["replaces_event_id"].as_str().unwrap_or_default(),
+                        true,
+                    );
+                    enqueue(events, json!({
+                        "type": "event_decrypted",
+                        "lifecycle": lifecycle,
+                        "room_id": room.room_id().to_string(),
+                        "event": decrypted,
+                    }));
+                } else {
+                    decrypted["fetched"] = true.into();
+                    enqueue(events, json!({
+                        "type": "timeline_event",
+                        "room_id": room.room_id().to_string(),
+                        "event": decrypted,
+                    }));
+                }
+                continue;
+            }
+            let (inserted, evicted) =
+                notify.remember_utd(room.room_id(), event_id, true);
+            enqueue_evicted_utd(events, evicted);
+            if !inserted {
+                // A live sync row already owns this event's placeholder.
+                notify.abandon_gap_utd(room.room_id(), event_id);
                 continue;
             }
         }
+
+        #[cfg(test)]
+        notify.wait_gap_publication().await;
+        if !current() {
+            if let Some(event_id) = &event_id {
+                notify.abandon_gap_utd(room.room_id(), event_id);
+                notify.take_utd(room.room_id(), event_id);
+            }
+            return;
+        }
+
+        let Some(event_id) = &event_id else {
+            enqueue(events, json!({
+                "type": "timeline_event",
+                "room_id": room.room_id().to_string(),
+                "event": event,
+            }));
+            continue;
+        };
+        // A late take or eviction must leave no placeholder behind.
+        let published = notify.publish_utd(room.room_id(), event_id, || {
+            enqueue(events, json!({
+                "type": "timeline_event",
+                "room_id": room.room_id().to_string(),
+                "event": event,
+            }));
+        });
+        if !published {
+            notify.abandon_gap_utd(room.room_id(), event_id);
+            continue;
+        }
+        // Moving to the observer's ownership only after the append keeps the
+        // placeholder ahead of any replacement, and the pending lock above
+        // keeps a take or eviction from slipping between the two.
+        let Some(early) = notify.publish_gap_utd(room.room_id(), event_id) else {
+            continue;
+        };
+        if !early {
+            continue;
+        }
+        let backlog = notify.take_utd(room.room_id(), event_id).unwrap_or(true);
+        let Some(decrypted) =
+            decrypted_event_json(room, event_id, true, &verdicts).await
+        else {
+            let (_, evicted) =
+                notify.remember_utd(room.room_id(), event_id, backlog);
+            enqueue_evicted_utd(events, evicted);
+            continue;
+        };
+        if !current() {
+            notify.take_utd(room.room_id(), event_id);
+            notify.abandon_gap_utd(room.room_id(), event_id);
+            return;
+        }
+        trace_remote_edit(
+            "late-decrypted",
+            event_id.as_str(),
+            decrypted["replaces_event_id"].as_str().unwrap_or_default(),
+            true,
+        );
         enqueue(events, json!({
-            "type": "timeline_event",
+            "type": "event_decrypted",
+            "lifecycle": lifecycle,
             "room_id": room.room_id().to_string(),
-            "event": event,
+            "event": decrypted,
         }));
+        notify.settle_gap_utd(room.room_id(), event_id);
     }
     if current() {
         enqueue(events, json!({ "type": "unread_fetch_done", "room_id": room.room_id().to_string() }));
@@ -9904,14 +10264,8 @@ fn fetch_unread_events(bridge: &RustClient, room_id: OwnedRoomId) -> Result<(), 
     let notify = Arc::clone(&bridge.sync_notify);
     let lifecycle = timelines.lifecycle();
     bridge.spawn_room_action(async move {
-        enqueue_unread_gap_events(
-            &room,
-            0,
-            &events,
-            &notify,
-            move || timelines.lifecycle_current(lifecycle),
-        )
-        .await;
+        let current = move || timelines.lifecycle_current(lifecycle);
+        enqueue_unread_gap_events(&room, 0, &events, &notify, lifecycle, &current, false).await;
     });
     Ok(())
 }
@@ -10001,8 +10355,32 @@ fn spawn_unread_gap_watch(
         events,
         client.subscribe_to_all_room_updates(),
         Arc::clone(notify),
+        lifecycle,
         move || alive.lifecycle_current(lifecycle),
     )
+}
+
+/// Runs the queued automatic gap fetches one at a time, dropping any whose
+/// lifecycle has been superseded before it starts.
+async fn drain_queued_gaps(
+    mut queued: tokio::sync::mpsc::Receiver<PendingGap>,
+    events: Arc<Mutex<VecDeque<String>>>,
+    notify: Arc<syncnotify::SyncNotify>,
+    lifecycle: u64,
+    current: Arc<dyn Fn() -> bool + Send + Sync>,
+) {
+    while let Some(gap) = queued.recv().await {
+        enqueue_unread_gap_events(
+            &gap.room,
+            gap.since_ms,
+            &events,
+            &notify,
+            lifecycle,
+            current.as_ref(),
+            true,
+        )
+        .await;
+    }
 }
 
 fn spawn_unread_gap_watch_on(
@@ -10010,6 +10388,7 @@ fn spawn_unread_gap_watch_on(
     events: &Arc<Mutex<VecDeque<String>>>,
     mut updates: tokio::sync::broadcast::Receiver<matrix_sdk::sync::RoomUpdates>,
     notify: Arc<syncnotify::SyncNotify>,
+    lifecycle: u64,
     current: impl Fn() -> bool + Send + Sync + 'static,
 ) -> tokio::task::JoinHandle<()> {
     use tokio::sync::broadcast::error::RecvError;
@@ -10017,13 +10396,15 @@ fn spawn_unread_gap_watch_on(
     let client = client.clone();
     let events = Arc::clone(events);
     let trace = Arc::clone(&events);
-    let (settled, mut queued) = tokio::sync::mpsc::channel::<PendingGap>(GAP_FETCH_PENDING_MAX);
-    let worker = tokio::spawn(async move {
-        while let Some(gap) = queued.recv().await {
-            enqueue(&events, json!({ "type": "room_gap", "room_id": gap.room.room_id().to_string() }));
-            enqueue_unread_gap_events(&gap.room, gap.since_ms, &events, &notify, &current).await;
-        }
-    });
+    let current: Arc<dyn Fn() -> bool + Send + Sync> = Arc::new(current);
+    let (settled, queued) = tokio::sync::mpsc::channel::<PendingGap>(GAP_FETCH_PENDING_MAX);
+    let worker = tokio::spawn(drain_queued_gaps(
+        queued,
+        Arc::clone(&events),
+        notify,
+        lifecycle,
+        Arc::clone(&current),
+    ));
     tokio::spawn(async move {
         let _worker = AbortOnDrop(worker.abort_handle());
         let persisted = client
@@ -10037,6 +10418,9 @@ fn spawn_unread_gap_watch_on(
         let mut marks = UpdateMarks::starting(persisted, push_verdict::now_ms());
         let mut pending: HashMap<OwnedRoomId, PendingGap> = HashMap::new();
         loop {
+            if !current() {
+                return;
+            }
             let next = pending.values().map(|gap| gap.due).min();
             let rooms: Vec<Room> = tokio::select! {
                 rooms = updates.recv() => match rooms {
@@ -10066,11 +10450,17 @@ fn spawn_unread_gap_watch_on(
                         .map(|(room_id, _)| room_id.clone())
                         .collect();
                     for gap in due.iter().filter_map(|room_id| pending.remove(room_id)) {
+                        if !current() {
+                            return;
+                        }
                         let _ = settled.try_send(gap);
                     }
                     continue;
                 }
             };
+            if !current() {
+                return;
+            }
             if marks.note(push_verdict::now_ms()) {
                 let _ = client
                     .state_store()
@@ -10079,6 +10469,9 @@ fn spawn_unread_gap_watch_on(
             }
             let now = Instant::now();
             for room in rooms {
+                if !current() {
+                    return;
+                }
                 let room_id = room.room_id().to_owned();
                 if pending.len() >= GAP_FETCH_PENDING_MAX && !pending.contains_key(&room_id) {
                     continue;
@@ -15284,18 +15677,12 @@ fn install_event_handlers(
                     u64::from(ev.origin_server_ts.get()),
                     unsigned_age_ms(ev.unsigned.age),
                 );
-                if let (_, Some((evicted_room, evicted_id))) =
-                    notify.remember_utd(room.room_id(), &ev.event_id, backlog)
-                {
-                    enqueue(
-                        &events,
-                        json!({
-                            "type": "event_utd_expired",
-                            "room_id": evicted_room.to_string(),
-                            "event_id": evicted_id.to_string(),
-                            "reason": "evicted",
-                        }),
-                    );
+                let (inserted, evicted) =
+                    notify.remember_utd(room.room_id(), &ev.event_id, backlog);
+                enqueue_evicted_utd(&events, evicted);
+                if !inserted {
+                    // A gap fetch or a sync replay already owns this row.
+                    return;
                 }
                 push_verdict::PushVerdict::write(
                     verdicts.verdict(&room, &push_actions, &raw).await,
@@ -15350,6 +15737,7 @@ async fn run_authoritative_sync(
     active_subscription: Arc<Mutex<warm_rooms::SubscriptionSet>>,
     timelines: Arc<timeline::TimelineRegistry>,
     call_media_capable: Arc<std::sync::atomic::AtomicBool>,
+    rtc_call: rtc::RtcCallRegistry,
     verification_live: VerificationLive,
     sync_notify: Arc<syncnotify::SyncNotify>,
     bridge_id: u64,
@@ -15363,6 +15751,11 @@ async fn run_authoritative_sync(
     let _rtc_guards = background
         .is_none()
         .then(|| rtc::register_rtc_handlers(&client, &events, &timelines, bridge_id, trust));
+    let _call_key_hook = background
+        .is_none()
+        .then(|| rtc::register_call_key_hook(
+            &client, &events, &timelines, &rtc_call))
+        .flatten();
     let _aggregator = background.as_ref().map(|bg| {
         let task = tokio::spawn(bgsession::run_aggregator(client.clone(), Arc::clone(bg)));
         bg.set_aggregator(Some(task.abort_handle()));
@@ -17528,6 +17921,16 @@ async fn room_payload(room: &Room) -> serde_json::Value {
         matrix_sdk::RoomState::Left | matrix_sdk::RoomState::Banned => "left",
     };
     let direct_targets: Vec<String> = room.direct_targets().iter().map(ToString::to_string).collect();
+    let latest_event = room.latest_event();
+    let latest_event_id = latest_event.event_id();
+    let receipt_covers_latest = room
+        .read_receipts()
+        .latest_active
+        .is_some_and(|receipt| {
+            latest_event_id
+                .as_deref()
+                .is_some_and(|latest| receipt.event_id.as_str() == latest.as_str())
+        });
     let notifications = room.unread_notification_counts();
     let (unread_count, highlight_count) = unread_and_highlight_counts(
         room.encryption_state().is_encrypted(),
@@ -17536,21 +17939,6 @@ async fn room_payload(room: &Room) -> serde_json::Value {
         notifications.notification_count,
         notifications.highlight_count,
     );
-    if std::env::var_os("LIGHTNING_UNREAD_TRACE").is_some() {
-        let state = room.encryption_state();
-        eprintln!(
-            "unread-trace room={} encryption={} path={} client_notif={} client_mentions={} server_notif={} server_highlight={} -> unread={} highlight={}",
-            redact_matrix_id(room.room_id().as_str()),
-            if state.is_encrypted() { "encrypted" } else if state.is_unknown() { "unknown" } else { "plain" },
-            if state.is_encrypted() { "client-only" } else { "max-of-both" },
-            room.num_unread_notifications(),
-            room.num_unread_mentions(),
-            notifications.notification_count,
-            notifications.highlight_count,
-            unread_count,
-            highlight_count,
-        );
-    }
     let mut thread_claim = unread_in_threads_only(
         room.encryption_state().is_encrypted(),
         room.read_receipts().latest_active.is_some(),
@@ -17559,15 +17947,39 @@ async fn room_payload(room: &Room) -> serde_json::Value {
         notifications.notification_count,
         notifications.highlight_count,
     );
+    let held_thread_unread = if thread_claim.0 {
+        held_unread_thread_messages(room).await
+    } else {
+        0
+    };
     if thread_claim.0 {
         thread_claim = thread_only_held(
             thread_claim,
-            held_unread_thread_messages(room).await,
+            held_thread_unread,
             notifications.notification_count,
             notifications.highlight_count,
         );
     }
     let (unread_threads_only, mention_in_threads) = thread_claim;
+    if std::env::var_os("LIGHTNING_UNREAD_TRACE").is_some() {
+        let state = room.encryption_state();
+        eprintln!(
+            "unread-trace room={} encryption={} path={} receipt_at_latest={} client_notif={} client_mentions={} server_notif={} server_highlight={} held_threads={} unread_threads_only={} mention_in_threads={} -> unread={} highlight={}",
+            redact_matrix_id(room.room_id().as_str()),
+            if state.is_encrypted() { "encrypted" } else if state.is_unknown() { "unknown" } else { "plain" },
+            if state.is_encrypted() { "client-only" } else { "max-of-both" },
+            receipt_covers_latest,
+            room.num_unread_notifications(),
+            room.num_unread_mentions(),
+            notifications.notification_count,
+            notifications.highlight_count,
+            held_thread_unread,
+            unread_threads_only,
+            mention_in_threads,
+            unread_count,
+            highlight_count,
+        );
+    }
     let (inviter_user_id, inviter_display_name) = if membership == "invited" {
         match room.invite_details().await {
             Ok(invite) => (
@@ -17578,7 +17990,6 @@ async fn room_payload(room: &Room) -> serde_json::Value {
         }
     } else { (String::new(), String::new()) };
 
-    let latest_event = room.latest_event();
     let edited_original = match &latest_event {
         matrix_sdk_base::latest_event::LatestEventValue::Remote(event) => {
             match replaced_event_id(event.raw()) {
@@ -17590,7 +18001,6 @@ async fn room_payload(room: &Room) -> serde_json::Value {
     };
     let edited_ts = edited_original.as_ref().and_then(origin_server_ts_ms);
     let remembered = previewbackfill::remembered(room.own_user_id(), room.room_id());
-    let latest_event_id = latest_event.event_id();
     let utd_now = match &remembered {
         Some(previewbackfill::Remembered::Undecryptable(_, Some(id)))
             if latest_event_id.as_deref() != Some(&**id) =>
@@ -20031,6 +20441,40 @@ mod tests {
             super::unread_and_highlight_counts(false, 0, 0, 5, 1),
             (5, 1)
         );
+    }
+
+    #[test]
+    fn only_a_receipt_on_the_newest_event_clears_the_row_early() {
+        let newest = super::EventId::parse("$2:x").unwrap();
+        let older = super::EventId::parse("$1:x").unwrap();
+        assert!(super::receipt_clears_row(&newest, Some(&newest), None, false));
+        assert!(!super::receipt_clears_row(&older, Some(&newest), None, false));
+    }
+
+    #[test]
+    fn a_latest_event_receipt_fallback_clears_when_no_event_is_cached() {
+        let target = super::EventId::parse("$2:x").unwrap();
+        assert!(super::receipt_clears_row(&target, None, Some(&target), false));
+        let other = super::EventId::parse("$3:x").unwrap();
+        assert!(!super::receipt_clears_row(&target, None, Some(&other), false));
+    }
+
+    #[test]
+    fn a_fetched_newest_receipt_clears_only_when_mark_read_fetched_it() {
+        let target = super::EventId::parse("$2:x").unwrap();
+        assert!(super::receipt_clears_row(&target, None, None, true));
+        assert!(!super::receipt_clears_row(&target, None, None, false));
+    }
+
+    #[test]
+    fn a_local_receipt_clears_the_row_badge_fields() {
+        let mut payload = serde_json::json!({
+            "unread_count": 2, "highlight_count": 1, "has_unread_messages": true
+        });
+        super::clear_row_for_local_receipt(&mut payload);
+        assert_eq!(payload["unread_count"], 0);
+        assert_eq!(payload["highlight_count"], 0);
+        assert_eq!(payload["has_unread_messages"], false);
     }
 
     #[test]
@@ -30695,6 +31139,7 @@ mod sync_probe_selection_tests {
                     Arc::new(Mutex::new(Default::default())),
                     timelines,
                     Arc::new(AtomicBool::new(false)),
+                    Arc::new(Mutex::new(None)),
                     verification_live,
                     Arc::new(syncnotify::SyncNotify::default()),
                     0,
@@ -31090,6 +31535,18 @@ mod utd_recovery_tests {
             assert!(Instant::now() < deadline, "{kind} never reached {at_least}: {rows:?}");
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
+    }
+
+    async fn import_room_keys(client: &Client, machine: &OlmMachine) {
+        let keys = machine.store().export_room_keys(|_| true).await.expect("export");
+        let guard = client.olm_machine_for_testing().await;
+        guard
+            .as_ref()
+            .expect("olm machine")
+            .store()
+            .import_exported_room_keys(keys, |_, _| {})
+            .await
+            .expect("import");
     }
 
     async fn sync_undecryptable_event(client: &Client) {
@@ -31592,12 +32049,13 @@ mod utd_recovery_tests {
             .await;
 
         let bridge = gap_bridge(&client);
+        let lifecycle = bridge.timelines.lifecycle();
         let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel();
         let observer = tokio::spawn(super::run_crypto_bootstrap_observer(
             client.clone(),
             Arc::clone(&bridge.events),
             Arc::clone(&bridge.timelines),
-            7,
+            lifecycle,
             Arc::new(Mutex::new(None)),
             Arc::clone(&bridge.sync_notify),
             cancel_rx,
@@ -31616,25 +32074,26 @@ mod utd_recovery_tests {
             "a replay duplicated the UTD row"
         );
 
-        let keys = alice.store().export_room_keys(|_| true).await.expect("export");
-        {
-            let machine = client.olm_machine_for_testing().await;
-            machine
-                .as_ref()
-                .expect("olm machine")
-                .store()
-                .import_exported_room_keys(keys, |_, _| {})
-                .await
-                .expect("import");
-        }
+        import_room_keys(&client, &alice).await;
         let decrypted = wait_emitted(&bridge.events, "event_decrypted", 1).await;
         assert_eq!(decrypted.len(), 1);
-        assert_eq!(decrypted[0]["lifecycle"], 7);
+        assert_eq!(decrypted[0]["lifecycle"], lifecycle);
         assert_eq!(decrypted[0]["room_id"], GAP_ROOM_ID);
         assert_eq!(decrypted[0]["event"]["event_id"], "$gap-utd");
         assert_eq!(decrypted[0]["event"]["body"], "the recovered line");
         assert_eq!(decrypted[0]["event"]["undecryptable"], false);
         assert_eq!(decrypted[0]["event"]["is_decrypted"], true);
+        let fetched_rows = |bridge: &super::RustClient| {
+            emitted(&bridge.events, "timeline_event")
+                .into_iter()
+                .filter(|event| event["event"]["event_id"] == "$gap-utd")
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            fetched_rows(&bridge).len(),
+            1,
+            "the placeholder row was lost before the replay"
+        );
 
         super::fetch_unread_events(&bridge, gap_room().to_owned())
             .expect("post-key fetch queued");
@@ -31645,9 +32104,88 @@ mod utd_recovery_tests {
             1,
             "a key import was announced twice"
         );
+        assert_eq!(
+            fetched_rows(&bridge).len(),
+            1,
+            "a decrypted replay duplicated the fetched row: {:?}",
+            fetched_rows(&bridge)
+        );
+        assert_eq!(
+            fetched_rows(&bridge)[0]["event"]["undecryptable"],
+            true,
+            "the fetched row changed without a replacement"
+        );
 
         let _ = cancel_tx.send(());
         let _ = tokio::time::timeout(Duration::from_secs(2), observer).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_stale_key_import_cannot_replace_a_gap_row() {
+        let server = MatrixMockServer::new().await;
+        let client = client_as_built(&server).await;
+        client.event_cache().subscribe().expect("event cache");
+        sync_encrypted_room(&client).await;
+        let alice = OlmMachine::new(user_id!("@alice:localhost"), device_id!("GAPDEVICE")).await;
+        alice
+            .share_room_key(
+                gap_room(),
+                std::iter::empty(),
+                EncryptionSettings::default(),
+            )
+            .await
+            .expect("room key");
+        let encrypted =
+            sealed(&alice, gap_message("$stale-key", "a recovered line", 1_700_000_000_000))
+                .await;
+        server
+            .mock_room_messages()
+            .ok(RoomMessagesResponseTemplate::default().events(vec![timeline_raw(encrypted)]))
+            .mount()
+            .await;
+
+        let bridge = gap_bridge(&client);
+        let lifecycle = bridge.timelines.lifecycle();
+        let (_cancel_tx, cancel_rx) = tokio::sync::oneshot::channel();
+        let observer = tokio::spawn(super::run_crypto_bootstrap_observer(
+            client.clone(),
+            Arc::clone(&bridge.events),
+            Arc::clone(&bridge.timelines),
+            lifecycle,
+            Arc::new(Mutex::new(None)),
+            Arc::clone(&bridge.sync_notify),
+            cancel_rx,
+        ));
+        super::fetch_unread_events(&bridge, gap_room().to_owned()).expect("fetch queued");
+        wait_emitted(&bridge.events, "timeline_event", 1).await;
+
+        bridge.timelines.advance_lifecycle();
+        import_room_keys(&client, &alice).await;
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            if emitted(&bridge.events, "crypto_bootstrap")
+                .iter()
+                .any(|event| event["kind"] == "utds_resolved")
+            {
+                break;
+            }
+            assert!(Instant::now() < deadline, "the SDK did not report the imported key");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        tokio::time::timeout(Duration::from_secs(2), observer)
+            .await
+            .expect("the stale observer did not stop")
+            .expect("the stale observer panicked");
+
+        assert!(
+            emitted(&bridge.events, "event_decrypted").is_empty(),
+            "a stale key report replaced the fetched row"
+        );
+        assert_eq!(
+            bridge.sync_notify.take_utd(gap_room(), event_id!("$stale-key")),
+            Some(true),
+            "a stale key report consumed the fetched row's UTD ownership"
+        );
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -31821,6 +32359,350 @@ mod utd_recovery_tests {
         assert!(
             !registry.mark_backup_attempt_in(new_epoch, &fresh, later),
             "a pre-reset pass cleared a mark recorded in the new epoch"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_key_import_during_the_gap_fetch_keeps_one_decrypted_delivery() {
+        let server = MatrixMockServer::new().await;
+        let client = client_as_built(&server).await;
+        client.event_cache().subscribe().expect("event cache");
+        sync_encrypted_room(&client).await;
+        let alice = OlmMachine::new(user_id!("@alice:localhost"), device_id!("GAPDEVICE")).await;
+        alice
+            .share_room_key(
+                gap_room(),
+                std::iter::empty(),
+                EncryptionSettings::default(),
+            )
+            .await
+            .expect("room key");
+        let encrypted =
+            sealed(&alice, gap_message("$race-utd", "the recovered line", 1_700_000_000_000))
+                .await;
+        server
+            .mock_room_messages()
+            .match_limit(30)
+            .ok(RoomMessagesResponseTemplate::default()
+                .events(vec![timeline_raw(encrypted)])
+                .end_token("page-2"))
+            .mount()
+            .await;
+        server
+            .mock_room_messages()
+            .match_from("page-2")
+            .match_limit(85)
+            .ok(RoomMessagesResponseTemplate::default()
+                .events(Vec::<Raw<matrix_sdk::ruma::events::AnyTimelineEvent>>::new())
+                .with_delay(Duration::from_millis(2000)))
+            .mount()
+            .await;
+
+        let bridge = gap_bridge(&client);
+        let lifecycle = bridge.timelines.lifecycle();
+        let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel();
+        let observer = tokio::spawn(super::run_crypto_bootstrap_observer(
+            client.clone(),
+            Arc::clone(&bridge.events),
+            Arc::clone(&bridge.timelines),
+            lifecycle,
+            Arc::new(Mutex::new(None)),
+            Arc::clone(&bridge.sync_notify),
+            cancel_rx,
+        ));
+        super::fetch_unread_events(&bridge, gap_room().to_owned()).expect("fetch queued");
+
+        let room = client.get_room(gap_room()).expect("room");
+        let cache_id = event_id!("$race-utd");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let (cache, _handles) = room.event_cache().await.expect("cache");
+            match cache.find_event(cache_id).await.expect("lookup") {
+                Some(event) if event.encryption_info().is_none() => break,
+                _ if Instant::now() < deadline => {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+                _ => panic!("page 1 never reached the cache while page 2 was paused"),
+            }
+        }
+
+        let keys = alice.store().export_room_keys(|_| true).await.expect("export");
+        {
+            let machine = client.olm_machine_for_testing().await;
+            machine
+                .as_ref()
+                .expect("olm machine")
+                .store()
+                .import_exported_room_keys(keys, |_, _| {})
+                .await
+                .expect("import");
+        }
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let resolved = emitted(&bridge.events, "crypto_bootstrap");
+            if resolved
+                .iter()
+                .any(|event| event["kind"] == "utds_resolved")
+            {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the paused page did not let the SDK resolve the cached event: {resolved:?}"
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        wait_emitted(&bridge.events, "unread_fetch_done", 1).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+
+        let rows: Vec<serde_json::Value> = emitted(&bridge.events, "timeline_event")
+            .into_iter()
+            .filter(|event| event["event"]["event_id"] == "$race-utd")
+            .collect();
+        assert_eq!(rows.len(), 1, "the fetch delivered the row twice: {rows:?}");
+        assert_eq!(rows[0]["event"]["body"], "the recovered line");
+        assert_eq!(rows[0]["event"]["undecryptable"], false);
+        assert_eq!(rows[0]["event"]["is_decrypted"], true);
+        assert_eq!(rows[0]["event"]["fetched"], true);
+        assert!(
+            emitted(&bridge.events, "event_decrypted").is_empty(),
+            "the race produced a second replacement"
+        );
+        assert_eq!(
+            bridge.sync_notify.take_utd(gap_room(), cache_id),
+            None,
+            "the resolved event stayed pending"
+        );
+
+        let _ = cancel_tx.send(());
+        let _ = tokio::time::timeout(Duration::from_secs(2), observer).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_key_report_before_publication_keeps_the_placeholder_then_one_replacement() {
+        let server = MatrixMockServer::new().await;
+        let client = client_as_built(&server).await;
+        client.event_cache().subscribe().expect("event cache");
+        sync_encrypted_room(&client).await;
+        let alice = OlmMachine::new(user_id!("@alice:localhost"), device_id!("GAPDEVICE")).await;
+        alice
+            .share_room_key(
+                gap_room(),
+                std::iter::empty(),
+                EncryptionSettings::default(),
+            )
+            .await
+            .expect("room key");
+        let id = event_id!("$publish-utd");
+        let encrypted =
+            sealed(&alice, gap_message("$publish-utd", "the recovered line", 1_700_000_000_000))
+                .await;
+        server
+            .mock_room_messages()
+            .ok(RoomMessagesResponseTemplate::default().events(vec![timeline_raw(encrypted)]))
+            .mount()
+            .await;
+
+        let bridge = gap_bridge(&client);
+        let (release_tx, release_rx) = tokio::sync::oneshot::channel();
+        bridge.sync_notify.hold_gap_publication(release_rx);
+        let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel();
+        let observer = tokio::spawn(super::run_crypto_bootstrap_observer(
+            client.clone(),
+            Arc::clone(&bridge.events),
+            Arc::clone(&bridge.timelines),
+            bridge.timelines.lifecycle(),
+            Arc::new(Mutex::new(None)),
+            Arc::clone(&bridge.sync_notify),
+            cancel_rx,
+        ));
+        super::fetch_unread_events(&bridge, gap_room().to_owned()).expect("fetch queued");
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !bridge.sync_notify.gap_awaiting_publication(gap_room(), id) {
+            assert!(Instant::now() < deadline, "the fetch never registered the row");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(emitted(&bridge.events, "timeline_event").is_empty());
+        assert!(emitted(&bridge.events, "event_decrypted").is_empty());
+
+        import_room_keys(&client, &alice).await;
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let resolved = emitted(&bridge.events, "crypto_bootstrap");
+            if resolved.iter().any(|event| event["kind"] == "utds_resolved") {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the observer never received the key report: {resolved:?}"
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(
+            emitted(&bridge.events, "timeline_event").is_empty(),
+            "the placeholder was published after the lifecycle finished"
+        );
+        assert!(
+            emitted(&bridge.events, "event_decrypted").is_empty(),
+            "the replacement was delivered before its placeholder"
+        );
+
+        release_tx.send(()).expect("release publication");
+        wait_emitted(&bridge.events, "unread_fetch_done", 1).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+
+        let rows = emitted(&bridge.events, "timeline_event");
+        let replacements = emitted(&bridge.events, "event_decrypted");
+        assert_eq!(rows.len(), 1, "the placeholder was not published once: {rows:?}");
+        assert_eq!(rows[0]["event"]["event_id"], "$publish-utd");
+        assert_eq!(rows[0]["event"]["undecryptable"], true);
+        assert_eq!(
+            replacements.len(),
+            1,
+            "the replacement was not published once: {replacements:?}"
+        );
+        assert_eq!(replacements[0]["event"]["event_id"], "$publish-utd");
+        assert_eq!(replacements[0]["event"]["body"], "the recovered line");
+
+        let queue = bridge.events.lock().unwrap().clone();
+        let kind_at = |kind: &str| {
+            queue
+                .iter()
+                .position(|raw| {
+                    serde_json::from_str::<serde_json::Value>(raw)
+                        .map(|event| event["type"] == kind)
+                        .unwrap_or(false)
+                })
+                .unwrap_or_else(|| panic!("no {kind} in {queue:?}"))
+        };
+        assert!(
+            kind_at("timeline_event") < kind_at("event_decrypted"),
+            "the replacement preceded the placeholder: {queue:?}"
+        );
+
+        let _ = cancel_tx.send(());
+        let _ = tokio::time::timeout(Duration::from_secs(2), observer).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_stale_same_room_fetch_publishes_nothing_before_the_next_fetch() {
+        let server = MatrixMockServer::new().await;
+        let client = client_as_built(&server).await;
+        client.event_cache().subscribe().expect("event cache");
+        sync_encrypted_room(&client).await;
+        let alice = OlmMachine::new(user_id!("@alice:localhost"), device_id!("GAPDEVICE")).await;
+        alice
+            .share_room_key(
+                gap_room(),
+                std::iter::empty(),
+                EncryptionSettings::default(),
+            )
+            .await
+            .expect("room key");
+        let id = event_id!("$same-room-utd");
+        let encrypted =
+            sealed(&alice, gap_message("$same-room-utd", "a line", 1_700_000_000_000)).await;
+        server
+            .mock_room_messages()
+            .ok(RoomMessagesResponseTemplate::default().events(vec![timeline_raw(encrypted)]))
+            .mount()
+            .await;
+
+        let bridge = gap_bridge(&client);
+        let (release_tx, release_rx) = tokio::sync::oneshot::channel();
+        bridge.sync_notify.hold_gap_publication(release_rx);
+        super::fetch_unread_events(&bridge, gap_room().to_owned()).expect("old fetch queued");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !bridge.sync_notify.gap_awaiting_publication(gap_room(), id) {
+            assert!(Instant::now() < deadline, "the old fetch never registered the row");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        bridge.timelines.advance_lifecycle();
+        release_tx.send(()).expect("release publication");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let finished = bridge
+                .room_action_tasks
+                .lock()
+                .expect("room actions")
+                .iter()
+                .all(|task| task.is_finished());
+            if finished {
+                break;
+            }
+            assert!(Instant::now() < deadline, "the stale same-room fetch never finished");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(
+            emitted(&bridge.events, "timeline_event").is_empty(),
+            "the stale same-room fetch published a row"
+        );
+        assert_eq!(
+            bridge.sync_notify.take_utd(gap_room(), id),
+            None,
+            "the stale same-room fetch left a pending row"
+        );
+
+        super::fetch_unread_events(&bridge, gap_room().to_owned()).expect("new fetch queued");
+        wait_emitted(&bridge.events, "unread_fetch_done", 1).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let rows = emitted(&bridge.events, "timeline_event");
+        assert_eq!(rows.len(), 1, "the new same-room fetch published {rows:?}");
+        assert_eq!(rows[0]["event"]["event_id"], "$same-room-utd");
+        assert_eq!(
+            bridge.sync_notify.take_utd(gap_room(), id),
+            Some(true),
+            "the new same-room row is not pending for its own account"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_queued_gap_result_is_dropped_once_its_lifecycle_is_stale() {
+        let server = MatrixMockServer::new().await;
+        let client = client_as_built(&server).await;
+        client.event_cache().subscribe().expect("event cache");
+        sync_encrypted_room(&client).await;
+        let bridge = gap_bridge(&client);
+        let room = client.get_room(gap_room()).expect("room");
+        let now = tokio::time::Instant::now();
+        let (sender, queued) = tokio::sync::mpsc::channel(1);
+        sender
+            .send(super::PendingGap { room, since_ms: 0, first: now, due: now })
+            .await
+            .expect("queue gap");
+        drop(sender);
+
+        let room_lock = bridge.sync_notify.gap_room_lock(gap_room());
+        let current: Arc<dyn Fn() -> bool + Send + Sync> = Arc::new(move || {
+            assert!(room_lock.try_lock().is_err(), "lifecycle checked outside the fetch owner");
+            false
+        });
+        let worker = tokio::spawn(super::drain_queued_gaps(
+            queued,
+            Arc::clone(&bridge.events),
+            Arc::clone(&bridge.sync_notify),
+            1,
+            current,
+        ));
+        tokio::time::timeout(Duration::from_secs(2), worker)
+            .await
+            .expect("the stale gap worker did not stop")
+            .expect("the stale gap worker panicked");
+
+        assert!(
+            emitted(&bridge.events, "room_gap").is_empty(),
+            "a stale queued gap published its start"
+        );
+        assert!(
+            emitted(&bridge.events, "timeline_event").is_empty(),
+            "a stale queued gap published a row"
+        );
+        assert!(
+            emitted(&bridge.events, "unread_fetch_done").is_empty(),
+            "a stale queued gap published its completion"
         );
     }
 

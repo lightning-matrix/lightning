@@ -46,6 +46,7 @@ QHash<int, QByteArray> CallParticipantModel::roleNames() const
         { CameraTrackKeyRole, "cameraTrackKey" },
         { ScreenSharingRole, "screenSharing" },
         { ScreenTrackKeyRole, "screenTrackKey" },
+        { MediaBlockReasonRole, "mediaBlockReason" },
         { SpeakingRole, "speaking" },
         { SpeakingLevelRole, "speakingLevel" },
         { HandRaisedRole, "handRaised" },
@@ -88,6 +89,8 @@ QVariant CallParticipantModel::data(const QModelIndex &index, int role) const
         return entry.row.screenSharing;
     case ScreenTrackKeyRole:
         return entry.row.screenTrackKey;
+    case MediaBlockReasonRole:
+        return entry.row.mediaBlockReason;
     case SpeakingRole:
         return entry.speaking;
     case SpeakingLevelRole:
@@ -191,6 +194,10 @@ QList<int> CallParticipantModel::mergeRow(Entry &entry,
     if (entry.row.screenTrackKey != row.screenTrackKey) {
         entry.row.screenTrackKey = row.screenTrackKey;
         note(ScreenTrackKeyRole);
+    }
+    if (entry.row.mediaBlockReason != row.mediaBlockReason) {
+        entry.row.mediaBlockReason = row.mediaBlockReason;
+        note(MediaBlockReasonRole);
     }
     return changed;
 }

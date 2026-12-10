@@ -130,9 +130,28 @@ ColumnLayout {
                         "Verification complete. Lightning is refreshing " +
                         "the trust state and requesting encryption keys.")
                 }
-                if (app.verificationState === "cancelled"
-                        || app.verificationState.indexOf("failed") === 0)
-                    return app.verificationTerminalText
+                if (app.verificationState === "cancelled") {
+                    if (app.verificationCancelReason === "mismatch")
+                        return qsTr(
+                            "The security check did not match, so nothing " +
+                            "was verified. Someone may be intercepting the " +
+                            "connection: do not trust it until you know why.")
+                    if (app.verificationCancelReason === "timeout")
+                        return qsTr(
+                            "Verification timed out. Start it again to " +
+                            "try once more.")
+                    return qsTr("Verification cancelled.")
+                }
+                if (app.verificationState.indexOf("failed") === 0) {
+                    var reason =
+                        app.verificationState
+                            .substring(7)
+                    if (reason.length > 0)
+                        return qsTr(
+                            "Verification failed: %1")
+                            .arg(reason)
+                    return qsTr("Verification failed.")
+                }
                 return qsTr("Waiting…")
             }
         }

@@ -38,6 +38,28 @@
 #include "ai/DictationController.h"
 #include "ai/AiPreparers.h"
 #include "ai/TranscriptionPreparer.h"
+#include "summaries/SummaryController.h"
+
+namespace {
+
+void connectSummaryResults(lightning::ai::AiController *ai,
+                           summaries::SummaryController *summaries)
+{
+    QObject::connect(ai, &lightning::ai::AiController::resultReady, summaries,
+                     [ai, summaries](quint64 jobId) {
+        if (jobId == 0)
+            return;
+        const auto result = ai->submitResult(jobId);
+        if (result)
+            summaries->onJobResult(*result);
+    }, Qt::QueuedConnection);
+    QObject::connect(ai, &lightning::ai::AiController::settingsChanged,
+                     summaries, &summaries::SummaryController::stateChanged);
+    QObject::connect(ai, &lightning::ai::AiController::revisionChanged,
+                     summaries, &summaries::SummaryController::stateChanged);
+}
+
+} // namespace
 #endif
 #include "app/ScratchpadController.h"
 #include "app/ClipboardWriteNotifier.h"
@@ -66,6 +88,7 @@
 #include "notifications/QuietHours.h"
 #include "app/SwitchTrace.h"
 #include "accounts/RustBridgeApi.h"
+#include "accounts/SessionScheduler.h"
 #include "accounts/SessionPool.h"
 #include "accounts/StoreOwnershipRegistry.h"
 #include "spaces/SpaceManager.h"
@@ -178,23 +201,6 @@ quiethours::Schedule quietScheduleOf(const SettingsManager &settings)
     s.allowDirect = settings.quietHoursAllowDirect();
     s.allowedRooms = settings.quietHoursRooms();
     return s;
-}
-
-// Verification failures cross the bridge as a closed category, never SDK
-// prose: anything else is shown as the generic unknown outcome.
-QString normalizedVerificationCategory(const QString &category)
-{
-    static const QStringList known{
-        QStringLiteral("own_identity_missing"),
-        QStringLiteral("network"),
-        QStringLiteral("cancelled_remote"),
-        QStringLiteral("cancelled_local"),
-        QStringLiteral("unsupported"),
-        QStringLiteral("mismatch"),
-        QStringLiteral("timeout"),
-        QStringLiteral("unknown"),
-    };
-    return known.contains(category) ? category : QStringLiteral("unknown");
 }
 }
 
@@ -814,6 +820,27 @@ AppController::AppController(Backend backend, bool screenshotDemo,
             m_client->requestActivitySeed(60);
     });
     m_calls        = std::make_unique<CallController>(this);
+    {
+        // The pool may be off or idle; only a live legacy call needs resume
+        // detection, so this scheduler probes just for that interval.
+        auto *callResumeScheduler =
+            new lightning::accounts::SessionScheduler({}, {}, this);
+        connect(callResumeScheduler,
+                &lightning::accounts::SessionScheduler::resumeDetected,
+                m_calls.get(),
+                &CallController::requestTransportHealthAfterResume);
+        connect(m_calls.get(), &CallController::stateChanged, this,
+                [this, callResumeScheduler] {
+                    const CallController::State state = m_calls->state();
+                    const bool eligible = !m_calls->rtcSession()
+                        && (state == CallController::State::Connecting
+                            || state == CallController::State::Active);
+                    if (eligible && !callResumeScheduler->probeRunning())
+                        callResumeScheduler->startProbe();
+                    else if (!eligible && callResumeScheduler->probeRunning())
+                        callResumeScheduler->stopProbe();
+                });
+    }
     m_rtc          = std::make_unique<RtcController>(this);
     m_groupCall    = std::make_unique<SfuCallController>(this);
     m_callDevices  = std::make_unique<CallDeviceController>(this);
@@ -3221,6 +3248,8 @@ true, ringSeconds, acceptOffered,
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
     connect(this, &AppController::accountSwitchingChanged, this, [this] {
         updateAiAdmission();
+        if (m_summaries)
+            m_summaries->resetForAccountChange();
         if (m_accountSwitching) {
             m_aiSourceContent.clear();
             if (m_ai)
@@ -3836,10 +3865,7 @@ true, ringSeconds, acceptOffered,
             m_verificationOtherDevice.clear();
             m_verificationIsSelf = false;
             m_verificationRole.clear();
-            m_verificationAccountId.clear();
-            m_verificationDirection.clear();
             m_verificationCancelReason.clear();
-            m_verificationFailureCategory.clear();
             m_verificationState.clear();
             m_verificationEmojis.clear();
             m_verificationDecimals.clear();
@@ -3879,12 +3905,8 @@ true, ringSeconds, acceptOffered,
             m_verificationOtherUser = otherUser;
             m_verificationOtherDevice = otherDevice;
             m_verificationIsSelf = isSelf;
-            m_verificationAccountId = m_client ? m_client->currentUserId() : QString();
-            m_verificationDirection = QStringLiteral("incoming");
             m_verificationRole = verificationRoleAtStart(isSelf);
             m_verificationState = QStringLiteral("requested");
-            m_verificationCancelReason.clear();
-            m_verificationFailureCategory.clear();
             m_verificationEmojis.clear();
             m_verificationDecimals.clear();
             clearVerificationQr();
@@ -3961,7 +3983,6 @@ true, ringSeconds, acceptOffered,
                 this, [this, rust](const QString &flowId) {
             if (flowId != m_verificationFlowId) return;
             m_verificationState = QStringLiteral("done");
-            m_verificationFailureCategory.clear();
             clearVerificationQr();
             Q_EMIT verificationStateChanged();
             // Re-query SDK trust; only the SDK snapshot may promote to
@@ -3976,20 +3997,19 @@ true, ringSeconds, acceptOffered,
             refreshCryptoHealth();
         });
         connect(rust, &RustSdkMatrixClient::verificationCancelled,
-                this, [this](const QString &flowId, const QString &category) {
-            if (!verificationEventIsCurrent(flowId)) return;
-            m_verificationCancelReason = normalizedVerificationCategory(category);
-            m_verificationFailureCategory.clear();
+                this, [this](const QString &flowId, const QString &message) {
+            if (flowId != m_verificationFlowId) return;
+            if (m_verificationState == QLatin1String("done")) return;
+            m_verificationCancelReason = verificationCancelReasonFor(message);
             m_verificationState = QStringLiteral("cancelled");
             clearVerificationQr();
             Q_EMIT verificationStateChanged();
         });
         connect(rust, &RustSdkMatrixClient::verificationFailed,
-                this, [this](const QString &flowId, const QString &category) {
-            if (!verificationEventIsCurrent(flowId)) return;
-            m_verificationCancelReason.clear();
-            m_verificationFailureCategory = normalizedVerificationCategory(category);
-            m_verificationState = QStringLiteral("failed");
+                this, [this](const QString &flowId, const QString &msg) {
+            if (flowId != m_verificationFlowId) return;
+            if (m_verificationState == QLatin1String("done")) return;
+            m_verificationState = QStringLiteral("failed:%1").arg(msg);
             clearVerificationQr();
             Q_EMIT verificationStateChanged();
         });
@@ -4002,12 +4022,8 @@ true, ringSeconds, acceptOffered,
             m_verificationOtherUser = otherUser;
             m_verificationOtherDevice.clear();
             m_verificationIsSelf = isSelf;
-            m_verificationAccountId = m_client ? m_client->currentUserId() : QString();
-            m_verificationDirection = QStringLiteral("outgoing");
             m_verificationRole = verificationRoleAtStart(isSelf);
             m_verificationState = QStringLiteral("waiting_for_other_session");
-            m_verificationCancelReason.clear();
-            m_verificationFailureCategory.clear();
             m_verificationEmojis.clear();
             m_verificationDecimals.clear();
             clearVerificationQr();
@@ -5603,6 +5619,7 @@ QObject *AppController::ai()
         context.client = m_client.get();
         context.media = m_mediaBridge.get();
         context.ai = m_ai.get();
+        context.localization = m_localization.get();
         context.modelFor = [this](const QString &roomId, const QString &eventId)
             -> TimelineModel * {
             ConversationPane *pane = paneForAiEvent(roomId, eventId);
@@ -5618,6 +5635,9 @@ QObject *AppController::ai()
                                         const QString &eventId)
             -> TimelineModel * {
             return aiModelForSource(scope, eventId);
+        };
+        context.isMediaHidden = [this](const QString &key) {
+            return m_mediaVisibility && m_mediaVisibility->isHidden(key);
         };
         lightning::ai::registerAvailablePreparers(*m_ai, context);
         configureDictation();
@@ -5804,8 +5824,85 @@ QObject *AppController::ai()
                         }
                     });
         }
+        if (m_summaries)
+            connectSummaryResults(m_ai.get(), m_summaries.get());
     }
     return m_ai.get();
+#else
+    return nullptr;
+#endif
+}
+
+QObject *AppController::summaries()
+{
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+    if (!m_summaries) {
+        m_summaries = std::make_unique<summaries::SummaryController>(this);
+        m_summaries->setClient(m_client.get());
+        if (ConversationPane *pane = focusedPane()) {
+            m_summaries->setTimelineModel(pane->timeline());
+            m_summaries->setThreadController(pane->thread());
+            m_summaries->setPaginationController(pane->pagination());
+        }
+        m_summaries->setRoomListModel(m_roomList.get());
+        m_summaries->setCurrentUserId([this]() -> QString {
+            return m_auth ? m_auth->currentUserId() : QString();
+        });
+
+        summaries::SummaryEngine engine;
+        engine.availability = [this]() -> QString {
+            return m_ai ? m_ai->availability(QStringLiteral("summarization"))
+                        : QStringLiteral("not_started");
+        };
+        engine.modelLabel = [this]() -> QString {
+            if (!m_ai)
+                return {};
+            const QString selected =
+                m_ai->selectedModel(QStringLiteral("summarization"));
+            const QVariantList models =
+                m_ai->models(QStringLiteral("summarization"));
+            for (const QVariant &model : models) {
+                const QVariantMap map = model.toMap();
+                if (map.value(QStringLiteral("id")).toString() == selected) {
+                    const QString name =
+                        map.value(QStringLiteral("displayName")).toString();
+                    return name.isEmpty() ? selected : name;
+                }
+            }
+            return selected;
+        };
+        engine.enabled = [this] {
+            auto *controller = qobject_cast<lightning::ai::AiController *>(ai());
+            return controller
+                && controller->enabled()
+                && controller->capabilityEnabled(QStringLiteral("summarization"));
+        };
+        engine.submit = [this](const lightning::ai::JobRequest &request)
+            -> quint64 {
+            auto *controller =
+                qobject_cast<lightning::ai::AiController *>(ai());
+            return controller ? controller->submit(request) : 0;
+        };
+        engine.cancel = [this](quint64 jobId) {
+            auto *controller =
+                qobject_cast<lightning::ai::AiController *>(ai());
+            if (controller)
+                controller->cancel(jobId);
+        };
+        engine.openModelSettings = [this] {
+            showSettingsSection(QStringLiteral("labs"));
+        };
+        m_summaries->setEngine(engine);
+
+        if (m_ai)
+            connectSummaryResults(m_ai.get(), m_summaries.get());
+        if (m_roomInfo) {
+            connect(m_roomInfo.get(), &RoomInfoController::roomLeft,
+                    m_summaries.get(),
+                    &summaries::SummaryController::onRoomLeft);
+        }
+    }
+    return m_summaries.get();
 #else
     return nullptr;
 #endif
@@ -6646,53 +6743,25 @@ QString AppController::sessionTrustStateFor(const QString &sdkVerificationState,
     return QStringLiteral("Verified");
 }
 
-bool AppController::verificationEventIsCurrent(const QString &flowId) const
+QString AppController::verificationCancelReasonFor(const QString &message)
 {
-    if (!m_verificationAccountId.isEmpty() && m_client
-        && m_client->currentUserId() != m_verificationAccountId)
-        return false;
-    if (m_verificationState == QLatin1String("done")
-        || m_verificationState == QLatin1String("cancelled")
-        || m_verificationState.startsWith(QLatin1String("failed")))
-        return false;
-    if (flowId.isEmpty())
-        return m_verificationFlowId.isEmpty();
-    return flowId == m_verificationFlowId
-        && !m_verificationDirection.isEmpty();
-}
-
-QString AppController::verificationTerminalText() const
-{
-    if (m_verificationState != QLatin1String("cancelled")
-        && !m_verificationState.startsWith(QLatin1String("failed")))
-        return {};
-    const QString category = m_verificationState == QLatin1String("cancelled")
-        ? m_verificationCancelReason : m_verificationFailureCategory;
-    if (category == QLatin1String("mismatch"))
-        return tr("The security check did not match, so nothing was verified. "
-                  "Someone may be intercepting the connection: do not trust it "
-                  "until you know why.");
-    if (category == QLatin1String("timeout"))
-        return tr("Verification timed out. Start it again to try once more.");
-    if (category == QLatin1String("cancelled_remote"))
-        return tr("The other session cancelled the verification. Start it "
-                  "again when both sessions are ready.");
-    if (category == QLatin1String("cancelled_local"))
-        return tr("You cancelled the verification. Start it again when both "
-                  "sessions are ready.");
-    if (category == QLatin1String("unsupported"))
-        return tr("This verification method is not supported by one of the "
-                  "sessions. Try another session.");
-    if (category == QLatin1String("own_identity_missing"))
-        return tr("This session has no cross-signing identity yet, so it "
-                  "cannot verify another session. Set up cross-signing, then "
-                  "try again.");
-    if (category == QLatin1String("network"))
-        return tr("Lightning could not reach the server to complete "
-                  "verification. Check your connection and try again.");
-    if (m_verificationState == QLatin1String("cancelled"))
-        return tr("Verification cancelled.");
-    return tr("Verification failed. Start it again, or try another session.");
+    const QString m = message.toLower();
+    if (m.contains(QLatin1String("mismatchedsas"))
+        || m.contains(QLatin1String("keymismatch"))
+        || m.contains(QLatin1String("mismatchedcommitment"))
+        || m.contains(QLatin1String("the sas did not match"))
+        || m.contains(QLatin1String("expected key did not match"))
+        || m.contains(QLatin1String("hash commitment did not match")))
+        return QStringLiteral("mismatch");
+    if (m.contains(QLatin1String("timeout"))
+        || m.contains(QLatin1String("timed out"))
+        || m.contains(QLatin1String("timed_out")))
+        return QStringLiteral("timeout");
+    if (m.contains(QLatin1String("user cancelled"))
+        || m.trimmed() == QLatin1String("user")
+        || m.trimmed() == QLatin1String("cancelled"))
+        return QStringLiteral("user");
+    return {};
 }
 
 bool AppController::sessionVerificationNeeded() const
@@ -6892,8 +6961,19 @@ void AppController::applyFocusedPaneGlobals()
     if (!pane)
         return;
     const QString roomId = pane->roomId();
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+    if (m_summaries) {
+        m_summaries->setTimelineModel(pane->timeline());
+        m_summaries->setThreadController(pane->thread());
+        m_summaries->setPaginationController(pane->pagination());
+    }
+#endif
     if (m_currentRoomId == roomId)
         return;
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+    if (m_summaries)
+        m_summaries->dismiss();
+#endif
     syncFocusedPaneFlags();
     applyRoomGlobals(roomId);
 }
@@ -8601,8 +8681,6 @@ void AppController::stageDemoVerification(const QString &otherDevice,
         m_verificationFlowId.clear();
         m_verificationState.clear();
         m_verificationEmojis.clear();
-        m_verificationDirection.clear();
-        m_verificationFailureCategory.clear();
         Q_EMIT verificationStateChanged();
         return;
     }
@@ -8610,7 +8688,6 @@ void AppController::stageDemoVerification(const QString &otherDevice,
     m_verificationOtherUser = m_client ? m_client->currentUserId() : QString();
     m_verificationOtherDevice = otherDevice;
     m_verificationIsSelf = true;
-    m_verificationDirection = QStringLiteral("outgoing");
     m_verificationEmojis = emojis;
     m_verificationDecimals.clear();
     m_verificationState = QStringLiteral("sas_ready");
@@ -8637,10 +8714,6 @@ void AppController::cancelVerification()
     }
     m_verificationFlowId.clear();
     m_verificationState.clear();
-    m_verificationAccountId.clear();
-    m_verificationDirection.clear();
-    m_verificationCancelReason.clear();
-    m_verificationFailureCategory.clear();
     m_verificationEmojis.clear();
     m_verificationDecimals.clear();
     clearVerificationQr();
@@ -8686,10 +8759,6 @@ void AppController::startOwnVerification()
         return;
     }
     m_verificationFlowId.clear();
-    m_verificationAccountId = m_client->currentUserId();
-    m_verificationDirection = QStringLiteral("outgoing");
-    m_verificationCancelReason.clear();
-    m_verificationFailureCategory.clear();
     m_verificationEmojis.clear();
     m_verificationDecimals.clear();
     clearVerificationQr();
@@ -9528,9 +9597,13 @@ void AppController::onLoginSucceeded()
         if (m_moderation)
             m_moderation->resetForAccountChange();
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
+        if (m_summaries)
+            m_summaries->resetForAccountChange();
         m_aiSourceContent.clear();
         if (m_ai)
             m_ai->clearAll();
+        if (m_summaries)
+            m_summaries->resetForAccountChange();
 #endif
         if (m_pushRules)
             m_pushRules->resetForAccountChange();
@@ -9656,10 +9729,11 @@ bool AppController::eventFilter(QObject *watched, QEvent *event)
         if (inside && focused
             && !focused->objectName().startsWith(QStringLiteral("shortcutCaptureSink_"))) {
             const auto *key = static_cast<QKeyEvent *>(event);
-            const bool copying = key->matches(QKeySequence::Copy)
+            const bool editingSelectedText = (key->matches(QKeySequence::Copy)
+                                               || key->matches(QKeySequence::Cut))
                 && !focused->property("selectedText").toString().isEmpty();
             const QString action = m_shortcuts->settingsActionForKey(
-                key->key(), int(key->modifiers()), copying);
+                key->key(), int(key->modifiers()), editingSelectedText);
             if (!action.isEmpty()) {
                 event->accept();
                 if (event->type() == QEvent::KeyPress)

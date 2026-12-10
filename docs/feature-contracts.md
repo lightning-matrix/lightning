@@ -1396,21 +1396,16 @@ automated cases below use source inspection and synthetic fixtures.
 | Surface | Source | Automated cases (registered) | GUI | Real server / Element |
 |---|---|---|---|---|
 | Room timeline UTD fallback | `recover_keys_for_utds` (`RecoveryScope::Room`) and `download_backup_keys_for_room` in `rust/src/timeline.rs` | `utd_recovery_tests::an_undecryptable_event_fetches_its_key_from_the_backup`, `a_gap_fetched_encrypted_event_keeps_one_utd_row_for_activity`, `a_gap_fetched_utd_row_is_replaced_once_after_the_key_import`, `a_stale_gap_response_adds_no_utd_row`; `timeline::the_fallback_pass_skips_sessions_the_sdk_already_recovered`, `a_recovery_pass_marks_at_most_32_of_33_sessions` | NOT TESTED | PASS for the room hook on 2026-09-15 (`e72d97d`); Element interoperability NOT TESTED |
-| Backup recovery epoch and room retry marks | `apply_backup_recovery_outcome` and `reset_backup_attempts` (`rust/src/lib.rs`, `rust/src/timeline.rs`) | `utd_recovery_tests::a_usable_recovery_frees_every_exhausted_room_but_fetches_only_the_open_one`, `an_old_pass_cannot_poison_a_room_in_the_new_recovery_epoch`, `a_failed_or_keyless_recovery_keeps_every_counter_and_downloads_nothing`, `a_manual_retry_admitted_before_a_reset_fetches_nothing_in_the_new_epoch`, `an_automatic_pass_in_its_grace_cannot_fetch_after_a_recovery_reset`, `a_whole_room_pass_in_backoff_does_not_retry_after_a_reset`; `multiview_tests::backup_download_targets_every_open_view_once` | NOT TESTED | NOT TESTED |
-| Open thread timeline | `RecoveryScope::Thread` on the initial snapshot and every diff. `retry_decryption_after_import` retries open thread views. | `retry_decryption_after_import_reaches_the_open_thread` (source structure), `thread_utd_tests::an_undecryptable_thread_reply_in_the_room_timeline_names_its_thread` (SDK timeline projection) | NOT TESTED | NOT TESTED |
+| Backup recovery epoch and room retry marks | `apply_backup_recovery_outcome` and `reset_backup_attempts` (`rust/src/lib.rs`, `rust/src/timeline.rs`) | `utd_recovery_tests::a_usable_recovery_frees_every_exhausted_room_but_fetches_only_the_open_one`, `an_old_pass_cannot_poison_a_room_in_the_new_recovery_epoch`, `a_failed_or_keyless_recovery_keeps_every_counter_and_downloads_nothing`, `a_manual_retry_admitted_before_a_reset_fetches_nothing_in_the_new_epoch`, `an_automatic_pass_in_its_grace_cannot_fetch_after_a_recovery_reset`, `a_whole_room_pass_in_backoff_does_not_retry_after_a_reset`; `multiview_tests::backup_epoch_admits_only_the_focused_view_then_focus_admits_the_other_once` | NOT TESTED | NOT TESTED |
+| Open thread timeline | `RecoveryScope::Thread` on the initial snapshot and every diff. `retry_decryption_after_import` retries open thread views. | `retry_decryption_after_import_reaches_the_open_thread` (source structure), `thread_utd_tests::an_undecryptable_thread_reply_in_the_room_timeline_names_its_thread` (SDK timeline projection) | FAIL on `78a1ab00` | FAIL on `78a1ab00`: the open thread did not display the decrypted reply until restart |
 | Context (jump-to-event) view | `RecoveryScope::Context` on the first page and every diff | `timeline::the_context_recovery_gate_checks_the_context_generation`, `a_context_view_recovers_its_undecryptable_rows`, `a_context_view_waits_for_the_recovery_grace_before_fetching`, `closing_a_context_drops_its_pending_pass_and_the_next_one_runs`, `key_arrival_routes_its_sessions_to_the_context_views_room`, `both_decryption_retry_paths_reach_the_context_timeline` | NOT TESTED | NOT TESTED |
-| Verification categories and flow ownership | `rust/src/lib.rs` closed categories and generation/flow checks; `tests/VerificationFlowTest.cpp` | ctest `verification-flow` (`perCategoryFailureCopyIsActionableAndNeverEchoesSdkText`, `oldFlowTerminalCannotOverwriteANewFlow`, `theCancelCategoryDrivesTheNativeCopy`); `verification_failure_categories::start_errors_map_to_stable_categories`, `cancel_direction_and_code_map_to_stable_categories` | NOT TESTED | NOT TESTED; Element interoperability unproven |
+| Verification categories and flow ownership | `rust/src/lib.rs` closed categories and generation/flow checks; `tests/VerificationFlowTest.cpp` | CTest `verification-flow`; `verification_failure_categories::start_errors_map_to_stable_categories`, `cancel_direction_and_code_map_to_stable_categories` | NOT TESTED | NOT TESTED with Element |
 
 The test definitions are in [the Rust bridge](../rust/src/lib.rs),
 [timeline recovery](../rust/src/timeline.rs),
 [multiview](../rust/src/multiview_tests.rs), and
 [`verification-flow`](../tests/VerificationFlowTest.cpp).
-On `2ca3ca44`, Cargo reported 1,624 passes and 14 ignored tests. The
-Rust and non-Rust CTest runs reported 463 and 449 passes respectively,
-with one localization failure in each run.
-[Integration pipeline 3134160847](https://gitlab.com/Mizerd/lightning-ci/-/pipelines/3134160847).
-The room-only live result has its own record.
-[September 15 live evidence](live-validation.md#live-validation-what-rokas-has-actually-confirmed).
+The earlier room-only result is recorded in [live validation](live-validation.md).
 
 **Recovery center.** Settings → Privacy & security shows one section built
 from the separate dimensions the crypto health and bootstrap models already
@@ -2833,9 +2828,9 @@ rich editor in the room composer and in the thread panel; the thread panel has
 its own mode and register (`app.composer.threadVim`), and there a final Esc in
 Normal mode still closes the panel. The setting is exported and synced.
 
-- **Esc order.** Insert: open completion popup, then reply/edit/thread cancel,
-  then Normal. Normal: a pending count/operator, then reply/edit/thread cancel,
-  then the key leaves the composer as it did before.
+- **Esc order.** Insert: open completion popup, then Normal. Normal: a pending
+  count/operator, then reply/edit/thread cancel, then the key leaves the
+  composer as it did before.
 - **Normal never types.** The editor is `readOnly` there, which also disables
   the input method; unbound printable keys are swallowed, chords other than
   Ctrl+R pass to the app, and formatting shortcuts do nothing. Completion
@@ -4261,7 +4256,8 @@ live, and the server answers presence. Research and design: vault note
   page, R reply; Ctrl+Shift+Space selects the latest (through the timeline's
   jump-to-latest bookkeeping) and Ctrl+Shift+W resumes the selection.
   Ctrl+L focuses the composer and ends the selection (same-visit Resume is
-  still available). Bare keys can shadow no
+  still available); a Vim Normal-mode composer keeps that mode. Bare keys can
+  shadow no
   global or composer binding; Tab, F6, Return, arrows, Backspace, Escape and
   Space are refused for these actions. Full text and rationale:
   `docs/message-keyboard-navigation.md`.
@@ -4402,6 +4398,19 @@ live, and the server answers presence. Research and design: vault note
   label only. Positions clamp to the clip duration, the store is bounded (200
   total, 50 per event), a redacted or deleted clip forgets its bookmarks, and
   sign-out deletes the file.
+
+### Extracting text from an image (Local AI OCR, 2026-12-01)
+
+- The image viewer offers Extract text only after it has rendered the image
+  it is showing, addressed by that entry's source identity, event id and the
+  current room. A covered spoiler, hidden media, collapsed embed or a source
+  that has not loaded refuses the action; the request passes `revealed: true`
+  only because the viewer itself shows the revealed image.
+- The result is the generic Local AI block under that event. The viewer shows
+  where it went and can copy the text; it keeps no second OCR cache, and the
+  source image and its message are unchanged.
+- OCR text is transient plain text: it never enters the local search index or
+  logs, and Copy/Discard act on the in-memory result only.
 
 ## Performance budgets
 

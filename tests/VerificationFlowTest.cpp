@@ -1,7 +1,6 @@
 
 #include "app/AppController.h"
 
-#include <QJsonObject>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -189,12 +188,12 @@ private Q_SLOTS:
             QCOMPARE(app.verificationState(), QStringLiteral("ready"));
 
             Q_EMIT rust->verificationFailed(
-                QStringLiteral("flow-in-3"), QStringLiteral("timeout"));
-            QCOMPARE(app.verificationState(), QStringLiteral("failed"));
-            QCOMPARE(app.property("verificationFailureCategory").toString(),
-                     QStringLiteral("timeout"));
-            QVERIFY(app.property("verificationTerminalText").toString()
-                        .contains(QStringLiteral("timed out")));
+                QStringLiteral("flow-in-3"),
+                QStringLiteral("Timed out waiting for SAS handshake."));
+            QVERIFY(app.verificationState().startsWith(
+                QStringLiteral("failed")));
+            QVERIFY(app.verificationState().contains(
+                QStringLiteral("Timed out")));
         }
         {
             AppController app(AppController::RustBackend);
@@ -205,12 +204,9 @@ private Q_SLOTS:
                 QStringLiteral("@self:example.org"),
                 QStringLiteral("PHONEDEV"), true);
             Q_EMIT rust->verificationReady(QStringLiteral("flow-in-4"));
-            Q_EMIT rust->verificationCancelled(
-                QStringLiteral("flow-in-4"),
-                QStringLiteral("cancelled_local"));
+            Q_EMIT rust->verificationCancelled(QStringLiteral("flow-in-4"),
+                                               QStringLiteral("cancelled"));
             QCOMPARE(app.verificationState(), QStringLiteral("cancelled"));
-            QCOMPARE(app.verificationCancelReason(),
-                     QStringLiteral("cancelled_local"));
             QVERIFY(app.verificationState() != QStringLiteral("ready"));
         }
 #endif
@@ -277,7 +273,7 @@ private Q_SLOTS:
         Q_EMIT rust->verificationDone(QStringLiteral("other-flow"));
         QCOMPARE(app.verificationState(), QStringLiteral("confirming"));
         Q_EMIT rust->verificationCancelled(QStringLiteral("other-flow"),
-                                           QStringLiteral("cancelled_remote"));
+                                           QStringLiteral("cancelled"));
         QCOMPARE(app.verificationState(), QStringLiteral("confirming"));
         QCOMPARE(app.verificationFlowId(), QStringLiteral("flow-3"));
 
@@ -301,7 +297,7 @@ private Q_SLOTS:
             app.confirmVerification();
             QCOMPARE(app.verificationState(), QStringLiteral("confirming"));
             Q_EMIT rust->verificationCancelled(QStringLiteral("flow-4"),
-                                               QStringLiteral("cancelled_remote"));
+                                               QStringLiteral("cancelled"));
             QCOMPARE(app.verificationState(), QStringLiteral("cancelled"));
         }
         {
@@ -314,8 +310,9 @@ private Q_SLOTS:
             QCOMPARE(app.verificationState(),
                      QStringLiteral("waiting_for_peer"));
             Q_EMIT rust->verificationFailed(QStringLiteral("flow-5"),
-                                            QStringLiteral("unknown"));
-            QCOMPARE(app.verificationState(), QStringLiteral("failed"));
+                                            QStringLiteral("sanitized"));
+            QVERIFY(app.verificationState().startsWith(
+                QStringLiteral("failed")));
         }
         {
             AppController app(AppController::RustBackend);
@@ -344,10 +341,8 @@ private Q_SLOTS:
         QCOMPARE(app.verificationState(), QString());
 
         Q_EMIT rust->verificationFailed(
-            QString{}, QStringLiteral("own_identity_missing"));
-        QCOMPARE(app.verificationState(), QStringLiteral("failed"));
-        QCOMPARE(app.property("verificationFailureCategory").toString(),
-                 QStringLiteral("own_identity_missing"));
+            QString{}, QStringLiteral("no cross-signing identity"));
+        QVERIFY(app.verificationState().startsWith(QStringLiteral("failed")));
         QVERIFY(!app.verificationActive());
 
         app.cancelVerification();
@@ -377,9 +372,8 @@ private Q_SLOTS:
         QCOMPARE(app.verificationState(), QStringLiteral("sas_ready"));
 
         Q_EMIT rust->verificationCancelled(QStringLiteral("flow-mismatch"),
-                                           QStringLiteral("mismatch"));
+                                           QStringLiteral("MismatchedSas"));
         QCOMPARE(app.verificationState(), QStringLiteral("cancelled"));
-        QCOMPARE(app.verificationCancelReason(), QStringLiteral("mismatch"));
 #endif
     }
 
@@ -422,11 +416,10 @@ private Q_SLOTS:
                 Q_EMIT rust->verificationDone(QStringLiteral("flow-term"));
             else if (kind == QLatin1String("cancelled"))
                 Q_EMIT rust->verificationCancelled(
-                    QStringLiteral("flow-term"),
-                    QStringLiteral("cancelled_remote"));
+                    QStringLiteral("flow-term"), QStringLiteral("User"));
             else
                 Q_EMIT rust->verificationFailed(
-                    QStringLiteral("flow-term"), QStringLiteral("unknown"));
+                    QStringLiteral("flow-term"), QStringLiteral("sanitized"));
 
             QSignalSpy errors(&app, &AppController::errorReported);
             app.startOwnVerification();
@@ -476,12 +469,10 @@ private Q_SLOTS:
         QSKIP("SAS verification exists on the Rust backend only.");
 #else
         const QList<QString> reasons{
-            QStringLiteral("cancelled_local"),
-            QStringLiteral("cancelled_remote"),
-            QStringLiteral("timeout"),
-            QStringLiteral("mismatch"),
-            QStringLiteral("unsupported"),
-            QStringLiteral("unknown"),
+            QStringLiteral("cancelled"),
+            QStringLiteral("timed_out_waiting_for_peer"),
+            QStringLiteral("User"),
+            QStringLiteral("MismatchedSas"),
         };
         for (const QString &reason : reasons) {
             AppController app(AppController::RustBackend);
@@ -498,10 +489,6 @@ private Q_SLOTS:
             QVERIFY2(app.verificationState() == QLatin1String("cancelled"),
                      qPrintable(QStringLiteral("state=%1 for reason=%2")
                                     .arg(app.verificationState(), reason)));
-            QCOMPARE(app.verificationCancelReason(), reason);
-            QVERIFY2(!app.property("verificationTerminalText").toString()
-                          .isEmpty(),
-                     qPrintable(reason));
         }
 #endif
     }
@@ -545,10 +532,10 @@ private Q_SLOTS:
             Q_EMIT rust->verificationDone(QStringLiteral("flow-ooo3"));
             QCOMPARE(app.verificationState(), QStringLiteral("done"));
             Q_EMIT rust->verificationCancelled(QStringLiteral("flow-ooo3"),
-                                               QStringLiteral("cancelled_remote"));
+                                               QStringLiteral("Accepted"));
             QCOMPARE(app.verificationState(), QStringLiteral("done"));
             Q_EMIT rust->verificationFailed(QStringLiteral("flow-ooo3"),
-                                            QStringLiteral("network"));
+                                            QStringLiteral("late failure"));
             QCOMPARE(app.verificationState(), QStringLiteral("done"));
         }
 #endif
@@ -652,11 +639,10 @@ private Q_SLOTS:
                 Q_EMIT rust->verificationDone(QStringLiteral("flow-qr-term"));
             else if (kind == QLatin1String("cancelled"))
                 Q_EMIT rust->verificationCancelled(
-                    QStringLiteral("flow-qr-term"),
-                    QStringLiteral("cancelled_remote"));
+                    QStringLiteral("flow-qr-term"), QStringLiteral("User"));
             else if (kind == QLatin1String("failed"))
                 Q_EMIT rust->verificationFailed(
-                    QStringLiteral("flow-qr-term"), QStringLiteral("network"));
+                    QStringLiteral("flow-qr-term"), QStringLiteral("sanitized"));
             else
                 app.cancelVerification();
 
@@ -804,46 +790,38 @@ private Q_SLOTS:
 #endif
     }
 
-    // B079: the bridge sends a closed category and the panel copies it; SDK
-    // prose from an older flow never selects or reaches the copy.
-    void theCancelCategoryDrivesTheNativeCopy()
+    // B079: the SDK's cancel message is classified so a SAS mismatch reads
+    // as a security warning rather than "cancelled". The real messages are
+    // the Debug form of matrix-sdk-crypto's CancelInfo::reason().
+    void theCancelReasonIsClassifiedFromTheSdksOwnWords()
     {
-#ifndef ENABLE_RUST_SDK_BACKEND
-        QSKIP("SAS verification exists on the Rust backend only.");
-#else
-        const QList<QPair<QString, QString>> cases{
-            {QStringLiteral("mismatch"), QStringLiteral("mismatch")},
-            {QStringLiteral("timeout"), QStringLiteral("timeout")},
-            {QStringLiteral("cancelled_remote"),
-             QStringLiteral("cancelled_remote")},
-            {QStringLiteral("cancelled_local"),
-             QStringLiteral("cancelled_local")},
-            {QStringLiteral("unsupported"), QStringLiteral("unsupported")},
-            {QStringLiteral("network"), QStringLiteral("network")},
-            {QStringLiteral("\"The SAS did not match.\""),
-             QStringLiteral("unknown")},
-            {QString(), QStringLiteral("unknown")},
-        };
-        for (const auto &[input, expected] : cases) {
-            AppController app(AppController::RustBackend);
-            auto *rust = rustClient(app);
-            QVERIFY(rust);
-            Q_EMIT rust->verificationRequestStarted(
-                QStringLiteral("flow-b079"),
-                QStringLiteral("@self:example.org"), true);
-            Q_EMIT rust->verificationCancelled(QStringLiteral("flow-b079"),
-                                               input);
-            QCOMPARE(app.verificationState(), QStringLiteral("cancelled"));
-            QVERIFY2(app.verificationCancelReason() == expected,
-                     qPrintable(QStringLiteral("input=%1 reason=%2")
-                                    .arg(input, app.verificationCancelReason())));
-            const QString text =
-                app.property("verificationTerminalText").toString();
-            QVERIFY2(!text.isEmpty(), qPrintable(input));
-            QVERIFY2(!text.contains(QStringLiteral("SAS did not match")),
-                     qPrintable(text));
-        }
-#endif
+        const auto reason = &AppController::verificationCancelReasonFor;
+        QCOMPARE(reason(QStringLiteral("\"The SAS did not match.\"")),
+                 QStringLiteral("mismatch"));
+        QCOMPARE(reason(QStringLiteral(
+                     "\"The expected key did not match the verified one\"")),
+                 QStringLiteral("mismatch"));
+        QCOMPARE(reason(QStringLiteral("MismatchedSas")),
+                 QStringLiteral("mismatch"));
+        QCOMPARE(reason(QStringLiteral(
+                     "\"The hash commitment did not match.\"")),
+                 QStringLiteral("mismatch"));
+        QCOMPARE(reason(QStringLiteral("MismatchedCommitment")),
+                 QStringLiteral("mismatch"));
+        QCOMPARE(reason(QStringLiteral(
+                     "\"The user cancelled the verification.\"")),
+                 QStringLiteral("user"));
+        QCOMPARE(reason(QStringLiteral("cancelled")), QStringLiteral("user"));
+        QCOMPARE(reason(QStringLiteral("User")), QStringLiteral("user"));
+        QCOMPARE(reason(QStringLiteral(
+                     "\"The verification process timed out.\"")),
+                 QStringLiteral("timeout"));
+        QCOMPARE(reason(QStringLiteral("timed_out_waiting_for_peer")),
+                 QStringLiteral("timeout"));
+        QCOMPARE(reason(QStringLiteral(
+                     "\"The device received an unexpected message.\"")),
+                 QString());
+        QCOMPARE(reason(QString()), QString());
     }
 
     void theSessionTrustLabelFollowsTheSdksVerificationState()
@@ -899,12 +877,11 @@ private Q_SLOTS:
         QVERIFY(rust);
 
         reachSasReady(app, rust, QStringLiteral("flow-b079"));
-        Q_EMIT rust->verificationCancelled(QStringLiteral("flow-b079"),
-                                           QStringLiteral("mismatch"));
+        Q_EMIT rust->verificationCancelled(
+            QStringLiteral("flow-b079"),
+            QStringLiteral("\"The SAS did not match.\""));
         QCOMPARE(app.verificationState(), QStringLiteral("cancelled"));
         QCOMPARE(app.verificationCancelReason(), QStringLiteral("mismatch"));
-        QVERIFY(app.property("verificationTerminalText").toString()
-                    .contains(QStringLiteral("security check")));
 
         app.cancelVerification();
         Q_EMIT rust->verificationRequestStarted(
@@ -913,157 +890,14 @@ private Q_SLOTS:
         QCOMPARE(app.verificationRole(), QStringLiteral("other_user"));
         Q_EMIT rust->verificationCancelled(
             QStringLiteral("flow-b079-2"),
-            QStringLiteral("cancelled_remote"));
-        QCOMPARE(app.verificationCancelReason(),
-                 QStringLiteral("cancelled_remote"));
+            QStringLiteral("\"The user cancelled the verification.\""));
+        QCOMPARE(app.verificationCancelReason(), QStringLiteral("user"));
 
         app.cancelVerification();
         Q_EMIT rust->verificationRequestReceived(
             QStringLiteral("flow-b079-3"), QStringLiteral("@self:example.org"),
             QStringLiteral("DEVICE"), true);
         QCOMPARE(app.verificationRole(), QString());
-#endif
-    }
-
-    void perCategoryFailureCopyIsActionableAndNeverEchoesSdkText()
-    {
-#ifndef ENABLE_RUST_SDK_BACKEND
-        QSKIP("SAS verification exists on the Rust backend only.");
-#else
-        struct Case {
-            QString category;
-            QString marker;
-        };
-        const QList<Case> cases{
-            {QStringLiteral("own_identity_missing"),
-             QStringLiteral("cross-signing")},
-            {QStringLiteral("network"), QStringLiteral("connection")},
-            {QStringLiteral("cancelled_remote"),
-             QStringLiteral("other session")},
-            {QStringLiteral("cancelled_local"),
-             QStringLiteral("You cancelled")},
-            {QStringLiteral("unsupported"), QStringLiteral("not supported")},
-            {QStringLiteral("mismatch"), QStringLiteral("security check")},
-            {QStringLiteral("timeout"), QStringLiteral("timed out")},
-            {QStringLiteral("unknown"), QStringLiteral("Verification failed")},
-        };
-        for (const Case &c : cases) {
-            AppController app(AppController::RustBackend);
-            auto *rust = rustClient(app);
-            QVERIFY(rust);
-            reachSasReady(app, rust, QStringLiteral("flow-cat"));
-
-            Q_EMIT rust->verificationFailed(QStringLiteral("flow-cat"),
-                                            c.category);
-            QCOMPARE(app.verificationState(), QStringLiteral("failed"));
-            QCOMPARE(app.property("verificationFailureCategory").toString(),
-                     c.category);
-            const QString text =
-                app.property("verificationTerminalText").toString();
-            QVERIFY2(!text.isEmpty(), qPrintable(c.category));
-            QVERIFY2(text.contains(c.marker, Qt::CaseInsensitive),
-                     qPrintable(QStringLiteral("%1 -> %2")
-                                    .arg(c.category, text)));
-        }
-
-        AppController app(AppController::RustBackend);
-        auto *rust = rustClient(app);
-        QVERIFY(rust);
-        reachSasReady(app, rust, QStringLiteral("flow-cat-hostile"));
-        const QString hostile =
-            QStringLiteral("<b>SDK_SECRET</b> token=abc https://evil.example/");
-        Q_EMIT rust->verificationFailed(
-            QStringLiteral("flow-cat-hostile"), hostile);
-        QCOMPARE(app.verificationState(), QStringLiteral("failed"));
-        QCOMPARE(app.property("verificationFailureCategory").toString(),
-                 QStringLiteral("unknown"));
-        const QString text =
-            app.property("verificationTerminalText").toString();
-        QVERIFY(!text.isEmpty());
-        QVERIFY(!text.contains(QStringLiteral("SDK_SECRET")));
-        QVERIFY(!text.contains(QStringLiteral("<b>")));
-        QVERIFY(!text.contains(QStringLiteral("token=abc")));
-#endif
-    }
-
-    void oldFlowTerminalCannotOverwriteANewFlow()
-    {
-#ifndef ENABLE_RUST_SDK_BACKEND
-        QSKIP("SAS verification exists on the Rust backend only.");
-#else
-        AppController app(AppController::RustBackend);
-        auto *rust = rustClient(app);
-        QVERIFY(rust);
-
-        Q_EMIT rust->verificationRequestReceived(
-            QStringLiteral("flow-old"), QStringLiteral("@self:example.org"),
-            QStringLiteral("OLDDEV"), true);
-        Q_EMIT rust->verificationRequestReceived(
-            QStringLiteral("flow-new"), QStringLiteral("@self:example.org"),
-            QStringLiteral("NEWDEV"), true);
-        QCOMPARE(app.verificationState(), QStringLiteral("requested"));
-        QCOMPARE(app.verificationFlowId(), QStringLiteral("flow-new"));
-
-        Q_EMIT rust->verificationFailed(QStringLiteral("flow-old"),
-                                        QStringLiteral("network"));
-        QCOMPARE(app.verificationState(), QStringLiteral("requested"));
-        QCOMPARE(app.verificationFlowId(), QStringLiteral("flow-new"));
-        QCOMPARE(app.property("verificationFailureCategory").toString(),
-                 QString());
-
-        Q_EMIT rust->verificationCancelled(QStringLiteral("flow-old"),
-                                           QStringLiteral("mismatch"));
-        QCOMPARE(app.verificationState(), QStringLiteral("requested"));
-        QCOMPARE(app.verificationCancelReason(), QString());
-
-        Q_EMIT rust->verificationFailed(QString(), QStringLiteral("network"));
-        QCOMPARE(app.verificationState(), QStringLiteral("requested"));
-        QCOMPARE(app.verificationFlowId(), QStringLiteral("flow-new"));
-
-        Q_EMIT rust->verificationDone(QStringLiteral("flow-old"));
-        QCOMPARE(app.verificationState(), QStringLiteral("requested"));
-
-        Q_EMIT rust->verificationCancelled(QStringLiteral("flow-new"),
-                                           QStringLiteral("cancelled_remote"));
-        QCOMPARE(app.verificationState(), QStringLiteral("cancelled"));
-        QCOMPARE(app.verificationCancelReason(),
-                 QStringLiteral("cancelled_remote"));
-        QVERIFY(app.property("verificationTerminalText").toString()
-                    .contains(QStringLiteral("other session")));
-#endif
-    }
-
-    void bridgeDiscardsRawSdkProseInVerificationEvents()
-    {
-#ifndef ENABLE_RUST_SDK_BACKEND
-        QSKIP("SAS verification exists on the Rust backend only.");
-#else
-        AppController app(AppController::RustBackend);
-        auto *rust = rustClient(app);
-        QVERIFY(rust);
-        Q_EMIT rust->verificationRequestStarted(
-            QStringLiteral("flow-hostile"),
-            QStringLiteral("@self:example.org"), true);
-
-        QSignalSpy failed(rust, &RustSdkMatrixClient::verificationFailed);
-        rust->handleRustEventForTest(QJsonObject{
-            {QStringLiteral("type"), QStringLiteral("verification_failed")},
-            {QStringLiteral("flow_id"), QStringLiteral("flow-hostile")},
-            {QStringLiteral("category"), QStringLiteral("network")},
-            {QStringLiteral("message"),
-             QStringLiteral("<b>SDK_SECRET</b> token=abc")},
-        });
-
-        QCOMPARE(failed.count(), 1);
-        QCOMPARE(failed.first().at(1).toString(), QStringLiteral("network"));
-        QCOMPARE(app.verificationState(), QStringLiteral("failed"));
-        QCOMPARE(app.property("verificationFailureCategory").toString(),
-                 QStringLiteral("network"));
-        const QString text =
-            app.property("verificationTerminalText").toString();
-        QVERIFY(!text.contains(QStringLiteral("SDK_SECRET")));
-        QVERIFY(!text.contains(QStringLiteral("token=abc")));
-        QVERIFY(text.contains(QStringLiteral("connection"), Qt::CaseInsensitive));
 #endif
     }
 
