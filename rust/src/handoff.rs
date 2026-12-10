@@ -9,7 +9,7 @@ use matrix_sdk::deserialized_responses::EncryptionInfo;
 use matrix_sdk::encryption::identities::Device;
 use matrix_sdk::event_handler::EventHandlerDropGuard;
 use matrix_sdk::ruma::events::macros::EventContent;
-use matrix_sdk::ruma::events::AnyToDeviceEventContent;
+use matrix_sdk::ruma::events::{AnyToDeviceEvent, AnyToDeviceEventContent};
 use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::UserId;
 use matrix_sdk::Client;
@@ -361,6 +361,21 @@ pub(crate) fn decode_str(value: &str) -> Result<Envelope, Reject> {
     decode(&parsed)
 }
 
+/// Bounds the original inbound content bytes before the canonical checks.
+pub(crate) fn decode_raw_content(raw: &str) -> Result<Envelope, Reject> {
+    if raw.len() > MAX_DECODED {
+        return Err(Reject::TooLarge);
+    }
+    let parsed: Value = serde_json::from_str(raw).map_err(|_| Reject::Malformed)?;
+    decode(&parsed)
+}
+
+fn current_payload(timelines: &TimelineRegistry, lifecycle: u64, env: &Envelope) -> Option<Value> {
+    timelines
+        .lifecycle_current(lifecycle)
+        .then(|| env.payload(lifecycle))
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Phase {
     Idle,
@@ -521,11 +536,11 @@ impl Binding {
         let mut state = self.state.lock().map_err(|_| Reject::Malformed)?;
         match env.op {
             Op::Request => {
-                if state.phase == Some(Phase::Quiescing) {
-                    if state.last_op == Some(Op::Request) {
-                        return Ok(Admission { emit: true });
-                    }
-                    return Err(Reject::Busy);
+                if matches!(
+                    state.phase,
+                    Some(Phase::Quiescing) | Some(Phase::PausedCommitted)
+                ) {
+                    return Ok(Admission { emit: true });
                 }
                 if state.phase != Some(Phase::Idle) {
                     return Err(Reject::Busy);
@@ -724,7 +739,15 @@ impl Registry {
         {
             return Err("replayed handoff".to_owned());
         }
-        self.bindings.insert(bridge_id, Arc::new(binding));
+        let new_id = binding.handoff_id.clone();
+        if let Some(prev) = self.bindings.insert(bridge_id, Arc::new(binding)) {
+            if prev.handoff_id != new_id {
+                self.tombstones
+                    .entry(bridge_id)
+                    .or_default()
+                    .insert(prev.handoff_id.clone(), now);
+            }
+        }
         Ok(())
     }
 
@@ -1049,7 +1072,7 @@ pub(crate) fn register_handoff_handlers(
     let timelines = Arc::clone(timelines);
     let handler_client = client.clone();
     let handle = client.add_event_handler(
-        move |ev: HandoffEvent, encryption: Option<EncryptionInfo>| {
+        move |ev: Raw<AnyToDeviceEvent>, encryption: Option<EncryptionInfo>| {
             let events = Arc::clone(&events);
             let timelines = Arc::clone(&timelines);
             let handler_client = handler_client.clone();
@@ -1076,9 +1099,10 @@ async fn admit_inbound(
     events: &Arc<Mutex<VecDeque<String>>>,
     timelines: &Arc<TimelineRegistry>,
     bridge_id: u64,
-    ev: &HandoffEvent,
+    ev: &Raw<AnyToDeviceEvent>,
     encryption: Option<EncryptionInfo>,
 ) {
+    let lifecycle = timelines.lifecycle();
     let Some(encryption) = encryption else {
         return;
     };
@@ -1088,18 +1112,21 @@ async fn admit_inbound(
     let Some(own_device) = client.device_id().map(ToString::to_string) else {
         return;
     };
+    let event_type = ev.get_field::<String>("type").ok().flatten();
+    if event_type.as_deref() != Some(EVENT_TYPE) {
+        return;
+    }
+    let Ok(Some(content)) = ev.get_field::<Raw<Value>>("content") else {
+        return;
+    };
+    let Ok(env) = decode_raw_content(content.json().get()) else {
+        return;
+    };
     let Some(binding) = registry()
         .lock()
         .ok()
         .and_then(|guard| guard.current(bridge_id))
     else {
-        return;
-    };
-    let value = match serde_json::to_value(&ev.content) {
-        Ok(value) => value,
-        Err(_) => return,
-    };
-    let Ok(env) = decode(&value) else {
         return;
     };
     if binding.matches(&env).is_err() {
@@ -1111,6 +1138,11 @@ async fn admit_inbound(
     };
     let sender_user = encryption.sender.to_string();
     let sender_device = encryption.sender_device.as_ref().map(ToString::to_string);
+    let envelope_sender = ev
+        .get_field::<matrix_sdk::ruma::OwnedUserId>("sender")
+        .ok()
+        .flatten()
+        .map(|sender| sender.to_string());
     let Some((_peer, own_trusted, peer_trusted)) =
         cross_signed_devices(client, &own_user, &own_device, peer_device).await
     else {
@@ -1131,7 +1163,7 @@ async fn admit_inbound(
         own_device: &own_device,
         sender_user: Some(&sender_user),
         sender_device: sender_device.as_deref(),
-        envelope_sender: Some(ev.sender.as_str()),
+        envelope_sender: envelope_sender.as_deref(),
         encrypted: true,
     };
     let Some(admission) = registry()
@@ -1144,11 +1176,9 @@ async fn admit_inbound(
     if !admission.emit {
         return;
     }
-    let lifecycle = timelines.lifecycle();
-    if !timelines.lifecycle_current(lifecycle) {
-        return;
+    if let Some(payload) = current_payload(timelines, lifecycle, &env) {
+        enqueue(events, payload);
     }
-    enqueue(events, env.payload(lifecycle));
 }
 
 #[cfg(test)]
@@ -1505,6 +1535,11 @@ mod tests {
         let ready = envelope(Op::Ready);
         assert_eq!(source_binding.commit_outbound(&ready), Ok(()));
         assert_eq!(
+            source_binding.admit(&envelope(Op::Request), &src_auth, trusted()),
+            Ok(Admission { emit: true }),
+            "a duplicate request in PausedCommitted may be answered with the same ready"
+        );
+        assert_eq!(
             source_binding.admit(&envelope(Op::Complete), &src_auth, trusted()),
             Ok(Admission { emit: true })
         );
@@ -1659,6 +1694,11 @@ mod tests {
         registry
             .begin(bridge, &binding_json_for(&next), now)
             .expect("new call");
+        assert_eq!(
+            registry.begin(bridge, &binding_json(Role::Source), now),
+            Err("replayed handoff".to_owned()),
+            "the displaced binding is tombstoned when replaced"
+        );
         let auth = source_auth(Some("TARGET"));
         assert!(
             registry
@@ -1897,6 +1937,182 @@ mod tests {
                 Err(Reject::Plaintext),
                 "a plaintext mock can never satisfy the success case"
             );
+        });
+    }
+
+    #[test]
+    fn handoff_lifecycle_advance_suppresses_the_emission() {
+        let events = Arc::new(Mutex::new(VecDeque::new()));
+        let timelines = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
+        let captured = timelines.lifecycle();
+        let env = envelope(Op::Request);
+        let payload = current_payload(&timelines, captured, &env).expect("current");
+        assert_eq!(payload["lifecycle"], captured);
+        timelines.advance_lifecycle();
+        assert!(
+            current_payload(&timelines, captured, &env).is_none(),
+            "a lifecycle captured before processing must not emit after it advances"
+        );
+        assert_eq!(timelines.lifecycle(), captured + 1);
+    }
+
+    #[test]
+    fn handoff_raw_content_bound_rejects_whitespace_padding() {
+        let compact = envelope(Op::Request).to_value().to_string();
+        let padded = compact.replace(',', &format!(",{}", " ".repeat(400)));
+        assert!(
+            padded.len() > MAX_DECODED,
+            "padding pushes the raw content over the cap"
+        );
+        assert_eq!(decode_raw_content(&padded), Err(Reject::TooLarge));
+        let parsed: Value = serde_json::from_str(&padded).expect("still valid json");
+        assert!(
+            decode(&parsed).is_ok(),
+            "the canonical form is small, so only the raw bound can reject this"
+        );
+        assert!(decode_raw_content(&compact).is_ok());
+    }
+
+    #[test]
+    fn handoff_sdk_handler_and_send_use_the_mock_server_seams() {
+        use matrix_sdk::ruma::{device_id, user_id};
+        use matrix_sdk::test_utils::mocks::encryption::PendingToDeviceMessages;
+        use matrix_sdk::test_utils::mocks::MatrixMockServer;
+        use std::collections::BTreeMap;
+        use std::sync::Mutex as StdMutex;
+
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .expect("runtime");
+        runtime.block_on(async {
+            let server = MatrixMockServer::new().await;
+            server.mock_crypto_endpoints_preset().await;
+            let user = user_id!("@me:example.org");
+            let src = server
+                .client_builder_for_crypto_end_to_end(user, device_id!("SOURCE"))
+                .build()
+                .await;
+            let tgt = server
+                .client_builder_for_crypto_end_to_end(user, device_id!("TARGET"))
+                .build()
+                .await;
+            for client in [&src, &tgt] {
+                client.update_tracked_users_for_testing([&*user]).await;
+            }
+            src.encryption()
+                .bootstrap_cross_signing(None)
+                .await
+                .expect("bootstrap the owner identity");
+            for client in [&src, &tgt, &src, &tgt] {
+                server.mock_sync().ok_and_run(client, |_| {}).await;
+            }
+            let tgt_device = src
+                .encryption()
+                .get_device(user, device_id!("TARGET"))
+                .await
+                .expect("store")
+                .expect("target device known to the source");
+            tgt_device.verify().await.expect("sign the target device");
+            for client in [&tgt, &src] {
+                server
+                    .mock_sync()
+                    .ok_and_run(client, |builder| {
+                        builder.add_change_device(user);
+                    })
+                    .await;
+            }
+            let (_, src_own, src_peer) =
+                cross_signed_devices(&src, user.as_str(), "SOURCE", "TARGET")
+                    .await
+                    .expect("source devices");
+            assert!(
+                src_own && src_peer,
+                "fixture: the source store cross-signs both devices"
+            );
+            let (_, tgt_own, tgt_peer) =
+                cross_signed_devices(&tgt, user.as_str(), "TARGET", "SOURCE")
+                    .await
+                    .expect("target devices");
+            assert!(
+                tgt_own && tgt_peer,
+                "fixture: the target store cross-signs both devices"
+            );
+
+            // Receive through the production handler on the source client.
+            let events = Arc::new(Mutex::new(VecDeque::new()));
+            let timelines = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
+            const HANDLER_BRIDGE: u64 = 424_242;
+            super::begin(HANDLER_BRIDGE, &binding_json(Role::Source)).expect("arm source");
+            let _guards = register_handoff_handlers(&src, &events, &timelines, HANDLER_BRIDGE);
+
+            // Send through the production seam from the target client.
+            let bridge = crate::RustClient::new(std::path::PathBuf::new()).expect("bridge");
+            *bridge.client.lock().expect("client slot") = Some(tgt.clone());
+            super::begin(bridge.bridge_id, &binding_json(Role::Target)).expect("arm target");
+            let queue: Arc<StdMutex<PendingToDeviceMessages>> =
+                Arc::new(StdMutex::new(BTreeMap::new()));
+            let _capture = server
+                .capture_put_to_device_traffic(user, Arc::clone(&queue))
+                .await;
+            send(&bridge, &content(Op::Request).to_string(), 42).expect("send queued");
+
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+            loop {
+                let found = bridge
+                    .events
+                    .lock()
+                    .expect("bridge events")
+                    .iter()
+                    .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
+                    .any(|value| {
+                        value["type"] == "call_handoff_sent"
+                            && value["op_id"] == 42
+                            && value["ok"] == true
+                    });
+                if found {
+                    break;
+                }
+                assert!(
+                    tokio::time::Instant::now() < deadline,
+                    "the send never reported ok"
+                );
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+            {
+                let pending = queue.lock().expect("capture queue");
+                let devices = pending.get(user).expect("traffic for the account");
+                let only: Vec<_> = devices.keys().cloned().collect();
+                assert_eq!(only.len(), 1, "exactly one recipient device: {only:?}");
+                assert_eq!(only[0].as_str(), "SOURCE");
+                assert_eq!(devices[&only[0]].len(), 1);
+            }
+
+            server
+                .sync_back_pending_to_device_messages(Arc::clone(&queue), &src)
+                .await;
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+            let emitted = loop {
+                let found = events
+                    .lock()
+                    .expect("handler events")
+                    .iter()
+                    .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
+                    .find(|value| value["type"] == "call_handoff");
+                if found.is_some() {
+                    break found;
+                }
+                assert!(
+                    tokio::time::Instant::now() < deadline,
+                    "the handler never emitted call_handoff"
+                );
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+            .expect("emitted payload");
+            assert_eq!(emitted["op"], "request");
+            assert_eq!(emitted["handoff_id"], HANDOFF_ID);
+            assert_eq!(emitted["room_id"], ROOM);
         });
     }
 
