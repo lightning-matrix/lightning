@@ -1,0 +1,366 @@
+#include "ai/TranslationPreparer.h"
+
+#include "ai/AiSettings.h"
+#include "ai/TranslationPairs.h"
+#include "i18n/LocalizationManager.h"
+#include "matrix/MatrixClient.h"
+#include "matrix/TimelineEvent.h"
+#include "models/TimelineModel.h"
+
+#include <QCryptographicHash>
+#include <QDateTime>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QSettings>
+#include <QStringList>
+
+#include <utility>
+
+namespace lightning::ai {
+
+namespace {
+
+constexpr int kMaxTextChars = 20000;
+constexpr qsizetype kMaxRememberedRooms = 256;
+
+QString roomSourceKey(const QString &accountId, const QString &roomId)
+{
+    return accountId + QChar(0x1f) + roomId;
+}
+
+bool sameLanguage(const QString &a, const QString &b)
+{
+    return a.compare(b, Qt::CaseInsensitive) == 0;
+}
+
+} // namespace
+
+TranslationPreparer::TranslationPreparer(PreparerContext context)
+    : m_context(std::move(context))
+{
+}
+
+bool TranslationPreparer::RowInfo::usable() const
+{
+    return !redacted && !undecryptable && !localEcho
+        && status == int(TimelineEvent::Sent);
+}
+
+bool TranslationPreparer::carriesTranslatableText(const RowInfo &info)
+{
+    switch (TimelineEvent::Type(info.type)) {
+    case TimelineEvent::TextMessage:
+    case TimelineEvent::Emote:
+    case TimelineEvent::Notice:
+    case TimelineEvent::Image:
+    case TimelineEvent::File:
+    case TimelineEvent::Video:
+    case TimelineEvent::Sticker:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool TranslationPreparer::readRow(TimelineModel *model, const QString &eventId,
+                                  RowInfo *info)
+{
+    if (!model || !info)
+        return false;
+    for (int row = 0; row < model->rowCount(); ++row) {
+        const QModelIndex index = model->index(row, 0);
+        if (model->data(index, TimelineModel::EventIdRole).toString() != eventId)
+            continue;
+        info->eventId = eventId;
+        info->type = model->data(index, TimelineModel::TypeRole).toInt();
+        info->status = model->data(index, TimelineModel::StatusRole).toInt();
+        info->redacted = model->data(index, TimelineModel::RedactedRole).toBool();
+        info->undecryptable =
+            model->data(index, TimelineModel::UndecryptableRole).toBool();
+        info->localEcho =
+            model->data(index, TimelineModel::IsLocalEchoRole).toBool();
+        info->edited = model->data(index, TimelineModel::EditedRole).toBool();
+        info->threadRootId =
+            model->data(index, TimelineModel::ThreadRootIdRole).toString();
+        info->timestampMs = model->data(index, TimelineModel::TimestampRole)
+                                .toDateTime().toMSecsSinceEpoch();
+        return true;
+    }
+    return false;
+}
+
+QString TranslationPreparer::revisionFor(const RowInfo &info,
+                                         const QString &accountId,
+                                         const QString &roomId,
+                                         const QString &paneId)
+{
+    const QStringList parts{
+        QStringLiteral("translation-v1"),
+        accountId,
+        roomId,
+        paneId,
+        info.eventId,
+        info.threadRootId,
+        QString::number(info.type),
+        QString::number(info.timestampMs),
+        info.edited ? QStringLiteral("1") : QStringLiteral("0"),
+        QString::number(info.status),
+    };
+    return parts.join(QChar(0x1f));
+}
+
+QString TranslationPreparer::normalizedText(const QString &text)
+{
+    QString normalized = text.normalized(QString::NormalizationForm_C);
+    normalized.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+    normalized.replace(QChar('\r'), QChar('\n'));
+    return normalized;
+}
+
+QByteArray TranslationPreparer::contentHashFor(const QString &text,
+                                               const QString &revision)
+{
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    hash.addData(QByteArrayLiteral("lightning-ai-translation-v1"));
+    hash.addData(revision.toUtf8());
+    hash.addData(normalizedText(text).toUtf8());
+    return hash.result();
+}
+
+QString TranslationPreparer::uiLanguage()
+{
+    const QString policy = QSettings().value(QStringLiteral("ui/language"),
+                                             QStringLiteral("system"))
+                               .toString();
+    if (policy.isEmpty() || policy == QLatin1String("system"))
+        return LocalizationManager::systemLanguage();
+    return policy;
+}
+
+TimelineModel *TranslationPreparer::modelFor(const SourceScope &scope,
+                                             const QString &roomId,
+                                             const QString &eventId) const
+{
+    if (m_context.modelForSource && scope.isValid())
+        return m_context.modelForSource(scope, eventId);
+    if (m_context.modelFor)
+        return m_context.modelFor(roomId, eventId);
+    return nullptr;
+}
+
+QString TranslationPreparer::currentAccount() const
+{
+    return m_context.client ? m_context.client->currentUserId() : QString();
+}
+
+QList<ModelInfo> TranslationPreparer::installedModels() const
+{
+    QList<ModelInfo> installed;
+    if (!m_context.ai || !m_context.ai->modelManager())
+        return installed;
+    for (const ModelInfo &model :
+         m_context.ai->modelManager()->models(Capability::Translation)) {
+        if (model.state == ModelInfo::State::Installed)
+            installed.append(model);
+    }
+    return installed;
+}
+
+QString TranslationPreparer::defaultTarget() const
+{
+    if (m_context.ai && m_context.ai->settings()) {
+        const QString configured = m_context.ai->settings()->translationTarget();
+        if (!configured.trimmed().isEmpty())
+            return configured.trimmed();
+    }
+    return uiLanguage();
+}
+
+QString TranslationPreparer::firstInstalledSource(
+    const QList<ModelInfo> &installed, const QString &target) const
+{
+    for (const ModelInfo &model : installed) {
+        for (const auto &pair : model.languagePairs) {
+            const QString source = pair.first.trimmed();
+            if (!source.isEmpty() && !sameLanguage(source, target))
+                return source;
+        }
+    }
+    return {};
+}
+
+QString TranslationPreparer::chooseSource(const QString &accountId,
+                                          const QString &roomId,
+                                          const QString &requested,
+                                          const QString &target,
+                                          const QList<ModelInfo> &installed) const
+{
+    if (!requested.isEmpty())
+        return requested;
+    const QString remembered =
+        m_roomSource.value(roomSourceKey(accountId, roomId));
+    if (!remembered.isEmpty())
+        return remembered;
+    return firstInstalledSource(installed, target);
+}
+
+bool TranslationPreparer::accepts(const QString &roomId,
+                                  const QString &eventId) const
+{
+    if (roomId.isEmpty() || eventId.isEmpty() || !m_context.modelFor)
+        return false;
+    TimelineModel *model = m_context.modelFor(roomId, eventId);
+    RowInfo info;
+    return readRow(model, eventId, &info) && info.usable()
+        && carriesTranslatableText(info)
+        && !model->copyTextForEvent(eventId).trimmed().isEmpty();
+}
+
+bool TranslationPreparer::acceptsSource(const SourceScope &source,
+                                        const QString &eventId) const
+{
+    TimelineModel *model = modelFor(source, source.roomId, eventId);
+    RowInfo info;
+    return readRow(model, eventId, &info) && info.usable()
+        && carriesTranslatableText(info)
+        && !model->copyTextForEvent(eventId).trimmed().isEmpty();
+}
+
+void TranslationPreparer::prepare(
+    const QString &roomId, const QString &eventId, const QVariantMap &params,
+    Done done)
+{
+    prepareInternal(SourceScope{}, roomId, eventId, params, std::move(done));
+}
+
+void TranslationPreparer::prepareForSource(
+    const SourceScope &source, const QString &roomId, const QString &eventId,
+    const QVariantMap &params, Done done)
+{
+    prepareInternal(source, roomId, eventId, params, std::move(done));
+}
+
+void TranslationPreparer::prepareInternal(
+    const SourceScope &scope, const QString &roomId, const QString &eventId,
+    const QVariantMap &params, Done done)
+{
+    TimelineModel *model = modelFor(scope, roomId, eventId);
+    RowInfo info;
+    if (!readRow(model, eventId, &info) || !info.usable()
+        || !carriesTranslatableText(info)) {
+        done(std::nullopt, ErrorCode::SourceUnavailable);
+        return;
+    }
+    const QString text = model->copyTextForEvent(eventId);
+    if (text.trimmed().isEmpty()) {
+        done(std::nullopt, ErrorCode::SourceUnavailable);
+        return;
+    }
+    if (text.size() > kMaxTextChars) {
+        done(std::nullopt, ErrorCode::InputTooLarge);
+        return;
+    }
+
+    const QString accountId = scope.isValid() && !scope.accountId.isEmpty()
+        ? scope.accountId : currentAccount();
+    const QString requestedSource =
+        params.value(QStringLiteral("source")).toString().trimmed();
+    const QString requestedTarget =
+        params.value(QStringLiteral("target")).toString().trimmed();
+    const QString target =
+        requestedTarget.isEmpty() ? defaultTarget() : requestedTarget;
+    if (target.isEmpty()) {
+        done(std::nullopt, ErrorCode::UnsupportedLanguage);
+        return;
+    }
+
+    const QList<ModelInfo> installed = installedModels();
+    QString source = chooseSource(accountId, roomId, requestedSource, target,
+                                  installed);
+    if (source.isEmpty()) {
+        done(std::nullopt, ErrorCode::UnsupportedLanguage);
+        return;
+    }
+
+    TranslationPairPlan plan =
+        TranslationPairs::resolve(installed, source, target);
+    if (!plan.usable() && requestedSource.isEmpty()) {
+        const QString fallback = firstInstalledSource(installed, target);
+        if (!fallback.isEmpty() && !sameLanguage(fallback, source)) {
+            source = fallback;
+            plan = TranslationPairs::resolve(installed, source, target);
+        }
+    }
+    if (!plan.usable()) {
+        done(std::nullopt, plan.error() != ErrorCode::None
+                                ? plan.error()
+                                : ErrorCode::UnsupportedLanguage);
+        return;
+    }
+
+    const QString roomKey = roomSourceKey(accountId, roomId);
+    if (!m_roomSource.contains(roomKey)
+        && m_roomSource.size() >= kMaxRememberedRooms) {
+        m_roomSource.clear();
+    }
+    m_roomSource.insert(roomKey, plan.source);
+    const QString revision =
+        revisionFor(info, accountId, roomId, scope.paneId);
+    JobRequest request;
+    request.capability = Capability::Translation;
+    request.origin = WorkOrigin::UserMessage;
+    request.source.accountId = accountId;
+    request.source.roomId = roomId;
+    request.source.threadRootId = scope.isValid() ? scope.threadRootId
+                                                  : info.threadRootId;
+    request.source.eventIds = { eventId };
+    request.source.paneId = scope.paneId;
+    // The shared revision resolver is audio-only; the row revision is folded
+    // into contentHash so edits still invalidate through sourceCurrent.
+    request.source.contentHash = contentHashFor(text, revision);
+    request.payload = text.toUtf8();
+    request.payloadInfo.insert(QStringLiteral("kind"), QStringLiteral("text"));
+    QJsonObject requestParams = QJsonObject::fromVariantMap(params);
+    requestParams.insert(QStringLiteral("source"), plan.source);
+    requestParams.insert(QStringLiteral("target"), plan.target);
+    requestParams.insert(QStringLiteral("modelIds"),
+                         QJsonArray::fromStringList(plan.modelIds));
+    request.params = requestParams;
+    done(request, ErrorCode::None);
+}
+
+bool TranslationPreparer::sourceCurrent(const JobSource &source) const
+{
+    if (source.contentHash.isEmpty() || source.eventIds.size() != 1)
+        return false;
+    const QString eventId = source.eventIds.first();
+    SourceScope scope;
+    scope.accountId = source.accountId;
+    scope.paneId = source.paneId;
+    scope.roomId = source.roomId;
+    scope.threadRootId = source.threadRootId;
+    TimelineModel *model = modelFor(scope, source.roomId, eventId);
+    RowInfo info;
+    if (!readRow(model, eventId, &info) || !info.usable()
+        || !carriesTranslatableText(info)) {
+        return false;
+    }
+    if (!source.accountId.isEmpty() && currentAccount() != source.accountId)
+        return false;
+    const QString text = model->copyTextForEvent(eventId);
+    if (text.trimmed().isEmpty())
+        return false;
+    const QString revision = revisionFor(
+        info, source.accountId, source.roomId, source.paneId);
+    return contentHashFor(text, revision) == source.contentHash;
+}
+
+std::unique_ptr<SourcePreparer>
+createTranslationPreparer(const PreparerContext &context)
+{
+    if (!context.modelFor || !context.ai)
+        return nullptr;
+    return std::make_unique<TranslationPreparer>(context);
+}
+
+} // namespace lightning::ai

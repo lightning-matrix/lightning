@@ -1312,6 +1312,8 @@ if(LIGHTNING_ENABLE_LOCAL_AI)
         src/ai/UtteranceSegmenter.cpp
         src/ai/TranslationPairs.h
         src/ai/TranslationPairs.cpp
+        src/ai/TranslationPreparer.h
+        src/ai/TranslationPreparer.cpp
         src/summaries/SummaryController.h
         src/summaries/SummaryController.cpp
     )
@@ -2399,6 +2401,14 @@ if(BUILD_TESTING)
             PRIVATE lightning-app-testlib Qt6::Test)
         add_test(NAME ai-transcription COMMAND ai-transcription-test)
         set_tests_properties(ai-transcription PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-translation-test tests/AiTranslationTest.cpp)
+        target_include_directories(ai-translation-test PRIVATE src)
+        target_link_libraries(ai-translation-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-translation COMMAND ai-translation-test)
+        set_tests_properties(ai-translation PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
         qt_add_executable(ai-lifecycle-test tests/AiLifecycleTest.cpp)
