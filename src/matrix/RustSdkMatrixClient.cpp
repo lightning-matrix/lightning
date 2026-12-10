@@ -6770,6 +6770,13 @@ bool RustSdkMatrixClient::handleProductEventResult(const QJsonObject &event,
         event.value(QStringLiteral("event_id")).toString();
     const QString category =
         event.value(QStringLiteral("category")).toString();
+    if (!event.value(QStringLiteral("terminal")).toBool(true)) {
+        Q_EMIT productEventFinished(
+            opId, context.kind, context.roomId, context.documentId,
+            context.sessionId, context.viewGeneration, ok, shared, stage,
+            eventId, category);
+        return true;
+    }
     if (stage == QLatin1String("indeterminate")) {
         if (!m_operations.markIndeterminate(opId))
             return true;

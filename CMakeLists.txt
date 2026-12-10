@@ -663,6 +663,8 @@ set(APP_SOURCES
     src/app/MessageExpiryPolicy.cpp
     src/app/FollowUpController.h
     src/app/FollowUpController.cpp
+    src/app/DocumentController.h
+    src/app/DocumentController.cpp
     src/app/MeetingNotesController.h
     src/app/MeetingNotesController.cpp
     src/app/RoomKnowledgeController.h
@@ -2635,6 +2637,18 @@ if(BUILD_TESTING)
         add_test(NAME document-worker-linux-limits
             COMMAND document-worker-linux-limits-test)
     endif()
+
+    # The document publish state machine: a root is editable only after its
+    # server event id, queue admission is "saved locally", and only the SDK's
+    # sent update is "shared".
+    qt_add_executable(document-controller-test
+        tests/DocumentControllerTest.cpp)
+    target_include_directories(document-controller-test PRIVATE src)
+    target_link_libraries(document-controller-test
+        PRIVATE lightning-app-testlib Qt6::Test)
+    add_test(NAME document-controller COMMAND document-controller-test)
+    set_tests_properties(document-controller PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     qt_add_executable(app-data-paths-test
         tests/AppDataPathsTest.cpp

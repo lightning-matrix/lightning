@@ -984,9 +984,11 @@ public:
 
     // Typed collaborative-document and shared-playback operations. The backend
     // owns the exact event type and envelope; callers supply operation fields
-    // only. Each call returns the request id (0 when the capability is absent)
-    // and completes once through productEventFinished() with the same id and
-    // the captured document/session/view identity.
+    // only. Each call returns the request id (0 when the capability is absent).
+    // Durable document kinds may emit intermediate stages (`queued`, `saving`,
+    // `retry`) before exactly one terminal stage (`sent`, `failed`, `refused`,
+    // `indeterminate`); only the terminal settles the operation. Every emission
+    // carries the captured document/session/view identity.
     virtual bool supportsProductEvents() const { return false; }
     virtual quint64 createDocument(const QString &roomId, const QString &docUuid,
                                    const QString &title, const QString &actorNonce,
