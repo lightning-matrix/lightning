@@ -480,6 +480,114 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
     </message>
 </context>
 <context>
+    <name>AccountManagementController</name>
+    <message>
+        <location filename="../src/app/AccountManagementController.cpp" line="+237"/>
+        <source>That email address is on your account now.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Email address removed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Check your inbox for a verification link, then choose I&apos;ve verified.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Adding the email address was cancelled.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Enter a valid email address.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>That email address is already in use on this server.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The server refused that email address.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The server could not validate that email address. Check the address and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>That email address is not on this account.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Your server does not allow changing email addresses here.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Too many attempts. Wait a moment and try again.</source>
+        <translation type="unfinished">Zu viele Versuche. Warte einen Moment und versuche es erneut.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Could not reach the server. Try again.</source>
+        <translation type="unfinished">Der Server konnte nicht erreicht werden. Versuche es erneut.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The email address could not be changed. Try again later.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Account deactivated.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Type deactivate to confirm.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Deactivation was cancelled. Your account was not deactivated.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The server did not accept your password. Your account was not deactivated.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Your server does not allow deactivating the account here. Your account was not deactivated.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Too many attempts. Wait a moment and try again. Your account was not deactivated.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Could not reach the server. Your account was not deactivated.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The account could not be deactivated. Try again later.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>AccountMenu</name>
     <message>
         <location filename="../qml/AccountMenu.qml" line="+22"/>
@@ -1468,7 +1576,7 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
     <name>AppController</name>
     <message>
         <location filename="../qml/LoginScreen.qml" line="+433"/>
-        <location filename="../src/app/AppController.cpp" line="+9204"/>
+        <location filename="../src/app/AppController.cpp" line="+9215"/>
         <location line="+25"/>
         <location line="+739"/>
         <location line="+478"/>
@@ -1476,13 +1584,13 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
         <translation>Lightning kann die gespeicherten Anmeldungen dieses Geräts gerade nicht lesen – der System-Schlüsselbund ist gesperrt oder nicht verfügbar. Entsperre ihn und versuche es erneut.</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-9351"/>
-        <location line="+3307"/>
+        <location filename="../src/app/AppController.cpp" line="-9358"/>
+        <location line="+3314"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-3306"/>
+        <location line="-3313"/>
         <source>This is a test notification. If you can read it, desktop notifications work.</source>
         <translation>Dies ist eine Testbenachrichtigung. Wenn du sie lesen kannst, funktionieren Desktop-Benachrichtigungen.</translation>
     </message>
@@ -1507,7 +1615,7 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
         <translation>Verpasster Anruf</translation>
     </message>
     <message>
-        <location line="+771"/>
+        <location line="+772"/>
         <source>The room was created, but adding it to the Space failed.</source>
         <translation>Der Raum wurde erstellt, aber das Hinzufügen zum Space ist fehlgeschlagen.</translation>
     </message>
@@ -1517,7 +1625,7 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
         <translation>Der Raum wurde erstellt, aber das Festlegen seines Bildes ist fehlgeschlagen.</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+33"/>
         <source>Joined the space</source>
         <translation>Dem Space beigetreten</translation>
     </message>
@@ -9301,6 +9409,56 @@ EXIF-Ausrichtung: %4</translation>
     </message>
 </context>
 <context>
+    <name>DeactivateAccountSection</name>
+    <message>
+        <location filename="../qml/DeactivateAccountSection.qml" line="+54"/>
+        <location line="+60"/>
+        <source>Deactivate account</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-41"/>
+        <source>Deactivating your account is permanent. You will be signed out of every device, and your user ID cannot be reused. This cannot be undone.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Also erase my messages for new members</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Asks the server to erase your messages where it can. The server decides what can be erased, so this is not a guarantee that everything will be removed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <location line="+1"/>
+        <source>Type deactivate to confirm</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Deactivating…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Your account is managed by your account provider. Deactivate it on its account page.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Your account is managed by your account provider.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Manage account</source>
+        <translation type="unfinished">Konto verwalten</translation>
+    </message>
+</context>
+<context>
     <name>DemoControlPanel</name>
     <message>
         <location filename="../qml/DemoControlPanel.qml" line="+58"/>
@@ -10002,6 +10160,95 @@ Größe: %3</translation>
         <location line="+23"/>
         <source>Close</source>
         <translation>Schließen</translation>
+    </message>
+</context>
+<context>
+    <name>EmailAddressesSection</name>
+    <message>
+        <location filename="../qml/EmailAddressesSection.qml" line="+60"/>
+        <source>Email addresses</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+29"/>
+        <source>Verified</source>
+        <translation type="unfinished">Verifiziert</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Not verified</source>
+        <translation type="unfinished">Nicht verifiziert</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Remove</source>
+        <translation type="unfinished">Entfernen</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>No email addresses are linked to this account.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <location line="+1"/>
+        <source>Email address</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>To change your email address, add the new one here, then remove the old one.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Sending…</source>
+        <translation type="unfinished">Wird gesendet …</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Add email address</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>We sent a verification link to %1. Open it in your email, then choose I&apos;ve verified.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Adding…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>I&apos;ve verified</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Cancel</source>
+        <translation type="unfinished">Abbrechen</translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>Your server does not allow changing email addresses here.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Your email addresses are managed by your account provider.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Your email addresses are managed by your account provider. Change them on its account page.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Manage account</source>
+        <translation type="unfinished">Konto verwalten</translation>
     </message>
 </context>
 <context>
@@ -29175,23 +29422,23 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+3"/>
-        <location line="+10037"/>
+        <location line="+10055"/>
         <source>Homeserver</source>
         <translation>Homeserver</translation>
     </message>
     <message>
-        <location line="-10037"/>
+        <location line="-10055"/>
         <source>homeserver server url</source>
         <translation>homeserver server url adresse</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+10072"/>
+        <location line="+10090"/>
         <source>Start minimized</source>
         <translation>Minimiert starten</translation>
     </message>
     <message>
-        <location line="-10072"/>
+        <location line="-10090"/>
         <source>startup minimized</source>
         <translation>start autostart minimiert</translation>
     </message>
@@ -30417,13 +30664,13 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <location line="+5"/>
         <location line="+1035"/>
         <location line="+931"/>
-        <location line="+8229"/>
+        <location line="+8247"/>
         <location line="+521"/>
         <source>Sessions</source>
         <translation>Sitzungen</translation>
     </message>
     <message>
-        <location line="-10812"/>
+        <location line="-10830"/>
         <location line="+1822"/>
         <location line="+4778"/>
         <source>Automatically load previews in unencrypted rooms</source>
@@ -30552,12 +30799,12 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+3"/>
-        <location line="+9901"/>
+        <location line="+9919"/>
         <source>Security status</source>
         <translation>Sicherheitsstatus</translation>
     </message>
     <message>
-        <location line="-9900"/>
+        <location line="-9918"/>
         <source>e2ee encryption status cross-signing backup</source>
         <translation>e2ee verschlüsselung status cross-signing backup</translation>
     </message>
@@ -30571,12 +30818,12 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="-5831"/>
-        <location line="+11298"/>
+        <location line="+11316"/>
         <source>Recovery key or passphrase</source>
         <translation>Wiederherstellungsschlüssel oder Passphrase</translation>
     </message>
     <message>
-        <location line="-11297"/>
+        <location line="-11315"/>
         <source>recovery key passphrase backup restore</source>
         <translation>wiederherstellungsschlüssel passphrase backup wiederherstellen</translation>
     </message>
@@ -30591,12 +30838,12 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="-11"/>
-        <location line="+11309"/>
+        <location line="+11327"/>
         <source>Import room keys</source>
         <translation>Raumschlüssel importieren</translation>
     </message>
     <message>
-        <location line="-11308"/>
+        <location line="-11326"/>
         <source>import room keys export</source>
         <translation>raumschlüssel importieren exportieren</translation>
     </message>
@@ -30612,12 +30859,12 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+4"/>
-        <location line="+11532"/>
+        <location line="+11550"/>
         <source>Danger Zone</source>
         <translation>Gefahrenzone</translation>
     </message>
     <message>
-        <location line="-11531"/>
+        <location line="-11549"/>
         <source>reset danger local session</source>
         <translation>zurücksetzen gefahr lokale sitzung</translation>
     </message>
@@ -30628,47 +30875,47 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+3"/>
-        <location line="+11073"/>
+        <location line="+11091"/>
         <source>Current session</source>
         <translation>Aktuelle Sitzung</translation>
     </message>
     <message>
-        <location line="-11072"/>
+        <location line="-11090"/>
         <source>device id session status</source>
         <translation>geräte-id sitzung status</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+10226"/>
+        <location line="+10244"/>
         <source>Sign in another device</source>
         <translation>Weiteres Gerät anmelden</translation>
     </message>
     <message>
-        <location line="-10225"/>
+        <location line="-10243"/>
         <source>qr code scan sign in another device phone link msc4108 login</source>
         <translation>qr-code scannen weiteres gerät anmelden handy link msc4108 login</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+9497"/>
+        <location line="+9515"/>
         <location line="+1621"/>
         <source>Verify this session</source>
         <translation>Diese Sitzung verifizieren</translation>
     </message>
     <message>
-        <location line="-11117"/>
+        <location line="-11135"/>
         <source>verify verification sas cross-signing</source>
         <translation>verifizieren verifizierung sas cross-signing</translation>
     </message>
     <message>
         <location line="+4"/>
         <location line="+7753"/>
-        <location line="+3868"/>
+        <location line="+3886"/>
         <source>Microphone noise suppression</source>
         <translation>Mikrofon-Rauschunterdrückung</translation>
     </message>
     <message>
-        <location line="-11620"/>
+        <location line="-11638"/>
         <source>noise suppression cancellation microphone background webrtc rnnoise deepfilternet denoise</source>
         <translation>rauschunterdrückung geräuschunterdrückung mikrofon hintergrund webrtc rnnoise deepfilternet entrauschen</translation>
     </message>
@@ -30684,12 +30931,12 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <location line="+4"/>
         <location line="+983"/>
         <location line="+985"/>
-        <location line="+9587"/>
+        <location line="+9605"/>
         <source>Labs</source>
         <translation>Labor</translation>
     </message>
     <message>
-        <location line="-11600"/>
+        <location line="-11618"/>
         <source>Run several accounts at once</source>
         <translation>Mehrere Konten gleichzeitig nutzen</translation>
     </message>
@@ -30700,23 +30947,23 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+25"/>
-        <location line="+11641"/>
+        <location line="+11659"/>
         <source>Game activity</source>
         <translation>Spielaktivität</translation>
     </message>
     <message>
-        <location line="-11640"/>
+        <location line="-11658"/>
         <source>playing game status steam presence activity</source>
         <translation>spielt spiel status steam präsenz aktivität</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+11647"/>
+        <location line="+11665"/>
         <source>Music activity</source>
         <translation>Musikaktivität</translation>
     </message>
     <message>
-        <location line="-11646"/>
+        <location line="-11664"/>
         <source>listening music spotify song status presence activity</source>
         <translation>hören musik spotify song status präsenz aktivität</translation>
     </message>
@@ -30752,12 +30999,12 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+3"/>
-        <location line="+11696"/>
+        <location line="+11714"/>
         <source>Refresh current room</source>
         <translation>Aktuellen Raum aktualisieren</translation>
     </message>
     <message>
-        <location line="-11695"/>
+        <location line="-11713"/>
         <source>refresh reload timeline</source>
         <translation>aktualisieren neu laden zeitleiste</translation>
     </message>
@@ -30797,12 +31044,12 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <location line="+967"/>
         <location line="+1023"/>
         <location line="+11"/>
-        <location line="+9721"/>
+        <location line="+9739"/>
         <source>About</source>
         <translation>Über</translation>
     </message>
     <message>
-        <location line="-11723"/>
+        <location line="-11741"/>
         <source>about version license</source>
         <translation>über version lizenz</translation>
     </message>
@@ -30837,32 +31084,32 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     <message>
         <location line="+77"/>
         <location line="+10"/>
-        <location line="+10597"/>
+        <location line="+10615"/>
         <location line="+100"/>
         <source>Verified</source>
         <translation>Verifiziert</translation>
     </message>
     <message>
-        <location line="-10706"/>
+        <location line="-10724"/>
         <location line="+10"/>
-        <location line="+10698"/>
+        <location line="+10716"/>
         <source>Not verified</source>
         <translation>Nicht verifiziert</translation>
     </message>
     <message>
-        <location line="-10707"/>
+        <location line="-10725"/>
         <source>Cross-signing unavailable</source>
         <translation>Cross-Signing nicht verfügbar</translation>
     </message>
     <message>
         <location line="+1"/>
         <location line="+16"/>
-        <location line="+9812"/>
+        <location line="+9830"/>
         <source>Unknown</source>
         <translation>Unbekannt</translation>
     </message>
     <message>
-        <location line="-9807"/>
+        <location line="-9825"/>
         <source>unknown</source>
         <translation>unbekannt</translation>
     </message>
@@ -31037,12 +31284,12 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+2"/>
-        <location line="+10850"/>
+        <location line="+10868"/>
         <source>Recovery key</source>
         <translation>Wiederherstellungsschlüssel</translation>
     </message>
     <message>
-        <location line="-10571"/>
+        <location line="-10589"/>
         <source>Confirm</source>
         <translation>Bestätigen</translation>
     </message>
@@ -31050,12 +31297,12 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <location line="+48"/>
         <location line="+7770"/>
         <location line="+183"/>
-        <location line="+1859"/>
+        <location line="+1877"/>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
     </message>
     <message>
-        <location line="-9596"/>
+        <location line="-9614"/>
         <source>Collapse %1</source>
         <translation>%1 einklappen</translation>
     </message>
@@ -31116,13 +31363,13 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <location line="+1"/>
         <location line="+7146"/>
         <location line="+385"/>
-        <location line="+884"/>
+        <location line="+902"/>
         <location line="+1582"/>
         <source>Clear</source>
         <translation>Leeren</translation>
     </message>
     <message>
-        <location line="-9987"/>
+        <location line="-10005"/>
         <source>Remove every provider GIF you&apos;ve saved on this device? GIFs you saved out of chats are unaffected. This cannot be undone.</source>
         <translation>Alle Anbieter-GIF-Dateien entfernen, die du auf diesem Gerät gespeichert hast? GIF-Dateien, die du aus Chats gespeichert hast, bleiben unberührt. Das lässt sich nicht rückgängig machen.</translation>
     </message>
@@ -31910,12 +32157,12 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <location line="+1366"/>
         <location line="+2396"/>
         <location line="+322"/>
-        <location line="+1782"/>
+        <location line="+1800"/>
         <source>Off</source>
         <translation>Aus</translation>
     </message>
     <message>
-        <location line="-5861"/>
+        <location line="-5879"/>
         <source>How strongly sender name colours are adjusted to stay readable</source>
         <translation>Wie stark Absendernamen-Farben angepasst werden, damit sie lesbar bleiben</translation>
     </message>
@@ -34297,7 +34544,7 @@ Escape und einige Tasten, die Lightning selbst verwendet, sind reserviert. Eine 
         <translation>Bannerbild auswählen</translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="+76"/>
         <source>Changing the homeserver takes effect at the next sign-in.</source>
         <translation>Die Änderung des Homeservers wirkt bei der nächsten Anmeldung.</translation>
     </message>
@@ -35104,14 +35351,14 @@ Hinweis: Der Import von Schlüsseln verifiziert diese Sitzung nicht.</translatio
         <translation>Die Verifizierung begründet Vertrauen in diese Sitzung. Sicheres Backup und Raumschlüssel-Importe liefern Entschlüsselungsschlüssel für den Nachrichtenverlauf. Das sind getrennte Vorgänge.</translation>
     </message>
     <message>
-        <location line="-12263"/>
-        <location line="+12299"/>
+        <location line="-12281"/>
+        <location line="+12317"/>
         <source>Hide</source>
         <translation>Ausblenden</translation>
     </message>
     <message>
-        <location line="-12301"/>
-        <location line="+12301"/>
+        <location line="-12319"/>
+        <location line="+12319"/>
         <source>Show</source>
         <translation>Anzeigen</translation>
     </message>
@@ -35211,7 +35458,7 @@ Hinweis: Der Import von Schlüsseln verifiziert diese Sitzung nicht.</translatio
         <translation>Lizenz: GPL-3.0-or-later</translation>
     </message>
     <message>
-        <location line="-12351"/>
+        <location line="-12369"/>
         <location line="+4119"/>
         <source>Disable cursor blinking</source>
         <translation>Blinken des Textcursors deaktivieren</translation>
@@ -44170,12 +44417,12 @@ Vorgeschlagene Zielgruppe
 <context>
     <name>UiaController</name>
     <message>
-        <location filename="../src/app/UiaController.cpp" line="+94"/>
+        <location filename="../src/app/UiaController.cpp" line="+145"/>
         <source>Sign-out was cancelled.</source>
         <translation>Die Abmeldung wurde abgebrochen.</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+46"/>
         <source>The session was signed out.</source>
         <translation>Die Sitzung wurde abgemeldet.</translation>
     </message>
@@ -44185,7 +44432,7 @@ Vorgeschlagene Zielgruppe
         <translation>Die Sitzungsverwaltungsseite des Kontos konnte nicht ermittelt werden.</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+29"/>
         <source>The server refused the sign-out. The password may be wrong, or the session may not be yours to remove.</source>
         <translation>Der Server hat die Abmeldung abgelehnt. Das Passwort ist möglicherweise falsch, oder die Sitzung gehört nicht dir.</translation>
     </message>
@@ -44214,8 +44461,8 @@ Vorgeschlagene Zielgruppe
     </message>
     <message>
         <location line="+9"/>
-        <source>The server requires your account password to sign out the selected session.</source>
-        <translation>Der Server verlangt dein Kontopasswort, um die ausgewählte Sitzung abzumelden.</translation>
+        <source>The server requires your account password to continue.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+2"/>

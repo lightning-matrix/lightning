@@ -913,6 +913,10 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     m_passwordChange = std::make_unique<PasswordChangeController>(this);
     m_passwordChange->setOAuthAccountCheck(
         [this] { return activeAccountIsOAuth(); });
+    m_accountManagement = std::make_unique<AccountManagementController>(this);
+    m_accountManagement->setOAuthAccountCheck(
+        [this] { return activeAccountIsOAuth(); });
+    m_accountManagement->setUiaController(m_uia.get());
     m_roomKeyExport = std::make_unique<RoomKeyExportController>(this);
     m_portableBackup = std::make_unique<PortableBackupController>(this);
     m_portableBackup->setSettings(m_settings.get());
@@ -3218,6 +3222,7 @@ true, ringSeconds, acceptOffered,
     m_messageSearch->setProfileResolver(m_userProfiles.get());
     m_uia->setClient(m_client.get());
     m_passwordChange->setClient(m_client.get());
+    m_accountManagement->setClient(m_client.get());
     m_roomKeyExport->setClient(m_client.get());
     m_recoveryBundleExport->setClient(m_client.get());
     m_roomExport->setClient(m_client.get());
@@ -3426,6 +3431,12 @@ true, ringSeconds, acceptOffered,
             [this](bool ok, const QString &) {
                 if (ok)
                     refreshSessionDevices();
+            });
+    connect(m_accountManagement.get(), &AccountManagementController::deactivated,
+            this, [this] {
+                const QString target = m_settings->activeAccountUserId();
+                if (!target.isEmpty())
+                    removeAccount(target);
             });
     connect(m_discovery.get(), &RoomDiscoveryController::roomJoined,
             this, [this](const QString &roomId) {

@@ -643,6 +643,8 @@ set(APP_SOURCES
     src/app/UiaController.cpp
     src/app/PasswordChangeController.h
     src/app/PasswordChangeController.cpp
+    src/app/AccountManagementController.h
+    src/app/AccountManagementController.cpp
     src/app/RoomKeyExportController.h
     src/app/RoomKeyExportController.cpp
     src/app/ModerationController.h
@@ -1563,6 +1565,8 @@ set(APP_QML_FILES
     qml/VerificationDialog.qml
     qml/UiaPromptDialog.qml
     qml/ChangePasswordSection.qml
+    qml/EmailAddressesSection.qml
+    qml/DeactivateAccountSection.qml
     qml/PhotoMetadataSetting.qml
     qml/StickerPacksSettings.qml
     qml/RoomPackCreateRow.qml
@@ -4195,6 +4199,18 @@ if(BUILD_TESTING)
     set_tests_properties(account-switch PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # Deactivation on a real AppController: local removal only after server
+    # success; failure or a missing typed word keeps the saved account.
+    qt_add_executable(deactivate-account-removal-test
+        tests/DeactivateAccountRemovalTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(deactivate-account-removal-test)
+    target_link_libraries(deactivate-account-removal-test PRIVATE Qt6::Test)
+    add_test(NAME deactivate-account-removal COMMAND deactivate-account-removal-test)
+    set_tests_properties(deactivate-account-removal PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # Live accounts (Labs), Phase 1, WP1-S: the session pool, background
     # hosts, the keyring worker and the retirement pool (FakeRustBridge).
     foreach(_t session-pool:SessionPoolTest background-host:BackgroundHostTest
@@ -5506,6 +5522,22 @@ if(BUILD_TESTING)
     target_link_libraries(password-change-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME password-change COMMAND password-change-test)
 
+    # Settings -> Account -> Email addresses + Deactivate account: local
+    # checks, token/verify/add with UIA retry through the shared dialog,
+    # capability and OAuth routing, typed confirmation and the erase flag.
+    qt_add_executable(account-management-test
+        tests/AccountManagementControllerTest.cpp
+        src/app/AccountManagementController.h
+        src/app/AccountManagementController.cpp
+        src/app/UiaController.h
+        src/app/UiaController.cpp
+        src/matrix/MatrixClient.h
+        src/matrix/MatrixClient.cpp
+    )
+    target_include_directories(account-management-test PRIVATE src)
+    target_link_libraries(account-management-test PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Test)
+    add_test(NAME account-management COMMAND account-management-test)
+
     # Settings -> Privacy & security -> Export room keys: the passphrase pair
     # refused before any backend call, the destination checks, every outcome
     # category in words, progress, stale answers after sign-out, and no
@@ -6381,6 +6413,16 @@ if(BUILD_TESTING)
     target_link_libraries(change-password-qml-test PRIVATE Qt6::Test)
     add_test(NAME change-password-qml COMMAND change-password-qml-test)
     set_tests_properties(change-password-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    qt_add_executable(account-management-qml-test
+        tests/AccountManagementQmlTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(account-management-qml-test)
+    target_link_libraries(account-management-qml-test PRIVATE Qt6::Test)
+    add_test(NAME account-management-qml COMMAND account-management-qml-test)
+    set_tests_properties(account-management-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     qt_add_executable(settings-backup-section-qml-test

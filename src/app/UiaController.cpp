@@ -59,18 +59,63 @@ void UiaController::signOutDevices(const QStringList &deviceIds,
     Q_EMIT stateChanged();
 }
 
-void UiaController::submitPassword(const QString &password)
+void UiaController::applyChallenge(bool hasPasswordStage, bool wrongPassword,
+                                   const QStringList &stages)
 {
-    if (!m_client || !m_challengeActive || m_deleteOp == 0
-        || password.isEmpty()) {
+    m_challengeActive = true;
+    m_passwordStage = hasPasswordStage;
+    m_wrongPassword = wrongPassword;
+    m_stages = stages;
+    Q_EMIT stateChanged();
+}
+
+void UiaController::trackOperation(quint64 opId)
+{
+    if (opId == 0 || m_deleteOp != 0 || m_op != 0)
+        return;
+    m_op = opId;
+    if (m_pendingChallengeId == opId) {
+        const bool hasPassword = m_pendingHasPassword;
+        const bool wrong = m_pendingWrongPassword;
+        const QStringList stages = m_pendingStages;
+        m_pendingChallengeId = 0;
+        applyChallenge(hasPassword, wrong, stages);
         return;
     }
-    const bool accepted = m_client->uiaSubmitPassword(m_deleteOp, password);
+    Q_EMIT stateChanged();
+}
+
+void UiaController::clearOperation(quint64 opId)
+{
+    if (m_pendingChallengeId == opId)
+        m_pendingChallengeId = 0;
+    if (opId == 0 || opId != m_op)
+        return;
+    m_op = 0;
+    clearChallenge();
+    Q_EMIT stateChanged();
+}
+
+void UiaController::submitPassword(const QString &password)
+{
+    const quint64 op = activeOp();
+    if (!m_client || !m_challengeActive || op == 0 || password.isEmpty()) {
+        return;
+    }
+    const bool accepted = m_client->uiaSubmitPassword(op, password);
     if (!accepted) {
-        m_deleteOp = 0;
+        const bool wasDelete = op == m_deleteOp;
+        if (wasDelete)
+            m_deleteOp = 0;
+        else
+            m_op = 0;
         clearChallenge();
-        Q_EMIT signOutFinished(
-            false, describeCategory(QStringLiteral("network")));
+        if (wasDelete) {
+            Q_EMIT signOutFinished(
+                false, describeCategory(QStringLiteral("network")));
+        } else {
+            Q_EMIT operationCancelled(op);
+        }
         Q_EMIT stateChanged();
         return;
     }
@@ -81,18 +126,27 @@ void UiaController::submitPassword(const QString &password)
 
 void UiaController::cancel()
 {
-    if (!m_client || m_deleteOp == 0) {
+    const quint64 op = activeOp();
+    if (!m_client || op == 0) {
         clearChallenge();
         Q_EMIT stateChanged();
         return;
     }
-    m_client->uiaCancel(m_deleteOp);
-    m_deleteOp = 0;
+    m_client->uiaCancel(op);
+    const bool wasDelete = op == m_deleteOp;
+    if (wasDelete)
+        m_deleteOp = 0;
+    else
+        m_op = 0;
     clearChallenge();
-    Q_EMIT signOutFinished(
-        false,
-        QCoreApplication::translate("UiaController",
-                                    "Sign-out was cancelled."));
+    if (wasDelete) {
+        Q_EMIT signOutFinished(
+            false,
+            QCoreApplication::translate("UiaController",
+                                        "Sign-out was cancelled."));
+    } else {
+        Q_EMIT operationCancelled(op);
+    }
     Q_EMIT stateChanged();
 }
 
@@ -111,13 +165,18 @@ void UiaController::onUiaRequired(quint64 uiaId, bool hasPasswordStage,
                                   bool wrongPassword,
                                   const QStringList &stages)
 {
-    if (uiaId == 0 || uiaId != m_deleteOp)
+    if (uiaId == 0)
         return;
-    m_challengeActive = true;
-    m_passwordStage = hasPasswordStage;
-    m_wrongPassword = wrongPassword;
-    m_stages = stages;
-    Q_EMIT stateChanged();
+    if (uiaId != m_deleteOp && uiaId != m_op) {
+        // A backend may answer before its caller tracked the op; hold the
+        // challenge until trackOperation claims it.
+        m_pendingChallengeId = uiaId;
+        m_pendingHasPassword = hasPasswordStage;
+        m_pendingWrongPassword = wrongPassword;
+        m_pendingStages = stages;
+        return;
+    }
+    applyChallenge(hasPasswordStage, wrongPassword, stages);
 }
 
 void UiaController::onDeleteFinished(quint64 opId, bool ok,
@@ -158,6 +217,8 @@ void UiaController::onLoggedOut()
 {
     // A later account must never be able to answer this one's challenge.
     m_deleteOp = 0;
+    m_op = 0;
+    m_pendingChallengeId = 0;
     m_urlOp = 0;
     clearChallenge();
     Q_EMIT stateChanged();

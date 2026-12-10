@@ -824,6 +824,14 @@ public:
                            const QString &newPassword,
                            bool logoutDevices) override;
     quint64 probePasswordChange() override;
+    bool supportsAccountManagement() const override { return true; }
+    quint64 probeAccountManagement() override;
+    quint64 listAccountEmails() override;
+    quint64 requestEmailToken(const QString &email, const QString &clientSecret,
+                              quint64 sendAttempt) override;
+    quint64 addEmail(const QString &clientSecret, const QString &sid) override;
+    quint64 deleteEmail(const QString &email) override;
+    quint64 deactivateAccount(bool erase) override;
     bool supportsRoomKeyExport() const override { return true; }
     quint64 exportRoomKeys(const QString &filePath,
                            const QString &passphrase) override;

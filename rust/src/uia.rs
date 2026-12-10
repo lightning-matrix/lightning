@@ -28,6 +28,8 @@ use crate::{enqueue, RustClient};
 pub(crate) enum UiaOperation {
     DeleteDevices(Vec<OwnedDeviceId>),
     CrossSigning(CrossSigningJob),
+    AddEmail { client_secret: String, sid: String },
+    Deactivate { erase: bool },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -284,7 +286,7 @@ fn scrub_string(secret: &mut String) {
     secret.clear();
 }
 
-fn enqueue_challenge(
+pub(crate) fn enqueue_challenge(
     events: &crate::EventQueueRef,
     uia_id: u64,
     lifecycle: u64,
@@ -409,7 +411,10 @@ pub(crate) fn uia_submit_password(
             }
             _ => None,
         };
-        if matches!(taken, Some((UiaOperation::DeleteDevices(_), _))) {
+        if matches!(
+            taken,
+            Some((UiaOperation::DeleteDevices(_) | UiaOperation::AddEmail { .. } | UiaOperation::Deactivate { .. }, _))
+        ) {
             guard.take();
         }
         taken
@@ -443,6 +448,35 @@ pub(crate) fn uia_submit_password(
                     client,
                     job,
                     Some(auth_data),
+                    uia_id,
+                    lifecycle,
+                    events,
+                    timelines,
+                    pending_slot,
+                )
+                .await;
+                return;
+            }
+            UiaOperation::AddEmail { client_secret, sid } => {
+                crate::accountmgmt::complete_add_3pid(
+                    client,
+                    client_secret,
+                    sid,
+                    auth_data,
+                    uia_id,
+                    lifecycle,
+                    events,
+                    timelines,
+                    pending_slot,
+                )
+                .await;
+                return;
+            }
+            UiaOperation::Deactivate { erase } => {
+                crate::accountmgmt::complete_deactivate(
+                    client,
+                    erase,
+                    auth_data,
                     uia_id,
                     lifecycle,
                     events,
@@ -507,7 +541,11 @@ pub(crate) fn uia_cancel(bridge: &RustClient, uia_id: u64) {
             _ => None,
         };
         match parked {
-            Some(UiaOperation::DeleteDevices(_)) => {
+            Some(
+                UiaOperation::DeleteDevices(_)
+                | UiaOperation::AddEmail { .. }
+                | UiaOperation::Deactivate { .. },
+            ) => {
                 guard.take();
             }
             Some(UiaOperation::CrossSigning(job)) => parked_job = Some(job),

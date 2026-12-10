@@ -10140,6 +10140,24 @@ Item {
                         }
 
                         SettingsCard {
+                            objectName: "emailAddressesCard"
+                            visible: !!app.accountManagement
+                                     && app.accountManagement.available
+                            EmailAddressesSection {
+                                width: parent.width
+                            }
+                        }
+
+                        SettingsCard {
+                            objectName: "deactivateAccountCard"
+                            visible: !!app.accountManagement
+                                     && app.accountManagement.available
+                            DeactivateAccountSection {
+                                width: parent.width
+                            }
+                        }
+
+                        SettingsCard {
                             objectName: "networkRouteCard"
                             visible: !!app.networkRoute && app.networkRoute.available
                             NetworkRouteSettings {

@@ -22,7 +22,7 @@ public:
     void setClient(MatrixClient *client);
 
     bool supported() const;
-    bool busy() const { return m_deleteOp != 0 || m_urlOp != 0; }
+    bool busy() const { return m_deleteOp != 0 || m_op != 0 || m_urlOp != 0; }
     bool challengeActive() const { return m_challengeActive; }
     bool passwordStage() const { return m_passwordStage; }
     bool wrongPassword() const { return m_wrongPassword; }
@@ -38,10 +38,17 @@ public:
 
     Q_INVOKABLE void requestManagementUrl(const QString &deviceId);
 
+    // Another controller's operation that may park in the same UIA slot:
+    // challenges for it open the same dialog, and cancel reports back
+    // through operationCancelled.
+    void trackOperation(quint64 opId);
+    void clearOperation(quint64 opId);
+
 Q_SIGNALS:
     void stateChanged();
     void signOutFinished(bool ok, const QString &message);
     void managementUrlReady(const QString &url);
+    void operationCancelled(quint64 opId);
 
 private Q_SLOTS:
     void onUiaRequired(quint64 uiaId, bool hasPasswordStage,
@@ -54,9 +61,18 @@ private:
     void clearChallenge();
     static QString describeCategory(const QString &category);
 
+    quint64 activeOp() const { return m_deleteOp != 0 ? m_deleteOp : m_op; }
+    void applyChallenge(bool hasPasswordStage, bool wrongPassword,
+                        const QStringList &stages);
+
     MatrixClient *m_client = nullptr;
     quint64 m_deleteOp = 0;
+    quint64 m_op = 0;
     quint64 m_urlOp = 0;
+    quint64 m_pendingChallengeId = 0;
+    bool m_pendingHasPassword = false;
+    bool m_pendingWrongPassword = false;
+    QStringList m_pendingStages;
     bool m_challengeActive = false;
     bool m_passwordStage = false;
     bool m_wrongPassword = false;
