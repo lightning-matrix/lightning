@@ -629,6 +629,7 @@ void StickerPackManager::setImageDescription(const QString &packId,
 
 void StickerPackManager::deletePack(const QString &packId)
 {
+    m_pendingRoomEdits.remove(packId);
     editPack(packId, QStringLiteral("delete_pack"), QString(), QString());
 }
 
@@ -637,6 +638,7 @@ void StickerPackManager::removePack(const QString &packId)
     const int row = m_packs->indexOfPack(packId);
     if (row < 0 || m_packs->packs().at(row).source != QLatin1String("room"))
         return;
+    m_pendingRoomEdits.remove(packId);
     editPack(packId, QStringLiteral("remove_pack"), QString(), QString());
 }
 
