@@ -7,6 +7,7 @@
 #include <functional>
 #include <memory>
 
+class LocalizationManager;
 class MatrixClient;
 class MediaBridge;
 class TimelineModel;
@@ -27,6 +28,7 @@ struct PreparerContext
     // visibility key (its media key, else its event id).
     std::function<bool(const QString &)> isMediaHidden;
     AiController *ai = nullptr;
+    LocalizationManager *localization = nullptr;
 };
 
 // Each feature card supplies its own preparers; this file only binds the ones
