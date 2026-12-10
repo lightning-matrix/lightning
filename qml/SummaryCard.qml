@@ -177,6 +177,17 @@ Rectangle {
             wrapMode: Text.WordWrap
         }
 
+        Label {
+            objectName: "summaryNotice"
+            Layout.fillWidth: true
+            visible: text.length > 0
+            textFormat: Text.PlainText
+            text: root.result.notice || ""
+            color: AppTheme.warning
+            font.pixelSize: AppTheme.textMeta
+            wrapMode: Text.WordWrap
+        }
+
         ScrollView {
             id: summaryScroll
             objectName: "summaryScroll"
@@ -251,16 +262,6 @@ Rectangle {
                     wrapMode: Text.WordWrap
                     lineHeight: AppTheme.lineHeightBody
                     lineHeightMode: Text.ProportionalHeight
-                }
-                Label {
-                    objectName: "summaryNotice"
-                    Layout.fillWidth: true
-                    visible: text.length > 0
-                    textFormat: Text.PlainText
-                    text: root.result.notice || ""
-                    color: AppTheme.warning
-                    font.pixelSize: AppTheme.textMeta
-                    wrapMode: Text.WordWrap
                 }
                 Label {
                     objectName: "summaryError"

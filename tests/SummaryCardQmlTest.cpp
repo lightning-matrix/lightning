@@ -705,6 +705,8 @@ private Q_SLOTS:
         QTRY_VERIFY(loader->property("active").toBool());
         QQuickItem *card = loader->property("item").value<QQuickItem *>();
         QVERIFY(card);
+        QCOMPARE(card->property("pane").value<QObject *>(),
+                 static_cast<QObject *>(m_controller->focusedPane()));
         QQuickItem *dismiss =
             itemByName(card, QStringLiteral("summaryDismissButton"));
         QVERIFY(dismiss);
@@ -846,10 +848,14 @@ private Q_SLOTS:
         m_root->setHeight(m_root->implicitHeight());
         QVERIFY(m_root->height() <= 210.0 + 1);
 
-        Q_EMIT mock()->eventRedacted(room, QStringLiteral("$s1"));
-        QTRY_COMPARE(summaries()->state(), QStringLiteral("invalidated"));
+        const int claimCount =
+            summaries()->result().value(QStringLiteral("claims")).toList().size();
+        QVERIFY(claimCount > 1);
+        QCOMPARE(m_root->property("claims").toList().size(), claimCount);
         QVERIFY(QMetaObject::invokeMethod(m_root, "activateCitation",
-            Q_ARG(QVariant, QVariant(0)), Q_ARG(QVariant, QVariant(0))));
+            Q_ARG(QVariant, QVariant(0)), Q_ARG(QVariant, QVariant(99))));
+        QCOMPARE(summaries()->state(), QStringLiteral("done"));
+        QCOMPARE(m_root->property("claims").toList().size(), claimCount);
         QQuickItem *missing =
             itemByName(m_root, QStringLiteral("summaryCitationMissing"));
         QVERIFY(missing);
@@ -860,6 +866,47 @@ private Q_SLOTS:
         QVERIFY2(topLeft.y() + missing->height() <= m_root->height() + 1,
                  qPrintable(QStringLiteral("notice ends at %1 of %2")
                                 .arg(topLeft.y() + missing->height())
+                                .arg(m_root->height())));
+    }
+
+    void staleNoticeStaysVisibleForLongSummary()
+    {
+        login();
+        m_fake.install(summaries());
+        const QString room = roomIdAt(0);
+        QVERIFY(!room.isEmpty());
+        openRoom(room, roomEvents());
+        summaries()->summarizeSelection(room, { QStringLiteral("$s1") });
+        QString text;
+        for (int i = 1; i <= 24; ++i)
+            text += QStringLiteral("- Claim %1 [m1]\n").arg(i);
+        deliverResult(text);
+        QVERIFY(loadComponent("SummaryCard", 600, 700));
+        m_root->setProperty("maximumHeight", 210.0);
+        QQuickItem *first = nullptr;
+        QTRY_VERIFY((first = itemByName(
+                         m_root, QStringLiteral("summaryClaimText_0"))));
+        QTRY_VERIFY(m_root->implicitHeight() > 0);
+        m_root->setHeight(m_root->implicitHeight());
+        QVERIFY(m_root->height() <= 210.0 + 1);
+
+        Q_EMIT mock()->eventEdited(room, QStringLiteral("$s1"));
+        QTRY_VERIFY(summaries()->result().value(
+                        QStringLiteral("notice")).toString().contains(
+                            QStringLiteral("changed")));
+        QCOMPARE(summaries()->state(), QStringLiteral("done"));
+        QQuickItem *notice =
+            itemByName(m_root, QStringLiteral("summaryNotice"));
+        QVERIFY(notice);
+        QTRY_VERIFY(notice->isVisible());
+        QVERIFY(notice->property("text").toString().contains(
+            QStringLiteral("changed")));
+        const QPointF topLeft = notice->mapToItem(m_root, QPointF(0, 0));
+        QVERIFY2(topLeft.y() >= -1,
+                 qPrintable(QStringLiteral("notice starts at %1").arg(topLeft.y())));
+        QVERIFY2(topLeft.y() + notice->height() <= m_root->height() + 1,
+                 qPrintable(QStringLiteral("notice ends at %1 of %2")
+                                .arg(topLeft.y() + notice->height())
                                 .arg(m_root->height())));
     }
 
@@ -1155,6 +1202,8 @@ private Q_SLOTS:
         QTRY_VERIFY(loader->property("active").toBool());
         QQuickItem *card = loader->property("item").value<QQuickItem *>();
         QVERIFY(card);
+        QCOMPARE(card->property("pane").value<QObject *>(),
+                 static_cast<QObject *>(m_controller->focusedPane()));
         QCOMPARE(card->property("viewThreadRootId").toString(),
                  QStringLiteral("$s1"));
     }
