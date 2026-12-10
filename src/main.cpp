@@ -46,6 +46,7 @@
 #include "media/StagedImageProvider.h"
 #include "app/AsyncLogSink.h"
 #include "app/LogExport.h"
+#include "app/ProcessMemory.h"
 #include "app/GuiStallTracer.h"
 #include "app/FrameIntervalProbe.h"
 #include "app/WindowFrameTheme.h"
@@ -2870,21 +2871,7 @@ int main(int argc, char *argv[])
     if (qEnvironmentVariableIsSet("LIGHTNING_SCROLL_MEMORY_TRACE")) {
         QObject::connect(&scrollMemoryTimer, &QTimer::timeout, &app,
                          [&controller] {
-            qint64 rssKiB = -1;
-#ifdef Q_OS_LINUX
-            QFile status(QStringLiteral("/proc/self/status"));
-            if (status.open(QIODevice::ReadOnly)) {
-                while (!status.atEnd()) {
-                    const QByteArray line = status.readLine();
-                    if (line.startsWith("VmRSS:")) {
-                        const QList<QByteArray> fields = line.simplified().split(' ');
-                        if (fields.size() >= 2)
-                            rssKiB = fields.at(1).toLongLong();
-                        break;
-                    }
-                }
-            }
-#endif
+            const qint64 rssKiB = lightning::residentSetKiB();
             qInfo("scroll-memory rssKiB=%lld bridgeBytes=%lld "
                   "qtPixmapLimitKiB=%d rows=%d sourceRows=%d",
                   static_cast<long long>(rssKiB),

@@ -52,6 +52,33 @@ Dialog {
 
     property bool autoOpenJoined: false
     property string activatedLink: ""
+    // An event link whose event turns out to be a thread root also opens that thread, once the jump has located it.
+    property string threadLinkRoom: ""
+    property string threadLinkEvent: ""
+    Timer {
+        id: threadLinkExpiry
+        interval: 15000
+        onTriggered: root.threadLinkEvent = ""
+    }
+    function openLinkedThreadIfRoot(model, row) {
+        var eventId = root.threadLinkEvent
+        if (eventId === "" || !model || model.eventIdAt(row) !== eventId)
+            return
+        root.threadLinkEvent = ""
+        threadLinkExpiry.stop()
+        if (model.isThreadRootEvent(eventId))
+            app.thread.openThread(root.threadLinkRoom, eventId)
+    }
+    Connections {
+        target: app.pagination
+        enabled: root.threadLinkEvent !== ""
+        function onTargetLocated(row) { root.openLinkedThreadIfRoot(app.timeline, row) }
+    }
+    Connections {
+        target: app.eventContext
+        enabled: root.threadLinkEvent !== ""
+        function onTargetLocated(row) { root.openLinkedThreadIfRoot(app.eventContext.model, row) }
+    }
 
     function openDialog(startMode) {
         resetAll()
@@ -218,6 +245,9 @@ Dialog {
             var eventId = root.resolved.eventId || ""
             app.openRoom(roomId)
             if (eventId !== "") {
+                root.threadLinkRoom = roomId
+                root.threadLinkEvent = eventId
+                threadLinkExpiry.restart()
                 Qt.callLater(function() {
                     app.pagination.jumpToEvent(eventId)
                 })

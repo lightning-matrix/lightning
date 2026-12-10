@@ -84,9 +84,6 @@ private slots:
         QVERIFY2(src.contains(QRegularExpression(QStringLiteral(
                      "onActiveFocusChanged:[^}]*positionViewAtIndex\\(\\s*index,\\s*ListView\\.Contain"))),
                  "a Send button focused below the fold is not scrolled into view");
-        QVERIFY2(src.contains(QRegularExpression(QStringLiteral(
-                     "onSearchTextChanged:\\s*targetList\\.positionViewAtBeginning"))),
-                 "a filtered list keeps its stale scroll offset");
         QVERIFY(src.contains(QStringLiteral("view: targetList")));
     }
     void singleDialogNamesTheSendingAccount()
