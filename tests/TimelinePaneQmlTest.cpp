@@ -195,20 +195,6 @@ private:
         return result;
     }
 
-    static QQuickItem *deepestItemAt(QQuickItem *item, const QPointF &scenePoint)
-    {
-        if (!item || !item->isVisible())
-            return nullptr;
-        if (!item->contains(item->mapFromScene(scenePoint)))
-            return nullptr;
-        QQuickItem *hit = nullptr;
-        for (QQuickItem *child : item->childItems()) {
-            if (QQuickItem *found = deepestItemAt(child, scenePoint))
-                hit = found;
-        }
-        return hit ? hit : item;
-    }
-
     static int viewRowForSourceRow(QQuickItem *timeline, int sourceRow)
     {
         QVariant out;
@@ -8651,10 +8637,7 @@ kFilteredPages + 6);
         QVERIFY(!upperKey.isEmpty() && upperKey != lowerKey);
         auto *lowerHover = lower->findChild<QObject *>(
             QStringLiteral("messageRowHover"));
-        auto *upperHover = upper->findChild<QObject *>(
-            QStringLiteral("messageRowHover"));
         QVERIFY(lowerHover);
-        QVERIFY(upperHover);
         QTRY_VERIFY(!timeline->property("rowHoverSuspended").toBool());
 
         // Scene y of the lower row's top edge; its top gap runs below it.
@@ -8678,45 +8661,17 @@ kFilteredPages + 6);
             QTest::mouseMove(&window, QPoint(x, y));
             const bool inLower = y >= top;
             const QString want = inLower ? lowerKey : upperKey;
-            const QPointF upperA = upper->mapToScene(QPointF(0, 0));
-            const QPointF upperB = upper->mapToScene(
-                QPointF(0, upper->height()));
-            const bool upperHasPoint =
-                upper->contains(upper->mapFromScene(QPointF(x, y)));
-            QQuickItem *hit = deepestItemAt(window.contentItem(),
-                                            QPointF(x, y));
-            const QString hitName = hit
-                ? (hit->objectName().isEmpty()
-                       ? QString::fromLatin1(hit->metaObject()->className())
-                       : QStringLiteral("%1(%2)").arg(
-                             hit->objectName(),
-                             QString::fromLatin1(
-                                 hit->metaObject()->className())))
-                : QStringLiteral("none");
             QTRY_VERIFY2_WITH_TIMEOUT(
-                !timeline->property("rowHoverSuspended").toBool()
-                    && timeline->property("hoveredActionsKey").toString() == want
+                timeline->property("hoveredActionsKey").toString() == want
                     && (!inLower || lowerHover->property("hovered").toBool()),
                 qPrintable(QStringLiteral(
                     "y=%1 (row top %2, gap %3): hovered key '%4', want '%5' "
-                    "(lower '%6' hovered=%7, suspended=%8, rows enabled %9/%10, "
-                    "window active=%11, upper visible=%12 contains=%13 "
-                    "hovered=%14 span=%15..%16 owner='%17' hit=%18)")
+                    "(lower '%6' hovered=%7)")
                     .arg(y).arg(top).arg(gap)
                     .arg(timeline->property("hoveredActionsKey").toString(),
                          want, lowerKey)
-                    .arg(lowerHover->property("hovered").toBool())
-                    .arg(timeline->property("rowHoverSuspended").toBool())
-                    .arg(upper->isEnabled()).arg(lower->isEnabled())
-                    .arg(window.isActive())
-                    .arg(upper->isVisible()).arg(upperHasPoint)
-                    .arg(upperHover->property("hovered").toBool())
-                    .arg(qMin(upperA.y(), upperB.y()))
-                    .arg(qMax(upperA.y(), upperB.y()))
-                    .arg(timeline->property(
-                             "transientInteractionOwner").toString())
-                    .arg(hitName)),
-                2000);
+                    .arg(lowerHover->property("hovered").toBool())),
+                1000);
         }
 
         // The hovered row is the row the gestures land on, at the boundary

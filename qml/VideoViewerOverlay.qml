@@ -102,6 +102,15 @@ Popup {
             saveNotice.text = message
             saveNoticeTimer.restart()
         }
+        function onEventMediaInvalidated(roomId, eventId) {
+            if (eventId.length === 0 || root.mediaKey.length === 0)
+                return
+            var key = root.mediaKey
+            if (key === eventId
+                    || (key.length > eventId.length
+                        && key.indexOf(eventId + "#") === 0))
+                root.close()
+        }
     }
 
     onClosed: {

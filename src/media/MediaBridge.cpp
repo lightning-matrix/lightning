@@ -3109,6 +3109,7 @@ void MediaBridge::invalidateEvent(const QString &roomId, const QString &eventId)
         m_client ? m_client->evictEventMedia(roomId, eventId)
                  : MediaEvictionReport{};
     if (report.failures > 0) {
+        // Reported once: retryMediaEviction() covers scratch unlinks only.
         qCWarning(lcMedia) << "media eviction refused keys=" << report.keys
                            << "queued=" << report.queued
                            << "failures=" << report.failures;

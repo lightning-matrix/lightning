@@ -85,6 +85,29 @@ struct Harness {
     quint64 joinGeneration = 0;
 };
 
+class FakeMediaBridge : public QObject
+{
+    Q_OBJECT
+public:
+    using QObject::QObject;
+signals:
+    void eventMediaInvalidated(const QString &roomId, const QString &eventId);
+    void saveFinished(bool ok, const QString &message, const QString &mediaKey);
+};
+
+class FakeApp : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QObject *mediaBridge READ mediaBridge CONSTANT)
+public:
+    explicit FakeApp(QObject *parent = nullptr) : QObject(parent) {}
+    QObject *mediaBridge() const { return &m_bridge; }
+    QObject *bridgeObject() { return &m_bridge; }
+
+private:
+    mutable FakeMediaBridge m_bridge;
+};
+
 struct Scene {
     std::unique_ptr<QQmlEngine> engine;
     std::unique_ptr<QObject> root;
@@ -120,6 +143,7 @@ ApplicationWindow {
 
     function openShared() { overlay.openForShared(sharedPlayer) }
     function closeShared() { overlay.close() }
+    function setOverlayMediaKey(k) { overlay.mediaKey = k }
     function overlayOpened() { return overlay.opened }
     function destroyView() { view.destroy() }
     function rebindDetachedView() {
@@ -131,7 +155,7 @@ ApplicationWindow {
 }
 )QML";
 
-bool makeScene(SharedPlaybackPlayer &player, Scene &scene)
+bool makeScene(SharedPlaybackPlayer &player, Scene &scene, FakeApp *app = nullptr)
 {
     scene.engine = std::make_unique<QQmlEngine>();
     QObject::connect(scene.engine.get(), &QQmlEngine::warnings,
@@ -140,6 +164,8 @@ bool makeScene(SharedPlaybackPlayer &player, Scene &scene)
                              scene.warnings << error.toString();
                      });
     scene.engine->rootContext()->setContextProperty("sharedPlayer", &player);
+    if (app)
+        scene.engine->rootContext()->setContextProperty("app", app);
     QQmlComponent component(scene.engine.get());
     component.setData(kSceneQml, QUrl(QStringLiteral("sharedplaybackscene.qml")));
     scene.root.reset(component.create());
@@ -219,6 +245,34 @@ private Q_SLOTS:
         QCOMPARE(h.controller.state(),
                  SharedPlaybackController::State::JoinedPaused);
         QCOMPARE(h.controller.sessionId(), SESSION);
+    }
+
+    void aRedactedVideoClosesOnlyItsOwnOverlay()
+    {
+        Harness h(m_wav);
+        QVERIFY(h.joinAndLoad());
+        QTRY_VERIFY(h.player.player());
+        FakeApp app;
+        Scene scene;
+        QVERIFY2(makeScene(h.player, scene, &app), "the shared video scene did not load");
+        QVERIFY(scene.warnings.isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(scene.root.get(), "openShared"));
+        QTRY_VERIFY(callBool(scene.overlay, "overlayOpened"));
+        QVERIFY(QMetaObject::invokeMethod(
+            scene.root.get(), "setOverlayMediaKey",
+            Q_ARG(QVariant, QVariant(QStringLiteral("$video:example.org")))));
+
+        QVERIFY(QMetaObject::invokeMethod(
+            app.bridgeObject(), "eventMediaInvalidated", Qt::DirectConnection,
+            Q_ARG(QString, ROOM),
+            Q_ARG(QString, QStringLiteral("$other:example.org"))));
+        QVERIFY(callBool(scene.overlay, "overlayOpened"));
+
+        QVERIFY(QMetaObject::invokeMethod(
+            app.bridgeObject(), "eventMediaInvalidated", Qt::DirectConnection,
+            Q_ARG(QString, ROOM),
+            Q_ARG(QString, QStringLiteral("$video:example.org"))));
+        QTRY_VERIFY(!callBool(scene.overlay, "overlayOpened"));
     }
 
     void aDetachedViewCanBindAndReattach()

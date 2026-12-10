@@ -532,6 +532,7 @@ void CacheStore::markEventRedacted(const QString &eventId)
         "   reactions='[]'"
         " WHERE event_id=:id"));
     q.bindValue(QStringLiteral(":id"), eventId);
+    // Reported, not queued for retry: only MediaBridge scratch unlinks retry.
     if (!q.exec())
         qCWarning(lcCache) << "event redaction scrub failed count=1";
 }

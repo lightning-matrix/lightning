@@ -207,6 +207,8 @@ public:
     // Drops only the media this event owns (its own key, gallery items and
     // edited-file keys) plus the viewer/player it feeds.
     Q_INVOKABLE void invalidateEvent(const QString &roomId, const QString &eventId);
+    // Only scratch files that could not be unlinked are retried; a refused
+    // backend eviction is reported once and is not re-dispatched.
     Q_INVOKABLE void retryMediaEviction();
     void retryAvatar(const QString &mxcUri);
 
