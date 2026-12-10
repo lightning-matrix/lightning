@@ -1736,7 +1736,7 @@ mod tests {
             &live.cache,
             TimelineVectorDiffs {
                 diffs: vec![VectorDiff::Append {
-                    values: vec![utd_event("$utd-live:localhost")],
+                    values: vec![utd_event("$utd-live:localhost")].into(),
                 }],
                 origin: EventsOrigin::Cache,
             },
