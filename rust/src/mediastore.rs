@@ -940,12 +940,15 @@ fn store_config_for(
     // A wholly absent event cache under a keyed record is recreated with the
     // recorded key (validated against the marker in plan_account), keeping
     // the recorded protection mode instead of opening plain or refusing.
+    let recorded_mode = match &marker_state {
+        crate::storecrypt::MarkerState::Present(present) => {
+            present.record(kind).map(|record| record.mode)
+        }
+        _ => None,
+    };
     if kind == StoreKind::EventCache
         && probe.event_cache.is_empty()
-        && matches!(
-            marker.record(kind).map(|record| record.mode),
-            Some(StoreMode::SdkValuesV1)
-        )
+        && matches!(recorded_mode, Some(StoreMode::SdkValuesV1))
     {
         let Some(key) = keys.get(&kind) else {
             set_protection_state(store_path, PROTECTION_LOCKED);
@@ -3008,12 +3011,13 @@ mod tests {
         assert_eq!(fs::read(&marker_file).unwrap(), marker_before, "the marker changed");
         assert!(event_cache_present(&store.0), "no event cache was recreated");
         let recreated = store
+            .0
             .join(crate::cachelayout::CACHE_DIR)
             .join(crate::cachelayout::EVENT_CACHE_DB);
         let recreated = if recreated.exists() {
             recreated
         } else {
-            store.join(crate::cachelayout::EVENT_CACHE_DB)
+            store.0.join(crate::cachelayout::EVENT_CACHE_DB)
         };
         assert!(
             cipher_row(&recreated).is_some(),
