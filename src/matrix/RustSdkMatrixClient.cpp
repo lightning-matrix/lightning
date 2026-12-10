@@ -9896,7 +9896,6 @@ void RustSdkMatrixClient::startOwnVerification(quint64 ownerAttempt)
 {
     m_verificationStartOwner = ownerAttempt;
     if (!m_loggedIn || !m_rustHandle) {
-        m_verificationStartOwner = 0;
         Q_EMIT verificationFailed(QString{},
                                   QStringLiteral("own_identity_missing"),
                                   ownerAttempt, 1);
@@ -9905,7 +9904,6 @@ void RustSdkMatrixClient::startOwnVerification(quint64 ownerAttempt)
     const QString r = takeRustString(
         mx_rust_start_own_verification_attempt(m_rustHandle, ownerAttempt));
     if (!r.isEmpty()) {
-        m_verificationStartOwner = 0;
         Q_EMIT verificationFailed(QString{}, verificationRefusalCategory(r),
                                   ownerAttempt, 1);
     }
