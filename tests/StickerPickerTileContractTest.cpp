@@ -163,11 +163,13 @@ private slots:
         QVERIFY(!settings.isEmpty());
         const int fn = settings.indexOf(QStringLiteral("function onEditFinished"));
         QVERIFY(fn >= 0);
-        const int end = settings.indexOf(QStringLiteral("}"), fn);
-        QVERIFY(end > fn);
-        QVERIFY2(settings.mid(fn, end - fn)
+        const int guard = settings.indexOf(QStringLiteral("if (!section.creating)"), fn);
+        QVERIFY(guard >= 0);
+        const int creating = settings.indexOf(QStringLiteral("section.creating = false"), guard);
+        QVERIFY(creating > guard);
+        QVERIFY2(settings.mid(guard, creating - guard)
                      .contains(QStringLiteral("section.notice = \"\"")),
-                 "an edit leaves the old notice up");
+                 "an edit that is not a pack creation leaves the old notice up");
     }
 
     void settingsNeverCreatesARoomPackInTheOpenRoom()

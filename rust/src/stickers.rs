@@ -4512,6 +4512,38 @@ mod tests {
     }
 
     #[test]
+    fn a_batch_can_rename_then_describe_and_remove_the_same_row() {
+        let base = json!({
+            "images": {
+                "cat": { "url": "mxc://e/1" },
+                "dog": { "url": "mxc://e/2" },
+            }
+        });
+        let edits = parse_batch_edits(Some(&json!([
+            { "op": "rename", "from": "cat", "to": "kitty" },
+            { "op": "body", "key": "kitty", "body": "A cat" },
+        ]))).expect("parses");
+        let mut content = base.clone();
+        for edit in edits {
+            content = edit.apply_in(content, Namespace::Stable).expect("applies").0;
+        }
+        assert_eq!(content["images"]["kitty"]["body"], json!("A cat"));
+        assert!(content["images"].get("cat").is_none());
+
+        let edits = parse_batch_edits(Some(&json!([
+            { "op": "rename", "from": "cat", "to": "puss" },
+            { "op": "remove", "key": "puss" },
+        ]))).expect("parses");
+        let mut removed = base;
+        for edit in edits {
+            removed = edit.apply_in(removed, Namespace::Stable).expect("applies").0;
+        }
+        assert!(removed["images"].get("puss").is_none());
+        assert!(removed["images"].get("cat").is_none());
+        assert_eq!(removed["images"]["dog"]["url"], json!("mxc://e/2"));
+    }
+
+    #[test]
     fn a_batch_save_writes_one_state_event() {
         let source = include_str!("stickers.rs");
         let start = source.find("async fn save_room_pack_inner(").expect("writer");

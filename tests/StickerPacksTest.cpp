@@ -1157,8 +1157,8 @@ private Q_SLOTS:
                                           QStringLiteral("sticker"), QString()));
         manager.stageRoomPackUploads(
             QStringLiteral("S"),
-            { QUrl::fromLocalFile(QStringLiteral("/tmp/a.png")),
-              QUrl::fromLocalFile(QStringLiteral("/tmp/b.png")) });
+            { QUrl::fromLocalFile(QStringLiteral("/tmp/cat.png")),
+              QUrl::fromLocalFile(QStringLiteral("/tmp/cat.webp")) });
 
         QCOMPARE(client.roomSaveCalls, 0);
         QCOMPARE(client.editCalls, 0);
@@ -1178,17 +1178,143 @@ private Q_SLOTS:
         const QJsonArray uploads =
             payload.value(QStringLiteral("uploads")).toArray();
         QCOMPARE(edits.size(), 3);
+        QCOMPARE(edits.at(0).toObject().value(QStringLiteral("op")).toString(),
+                 QStringLiteral("rename"));
+        QCOMPARE(edits.at(0).toObject().value(QStringLiteral("from")).toString(),
+                 QStringLiteral("cat"));
+        QCOMPARE(edits.at(0).toObject().value(QStringLiteral("to")).toString(),
+                 QStringLiteral("kitty"));
+        QCOMPARE(edits.at(2).toObject().value(QStringLiteral("op")).toString(),
+                 QStringLiteral("body"));
+        QCOMPARE(edits.at(2).toObject().value(QStringLiteral("key")).toString(),
+                 QStringLiteral("kitty"));
         QCOMPARE(uploads.size(), 2);
         QCOMPARE(payload.value(QStringLiteral("name")).toString(),
                  QStringLiteral("Felines"));
         QCOMPARE(payload.value(QStringLiteral("usage")).toString(),
                  QStringLiteral("sticker"));
         QCOMPARE(uploads.at(0).toObject().value(QStringLiteral("path")).toString(),
-                 QStringLiteral("/tmp/a.png"));
+                 QStringLiteral("/tmp/cat.png"));
+        QCOMPARE(uploads.at(0).toObject().value(QStringLiteral("shortcode"))
+                     .toString(),
+                 QStringLiteral("cat"));
+        QCOMPARE(uploads.at(0).toObject().value(QStringLiteral("body")).toString(),
+                 QStringLiteral("cat"));
+        QCOMPARE(uploads.at(1).toObject().value(QStringLiteral("shortcode"))
+                     .toString(),
+                 QStringLiteral("cat-2"));
 
         Q_EMIT client.stickerPackEditFinished(client.lastRoomSaveOp, true,
                                               QString(), QString());
         QVERIFY(!manager.hasRoomPackEdits(QStringLiteral("S")));
+    }
+
+    void aRenameThenDescribeThenRemoveOnOneRowStaysAValidBatch()
+    {
+        FakeClient client;
+        StickerPackManager manager;
+        manager.setClient(&client);
+        QVariantMap target = pack(QStringLiteral("S"), QStringLiteral("room"),
+                                  QStringLiteral("Animals"),
+                                  { image(QStringLiteral("cat"), kMxcA, true, false) });
+        target.insert(QStringLiteral("roomId"), kRoom);
+        target.insert(QStringLiteral("stateKey"), QStringLiteral("animals"));
+        target.insert(QStringLiteral("namespace"), QStringLiteral("stable"));
+        target.insert(QStringLiteral("canManage"), true);
+        manager.applySnapshotForTest(kRoom, true, { target });
+
+        // The list still shows the stored row key; staging must keep the rows
+        // in the order the server will apply them.
+        manager.stageRoomPackEdit(QStringLiteral("S"),
+                                  QStringLiteral("rename_image"),
+                                  QStringLiteral("cat"),
+                                  QStringLiteral("kitty"));
+        manager.stageRoomPackEdit(QStringLiteral("S"),
+                                  QStringLiteral("set_body"),
+                                  QStringLiteral("cat"),
+                                  QStringLiteral("A cat"));
+        manager.saveRoomPackEdits(QStringLiteral("S"));
+        QCOMPARE(client.roomSaveCalls, 1);
+
+        QJsonObject payload =
+            QJsonDocument::fromJson(client.roomSavePayload.toUtf8()).object();
+        QJsonArray edits = payload.value(QStringLiteral("edits")).toArray();
+        QCOMPARE(edits.size(), 2);
+        QCOMPARE(edits.at(0).toObject().value(QStringLiteral("to")).toString(),
+                 QStringLiteral("kitty"));
+        QCOMPARE(edits.at(1).toObject().value(QStringLiteral("key")).toString(),
+                 QStringLiteral("kitty"));
+
+        Q_EMIT client.stickerPackEditFinished(client.lastRoomSaveOp, true,
+                                              QString(), QString());
+        manager.stageRoomPackEdit(QStringLiteral("S"),
+                                  QStringLiteral("rename_image"),
+                                  QStringLiteral("cat"),
+                                  QStringLiteral("puss"));
+        manager.stageRoomPackEdit(QStringLiteral("S"),
+                                  QStringLiteral("remove_image"),
+                                  QStringLiteral("cat"), QString());
+        manager.saveRoomPackEdits(QStringLiteral("S"));
+        QCOMPARE(client.roomSaveCalls, 2);
+        payload = QJsonDocument::fromJson(client.roomSavePayload.toUtf8()).object();
+        edits = payload.value(QStringLiteral("edits")).toArray();
+        QCOMPARE(edits.size(), 2);
+        QCOMPARE(edits.at(0).toObject().value(QStringLiteral("to")).toString(),
+                 QStringLiteral("puss"));
+        QCOMPARE(edits.at(1).toObject().value(QStringLiteral("op")).toString(),
+                 QStringLiteral("remove"));
+        QCOMPARE(edits.at(1).toObject().value(QStringLiteral("key")).toString(),
+                 QStringLiteral("puss"));
+    }
+
+    void pendingRoomPackEditsDoNotSurviveLogout()
+    {
+        FakeClient client;
+        StickerPackManager manager;
+        manager.setClient(&client);
+        QVariantMap target = pack(QStringLiteral("S"), QStringLiteral("room"),
+                                  QStringLiteral("Animals"),
+                                  { image(QStringLiteral("cat"), kMxcA, true, false) });
+        target.insert(QStringLiteral("roomId"), kRoom);
+        target.insert(QStringLiteral("stateKey"), QStringLiteral("animals"));
+        target.insert(QStringLiteral("namespace"), QStringLiteral("stable"));
+        target.insert(QStringLiteral("canManage"), true);
+        manager.applySnapshotForTest(kRoom, true, { target });
+        manager.stageRoomPackEdit(QStringLiteral("S"),
+                                  QStringLiteral("set_name"),
+                                  QStringLiteral("Mine"), QString());
+        QVERIFY(manager.hasRoomPackEdits(QStringLiteral("S")));
+
+        Q_EMIT client.loggedOut();
+
+        QVERIFY(!manager.hasRoomPackEdits(QStringLiteral("S")));
+        manager.saveRoomPackEdits(QStringLiteral("S"));
+        QCOMPARE(client.roomSaveCalls, 0);
+    }
+
+    void savingWithNoPendingRoomEditsSendsNothing()
+    {
+        FakeClient client;
+        StickerPackManager manager;
+        manager.setClient(&client);
+        QVariantMap target = pack(QStringLiteral("S"), QStringLiteral("room"),
+                                  QStringLiteral("Animals"),
+                                  { image(QStringLiteral("cat"), kMxcA, true, false) });
+        target.insert(QStringLiteral("roomId"), kRoom);
+        target.insert(QStringLiteral("stateKey"), QStringLiteral("animals"));
+        target.insert(QStringLiteral("namespace"), QStringLiteral("stable"));
+        target.insert(QStringLiteral("canManage"), true);
+        manager.applySnapshotForTest(kRoom, true, { target });
+
+        manager.saveRoomPackEdits(QStringLiteral("S"));
+        QCOMPARE(client.roomSaveCalls, 0);
+
+        QVERIFY(!manager.stageRoomPackEdit(QStringLiteral("S"),
+                                           QStringLiteral("set_usage"),
+                                           QStringLiteral("bothish"), QString()));
+        QVERIFY(!manager.hasRoomPackEdits(QStringLiteral("S")));
+        manager.saveRoomPackEdits(QStringLiteral("S"));
+        QCOMPARE(client.roomSaveCalls, 0);
     }
 
     void cancellingTheRoomPackEditsSendsNothing()
