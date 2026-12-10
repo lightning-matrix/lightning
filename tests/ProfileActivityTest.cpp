@@ -244,7 +244,7 @@ void ProfileActivityTest::profileChangesNeverBecomeIdentityWarnings()
     model.setClient(m_client);
     QSignalSpy warnings(m_client, &MatrixClient::identityWarningsChanged);
 
-    model.roomViewOpened(kRoom);
+    model.roomViewOpened(kRoom, 1, 1);
     m_client->deliverIdentity(identityEvent(
         kRoom, 1, 1, 1, QStringLiteral("ready"), {}));
     QCOMPARE(model.loadState(kRoom), int(IdentityChangeModel::Ready));
@@ -275,7 +275,7 @@ void ProfileActivityTest::keyResetWarningSurvivesProfileChangesAndDeparture()
 {
     IdentityChangeModel model;
     model.setClient(m_client);
-    model.roomViewOpened(kRoom);
+    model.roomViewOpened(kRoom, 1, 1);
     m_client->displayNames.insert(kActor, QStringLiteral("Bob"));
     m_client->deliverIdentity(identityEvent(
         kRoom, 1, 1, 1, QStringLiteral("ready"), {}));
