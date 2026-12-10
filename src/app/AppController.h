@@ -1464,10 +1464,6 @@ private:
     ConversationPane *aiPaneForModel(QObject *timelineModel, QString *viewRoot) const;
     ConversationPane *aiPaneForSource(const lightning::ai::SourceScope &source) const;
     QHash<QString, QByteArray> m_aiSourceContent;
-    std::optional<summaries::SummarySource> resolveSummarySource(
-        const summaries::SummaryQuery &query) const;
-    void connectSummariesToAi();
-    std::unique_ptr<summaries::SummaryController> m_summaries;
 #endif
     QSet<QString> m_memberHydratedRooms;
     QHash<QString, bool> m_bridgeReadRooms;
@@ -1787,6 +1783,7 @@ private:
     std::unique_ptr<VoiceRecorder> m_voiceRecorder;
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
     std::unique_ptr<lightning::ai::AiController> m_ai;
+    std::unique_ptr<summaries::SummaryController> m_summaries;
 #endif
     QString m_voiceOwner;
     void retryFailedNotificationModes();

@@ -1,244 +1,205 @@
-#include "ai/AiController.h"
-#include "ai/AiEngineRegistry.h"
-#include "ai/AiRuntimeClient.h"
 #include "ai/AiTypes.h"
+#include "matrix/MockMatrixClient.h"
+#include "models/TimelineModel.h"
 #include "summaries/SummaryController.h"
-#include "summaries/SummarySource.h"
 
 #include <QDateTime>
-#include <QDir>
-#include <QFile>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QSettings>
-#include <QSignalSpy>
-#include <QTemporaryDir>
 #include <QtTest>
 
-#include <memory>
-
-using lightning::ai::AiController;
-using lightning::ai::AiRuntime;
-using lightning::ai::AiRuntimeFactory;
 using lightning::ai::Capability;
 using lightning::ai::ErrorCode;
 using lightning::ai::JobRequest;
 using lightning::ai::JobResult;
-using summaries::ScopeKind;
-using summaries::SourceSet;
-using summaries::SummaryController;
-using summaries::SummaryEngine;
-using summaries::SummaryQuery;
-using summaries::SummarySource;
 
 namespace {
 
-class FakeRuntime final : public AiRuntime
+QDateTime at(int minute)
+{
+    return QDateTime(QDate(2026, 11, 29), QTime(9, minute));
+}
+
+TimelineEvent makeEvent(const QString &eventId, const QString &body, int minute)
+{
+    TimelineEvent event;
+    event.eventId = eventId;
+    event.sender = QStringLiteral("@peer:test");
+    event.senderDisplayName = QStringLiteral("Peer");
+    event.body = body;
+    event.type = TimelineEvent::TextMessage;
+    event.status = TimelineEvent::Sent;
+    event.timestamp = at(minute);
+    return event;
+}
+
+class CountingClient final : public MockMatrixClient
 {
     Q_OBJECT
 
 public:
-    quint64 hello() override
-    {
-        QJsonArray capabilities;
-        for (const char *id : { "transcription", "ocr", "translation", "dictation",
-                                "summarization" })
-            capabilities.append(QString::fromLatin1(id));
-        const QJsonObject helloValue{
-            { QStringLiteral("protocol"), 1 },
-            { QStringLiteral("engine"), QStringLiteral("mock") },
-            { QStringLiteral("engineVersion"), QStringLiteral("1.0.0") },
-            { QStringLiteral("capabilities"), capabilities },
-            { QStringLiteral("modelFormats"), QJsonArray{ QStringLiteral("mock") } },
-        };
-        const quint64 request = ++m_requestId;
-        emit helloFinished(request, true, helloValue);
-        return request;
-    }
-    quint64 probe(const QString &, Capability) override { return 0; }
-    quint64 load(const QString &modelPath, Capability, int) override
-    {
-        m_loadedModel = modelPath;
-        const quint64 request = ++m_requestId;
-        emit loadFinished(request, true, QString());
-        return request;
-    }
-    void run(quint64 jobId, const JobRequest &request) override
-    {
-        requests.insert(jobId, request);
-        pending.append(jobId);
-    }
-    void cancel(quint64 jobId) override
-    {
-        pending.removeAll(jobId);
-        if (!finishOnCancel)
-            return;
-        QMetaObject::invokeMethod(
-            this,
-            [this, jobId] {
-                JobResult result;
-                result.jobId = jobId;
-                result.error = ErrorCode::Cancelled;
-                emit jobFinished(result);
-            },
-            Qt::QueuedConnection);
-    }
-    void shutdown() override { m_loadedModel.clear(); }
-    QString loadedModel() const override { return m_loadedModel; }
+    using MockMatrixClient::MockMatrixClient;
 
-    void reset()
+    void sendReadReceipt(const QString &roomId, const QString &eventId) override
     {
-        pending.clear();
-        requests.clear();
-        text.clear();
-        finishOnCancel = false;
-        m_loadedModel.clear();
+        ++receipts;
+        MockMatrixClient::sendReadReceipt(roomId, eventId);
+    }
+    void markRoomRead(const QString &roomId) override
+    {
+        ++roomReads;
+        Q_UNUSED(roomId);
     }
 
-    void finishNext(ErrorCode error = ErrorCode::None)
+    void sendTextMessage(const QString &roomId, const QString &body) override
     {
-        if (pending.isEmpty())
-            return;
-        const quint64 id = pending.takeFirst();
-        const JobRequest request = requests.take(id);
-        JobResult result;
-        result.jobId = id;
-        result.capability = request.capability;
-        result.error = error;
-        result.text = text;
-        result.engineId = QStringLiteral("mock");
-        result.engineVersion = QStringLiteral("1.0.0");
-        result.source = request.source;
-        emit jobFinished(result);
+        ++roomSends;
+        MockMatrixClient::sendTextMessage(roomId, body);
+    }
+    void sendReply(const QString &roomId, const QString &replyToEventId,
+                   const QString &body) override
+    {
+        ++roomSends;
+        MockMatrixClient::sendReply(roomId, replyToEventId, body);
+    }
+    void sendThreadReply(const QString &roomId, const QString &threadRootEventId,
+                         const QString &body) override
+    {
+        ++threadSends;
+        MockMatrixClient::sendThreadReply(roomId, threadRootEventId, body);
+    }
+    void sendThreadReplyTo(const QString &roomId, const QString &threadRootEventId,
+                           const QString &inReplyToEventId,
+                           const QString &body) override
+    {
+        // The mock forwards an empty reply target to sendThreadReply().
+        if (!inReplyToEventId.isEmpty())
+            ++threadSends;
+        MockMatrixClient::sendThreadReplyTo(roomId, threadRootEventId,
+                                            inReplyToEventId, body);
+    }
+    quint64 sendRoomTextAcked(const QString &roomId, const QString &body) override
+    {
+        ++roomSends;
+        return MockMatrixClient::sendRoomTextAcked(roomId, body);
+    }
+    quint64 sendThreadTextAcked(const QString &roomId, const QString &threadRootId,
+                                const QString &body) override
+    {
+        ++threadSends;
+        return MockMatrixClient::sendThreadTextAcked(roomId, threadRootId, body);
+    }
+    quint64 sendRoomContent(const QString &roomId, const QString &contentJson,
+                            const QString &transactionId) override
+    {
+        ++roomSends;
+        return MockMatrixClient::sendRoomContent(roomId, contentJson, transactionId);
+    }
+    quint64 sendRoomMessage(const QString &roomId, const QString &body,
+                            const QVariantMap &bodySpec,
+                            const QStringList &mentionUserIds,
+                            const QString &replyToEventId,
+                            const QString &threadRootEventId,
+                            const QString &transactionId) override
+    {
+        if (threadRootEventId.isEmpty())
+            ++roomSends;
+        else
+            ++threadSends;
+        return MockMatrixClient::sendRoomMessage(roomId, body, bodySpec,
+            mentionUserIds, replyToEventId, threadRootEventId, transactionId);
     }
 
-    QList<quint64> pending;
-    QHash<quint64, JobRequest> requests;
-    QString text;
-    bool finishOnCancel = false;
-
-private:
-    quint64 m_requestId = 0;
-    QString m_loadedModel;
+    int roomSends = 0;
+    int threadSends = 0;
+    int receipts = 0;
+    int roomReads = 0;
 };
 
-class FakeFactory final : public AiRuntimeFactory
+struct Fixture
 {
-public:
-    AiRuntime *runtimeFor(const QString &, const QString &) override
-    {
-        return &runtime;
-    }
+    CountingClient client;
+    TimelineModel model;
+    summaries::SummaryController controller;
 
-    FakeRuntime runtime;
-};
-
-struct FakeEngine {
-    QString availability = QStringLiteral("ready");
-    QString label = QStringLiteral("Test model");
-    bool enabled = true;
-    QList<JobRequest> submits;
+    QString room = QStringLiteral("!room:test");
+    QStringList eventIds { QStringLiteral("$e1"), QStringLiteral("$e2") };
+    QList<JobRequest> requests;
     QList<quint64> cancels;
-    quint64 nextId = 1;
+    quint64 nextJob = 40;
+    int submits = 0;
+    std::function<void()> duringSubmit;
+    int settingsOpened = 0;
+    bool hasEnabled = false;
+    bool enabled = true;
+    QString availability = QStringLiteral("ready");
+    QString label = QStringLiteral("Fixture model");
 
-    SummaryEngine engine()
+    Fixture()
     {
-        SummaryEngine value;
-        value.availability = [this] { return availability; };
-        value.modelLabel = [this] { return label; };
-        value.enabled = [this] { return enabled; };
-        value.submit = [this](const JobRequest &request) {
-            submits.append(request);
-            return nextId++;
+        QList<TimelineEvent> events;
+        events.append(makeEvent(eventIds.at(0), QStringLiteral("First body"), 5));
+        events.append(makeEvent(eventIds.at(1), QStringLiteral("Second body"), 7));
+        client.resetTimelineForTest(room, events, 0);
+        model.setClient(&client);
+        model.setRoomId(room);
+
+        controller.setClient(&client);
+        controller.setTimelineModel(&model);
+        controller.setCurrentUserId([] {
+            return QStringLiteral("@me:test");
+        });
+
+        summaries::SummaryEngine engine;
+        engine.availability = [this] { return availability; };
+        engine.modelLabel = [this] { return label; };
+        engine.enabled = [this] {
+            return hasEnabled ? enabled : availability == QLatin1String("ready");
         };
-        value.cancel = [this](quint64 jobId) { cancels.append(jobId); };
-        value.openModelSettings = [] {};
-        return value;
+        engine.submit = [this](const JobRequest &request) {
+            ++submits;
+            requests.append(request);
+            const quint64 jobId = nextJob++;
+            if (duringSubmit)
+                duringSubmit();
+            return jobId;
+        };
+        engine.cancel = [this](quint64 jobId) { cancels.append(jobId); };
+        engine.openModelSettings = [this] { ++settingsOpened; };
+        controller.setEngine(engine);
+    }
+
+    quint64 lastJob() const { return nextJob - 1; }
+
+    JobResult result(const QString &text) const
+    {
+        JobResult job;
+        job.jobId = lastJob();
+        job.capability = Capability::Summarization;
+        job.text = text;
+        job.source = requests.last().source;
+        return job;
+    }
+
+    JobResult resultFor(quint64 jobId, const QString &text) const
+    {
+        JobResult job = result(text);
+        job.jobId = jobId;
+        return job;
+    }
+
+    void deliver(const QString &text)
+    {
+        controller.onJobResult(result(text));
     }
 };
 
-struct FakeSource {
-    SourceSet set;
-    QHash<QString, QString> permalinks;
-    QString account =
-        QStringLiteral("@tester:example.org");
-    quint64 generation = 7;
-    QString paneId = QStringLiteral("p1");
-    int calls = 0;
-};
-
-SourceSet makeSource(const QString &roomId, const QString &threadRootId,
-                     ScopeKind kind, const QStringList &eventIds)
+QStringList claimsOf(const summaries::SummaryController &controller)
 {
-    QList<TimelineEvent> rows;
-    for (int i = 0; i < eventIds.size(); ++i) {
-        TimelineEvent event;
-        event.eventId = eventIds.at(i);
-        event.roomId = roomId;
-        event.sender = QStringLiteral("@a:example.org");
-        event.senderDisplayName = QStringLiteral("Alice");
-        event.body = QStringLiteral("message %1").arg(i + 1);
-        event.type = TimelineEvent::TextMessage;
-        event.status = TimelineEvent::Sent;
-        if (kind == ScopeKind::Thread)
-            event.threadRootId = threadRootId;
-        event.timestamp = QDateTime::currentDateTimeUtc().addSecs(i);
-        rows.append(event);
-    }
-    const auto textFor = [](const TimelineEvent &event) { return event.body; };
-    summaries::ExtractOptions options;
-    options.atTimelineStart = true;
-    switch (kind) {
-    case ScopeKind::Thread:
-        return summaries::threadSource(rows, roomId, threadRootId, options,
-                                       textFor);
-    case ScopeKind::FromHere:
-        return summaries::fromHereSource(rows, eventIds.value(0), roomId,
-                                         threadRootId, options, textFor);
-    case ScopeKind::Unread:
-        return summaries::unreadSource(rows, -1, true, roomId, options, textFor);
-    case ScopeKind::Selection:
-        return summaries::selectionSource(rows, eventIds, roomId, threadRootId,
-                                          options, textFor);
-    }
-    return {};
-}
-
-SummarySource makeResolved(FakeSource &source, const QList<QString> &eventIds,
-                           ScopeKind kind = ScopeKind::Selection,
-                           const QString &roomId = QStringLiteral("!r:example.org"),
-                           const QString &threadRootId = {})
-{
-    SummarySource resolved;
-    resolved.set = makeSource(roomId, threadRootId, kind, eventIds);
-    resolved.paneId = source.paneId;
-    resolved.accountId = source.account;
-    resolved.sessionGeneration = source.generation;
-    for (const QString &eventId : eventIds)
-        resolved.permalinks.insert(
-            eventId, QStringLiteral("https://example.org/#/room/%1/%2")
-                         .arg(roomId, eventId));
-    return resolved;
-}
-
-JobResult success(const JobRequest &request, quint64 jobId,
-                  const QString &text)
-{
-    JobResult result;
-    result.jobId = jobId;
-    result.capability = Capability::Summarization;
-    result.error = ErrorCode::None;
-    result.text = text;
-    result.source = request.source;
-    return result;
-}
-
-JobResult failure(const JobRequest &request, quint64 jobId, ErrorCode error)
-{
-    JobResult result = success(request, jobId, {});
-    result.error = error;
-    return result;
+    QStringList out;
+    const QVariantList claims =
+        controller.result().value(QStringLiteral("claims")).toList();
+    for (const QVariant &claim : claims)
+        out << claim.toMap().value(QStringLiteral("text")).toString();
+    return out;
 }
 
 } // namespace
@@ -247,872 +208,589 @@ class SummaryControllerTest : public QObject
 {
     Q_OBJECT
 
-private:
-    QTemporaryDir m_dataHome;
-    QTemporaryDir m_configHome;
-    QTemporaryDir m_runtimeDir;
-    FakeFactory m_factory;
-    std::unique_ptr<AiController> m_ai;
-
-    QString storeRoot() const
-    {
-        return QString(m_dataHome.path())
-            + QStringLiteral("/MatrixClient/matrix-client/ai/models");
-    }
-
-    void writeSummarizationModel(const QString &id)
-    {
-        const QString dir = storeRoot() + QStringLiteral("/mock/") + id;
-        QVERIFY(QDir().mkpath(dir));
-        QFile file(dir + QStringLiteral("/model.bin"));
-        QVERIFY(file.open(QIODevice::WriteOnly));
-        file.write("MOCKMODEL");
-        file.close();
-
-        QJsonObject record{
-            { QStringLiteral("id"), id },
-            { QStringLiteral("engine"), QStringLiteral("mock") },
-            { QStringLiteral("format"), QStringLiteral("mock") },
-            { QStringLiteral("displayName"), id },
-            { QStringLiteral("size"), 9 },
-            { QStringLiteral("capabilities"),
-              QJsonArray{ lightning::ai::capabilityId(Capability::Summarization) } },
-            { QStringLiteral("languages"), QJsonArray{ QStringLiteral("en") } },
-            { QStringLiteral("files"),
-              QJsonArray{ QJsonObject{ { QStringLiteral("name"),
-                                        QStringLiteral("model.bin") },
-                                      { QStringLiteral("size"), 9 } } } },
-        };
-        QFile modelJson(dir + QStringLiteral("/model.json"));
-        QVERIFY(modelJson.open(QIODevice::WriteOnly | QIODevice::Truncate));
-        modelJson.write(QJsonDocument(record).toJson());
-    }
-
-    void writeMockRuntime()
-    {
-        QVERIFY(QDir().mkpath(m_runtimeDir.path()));
-        QFile runtime(m_runtimeDir.path() + QStringLiteral("/lightning-ai-mock"));
-        if (!runtime.exists()) {
-            QVERIFY(runtime.open(QIODevice::WriteOnly));
-            runtime.write("#!/bin/sh\n");
-            runtime.close();
-        }
-    }
-
-    void persistSummarizationSettings(bool capabilityEnabled, bool aiEnabled = true)
-    {
-        QSettings settings;
-        settings.setValue(QStringLiteral("localAi/enabled"), aiEnabled);
-        settings.setValue(QStringLiteral("localAi/summarization/enabled"),
-                          capabilityEnabled);
-        settings.setValue(QStringLiteral("localAi/summarization/engine"),
-                          QStringLiteral("mock"));
-        settings.setValue(QStringLiteral("localAi/summarization/model"),
-                          QStringLiteral("mock-s"));
-        settings.sync();
-    }
-
-    // A real AiController over the fake runtime, with summarization selected
-    // and enabled the way the app reaches it: settings, then a model.
-    void startAiWithSummarizationModel()
-    {
-        writeSummarizationModel(QStringLiteral("mock-s"));
-        writeMockRuntime();
-        m_ai = std::make_unique<AiController>(nullptr, &m_factory);
-        m_ai->engineRegistry()->setSearchDirectoriesForTest({ m_runtimeDir.path() });
-        m_ai->setEnabled(true);
-        m_ai->setCapabilityEnabled(QStringLiteral("summarization"), true);
-        m_ai->setLabsVisible(true);
-        m_ai->selectModel(QStringLiteral("summarization"), QStringLiteral("mock-s"));
-        QTRY_COMPARE(m_ai->availability(QStringLiteral("summarization")),
-                     QStringLiteral("ready"));
-    }
-
-    static SummaryEngine engineFor(AiController *ai)
-    {
-        SummaryEngine value;
-        value.availability = [ai] {
-            return ai->availability(QStringLiteral("summarization"));
-        };
-        value.modelLabel = [ai] {
-            const QString selected =
-                ai->selectedModel(QStringLiteral("summarization"));
-            for (const QVariant &model : ai->models(QStringLiteral("summarization"))) {
-                const QVariantMap map = model.toMap();
-                if (map.value(QStringLiteral("id")).toString() == selected)
-                    return map.value(QStringLiteral("displayName")).toString();
-            }
-            return selected;
-        };
-        value.enabled = [ai] {
-            return ai->enabled()
-                && ai->capabilityEnabled(QStringLiteral("summarization"));
-        };
-        value.submit = [ai](const JobRequest &request) { return ai->submit(request); };
-        value.cancel = [ai](quint64 jobId) { ai->cancel(jobId); };
-        value.openModelSettings = [] {};
-        return value;
-    }
-
-    static void connectResults(AiController *ai, SummaryController *controller)
-    {
-        QObject::connect(
-            ai, &AiController::resultReady, controller,
-            [ai, controller](quint64 jobId) {
-                if (jobId == 0)
-                    return;
-                if (const auto result = ai->submitResult(jobId))
-                    controller->onJobResult(*result);
-            },
-            Qt::QueuedConnection);
-    }
-
 private Q_SLOTS:
-    void initTestCase()
-    {
-        QVERIFY(m_dataHome.isValid());
-        QVERIFY(m_configHome.isValid());
-        QVERIFY(m_runtimeDir.isValid());
-        qputenv("XDG_DATA_HOME", m_dataHome.path().toUtf8());
-        qputenv("XDG_CONFIG_HOME", m_configHome.path().toUtf8());
-        qputenv("LIGHTNING_AI_ALLOW_MOCK", "1");
-        QCoreApplication::setOrganizationName(QStringLiteral("MatrixClient"));
-        QCoreApplication::setApplicationName(QStringLiteral("matrix-client"));
-        qRegisterMetaType<lightning::ai::JobResult>(
-            "lightning::ai::JobResult");
-    }
-
-    void cleanup()
-    {
-        m_ai.reset();
-        QSettings().clear();
-        QDir(storeRoot()).removeRecursively();
-        m_factory.runtime.reset();
-    }
-
-    void validSourceSubmitsOneJob()
-    {
-        FakeEngine engine;
-        FakeSource fake;
-        SummaryController controller;
-        controller.setEngine(engine.engine());
-        controller.setSourceProvider([&fake](const SummaryQuery &query) {
-            ++fake.calls;
-            return std::optional<SummarySource>(
-                makeResolved(fake, query.eventIds, query.kind, query.roomId,
-                             query.threadRootId));
-        });
-        QSignalSpy changed(&controller, &SummaryController::stateChanged);
-
-        controller.summarizeSelection(
-            QStringLiteral("!r:example.org"),
-            { QStringLiteral("$a"), QStringLiteral("$b") });
-
-        QCOMPARE(changed.count(), 1);
-        QCOMPARE(controller.state(), QStringLiteral("running"));
-        QCOMPARE(int(engine.submits.size()), 1);
-        const JobRequest request = engine.submits.first();
-        QCOMPARE(request.capability, Capability::Summarization);
-        QCOMPARE(request.source.roomId, QStringLiteral("!r:example.org"));
-        QCOMPARE(request.source.eventIds,
-                 (QStringList{ QStringLiteral("$a"), QStringLiteral("$b") }));
-        QCOMPARE(request.source.accountId, fake.account);
-        QCOMPARE(request.source.sessionGeneration, fake.generation);
-        QCOMPARE(request.payloadInfo.value(QStringLiteral("kind")).toString(),
-                 QStringLiteral("text"));
-        QVERIFY(request.payload.contains("<<<MESSAGES"));
-        QCOMPARE(request.params.value(QStringLiteral("maxTokens")).toInt(), 512);
-    }
-
-    void emptySourceSubmitsNothing()
-    {
-        FakeEngine engine;
-        SummaryController controller;
-        controller.setEngine(engine.engine());
-        controller.setSourceProvider([](const SummaryQuery &) {
-            return std::optional<SummarySource>(SummarySource{});
-        });
-        QSignalSpy changed(&controller, &SummaryController::stateChanged);
-
-        controller.summarizeSelection(QStringLiteral("!r:example.org"),
-                                      { QStringLiteral("$a") });
-
-        QCOMPARE(int(engine.submits.size()), 0);
-        QCOMPARE(changed.count(), 1);
-        QCOMPARE(controller.state(), QStringLiteral("failed"));
-        QVERIFY(!controller.result().value(QStringLiteral("error"))
-                     .toString().isEmpty());
-    }
-
-    void closedConversationSubmitsNothing()
-    {
-        FakeEngine engine;
-        SummaryController controller;
-        controller.setEngine(engine.engine());
-        controller.setSourceProvider([](const SummaryQuery &) {
-            return std::optional<SummarySource>();
-        });
-
-        controller.summarizeThread(QStringLiteral("!r:example.org"),
-                                   QStringLiteral("$root"));
-
-        QCOMPARE(int(engine.submits.size()), 0);
-        QCOMPARE(controller.state(), QStringLiteral("failed"));
-        QCOMPARE(controller.result().value(QStringLiteral("error")).toString(),
-                 QStringLiteral("This conversation is not open."));
-    }
-
-    void disabledSummariesProbeNothing()
-    {
-        FakeEngine engine;
-        engine.availability = QStringLiteral("disabled");
-        engine.enabled = false;
-        int providerCalls = 0;
-        SummaryController controller;
-        controller.setEngine(engine.engine());
-        controller.setSourceProvider([&providerCalls](const SummaryQuery &) {
-            ++providerCalls;
-            return std::optional<SummarySource>();
-        });
-        QSignalSpy changed(&controller, &SummaryController::stateChanged);
-
-        QVERIFY(!controller.available());
-        controller.summarizeSelection(QStringLiteral("!r:example.org"),
-                                      { QStringLiteral("$a") });
-
-        QCOMPARE(providerCalls, 0);
-        QCOMPARE(int(engine.submits.size()), 0);
-        QCOMPARE(changed.count(), 0);
-        QCOMPARE(controller.state(), QStringLiteral("idle"));
-    }
-
-    void firstExplicitRequestSubmitsWithoutPassiveAvailability()
-    {
-        FakeEngine engine;
-        engine.availability = QStringLiteral("not_started");
-        FakeSource fake;
-        SummaryController controller;
-        controller.setEngine(engine.engine());
-        controller.setSourceProvider([&fake](const SummaryQuery &query) {
-            return std::optional<SummarySource>(
-                makeResolved(fake, query.eventIds, query.kind, query.roomId,
-                             query.threadRootId));
-        });
-
-        QVERIFY(!controller.available());
-        QCOMPARE(controller.modelLabel(), QStringLiteral("Test model"));
-        QCOMPARE(int(engine.submits.size()), 0);
-
-        controller.summarizeSelection(QStringLiteral("!r:example.org"),
-                                      { QStringLiteral("$a") });
-
-        QCOMPARE(int(engine.submits.size()), 1);
-        QCOMPARE(controller.state(), QStringLiteral("running"));
-    }
-
-    void freshSessionFirstRequestDiscoversWithoutLabs()
-    {
-        writeSummarizationModel(QStringLiteral("mock-s"));
-        writeMockRuntime();
-        persistSummarizationSettings(true);
-
-        m_ai = std::make_unique<AiController>(nullptr, &m_factory);
-        m_ai->engineRegistry()->setSearchDirectoriesForTest({ m_runtimeDir.path() });
-        AiController *ai = m_ai.get();
-        QCOMPARE(ai->enabled(), true);
-        QCOMPARE(ai->capabilityEnabled(QStringLiteral("summarization")), true);
-        QCOMPARE(ai->selectedModel(QStringLiteral("summarization")),
-                 QStringLiteral("mock-s"));
-
-        FakeSource fake;
-        SummaryController controller;
-        controller.setEngine(engineFor(ai));
-        int providerCalls = 0;
-        controller.setSourceProvider([&fake, &providerCalls, ai](
-                                         const SummaryQuery &query) {
-            ++providerCalls;
-            SummarySource resolved = makeResolved(fake, query.eventIds, query.kind,
-                                                  query.roomId, query.threadRootId);
-            resolved.sessionGeneration = ai->sessionGeneration();
-            return std::optional<SummarySource>(resolved);
-        });
-        connectResults(ai, &controller);
-        QSignalSpy changed(&controller, &SummaryController::stateChanged);
-
-        QCOMPARE(controller.modelLabel(), QStringLiteral("mock-s"));
-        QCOMPARE(providerCalls, 0);
-        QCOMPARE(ai->spawnCountForTest(), 0);
-        QCOMPARE(controller.state(), QStringLiteral("idle"));
-        QCOMPARE(changed.count(), 0);
-
-        controller.summarizeSelection(QStringLiteral("!r:example.org"),
-                                      { QStringLiteral("$a") });
-
-        QCOMPARE(providerCalls, 1);
-        QCOMPARE(controller.state(), QStringLiteral("running"));
-        QTRY_COMPARE(ai->spawnCountForTest(), 1);
-        QTRY_COMPARE(int(m_factory.runtime.pending.size()), 1);
-        QCOMPARE(int(m_factory.runtime.requests.size()), 1);
-
-        m_factory.runtime.text = QStringLiteral("- A [m1]");
-        m_factory.runtime.finishNext();
-        QTRY_COMPARE(controller.state(), QStringLiteral("done"));
-        QCOMPARE(changed.count(), 2);
-        QCOMPARE(controller.result().value(QStringLiteral("roomId")).toString(),
-                 QStringLiteral("!r:example.org"));
-    }
-
-    void summarizationDisabledSpawnsNothing()
-    {
-        writeSummarizationModel(QStringLiteral("mock-s"));
-        writeMockRuntime();
-        persistSummarizationSettings(false);
-
-        m_ai = std::make_unique<AiController>(nullptr, &m_factory);
-        m_ai->engineRegistry()->setSearchDirectoriesForTest({ m_runtimeDir.path() });
-        AiController *ai = m_ai.get();
-        QCOMPARE(ai->enabled(), true);
-        QCOMPARE(ai->capabilityEnabled(QStringLiteral("summarization")), false);
-
-        SummaryController controller;
-        controller.setEngine(engineFor(ai));
-        int providerCalls = 0;
-        controller.setSourceProvider([&providerCalls](const SummaryQuery &) {
-            ++providerCalls;
-            return std::optional<SummarySource>();
-        });
-        connectResults(ai, &controller);
-        QSignalSpy changed(&controller, &SummaryController::stateChanged);
-
-        QVERIFY(!controller.available());
-        QCOMPARE(ai->spawnCountForTest(), 0);
-
-        controller.summarizeSelection(QStringLiteral("!r:example.org"),
-                                      { QStringLiteral("$a") });
-
-        QCOMPARE(providerCalls, 0);
-        QCOMPARE(ai->spawnCountForTest(), 0);
-        QCOMPARE(int(m_factory.runtime.requests.size()), 0);
-        QCOMPARE(changed.count(), 0);
-        QCOMPARE(controller.state(), QStringLiteral("idle"));
-    }
-
-    void newRequestRetiresPredecessor()
-    {
-        FakeEngine engine;
-        FakeSource fake;
-        SummaryController controller;
-        controller.setEngine(engine.engine());
-        controller.setSourceProvider([&fake](const SummaryQuery &query) {
-            return std::optional<SummarySource>(
-                makeResolved(fake, query.eventIds, query.kind, query.roomId,
-                             query.threadRootId));
-        });
-
-        controller.summarizeSelection(QStringLiteral("!r:example.org"),
-                                      { QStringLiteral("$a") });
-        controller.summarizeSelection(QStringLiteral("!r:example.org"),
-                                      { QStringLiteral("$b") });
-
-        QCOMPARE(int(engine.submits.size()), 2);
-        QCOMPARE(engine.cancels, (QList<quint64>{ 1 }));
-    }
-
-    void lateResultForOldJobDropped()
-    {
-        FakeEngine engine;
-        FakeSource fake;
-        SummaryController controller;
-        controller.setEngine(engine.engine());
-        controller.setSourceProvider([&fake](const SummaryQuery &query) {
-            return std::optional<SummarySource>(
-                makeResolved(fake, query.eventIds, query.kind, query.roomId,
-                             query.threadRootId));
-        });
-
-        controller.summarizeSelection(QStringLiteral("!r:example.org"),
-                                      { QStringLiteral("$a") });
-        controller.summarizeSelection(QStringLiteral("!r:example.org"),
-                                      { QStringLiteral("$b") });
-        const JobRequest first = engine.submits.at(0);
-        QSignalSpy changed(&controller, &SummaryController::stateChanged);
-
-        controller.onJobResult(
-            success(first, 1, QStringLiteral("- first [m1]")));
-
-        QCOMPARE(changed.count(), 0);
-        QCOMPARE(controller.state(), QStringLiteral("running"));
-        QCOMPARE(int(controller.result().value(QStringLiteral("claims"))
-                     .toList().size()), 0);
-    }
-
-    void resultAfterGenerationChangeDropped()
-    {
-        FakeEngine engine;
-        FakeSource fake;
-        SummaryController controller;
-        controller.setEngine(engine.engine());
-        controller.setSourceProvider([&fake](const SummaryQuery &query) {
-            return std::optional<SummarySource>(
-                makeResolved(fake, query.eventIds, query.kind, query.roomId,
-                             query.threadRootId));
-        });
-
-        controller.summarizeSelection(QStringLiteral("!r:example.org"),
-                                      { QStringLiteral("$a") });
-        JobRequest request = engine.submits.first();
-        JobResult stale = success(request, 1, QStringLiteral("- A [m1]"));
-        stale.source.sessionGeneration += 1;
-        QSignalSpy changed(&controller, &SummaryController::stateChanged);
-
-        controller.onJobResult(stale);
-
-        QCOMPARE(changed.count(), 0);
-        QCOMPARE(controller.state(), QStringLiteral("running"));
-
-        controller.onJobResult(
-            success(request, 1, QStringLiteral("- A [m1]")));
-        QCOMPARE(controller.state(), QStringLiteral("done"));
-    }
-
-    void resultCitationsAreSubsetOfSources()
-    {
-        FakeEngine engine;
-        FakeSource fake;
-        SummaryController controller;
-        controller.setEngine(engine.engine());
-        controller.setSourceProvider([&fake](const SummaryQuery &query) {
-            return std::optional<SummarySource>(
-                makeResolved(fake, query.eventIds, query.kind, query.roomId,
-                             query.threadRootId));
-        });
-        controller.summarizeSelection(
-            QStringLiteral("!r:example.org"),
-            { QStringLiteral("$a"), QStringLiteral("$b") });
-        const JobRequest request = engine.submits.first();
-
-        controller.onJobResult(success(
-            request, 1,
-            QStringLiteral("- Alice said A [m1]\n"
-                           "- Bob said B [m2][m77]\n"
-                           "- unattributed prose")));
-
-        QCOMPARE(controller.state(), QStringLiteral("done"));
-        const QVariantMap result = controller.result();
-        const QVariantList claims =
-            result.value(QStringLiteral("claims")).toList();
-        QCOMPARE(int(claims.size()), 2);
-        const QVariantList first =
-            claims.at(0).toMap().value(QStringLiteral("citations")).toList();
-        const QVariantList second =
-            claims.at(1).toMap().value(QStringLiteral("citations")).toList();
-        QCOMPARE(int(first.size()), 1);
-        QCOMPARE(first.at(0).toMap().value(QStringLiteral("eventId")).toString(),
-                 QStringLiteral("$a"));
-        QCOMPARE(int(second.size()), 1);
-        QCOMPARE(second.at(0).toMap().value(QStringLiteral("eventId")).toString(),
-                 QStringLiteral("$b"));
-        QCOMPARE(result.value(QStringLiteral("hiddenUncited")).toInt(), 1);
-    }
-
-    void zeroValidClaimsFails()
-    {
-        FakeEngine engine;
-        FakeSource fake;
-        SummaryController controller;
-        controller.setEngine(engine.engine());
-        controller.setSourceProvider([&fake](const SummaryQuery &query) {
-            return std::optional<SummarySource>(
-                makeResolved(fake, query.eventIds, query.kind, query.roomId,
-                             query.threadRootId));
-        });
-        controller.summarizeSelection(QStringLiteral("!r:example.org"),
-                                      { QStringLiteral("$a") });
-        const JobRequest request = engine.submits.first();
-
-        controller.onJobResult(
-            success(request, 1, QStringLiteral("- invented [m99]")));
-
-        QCOMPARE(controller.state(), QStringLiteral("failed"));
-        QCOMPARE(controller.result().value(QStringLiteral("error")).toString(),
-                 QStringLiteral(
-                     "The model gave no statements that point to a message."));
-    }
-
-    void cancelledResultEndsIdleWithoutError()
-    {
-        FakeEngine engine;
-        FakeSource fake;
-        SummaryController controller;
-        controller.setEngine(engine.engine());
-        controller.setSourceProvider([&fake](const SummaryQuery &query) {
-            return std::optional<SummarySource>(
-                makeResolved(fake, query.eventIds, query.kind, query.roomId,
-                             query.threadRootId));
-        });
-        controller.summarizeSelection(QStringLiteral("!r:example.org"),
-                                      { QStringLiteral("$a") });
-        const JobRequest request = engine.submits.first();
-        QSignalSpy changed(&controller, &SummaryController::stateChanged);
-
-        controller.onJobResult(failure(request, 1, ErrorCode::Cancelled));
-
-        QCOMPARE(changed.count(), 1);
-        QCOMPARE(controller.state(), QStringLiteral("idle"));
-        QVERIFY(controller.result().value(QStringLiteral("error"))
-                    .toString().isEmpty());
-    }
-
-    void explicitCancelEndsIdleWithoutError()
-    {
-        FakeEngine engine;
-        FakeSource fake;
-        SummaryController controller;
-        controller.setEngine(engine.engine());
-        controller.setSourceProvider([&fake](const SummaryQuery &query) {
-            return std::optional<SummarySource>(
-                makeResolved(fake, query.eventIds, query.kind, query.roomId,
-                             query.threadRootId));
-        });
-        controller.summarizeSelection(QStringLiteral("!r:example.org"),
-                                      { QStringLiteral("$a") });
-        const JobRequest request = engine.submits.first();
-
-        controller.cancel();
-
-        QCOMPARE(engine.cancels, (QList<quint64>{ 1 }));
-        QCOMPARE(controller.state(), QStringLiteral("idle"));
-        QVERIFY(controller.result().value(QStringLiteral("error"))
-                    .toString().isEmpty());
-
-        QSignalSpy changed(&controller, &SummaryController::stateChanged);
-        controller.onJobResult(failure(request, 1, ErrorCode::Cancelled));
-        QCOMPARE(changed.count(), 0);
-    }
-
-    void inputTooLargeExplains()
-    {
-        FakeEngine engine;
-        FakeSource fake;
-        SummaryController controller;
-        controller.setEngine(engine.engine());
-        controller.setSourceProvider([&fake](const SummaryQuery &query) {
-            return std::optional<SummarySource>(
-                makeResolved(fake, query.eventIds, query.kind, query.roomId,
-                             query.threadRootId));
-        });
-        controller.summarizeSelection(QStringLiteral("!r:example.org"),
-                                      { QStringLiteral("$a") });
-        const JobRequest request = engine.submits.first();
-
-        controller.onJobResult(
-            failure(request, 1, ErrorCode::InputTooLarge));
-
-        QCOMPARE(controller.state(), QStringLiteral("failed"));
-        QCOMPARE(controller.result().value(QStringLiteral("error")).toString(),
-                 QStringLiteral(
-                     "Too much text for this model. Select fewer messages."));
-    }
-
-    void redactionDiscards()
-    {
-        FakeEngine engine;
-        FakeSource fake;
-        SummaryController controller;
-        controller.setEngine(engine.engine());
-        controller.setSourceProvider([&fake](const SummaryQuery &query) {
-            return std::optional<SummarySource>(
-                makeResolved(fake, query.eventIds, query.kind, query.roomId,
-                             query.threadRootId));
-        });
-        controller.summarizeSelection(
-            QStringLiteral("!r:example.org"),
-            { QStringLiteral("$a"), QStringLiteral("$b") });
-        const JobRequest request = engine.submits.first();
-        controller.onJobResult(
-            success(request, 1, QStringLiteral("- A [m1]\n- B [m2]")));
-        QCOMPARE(controller.state(), QStringLiteral("done"));
-
-        controller.invalidateSource(QStringLiteral("!r:example.org"),
-                                    QStringLiteral("$a"), true);
-
-        QCOMPARE(controller.state(), QStringLiteral("invalidated"));
-        QCOMPARE(int(controller.result().value(QStringLiteral("claims"))
-                     .toList().size()), 0);
-        QVERIFY(controller.result().value(QStringLiteral("notice"))
-                    .toString().contains(QStringLiteral("removed")));
-        const QVariantMap target = controller.citationTarget(0, 0);
-        QVERIFY(!target.value(QStringLiteral("valid")).toBool());
-    }
-
-    void editMarksStale()
-    {
-        FakeEngine engine;
-        FakeSource fake;
-        SummaryController controller;
-        controller.setEngine(engine.engine());
-        controller.setSourceProvider([&fake](const SummaryQuery &query) {
-            return std::optional<SummarySource>(
-                makeResolved(fake, query.eventIds, query.kind, query.roomId,
-                             query.threadRootId));
-        });
-        controller.summarizeSelection(
-            QStringLiteral("!r:example.org"),
-            { QStringLiteral("$a"), QStringLiteral("$b") });
-        const JobRequest request = engine.submits.first();
-        controller.onJobResult(
-            success(request, 1, QStringLiteral("- A [m1]\n- B [m2]")));
-
-        QSignalSpy changed(&controller, &SummaryController::stateChanged);
-        controller.invalidateSource(QStringLiteral("!r:example.org"),
-                                    QStringLiteral("$b"), false);
-
-        QCOMPARE(changed.count(), 1);
-        QCOMPARE(controller.state(), QStringLiteral("done"));
-        QCOMPARE(controller.result().value(QStringLiteral("stale")).toBool(),
-                 true);
-        QVERIFY(controller.result().value(QStringLiteral("notice"))
-                    .toString().contains(QStringLiteral("changed")));
-        QCOMPARE(int(controller.result().value(QStringLiteral("claims"))
-                     .toList().size()), 2);
-    }
-
-    void redactionWhileRunningCancels()
-    {
-        FakeEngine engine;
-        FakeSource fake;
-        SummaryController controller;
-        controller.setEngine(engine.engine());
-        controller.setSourceProvider([&fake](const SummaryQuery &query) {
-            return std::optional<SummarySource>(
-                makeResolved(fake, query.eventIds, query.kind, query.roomId,
-                             query.threadRootId));
-        });
-        controller.summarizeSelection(QStringLiteral("!r:example.org"),
-                                      { QStringLiteral("$a") });
-        const JobRequest request = engine.submits.first();
-
-        controller.invalidateSource(QStringLiteral("!r:example.org"),
-                                    QStringLiteral("$a"), true);
-
-        QCOMPARE(engine.cancels, (QList<quint64>{ 1 }));
-        QCOMPARE(controller.state(), QStringLiteral("invalidated"));
-        QVERIFY(controller.result().value(QStringLiteral("notice"))
-                    .toString().contains(QStringLiteral("removed")));
-
-        QSignalSpy changed(&controller, &SummaryController::stateChanged);
-        controller.onJobResult(success(request, 1, QStringLiteral("- A [m1]")));
-        QCOMPARE(changed.count(), 0);
-        QCOMPARE(controller.state(), QStringLiteral("invalidated"));
-    }
-
-    void citationTargetRejectsRedactedOrForeign()
-    {
-        FakeEngine engine;
-        FakeSource fake;
-        SummaryController controller;
-        controller.setEngine(engine.engine());
-        controller.setSourceProvider([&fake](const SummaryQuery &query) {
-            return std::optional<SummarySource>(
-                makeResolved(fake, query.eventIds, query.kind, query.roomId,
-                             query.threadRootId));
-        });
-        controller.summarizeSelection(
-            QStringLiteral("!r:example.org"),
-            { QStringLiteral("$a"), QStringLiteral("$b") });
-        const JobRequest request = engine.submits.first();
-        controller.onJobResult(
-            success(request, 1, QStringLiteral("- A [m1]\n- B [m2]")));
-
-        const QVariantMap first = controller.citationTarget(0, 0);
-        QVERIFY(first.value(QStringLiteral("valid")).toBool());
-        QCOMPARE(first.value(QStringLiteral("eventId")).toString(),
-                 QStringLiteral("$a"));
-        QVERIFY(!controller.citationTarget(9, 0)
-                     .value(QStringLiteral("valid")).toBool());
-        QVERIFY(!controller.citationTarget(0, 9)
-                     .value(QStringLiteral("valid")).toBool());
-
-        controller.invalidateSource(QStringLiteral("!r:example.org"),
-                                    QStringLiteral("$a"), true);
-        QVERIFY(!controller.citationTarget(0, 0)
-                     .value(QStringLiteral("valid")).toBool());
-    }
-
-    void twoPanesKeepTheirOwnSource()
-    {
-        FakeEngine engine;
-        FakeSource fake;
-        fake.paneId = QStringLiteral("p1");
-        SummaryController controller;
-        controller.setEngine(engine.engine());
-        controller.setSourceProvider([&fake](const SummaryQuery &query) {
-            SummarySource resolved =
-                makeResolved(fake, query.eventIds, query.kind, query.roomId,
-                             query.threadRootId);
-            resolved.paneId = query.threadRootId == QStringLiteral("$root-a")
-                ? QStringLiteral("p1") : QStringLiteral("p2");
-            return std::optional<SummarySource>(resolved);
-        });
-
-        controller.summarizeSelection(QStringLiteral("!r:example.org"),
-                                      { QStringLiteral("$a") },
-                                      QStringLiteral("$root-a"));
-        controller.summarizeSelection(QStringLiteral("!r:example.org"),
-                                      { QStringLiteral("$b") },
-                                      QStringLiteral("$root-b"));
-
-        QCOMPARE(int(engine.submits.size()), 2);
-        QCOMPARE(engine.submits.at(0).source.threadRootId,
-                 QStringLiteral("$root-a"));
-        QCOMPARE(engine.submits.at(1).source.threadRootId,
-                 QStringLiteral("$root-b"));
-        QCOMPARE(engine.submits.at(0).source.paneId,
-                 QStringLiteral("p1"));
-        QCOMPARE(engine.submits.at(1).source.paneId,
-                 QStringLiteral("p2"));
-
-        controller.onJobResult(success(engine.submits.at(0), 1,
-                                       QStringLiteral("- A [m1]")));
-        QCOMPARE(controller.state(), QStringLiteral("running"));
-        controller.onJobResult(success(engine.submits.at(1), 2,
-                                       QStringLiteral("- B [m1]")));
-        QCOMPARE(controller.state(), QStringLiteral("done"));
-        QCOMPARE(controller.result().value(QStringLiteral("threadRootId"))
-                     .toString(), QStringLiteral("$root-b"));
-    }
-
-    void unreadAndThreadScopesKeepTheirIdentity()
-    {
-        FakeEngine engine;
-        FakeSource fake;
-        QStringList kinds;
-        SummaryController controller;
-        controller.setEngine(engine.engine());
-        controller.setSourceProvider(
-            [&fake, &kinds](const SummaryQuery &query) {
-                kinds.append(QString::number(int(query.kind)));
-                return std::optional<SummarySource>(
-                    makeResolved(fake, { QStringLiteral("$a") }, query.kind,
-                                 query.roomId, query.threadRootId));
-            });
-
-        controller.summarizeUnread(QStringLiteral("!r:example.org"));
-        controller.summarizeThread(QStringLiteral("!r:example.org"),
-                                   QStringLiteral("$root"));
-
-        QCOMPARE(kinds, (QStringList{ QString::number(int(ScopeKind::Unread)),
-                                      QString::number(int(ScopeKind::Thread)) }));
-        QCOMPARE(engine.submits.at(0).source.threadRootId, QString());
-        QCOMPARE(engine.submits.at(1).source.threadRootId,
-                 QStringLiteral("$root"));
-    }
-
-    void dismissClearsAndCancels()
-    {
-        FakeEngine engine;
-        FakeSource fake;
-        SummaryController controller;
-        controller.setEngine(engine.engine());
-        controller.setSourceProvider([&fake](const SummaryQuery &query) {
-            return std::optional<SummarySource>(
-                makeResolved(fake, query.eventIds, query.kind, query.roomId,
-                             query.threadRootId));
-        });
-        controller.summarizeSelection(QStringLiteral("!r:example.org"),
-                                      { QStringLiteral("$a") });
-
-        controller.dismiss();
-
-        QCOMPARE(engine.cancels, (QList<quint64>{ 1 }));
-        QCOMPARE(controller.state(), QStringLiteral("idle"));
-        QVERIFY(controller.result().isEmpty());
-    }
-
-    void copyTextHasHeaderAndSources()
-    {
-        FakeEngine engine;
-        FakeSource fake;
-        SummaryController controller;
-        controller.setEngine(engine.engine());
-        controller.setSourceProvider([&fake](const SummaryQuery &query) {
-            return std::optional<SummarySource>(
-                makeResolved(fake, query.eventIds, query.kind, query.roomId,
-                             query.threadRootId));
-        });
-        controller.summarizeSelection(
-            QStringLiteral("!r:example.org"),
-            { QStringLiteral("$a"), QStringLiteral("$b") });
-        const JobRequest request = engine.submits.first();
-        controller.onJobResult(
-            success(request, 1, QStringLiteral("- A [m1]\n- B [m2]")));
-
-        const QString text = controller.copyText();
-        QVERIFY(text.startsWith(
-            QStringLiteral("Experimental summary (generated on this device, "
-                           "may be wrong)")));
-        QVERIFY(text.contains(QStringLiteral("A [1]")));
-        QVERIFY(text.contains(QStringLiteral("B [2]")));
-        QVERIFY(text.contains(QStringLiteral("[1] https://example.org")));
-        QVERIFY(text.contains(QStringLiteral("[2] https://example.org")));
-    }
-
-    void facadeSignalDeliversOneTransitionPerOutcome()
-    {
-        startAiWithSummarizationModel();
-        AiController *ai = m_ai.get();
-        FakeSource fake;
-        SummaryController controller;
-        controller.setEngine(engineFor(ai));
-        controller.setSourceProvider([&fake, ai](const SummaryQuery &query) {
-            SummarySource resolved = makeResolved(fake, query.eventIds, query.kind,
-                                                  query.roomId, query.threadRootId);
-            resolved.sessionGeneration = ai->sessionGeneration();
-            return std::optional<SummarySource>(resolved);
-        });
-        connectResults(ai, &controller);
-        QSignalSpy changed(&controller, &SummaryController::stateChanged);
-        const auto summarize = [&controller] {
-            controller.summarizeSelection(QStringLiteral("!r:example.org"),
-                                          { QStringLiteral("$a") });
-        };
-
-        summarize();
-        QCOMPARE(changed.count(), 1);
-        QCOMPARE(controller.state(), QStringLiteral("running"));
-        QTRY_COMPARE(int(m_factory.runtime.pending.size()), 1);
-        m_factory.runtime.text = QStringLiteral("- A [m1]");
-        m_factory.runtime.finishNext();
-        QTRY_COMPARE(controller.state(), QStringLiteral("done"));
-        QCOMPARE(changed.count(), 2);
-
-        summarize();
-        QCOMPARE(changed.count(), 3);
-        QTRY_COMPARE(int(m_factory.runtime.pending.size()), 1);
-        m_factory.runtime.finishNext(ErrorCode::InputTooLarge);
-        QTRY_COMPARE(controller.state(), QStringLiteral("failed"));
-        QCOMPARE(changed.count(), 4);
-
-        m_factory.runtime.finishOnCancel = true;
-        summarize();
-        QCOMPARE(changed.count(), 5);
-        QTRY_COMPARE(int(m_factory.runtime.pending.size()), 1);
-        controller.cancel();
-        QCOMPARE(controller.state(), QStringLiteral("idle"));
-        QCOMPARE(changed.count(), 6);
-        QTest::qWait(20);
-        QCOMPARE(changed.count(), 6);
-
-        ai->clearAll();
-        summarize();
-        QCOMPARE(changed.count(), 7);
-        QTRY_COMPARE(int(m_factory.runtime.pending.size()), 1);
-        m_factory.runtime.text = QStringLiteral("- A [m1]");
-        m_factory.runtime.finishNext();
-        QTRY_COMPARE(controller.state(), QStringLiteral("done"));
-        QCOMPARE(changed.count(), 8);
-    }
+    void selectionBuildsOneSourceScopedJob();
+    void unavailableSubmitsNothing();
+    void closedScopeSubmitsNothing();
+    void emptyScopeSubmitsNothing();
+    void resultClaimsOnlyUseSelectedSources();
+    void redactionClearsClaims();
+    void editMarksCompletedOutputStale();
+    void redactionWhileRunningCancels();
+    void editWhileRunningCancels();
+    void lateResultForOldJobDropped();
+    void lateResultForAnotherAccountDropped();
+    void lateResultAfterAccountChangeDropped();
+    void lateResultAfterLockDropped();
+    void lateResultAfterRoomLeftDropped();
+    void citationTargetRejectsOutOfRangeAndRedacted();
+    void copyTextUsesOnlyCapturedPermalinks();
+    void cancelledEndsIdleWithoutError();
+    void inputTooLargeExplains();
+    void zeroClaimsFails();
+    void regenerateSubmitsCurrentSourceAgain();
+    void dismissDropsLateResult();
+    void noReadOrSendSideEffects();
+    void openModelSettingsRequestsLabs();
+    void roomChangeRetiresRunningAndCompletedResults();
+    void threadTimelineRedactionInvalidatesCapturedSource();
+    void timelineReplacementInvalidatesCapturedSource();
+    void dismissalBeforeSubmissionPreventsDispatch();
+    void dismissalDuringSubmissionCancelsReturnedJob();
+    void disappearingSourcesInvalidateCapturedOutput();
+    void nestedSubmissionKeepsItsSynchronousResult();
+    void enabledRequestIgnoresPassiveAvailability();
+    void disabledEngineSubmitsNothing();
+    void newRequestRetiresPredecessor();
 };
 
-QTEST_GUILESS_MAIN(SummaryControllerTest)
+void SummaryControllerTest::selectionBuildsOneSourceScopedJob()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    QCOMPARE(f.submits, 1);
+    QCOMPARE(f.controller.state(), QStringLiteral("running"));
+    const JobRequest request = f.requests.last();
+    QVERIFY(request.capability == Capability::Summarization);
+    QCOMPARE(request.source.accountId, QStringLiteral("@me:test"));
+    QCOMPARE(request.source.roomId, f.room);
+    QCOMPARE(request.source.eventIds, f.eventIds);
+    QVERIFY(request.payload.contains("<<<MESSAGES"));
+    QCOMPARE(request.payloadInfo.value(QStringLiteral("kind")).toString(),
+             QStringLiteral("text"));
+    QCOMPARE(request.params.value(QStringLiteral("maxTokens")).toInt(), 512);
+    QVERIFY(!request.source.contentHash.isEmpty());
+}
+
+void SummaryControllerTest::unavailableSubmitsNothing()
+{
+    Fixture f;
+    f.availability = QStringLiteral("model_missing");
+    QVERIFY(!f.controller.available());
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    QCOMPARE(f.submits, 0);
+    QCOMPARE(f.controller.state(), QStringLiteral("idle"));
+}
+
+void SummaryControllerTest::closedScopeSubmitsNothing()
+{
+    Fixture f;
+    f.controller.summarizeSelection(QStringLiteral("!other:test"), f.eventIds);
+    QCOMPARE(f.submits, 0);
+    QCOMPARE(f.controller.state(), QStringLiteral("failed"));
+    QCOMPARE(f.controller.result().value(QStringLiteral("error")).toString(),
+             QStringLiteral("This conversation is not open."));
+}
+
+void SummaryControllerTest::emptyScopeSubmitsNothing()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, {});
+    QCOMPARE(f.submits, 0);
+    QCOMPARE(f.controller.state(), QStringLiteral("failed"));
+    QCOMPARE(f.controller.result().value(QStringLiteral("error")).toString(),
+             QStringLiteral("Nothing to summarize here."));
+}
+
+void SummaryControllerTest::resultClaimsOnlyUseSelectedSources()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    f.deliver(QStringLiteral("- Kept [m1]\n- Invented [m99]\n"));
+    QCOMPARE(f.controller.state(), QStringLiteral("done"));
+    QCOMPARE(claimsOf(f.controller), QStringList{QStringLiteral("Kept")});
+    QCOMPARE(f.controller.result().value(QStringLiteral("hiddenUncited")).toInt(),
+             1);
+}
+
+void SummaryControllerTest::redactionClearsClaims()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    f.deliver(QStringLiteral("- First [m1]\n- Second [m2]\n"));
+    QCOMPARE(int(claimsOf(f.controller).size()), 2);
+
+    Q_EMIT f.client.eventRedacted(f.room, f.eventIds.at(0));
+
+    QCOMPARE(f.controller.state(), QStringLiteral("invalidated"));
+    QVERIFY(claimsOf(f.controller).isEmpty());
+    QCOMPARE(
+        f.controller.result().value(QStringLiteral("notice")).toString(),
+        QStringLiteral("A source message was removed, so this summary was "
+                       "discarded."));
+}
+
+void SummaryControllerTest::editMarksCompletedOutputStale()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    f.deliver(QStringLiteral("- First [m1]\n- Second [m2]\n"));
+
+    Q_EMIT f.client.eventEdited(f.room, f.eventIds.at(1));
+
+    QCOMPARE(f.controller.state(), QStringLiteral("done"));
+    QCOMPARE(int(claimsOf(f.controller).size()), 2);
+    QCOMPARE(f.controller.result().value(QStringLiteral("stale")).toBool(), true);
+    QCOMPARE(
+        f.controller.result().value(QStringLiteral("notice")).toString(),
+        QStringLiteral("A source message changed after this summary was made."));
+}
+
+void SummaryControllerTest::redactionWhileRunningCancels()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    const quint64 jobId = f.lastJob();
+    QVERIFY(f.cancels.isEmpty());
+
+    Q_EMIT f.client.eventRedacted(f.room, f.eventIds.at(1));
+
+    QVERIFY(f.cancels == QList<quint64>{jobId});
+    QCOMPARE(f.controller.state(), QStringLiteral("invalidated"));
+    f.controller.onJobResult(f.resultFor(jobId, QStringLiteral("- Late [m1]\n")));
+    QCOMPARE(f.controller.state(), QStringLiteral("invalidated"));
+    QVERIFY(claimsOf(f.controller).isEmpty());
+}
+
+void SummaryControllerTest::editWhileRunningCancels()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    const quint64 jobId = f.lastJob();
+
+    Q_EMIT f.client.eventEdited(f.room, f.eventIds.at(0));
+
+    QVERIFY(f.cancels == QList<quint64>{jobId});
+    QCOMPARE(f.controller.state(), QStringLiteral("invalidated"));
+    QCOMPARE(
+        f.controller.result().value(QStringLiteral("notice")).toString(),
+        QStringLiteral("A source message changed after this summary was made."));
+}
+
+void SummaryControllerTest::lateResultForOldJobDropped()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    const quint64 first = f.lastJob();
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    const quint64 second = f.lastJob();
+    QVERIFY(f.cancels == QList<quint64>{first});
+
+    f.controller.onJobResult(f.resultFor(first, QStringLiteral("- First [m1]\n")));
+    QCOMPARE(f.controller.state(), QStringLiteral("running"));
+    QVERIFY(claimsOf(f.controller).isEmpty());
+
+    f.controller.onJobResult(f.resultFor(second, QStringLiteral("- Second [m2]\n")));
+    QCOMPARE(f.controller.state(), QStringLiteral("done"));
+    QCOMPARE(claimsOf(f.controller), QStringList{QStringLiteral("Second")});
+}
+
+void SummaryControllerTest::lateResultForAnotherAccountDropped()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    JobResult wrong = f.result(QStringLiteral("- First [m1]\n"));
+    wrong.source.accountId = QStringLiteral("@other:test");
+    f.controller.onJobResult(wrong);
+    QCOMPARE(f.controller.state(), QStringLiteral("running"));
+    QVERIFY(claimsOf(f.controller).isEmpty());
+
+    f.deliver(QStringLiteral("- First [m1]\n"));
+    QCOMPARE(f.controller.state(), QStringLiteral("done"));
+}
+
+void SummaryControllerTest::lateResultAfterAccountChangeDropped()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    const quint64 jobId = f.lastJob();
+    f.controller.resetForAccountChange();
+    QCOMPARE(f.controller.state(), QStringLiteral("idle"));
+
+    f.controller.onJobResult(f.resultFor(jobId, QStringLiteral("- Late [m1]\n")));
+    QCOMPARE(f.controller.state(), QStringLiteral("idle"));
+    QVERIFY(f.controller.result().isEmpty());
+}
+
+void SummaryControllerTest::lateResultAfterLockDropped()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    const quint64 jobId = f.lastJob();
+    f.controller.onLocked();
+    QCOMPARE(f.controller.state(), QStringLiteral("idle"));
+
+    f.controller.onJobResult(f.resultFor(jobId, QStringLiteral("- Late [m1]\n")));
+    QCOMPARE(f.controller.state(), QStringLiteral("idle"));
+    QVERIFY(claimsOf(f.controller).isEmpty());
+}
+
+void SummaryControllerTest::lateResultAfterRoomLeftDropped()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    const quint64 jobId = f.lastJob();
+    f.controller.onRoomLeft(f.room);
+    QCOMPARE(f.controller.state(), QStringLiteral("idle"));
+
+    f.controller.onJobResult(f.resultFor(jobId, QStringLiteral("- Late [m1]\n")));
+    QCOMPARE(f.controller.state(), QStringLiteral("idle"));
+    QVERIFY(claimsOf(f.controller).isEmpty());
+}
+
+void SummaryControllerTest::citationTargetRejectsOutOfRangeAndRedacted()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    f.deliver(QStringLiteral("- First [m1]\n- Second [m2][m1]\n"));
+
+    const QVariantMap first =
+        f.controller.citationTarget(0, 0);
+    QCOMPARE(first.value(QStringLiteral("valid")).toBool(), true);
+    QCOMPARE(first.value(QStringLiteral("eventId")).toString(), f.eventIds.at(0));
+    QCOMPARE(first.value(QStringLiteral("roomId")).toString(), f.room);
+    QCOMPARE(first.value(QStringLiteral("threadRootId")).toString(), QString());
+
+    QCOMPARE(f.controller.citationTarget(0, 1)
+                 .value(QStringLiteral("valid")).toBool(),
+             false);
+    QCOMPARE(f.controller.citationTarget(9, 0)
+                 .value(QStringLiteral("valid")).toBool(),
+             false);
+    QCOMPARE(f.controller.citationTarget(-1, 0)
+                 .value(QStringLiteral("valid")).toBool(),
+             false);
+
+    Q_EMIT f.client.eventRedacted(f.room, f.eventIds.at(0));
+    QCOMPARE(f.controller.citationTarget(0, 0)
+                 .value(QStringLiteral("valid")).toBool(),
+             false);
+}
+
+void SummaryControllerTest::copyTextUsesOnlyCapturedPermalinks()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    f.deliver(QStringLiteral("- First [m1]\n- Invented [m99]\n"));
+
+    const QString text = f.controller.copyText();
+    QVERIFY(text.startsWith(
+        QStringLiteral("Experimental summary (generated on this device, may be "
+                       "wrong)")));
+    QVERIFY(text.contains(QStringLiteral("First")));
+    QVERIFY(!text.contains(QStringLiteral("Invented")));
+    QVERIFY(text.contains(QStringLiteral("Sources:")));
+    QVERIFY(text.contains(QStringLiteral("https://matrix.to/#/")));
+    QVERIFY(!text.contains(QStringLiteral("[m99]")));
+}
+
+void SummaryControllerTest::cancelledEndsIdleWithoutError()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    JobResult job = f.result(QString());
+    job.error = ErrorCode::Cancelled;
+    f.controller.onJobResult(job);
+    QCOMPARE(f.controller.state(), QStringLiteral("idle"));
+    QVERIFY(f.controller.result().isEmpty());
+}
+
+void SummaryControllerTest::inputTooLargeExplains()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    JobResult job = f.result(QString());
+    job.error = ErrorCode::InputTooLarge;
+    f.controller.onJobResult(job);
+    QCOMPARE(f.controller.state(), QStringLiteral("failed"));
+    QCOMPARE(f.controller.result().value(QStringLiteral("error")).toString(),
+             QStringLiteral("Too much text for this model. Select fewer "
+                            "messages."));
+}
+
+void SummaryControllerTest::zeroClaimsFails()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    f.deliver(QStringLiteral("No references here.\n"));
+    QCOMPARE(f.controller.state(), QStringLiteral("failed"));
+    QCOMPARE(f.controller.result().value(QStringLiteral("error")).toString(),
+             QStringLiteral("The model gave no statements that point to a "
+                            "message."));
+}
+
+void SummaryControllerTest::regenerateSubmitsCurrentSourceAgain()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    f.deliver(QStringLiteral("- First [m1]\n"));
+    QCOMPARE(f.submits, 1);
+    Q_EMIT f.client.eventChangedAt(f.room, 0,
+        makeEvent(f.eventIds.first(), QStringLiteral("Fresh source body"), 5));
+
+    f.controller.regenerate();
+    QCOMPARE(f.submits, 2);
+    QCOMPARE(f.controller.state(), QStringLiteral("running"));
+    QCOMPARE(f.requests.last().source.eventIds, f.eventIds);
+    QVERIFY(f.requests.last().payload.contains("Fresh source body"));
+    QVERIFY(!f.requests.last().payload.contains("First body"));
+    QVERIFY(!f.controller.result().value(QStringLiteral("stale")).toBool());
+}
+
+void SummaryControllerTest::dismissDropsLateResult()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    const quint64 jobId = f.lastJob();
+    f.deliver(QStringLiteral("- First [m1]\n"));
+    QCOMPARE(f.controller.state(), QStringLiteral("done"));
+
+    f.controller.dismiss();
+    QCOMPARE(f.controller.state(), QStringLiteral("idle"));
+    f.controller.onJobResult(f.resultFor(jobId, QStringLiteral("- Late [m1]\n")));
+    QCOMPARE(f.controller.state(), QStringLiteral("idle"));
+    QVERIFY(claimsOf(f.controller).isEmpty());
+}
+
+void SummaryControllerTest::noReadOrSendSideEffects()
+{
+    Fixture f;
+    MatrixClient &client = f.client;
+    const QString controlRoom = QStringLiteral("!control:test");
+    const QString root = QStringLiteral("$control-root");
+    const QString body = QStringLiteral("Synthetic send");
+    f.client.resetTimelineForTest(controlRoom, {makeEvent(root, body, 1)}, 0);
+
+    QCOMPARE(f.client.roomSends, 0);
+    QCOMPARE(f.client.threadSends, 0);
+    client.sendTextMessage(controlRoom, body, {}, {});
+    QCOMPARE(f.client.roomSends, 1);
+    client.sendReply(controlRoom, root, body, {}, {});
+    QCOMPARE(f.client.roomSends, 2);
+    client.sendThreadReply(controlRoom, root, body);
+    QCOMPARE(f.client.threadSends, 1);
+    client.sendThreadReplyTo(controlRoom, root, root, body, {}, {});
+    QCOMPARE(f.client.threadSends, 2);
+    client.sendThreadReplyTo(controlRoom, root, QString(), body, {}, {});
+    QCOMPARE(f.client.threadSends, 3);
+    QCOMPARE(client.timeline(controlRoom).size(), qsizetype(6));
+    QCOMPARE(client.timeline(controlRoom).last().threadRootId, root);
+
+    client.sendRoomTextAcked(controlRoom, body);
+    QCOMPARE(f.client.roomSends, 3);
+    client.sendThreadTextAcked(controlRoom, root, body);
+    QCOMPARE(f.client.threadSends, 4);
+    client.sendRoomContent(controlRoom,
+                           QStringLiteral(R"({"msgtype":"m.text","body":"Synthetic send"})"),
+                           QStringLiteral("control-txn"));
+    QCOMPARE(f.client.roomSends, 4);
+    client.sendRoomMessage(controlRoom, body, {}, {}, {}, {},
+                           QStringLiteral("control-room-txn"));
+    QCOMPARE(f.client.roomSends, 5);
+    client.sendRoomMessage(controlRoom, body, {}, {}, {}, root,
+                           QStringLiteral("control-thread-txn"));
+    QCOMPARE(f.client.threadSends, 5);
+
+    const int roomSends = f.client.roomSends;
+    const int threadSends = f.client.threadSends;
+    const int receipts = f.client.receipts;
+    const int roomReads = f.client.roomReads;
+    const int threadReads = f.client.markThreadReadCallsForTest();
+    const int redactions = f.client.redactionCallsForTest();
+
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    QCOMPARE(f.submits, 1);
+    QCOMPARE(f.controller.state(), QStringLiteral("running"));
+    f.deliver(QStringLiteral("- First [m1]\n- Second [m2]\n"));
+    QCOMPARE(f.controller.state(), QStringLiteral("done"));
+    const QVariantMap target = f.controller.citationTarget(0, 0);
+    QVERIFY(target.value(QStringLiteral("valid")).toBool());
+    QCOMPARE(target.value(QStringLiteral("eventId")).toString(), f.eventIds.first());
+    QVERIFY(f.controller.copyText().contains(QStringLiteral("First")));
+    f.controller.regenerate();
+    QCOMPARE(f.submits, 2);
+    QCOMPARE(f.controller.state(), QStringLiteral("running"));
+    f.deliver(QStringLiteral("- Again [m1]\n"));
+    QCOMPARE(f.controller.state(), QStringLiteral("done"));
+    QCOMPARE(claimsOf(f.controller), QStringList{QStringLiteral("Again")});
+
+    QCOMPARE(f.client.roomSends, roomSends);
+    QCOMPARE(f.client.threadSends, threadSends);
+    QCOMPARE(f.client.receipts, receipts);
+    QCOMPARE(f.client.roomReads, roomReads);
+    QCOMPARE(f.client.markThreadReadCallsForTest(), threadReads);
+    QCOMPARE(f.client.redactionCallsForTest(), redactions);
+}
+
+void SummaryControllerTest::roomChangeRetiresRunningAndCompletedResults()
+{
+    for (bool completed : {false, true}) {
+        Fixture f;
+        f.controller.summarizeSelection(f.room, f.eventIds);
+        const JobResult late = f.result(QStringLiteral("- Late [m1]\n"));
+        if (completed)
+            f.deliver(QStringLiteral("- First [m1]\n"));
+        f.model.setRoomId(QStringLiteral("!other:test"));
+        f.controller.onJobResult(late);
+        QCOMPARE(f.controller.state(), QStringLiteral("idle"));
+        QVERIFY(f.controller.result().isEmpty());
+        QVERIFY(f.controller.copyText().isEmpty());
+        if (!completed)
+            QCOMPARE(f.cancels, QList<quint64>{late.jobId});
+    }
+}
+
+void SummaryControllerTest::threadTimelineRedactionInvalidatesCapturedSource()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    f.deliver(QStringLiteral("- First [m1]\n"));
+    Q_EMIT f.client.eventRedacted(
+        MatrixClient::threadTimelineId(f.room, f.eventIds.first()), f.eventIds.first());
+    QCOMPARE(f.controller.state(), QStringLiteral("invalidated"));
+    QVERIFY(claimsOf(f.controller).isEmpty());
+    QVERIFY(!f.controller.citationTarget(0, 0).value(QStringLiteral("valid")).toBool());
+}
+
+void SummaryControllerTest::timelineReplacementInvalidatesCapturedSource()
+{
+    for (bool completed : {false, true}) {
+        Fixture f;
+        f.controller.summarizeSelection(f.room, f.eventIds);
+        if (completed)
+            f.deliver(QStringLiteral("- First [m1]\n"));
+        Q_EMIT f.client.eventChangedAt(f.room, 0,
+            makeEvent(f.eventIds.first(), QStringLiteral("Changed source body"), 5));
+        QVERIFY(f.model.copyTextForEvent(f.eventIds.first()).contains(
+            QStringLiteral("Changed source body")));
+        if (completed) {
+            QCOMPARE(f.controller.state(), QStringLiteral("done"));
+            QVERIFY(f.controller.result().value(QStringLiteral("stale")).toBool());
+        } else {
+            QCOMPARE(f.controller.state(), QStringLiteral("invalidated"));
+            QCOMPARE(f.cancels, QList<quint64>{f.lastJob()});
+        }
+    }
+}
+
+void SummaryControllerTest::dismissalBeforeSubmissionPreventsDispatch()
+{
+    Fixture f;
+    connect(&f.controller, &summaries::SummaryController::stateChanged,
+            &f.controller, [&f] {
+        if (f.controller.state() == QLatin1String("running"))
+            f.controller.dismiss();
+    });
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    QCOMPARE(f.submits, 0);
+    QCOMPARE(f.controller.state(), QStringLiteral("idle"));
+}
+
+void SummaryControllerTest::dismissalDuringSubmissionCancelsReturnedJob()
+{
+    Fixture f;
+    f.duringSubmit = [&f] { f.controller.dismiss(); };
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    QCOMPARE(f.submits, 1);
+    QCOMPARE(f.cancels, QList<quint64>{f.lastJob()});
+    f.deliver(QStringLiteral("- Late [m1]\n"));
+    QCOMPARE(f.controller.state(), QStringLiteral("idle"));
+    QVERIFY(f.controller.result().isEmpty());
+}
+
+void SummaryControllerTest::disappearingSourcesInvalidateCapturedOutput()
+{
+    for (bool completed : {false, true}) {
+        for (bool removed : {false, true}) {
+            Fixture f;
+            f.controller.summarizeSelection(f.room, f.eventIds);
+            if (completed)
+                f.deliver(QStringLiteral("- First [m1]\n"));
+            if (removed) {
+                f.client.resetTimelineForTest(f.room,
+                    {makeEvent(f.eventIds.at(1), QStringLiteral("Second body"), 7)}, 0);
+                Q_EMIT f.client.timelineReset(f.room);
+            } else {
+                Q_EMIT f.client.eventChangedAt(f.room, 0,
+                    makeEvent(f.eventIds.first(), QString(), 5));
+            }
+            QVERIFY(f.model.copyTextForEvent(f.eventIds.first()).isEmpty());
+            if (completed) {
+                QVERIFY(f.controller.result().value(QStringLiteral("stale")).toBool());
+            } else {
+                QCOMPARE(f.controller.state(), QStringLiteral("invalidated"));
+                QCOMPARE(f.cancels, QList<quint64>{f.lastJob()});
+                f.deliver(QStringLiteral("- Late [m1]\n"));
+                QVERIFY(claimsOf(f.controller).isEmpty());
+            }
+        }
+    }
+}
+
+void SummaryControllerTest::nestedSubmissionKeepsItsSynchronousResult()
+{
+    Fixture f;
+    bool replacing = false;
+    f.duringSubmit = [&f, &replacing] {
+        if (!replacing) {
+            replacing = true;
+            f.controller.summarizeSelection(f.room, {f.eventIds.at(1)});
+        } else {
+            f.deliver(QStringLiteral("- Replacement [m1]\n"));
+        }
+    };
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    QCOMPARE(f.submits, 2);
+    QCOMPARE(f.cancels, QList<quint64>{40});
+    QCOMPARE(f.controller.state(), QStringLiteral("done"));
+    QCOMPARE(claimsOf(f.controller), QStringList{QStringLiteral("Replacement")});
+    QCOMPARE(f.controller.citationTarget(0, 0).value(QStringLiteral("eventId")).toString(),
+             f.eventIds.at(1));
+}
+
+void SummaryControllerTest::openModelSettingsRequestsLabs()
+{
+    Fixture f;
+    f.controller.openModelSettings();
+    QCOMPARE(f.settingsOpened, 1);
+}
+
+
+void SummaryControllerTest::enabledRequestIgnoresPassiveAvailability()
+{
+    Fixture f;
+    f.hasEnabled = true;
+    f.enabled = true;
+    f.availability = QStringLiteral("not_started");
+    QVERIFY(!f.controller.available());
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    QCOMPARE(f.submits, 1);
+    QCOMPARE(f.controller.state(), QStringLiteral("running"));
+}
+
+void SummaryControllerTest::disabledEngineSubmitsNothing()
+{
+    Fixture f;
+    f.hasEnabled = true;
+    f.enabled = false;
+    f.availability = QStringLiteral("ready");
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    QCOMPARE(f.submits, 0);
+    QCOMPARE(f.controller.state(), QStringLiteral("idle"));
+}
+
+void SummaryControllerTest::newRequestRetiresPredecessor()
+{
+    Fixture f;
+    f.controller.summarizeSelection(f.room, f.eventIds);
+    const quint64 first = f.lastJob();
+    QCOMPARE(f.submits, 1);
+
+    f.controller.summarizeFrom(f.room, f.eventIds.at(1));
+    QCOMPARE(f.submits, 2);
+    QVERIFY(f.cancels.contains(first));
+    QCOMPARE(f.controller.state(), QStringLiteral("running"));
+}
+
+QTEST_MAIN(SummaryControllerTest)
 #include "SummaryControllerTest.moc"
