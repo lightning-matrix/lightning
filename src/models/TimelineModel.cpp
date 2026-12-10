@@ -2058,6 +2058,8 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         if (target && !target->redacted && target->type == TimelineEvent::Audio
             && target->mediaIsVoice)
             return replyPreviewForEvent(e.replyToEventId);
+        if (target && !target->redacted && target->type == TimelineEvent::Poll)
+            return replyPreviewForEvent(e.replyToEventId);
         if (target && target->formattedBody.contains(QLatin1String("data-mx-spoiler"),
                                                      Qt::CaseInsensitive))
             return replyPreviewForEvent(e.replyToEventId);
@@ -3627,6 +3629,15 @@ QString TimelineModel::replyPreviewForEvent(const QString &eventId) const
     if (event && !event->redacted && event->type == TimelineEvent::Audio
         && event->mediaIsVoice)
         return QCoreApplication::translate("EventPreview", "Voice message");
+    if (event && !event->redacted && event->type == TimelineEvent::Poll) {
+        QString question = event->pollQuestion.trimmed();
+        if (question.isEmpty())
+            question = event->body.section(QLatin1Char('\n'), 0, 0).trimmed();
+        return question.isEmpty()
+            ? QCoreApplication::translate("EventPreview", "Poll")
+            : QCoreApplication::translate("EventPreview", "Poll: %1")
+                  .arg(question);
+    }
     if (event && !event->redacted
         && event->formattedBody.contains(QLatin1String("data-mx-spoiler"),
                                          Qt::CaseInsensitive)) {
@@ -4035,30 +4046,31 @@ QVariantMap TimelineModel::messageDetails(const QString &eventId) const
     case TimelineEvent::Video:       type = QStringLiteral("m.room.message (video)"); break;
     case TimelineEvent::Audio:       type = QStringLiteral("m.room.message (audio)"); break;
     case TimelineEvent::Sticker:     type = QStringLiteral("m.sticker"); break;
-    case TimelineEvent::Unknown:     type = QStringLiteral("Unknown message"); break;
+    case TimelineEvent::Poll:        type = QStringLiteral("m.poll.start"); break;
+    case TimelineEvent::Unknown:     type = tr("Unknown message"); break;
     default:                         return {};
     }
 
     QString delivery;
     if (event->isLocalEcho)
-        delivery = QStringLiteral("Local echo");
+        delivery = tr("Local echo");
     else if (event->status == TimelineEvent::Sending)
-        delivery = QStringLiteral("Sending");
+        delivery = tr("Sending");
     else if (event->status == TimelineEvent::Failed)
-        delivery = QStringLiteral("Failed");
+        delivery = tr("Failed");
     else
-        delivery = QStringLiteral("Sent");
+        delivery = tr("Sent");
 
-    QString encryption = QStringLiteral("Not encrypted");
-    QString decryption = QStringLiteral("Not applicable");
+    QString encryption = tr("Not encrypted");
+    QString decryption = tr("Not applicable");
     if (event->isEncrypted) {
-        encryption = QStringLiteral("Encrypted");
+        encryption = tr("Encrypted");
         if (event->undecryptable)
-            decryption = QStringLiteral("Unable to decrypt");
+            decryption = tr("Unable to decrypt");
         else if (event->isDecrypted)
-            decryption = QStringLiteral("Decrypted");
+            decryption = tr("Decrypted");
         else
-            decryption = QStringLiteral("Pending");
+            decryption = tr("Pending");
     }
 
     QVariantMap details;

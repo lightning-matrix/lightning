@@ -211,6 +211,7 @@ void ThreadController::setClient(MatrixClient *client)
     close();
     m_imagePrep.releaseAll();
     m_pendingThreadReads.clear();
+    m_threadReadThroughMs.clear();
     m_client = client;
     m_slashJoinOp = 0;
     if (std::exchange(m_pendingPollOp, 0) != 0)
@@ -393,6 +394,7 @@ void ThreadController::setClient(MatrixClient *client)
         connect(m_client, &MatrixClient::loggedOut, this,
                 [this] {
                     m_pendingThreadReads.clear();
+                    m_threadReadThroughMs.clear();
                     close();
                     closeList();
                     discardAllAttachments();
@@ -405,6 +407,8 @@ void ThreadController::setClient(MatrixClient *client)
                     const PendingThreadRead done = it.value();
                     m_pendingThreadReads.erase(it);
                     traceState("receipt_ack");
+                    noteThreadReadThrough(done.roomId, done.rootId,
+                                          done.timestampMs);
                     Q_EMIT threadReadSent(done.roomId, done.rootId,
                                           done.timestampMs);
                 });
@@ -1436,10 +1440,41 @@ bool ThreadController::threadUnreadHint(const QString &rootEventId) const
     const QString roomId = m_listOpen ? m_listRoomId : m_roomId;
     const auto events = m_client->timeline(roomId);
     for (const auto &event : events) {
-        if (event.eventId == rootEventId)
-            return event.threadUnread;
+        if (event.eventId != rootEventId)
+            continue;
+        if (!event.threadUnread)
+            return false;
+        // The root's summary is not re-emitted when only a thread receipt moves, so
+        // a receipt we sent for the latest reply outranks a stale unread flag.
+        const auto read = m_threadReadThroughMs.constFind(
+            threadReadKey(roomId, rootEventId));
+        return !(read != m_threadReadThroughMs.constEnd()
+                 && event.threadLatestTimestamp.isValid()
+                 && event.threadLatestTimestamp.toMSecsSinceEpoch() <= read.value());
     }
     return false;
+}
+
+QString ThreadController::threadReadKey(const QString &roomId, const QString &rootEventId)
+{
+    return roomId + QLatin1Char('\x1f') + rootEventId;
+}
+
+void ThreadController::noteThreadReadThrough(const QString &roomId,
+                                             const QString &rootEventId,
+                                             qint64 timestampMs)
+{
+    qint64 &through = m_threadReadThroughMs[threadReadKey(roomId, rootEventId)];
+    through = std::max(through, timestampMs);
+    if (!m_listOpen || roomId != m_listRoomId || !m_client)
+        return;
+    const auto events = m_client->timeline(roomId);
+    for (const auto &event : events) {
+        if (event.eventId == rootEventId) {
+            refreshListUnread(event);
+            return;
+        }
+    }
 }
 
 // In place, not re-sorted: a row the reader is looking at must not move.
@@ -1449,9 +1484,10 @@ void ThreadController::refreshListUnread(const TimelineEvent &root)
         QVariantMap map = entry.toMap();
         if (map.value(QStringLiteral("rootEventId")).toString() != root.eventId)
             continue;
-        if (map.value(QStringLiteral("unread")).toBool() == root.threadUnread)
+        const bool unread = threadUnreadHint(root.eventId);
+        if (map.value(QStringLiteral("unread")).toBool() == unread)
             return;
-        map.insert(QStringLiteral("unread"), root.threadUnread);
+        map.insert(QStringLiteral("unread"), unread);
         entry = map;
         Q_EMIT listStateChanged();
         return;

@@ -130,9 +130,9 @@ Item {
     }
     // Vim-style editing (Settings > Chat > Message box). The keymap lives in
     // pane.composer.vim; this file only routes keys and applies its results.
-    // Esc order in Insert: completion popup, then reply/edit/thread cancel,
-    // then Normal. In Normal: a pending count/operator, then reply/edit/thread
-    // cancel, then the key leaves the composer as before.
+    // Esc order in Insert: completion popup, then Normal. In Normal: a pending
+    // count/operator, then reply/edit/thread cancel, then the key leaves the
+    // composer as before.
     readonly property bool vimEnabled: !!app.settings
                                        && app.settings.vimComposer === true
     readonly property bool vimNormal: root.vimEnabled && pane.composer.vim.normal
@@ -842,6 +842,12 @@ Item {
     }
     EmojiCompletionPopup {
         id: emojiPopup
+        shortcutEditor: root.activeInput()
+        sharedShortcutsEnabled: !root.vimNormal && !commandPopup.visible && !mentionPopup.visible
+        onDismissRequested: {
+            root.emojiPopupDismissed = true
+            emojiPopup.close()
+        }
         onChosen: (entry) => {
             var editor = root.activeInput()
             var pos = entry.kind === "unicode"
@@ -2772,10 +2778,11 @@ Item {
                                 richAutocorrect.cursorMoved()
                                 richSpellTimer.restart()
                             }
+                            Keys.forwardTo: [emojiPopup.dialogKeyTarget]
                             Keys.onReturnPressed: (event) => root._richReturn(event)
                             Keys.onEnterPressed: (event) => root._richReturn(event)
                             Keys.onShortcutOverride: (event) => {
-                                if (root._vimOverride(event)) {
+                                if (root._vimOverride(event) || emojiPopup.claimsShortcut(event)) {
                                     event.accepted = true
                                     return
                                 }
@@ -2861,13 +2868,13 @@ Item {
                                     root.emojiPopupDismissed = true
                                     emojiPopup.close()
                                     event.accepted = true
+                                } else if (root.vimEnabled && !root.vimNormal) {
+                                    root._vimEnterNormal(richInput)
+                                    event.accepted = true
                                 } else if (pane.composer.isReplying
                                            || pane.composer.isEditing
                                            || pane.composer.inThread) {
                                     pane.composer.cancelReplyOrEdit()
-                                    event.accepted = true
-                                } else if (root.vimEnabled && !root.vimNormal) {
-                                    root._vimEnterNormal(richInput)
                                     event.accepted = true
                                 } else {
                                     event.accepted = false
@@ -3045,10 +3052,11 @@ Item {
                             spellTimer.restart()
                         }
                         onWidthChanged: spellTimer.restart()
+                        Keys.forwardTo: [emojiPopup.dialogKeyTarget]
                         Keys.onReturnPressed: (event) => root._plainReturn(event)
                         Keys.onEnterPressed: (event) => root._plainReturn(event)
                         Keys.onShortcutOverride: (event) => {
-                            if (root._vimOverride(event)) {
+                            if (root._vimOverride(event) || emojiPopup.claimsShortcut(event)) {
                                 event.accepted = true
                                 return
                             }
@@ -3134,13 +3142,13 @@ Item {
                                 root.emojiPopupDismissed = true
                                 emojiPopup.close()
                                 event.accepted = true
+                            } else if (root.vimEnabled && !root.vimNormal) {
+                                root._vimEnterNormal(input)
+                                event.accepted = true
                             } else if (pane.composer.isReplying
                                        || pane.composer.isEditing
                                        || pane.composer.inThread) {
                                 pane.composer.cancelReplyOrEdit()
-                                event.accepted = true
-                            } else if (root.vimEnabled && !root.vimNormal) {
-                                root._vimEnterNormal(input)
                                 event.accepted = true
                             } else {
                                 event.accepted = false

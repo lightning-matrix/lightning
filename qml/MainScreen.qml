@@ -429,7 +429,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("composer.focus")]
         }
-        enabled: (!app.appLock.locked) && (timelinePane.composerShortcutAvailable && !quickSwitcher.visible)
+        enabled: (!app.appLock.locked) && (timelinePane.composerFocusShortcutAvailable && !quickSwitcher.visible)
         onActivated: timelinePane.focusComposerShortcut()
     }
 

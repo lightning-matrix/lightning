@@ -209,6 +209,47 @@ private slots:
         closeSwitcher();
     }
 
+    void sharedDialogBindingsFocusTheQueryAndActivateTheCurrentCommand()
+    {
+        auto *shortcuts = m_controller->shortcuts();
+        const auto restore = qScopeGuard([&] {
+            shortcuts->resetToDefault(QStringLiteral("dialog.focusInput"));
+            shortcuts->resetToDefault(QStringLiteral("dialog.activate"));
+            QMetaObject::invokeMethod(switcher(), "close");
+        });
+        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.focusInput"),
+                                      QStringLiteral("Alt+F")), QString());
+        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.activate"),
+                                      QStringLiteral("Alt+Return")), QString());
+        QMetaObject::invokeMethod(m_root, "openCommand");
+        QTRY_VERIFY(switcher()->property("opened").toBool());
+        auto *list = m_root->findChild<QQuickItem *>(QStringLiteral("quickSwitcherCommandList"));
+        QVERIFY(list && field());
+        const auto rows = switcher()->property("commandRows").toList();
+        int discover = -1;
+        for (int i = 0; i < rows.size(); ++i) {
+            if (rows.at(i).toMap().value(QStringLiteral("id")).toString()
+                    == QStringLiteral("discover-rooms"))
+                discover = i;
+        }
+        QVERIFY(discover >= 0);
+
+        list->forceActiveFocus();
+        QTRY_VERIFY(list->hasActiveFocus());
+        QVERIFY(!field()->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_F, Qt::AltModifier);
+        QTRY_VERIFY(field()->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_J);
+        QCOMPARE(field()->property("text").toString(), QStringLiteral("j"));
+        QVERIFY(field()->setProperty("text", QString()));
+        QVERIFY(list->setProperty("currentIndex", discover));
+        QSignalSpy discovery(switcher(), SIGNAL(discoverRequested(QString)));
+        QVERIFY(discovery.isValid());
+        QTest::keyClick(m_window, Qt::Key_Return, Qt::AltModifier);
+        QTRY_COMPARE(discovery.count(), 1);
+        QTRY_VERIFY(!switcher()->property("visible").toBool());
+    }
+
     void modifiedArrowsAndReturnHonorDialogBindings_data()
     {
         QTest::addColumn<bool>("commandMode");
@@ -271,6 +312,56 @@ private slots:
         QTest::keyClick(m_window, Qt::Key_Return, Qt::ControlModifier);
         QTRY_VERIFY(!switcher()->property("visible").toBool());
         QCOMPARE(discovery.count(), 0);
+    }
+
+    void sharedActivateRevealsAnOffscreenResultBeforeOpeningIt()
+    {
+        auto *shortcuts = m_controller->shortcuts();
+        const auto restore = qScopeGuard([&] {
+            shortcuts->resetToDefault(QStringLiteral("dialog.activate"));
+            QMetaObject::invokeMethod(switcher(), "close");
+        });
+        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.activate"),
+                                      QStringLiteral("Ctrl+Return")), QString());
+        QMetaObject::invokeMethod(m_root, "openSwitcher");
+        QTRY_VERIFY(switcher()->property("opened").toBool());
+        QQuickItem *list = resultList();
+        QVERIFY(list);
+        QTRY_VERIFY(currentRowVisible());
+        QCOMPARE(list->property("currentIndex").toInt(), 0);
+        const auto *row = list->property("currentItem").value<QQuickItem *>();
+        QVERIFY(row);
+        const qreal last = list->property("contentHeight").toReal() - list->height();
+        QVERIFY(last > row->height());
+        QVERIFY(list->setProperty("contentY", last));
+        QVERIFY(!currentRowVisible());
+        QCOMPARE(list->property("currentIndex").toInt(), 0);
+        QTest::keyClick(m_window, Qt::Key_Return, Qt::ControlModifier);
+        QVERIFY(switcher()->property("opened").toBool());
+        QTRY_VERIFY(currentRowVisible());
+        QTest::keyClick(m_window, Qt::Key_Return, Qt::ControlModifier);
+        QTRY_VERIFY(!switcher()->property("visible").toBool());
+    }
+
+    void selectedCutTakesPriorityOverSharedActivate()
+    {
+        auto *shortcuts = m_controller->shortcuts();
+        const auto restore = qScopeGuard([&] {
+            shortcuts->resetToDefault(QStringLiteral("dialog.activate"));
+            QMetaObject::invokeMethod(switcher(), "close");
+        });
+        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.activate"),
+                                      QStringLiteral("Ctrl+X")), QString());
+        QMetaObject::invokeMethod(m_root, "openSwitcher");
+        QTRY_VERIFY(switcher()->property("opened").toBool());
+        QTest::keyClick(m_window, Qt::Key_G);
+        QTest::keyClick(m_window, Qt::Key_A, Qt::ControlModifier);
+        QCOMPARE(field()->property("selectedText").toString(), QStringLiteral("g"));
+        QGuiApplication::clipboard()->setText(QStringLiteral("before"));
+        QTest::keyClick(m_window, Qt::Key_X, Qt::ControlModifier);
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("g"));
+        QCOMPARE(field()->property("text").toString(), QString());
+        QVERIFY(switcher()->property("opened").toBool());
     }
 
     void closeCopiesSelectedQueryTextBeforeDismissing()
