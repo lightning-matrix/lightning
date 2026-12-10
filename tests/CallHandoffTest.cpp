@@ -260,6 +260,26 @@ struct Harness {
         return {};
     }
 
+    HandoffEnvelope syntheticRequest(const QString &handoffId) const
+    {
+        HandoffEnvelope message;
+        message.version = kHandoffWireVersion;
+        message.op = HandoffOp::Request;
+        message.handoffId = handoffId;
+        message.roomId = roomId;
+        message.slotId = slotId;
+        message.sourceDevice = sourceDevice;
+        message.targetDevice = targetDevice;
+        message.sourceMember = sourceMember;
+        message.targetMember = targetMember;
+        message.accountGeneration = accountGeneration;
+        message.callGeneration = callGeneration;
+        message.decodedBytes = 512;
+        message.authenticatedSender = targetDevice;
+        message.authenticatedRecipient = sourceDevice;
+        return message;
+    }
+
     HandoffEnvelope readyEnvelope()
     {
         source.quiescenceConfirmed();
@@ -423,7 +443,7 @@ void CallHandoffTest::envelope_reject_invalid()
 {
     const QVector<std::function<void(HandoffEnvelope &)>> mutations = {
         [](HandoffEnvelope &e) { e.version = 2; },
-        [](HandoffEnvelope &e) { e.handoffId = e.handoffId.toUpper(); },
+        [](HandoffEnvelope &e) { e.handoffId = QString(32, QLatin1Char('A')); },
         [](HandoffEnvelope &e) { e.decodedBytes = kHandoffEnvelopeCap + 1; },
         [](HandoffEnvelope &e) { e.roomId = QString(300, QLatin1Char('a')); },
         [](HandoffEnvelope &e) { e.handoffId.clear(); },
@@ -535,7 +555,7 @@ void CallHandoffTest::member_instance_mismatch()
     legacy.source.receive(oldJoin);
     QVERIFY(legacy.source.state() == CallHandoffSource::State::Idle);
 
-    HandoffEnvelope currentJoin = legacy.requestEnvelope();
+    HandoffEnvelope currentJoin = legacy.syntheticRequest(hex32(555));
     legacy.source.receive(currentJoin);
     QVERIFY(legacy.source.state() == CallHandoffSource::State::Quiescing);
 }
@@ -543,19 +563,18 @@ void CallHandoffTest::member_instance_mismatch()
 void CallHandoffTest::bounds_envelope()
 {
     Harness h;
-    HandoffEnvelope request = h.requestEnvelope();
-    request.handoffId = QString(31, QLatin1Char('a'));
+    HandoffEnvelope request = h.syntheticRequest(QString(31, QLatin1Char('a')));
     h.source.receive(request);
     QVERIFY(countType(h.source.takeCommands(), HandoffCommandType::SendReject)
             == 1);
 
-    request = h.requestEnvelope();
+    request = h.syntheticRequest(hex32(700));
     request.sourceDevice = QString(256, QLatin1Char('d'));
     h.source.receive(request);
     QVERIFY(countType(h.source.takeCommands(), HandoffCommandType::SendReject)
             == 1);
 
-    request = h.requestEnvelope();
+    request = h.syntheticRequest(hex32(701));
     request.op = HandoffOp::Ready;
     request.sourceEpoch = QString(32, QLatin1Char('a'));
     h.source.receive(request);
@@ -1193,7 +1212,7 @@ void CallHandoffTest::fence_no_source_auto_resume()
 {
     Harness h;
     QVERIFY(h.begin());
-    HandoffEnvelope request = h.requestEnvelope();
+    HandoffEnvelope request = h.syntheticRequest(hex32(777));
     HandoffEnvelope ready = h.readyEnvelope();
     QVERIFY(!ready.sourceEpoch.isEmpty());
 
