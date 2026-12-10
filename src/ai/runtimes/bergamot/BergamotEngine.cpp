@@ -81,9 +81,18 @@ public:
             m_service = sharedService();
             m_model = std::move(model);
             m_version = QString::fromStdString(marian::buildVersion());
+
+            // Marian defers the backend load; a short translation makes a
+            // malformed bundle fail here instead of during the first job.
+            static const std::atomic_bool notCancelled{false};
+            QString warmupError;
+            translate(QStringLiteral("a"), notCancelled, &warmupError);
+            if (!warmupError.isEmpty())
+                throw std::runtime_error("model backend failed");
         } catch (const std::exception &) {
             m_model.reset();
             m_service.reset();
+            m_version.clear();
             fail(errorId, QStringLiteral("model_incompatible"));
             return false;
         }
