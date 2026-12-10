@@ -47,8 +47,8 @@ specification.
 
 ## Totals
 
-- Exported declarations: **366** (338 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
-- Kinds: accepted 159, send 72, auth 35, sub 36, sync 36, control 15, job 13.
+- Exported declarations: **368** (340 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
+- Kinds: accepted 159, send 72, auth 35, sub 36, sync 38, control 15, job 13.
 - Asynchronous rows without a usable correlation key: **51** (recorded per row above).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **55**
   (31 legacy-contract, 24 fire-and-forget).
@@ -64,6 +64,8 @@ Format: `name kind wrapper correlation start_refusal terminal generation consume
 mx_rust_backend_name	sync	rustBackendName	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
 mx_rust_status_string	sync	rustBackendStatus	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
 mx_rust_version	sync	rustBackendVersion	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
+mx_rust_passphrase_vault_open	sync	PassphraseSecretStore.cpp	none	n/a (synchronous)	n/a (synchronous value)	account none (no poll event)	ffi-wrapper-contract	Synchronous authenticated vault read; wrong passphrase/account/provider refuses without secrets; no poll event.
+mx_rust_passphrase_vault_write	sync	PassphraseSecretStore.cpp	none	n/a (synchronous)	n/a (synchronous value)	account none (no poll event)	ffi-wrapper-contract	Synchronous atomic vault replace; secrets JSON is secret and must not be logged; no poll event.
 mx_rust_profile_lock_held	auth	main	none	checked (error string)	n/a (synchronous lifecycle)	lifecycle	none (no poll event)	ffi-wrapper-contract	Lifecycle/auth flow; completion is the named login/logout event or a synchronous lifetime action.
 mx_rust_create	auth	ensureRustHandleForStorePath	none	checked (error string)	n/a (returns handle)	lifecycle	none (no poll event)	ffi-wrapper-contract	Lifecycle/auth flow; completion is the named login/logout event or a synchronous lifetime action.
 mx_rust_destroy	auth	completeOAuthLogin/completeSsoLogin/ensureRustHandleForStorePath/finishSignOut/releaseAuthHandle/releaseProvidersHandle/releaseRevokeHandle/releaseWhoamiHandle/revokeRefusedSignIn	none	checked (error string)	n/a (releases handle)	lifecycle	none (no poll event)	ffi-wrapper-contract	Lifecycle/auth flow; completion is the named login/logout event or a synchronous lifetime action.

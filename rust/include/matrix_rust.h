@@ -22,6 +22,20 @@ char *mx_rust_backend_name(void);
 char *mx_rust_status_string(void);
 char *mx_rust_version(void);
 
+/* Passphrase vault document (age scrypt). Both take the recorded account
+ * binding and the provider identity the document must match. read/replace
+ * answers {"ok":true,"secrets":{…}} / {"ok":true}, or "error: <category>"
+ * (no path, passphrase, token or key). Free every result with
+ * mx_rust_free_cstring. The secrets JSON is a secret: never log it. */
+char *mx_rust_passphrase_vault_open(
+    const char *path, const char *passphrase, const char *record_id,
+    const char *homeserver, const char *user_id, const char *device_id,
+    const char *provider_identity);
+char *mx_rust_passphrase_vault_write(
+    const char *path, const char *passphrase, const char *record_id,
+    const char *homeserver, const char *user_id, const char *device_id,
+    const char *provider_identity, const char *secrets);
+
 /* Before creating any clients: the caller owns the OS lock covering all of
  * its profile's account stores and retains it until actual process exit.
  * Allows SDK SingleProcess store locks. Do not call on an unguarded startup. */

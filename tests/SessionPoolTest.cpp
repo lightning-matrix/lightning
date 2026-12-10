@@ -124,6 +124,7 @@ private Q_SLOTS:
     void aPinnedOutgoingForegroundAccountRestartsInTheBackground();
     void anAccountAdoptedIntoTheForegroundRestartsWhenItLeaves();
     void aRapidReturnToTheForegroundDoesNotLeaveASecondHostBehind();
+    void vaultLockWaitsForEveryStoreOwner();
 
     void aBackgroundRotationIsAnsweredOnlyOnceTheKeyringHoldsIt();
     void anAbandonedReleaseLetsThePinRunAgain();
@@ -2150,6 +2151,35 @@ void SessionPoolTest::anAccountRemovedWhileNotLiveShowsItsRowWhenAdmitted()
         }
     }
     QVERIFY2(running, "the re-added account's activity row never came back");
+    pool->shutdownAsync([] {});
+}
+
+void SessionPoolTest::vaultLockWaitsForEveryStoreOwner()
+{
+    auto pool = makePool();
+    startPool(*pool);
+
+    const QString a = uidOf(1);
+    saveAccount(a);
+    const quint64 serial = claimForegroundStore(a);
+    QVERIFY(serial != 0);
+    m_registry->noteReleasing(serial);
+    QVERIFY(!m_registry->records().isEmpty());
+
+    // The owner has not confirmed closure: the vault keys must not be released.
+    pool->setVaultLockBudgetForTest(0);
+    SessionPool::VaultLockResult first = SessionPool::VaultLockResult::Locked;
+    pool->requestVaultLock([&](SessionPool::VaultLockResult result) { first = result; });
+    QCOMPARE(first, SessionPool::VaultLockResult::OwnersRemain);
+    QVERIFY(!m_registry->records().isEmpty());
+
+    m_registry->noteClosed(serial, true);
+    m_registry->clearForTest();
+    SessionPool::VaultLockResult second = SessionPool::VaultLockResult::OwnersRemain;
+    pool->requestVaultLock([&](SessionPool::VaultLockResult result) { second = result; });
+    QCOMPARE(second, SessionPool::VaultLockResult::Locked);
+
+    pool->resumeAfterVaultLock();
     pool->shutdownAsync([] {});
 }
 

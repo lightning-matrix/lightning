@@ -81,6 +81,8 @@ SessionPool::SessionPool(Deps deps, QObject *parent)
     connect(&m_memoryTimer, &QTimer::timeout, this, &SessionPool::sampleMemory);
     m_shutdownPoll.setInterval(kShutdownPollMs);
     connect(&m_shutdownPoll, &QTimer::timeout, this, &SessionPool::checkShutdownDrained);
+    m_vaultLockTimer.setInterval(kVaultLockPollMs);
+    connect(&m_vaultLockTimer, &QTimer::timeout, this, &SessionPool::checkVaultLocks);
 
     connect(m_latches, &RetirementLatches::released, this, &SessionPool::onLatchReleased);
     connect(m_scheduler, &SessionScheduler::admissionMayHaveChanged, this, &SessionPool::schedule);
@@ -304,7 +306,7 @@ void SessionPool::noteAdmissionPressure(bool pressure)
 
 void SessionPool::admit()
 {
-    if (!m_started || m_quitting || m_shuttingDown || !m_deps.settings)
+    if (!m_started || m_quitting || m_shuttingDown || vaultLockHeld() || !m_deps.settings)
         return;
     const bool pressure = m_scheduler->memoryGuardWouldPause();
     noteAdmissionPressure(pressure);
@@ -1510,6 +1512,93 @@ void SessionPool::writeLastLiveAt()
         if (host->phase() == BackgroundSessionHost::Phase::Running)
             m_deps.settings->setLastLiveAtFor(host->identity().userId, now);
     }
+}
+
+quint64 SessionPool::requestVaultLock(std::function<void(VaultLockResult)> done)
+{
+    const quint64 ticket = m_nextTicket++;
+    VaultLock lock;
+    lock.done = std::move(done);
+    lock.deadline = QDeadlineTimer(m_vaultLockBudgetMs);
+    m_vaultLocks.insert(ticket, std::move(lock));
+    m_vaultLockHold = true;
+    for (const QString &uid : m_reading.keys()) {
+        m_keyring->cancelFor(uid);
+        abandonStart(uid, m_reading.value(uid));
+    }
+    for (BackgroundSessionHost *host : std::as_const(m_hosts))
+        host->setQuiet(true);
+    const QStringList uids = m_hosts.keys();
+    for (const QString &uid : uids)
+        retireHost(uid, true);
+    if (!m_vaultLockTimer.isActive())
+        m_vaultLockTimer.start();
+    checkVaultLocks();
+    return ticket;
+}
+
+void SessionPool::cancelVaultLock(quint64 ticket)
+{
+    auto it = m_vaultLocks.find(ticket);
+    if (it == m_vaultLocks.end())
+        return;
+    std::function<void(VaultLockResult)> done = std::move(it->done);
+    m_vaultLocks.erase(it);
+    if (done)
+        done(VaultLockResult::Cancelled);
+    if (m_vaultLocks.isEmpty()) {
+        m_vaultLockHold = false;
+        m_vaultLockTimer.stop();
+        schedule();
+    }
+}
+
+void SessionPool::resumeAfterVaultLock()
+{
+    m_vaultLockHold = false;
+    if (m_vaultLocks.isEmpty())
+        m_vaultLockTimer.stop();
+    schedule();
+}
+
+void SessionPool::answerVaultLock(VaultLockResult result)
+{
+    QHash<quint64, VaultLock> locks;
+    locks.swap(m_vaultLocks);
+    for (const VaultLock &lock : locks) {
+        if (lock.done)
+            lock.done(result);
+    }
+}
+
+void SessionPool::checkVaultLocks()
+{
+    if (m_vaultLocks.isEmpty()) {
+        m_vaultLockTimer.stop();
+        return;
+    }
+    const bool ownersLeft = !m_hosts.isEmpty() || !m_stopping.isEmpty()
+        || !m_reading.isEmpty() || m_retirement->activeJobs() > 0
+        || m_keyring->pendingJobs() > 0 || !m_registry->records().isEmpty();
+    if (!ownersLeft) {
+        m_vaultLockHold = true;
+        answerVaultLock(VaultLockResult::Locked);
+        m_vaultLockTimer.stop();
+        return;
+    }
+    bool expired = false;
+    for (auto it = m_vaultLocks.cbegin(); it != m_vaultLocks.cend(); ++it) {
+        if (it->deadline.hasExpired()) {
+            expired = true;
+            break;
+        }
+    }
+    if (!expired)
+        return;
+    m_vaultLockHold = false;
+    answerVaultLock(VaultLockResult::OwnersRemain);
+    m_vaultLockTimer.stop();
+    schedule();
 }
 
 void SessionPool::beginQuit()
