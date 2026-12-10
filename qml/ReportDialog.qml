@@ -471,7 +471,7 @@ Dialog {
                     root.active ? (root.draft.target || "") : ""
                 Layout.fillWidth: true
                 visible: root.state === "sent" && root.active
-                         && root.messageKind
+                         && (root.messageKind || root.kind === "user")
                          && reportTarget.indexOf("@") === 0
                          && !app.moderation.isIgnored(reportTarget)
                 checked: false

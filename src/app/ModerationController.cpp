@@ -693,12 +693,13 @@ void ModerationController::submitDraft()
     const QString before = composeCurrentReason();
     if (revalidateEvidence()) {
         const bool reasonChanged = composeCurrentReason() != before;
-        refreshDraft();
         if (reasonChanged) {
             m_draft.submittedReason.clear();
             markDraftEdited();
+            refreshDraft();
             return;
         }
+        refreshDraft();
     }
     QString reason = m_draft.submittedReason;
     if (reason.isEmpty()) {

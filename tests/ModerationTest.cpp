@@ -1297,6 +1297,73 @@ private Q_SLOTS:
         QCOMPARE(client.mockReportReasons.at(1), first);
     }
 
+    void retryEmissionReflectsRevalidatedDraft()
+    {
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        ModerationController ctl;
+        ctl.setClient(&client);
+        client.mockReportFailCategory = QStringLiteral("network");
+
+        QString evidenceText = QStringLiteral("first words");
+        ctl.setEvidenceSource([&evidenceText](const QString &,
+                                              const QString &eventId) {
+            ReportEvidenceItem reported;
+            reported.eventId = eventId;
+            reported.permalink = QStringLiteral("https://m/%1").arg(eventId);
+            reported.sender = kTroll;
+            reported.preview = QStringLiteral("Troll: words");
+            reported.text = evidenceText;
+            return QList<ReportEvidenceItem>{ reported };
+        });
+
+        ctl.beginMessageReport(kRoom, kEvent);
+        ctl.setCategory(QStringLiteral("spam"));
+        ctl.setIncludeText(true);
+
+        QSignalSpy finished(&ctl, &ModerationController::reportFinished);
+        ctl.submitReportDraft();
+        QVERIFY(finished.wait(kSignalTimeoutMs));
+        QCOMPARE(finished.size(), 1);
+        QVERIFY(!finished.at(0).at(0).toBool());
+        QCOMPARE(client.mockReportCallCount, 1);
+        QCOMPARE(ctl.reportDraft().value(QStringLiteral("state")).toString(),
+                 QStringLiteral("failed"));
+
+        QString emittedState;
+        QString emittedPreview;
+        const auto captureConnection = QObject::connect(
+            &ctl, &ModerationController::reportDraftChanged, &ctl,
+            [&ctl, &emittedState, &emittedPreview] {
+                const QVariantMap draft = ctl.reportDraft();
+                emittedState =
+                    draft.value(QStringLiteral("state")).toString();
+                emittedPreview =
+                    draft.value(QStringLiteral("previewText")).toString();
+            });
+
+        evidenceText = QStringLiteral("second words");
+        ctl.submitReportDraft();
+
+        QCOMPARE(client.mockReportCallCount, 1);
+        const QVariantMap editing = ctl.reportDraft();
+        QCOMPARE(editing.value(QStringLiteral("state")).toString(),
+                 QStringLiteral("editing"));
+        const QString preview =
+            editing.value(QStringLiteral("previewText")).toString();
+        QVERIFY(preview.contains(QStringLiteral("\"second words\"")));
+        QCOMPARE(emittedState, QStringLiteral("editing"));
+        QCOMPARE(emittedPreview, preview);
+        QObject::disconnect(captureConnection);
+
+        client.mockReportFailCategory.clear();
+        ctl.submitReportDraft();
+        QVERIFY(finished.wait(kSignalTimeoutMs));
+        QCOMPARE(finished.size(), 2);
+        QVERIFY(finished.at(1).at(0).toBool());
+        QCOMPARE(client.mockReportReasons.last(), preview);
+    }
+
     void editingAfterFailureReturnsToEditing()
     {
         MockMatrixClient client;
