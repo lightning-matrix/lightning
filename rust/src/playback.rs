@@ -1987,6 +1987,7 @@ mod live_delivery_tests {
             Default::default(),
             Default::default(),
             Default::default(),
+            Arc::new(crate::VerificationStartGate::default()),
             Arc::new(crate::syncnotify::SyncNotify::default()),
         );
 

@@ -5902,10 +5902,6 @@ fn start_own_verification_inner(
             if !timelines.lifecycle_current(lifecycle) {
                 return;
             }
-
-            if !timelines.lifecycle_current(lifecycle) {
-                return;
-            }
             let request = match identity
                 .request_verification_with_methods(advertised_verification_methods())
                 .await

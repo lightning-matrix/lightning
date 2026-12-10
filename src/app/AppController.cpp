@@ -8624,6 +8624,7 @@ void AppController::stageDemoVerification(const QString &otherDevice,
         m_verificationFlowId.clear();
         m_verificationState.clear();
         m_verificationEmojis.clear();
+        m_verificationAccountId.clear();
         m_verificationDirection.clear();
         m_verificationStartAttempt = 0;
         m_verificationFailureCategory.clear();
@@ -10055,7 +10056,11 @@ void AppController::clearCrossAccountCaches()
     m_verificationOtherDevice.clear();
     m_verificationIsSelf = false;
     m_verificationRole.clear();
+    m_verificationAccountId.clear();
+    m_verificationDirection.clear();
+    m_verificationStartAttempt = 0;
     m_verificationCancelReason.clear();
+    m_verificationFailureCategory.clear();
     m_verificationState.clear();
     m_verificationEmojis.clear();
     m_verificationDecimals.clear();

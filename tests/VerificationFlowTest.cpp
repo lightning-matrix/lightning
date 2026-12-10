@@ -1324,6 +1324,37 @@ private Q_SLOTS:
 #endif
     }
 
+    void anAccountSwitchClearsThePendingVerificationOwner()
+    {
+#ifndef ENABLE_RUST_SDK_BACKEND
+        QSKIP("SAS verification exists on the Rust backend only.");
+#else
+        AppController app(AppController::RustBackend);
+        auto *rust = rustClient(app);
+        QVERIFY(rust);
+
+        {
+            const QSignalBlocker blockSynchronousRefusal(rust);
+            app.startOwnVerification();
+        }
+        QVERIFY(app.verificationActive());
+        QCOMPARE(app.verificationState(), QStringLiteral("starting"));
+
+        app.clearCrossAccountCaches();
+        QVERIFY(!app.verificationActive());
+        QVERIFY(app.verificationState().isEmpty());
+        QVERIFY(app.property("verificationTerminalText").toString().isEmpty());
+
+        QSignalSpy errors(&app, &AppController::errorReported);
+        QSignalSpy failures(rust, &RustSdkMatrixClient::verificationFailed);
+        app.startOwnVerification();
+        QCOMPARE(errors.count(), 0);
+        QCOMPARE(failures.count(), 1);
+        QCOMPARE(app.verificationState(), QStringLiteral("failed"));
+        app.cancelVerification();
+#endif
+    }
+
     void bridgeDiscardsRawSdkProseInVerificationEvents()
     {
 #ifndef ENABLE_RUST_SDK_BACKEND

@@ -8467,11 +8467,16 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
         return;
     }
     if (type == QLatin1String("verification_request_started")) {
-        const quint64 attempt = static_cast<quint64>(
-            event.value(QStringLiteral("attempt")).toInteger(0));
-        if (attempt == 0 || attempt != m_verificationStartOwner)
-            return;
-        m_verificationStartOwner = 0;
+        const QJsonValue attemptValue = event.value(QStringLiteral("attempt"));
+        if (attemptValue.isDouble()) {
+            const quint64 attempt =
+                static_cast<quint64>(attemptValue.toInteger(0));
+            if (attempt != 0) {
+                if (attempt != m_verificationStartOwner)
+                    return;
+                m_verificationStartOwner = 0;
+            }
+        }
         Q_EMIT verificationRequestStarted(
             event.value(QStringLiteral("flow_id")).toString(),
             event.value(QStringLiteral("other_user_id")).toString(),
@@ -8635,6 +8640,8 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
             return;
         const QString flowId = event.value(QStringLiteral("flow_id")).toString();
         const QString category = event.value(QStringLiteral("category")).toString();
+        if (attempt != 0 && quint64(attempt) == m_verificationStartOwner)
+            m_verificationStartOwner = 0;
         if (type == QLatin1String("verification_cancelled"))
             Q_EMIT verificationCancelled(flowId, category, quint64(attempt), weStarted);
         else
@@ -9788,6 +9795,7 @@ void RustSdkMatrixClient::startOwnVerification(quint64 ownerAttempt)
 {
     m_verificationStartOwner = ownerAttempt;
     if (!m_loggedIn || !m_rustHandle) {
+        m_verificationStartOwner = 0;
         Q_EMIT verificationFailed(QString{},
                                   QStringLiteral("own_identity_missing"),
                                   ownerAttempt, 1);
@@ -9796,6 +9804,7 @@ void RustSdkMatrixClient::startOwnVerification(quint64 ownerAttempt)
     const QString r = takeRustString(
         mx_rust_start_own_verification_attempt(m_rustHandle, ownerAttempt));
     if (!r.isEmpty()) {
+        m_verificationStartOwner = 0;
         Q_EMIT verificationFailed(QString{}, verificationRefusalCategory(r),
                                   ownerAttempt, 1);
     }
