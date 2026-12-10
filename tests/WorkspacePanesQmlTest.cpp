@@ -852,7 +852,8 @@ private Q_SLOTS:
         {
             QFile file(path);
             QVERIFY(file.open(QIODevice::WriteOnly));
-            QCOMPARE(file.write(QByteArrayLiteral("gated payload")), qint64(13));
+            const QByteArray payload(16 * 1024 * 1024 + 1, 'x');
+            QCOMPARE(file.write(payload), qint64(payload.size()));
         }
         AttachmentQueueModel *queue = second->composer()->attachments();
         QVERIFY(queue != nullptr);
