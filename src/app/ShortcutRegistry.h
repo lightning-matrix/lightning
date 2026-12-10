@@ -54,7 +54,6 @@ class ShortcutRegistry : public QAbstractListModel
     Q_OBJECT
     Q_PROPERTY(int conflictCount READ conflictCount NOTIFY conflictCountChanged)
     Q_PROPERTY(bool anyCustomised READ anyCustomised NOTIFY anyCustomisedChanged)
-    Q_PROPERTY(QVariantList roomShortcuts READ roomShortcuts NOTIFY bindingsChanged)
 
 public:
     enum ActionContext {
@@ -120,13 +119,13 @@ public:
     Q_INVOKABLE QString roomShortcutActionId(const QString &roomId) const;
     Q_INVOKABLE bool isRoomShortcutAction(const QString &actionId) const;
     Q_INVOKABLE QString sequenceForRoom(const QString &roomId) const;
+    Q_INVOKABLE QString roomShortcutName(const QString &roomId) const;
     Q_INVOKABLE QString setRoomShortcut(const QString &roomId,
                                         const QString &roomName,
                                         const QString &sequence);
     Q_INVOKABLE void removeRoomShortcut(const QString &roomId);
     Q_INVOKABLE void setRoomShortcutName(const QString &roomId,
                                          const QString &roomName);
-    QVariantList roomShortcuts() const;
 
     Q_INVOKABLE bool isReserved(const QString &sequence) const;
     Q_INVOKABLE QString reservedOwner(const QString &sequence) const;

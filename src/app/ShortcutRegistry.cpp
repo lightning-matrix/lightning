@@ -1360,6 +1360,12 @@ QString ShortcutRegistry::sequenceForRoom(const QString &roomId) const
     return sequenceFor(roomShortcutActionId(roomId));
 }
 
+QString ShortcutRegistry::roomShortcutName(const QString &roomId) const
+{
+    const QString name = m_roomNames.value(roomId);
+    return name.isEmpty() ? roomId : name;
+}
+
 QString ShortcutRegistry::setRoomShortcut(const QString &roomId,
                                           const QString &roomName,
                                           const QString &sequence)
@@ -1407,21 +1413,6 @@ void ShortcutRegistry::setRoomShortcutName(const QString &roomId,
         }
     }
     Q_EMIT bindingsChanged();
-}
-
-QVariantList ShortcutRegistry::roomShortcuts() const
-{
-    QVariantList out;
-    for (const QString &roomId : m_roomIds) {
-        const QString name = m_roomNames.value(roomId);
-        out.append(QVariantMap{
-            { QStringLiteral("roomId"), roomId },
-            { QStringLiteral("name"), name.isEmpty() ? roomId : name },
-            { QStringLiteral("sequence"), sequenceForRoom(roomId) },
-            { QStringLiteral("actionId"), roomShortcutActionId(roomId) },
-        });
-    }
-    return out;
 }
 
 QStringList ShortcutRegistry::categories() const

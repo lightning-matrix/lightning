@@ -575,27 +575,33 @@ Item {
     }
     Repeater {
         objectName: "roomShortcutActivator"
-        model: app.shortcuts ? app.shortcuts.roomShortcuts : []
-        delegate: Item {
-            id: roomShortcutDelegate
-            required property var modelData
-            width: 0
-            height: 0
-            Shortcut {
-                objectName: "roomShortcut_" + roomShortcutDelegate.modelData.roomId
-                sequences: {
-                    var _rev = app.shortcuts.bindingRevision
-                    var seq = roomShortcutDelegate.modelData.sequence
-                    return seq !== "" ? [seq] : []
-                }
-                enabled: (!app.appLock.locked) && (app.loggedIn && !app.accountSwitching)
-                onActivated: {
-                    if (!app.openRoomByShortcut(roomShortcutDelegate.modelData.roomId)) {
-                        shellRoot.roomShortcutGoneRoomId = roomShortcutDelegate.modelData.roomId
-                        roomShortcutGoneToast.show(
-                            qsTr("You are no longer a member of %1.").arg(roomShortcutDelegate.modelData.name),
-                            qsTr("Remove shortcut"),
-                            qsTr("Remove the keyboard shortcut for %1").arg(roomShortcutDelegate.modelData.name))
+        model: app.shortcuts
+        delegate: Loader {
+            id: roomShortcutLoader
+            required property var model
+            active: model.shortcutId.indexOf("room.open.") === 0
+            visible: active
+            sourceComponent: Item {
+                Shortcut {
+                    objectName: "roomShortcut_"
+                                + roomShortcutLoader.model.shortcutId.substring(10)
+                    sequences: {
+                        var _rev = app.shortcuts.bindingRevision
+                        var seq = app.shortcuts.sequenceFor(
+                                      roomShortcutLoader.model.shortcutId)
+                        return seq !== "" ? [seq] : []
+                    }
+                    enabled: (!app.appLock.locked) && (app.loggedIn && !app.accountSwitching)
+                    onActivated: {
+                        var roomId = roomShortcutLoader.model.shortcutId.substring(10)
+                        if (!app.openRoomByShortcut(roomId)) {
+                            shellRoot.roomShortcutGoneRoomId = roomId
+                            var name = app.shortcuts.roomShortcutName(roomId)
+                            roomShortcutGoneToast.show(
+                                qsTr("You are no longer a member of %1.").arg(name),
+                                qsTr("Remove shortcut"),
+                                qsTr("Remove the keyboard shortcut for %1").arg(name))
+                        }
                     }
                 }
             }
