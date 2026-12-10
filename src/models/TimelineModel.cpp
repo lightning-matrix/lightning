@@ -2549,25 +2549,6 @@ void TimelineModel::appendMediaEntryMaps(const TimelineEvent &e, int raw,
     out.append(entry);
 }
 
-int TimelineModel::imageEntryCountForEvent(const TimelineEvent &e) const
-{
-    if (!eventIsMedia(e) || e.redacted)
-        return 0;
-    const QUrl httpUrl = mediaHttp(e.mediaMxcUrl);
-    if (!e.mediaSourceAvailable && httpUrl.isEmpty())
-        return 0;
-    if (!e.galleryItems.isEmpty()) {
-        int images = 0;
-        for (const GalleryItem &g : e.galleryItems) {
-            if (g.kind == QLatin1String("image"))
-                ++images;
-        }
-        return images;
-    }
-    return e.type == TimelineEvent::Image || e.type == TimelineEvent::Sticker
-        ? 1 : 0;
-}
-
 QVariantList TimelineModel::imageEntries() const
 {
     QVariantList out;
@@ -2613,35 +2594,66 @@ int TimelineModel::imageIndexFor(const QString &mediaKey,
     return -1;
 }
 
-QVariantMap TimelineModel::imageWindow(int index, int radius) const
+QList<QPair<int, int>> TimelineModel::imageRefs(const QString &mediaKey,
+                                                const QString &httpUrl,
+                                                int *found) const
 {
-    radius = qMax(0, radius);
-    int total = 0;
-    for (const TimelineEvent &e : m_events)
-        total += imageEntryCountForEvent(e);
-
-    const int start = qBound(0, index - radius, qMax(0, total - 1));
-    const int end = qMin(total - 1, start + 2 * radius);
-    QVariantList entries;
-    int ordinal = 0;
+    QList<QPair<int, int>> refs;
+    refs.reserve(m_events.size());
+    if (found)
+        *found = -1;
     for (int raw = 0; raw < m_events.size(); ++raw) {
         const TimelineEvent &e = m_events.at(raw);
-        const int count = imageEntryCountForEvent(e);
-        if (count == 0)
+        if (!eventIsMedia(e) || e.redacted)
             continue;
-        if (ordinal + count > start && ordinal <= end) {
-            QVariantList maps;
-            appendMediaEntryMaps(e, raw, true, maps);
-            for (int i = qMax(start, ordinal); i <= qMin(end, ordinal + count - 1);
-                 ++i) {
-                QVariantMap entry = maps.at(i - ordinal).toMap();
-                entry.insert(QStringLiteral("imageIndex"), i);
-                entries.append(entry);
+        const QUrl http = mediaHttp(e.mediaMxcUrl);
+        if (!e.mediaSourceAvailable && http.isEmpty())
+            continue;
+        if (!e.galleryItems.isEmpty()) {
+            int local = 0;
+            for (const GalleryItem &g : e.galleryItems) {
+                if (g.kind != QLatin1String("image"))
+                    continue;
+                if (found && *found < 0
+                    && imageEntryMatches(mediaKey, httpUrl, g.mediaKey, QUrl{}))
+                    *found = refs.size();
+                refs.append(qMakePair(raw, local));
+                ++local;
             }
+            continue;
         }
-        ordinal += count;
-        if (ordinal > end)
-            break;
+        if (e.type != TimelineEvent::Image && e.type != TimelineEvent::Sticker)
+            continue;
+        if (found && *found < 0
+            && imageEntryMatches(mediaKey, httpUrl, e.mediaKey, http))
+            *found = refs.size();
+        refs.append(qMakePair(raw, 0));
+    }
+    return refs;
+}
+
+QVariantMap TimelineModel::buildImageWindow(const QList<QPair<int, int>> &refs,
+                                            int index, int radius) const
+{
+    radius = qMax(0, radius);
+    const int total = refs.size();
+    QVariantList entries;
+    if (index >= 0 && total > 0) {
+        const int start = qBound(0, index - radius, qMax(0, total - 1));
+        const int end = qMin(total - 1, start + 2 * radius);
+        int mapsRaw = -1;
+        QVariantList maps;
+        for (int i = start; i <= end; ++i) {
+            const int raw = refs.at(i).first;
+            if (raw != mapsRaw) {
+                maps.clear();
+                appendMediaEntryMaps(m_events.at(raw), raw, true, maps);
+                mapsRaw = raw;
+            }
+            QVariantMap entry = maps.at(refs.at(i).second).toMap();
+            entry.insert(QStringLiteral("imageIndex"), i);
+            entries.append(entry);
+        }
     }
     return QVariantMap{
         { QStringLiteral("entries"), entries },
@@ -2652,7 +2664,22 @@ QVariantMap TimelineModel::imageWindow(int index, int radius) const
                                                     : entries.last().toMap()
                                                           .value(QStringLiteral("imageIndex")).toInt() },
         { QStringLiteral("total"), total },
+        { QStringLiteral("index"), index },
     };
+}
+
+QVariantMap TimelineModel::imageWindow(int index, int radius) const
+{
+    return buildImageWindow(imageRefs(QString(), QString(), nullptr), index,
+                            radius);
+}
+
+QVariantMap TimelineModel::imageWindowFor(const QString &mediaKey,
+                                          const QString &httpUrl,
+                                          int radius) const
+{
+    int found = -1;
+    return buildImageWindow(imageRefs(mediaKey, httpUrl, &found), found, radius);
 }
 
 QString TimelineModel::markRoomMention(const QString &safeHtml,

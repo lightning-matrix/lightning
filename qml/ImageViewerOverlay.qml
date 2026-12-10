@@ -198,12 +198,7 @@ Popup {
         loadCurrent()
     }
 
-    function loadImageWindow(index) {
-        if (!pane || !pane.timeline)
-            return false
-        var win = pane.timeline.imageWindow(index, windowRadius)
-        if (!win || !win.entries)
-            return false
+    function applyImageWindow(win) {
         windowFirst = win.first
         windowLast = win.last
         windowTotal = win.total
@@ -214,7 +209,25 @@ Popup {
             shown.push(win.entries[i])
         }
         entries = shown
+    }
+    function loadImageWindow(index) {
+        if (!pane || !pane.timeline)
+            return false
+        var win = pane.timeline.imageWindow(index, windowRadius)
+        if (!win || !win.entries)
+            return false
+        applyImageWindow(win)
         return true
+    }
+    // Opening locates the clicked image and builds its window in one pass.
+    function loadImageWindowFor(mediaKey, httpUrl) {
+        if (!pane || !pane.timeline)
+            return -1
+        var win = pane.timeline.imageWindowFor(mediaKey, httpUrl, windowRadius)
+        if (!win || win.index === undefined || win.index < 0)
+            return -1
+        applyImageWindow(win)
+        return win.index
     }
     function localForGlobal(globalIndex) {
         for (var i = 0; i < entries.length; ++i) {
@@ -352,9 +365,9 @@ Popup {
         }
         if (!pane || !pane.timeline)
             return
-        var found = pane.timeline.imageIndexFor(mediaKey,
-                                                httpUrl ? httpUrl.toString() : "")
-        if (found === -1) {
+        var found = loadImageWindowFor(mediaKey,
+                                       httpUrl ? httpUrl.toString() : "")
+        if (found < 0) {
             if (mediaKey.length === 0 && !httpUrl)
                 return
             openAt([{
@@ -374,8 +387,6 @@ Popup {
             }], 0)
             return
         }
-        if (!loadImageWindow(found))
-            return
         var at = localForGlobal(found)
         if (at < 0)
             return
@@ -457,7 +468,7 @@ Popup {
         }
         if (maybeAnimated && animateGifs)
             animatedSource = app.mediaBridge.animatedSource(current.mediaKey)
-        placeholderSource = app.mediaBridge.mediaSource(current.mediaKey, "list_thumb")
+        placeholderSource = app.mediaBridge.mediaSource(current.mediaKey, "thumb")
         bridgeSource = app.mediaBridge.mediaSource(current.mediaKey, "full")
     }
 
@@ -572,7 +583,7 @@ Popup {
                      && viewer.current.mediaKey.length > 0
                      && cacheKey.endsWith(":" + viewer.current.mediaKey))
                 viewer.placeholderSource =
-                    app.mediaBridge.mediaSource(viewer.current.mediaKey, "list_thumb")
+                    app.mediaBridge.mediaSource(viewer.current.mediaKey, "thumb")
         }
         function onAnimatedMediaReady(cacheKey) {
             if (cacheKey === viewer.bridgeCacheKey && viewer.current !== null)

@@ -687,9 +687,9 @@ private Q_SLOTS:
         const QString key = QStringLiteral("$thumb");
         MediaBridge *bridge = m_controller->mediaBridge();
         QVERIFY(bridge);
-        // Only the row-sized thumbnail is cached; the full file never resolves.
-        bridge->cacheMediaForTest(key, 2, pngfixture::blackRgb(16, 16));
-        const QString thumbSource = bridge->mediaSource(key, QStringLiteral("list_thumb"));
+        // Only the class the timeline row caches is seeded; the full file never resolves.
+        bridge->cacheMediaForTest(key, 1, pngfixture::blackRgb(16, 16));
+        const QString thumbSource = bridge->mediaSource(key, QStringLiteral("thumb"));
         QVERIFY2(!thumbSource.isEmpty(), "the thumbnail fixture did not cache");
 
         const QVariantList entries{historyEntry(key)};
@@ -706,15 +706,46 @@ private Q_SLOTS:
                  "the full image was already resolved when the thumbnail was asserted");
     }
 
+    void openingALoadedImageShowsItsThumbnailBeforeTheFullImage()
+    {
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        mock->setSupportsMediaBridgeForTest(true);
+        const auto restore = qScopeGuard([mock] { mock->setSupportsMediaBridgeForTest(false); });
+        const QString room = QStringLiteral("!general:mock.local");
+        const QString key = QStringLiteral("$click-thumb");
+        const int before = m_controller->timeline()->imageEntries().size();
+        mock->appendEventForTest(room, windowImage(key));
+        QTRY_VERIFY(m_controller->timeline()->imageEntries().size() >= before + 1);
+
+        MediaBridge *bridge = m_controller->mediaBridge();
+        QVERIFY(bridge);
+        bridge->cacheMediaForTest(key, 1, pngfixture::blackRgb(16, 16));
+        const QString thumbSource = bridge->mediaSource(key, QStringLiteral("thumb"));
+        QVERIFY2(!thumbSource.isEmpty(), "the thumbnail fixture did not cache");
+        QVERIFY(bridge->cachedSource(QStringLiteral("full:") + key).isEmpty());
+
+        QVERIFY(QMetaObject::invokeMethod(
+            m_root, "openFor", Q_ARG(QVariant, key), Q_ARG(QVariant, QString())));
+        QVERIFY(call("isOpen").toBool());
+        QVERIFY2(call("showingPlaceholder").toBool(),
+                 "the click path did not show the row thumbnail while the full image was pending");
+        QCOMPARE(call("currentKey").toString(), key);
+        QQuickItem *image = m_window->findChild<QQuickItem *>(QStringLiteral("viewerStaticImage"));
+        QVERIFY(image);
+        QCOMPARE(image->property("source").toUrl(), QUrl(thumbSource));
+        QVERIFY(bridge->cachedSource(QStringLiteral("full:") + key).isEmpty());
+    }
+
     void openingUsesABoundedWindowAroundTheClickedImage()
     {
         auto *mock = m_controller->findChild<MockMatrixClient *>();
         QVERIFY(mock);
         const QString room = QStringLiteral("!general:mock.local");
+        const int before = m_controller->timeline()->imageEntries().size();
         for (int i = 0; i < 120; ++i)
             mock->appendEventForTest(room, windowImage(QStringLiteral("$win%1").arg(i)));
-        QTRY_VERIFY(m_controller->timeline()->imageIndexFor(QStringLiteral("$win60"), QString())
-                    >= 0);
+        QTRY_VERIFY(m_controller->timeline()->imageEntries().size() >= before + 120);
         QVERIFY(QMetaObject::invokeMethod(
             m_root, "openFor", Q_ARG(QVariant, QStringLiteral("$win60")),
             Q_ARG(QVariant, QString())));
@@ -733,14 +764,14 @@ private Q_SLOTS:
         auto *mock = m_controller->findChild<MockMatrixClient *>();
         QVERIFY(mock);
         const QString room = QStringLiteral("!general:mock.local");
+        const int before = m_controller->timeline()->imageEntries().size();
         for (int i = 0; i < 20; ++i)
             mock->appendEventForTest(room, windowImage(QStringLiteral("$nav%1").arg(i)));
         const QString spoiler = QStringLiteral("$navSpoiler");
         mock->appendEventForTest(room, windowImage(spoiler, true));
         for (int i = 20; i < 100; ++i)
             mock->appendEventForTest(room, windowImage(QStringLiteral("$nav%1").arg(i)));
-        QTRY_VERIFY(m_controller->timeline()->imageIndexFor(QStringLiteral("$nav10"), QString())
-                    >= 0);
+        QTRY_VERIFY(m_controller->timeline()->imageEntries().size() >= before + 101);
 
         QVERIFY(QMetaObject::invokeMethod(
             m_root, "openFor", Q_ARG(QVariant, QStringLiteral("$nav10")),
@@ -758,12 +789,24 @@ private Q_SLOTS:
         for (int i = 0; i < 60; ++i)
             QTest::keyClick(m_window, Qt::Key_Right);
         QCOMPARE(call("currentKey").toString(), QStringLiteral("$nav80"));
+        QVERIFY2(call("entryCount").toInt() <= 81,
+                 qPrintable(QStringLiteral("navigation built %1 entries")
+                                .arg(call("entryCount").toInt())));
+        QCOMPARE(call("currentOrdinal").toInt(),
+                 m_controller->timeline()->imageIndexFor(QStringLiteral("$nav80"),
+                                                         QString()));
 
         QTest::keyClick(m_window, Qt::Key_Home);
         QCOMPARE(call("currentOrdinal").toInt(), 0);
+        QVERIFY2(call("entryCount").toInt() <= 81,
+                 qPrintable(QStringLiteral("Home built %1 entries")
+                                .arg(call("entryCount").toInt())));
         QTest::keyClick(m_window, Qt::Key_End);
         QCOMPARE(call("currentOrdinal").toInt(),
                  call("totalEntries").toInt() - 1);
+        QVERIFY2(call("entryCount").toInt() <= 81,
+                 qPrintable(QStringLiteral("End built %1 entries")
+                                .arg(call("entryCount").toInt())));
     }
 
     void homeEndAndPageKeysNavigate()
