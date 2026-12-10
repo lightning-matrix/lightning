@@ -721,6 +721,11 @@ char *mx_rust_timeline_close(void *client);
  * sanitized category. */
 char *mx_rust_timeline_view_open(void *client, const char *room_id);
 char *mx_rust_timeline_view_close(void *client, const char *room_id);
+/* "<lifecycle>:<generation>" for the room's open identity-warning
+ * subscription, or an error string when there is none. Read it immediately
+ * after timeline_open/view_open so warning events can be bound to this exact
+ * subscription before its first snapshot. */
+char *mx_rust_identity_warning_binding(void *client, const char *room_id);
 /* Pin or withdraw the identity the user reviewed. Both re-fetch the user's
  * identity immediately before acting and compare its public master-key
  * fingerprint with `expected_fingerprint`; a mismatch refuses with category
@@ -1404,7 +1409,8 @@ char *mx_rust_stickers_create_room_pack(void *client,
 /*
  * Send one `m.sticker`. An EMPTY `thread_root_id` targets the room timeline;
  * otherwise the SDK's thread-aware send attaches the `m.thread` relation
- * itself — Lightning builds no relation by hand (CLAUDE.md §8).
+ * itself (CLAUDE.md §8). An EMPTY `in_reply_to` is not a reply; with a thread
+ * root it becomes the thread relation's `m.in_reply_to`.
  *
  * `url` must be a plain `mxc://`: a pack image is already Matrix media, so
  * there is nothing to upload. Refused otherwise, so no caller can put an http
@@ -1418,7 +1424,8 @@ char *mx_rust_stickers_send(void *client,
                             const char *mimetype,
                             unsigned long long width,
                             unsigned long long height,
-                            unsigned long long size);
+                            unsigned long long size,
+                            const char *in_reply_to);
 /*
  * Add one image to a ROOM's `im.ponies.room_emotes` pack. Answers on the SAME
  * "sticker_pack_add_result" event as the user-pack path.
@@ -1621,6 +1628,14 @@ char *mx_rust_stickers_edit_pack(void *client,
                                  const char *arg_a,
                                  const char *arg_b,
                                  unsigned long long op_id);
+/* Apply collected room-pack edits and uploads with one fresh read and one
+ * state event; answers on "sticker_pack_edit_result". */
+char *mx_rust_stickers_save_room_pack(void *client,
+                                      const char *room_id,
+                                      const char *state_key,
+                                      const char *ns,
+                                      const char *payload_json,
+                                      unsigned long long op_id);
 char *mx_rust_stickers_add_to_user_pack(void *client,
                                         const char *shortcode,
                                         const char *url,

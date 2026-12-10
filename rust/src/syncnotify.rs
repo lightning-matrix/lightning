@@ -3,7 +3,7 @@ use std::{
     collections::{HashMap, VecDeque},
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
-        Mutex, OnceLock,
+        Arc, Mutex, OnceLock,
     },
     time::Instant,
 };
@@ -103,16 +103,19 @@ pub(crate) struct PendingUtds {
 }
 
 impl PendingUtds {
+    /// `(false, _)` when the event was already pending; the first mark wins.
+    /// An insertion past the cap returns the entry it evicted.
     pub(crate) fn remember(
         &mut self,
         room_id: &RoomId,
         event_id: &EventId,
         backlog: bool,
-    ) -> Option<(OwnedRoomId, OwnedEventId)> {
+    ) -> (bool, Option<(OwnedRoomId, OwnedEventId)>) {
         let key = (room_id.to_owned(), event_id.to_owned());
-        if self.entries.insert(key.clone(), backlog).is_some() {
-            return None;
+        if self.entries.contains_key(&key) {
+            return (false, None);
         }
+        self.entries.insert(key.clone(), backlog);
         self.order.push_back(key);
         let mut evicted = None;
         while self.order.len() > MAX_PENDING_UTDS {
@@ -121,7 +124,26 @@ impl PendingUtds {
                 evicted = Some(oldest);
             }
         }
-        evicted
+        (true, evicted)
+    }
+
+    fn contains(&self, room_id: &RoomId, event_id: &EventId) -> bool {
+        self.entries
+            .contains_key(&(room_id.to_owned(), event_id.to_owned()))
+    }
+
+    /// Change the stored flag without reordering; true when the entry exists.
+    fn set_flag(&mut self, room_id: &RoomId, event_id: &EventId, value: bool) -> bool {
+        match self
+            .entries
+            .get_mut(&(room_id.to_owned(), event_id.to_owned()))
+        {
+            Some(slot) => {
+                *slot = value;
+                true
+            }
+            None => false,
+        }
     }
 
     pub(crate) fn take(&mut self, room_id: &RoomId, event_id: &EventId) -> Option<bool> {
@@ -131,54 +153,240 @@ impl PendingUtds {
         Some(backlog)
     }
 
-    fn contains(&self, room_id: &RoomId, event_id: &EventId) -> bool {
-        let key = (room_id.to_owned(), event_id.to_owned());
-        self.entries.contains_key(&key)
-    }
-
     #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.entries.len()
     }
 }
 
+/// The fetched-row states of one gap event, all under one lock so the placeholder
+/// append and the observer's replacement ownership cannot interleave.
+#[derive(Default)]
+struct GapUtds {
+    // Rows already delivered in this session, so a replay cannot add another.
+    delivered: PendingUtds,
+    // Events the SDK decrypted before the gap fetch registered them.
+    early_resolved: PendingUtds,
+    // Claimed by the fetch, placeholder not appended yet; the value is true
+    // once the observer reported the key.
+    awaiting_publish: PendingUtds,
+    // Placeholder appended; the observer owes the single replacement.
+    replacement_owner: PendingUtds,
+}
+
+pub(crate) enum GapResolution {
+    /// The observer reported the key while the placeholder was still queued.
+    Deferred,
+    /// The placeholder is in the queue; the observer owns the replacement.
+    Owner,
+    /// Not a gap-fetched row; use the live-sync UTD path.
+    NotGap,
+}
+
 #[derive(Default)]
 pub(crate) struct SyncNotify {
     pub(crate) catchup: CatchupClock,
     pending_utds: Mutex<PendingUtds>,
+    gap: Mutex<GapUtds>,
+    // One async owner per room, so a manual and an automatic gap fetch coalesce.
+    gap_room_locks: Mutex<HashMap<OwnedRoomId, Arc<tokio::sync::Mutex<()>>>>,
+    #[cfg(test)]
+    gap_publication: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
 }
 
 impl SyncNotify {
+    /// `(false, _)` when the event was already pending; the first mark wins.
+    /// An insertion past the cap returns the entry it evicted.
     pub(crate) fn remember_utd(
         &self,
         room_id: &RoomId,
         event_id: &EventId,
         backlog: bool,
-    ) -> Option<(OwnedRoomId, OwnedEventId)> {
-        let mut pending = self.pending_utds.lock().ok()?;
-        pending.remember(room_id, event_id, backlog)
+    ) -> (bool, Option<(OwnedRoomId, OwnedEventId)>) {
+        self.pending_utds
+            .lock()
+            .map(|mut pending| pending.remember(room_id, event_id, backlog))
+            .unwrap_or((false, None))
     }
 
     pub(crate) fn take_utd(&self, room_id: &RoomId, event_id: &EventId) -> Option<bool> {
         self.pending_utds.lock().ok()?.take(room_id, event_id)
     }
 
+    pub(crate) fn note_resolved_before_registration(&self, room_id: &RoomId, event_id: &EventId) {
+        if let Ok(mut gap) = self.gap.lock() {
+            let _ = gap.early_resolved.remember(room_id, event_id, true);
+        }
+    }
+
+    /// Claim a gap row before reading the cache. False when it was delivered or
+    /// is already being published, so a replay cannot add a row.
+    pub(crate) fn begin_gap_utd(&self, room_id: &RoomId, event_id: &EventId) -> bool {
+        let Ok(mut gap) = self.gap.lock() else {
+            return false;
+        };
+        if gap.delivered.contains(room_id, event_id)
+            || gap.awaiting_publish.contains(room_id, event_id)
+            || gap.replacement_owner.contains(room_id, event_id)
+        {
+            return false;
+        }
+        let early = gap.early_resolved.take(room_id, event_id).is_some();
+        let _ = gap.awaiting_publish.remember(room_id, event_id, early);
+        true
+    }
+
+    /// Call after the placeholder is queued. `Some(true)` means the observer
+    /// reported the key while the row was waiting, so the fetch replaces it.
+    pub(crate) fn publish_gap_utd(
+        &self,
+        room_id: &RoomId,
+        event_id: &EventId,
+    ) -> Option<bool> {
+        let mut gap = self.gap.lock().ok()?;
+        let early = gap.awaiting_publish.take(room_id, event_id)?;
+        if !early {
+            let _ = gap.replacement_owner.remember(room_id, event_id, true);
+        }
+        Some(early)
+    }
+
+    pub(crate) fn resolve_gap_utd(
+        &self,
+        room_id: &RoomId,
+        event_id: &EventId,
+    ) -> GapResolution {
+        let Ok(mut gap) = self.gap.lock() else {
+            return GapResolution::NotGap;
+        };
+        if gap.awaiting_publish.set_flag(room_id, event_id, true) {
+            return GapResolution::Deferred;
+        }
+        if gap.replacement_owner.take(room_id, event_id).is_some() {
+            // Claim it now: a fetch replaying during the observer's cache read
+            // must not publish a second row.
+            let _ = gap.delivered.remember(room_id, event_id, true);
+            return GapResolution::Owner;
+        }
+        GapResolution::NotGap
+    }
+
+    /// Claim a fetched row the SDK already decrypted. False when a row for this
+    /// event was already published, so a replay cannot add a decrypted copy.
+    pub(crate) fn claim_decrypted_gap_utd(
+        &self,
+        room_id: &RoomId,
+        event_id: &EventId,
+    ) -> bool {
+        let Ok(mut gap) = self.gap.lock() else {
+            return false;
+        };
+        if gap.delivered.contains(room_id, event_id)
+            || gap.awaiting_publish.contains(room_id, event_id)
+            || gap.replacement_owner.contains(room_id, event_id)
+        {
+            return false;
+        }
+        let _ = gap.delivered.remember(room_id, event_id, true);
+        true
+    }
+
+    /// The fetch delivered the row (or its replacement); no further row is owed.
+    pub(crate) fn settle_gap_utd(&self, room_id: &RoomId, event_id: &EventId) {
+        if let Ok(mut gap) = self.gap.lock() {
+            gap.awaiting_publish.take(room_id, event_id);
+            gap.replacement_owner.take(room_id, event_id);
+            let _ = gap.delivered.remember(room_id, event_id, true);
+        }
+    }
+
+    /// A stale or superseded fetch must leave no claim for the next lifecycle.
+    pub(crate) fn abandon_gap_utd(&self, room_id: &RoomId, event_id: &EventId) {
+        if let Ok(mut gap) = self.gap.lock() {
+            gap.awaiting_publish.take(room_id, event_id);
+            gap.replacement_owner.take(room_id, event_id);
+            gap.early_resolved.take(room_id, event_id);
+        }
+    }
+
+    pub(crate) fn gap_room_lock(&self, room_id: &RoomId) -> Arc<tokio::sync::Mutex<()>> {
+        let mut locks = self
+            .gap_room_locks
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        locks.retain(|_, lock| Arc::strong_count(lock) > 1);
+        Arc::clone(
+            locks
+                .entry(room_id.to_owned())
+                .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(()))),
+        )
+    }
+
+    #[cfg(test)]
+    pub(crate) fn hold_gap_publication(
+        &self,
+        receiver: tokio::sync::oneshot::Receiver<()>,
+    ) {
+        if let Ok(mut slot) = self.gap_publication.lock() {
+            *slot = Some(receiver);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn wait_gap_publication(&self) {
+        let receiver = self
+            .gap_publication
+            .lock()
+            .ok()
+            .and_then(|mut slot| slot.take());
+        if let Some(receiver) = receiver {
+            let _ = receiver.await;
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn gap_awaiting_publication(
+        &self,
+        room_id: &RoomId,
+        event_id: &EventId,
+    ) -> bool {
+        self.gap
+            .lock()
+            .map(|gap| gap.awaiting_publish.contains(room_id, event_id))
+            .unwrap_or(false)
+    }
+
     /// Publish the placeholder only while the producer still holds the UTD.
     /// Taking or evicting the entry uses the same lock, so a terminal that
     /// overtook the sync handler's await cannot be followed by a late
-    /// placeholder that recreates gate/Qt pending state.
-    pub(crate) fn publish_utd<F: FnOnce()>(&self, room_id: &RoomId, event_id: &EventId, publish: F) {
+    /// placeholder that recreates gate/Qt pending state. Returns false when
+    /// the entry was already taken or evicted, so nothing was published.
+    pub(crate) fn publish_utd<F: FnOnce()>(
+        &self,
+        room_id: &RoomId,
+        event_id: &EventId,
+        publish: F,
+    ) -> bool {
         let Ok(pending) = self.pending_utds.lock() else {
-            return;
+            return false;
         };
-        if pending.contains(room_id, event_id) {
-            publish();
+        if !pending.contains(room_id, event_id) {
+            return false;
         }
+        publish();
+        true
     }
 
     pub(crate) fn reset(&self) {
         if let Ok(mut pending) = self.pending_utds.lock() {
             *pending = PendingUtds::default();
+        }
+        if let Ok(mut gap) = self.gap.lock() {
+            *gap = GapUtds::default();
+        }
+        #[cfg(test)]
+        if let Ok(mut publication) = self.gap_publication.lock() {
+            *publication = None;
         }
         self.catchup.begin(0);
     }
@@ -339,17 +547,115 @@ mod tests {
     }
 
     #[test]
+    fn a_duplicate_utd_registration_keeps_the_first_backlog_mark() {
+        let notify = SyncNotify::default();
+        let room = room_id!("!r:example.org");
+        let id = event_id!("$dup:example.org");
+        let _ = notify.remember_utd(room, id, true);
+        let _ = notify.remember_utd(room, id, false);
+        assert_eq!(notify.take_utd(room, id), Some(true));
+    }
+
+    #[test]
+    fn a_gap_row_defers_the_observer_until_its_placeholder_is_published() {
+        let notify = SyncNotify::default();
+        let room = room_id!("!r:example.org");
+        let id = event_id!("$gap:example.org");
+        assert!(notify.begin_gap_utd(room, id));
+        assert!(!notify.begin_gap_utd(room, id), "a replay is already claimed");
+        assert!(matches!(
+            notify.resolve_gap_utd(room, id),
+            GapResolution::Deferred
+        ));
+        assert_eq!(notify.publish_gap_utd(room, id), Some(true));
+        notify.settle_gap_utd(room, id);
+        assert!(!notify.begin_gap_utd(room, id), "a delivered row is final");
+    }
+
+    #[test]
+    fn a_published_gap_row_gives_the_observer_the_single_replacement() {
+        let notify = SyncNotify::default();
+        let room = room_id!("!r:example.org");
+        let id = event_id!("$pub:example.org");
+        assert!(notify.begin_gap_utd(room, id));
+        assert_eq!(notify.publish_gap_utd(room, id), Some(false));
+        assert!(matches!(
+            notify.resolve_gap_utd(room, id),
+            GapResolution::Owner
+        ));
+        assert!(matches!(
+            notify.resolve_gap_utd(room, id),
+            GapResolution::NotGap
+        ));
+        notify.settle_gap_utd(room, id);
+        assert!(!notify.begin_gap_utd(room, id));
+    }
+
+    #[test]
+    fn a_decrypted_fetched_row_is_claimed_once() {
+        let notify = SyncNotify::default();
+        let room = room_id!("!r:example.org");
+        let id = event_id!("$dec:example.org");
+        assert!(notify.claim_decrypted_gap_utd(room, id));
+        assert!(
+            !notify.claim_decrypted_gap_utd(room, id),
+            "a decrypted replay is not a second row"
+        );
+        let pending = event_id!("$pending:example.org");
+        assert!(notify.begin_gap_utd(room, pending));
+        assert!(
+            !notify.claim_decrypted_gap_utd(room, pending),
+            "a row awaiting publication is not replaced by a decrypted copy"
+        );
+        notify.abandon_gap_utd(room, pending);
+    }
+
+    #[test]
+    fn a_stale_gap_claim_is_abandoned_for_the_next_lifecycle() {
+        let notify = SyncNotify::default();
+        let room = room_id!("!r:example.org");
+        let id = event_id!("$stale:example.org");
+        assert!(notify.begin_gap_utd(room, id));
+        notify.abandon_gap_utd(room, id);
+        assert!(notify.begin_gap_utd(room, id));
+        assert_eq!(notify.publish_gap_utd(room, id), Some(false));
+    }
+
+    #[test]
     fn a_placeholder_is_published_only_while_its_utd_is_pending() {
         let notify = SyncNotify::default();
         let room = room_id!("!r:example.org");
         let id = event_id!("$a:example.org");
-        let _ = notify.remember_utd(room, id, false);
+        assert!(notify.remember_utd(room, id, false).0);
         let mut calls = 0;
-        notify.publish_utd(room, id, || calls += 1);
+        assert!(notify.publish_utd(room, id, || calls += 1));
         assert_eq!(calls, 1, "a pending entry publishes");
         assert_eq!(notify.take_utd(room, id), Some(false));
-        notify.publish_utd(room, id, || calls += 1);
+        assert!(!notify.publish_utd(room, id, || calls += 1));
         assert_eq!(calls, 1, "a taken entry publishes nothing");
+    }
+
+    #[test]
+    fn an_eviction_is_not_a_duplicate_registration() {
+        let mut pending = PendingUtds::default();
+        let room = room_id!("!r:example.org");
+        let first = EventId::parse("$first:example.org").unwrap();
+        assert_eq!(pending.remember(room, &first, true), (true, None));
+        assert_eq!(pending.remember(room, &first, false), (false, None));
+        for i in 0..MAX_PENDING_UTDS - 1 {
+            let id = EventId::parse(format!("$fill{i}:example.org")).unwrap();
+            let _ = pending.remember(room, &id, false);
+        }
+        let newest = EventId::parse("$newest:example.org").unwrap();
+        let (inserted, evicted) = pending.remember(room, &newest, false);
+        assert!(inserted);
+        assert_eq!(
+            evicted,
+            Some((room.to_owned(), EventId::parse("$first:example.org").unwrap())),
+            "the oldest entry is the one evicted"
+        );
+        assert_eq!(pending.take(room, &first), None);
+        assert_eq!(pending.take(room, &newest), Some(false));
     }
 
     #[test]
@@ -359,7 +665,7 @@ mod tests {
         let mut evicted = Vec::new();
         for i in 0..(MAX_PENDING_UTDS + 10) {
             let id = EventId::parse(format!("$e{i}:example.org")).unwrap();
-            if let Some((_, old)) = pending.remember(room, &id, false) {
+            if let (_, Some((_, old))) = pending.remember(room, &id, false) {
                 evicted.push(old.to_string());
             }
         }
