@@ -39,6 +39,7 @@
 #include "app/RoomInfoController.h"
 #include "app/SnippetStore.h"
 #include "app/SettingsManager.h"
+#include "app/ShortcutRegistry.h"
 #include "matrix/MockMatrixClient.h"
 #include "models/AttachmentQueueModel.h"
 #include "models/MessageComposer.h"
@@ -3680,6 +3681,79 @@ private slots:
         QTest::keyClick(m_window, Qt::Key_Escape);
         QTest::qWait(40);
         QVERIFY(!emoji->property("visible").toBool());
+    }
+
+    void sharedKeysOperateOnEmojiCompletionWithoutSending_data() { modeColumn(); }
+    void sharedKeysOperateOnEmojiCompletionWithoutSending()
+    {
+        QFETCH(QString, mode);
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        auto *settings = m_controller->settings();
+        auto *shortcuts = m_controller->shortcuts();
+        ModeScope scope{settings, settings->composerMode(), m_controller->composer()};
+        const auto restore = qScopeGuard([&] {
+            shortcuts->resetToDefault(QStringLiteral("dialog.activate"));
+            shortcuts->resetToDefault(QStringLiteral("dialog.close"));
+        });
+        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.activate"),
+                                      QStringLiteral("Ctrl+Shift+Y")), QString());
+        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.close"),
+                                      QStringLiteral("Ctrl+Return")), QString());
+        auto *editor = editorFor(mode);
+        QVERIFY(editor);
+        auto *emoji = m_root->findChild<QObject *>(QStringLiteral("emojiCompletionPopup"));
+        QVERIFY(emoji);
+        for (const char c : { 'a', ' ', ':', 's', 'm' })
+            QTest::keyClick(m_window, c);
+        QTRY_VERIFY(emoji->property("visible").toBool());
+        QVERIFY(emoji->property("count").toInt() > 1);
+        const int caret = editor->property("cursorPosition").toInt();
+        QTest::keyClick(m_window, Qt::Key_J, Qt::ControlModifier);
+        QCOMPARE(emoji->property("currentIndex").toInt(), 1);
+        QTest::keyClick(m_window, Qt::Key_K, Qt::ControlModifier);
+        QCOMPARE(emoji->property("currentIndex").toInt(), 0);
+        QTest::keyPress(m_window, Qt::Key_Return, Qt::ControlModifier);
+        QTRY_VERIFY(!emoji->property("visible").toBool());
+        QKeyEvent repeat(QEvent::KeyPress, Qt::Key_Return, Qt::ControlModifier,
+                         QStringLiteral("\r"), true);
+        QCoreApplication::sendEvent(m_window, &repeat);
+        QTest::keyRelease(m_window, Qt::Key_Return, Qt::ControlModifier);
+        QVERIFY(editor->hasActiveFocus());
+        QCOMPARE(editor->property("cursorPosition").toInt(), caret);
+        QCOMPARE(editorText(editor, mode), QStringLiteral("a :sm"));
+
+        QTest::keyClick(m_window, Qt::Key_I);
+        QTRY_VERIFY(emoji->property("visible").toBool());
+        const auto rows = emoji->property("completions").toList();
+        QVERIFY(!rows.isEmpty());
+        const auto glyph = rows.first().toMap().value(QStringLiteral("emoji")).toString();
+        QVERIFY(!glyph.isEmpty());
+        QTest::keyClick(m_window, Qt::Key_Y, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_VERIFY(!emoji->property("visible").toBool());
+        const QString expected = QStringLiteral("a ") + glyph
+            + (mode == QStringLiteral("rich") ? QString() : QStringLiteral(" "));
+        QCOMPARE(editorText(editor, mode), expected);
+        QCOMPARE(editor->property("cursorPosition").toInt(), expected.size());
+        QVERIFY(editor->hasActiveFocus());
+
+        QTest::keyClick(m_window, Qt::Key_Return, Qt::ControlModifier);
+        QTRY_VERIFY(editorText(editor, mode).isEmpty());
+        for (const char c : { 'a', ' ', ':', 's', 'm' })
+            QTest::keyClick(m_window, c);
+        QTRY_VERIFY(emoji->property("visible").toBool());
+        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.activate"),
+                                      QStringLiteral("Ctrl+Backspace")), QString());
+        QTest::keyClick(m_window, Qt::Key_Backspace, Qt::ControlModifier);
+        QCOMPARE(editorText(editor, mode), QStringLiteral("a :"));
+
+        QCOMPARE(shortcuts->resetToDefault(QStringLiteral("dialog.activate")), QString());
+        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.close"),
+                                      QStringLiteral("Ctrl+Backspace")), QString());
+        QTest::keyClick(m_window, Qt::Key_S);
+        QTest::keyClick(m_window, Qt::Key_M);
+        QTRY_VERIFY(emoji->property("visible").toBool());
+        QTest::keyClick(m_window, Qt::Key_Backspace, Qt::ControlModifier);
+        QCOMPARE(editorText(editor, mode), QStringLiteral("a :"));
     }
 
     void menuKeyAndShiftF10OpenTheComposerMenu_data() { modeColumn(); }

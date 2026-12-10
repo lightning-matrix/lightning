@@ -394,15 +394,31 @@ pub(crate) fn upload_timeout(bytes: u64) -> std::time::Duration {
 pub(crate) async fn prepare_spoiler(
     client: &Client,
     room: &Room,
+    mut request: SpoilerSend,
+    timelines: &crate::timeline::TimelineRegistry,
+    upload_bytes: u64,
+) -> Result<Value, String> {
+    // Do not report a timeout while the blocking source read is still running.
+    if let Some(path) = request.path.take() {
+        request.data = timelines
+            .read_attachment_path(path)
+            .await
+            .ok_or_else(|| "attachment file is not readable".to_owned())?;
+    }
+    tokio::time::timeout(
+        upload_timeout(upload_bytes),
+        upload_spoiler(client, room, request),
+    )
+    .await
+    .map_err(|_| "attachment upload timed out".to_owned())?
+}
+
+async fn upload_spoiler(
+    client: &Client,
+    room: &Room,
     request: SpoilerSend,
 ) -> Result<Value, String> {
-    let SpoilerSend { path, data, mut spec, poster, thread_root, in_reply_to } = request;
-    let data = match path {
-        Some(path) => tokio::fs::read(&path)
-            .await
-            .map_err(|_| "attachment file is not readable".to_owned())?,
-        None => data,
-    };
+    let SpoilerSend { data, mut spec, poster, thread_root, in_reply_to, .. } = request;
     if data.is_empty() {
         return Err("attachment data is empty".to_owned());
     }
@@ -463,17 +479,20 @@ pub(crate) async fn prepare_spoiler(
     }
 }
 
-pub(crate) async fn queue_spoiler(room: &Room, content: Value) -> Result<(), String> {
+pub(crate) async fn queue_spoiler(
+    room: &Room,
+    content: Value,
+) -> Result<Option<matrix_sdk::ruma::OwnedTransactionId>, String> {
     remember_local_spoiler(&content);
     let raw = serde_json::value::to_raw_value(&content)
         .map_err(|_| "The spoiler event could not be built.".to_owned())?;
     let queue = room.send_queue();
     queue.set_enabled(true);
-    queue
+    let handle = queue
         .send_raw(Raw::<AnyMessageLikeEventContent>::from_json(raw), "m.room.message".to_owned())
         .await
         .map_err(|_| "The spoiler event could not be queued.".to_owned())?;
-    Ok(())
+    Ok(crate::sendrecovery::handle_transaction_id(&handle))
 }
 
 #[cfg(test)]
