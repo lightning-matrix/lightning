@@ -162,6 +162,7 @@ GridLayout {
             sourceComponent: Label {
                 width: parent ? parent.width : implicitWidth
                 wrapMode: Text.WordWrap
+                objectName: "shortcutShadow_" + row.actionId
                 text: row.shadowNote
                 color: AppTheme.stormTextMuted
                 font.pixelSize: AppTheme.textMeta
