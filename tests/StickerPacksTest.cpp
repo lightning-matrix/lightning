@@ -45,7 +45,7 @@ public:
     QString lastFetchRoom;
     quint64 lastFetchOp = 0;
     quint64 lastSaveOp = 0;
-    QString sendRoom, sendRoot, sendUrl, sendBody, sendMime;
+    QString sendRoom, sendRoot, sendUrl, sendBody, sendMime, sendReply;
     quint64 sendWidth = 0, sendHeight = 0, sendSize = 0;
     QString saveShortcode, saveUrl, saveBody, saveMime, saveUsage;
     int uploadCalls = 0;
@@ -154,7 +154,7 @@ public:
     void sendSticker(const QString &roomId, const QString &rootId,
                      const QString &url, const QString &body,
                      const QString &mimetype, quint64 width, quint64 height,
-                     quint64 size) override
+                     quint64 size, const QString &replyToEventId) override
     {
         ++sendCalls;
         sendRoom = roomId;
@@ -165,6 +165,7 @@ public:
         sendWidth = width;
         sendHeight = height;
         sendSize = size;
+        sendReply = replyToEventId;
     }
     int roomsSetCalls = 0;
     QString roomsSetRoom, roomsSetKey, roomsSetNs;
@@ -625,6 +626,7 @@ private Q_SLOTS:
         QCOMPARE(client.sendCalls, 1);
         QCOMPARE(client.sendRoom, kRoom);
         QVERIFY(client.sendRoot.isEmpty());
+        QVERIFY(client.sendReply.isEmpty());
         QCOMPARE(client.sendUrl, kMxcA);
         QCOMPARE(client.sendBody, QStringLiteral("cat"));
         QCOMPARE(client.sendMime, QStringLiteral("image/png"));
@@ -644,9 +646,60 @@ private Q_SLOTS:
         manager.sendToThread(kRoom, root, manager.images()->get(0));
         QCOMPARE(client.sendCalls, 1);
         QCOMPARE(client.sendRoot, root);
+        QVERIFY(client.sendReply.isEmpty());
 
         manager.sendToThread(kRoom, QString(), manager.images()->get(0));
         QCOMPARE(client.sendCalls, 1);
+    }
+
+    void aReplyCarriesItsTargetToTheRoomAndThreadSends()
+    {
+        FakeClient client;
+        StickerPackManager manager;
+        manager.setClient(&client);
+        manager.applySnapshotForTest(kRoom, false, twoPacks());
+        const QString target = QStringLiteral("$target:example.org");
+        const QString root = QStringLiteral("$root:example.org");
+
+        manager.sendToRoom(kRoom, manager.images()->get(0), target);
+        QCOMPARE(client.sendCalls, 1);
+        QVERIFY(client.sendRoot.isEmpty());
+        QCOMPARE(client.sendReply, target);
+
+        manager.sendToThread(kRoom, root, manager.images()->get(0), target);
+        QCOMPARE(client.sendCalls, 2);
+        QCOMPARE(client.sendRoot, root);
+        QCOMPARE(client.sendReply, target);
+
+        const auto read = [](const QString &name) {
+            QFile f(QFileInfo(QString::fromUtf8(__FILE__)).dir().filePath(
+                QStringLiteral("../qml/") + name));
+            return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll())
+                                               : QString();
+        };
+        const QString bar = read(QStringLiteral("MessageComposerBar.qml"));
+        QVERIFY(!bar.isEmpty());
+        const int roomPicked = bar.indexOf(QStringLiteral("function onStickerPicked("));
+        QVERIFY(roomPicked >= 0);
+        const QString roomBody = bar.mid(roomPicked, 900);
+        QVERIFY(roomBody.contains(
+            QStringLiteral("app.stickers.sendToRoom(pane.roomId, image,")));
+        QVERIFY(roomBody.contains(
+            QStringLiteral("pane.composer.replyingToEventId")));
+        QVERIFY(roomBody.contains(
+            QStringLiteral("app.stickers.sendToThread(pane.roomId, threadRoot, image,")));
+        QVERIFY(roomBody.contains(QStringLiteral("pane.composer.clearReplyTarget()")));
+
+        const QString thread = read(QStringLiteral("ThreadPanel.qml"));
+        QVERIFY(!thread.isEmpty());
+        const int threadPicked =
+            thread.indexOf(QStringLiteral("function onThreadStickerPicked("));
+        QVERIFY(threadPicked >= 0);
+        const QString threadBody = thread.mid(threadPicked, 500);
+        QVERIFY(threadBody.contains(
+            QStringLiteral("app.stickers.sendToThread(pane.thread.roomId, pane.thread.rootEventId,")));
+        QVERIFY(threadBody.contains(QStringLiteral("pane.thread.replyToEventId")));
+        QVERIFY(threadBody.contains(QStringLiteral("pane.thread.cancelReply()")));
     }
 
     void aSendWithNoUrlIsRefusedRatherThanDispatched()
