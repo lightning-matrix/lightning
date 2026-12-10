@@ -1654,6 +1654,149 @@ ApplicationWindow {
         QTRY_VERIFY(rangeIds(list).isEmpty());
     }
 
+    void bodyCopyUsesTheWholeRangeInEitherDirection_data()
+    {
+        QTest::addColumn<bool>("older");
+        QTest::newRow("newer to older") << true;
+        QTest::newRow("older to newer") << false;
+    }
+
+    void bodyCopyUsesTheWholeRangeInEitherDirection()
+    {
+        QFETCH(bool, older);
+        openJoinedRoom();
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString room = m_controller->currentRoomId();
+        TimelineEvent a;
+        a.eventId = QStringLiteral("$copy-a:lightning.example");
+        a.sender = QStringLiteral("@peer:example.org");
+        a.timestamp = QDateTime::currentDateTimeUtc().addSecs(-1);
+        a.body = QStringLiteral("A\nsecond line");
+        TimelineEvent b = a;
+        b.eventId = QStringLiteral("$copy-b:lightning.example");
+        b.timestamp = a.timestamp.addSecs(1);
+        b.body = QStringLiteral("B");
+        mock->resetTimelineForTest(room, {a, b}, 0);
+        auto *model = m_controller->timeline();
+        auto *pane = item("timelinePane");
+        auto *view = item("timelineListView");
+        QVERIFY(pane && view);
+        QTRY_VERIFY(view->property("presentationReady").toBool());
+        auto *clipboard = QGuiApplication::clipboard();
+        const auto selected = [&] {
+            return pane->property("keyboardSelectedEventId").toString();
+        };
+        const auto copy = [&](Qt::Key key, Qt::KeyboardModifiers modifiers) {
+            clipboard->setText(QStringLiteral("untouched"));
+            QTest::keyClick(m_window, key, modifiers);
+        };
+        const QString timeFormat = m_controller->settings()->clockTimeFormat();
+        const QString singleWithContext = expectedBlocks(model, {b.eventId}, timeFormat);
+        QVERIFY(singleWithContext.endsWith(QStringLiteral("\nB")));
+        QTest::keyClick(m_window, Qt::Key_Space,
+                        Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_COMPARE(selected(), b.eventId);
+        copy(Qt::Key_C, Qt::ControlModifier);
+        QTRY_COMPARE(clipboard->text(), QStringLiteral("B"));
+        copy(Qt::Key_C, Qt::ShiftModifier);
+        QTRY_COMPARE(clipboard->text(), singleWithContext);
+        if (!older) {
+            QTest::keyClick(m_window, Qt::Key_K);
+            QTRY_COMPARE(selected(), a.eventId);
+        }
+
+        QTest::keyClick(m_window, older ? Qt::Key_K : Qt::Key_J, Qt::ShiftModifier);
+        QTRY_COMPARE(rangeIds(view), (QStringList{a.eventId, b.eventId}));
+        copy(Qt::Key_C, Qt::ControlModifier);
+        QTRY_COMPARE(clipboard->text(), QStringLiteral("A\nsecond line\n\nB"));
+        const QString withContext = expectedBlocks(model, {a.eventId, b.eventId}, timeFormat);
+        QVERIFY(!withContext.isEmpty());
+        copy(Qt::Key_C, Qt::ShiftModifier);
+        QTRY_COMPARE(clipboard->text(), withContext);
+
+        auto *registry = m_controller->shortcuts();
+        QCOMPARE(registry->setBinding(QStringLiteral("timeline.copyMessageText"),
+                                      QStringLiteral("Y")), QString());
+        copy(Qt::Key_Y, Qt::NoModifier);
+        QTRY_COMPARE(clipboard->text(), QStringLiteral("A\nsecond line\n\nB"));
+        QTest::keyClick(m_window, older ? Qt::Key_J : Qt::Key_K, Qt::ShiftModifier);
+        const TimelineEvent &anchor = older ? b : a;
+        QTRY_COMPARE(selected(), anchor.eventId);
+        QTRY_COMPARE(rangeIds(view), QStringList{anchor.eventId});
+        copy(Qt::Key_Y, Qt::NoModifier);
+        QTRY_COMPARE(clipboard->text(), anchor.body);
+
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QTRY_VERIFY(selected().isEmpty());
+        auto *editor = item("composerInput");
+        QTRY_VERIFY(editor && editor->hasActiveFocus());
+        clipboard->setText(QStringLiteral("untouched"));
+        QTest::keyClick(m_window, Qt::Key_Y);
+        QTRY_COMPARE(m_controller->composer()->text(), QStringLiteral("y"));
+        QCOMPARE(clipboard->text(), QStringLiteral("untouched"));
+        QVERIFY(QMetaObject::invokeMethod(editor, "selectAll"));
+        copy(Qt::Key_C, Qt::ControlModifier);
+        QTRY_COMPARE(clipboard->text(), QStringLiteral("y"));
+    }
+
+    void aRangeEndingOnAnUncaptionedFileStillCopiesTheOtherMessages()
+    {
+        openJoinedRoom();
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString room = m_controller->currentRoomId();
+        TimelineEvent a;
+        a.eventId = QStringLiteral("$edge-a:lightning.example");
+        a.sender = QStringLiteral("@peer:example.org");
+        a.timestamp = QDateTime::currentDateTimeUtc().addSecs(-2);
+        a.body = QStringLiteral("A");
+        TimelineEvent b = a;
+        b.eventId = QStringLiteral("$edge-b:lightning.example");
+        b.timestamp = a.timestamp.addSecs(1);
+        b.body = QStringLiteral("B");
+        TimelineEvent file = a;
+        file.eventId = QStringLiteral("$edge-file:lightning.example");
+        file.timestamp = b.timestamp.addSecs(1);
+        file.type = TimelineEvent::File;
+        file.body = QStringLiteral("notes.pdf");
+        file.mediaFilename = QStringLiteral("notes.pdf");
+        mock->resetTimelineForTest(room, {a, b, file}, 0);
+        auto *model = m_controller->timeline();
+        auto *pane = item("timelinePane");
+        auto *view = item("timelineListView");
+        QVERIFY(pane && view);
+        QTRY_VERIFY(view->property("presentationReady").toBool());
+        QCOMPARE(model->copyTextForEvent(file.eventId), QString());
+        const auto selected = [&] {
+            return pane->property("keyboardSelectedEventId").toString();
+        };
+        auto *clipboard = QGuiApplication::clipboard();
+        const auto copy = [&](Qt::KeyboardModifiers modifiers) {
+            clipboard->setText(QStringLiteral("untouched"));
+            QTest::keyClick(m_window, Qt::Key_C, modifiers);
+        };
+
+        QTest::keyClick(m_window, Qt::Key_Space,
+                        Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_COMPARE(selected(), file.eventId);
+        QTest::keyClick(m_window, Qt::Key_K);
+        QTest::keyClick(m_window, Qt::Key_K);
+        QTRY_COMPARE(selected(), a.eventId);
+        QTest::keyClick(m_window, Qt::Key_J, Qt::ShiftModifier);
+        QTest::keyClick(m_window, Qt::Key_J, Qt::ShiftModifier);
+        QTRY_COMPARE(selected(), file.eventId);
+        QTRY_COMPARE(rangeIds(view), (QStringList{a.eventId, b.eventId}));
+
+        copy(Qt::ControlModifier);
+        QTRY_COMPARE(clipboard->text(), QStringLiteral("A\n\nB"));
+        const QString withContext = expectedBlocks(
+            model, {a.eventId, b.eventId}, m_controller->settings()->clockTimeFormat());
+        QVERIFY(!withContext.isEmpty());
+        copy(Qt::ShiftModifier);
+        QTRY_COMPARE(clipboard->text(), withContext);
+    }
+
     void aForwardSelectionCarriesEachRowsTimeAndGoesOutInTimelineOrder()
     {
         openJoinedRoom();
@@ -1707,6 +1850,43 @@ ApplicationWindow {
         QVERIFY(QMetaObject::invokeMethod(older.delegate,
                                           "toggleSelectionForThisRow"));
         QCOMPARE(forward->selectedCount(), 2);
+
+        auto *shortcuts = m_controller->shortcuts();
+        const auto restore = qScopeGuard([&] { shortcuts->resetToDefault(QStringLiteral("dialog.submit")); });
+        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.submit"),
+                                      QStringLiteral("Ctrl+Return")), QString());
+        auto *pane = item("timelinePane");
+        auto *view = item("timelineListView");
+        QVERIFY(pane && view);
+        auto *picker = pane->findChild<QObject *>(QStringLiteral("forwardSelectionDialog"));
+        QVERIFY(picker);
+        auto *editor = item("composerInput");
+        QVERIFY(editor);
+        editor->forceActiveFocus();
+        QVERIFY(editor->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_Return, Qt::ControlModifier);
+        QVERIFY(!picker->property("visible").toBool());
+        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.submit"),
+                                      QStringLiteral("Ctrl+Shift+Y")), QString());
+        openSwitcher();
+        QTest::keyClick(m_window, Qt::Key_Y, Qt::ControlModifier | Qt::ShiftModifier);
+        QVERIFY(!picker->property("visible").toBool());
+        QVERIFY(switcher()->property("opened").toBool());
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QTRY_VERIFY(!switcher()->property("visible").toBool());
+        QCOMPARE(shortcuts->sequenceFor(QStringLiteral("app.openSettings")), QStringLiteral("Ctrl+,"));
+        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.submit"),
+                                      QStringLiteral("Ctrl+,")), QString());
+        view->forceActiveFocus();
+        QVERIFY(view->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_Comma, Qt::ControlModifier);
+        QTRY_VERIFY(picker->property("opened").toBool());
+        QCOMPARE(m_controller->currentScreen(), AppController::MainScreen);
+        QCOMPARE(forward->selectedCount(), 2);
+        QVERIFY(!forward->busy());
+        QCOMPARE(forward->progressTotal(), 0);
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QTRY_VERIFY(!picker->property("visible").toBool());
 
         QStringList sent;
         auto *mock = m_controller->findChild<MockMatrixClient *>();
@@ -2032,6 +2212,12 @@ Item {
         QTest::keyClick(m_window, Qt::Key_C, Qt::ControlModifier);
         QTRY_COMPARE(QGuiApplication::clipboard()->text(),
                      model->visibleTextForEvent(newest));
+        const QString singleWithContext = expectedBlocks(
+            model, {newest}, m_controller->settings()->clockTimeFormat());
+        QVERIFY(!singleWithContext.isEmpty());
+        QGuiApplication::clipboard()->clear();
+        QTest::keyClick(m_window, Qt::Key_C, Qt::ShiftModifier);
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(), singleWithContext);
         QTest::keyClick(m_window, Qt::Key_K, Qt::ShiftModifier);
         QTest::keyClick(m_window, Qt::Key_K, Qt::ShiftModifier);
         const QStringList ids = rangeIds(list);
@@ -2044,6 +2230,23 @@ Item {
         QGuiApplication::clipboard()->clear();
         QTest::keyClick(m_window, Qt::Key_C, Qt::ShiftModifier);
         QTRY_COMPARE(QGuiApplication::clipboard()->text(), expected);
+        QStringList bodies;
+        for (const auto &id : ids) {
+            const QString body = model->visibleTextForEvent(id);
+            QVERIFY(!body.isEmpty());
+            bodies.append(body);
+        }
+        QGuiApplication::clipboard()->clear();
+        QTest::keyClick(m_window, Qt::Key_C, Qt::ControlModifier);
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(),
+                     bodies.join(QStringLiteral("\n\n")));
+        QTest::keyClick(m_window, Qt::Key_J);
+        QTRY_VERIFY(rangeIds(list).isEmpty());
+        const QString selected = list->property("selectedEventId").toString();
+        QVERIFY(ids.contains(selected));
+        QGuiApplication::clipboard()->clear();
+        QTest::keyClick(m_window, Qt::Key_C, Qt::ControlModifier);
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(), model->visibleTextForEvent(selected));
         m_controller->thread()->close();
     }
 

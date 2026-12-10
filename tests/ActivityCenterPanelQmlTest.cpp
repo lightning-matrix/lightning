@@ -2,6 +2,8 @@
 
 #include <memory>
 
+#include <QClipboard>
+#include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -299,6 +301,93 @@ private Q_SLOTS:
         QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
     }
 
+    void modifiedDownUsesTheSharedBindingWhileSearching()
+    {
+        Fixture f;
+        QVERIFY(make(f));
+        auto *w = qobject_cast<QQuickWindow *>(f.window);
+        auto *field = f.panel->findChild<QQuickItem *>(QStringLiteral("activitySearch"));
+        QVERIFY(w && field);
+        QCOMPARE(f.shortcuts->setBinding(QStringLiteral("dialog.close"),
+                                         QStringLiteral("Ctrl+Down")), QString());
+        field->forceActiveFocus();
+        QTRY_VERIFY(field->hasActiveFocus());
+        QTest::keyClick(w, Qt::Key_Down, Qt::ControlModifier);
+        QTRY_VERIFY(!f.panel->property("visible").toBool());
+        QCOMPARE(f.activity->property("openCalls").toInt(), 0);
+    }
+
+    void searchCopiesSelectedTextBeforeSharedDismiss()
+    {
+        Fixture f;
+        QVERIFY(make(f));
+        auto *w = qobject_cast<QQuickWindow *>(f.window);
+        auto *field = f.panel->findChild<QQuickItem *>(QStringLiteral("activitySearch"));
+        QVERIFY(w && field);
+        field->forceActiveFocus();
+        QVERIFY(field->hasActiveFocus());
+        QTest::keyClick(w, Qt::Key_J);
+        QTest::keyClick(w, Qt::Key_A, Qt::ControlModifier);
+        QCOMPARE(field->property("selectedText").toString(), QStringLiteral("j"));
+        QGuiApplication::clipboard()->setText(QStringLiteral("untouched"));
+        QTest::keyClick(w, Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("j"));
+        QVERIFY(f.panel->property("opened").toBool());
+        QTest::keyClick(w, Qt::Key_Right);
+        QVERIFY(field->property("selectedText").toString().isEmpty());
+        QTest::keyClick(w, Qt::Key_C, Qt::ControlModifier);
+        QTRY_VERIFY(!f.panel->property("visible").toBool());
+        QCOMPARE(f.activity->property("openCalls").toInt(), 0);
+        QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
+    }
+
+    void sharedDialogActionsMoveBetweenSearchAndResults()
+    {
+        Fixture f;
+        QVERIFY(make(f));
+        auto *w = qobject_cast<QQuickWindow *>(f.window);
+        auto *field = f.panel->findChild<QQuickItem *>(QStringLiteral("activitySearch"));
+        QVERIFY(w && field);
+        QCOMPARE(f.shortcuts->setBinding(QStringLiteral("dialog.focusInput"),
+                                         QStringLiteral("Ctrl+L")), QString());
+        QCOMPARE(f.shortcuts->setBinding(QStringLiteral("dialog.activate"),
+                                         QStringLiteral("Ctrl+Return")), QString());
+        QCOMPARE(f.shortcuts->setBinding(QStringLiteral("dialog.nextItem"),
+                                         QStringLiteral("Ctrl+N")), QString());
+        QTRY_VERIFY(f.list->hasActiveFocus());
+        QTest::keyClick(w, Qt::Key_L, Qt::ControlModifier);
+        QTRY_VERIFY(field->hasActiveFocus());
+        QTest::keyClick(w, Qt::Key_J);
+        QCOMPARE(field->property("text").toString(), QStringLiteral("j"));
+        QTest::keyClick(w, Qt::Key_Left);
+        QCOMPARE(field->property("cursorPosition").toInt(), 0);
+
+        QTest::keyClick(w, Qt::Key_N, Qt::ControlModifier);
+        QTRY_VERIFY(f.list->hasActiveFocus());
+        QCOMPARE(f.list->property("currentIndex").toInt(), 0);
+        QCOMPARE(field->property("text").toString(), QStringLiteral("j"));
+        QCOMPARE(f.activity->property("openCalls").toInt(), 0);
+        QTest::keyClick(w, Qt::Key_N, Qt::ControlModifier);
+        QCOMPARE(f.list->property("currentIndex").toInt(), 1);
+
+        QTest::keyClick(w, Qt::Key_L, Qt::ControlModifier);
+        QTRY_VERIFY(field->hasActiveFocus());
+        QCOMPARE(field->property("cursorPosition").toInt(), 0);
+        QVERIFY(field->property("selectedText").toString().isEmpty());
+        QTest::keyClick(w, Qt::Key_Return, Qt::ControlModifier);
+        QCOMPARE(f.activity->property("openCalls").toInt(), 0);
+        QVERIFY(f.panel->property("opened").toBool());
+        QTest::keyClick(w, Qt::Key_K, Qt::ControlModifier);
+        QTRY_VERIFY(f.list->hasActiveFocus());
+        QCOMPARE(f.list->property("currentIndex").toInt(),
+                 f.list->property("count").toInt() - 1);
+        QTest::keyClick(w, Qt::Key_Return, Qt::ControlModifier);
+        QTRY_COMPARE(f.activity->property("openCalls").toInt(), 1);
+        QCOMPARE(f.activity->property("lastOpened").toString(), QStringLiteral("e39"));
+        QTRY_VERIFY(!f.panel->property("visible").toBool());
+        QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
+    }
+
     void escapeClearsTheSearchBeforeItClosesTheDialog()
     {
         Fixture f;
@@ -440,6 +529,75 @@ private Q_SLOTS:
         QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
         QCOMPARE(f.activity->property("olderPageCalls").toInt(), 1);
         QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
+    }
+
+    static QQuickItem *findByIconName(QQuickItem *item, const QString &icon)
+    {
+        if (!item)
+            return nullptr;
+        if (item->property("iconName").toString() == icon)
+            return item;
+        for (QQuickItem *child : item->childItems()) {
+            if (auto *found = findByIconName(child, icon))
+                return found;
+        }
+        return nullptr;
+    }
+
+    void aClickOnTheBackdropClosesThePanel()
+    {
+        Fixture f;
+        QVERIFY(make(f));
+        auto *w = qobject_cast<QQuickWindow *>(f.window);
+        QVERIFY(w);
+        QVERIFY(f.panel->property("visible").toBool());
+        const QRectF box(f.panel->property("x").toReal(), f.panel->property("y").toReal(),
+                         f.panel->property("width").toReal(), f.panel->property("height").toReal());
+        QVERIFY(box.left() > 40 && box.top() > 40);
+        QTest::mouseClick(w, Qt::LeftButton, {}, QPoint(10, 10));
+        QTRY_VERIFY(!f.panel->property("visible").toBool());
+        QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
+    }
+
+    void aClickInsideThePanelKeepsItOpen()
+    {
+        Fixture f;
+        QVERIFY(make(f));
+        auto *w = qobject_cast<QQuickWindow *>(f.window);
+        QVERIFY(w);
+        const QPoint padding(f.panel->property("x").toInt() + 6,
+                             f.panel->property("y").toInt() + f.panel->property("height").toInt() / 2);
+        QTest::mouseClick(w, Qt::LeftButton, {}, padding);
+        settle();
+        QVERIFY(f.panel->property("visible").toBool());
+    }
+
+    void aDragThatStartsInsideAndEndsOutsideKeepsThePanelOpen()
+    {
+        Fixture f;
+        QVERIFY(make(f));
+        auto *w = qobject_cast<QQuickWindow *>(f.window);
+        QVERIFY(w);
+        const QPoint start(f.panel->property("x").toInt() + 6,
+                           f.panel->property("y").toInt() + f.panel->property("height").toInt() / 2);
+        const QPoint end(10, 10);
+        QTest::mousePress(w, Qt::LeftButton, {}, start);
+        for (int step = 1; step <= 8; ++step)
+            QTest::mouseMove(w, start + (end - start) * step / 8);
+        QTest::mouseRelease(w, Qt::LeftButton, {}, end);
+        settle();
+        QVERIFY(f.panel->property("visible").toBool());
+    }
+
+    void theCloseButtonStillClosesThePanel()
+    {
+        Fixture f;
+        QVERIFY(make(f));
+        auto *button = findByIconName(qobject_cast<QQuickItem *>(f.panel->property("contentItem").value<QObject *>()),
+                                      QStringLiteral("close"));
+        QVERIFY(button);
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QTRY_VERIFY(!f.panel->property("visible").toBool());
     }
 
     void dialogKeysNavigateCloseAndStayInsideTheModal()
@@ -823,12 +981,148 @@ private Q_SLOTS:
                  "the focused list must show its current row");
     }
 
+    void pointerAndKeyboardHighlightTheSameRowTheyWouldOpen()
+    {
+        Fixture f;
+        QVERIFY(make(f));
+        auto *w = qobject_cast<QQuickWindow *>(f.window);
+        QVERIFY(w);
+        QVERIFY(f.activity->setProperty("activityHasMore", false));
+        QCOMPARE(f.shortcuts->setBinding(QStringLiteral("dialog.activate"),
+                                         QStringLiteral("Ctrl+Return")), QString());
+        QTRY_VERIFY(row(f, 0) && row(f, 1) && row(f, 2));
+        auto *first = row(f, 0);
+        auto *second = row(f, 1);
+        auto *third = row(f, 2);
+        const auto centre = [](QQuickItem *item) {
+            return item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
+        };
+        const auto hasOutline = [](QQuickItem *item) {
+            auto *ring = item->findChild<QQuickItem *>(QStringLiteral("activityRowFocusRing"));
+            return ring && ring->isVisible();
+        };
+        const QColor normal = first->property("color").value<QColor>();
+        const QColor secondNormal = second->property("color").value<QColor>();
+        const QColor thirdNormal = third->property("color").value<QColor>();
+        const QPoint parked = centre(first);
+        QTest::mouseMove(w, parked);
+        QTRY_VERIFY(first->property("color").value<QColor>() != normal);
+
+        QTest::keyClick(w, Qt::Key_J, Qt::ControlModifier);
+        QCOMPARE(f.list->property("currentIndex").toInt(), 1);
+        QCOMPARE(first->property("color").value<QColor>(), normal);
+        QVERIFY(hasOutline(second));
+        QVERIFY(f.list->setProperty("contentY", second->y() - first->y()));
+        settle();
+        QVERIFY(second->contains(second->mapFromScene(parked)));
+        QCOMPARE(second->property("color").value<QColor>(), secondNormal);
+        QVERIFY(hasOutline(second));
+
+        QTest::mouseMove(w, centre(third));
+        QTRY_COMPARE(f.list->property("currentIndex").toInt(), 2);
+        QVERIFY(third->property("color").value<QColor>() != thirdNormal);
+        QVERIFY(!hasOutline(second) && !hasOutline(third));
+        QTest::keyClick(w, Qt::Key_Return, Qt::ControlModifier);
+        QTRY_COMPARE(f.activity->property("openCalls").toInt(), 1);
+        QCOMPARE(f.activity->property("lastOpened").toString(), QStringLiteral("e3"));
+        QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
+    }
+
     void theActivityListHasAMiddleClickScroller()
     {
         Fixture f;
         QVERIFY(make(f));
         QVERIFY(f.panel->findChild<QObject *>(
             QStringLiteral("activityMiddleClickScroller")));
+    }
+
+    void dialogDismissClosesOnlyTheOptionsMenuFirst_data()
+    {
+        QTest::addColumn<bool>("rebound");
+        QTest::newRow("default") << false;
+        QTest::newRow("rebound") << true;
+    }
+
+    void dialogDismissClosesOnlyTheOptionsMenuFirst()
+    {
+        QFETCH(bool, rebound);
+        Fixture f;
+        QVERIFY(make(f));
+        auto *w = qobject_cast<QQuickWindow *>(f.window);
+        auto *button = f.panel->findChild<QQuickItem *>(QStringLiteral("activityOptionsButton"));
+        auto *menu = f.panel->findChild<QObject *>(QStringLiteral("activityOptionsMenu"));
+        QVERIFY(w && button && menu);
+        if (rebound)
+            QCOMPARE(f.shortcuts->setBinding(QStringLiteral("dialog.close"),
+                                             QStringLiteral("Alt+L")), QString());
+        const auto key = rebound ? Qt::Key_L : Qt::Key_C;
+        const auto modifiers = rebound ? Qt::AltModifier : Qt::ControlModifier;
+
+        button->forceActiveFocus();
+        QTest::keyClick(w, Qt::Key_Return);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QTest::keyClick(w, key, modifiers);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QVERIFY(f.panel->property("opened").toBool());
+        QCOMPARE(f.activity->property("releaseCalls").toInt(), 0);
+        QTRY_VERIFY(button->hasActiveFocus());
+        QKeyEvent repeat(QEvent::KeyPress, key, modifiers, QString(), true);
+        QCoreApplication::sendEvent(w, &repeat);
+        settle();
+        QVERIFY(f.panel->property("opened").toBool());
+        QCOMPARE(f.activity->property("releaseCalls").toInt(), 0);
+
+        QTest::keyClick(w, key, modifiers);
+        QTRY_VERIFY(!f.panel->property("visible").toBool());
+        QCOMPARE(f.activity->property("releaseCalls").toInt(), 1);
+        QCOMPARE(f.activity->property("openCalls").toInt(), 0);
+        QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
+    }
+
+    void dialogKeysNavigateAndActivateTheOptionsMenuWithoutMovingActivity()
+    {
+        Fixture f;
+        QVERIFY(make(f));
+        auto *w = qobject_cast<QQuickWindow *>(f.window);
+        auto *button = f.panel->findChild<QQuickItem *>(QStringLiteral("activityOptionsButton"));
+        auto *menu = f.panel->findChild<QObject *>(QStringLiteral("activityOptionsMenu"));
+        QVERIFY(w && button && menu);
+        QCOMPARE(f.shortcuts->setBinding(QStringLiteral("dialog.nextItem"),
+                                         QStringLiteral("Ctrl+N")), QString());
+        QCOMPARE(f.shortcuts->setBinding(QStringLiteral("dialog.activate"),
+                                         QStringLiteral("Alt+Return")), QString());
+        QCOMPARE(f.shortcuts->setBinding(QStringLiteral("dialog.focusInput"),
+                                         QStringLiteral("Ctrl+F")), QString());
+        QTest::keyClick(w, Qt::Key_N, Qt::ControlModifier);
+        QCOMPARE(f.list->property("currentIndex").toInt(), 1);
+
+        button->forceActiveFocus();
+        QTest::keyClick(w, Qt::Key_Return);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(menu->property("currentIndex").toInt(), -1);
+        QTest::keyClick(w, Qt::Key_F, Qt::ControlModifier);
+        auto *field = f.panel->findChild<QQuickItem *>(QStringLiteral("activitySearch"));
+        QVERIFY(field && !field->hasActiveFocus());
+        QVERIFY(menu->property("opened").toBool());
+        QCOMPARE(f.window->property("findCalls").toInt(), 0);
+        QTest::keyClick(w, Qt::Key_N, Qt::ControlModifier);
+        QCOMPARE(menu->property("currentIndex").toInt(), 1);
+        QTest::keyClick(w, Qt::Key_N, Qt::ControlModifier);
+        QCOMPARE(menu->property("currentIndex").toInt(), 2);
+        QTest::keyClick(w, Qt::Key_K, Qt::ControlModifier);
+        QCOMPARE(menu->property("currentIndex").toInt(), 1);
+        QCOMPARE(f.list->property("currentIndex").toInt(), 1);
+        QCOMPARE(f.activity->property("readHorizonDays").toInt(), 60);
+        QCOMPARE(f.activity->property("openCalls").toInt(), 0);
+        QCOMPARE(f.window->property("mainActionCalls").toInt(), 0);
+
+        QTest::keyClick(w, Qt::Key_Return, Qt::AltModifier);
+        QTRY_COMPARE(f.activity->property("readHorizonDays").toInt(), 7);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QVERIFY(f.panel->property("opened").toBool());
+        QTRY_VERIFY(button->hasActiveFocus());
+        QCOMPARE(f.activity->property("openCalls").toInt(), 0);
+        QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
     }
 
     void theOptionsMenuSetsTheReadHorizon()
