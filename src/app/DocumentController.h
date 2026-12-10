@@ -52,27 +52,22 @@ public:
     Q_INVOKABLE bool createDocument(const QString &roomId,
                                     const QString &title,
                                     const QString &initChangeBase64);
-    // Captures account/room/root for one existing document and subscribes to
-    // its product events. Text arrives through applyRemotePatch; until the
-    // first patch the editor stays in "loading" and cannot edit.
+    // Text arrives through applyRemotePatch; the editor stays in "loading" until then.
     Q_INVOKABLE bool openDocument(const QString &accountId,
                                   const QString &roomId,
                                   const QString &rootEventId,
                                   const QString &docUuid,
                                   const QString &actorNonce);
     Q_INVOKABLE bool appendEdits(const QStringList &base64Changes);
-    // Applies one local UTF-16 edit span to the mirror text. The span is
-    // handed to the CRDT layer through localEditRequested; it is never
-    // emitted for remote patches.
+    Q_INVOKABLE void acknowledgeLocalEdits(int count);
+    // Spans reach the CRDT layer only through localEditRequested, never for remote patches.
     Q_INVOKABLE bool applyLocalEdit(int startUtf16, int deleteCountUtf16,
                                     const QString &insertedText);
     Q_INVOKABLE void setSelection(int startUtf16, int endUtf16);
     Q_INVOKABLE void flush();
     Q_INVOKABLE void close();
 
-    // Applies a remote CRDT patch result (full current text + heads) under
-    // the echo-suppression guard: no localEditRequested, no send. Stale
-    // generations and foreign scopes are ignored.
+    // Echo-suppressed: never emits localEditRequested or sends.
     bool applyRemotePatch(const QString &newText, const QStringList &newHeads,
                           quint64 viewGeneration);
     void handleRoomLeft();
@@ -114,7 +109,7 @@ private:
     void setStatus(const QString &status, const QString &error = QString());
     void clearScope();
     void retireScope(const QString &error);
-    void subscribeToCaptured();
+    bool subscribeToCaptured();
     void unsubscribeCaptured();
     static bool splitBatches(const QStringList &changes,
                              QVector<QStringList> *batches);

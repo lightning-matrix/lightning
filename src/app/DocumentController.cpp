@@ -62,6 +62,11 @@ bool DocumentController::createDocument(const QString &roomId,
         setStatus(QStringLiteral("failed"), QStringLiteral("already_open"));
         return false;
     }
+    if (m_client->currentUserId().isEmpty()) {
+        setStatus(QStringLiteral("unavailable"),
+                  QStringLiteral("account_mismatch"));
+        return false;
+    }
     m_accountId = m_client->currentUserId();
     m_roomId = roomId;
     m_docUuid = QUuid::createUuid().toString(QUuid::Id128);
@@ -69,8 +74,13 @@ bool DocumentController::createDocument(const QString &roomId,
     m_rootOp = m_client->createDocument(roomId, m_docUuid, title,
                                         m_actorNonce, initChangeBase64, 0);
     if (m_rootOp == 0) {
+        m_accountId.clear();
+        m_roomId.clear();
+        m_docUuid.clear();
+        m_actorNonce.clear();
         setStatus(QStringLiteral("unavailable"),
                   QStringLiteral("unsupported"));
+        Q_EMIT scopeChanged();
         return false;
     }
     m_batches.insert(m_rootOp, Batch{ BatchKind::Root, BatchState::Saving });
@@ -107,7 +117,17 @@ bool DocumentController::openDocument(const QString &accountId,
     m_documentId = rootEventId;
     m_docUuid = docUuid;
     m_actorNonce = actorNonce;
-    subscribeToCaptured();
+    if (!subscribeToCaptured()) {
+        m_accountId.clear();
+        m_roomId.clear();
+        m_documentId.clear();
+        m_docUuid.clear();
+        m_actorNonce.clear();
+        setStatus(QStringLiteral("unavailable"),
+                  QStringLiteral("unsupported"));
+        Q_EMIT scopeChanged();
+        return false;
+    }
     setStatus(QStringLiteral("loading"));
     Q_EMIT scopeChanged();
     Q_EMIT textChanged();
@@ -142,6 +162,15 @@ bool DocumentController::appendEdits(const QStringList &base64Changes)
     return true;
 }
 
+void DocumentController::acknowledgeLocalEdits(int count)
+{
+    if (count <= 0 || m_pendingSpans == 0)
+        return;
+    m_pendingSpans = qMax(0, m_pendingSpans - count);
+    Q_EMIT textChanged();
+    updateStatus();
+}
+
 bool DocumentController::applyLocalEdit(int startUtf16, int deleteCountUtf16,
                                         const QString &insertedText)
 {
@@ -153,9 +182,13 @@ bool DocumentController::applyLocalEdit(int startUtf16, int deleteCountUtf16,
     }
     const int length = int(m_text.size());
     if (startUtf16 < 0 || startUtf16 > length || deleteCountUtf16 < 0
-        || startUtf16 + deleteCountUtf16 > length
-        || !isUtf16Boundary(m_text, startUtf16)
-        || !isUtf16Boundary(m_text, startUtf16 + deleteCountUtf16)
+        || deleteCountUtf16 > length - startUtf16) {
+        setStatus(m_status, QStringLiteral("invalid_edit"));
+        return false;
+    }
+    const int endUtf16 = startUtf16 + deleteCountUtf16;
+    if (!isUtf16Boundary(m_text, startUtf16)
+        || !isUtf16Boundary(m_text, endUtf16)
         || hasUnpairedSurrogate(insertedText)
         || m_pendingSpans >= kMaxPendingSpans) {
         setStatus(m_status, QStringLiteral("invalid_edit"));
@@ -170,8 +203,9 @@ bool DocumentController::applyLocalEdit(int startUtf16, int deleteCountUtf16,
     m_text = next;
     m_selectionStart = m_selectionEnd = startUtf16 + int(insertedText.size());
     ++m_pendingSpans;
-    if (m_status == QLatin1String("shared"))
-        setStatus(QStringLiteral("saving"));
+    setStatus(m_status == QLatin1String("shared") ? QStringLiteral("saving")
+                                                  : m_status,
+              QString());
     Q_EMIT textChanged();
     Q_EMIT localEditRequested(startUtf16, deleteCountUtf16, insertedText);
     return true;
@@ -196,9 +230,9 @@ bool DocumentController::applyRemotePatch(const QString &newText,
                                           const QStringList &newHeads,
                                           quint64 viewGeneration)
 {
-    if (m_documentId.isEmpty() || m_rootOp != 0)
+    if (m_documentId.isEmpty() || m_rootOp != 0 || m_viewGeneration == 0)
         return false;
-    if (m_viewGeneration != 0 && viewGeneration != m_viewGeneration)
+    if (viewGeneration != m_viewGeneration)
         return false;
     if (newText.toUtf8().size() > kMaxTextUtf8Bytes
         || newHeads.size() > kMaxHeads || hasUnpairedSurrogate(newText)) {
@@ -215,7 +249,12 @@ bool DocumentController::applyRemotePatch(const QString &newText,
            && m_text.at(oldLength - 1 - suffix)
                   == newText.at(int(newText.size()) - 1 - suffix))
         ++suffix;
+    struct RemoteGuard {
+        bool *flag;
+        ~RemoteGuard() { *flag = false; }
+    };
     m_applyingRemote = true;
+    const RemoteGuard guard{ &m_applyingRemote };
     m_text = newText;
     m_selectionStart = snapToBoundary(
         m_text,
@@ -228,9 +267,10 @@ bool DocumentController::applyRemotePatch(const QString &newText,
     if (m_selectionStart > m_selectionEnd)
         std::swap(m_selectionStart, m_selectionEnd);
     m_heads = newHeads;
-    m_applyingRemote = false;
     if (m_status == QLatin1String("loading"))
         setStatus(QStringLiteral("shared"));
+    else if (!m_error.isEmpty())
+        setStatus(m_status, QString());
     Q_EMIT textChanged();
     return true;
 }
@@ -291,13 +331,15 @@ void DocumentController::retireScope(const QString &error)
     Q_EMIT changed();
 }
 
-void DocumentController::subscribeToCaptured()
+bool DocumentController::subscribeToCaptured()
 {
+    // The bridge holds one product view, so opening a document replaces any playback subscription (arbitration deferred to pj-doc-11).
     m_viewGeneration = 0;
     if (!m_client || m_roomId.isEmpty() || m_documentId.isEmpty())
-        return;
+        return false;
     m_viewGeneration =
         m_client->subscribeProductEvents(m_roomId, m_documentId, QString());
+    return m_viewGeneration != 0;
 }
 
 void DocumentController::unsubscribeCaptured()
@@ -417,8 +459,7 @@ void DocumentController::onProductEventFinished(
     Q_UNUSED(shared);
     if (!roomId.isEmpty() && roomId != m_roomId)
         return;
-    if (m_viewGeneration != 0 && viewGeneration != 0
-        && viewGeneration != m_viewGeneration)
+    if (m_viewGeneration != 0 && viewGeneration != m_viewGeneration)
         return;
     if (!documentId.isEmpty() && documentId != m_documentId
         && documentId != m_docUuid)
@@ -444,12 +485,6 @@ void DocumentController::onProductEventFinished(
             Q_EMIT scopeChanged();
         }
         m_batches.erase(it);
-        if (batchKind == BatchKind::Change && m_pendingSpans > 0
-            && m_buffer.isEmpty()) {
-            // Byte batches queued by appendEdits carry the spans' changes.
-            m_pendingSpans = 0;
-            Q_EMIT textChanged();
-        }
         updateStatus();
         if (batchKind == BatchKind::Root && !m_buffer.isEmpty())
             flushBuffered();
