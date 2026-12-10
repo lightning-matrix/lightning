@@ -1563,6 +1563,7 @@ set(APP_QML_FILES
     qml/ChangePasswordSection.qml
     qml/PhotoMetadataSetting.qml
     qml/StickerPacksSettings.qml
+    qml/RoomPackCreateRow.qml
     qml/RoomKeyExportSection.qml
     qml/ReportMessageDialog.qml
     qml/ForwardMessageDialog.qml
@@ -4448,6 +4449,8 @@ if(BUILD_TESTING)
     # markup is never interpreted and a missing value never renders as "".
     qt_add_executable(profile-activity-test
         tests/ProfileActivityTest.cpp
+        src/crypto/IdentityChangeModel.h
+        src/crypto/IdentityChangeModel.cpp
         src/models/TimelineModel.h
         src/models/TimelineModel.cpp
         src/profile/UserProfileResolver.h
