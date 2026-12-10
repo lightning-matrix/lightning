@@ -6784,7 +6784,7 @@ mod tests {
         use matrix_sdk::ruma::ServerName;
         let server = |name: &str| ServerName::parse(name).unwrap().to_owned();
         let acl: RoomServerAclEventContent = serde_json::from_value(json!({
-            "allow": [],
+            "allow": ["example.org", "good.example"],
             "deny": ["blocked.example"],
             "allow_ip_literals": false,
         }))
@@ -8826,7 +8826,7 @@ mod member_freshness_tests {
         assert_eq!(first["ok"], json!(true), "{first}");
         assert_eq!(first["current"], json!(true), "{first}");
         assert_eq!(first["joined_count"], json!(3), "{first}");
-        assert_eq!(first["via"], json!(["example.org"]), "{first}");
+        assert_eq!(first["via"], json!(["example.org", "localhost"]), "{first}");
 
         rt.block_on(async {
             let ban = json!({
