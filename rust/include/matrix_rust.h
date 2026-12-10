@@ -2556,6 +2556,28 @@ char *mx_rust_change_password(void *client,
                               bool logout_devices,
                               unsigned long long op_id);
 char *mx_rust_password_change_probe(void *client, unsigned long long op_id);
+/* Account management: the m.3pid_changes capability + OAuth account page
+   (account_probe), the email 3PIDs (account_emails), the email token/SID
+   (email_token_result), and UIA-parked add/deactivate (email_add_result,
+   account_deactivate_result). Neither an address, the client secret nor
+   the sid is logged in Rust; only categories cross back. */
+char *mx_rust_account_probe(void *client, unsigned long long op_id);
+char *mx_rust_account_emails(void *client, unsigned long long op_id);
+char *mx_rust_email_token_request(void *client,
+                                  const char *email,
+                                  const char *client_secret,
+                                  unsigned long long send_attempt,
+                                  unsigned long long op_id);
+char *mx_rust_add_email(void *client,
+                        const char *client_secret,
+                        const char *sid,
+                        unsigned long long op_id);
+char *mx_rust_delete_email(void *client,
+                           const char *email,
+                           unsigned long long op_id);
+char *mx_rust_deactivate_account(void *client,
+                                 bool erase,
+                                 unsigned long long op_id);
 /* About page: homeserver software/features; read-only account-data listing
    (secret types redacted in Rust); SDK event-cache clear. */
 char *mx_rust_homeserver_info(void *client, unsigned long long op_id);

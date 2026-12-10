@@ -683,6 +683,11 @@ mod round_trip_tests {
                         "401 Unauthorized",
                         r#"{"flows":[{"stages":["m.login.password"]}],"params":{},"session":"S1","errcode":"M_FORBIDDEN","error":"Invalid password"}"#,
                     ),
+                    _ if path_only.ends_with("/deactivate") => respond(
+                        &mut stream,
+                        "200 OK",
+                        r#"{"id_server_unbind_result":"success"}"#,
+                    ),
                     _ => respond(&mut stream, "200 OK", "{}"),
                 }
             }
