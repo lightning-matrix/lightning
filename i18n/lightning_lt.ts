@@ -10416,7 +10416,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../src/models/TimelineModel.cpp" line="+3761"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+3765"/>
         <source>Voice message</source>
         <translation>Balso žinutė</translation>
     </message>
@@ -12532,7 +12532,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+6275"/>
+        <location filename="../qml/MessageDelegate.qml" line="+6303"/>
         <source>Image %1 of %2</source>
         <translation>Paveikslėlis %1 iš %2</translation>
     </message>
@@ -16549,7 +16549,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-4707"/>
+        <location filename="../qml/MessageDelegate.qml" line="-4733"/>
         <source>Today</source>
         <translation>Šiandien</translation>
     </message>
@@ -16570,13 +16570,13 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+280"/>
-        <location line="+182"/>
+        <location line="+185"/>
         <source>Avatar for %1</source>
         <translation>%1 pseudoportretas</translation>
     </message>
     <message>
-        <location line="-128"/>
-        <location line="+193"/>
+        <location line="-131"/>
+        <location line="+196"/>
         <source>Sent at %1</source>
         <translation>Išsiųsta %1</translation>
     </message>
@@ -16586,7 +16586,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Siuntėjas: %1</translation>
     </message>
     <message>
-        <location line="+125"/>
+        <location line="+130"/>
         <source>Go to message from %1</source>
         <translation>Eiti į žinutę nuo %1</translation>
     </message>
@@ -16596,8 +16596,8 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Eikite į pradinę žinutę</translation>
     </message>
     <message>
-        <location line="+91"/>
-        <location line="+1026"/>
+        <location line="+108"/>
+        <location line="+1027"/>
         <location line="+1373"/>
         <location line="+1566"/>
         <source>Reply</source>
@@ -16644,8 +16644,8 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Laukiama raktų…</translation>
     </message>
     <message>
-        <location line="-1149"/>
-        <location line="+1158"/>
+        <location line="-1175"/>
+        <location line="+1184"/>
         <source>Retry decryption</source>
         <translation>Bandykite iššifruoti dar kartą</translation>
     </message>
@@ -16655,12 +16655,12 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Apsaugos nustatymai</translation>
     </message>
     <message>
-        <location line="-2231"/>
+        <location line="-2259"/>
         <source>Link</source>
         <translation>Nuoroda</translation>
     </message>
     <message>
-        <location line="+2296"/>
+        <location line="+2324"/>
         <source>Show preview</source>
         <translation>Rodyti peržiūrą</translation>
     </message>
@@ -16915,7 +16915,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Redaguoti</translation>
     </message>
     <message>
-        <location line="-4258"/>
+        <location line="-4286"/>
         <source>%1 B</source>
         <translation>%1 B</translation>
     </message>
@@ -16949,22 +16949,22 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     <message>
         <location line="-680"/>
         <location line="+678"/>
-        <location line="+4243"/>
+        <location line="+4271"/>
         <location line="+468"/>
         <location line="+801"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-6190"/>
+        <location line="-6218"/>
         <location line="+53"/>
         <location line="+624"/>
-        <location line="+5136"/>
+        <location line="+5164"/>
         <source>Image</source>
         <translation>Paveikslėlis</translation>
     </message>
     <message>
-        <location line="-5811"/>
+        <location line="-5839"/>
         <source>Attachment</source>
         <translation>Priedas</translation>
     </message>
@@ -16987,7 +16987,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         </translation>
     </message>
     <message>
-        <location line="+429"/>
+        <location line="+431"/>
         <source>A reply in a thread is waiting for keys</source>
         <translation>Atsakymas gijoje laukia raktų</translation>
     </message>
@@ -16997,13 +16997,13 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Atidaryti giją</translation>
     </message>
     <message>
-        <location line="+490"/>
+        <location line="+493"/>
         <source>Back to the room</source>
         <translation>Grįžti į kambarį</translation>
     </message>
     <message>
-        <location line="-1920"/>
-        <location line="+1943"/>
+        <location line="-1925"/>
+        <location line="+1948"/>
         <source>in thread</source>
         <translation>gijoje</translation>
     </message>
@@ -17013,7 +17013,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>gija</translation>
     </message>
     <message>
-        <location line="+280"/>
+        <location line="+303"/>
         <source>Message deleted</source>
         <translation>Žinutė ištrinta</translation>
     </message>
@@ -17028,8 +17028,8 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>%1 • neišsiųsta: serveris ją atmetė</translation>
     </message>
     <message>
-        <location line="-2758"/>
-        <location line="+2765"/>
+        <location line="-2786"/>
+        <location line="+2793"/>
         <source>(edited)</source>
         <translation>(redaguota)</translation>
     </message>
@@ -17112,12 +17112,12 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Ištrinti</translation>
     </message>
     <message>
-        <location line="-3110"/>
+        <location line="-3133"/>
         <source>Open this thread</source>
         <translation>Atverti šią giją</translation>
     </message>
     <message>
-        <location line="+167"/>
+        <location line="+190"/>
         <source>Original message removed</source>
         <translation>Pradinis pranešimas pašalintas</translation>
     </message>
@@ -17153,7 +17153,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Ištrinti žinutę?</translation>
     </message>
     <message>
-        <location line="-4020"/>
+        <location line="-4048"/>
         <source>sending…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17168,7 +17168,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation type="unfinished">Nukopijuota</translation>
     </message>
     <message>
-        <location line="+1817"/>
+        <location line="+1845"/>
         <source>Lightning&apos;s policy couldn&apos;t verify the sender&apos;s session</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17388,7 +17388,17 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Turinys pašalintas</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="-3147"/>
+        <source>Your message, replied to by %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>You</source>
+        <translation type="unfinished">Jūs</translation>
+    </message>
+    <message>
+        <location line="+3145"/>
         <source>Reply target</source>
         <translation>Atsakymo tikslas</translation>
     </message>
@@ -17626,10 +17636,10 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Vieta dar negauta.</translation>
     </message>
     <message>
-        <location line="-7494"/>
+        <location line="-7522"/>
         <location line="+57"/>
         <location line="+627"/>
-        <location line="+5134"/>
+        <location line="+5162"/>
         <location line="+1069"/>
         <location line="+93"/>
         <source>Video</source>
@@ -17642,9 +17652,9 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>vaizdo įrašą</translation>
     </message>
     <message>
-        <location line="-6991"/>
+        <location line="-7019"/>
         <location line="+680"/>
-        <location line="+5238"/>
+        <location line="+5266"/>
         <location line="+1272"/>
         <location line="+2"/>
         <location line="+29"/>
@@ -43151,7 +43161,7 @@ Siūloma auditorija
 <context>
     <name>TimelineModel</name>
     <message>
-        <location filename="../src/models/TimelineModel.cpp" line="-2229"/>
+        <location filename="../src/models/TimelineModel.cpp" line="-2233"/>
         <source>%1 changed their display name from “%2” to “%3” and changed their avatar.</source>
         <translation>%1 pakeitė rodomą pavadinimą iš „%2“ į „%3“ ir pakeitė savo avatarą.</translation>
     </message>
@@ -43201,7 +43211,7 @@ Siūloma auditorija
         <translation>%1 pradėjo skambutį.</translation>
     </message>
     <message>
-        <location line="+1795"/>
+        <location line="+1799"/>
         <source>%1 is typing…</source>
         <translation>%1 rašo…</translation>
     </message>

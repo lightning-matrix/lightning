@@ -10402,7 +10402,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../src/models/TimelineModel.cpp" line="+3761"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+3765"/>
         <source>Voice message</source>
         <translation>Wiadomość głosowa</translation>
     </message>
@@ -12536,7 +12536,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+6275"/>
+        <location filename="../qml/MessageDelegate.qml" line="+6303"/>
         <source>Image %1 of %2</source>
         <translation>Obraz %1 z %2</translation>
     </message>
@@ -16553,7 +16553,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-5944"/>
+        <location filename="../qml/MessageDelegate.qml" line="-5972"/>
         <source>sending…</source>
         <translation>wysyłanie…</translation>
     </message>
@@ -16564,18 +16564,18 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+2765"/>
+        <location line="+2793"/>
         <source>(edited)</source>
         <translation>(edytowano)</translation>
     </message>
     <message>
-        <location line="-2763"/>
-        <location line="+1943"/>
+        <location line="-2791"/>
+        <location line="+1948"/>
         <source>in thread</source>
         <translation>w wątku</translation>
     </message>
     <message>
-        <location line="-1641"/>
+        <location line="-1646"/>
         <source>%1 B</source>
         <translation>%1 B</translation>
     </message>
@@ -16599,14 +16599,14 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <location line="-687"/>
         <location line="+57"/>
         <location line="+627"/>
-        <location line="+5134"/>
+        <location line="+5162"/>
         <location line="+1069"/>
         <location line="+93"/>
         <source>Video</source>
         <translation>Wideo</translation>
     </message>
     <message>
-        <location line="-6978"/>
+        <location line="-7006"/>
         <source>Voice message</source>
         <translation>Wiadomość głosowa</translation>
     </message>
@@ -16619,24 +16619,24 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     <message>
         <location line="-680"/>
         <location line="+678"/>
-        <location line="+4243"/>
+        <location line="+4271"/>
         <location line="+468"/>
         <location line="+801"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-6190"/>
+        <location line="-6218"/>
         <location line="+53"/>
         <location line="+624"/>
-        <location line="+5136"/>
+        <location line="+5164"/>
         <source>Image</source>
         <translation>Obraz</translation>
     </message>
     <message>
-        <location line="-5812"/>
+        <location line="-5840"/>
         <location line="+680"/>
-        <location line="+5238"/>
+        <location line="+5266"/>
         <location line="+1272"/>
         <location line="+2"/>
         <location line="+29"/>
@@ -16644,7 +16644,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Plik</translation>
     </message>
     <message>
-        <location line="-7220"/>
+        <location line="-7248"/>
         <source>Attachment</source>
         <translation>Załącznik</translation>
     </message>
@@ -16677,7 +16677,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         </translation>
     </message>
     <message>
-        <location line="+237"/>
+        <location line="+239"/>
         <source>Today</source>
         <translation>Dzisiaj</translation>
     </message>
@@ -16708,19 +16708,19 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+14"/>
-        <location line="+1158"/>
+        <location line="+1184"/>
         <source>Retry decryption</source>
         <translation>Ponów odszyfrowanie</translation>
     </message>
     <message>
-        <location line="-958"/>
-        <location line="+182"/>
+        <location line="-984"/>
+        <location line="+185"/>
         <source>Avatar for %1</source>
         <translation>Awatar: %1</translation>
     </message>
     <message>
-        <location line="-128"/>
-        <location line="+193"/>
+        <location line="-131"/>
+        <location line="+196"/>
         <source>Sent at %1</source>
         <translation>Wysłano o %1</translation>
     </message>
@@ -16746,6 +16746,16 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+40"/>
+        <source>Your message, replied to by %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>You</source>
+        <translation type="unfinished">Ty</translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Go to message from %1</source>
         <translation>Przejdź do wiadomości od %1</translation>
     </message>
@@ -16755,8 +16765,8 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Przejdź do oryginalnej wiadomości</translation>
     </message>
     <message>
-        <location line="+91"/>
-        <location line="+1026"/>
+        <location line="+108"/>
+        <location line="+1027"/>
         <location line="+1373"/>
         <location line="+1566"/>
         <source>Reply</source>
@@ -43155,7 +43165,7 @@ Proponowani odbiorcy
 <context>
     <name>TimelineModel</name>
     <message>
-        <location filename="../src/models/TimelineModel.cpp" line="-2229"/>
+        <location filename="../src/models/TimelineModel.cpp" line="-2233"/>
         <source>%1 changed their display name from “%2” to “%3” and changed their avatar.</source>
         <translation>%1 zmienił(a) nazwę wyświetlaną z „%2” na „%3” i zmienił(a) awatar.</translation>
     </message>
@@ -43205,7 +43215,7 @@ Proponowani odbiorcy
         <translation>%1 rozpoczął(-ęła) połączenie.</translation>
     </message>
     <message>
-        <location line="+1795"/>
+        <location line="+1799"/>
         <source>%1 is typing…</source>
         <translation>%1 pisze…</translation>
     </message>

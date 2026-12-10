@@ -10372,7 +10372,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../src/models/TimelineModel.cpp" line="+3761"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+3765"/>
         <source>Voice message</source>
         <translation>Mensaje de voz</translation>
     </message>
@@ -12483,7 +12483,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+6275"/>
+        <location filename="../qml/MessageDelegate.qml" line="+6303"/>
         <source>Image %1 of %2</source>
         <translation>Imagen %1 de %2</translation>
     </message>
@@ -16484,7 +16484,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-4707"/>
+        <location filename="../qml/MessageDelegate.qml" line="-4733"/>
         <source>Today</source>
         <translation>Hoy</translation>
     </message>
@@ -16505,13 +16505,13 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
     </message>
     <message>
         <location line="+280"/>
-        <location line="+182"/>
+        <location line="+185"/>
         <source>Avatar for %1</source>
         <translation>Avatar de %1</translation>
     </message>
     <message>
-        <location line="-128"/>
-        <location line="+193"/>
+        <location line="-131"/>
+        <location line="+196"/>
         <source>Sent at %1</source>
         <translation>Enviado a las %1</translation>
     </message>
@@ -16521,7 +16521,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Remitente: %1</translation>
     </message>
     <message>
-        <location line="+125"/>
+        <location line="+130"/>
         <source>Go to message from %1</source>
         <translation>Ir al mensaje de %1</translation>
     </message>
@@ -16531,8 +16531,8 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Ir al mensaje original</translation>
     </message>
     <message>
-        <location line="+91"/>
-        <location line="+1026"/>
+        <location line="+108"/>
+        <location line="+1027"/>
         <location line="+1373"/>
         <location line="+1566"/>
         <source>Reply</source>
@@ -16578,8 +16578,8 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Esperando las claves…</translation>
     </message>
     <message>
-        <location line="-1149"/>
-        <location line="+1158"/>
+        <location line="-1175"/>
+        <location line="+1184"/>
         <source>Retry decryption</source>
         <translation>Reintentar el descifrado</translation>
     </message>
@@ -16589,17 +16589,17 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Ajustes de seguridad</translation>
     </message>
     <message>
-        <location line="-2231"/>
+        <location line="-2259"/>
         <source>Link</source>
         <translation>Enlace</translation>
     </message>
     <message>
-        <location line="+1538"/>
+        <location line="+1543"/>
         <source>Open this thread</source>
         <translation>Abrir este hilo</translation>
     </message>
     <message>
-        <location line="+763"/>
+        <location line="+786"/>
         <source>Show the link preview again</source>
         <translation>Mostrar la vista previa del enlace nuevamente</translation>
     </message>
@@ -16767,7 +16767,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Responder en el hilo</translation>
     </message>
     <message>
-        <location line="-4493"/>
+        <location line="-4521"/>
         <source>sending…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16782,7 +16782,17 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation type="unfinished">Copiado</translation>
     </message>
     <message>
-        <location line="+1317"/>
+        <location line="+1217"/>
+        <source>Your message, replied to by %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>You</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+126"/>
         <source>Original message removed</source>
         <translation>Mensaje original eliminado</translation>
     </message>
@@ -17196,7 +17206,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Editar</translation>
     </message>
     <message>
-        <location line="-4258"/>
+        <location line="-4286"/>
         <source>%1 B</source>
         <translation>%1 B</translation>
     </message>
@@ -17230,22 +17240,22 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
     <message>
         <location line="-680"/>
         <location line="+678"/>
-        <location line="+4243"/>
+        <location line="+4271"/>
         <location line="+468"/>
         <location line="+801"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-6190"/>
+        <location line="-6218"/>
         <location line="+53"/>
         <location line="+624"/>
-        <location line="+5136"/>
+        <location line="+5164"/>
         <source>Image</source>
         <translation>Imagen</translation>
     </message>
     <message>
-        <location line="-5811"/>
+        <location line="-5839"/>
         <source>Attachment</source>
         <translation>Adjunto</translation>
     </message>
@@ -17266,7 +17276,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         </translation>
     </message>
     <message>
-        <location line="+429"/>
+        <location line="+431"/>
         <source>A reply in a thread is waiting for keys</source>
         <translation>Una respuesta en un hilo está esperando claves</translation>
     </message>
@@ -17276,13 +17286,13 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Abrir hilo</translation>
     </message>
     <message>
-        <location line="+490"/>
+        <location line="+493"/>
         <source>Back to the room</source>
         <translation>Volver a la sala</translation>
     </message>
     <message>
-        <location line="-1920"/>
-        <location line="+1943"/>
+        <location line="-1925"/>
+        <location line="+1948"/>
         <source>in thread</source>
         <translation>en el hilo</translation>
     </message>
@@ -17292,7 +17302,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>hilo</translation>
     </message>
     <message>
-        <location line="+280"/>
+        <location line="+303"/>
         <source>Message deleted</source>
         <translation>Mensaje eliminado</translation>
     </message>
@@ -17307,8 +17317,8 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>%1 • no enviado: el servidor lo rechazó</translation>
     </message>
     <message>
-        <location line="-2758"/>
-        <location line="+2765"/>
+        <location line="-2786"/>
+        <location line="+2793"/>
         <source>(edited)</source>
         <translation>(editado)</translation>
     </message>
@@ -17571,10 +17581,10 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>No se pudo cargar la pegatina — haz clic para reintentar</translation>
     </message>
     <message>
-        <location line="-6608"/>
+        <location line="-6636"/>
         <location line="+57"/>
         <location line="+627"/>
-        <location line="+5134"/>
+        <location line="+5162"/>
         <location line="+1069"/>
         <location line="+93"/>
         <source>Video</source>
@@ -17587,9 +17597,9 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>vídeo</translation>
     </message>
     <message>
-        <location line="-6991"/>
+        <location line="-7019"/>
         <location line="+680"/>
-        <location line="+5238"/>
+        <location line="+5266"/>
         <location line="+1272"/>
         <location line="+2"/>
         <location line="+29"/>
@@ -42942,7 +42952,7 @@ Audiencia propuesta
 <context>
     <name>TimelineModel</name>
     <message>
-        <location filename="../src/models/TimelineModel.cpp" line="-2229"/>
+        <location filename="../src/models/TimelineModel.cpp" line="-2233"/>
         <source>%1 changed their display name from “%2” to “%3” and changed their avatar.</source>
         <translation>%1 cambió su nombre visible de «%2» a «%3» y cambió su avatar.</translation>
     </message>
@@ -42992,7 +43002,7 @@ Audiencia propuesta
         <translation>%1 inició una llamada.</translation>
     </message>
     <message>
-        <location line="+1795"/>
+        <location line="+1799"/>
         <source>%1 is typing…</source>
         <translation>%1 está escribiendo…</translation>
     </message>

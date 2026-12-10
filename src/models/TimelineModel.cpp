@@ -2076,6 +2076,9 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         const auto *target = eventForId(e.replyToEventId);
         return target && target->redacted;
     }
+    case ReplyToMeRole:
+        return !m_selfUserId.isEmpty()
+            && replySenderUserId(e) == m_selfUserId;
     case MediaMxcUrlRole:        return e.mediaMxcUrl;
     case MediaHttpUrlRole:       return mediaHttp(e.mediaMxcUrl);
     case MediaThumbnailHttpUrlRole: {
@@ -2363,6 +2366,7 @@ QHash<int, QByteArray> TimelineModel::roleNames() const
         { ReplyToPreviewRole,      "replyToPreview" },
         { ReplyToMediaKeyRole,      "replyToMediaKey" },
         { ReplyToRedactedRole,      "replyToRedacted" },
+        { ReplyToMeRole,            "replyToMe" },
         { MediaMxcUrlRole,         "mediaMxc" },
         { MediaHttpUrlRole,        "mediaUrl" },
         { MediaThumbnailHttpUrlRole,"mediaThumbUrl" },
@@ -3551,8 +3555,8 @@ void TimelineModel::refreshQuotesOfRepliesTo(const QSet<QString> &inserted)
         return;
     const QList<int> roles = { ReplyToSenderRole, ReplyToSenderIdRole,
                                ReplyToPreviewRole, ReplyToMediaKeyRole,
-                               ReplyToRedactedRole, ReplyToKindRole,
-                               ReplyToCountRole };
+                               ReplyToRedactedRole, ReplyToMeRole,
+                               ReplyToKindRole, ReplyToCountRole };
     for (int row = 0; row < m_events.size(); ++row) {
         TimelineEvent &e = m_events[row];
         if (e.replyToEventId.isEmpty() || !inserted.contains(e.replyToEventId))

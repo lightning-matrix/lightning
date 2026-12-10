@@ -78,6 +78,7 @@ public:
         ReplyToPreviewRole,
         ReplyToMediaKeyRole,
         ReplyToRedactedRole,
+        ReplyToMeRole,
         MediaMxcUrlRole,
         MediaHttpUrlRole,
         MediaThumbnailHttpUrlRole,

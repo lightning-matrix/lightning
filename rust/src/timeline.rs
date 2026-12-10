@@ -355,6 +355,72 @@ pub(crate) fn attachment_config(
     }
 }
 
+const REPLY_SENDER_LOOKUP_TIMEOUT: std::time::Duration =
+    std::time::Duration::from_secs(10);
+
+fn reply_mention_id(reply_sender: Option<&UserId>, own_user: &UserId) -> Option<String> {
+    let sender = reply_sender?;
+    (sender != own_user).then(|| sender.to_string())
+}
+
+fn push_reply_mention(
+    mention_user_ids: &mut Vec<String>,
+    reply_sender: Option<&UserId>,
+    own_user: &UserId,
+) {
+    if let Some(id) = reply_mention_id(reply_sender, own_user) {
+        if !mention_user_ids.iter().any(|existing| existing == &id) {
+            mention_user_ids.push(id);
+        }
+    }
+}
+
+async fn reply_target_sender(timeline: &Timeline, reply_to: &EventId) -> Option<OwnedUserId> {
+    if let Some(item) = timeline.item_by_event_id(reply_to).await {
+        if let Some(event) = item.as_event() {
+            return Some(event.sender().to_owned());
+        }
+    }
+    tokio::time::timeout(
+        REPLY_SENDER_LOOKUP_TIMEOUT,
+        timeline.room().load_or_fetch_event(reply_to, None),
+    )
+    .await
+    .ok()?
+    .ok()
+    .map(|event| event.sender().to_owned())
+}
+
+async fn with_reply_mention(
+    timeline: &Timeline,
+    reply_to: &EventId,
+    mut mention_user_ids: Vec<String>,
+) -> Vec<String> {
+    let sender = reply_target_sender(timeline, reply_to).await;
+    push_reply_mention(
+        &mut mention_user_ids,
+        sender.as_deref(),
+        timeline.room().own_user_id(),
+    );
+    mention_user_ids
+}
+
+async fn with_reply_mention_config(
+    timeline: &Timeline,
+    reply_to: &EventId,
+    mut config: AttachmentConfig,
+) -> AttachmentConfig {
+    let sender = reply_target_sender(timeline, reply_to).await;
+    if let Some(id) = reply_mention_id(sender.as_deref(), timeline.room().own_user_id()) {
+        if let Ok(user) = UserId::parse(&id) {
+            let mut mentions = config.mentions.take().unwrap_or_else(Mentions::new);
+            mentions.user_ids.insert(user);
+            config.mentions = Some(mentions);
+        }
+    }
+    config
+}
+
 /// Re-enable a room's send queue before handing it anything new.
 ///
 /// matrix-sdk disables a room's queue after any send error, and the sync
@@ -2306,6 +2372,13 @@ impl TimelineRegistry {
                 let mention_user_ids = mention_user_ids.clone();
                 let spec = spec.clone();
                 async move {
+                    let mention_user_ids = match &reply_to {
+                        Some(reply_to) => {
+                            with_reply_mention(&timeline, reply_to, mention_user_ids)
+                                .await
+                        }
+                        None => mention_user_ids,
+                    };
                     match reply_to {
                         Some(reply_to) => {
                             let content = outgoing_content_without_relation(
@@ -3052,8 +3125,12 @@ impl TimelineRegistry {
         let registry = Arc::clone(self);
         let events = Arc::clone(&self.events);
         let lane = send_lane_key(&room_id, "");
+        let reply_target = in_reply_to.clone();
         self.spawn_ordered(runtime, lane, async move {
-            let config = attachment_config(info, thumbnail, caption, in_reply_to);
+            let mut config = attachment_config(info, thumbnail, caption, in_reply_to);
+            if let Some(reply_to) = &reply_target {
+                config = with_reply_mention_config(&timeline, reply_to, config).await;
+            }
             let accepted = source
                 .send_on(&timeline, &registry.attachment_reads, mime, config)
                 .await;
@@ -3157,6 +3234,8 @@ impl TimelineRegistry {
         let events = Arc::clone(&self.events);
         let lane = send_lane_key(&room_id, "");
         self.spawn_ordered(runtime, lane, async move {
+            let mention_user_ids =
+                with_reply_mention(&timeline, &reply_to, mention_user_ids).await;
             let content =
                 outgoing_content_without_relation(&body, &spec, mention_user_ids);
             unwedge_send_queue(&timeline);
@@ -3294,6 +3373,7 @@ impl TimelineRegistry {
         let registry = Arc::clone(self);
         let open_thread = self.thread_timeline_for(&room_id, &root_event_id);
         let lane = send_lane_key(&room_id, &root_event_id);
+        let reply_target = in_reply_to.clone();
         self.spawn_ordered(runtime, lane, async move {
             let watcher = bounded(watch_thread_send(&client, &room_id))
                 .await
@@ -3309,7 +3389,10 @@ impl TimelineRegistry {
                 }
             };
             let transaction = if let Some(timeline) = timeline {
-                let config = attachment_config(info, thumbnail, caption, in_reply_to);
+                let mut config = attachment_config(info, thumbnail, caption, in_reply_to);
+                if let Some(reply_to) = &reply_target {
+                    config = with_reply_mention_config(&timeline, reply_to, config).await;
+                }
                 source
                     .send_on(&timeline, &registry.attachment_reads, mime, config)
                     .await
@@ -10782,6 +10865,36 @@ mod tests {
 
         let none_valid = super::mentions_from_ids(vec!["nope".to_owned()]);
         assert!(none_valid.user_ids.is_empty() && !none_valid.room);
+    }
+
+    #[test]
+    fn a_reply_mentions_its_target_unless_that_target_is_me() {
+        use super::{outgoing_content_without_relation, parse_body_spec, push_reply_mention};
+        use matrix_sdk::ruma::{owned_user_id, events::Mentions};
+        use serde_json::json;
+        let me = owned_user_id!("@me:example.org");
+        let bob = owned_user_id!("@bob:example.org");
+
+        let mut ids = Vec::new();
+        push_reply_mention(&mut ids, Some(&bob), &me);
+        push_reply_mention(&mut ids, Some(&bob), &me);
+        push_reply_mention(&mut ids, Some(&me), &me);
+        assert_eq!(ids, vec!["@bob:example.org".to_owned()]);
+
+        let spec = parse_body_spec("").unwrap();
+        let content =
+            serde_json::to_value(outgoing_content_without_relation("answer", &spec, ids))
+                .unwrap();
+        assert_eq!(content["m.mentions"]["user_ids"], json!(["@bob:example.org"]));
+
+        let mut own = Vec::new();
+        push_reply_mention(&mut own, Some(&me), &me);
+        let content =
+            serde_json::to_value(outgoing_content_without_relation("answer", &spec, own))
+                .unwrap();
+        let mentions = content["m.mentions"].as_object().expect("m.mentions");
+        assert!(mentions.get("user_ids").is_none());
+        assert!(Mentions::new().user_ids.is_empty());
     }
 
     #[test]
