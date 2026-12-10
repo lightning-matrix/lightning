@@ -15573,6 +15573,154 @@ false);
         QCOMPARE(terminal.at(1).at(3).toString(), liveCall);
     }
 
+    void aHandoffPauseWaitsForTheEngineAndStopsTheCameraProducer()
+    {
+        RecordingCallClient client;
+        SfuCallController call;
+        call.setClient(&client);
+        call.setMembershipForTest(QStringLiteral("!handoff:x"), QString());
+        call.setCallStateForTest(SfuCallController::State::Connected);
+        int published = 0;
+        call.setCameraPathForTest([&published](int) { ++published; }, [] {},
+                                  false, false);
+        call.setCameraRouteForTest(false, false, true);
+        call.setCameraChosenForTest(true);
+        call.setCameraOn(true);
+        QCOMPARE(published, 1);
+
+        quint64 quiesceRequests = 0;
+        const quint64 token = 41;
+        call.setHandoffQuiesceHookForTest([&] {
+            ++quiesceRequests;
+            return token;
+        });
+        QSignalSpy quiesced(&call, &SfuCallController::sourceQuiesced);
+
+        QVERIFY(call.pauseForHandoff());
+        QCOMPARE(quiesceRequests, 1);
+        QVERIFY(call.handoffPauseActive());
+        QVERIFY(call.microphoneMuted());
+        QVERIFY(!call.cameraOn());
+        QVERIFY(!call.screenSharing());
+        QCOMPARE(quiesced.count(), 0);
+
+        // The producer keeps asking for frames while the fence is waiting for
+        // the media engine; none may be published.
+        for (int i = 0; i < 100; ++i) {
+            call.setCameraOn(true);
+            call.toggleCamera();
+            call.setMicrophoneMuted(false);
+            call.retryCameraSwitch(QStringLiteral("camera-b"));
+        }
+        QCOMPARE(published, 1);
+        QVERIFY(call.microphoneMuted());
+        QVERIFY(!call.cameraOn());
+        QCOMPARE(quiesced.count(), 0);
+
+        QVERIFY(!call.confirmHandoffQuiescedForTest(token + 1));
+        QCOMPARE(quiesced.count(), 0);
+        QVERIFY(call.confirmHandoffQuiescedForTest(token));
+        QCOMPARE(quiesced.count(), 1);
+        QVERIFY(call.handoffQuiesced());
+
+        for (int i = 0; i < 100; ++i) {
+            call.setCameraOn(true);
+            call.toggleCamera();
+            call.setMicrophoneMuted(false);
+            call.retryCameraSwitch(QStringLiteral("camera-b"));
+        }
+        QCOMPARE(published, 1);
+        QVERIFY(!call.confirmHandoffQuiescedForTest(token));
+        QCOMPARE(quiesced.count(), 1);
+        call.leave();
+    }
+
+    void aHandoffFailureBeforeReadyRestoresMicAndCameraButNotTheShare()
+    {
+        RecordingCallClient client;
+        SfuCallController call;
+        call.setClient(&client);
+        call.setMembershipForTest(QStringLiteral("!handoff:x"), QString());
+        call.setCallStateForTest(SfuCallController::State::Connected);
+        call.setLocalMediaStateForTest(true, true);
+        call.setHandoffQuiesceHookForTest([] { return quint64(7); });
+
+        QVERIFY(call.pauseForHandoff());
+        QVERIFY(!call.handoffReadyMayHaveBeenSent());
+        call.restoreHandoffPublishing();
+
+        QVERIFY(!call.handoffPauseActive());
+        QVERIFY(!call.microphoneMuted());
+        QVERIFY(call.cameraOn());
+        QVERIFY(!call.screenSharing());
+        call.leave();
+    }
+
+    void aCommittedHandoffNeverRestoresItselfAndTeardownClearsTheFence()
+    {
+        RecordingCallClient client;
+        SfuCallController call;
+        call.setClient(&client);
+        call.setMembershipForTest(QStringLiteral("!handoff:x"), QString());
+        call.setCallStateForTest(SfuCallController::State::Connected);
+        call.setLocalMediaStateForTest(true, true);
+        const quint64 token = 9;
+        call.setHandoffQuiesceHookForTest([token] { return token; });
+        QSignalSpy quiesced(&call, &SfuCallController::sourceQuiesced);
+
+        QVERIFY(call.pauseForHandoff());
+        QVERIFY(call.confirmHandoffQuiescedForTest(token));
+        call.commitHandoffPause();
+        QVERIFY(call.handoffReadyMayHaveBeenSent());
+
+        call.restoreHandoffPublishing();
+        QVERIFY(call.handoffPauseActive());
+        QVERIFY(call.microphoneMuted());
+        QVERIFY(!call.cameraOn());
+        QVERIFY(!call.screenSharing());
+
+        // A reconnect rejoin is not allowed to publish or drop the fence.
+        QVERIFY(QMetaObject::invokeMethod(
+            &call, "onSfuJoined", Qt::DirectConnection,
+            Q_ARG(QString, QStringLiteral("@me:x:DEV")),
+            Q_ARG(QVariantList, QVariantList()),
+            Q_ARG(QVariantList, QVariantList()),
+            Q_ARG(QByteArray, QByteArray())));
+        QVERIFY(call.handoffPauseActive());
+        QVERIFY(call.microphoneMuted());
+        QVERIFY(!call.cameraOn());
+        QVERIFY(!call.screenSharing());
+        QCOMPARE(quiesced.count(), 1);
+
+        call.leave();
+        QVERIFY(!call.handoffPauseActive());
+        QVERIFY(!call.confirmHandoffQuiescedForTest(token));
+        QCOMPARE(quiesced.count(), 1);
+    }
+
+    void aStaleQuiescenceAcknowledgementCannotReleaseANewFence()
+    {
+        RecordingCallClient client;
+        SfuCallController call;
+        call.setClient(&client);
+        call.setCallStateForTest(SfuCallController::State::Connected);
+        call.setLocalMediaStateForTest(false, false);
+        call.setHandoffQuiesceHookForTest([] { return quint64(7); });
+        QVERIFY(call.pauseForHandoff());
+        call.leave();
+
+        call.setCallStateForTest(SfuCallController::State::Connected);
+        call.setLocalMediaStateForTest(false, false);
+        call.setHandoffQuiesceHookForTest([] { return quint64(9); });
+        QSignalSpy quiesced(&call, &SfuCallController::sourceQuiesced);
+        QVERIFY(call.pauseForHandoff());
+        QVERIFY(!call.confirmHandoffQuiescedForTest(7));
+        QCOMPARE(quiesced.count(), 0);
+        QVERIFY(call.confirmHandoffQuiescedForTest(9));
+        QCOMPARE(quiesced.count(), 1);
+        call.leave();
+    }
+
 
 private:
     QTemporaryDir m_configHome;
