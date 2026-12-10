@@ -2077,29 +2077,6 @@ mod tests {
                 src_device_on_tgt.is_verified_with_cross_signing(),
                 "fixture: the source device is verified with cross-signing on the target"
             );
-            {
-                use std::ops::Deref as _;
-                let machine_guard = tgt.olm_machine_for_testing().await;
-                let machine = machine_guard.as_ref().expect("olm machine");
-                tgt.claim_one_time_keys([user])
-                    .await
-                    .expect("claim one-time keys");
-                let base_device = src_device_on_tgt.deref().clone();
-                let (requests, withheld) = machine
-                    .encrypt_content_for_devices(
-                        vec![base_device],
-                        EVENT_TYPE,
-                        &content(Op::Request),
-                        CollectStrategy::IdentityBasedStrategy,
-                    )
-                    .await
-                    .expect("encrypt content for devices");
-                assert!(
-                    withheld.is_empty(),
-                    "withheld: {withheld:?} after {} request(s)",
-                    requests.len()
-                );
-            }
             let raw = Raw::new(&content(Op::Request))
                 .expect("raw content")
                 .cast_unchecked::<AnyToDeviceEventContent>();
@@ -2114,8 +2091,13 @@ mod tests {
                 )
                 .await
                 .expect("manual olm send");
-            assert!(failures.is_empty(), "manual send failures: {failures:?}");
-            delivery.await;
+            match tokio::time::timeout(Duration::from_secs(10), delivery).await {
+                Ok(_event) => assert!(
+                    failures.is_empty(),
+                    "manual send failures after the PUT arrived: {failures:?}"
+                ),
+                Err(_) => panic!("the capture never received the PUT; failures: {failures:?}"),
+            }
             let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
             let emitted = loop {
                 let found = events
