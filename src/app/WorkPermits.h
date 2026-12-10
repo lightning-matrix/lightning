@@ -83,7 +83,8 @@ public:
     int optionalQueued() const;
     int interactiveActive() const;
 
-    // GUI-thread admission. Workers only return permits.
+    // GUI-thread admission: a grant runs `dispatch` on the calling thread.
+    // Workers only return permits.
     quint64 request(bool interactive, Dispatch dispatch);
     bool isQueued(quint64 id) const;
     void promote(quint64 id);
@@ -229,6 +230,7 @@ inline void WorkPermits::promote(quint64 id)
         dispatch(Permit(m_state, id));
 }
 
+// A granted request is released by its Permit; cancel only drops a queued one.
 inline void WorkPermits::cancel(quint64 id)
 {
     QMutexLocker locker(&m_state->mutex);

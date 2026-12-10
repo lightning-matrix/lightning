@@ -9,6 +9,7 @@
 #include <QTimer>
 
 #include <memory>
+#include <thread>
 
 using lightning::ResourcePolicy;
 
@@ -268,6 +269,70 @@ private slots:
         permits->setOptionalLimit(1);
         QCoreApplication::processEvents();
         QVERIFY2(!ran, "a cancelled optional request was granted");
+        QCOMPARE(permits->optionalActive(), 0);
+    }
+
+    void cancellingWhileAPumpIsPendingNeverRunsTheRequest()
+    {
+        auto permits = std::make_shared<lightning::WorkPermits>();
+        permits->setOptionalLimit(1);
+        std::unique_ptr<lightning::WorkPermits::Permit> held;
+        permits->request(false, [&](lightning::WorkPermits::Permit permit) {
+            held = std::make_unique<lightning::WorkPermits::Permit>(
+                std::move(permit));
+        });
+        QVERIFY(held);
+        bool ran = false;
+        const quint64 queued = permits->request(
+            false, [&](lightning::WorkPermits::Permit) { ran = true; });
+        QVERIFY(queued != 0);
+        QCOMPARE(permits->optionalQueued(), 1);
+
+        std::thread releaser([&] { held.reset(); });
+        releaser.join();
+        permits->cancel(queued);
+        QCoreApplication::processEvents();
+        QCoreApplication::processEvents();
+
+        QVERIFY2(!ran, "a cancelled request ran from a pending pump");
+        QCOMPARE(permits->optionalQueued(), 0);
+        QCOMPARE(permits->optionalActive(), 0);
+    }
+
+    void cancelledRequestsDoNotConsumeLaterAdmission()
+    {
+        auto permits = std::make_shared<lightning::WorkPermits>();
+        permits->setOptionalLimit(1);
+        std::unique_ptr<lightning::WorkPermits::Permit> held;
+        permits->request(false, [&](lightning::WorkPermits::Permit permit) {
+            held = std::make_unique<lightning::WorkPermits::Permit>(
+                std::move(permit));
+        });
+        QVERIFY(held);
+
+        QList<quint64> cancelled;
+        for (int i = 0; i < 64; ++i) {
+            cancelled.append(permits->request(
+                false, [](lightning::WorkPermits::Permit) {}));
+        }
+        QCOMPARE(permits->optionalQueued(), 64);
+        for (const quint64 id : std::as_const(cancelled))
+            permits->cancel(id);
+        QCOMPARE(permits->optionalQueued(), 0);
+
+        permits->setOptionalLimit(2);
+        QCoreApplication::processEvents();
+        QCOMPARE(permits->optionalQueued(), 0);
+        QCOMPARE(permits->optionalActive(), 1);
+
+        bool ran = false;
+        permits->request(false, [&](lightning::WorkPermits::Permit permit) {
+            ran = true;
+            permit.release();
+        });
+        QVERIFY(ran);
+        QCOMPARE(permits->optionalActive(), 1);
+        held.reset();
         QCOMPARE(permits->optionalActive(), 0);
     }
 
