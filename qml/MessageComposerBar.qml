@@ -561,6 +561,22 @@ Item {
         editor.forceActiveFocus()
         return true
     }
+    // A launch restore hands the keyboard over only while the app is the
+    // active window, no dialog or menu owns it, and nobody is typing in
+    // another field (search, sign-in).
+    function focusFromLaunch(roomId) {
+        if (roomId !== pane.roomId || pane !== app.focusedPane)
+            return false
+        if (app.appLock.locked || app.currentScreen !== 1 || !app.loggedIn
+                || app.accountSwitching)
+            return false
+        if (root.Window.active !== true || app.hasOpenPopup(root))
+            return false
+        const focused = root.Window.activeFocusItem
+        if (focused && (focused instanceof TextInput || focused instanceof TextEdit))
+            return false
+        return root.focusForTyping()
+    }
     function insertSnippetText(text) {
         if (!root.focusForTyping())
             return false
@@ -595,6 +611,12 @@ Item {
             })
             composerFocusSettle.roomId = roomId
             composerFocusSettle.restart()
+        }
+        function onStartupComposerFocusRequested(roomId) {
+            Qt.callLater(function () {
+                root.focusFromLaunch(roomId)
+                app.consumeStartupComposerFocus(roomId)
+            })
         }
     }
     Timer {
