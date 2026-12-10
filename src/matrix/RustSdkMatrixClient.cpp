@@ -12534,8 +12534,14 @@ bool handoffControlFromJson(const QJsonObject &event,
         event.value(QStringLiteral("handoff_id")).toString();
     control.roomId = event.value(QStringLiteral("room_id")).toString();
     control.slotId = event.value(QStringLiteral("slot_id")).toString();
+    control.sourceDevice =
+        event.value(QStringLiteral("source_device")).toString();
+    control.targetDevice =
+        event.value(QStringLiteral("target_device")).toString();
     if (!handoffHex32(control.handoffId) || !handoffSane(control.roomId)
-        || !handoffSane(control.slotId))
+        || !handoffSane(control.slotId) || !handoffSane(control.sourceDevice)
+        || !handoffSane(control.targetDevice)
+        || control.sourceDevice == control.targetDevice)
         return false;
     if (!handoffMemberFromJson(event.value(QStringLiteral("source_member")),
                                control.sourceMember)
@@ -12630,8 +12636,15 @@ quint64 RustSdkMatrixClient::callHandoffSend(const CallHandoffCommand &command)
         != matrix::operations::Admission::Accepted)
         return 0;
     const QByteArray bytes = json.toUtf8();
+#ifdef LIGHTNING_OPERATION_LEDGER_TEST
+    const QString result = m_handoffSendForTest
+        ? m_handoffSendForTest(bytes, opId)
+        : takeRustString(
+              mx_rust_handoff_send(m_rustHandle, bytes.constData(), opId));
+#else
     const QString result = takeRustString(
         mx_rust_handoff_send(m_rustHandle, bytes.constData(), opId));
+#endif
     if (!result.isEmpty()) {
         m_operations.refuse(opId);
         qCWarning(lcRust) << "call handoff send rejected";
@@ -12649,6 +12662,18 @@ void RustSdkMatrixClient::callHandoffFinish(const QString &handoffId)
     const QString ignored =
         takeRustString(mx_rust_handoff_finish(m_rustHandle, bytes.constData()));
     Q_UNUSED(ignored);
+}
+
+QString RustSdkMatrixClient::handoffBindingJsonForTest(
+    const CallHandoffCommand &command) const
+{
+    return handoffBindingJson(command);
+}
+
+QString RustSdkMatrixClient::handoffEnvelopeJsonForTest(
+    const CallHandoffCommand &command) const
+{
+    return handoffEnvelopeJson(command);
 }
 
 quint64 RustSdkMatrixClient::sfuConnect(const QString &serviceUrl,

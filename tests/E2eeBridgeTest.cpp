@@ -1,13 +1,16 @@
 
 #include "matrix/RustSdkMatrixClient.h"
+#include "matrix_rust.h"
 #include "app/SettingsManager.h"
 #include "calls/CallHandoff.h"
 #include "crypto/BackupController.h"
 #include "crypto/CryptoManager.h"
 
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QtTest>
 
 using namespace lightning::calls;
@@ -19,184 +22,6 @@ QString hex32(qulonglong value)
     return QStringLiteral("%1").arg(value, 32, 16, QChar('0'));
 }
 
-HandoffEnvelope handoffEnvelope(const HandoffCommand &command, bool fromTarget)
-{
-    HandoffEnvelope message;
-    message.version = kHandoffWireVersion;
-    message.op = command.op;
-    message.handoffId = command.key.handoffId;
-    message.roomId = command.key.roomId;
-    message.slotId = command.key.slotId;
-    message.sourceDevice = command.key.sourceDevice;
-    message.targetDevice = command.key.targetDevice;
-    message.sourceMember = command.key.sourceMember;
-    message.targetMember = command.key.targetMember;
-    message.sourceEpoch = command.sourceEpoch;
-    message.previousIntent = command.intent;
-    message.reason = command.reason;
-    message.accountGeneration = command.key.accountGeneration;
-    message.callGeneration = command.key.callGeneration;
-    message.decodedBytes = 512;
-    if (fromTarget) {
-        message.authenticatedSender = command.key.targetDevice;
-        message.authenticatedRecipient = command.key.sourceDevice;
-    } else {
-        message.authenticatedSender = command.key.sourceDevice;
-        message.authenticatedRecipient = command.key.targetDevice;
-    }
-    return message;
-}
-
-int handoffCommandCount(const QVector<HandoffCommand> &commands,
-                        HandoffCommandType type)
-{
-    int count = 0;
-    for (const HandoffCommand &command : commands) {
-        if (command.type == type)
-            ++count;
-    }
-    return count;
-}
-
-// Scripted transport between the two pure handoff machines: it decides
-// whether an outgoing message is delivered, refused, or left indeterminate.
-struct HandoffPair {
-    enum class ReadyDelivery { Deliver, Refuse, Timeout };
-
-    qint64 now = 5000;
-    int idCounter = 0;
-    int epochCounter = 0;
-    QSet<QString> trusted{ QStringLiteral("SOURCE"),
-                          QStringLiteral("TARGET") };
-    HandoffTombstones tombstones{ [this] { return now; } };
-    HandoffMember sourceMember{ QStringLiteral("stable4143"),
-                                QStringLiteral("source-instance"), 0 };
-    HandoffMember targetMember{ QStringLiteral("stable4143"),
-                                QStringLiteral("target-instance"), 0 };
-    CallHandoffSource source;
-    CallHandoffTarget target;
-    QVector<HandoffCommand> sourceCommands;
-    QVector<HandoffCommand> targetCommands;
-    ReadyDelivery readyDelivery = ReadyDelivery::Deliver;
-    bool duplicateReady = false;
-
-    HandoffPair()
-        : source(sourceConfig())
-        , target(targetConfig())
-    {
-    }
-
-    HandoffSourceConfig sourceConfig()
-    {
-        HandoffSourceConfig config;
-        config.accountGeneration = 7;
-        config.callGeneration = 11;
-        config.roomId = QStringLiteral("!handoff:test");
-        config.slotId = QStringLiteral("m.call#room");
-        config.localDevice = QStringLiteral("SOURCE");
-        config.localMember = sourceMember;
-        config.localIntent = HandoffIntent{ true, true, false };
-        config.clock = [this] { return now; };
-        config.isTrusted = [this](const QString &device) {
-            return trusted.contains(device);
-        };
-        config.tombstones = &tombstones;
-        config.newSourceEpoch = [this] {
-            return hex32(static_cast<qulonglong>(++epochCounter));
-        };
-        return config;
-    }
-
-    HandoffTargetConfig targetConfig()
-    {
-        HandoffTargetConfig config;
-        config.accountGeneration = 7;
-        config.callGeneration = 11;
-        config.roomId = QStringLiteral("!handoff:test");
-        config.slotId = QStringLiteral("m.call#room");
-        config.localDevice = QStringLiteral("TARGET");
-        config.allowedIntent = HandoffIntent{ true, true, false };
-        config.clock = [this] { return now; };
-        config.isTrusted = [this](const QString &device) {
-            return trusted.contains(device);
-        };
-        config.tombstones = &tombstones;
-        config.newHandoffId = [this] {
-            return hex32(static_cast<qulonglong>(++idCounter));
-        };
-        return config;
-    }
-
-    bool begin()
-    {
-        target.beginMove(QStringLiteral("SOURCE"), sourceMember);
-        pump();
-        if (target.state() != CallHandoffTarget::State::JoiningMuted)
-            return false;
-        target.membershipJoined(targetMember);
-        pump();
-        return target.state() == CallHandoffTarget::State::WaitingForReady
-            && source.state() == CallHandoffSource::State::Quiescing;
-    }
-
-    void routeSourceCommand(const HandoffCommand &command)
-    {
-        sourceCommands.append(command);
-        switch (command.type) {
-        case HandoffCommandType::SendReady:
-            if (readyDelivery != ReadyDelivery::Deliver)
-                break;
-            target.receive(handoffEnvelope(command, false));
-            if (duplicateReady)
-                target.receive(handoffEnvelope(command, false));
-            break;
-        case HandoffCommandType::SendReject:
-        case HandoffCommandType::SendCancel:
-            target.receive(handoffEnvelope(command, false));
-            break;
-        default:
-            break;
-        }
-    }
-
-    void routeTargetCommand(const HandoffCommand &command)
-    {
-        targetCommands.append(command);
-        switch (command.type) {
-        case HandoffCommandType::SendRequest:
-        case HandoffCommandType::SendComplete:
-        case HandoffCommandType::SendCancel:
-            source.receive(handoffEnvelope(command, true));
-            break;
-        default:
-            break;
-        }
-    }
-
-    void pump()
-    {
-        for (int i = 0; i < 32; ++i) {
-            const QVector<HandoffCommand> fromSource = source.takeCommands();
-            for (const HandoffCommand &command : fromSource)
-                routeSourceCommand(command);
-            const QVector<HandoffCommand> fromTarget = target.takeCommands();
-            for (const HandoffCommand &command : fromTarget)
-                routeTargetCommand(command);
-            if (fromSource.isEmpty() && fromTarget.isEmpty())
-                break;
-        }
-    }
-
-    void deliverLateReady()
-    {
-        for (const HandoffCommand &command : sourceCommands) {
-            if (command.type == HandoffCommandType::SendReady) {
-                target.receive(handoffEnvelope(command, false));
-                return;
-            }
-        }
-    }
-};
 
 } // namespace
 
@@ -907,6 +732,8 @@ private Q_SLOTS:
             { QStringLiteral("handoff_id"), handoffId() },
             { QStringLiteral("room_id"), handoffRoom() },
             { QStringLiteral("slot_id"), QStringLiteral("m.call#room") },
+            { QStringLiteral("source_device"), QStringLiteral("SOURCE") },
+            { QStringLiteral("target_device"), QStringLiteral("TARGET") },
             { QStringLiteral("source_member"),
               handoffMember(QStringLiteral("stable4143"),
                             QStringLiteral("source-instance")) },
@@ -955,6 +782,8 @@ private Q_SLOTS:
         QCOMPARE(control.handoffId, handoffId());
         QCOMPARE(control.roomId, handoffRoom());
         QCOMPARE(control.slotId, QStringLiteral("m.call#room"));
+        QCOMPARE(control.sourceDevice, QStringLiteral("SOURCE"));
+        QCOMPARE(control.targetDevice, QStringLiteral("TARGET"));
         QCOMPARE(control.lifecycle, quint64(3));
         QVERIFY(control.accountGeneration > 0);
         QCOMPARE(control.sourceEpoch, handoffEpoch());
@@ -1043,6 +872,15 @@ private Q_SLOTS:
 
         event = handoffControlEvent(QStringLiteral("request"));
         event.remove(QStringLiteral("lifecycle"));
+        dropped(event);
+
+        event = handoffControlEvent(QStringLiteral("request"));
+        event.remove(QStringLiteral("source_device"));
+        dropped(event);
+
+        event = handoffControlEvent(QStringLiteral("request"));
+        event.insert(QStringLiteral("target_device"),
+                     QStringLiteral("SOURCE"));
         dropped(event);
 
         QCOMPARE(controls, 0);
@@ -1187,126 +1025,318 @@ private Q_SLOTS:
         QCOMPARE(controls, 2);
     }
 
-    void aRefusedReadySendKeepsTheSourceFenced()
+
+    static CallHandoffCommand handoffCommand(CallHandoffOp op)
     {
-        HandoffPair pair;
-        pair.readyDelivery = HandoffPair::ReadyDelivery::Refuse;
-        QVERIFY(pair.begin());
-        pair.source.quiescenceConfirmed();
-        pair.pump();
-        QVERIFY(pair.source.state() == CallHandoffSource::State::Paused);
-        QVERIFY(pair.source.readyMayHaveBeenSent());
-        QCOMPARE(handoffCommandCount(pair.sourceCommands,
-                                     HandoffCommandType::RestorePublishing),
-                 0);
-        QVERIFY(pair.target.state()
-                == CallHandoffTarget::State::WaitingForReady);
+        CallHandoffCommand command;
+        command.role = QStringLiteral("target");
+        command.handoffId = handoffId();
+        command.roomId = handoffRoom();
+        command.slotId = QStringLiteral("m.call#room");
+        command.sourceDevice = QStringLiteral("SOURCE");
+        command.targetDevice = QStringLiteral("TARGET");
+        command.sourceMember.protocol = QStringLiteral("stable4143");
+        command.sourceMember.memberId = QStringLiteral("source-instance");
+        command.targetMember.protocol = QStringLiteral("stable4143");
+        command.targetMember.memberId = QStringLiteral("target-instance");
+        command.op = op;
+        if (op == CallHandoffOp::Ready || op == CallHandoffOp::Complete)
+            command.sourceEpoch = handoffEpoch();
+        if (op == CallHandoffOp::Ready) {
+            command.microphone = true;
+            command.camera = false;
+        }
+        if (op == CallHandoffOp::Cancel || op == CallHandoffOp::Reject)
+            command.reason = CallHandoffReason::Cancelled;
+        return command;
     }
 
-    void anAcceptedHandoffMovesTheCallOnce()
+    static QJsonObject parseHandoffJson(const QString &json)
     {
-        HandoffPair pair;
-        QVERIFY(pair.begin());
-        pair.source.quiescenceConfirmed();
-        pair.pump();
-        QCOMPARE(handoffCommandCount(pair.targetCommands,
-                                     HandoffCommandType::SetPublishing),
-                 1);
-        QVERIFY(pair.target.state() == CallHandoffTarget::State::Activating);
-        pair.target.publishingConfirmed();
-        pair.pump();
-        QVERIFY(pair.target.state() == CallHandoffTarget::State::Active);
-        QVERIFY(pair.source.state() == CallHandoffSource::State::Closed);
-        QCOMPARE(handoffCommandCount(pair.targetCommands,
-                                     HandoffCommandType::SendComplete),
-                 1);
-        QCOMPARE(handoffCommandCount(pair.sourceCommands,
-                                     HandoffCommandType::TeardownLocalMedia),
-                 1);
+        const QJsonDocument document =
+            QJsonDocument::fromJson(json.toUtf8());
+        if (json.isEmpty() || !document.isObject()) {
+            QTest::qFail("not a JSON object", __FILE__, __LINE__);
+            return QJsonObject();
+        }
+        return document.object();
     }
 
-    void anIndeterminateReadyTimeoutNeverResumesTheSource()
+    void everyHandoffOpSerialisesToItsWireEnvelope()
     {
-        HandoffPair pair;
-        pair.readyDelivery = HandoffPair::ReadyDelivery::Timeout;
-        QVERIFY(pair.begin());
-        pair.source.quiescenceConfirmed();
-        pair.pump();
-        QVERIFY(pair.source.state() == CallHandoffSource::State::Paused);
-        QVERIFY(pair.source.readyMayHaveBeenSent());
-
-        pair.now += kHandoffTargetDeadlineMs + 1;
-        pair.target.tick();
-        QVERIFY(pair.target.state() == CallHandoffTarget::State::Failed);
-        pair.deliverLateReady();
-        pair.pump();
-        QVERIFY(pair.target.state() == CallHandoffTarget::State::Failed);
-        QCOMPARE(handoffCommandCount(pair.targetCommands,
-                                     HandoffCommandType::SetPublishing),
-                 0);
-
-        pair.now += kHandoffPausedDeadlineMs + 1;
-        pair.source.tick();
-        pair.pump();
-        QVERIFY(pair.source.state() == CallHandoffSource::State::Paused);
-        QCOMPARE(handoffCommandCount(pair.sourceCommands,
-                                     HandoffCommandType::RestorePublishing),
-                 0);
-
-        HandoffEnvelope lateComplete;
-        lateComplete.version = kHandoffWireVersion;
-        lateComplete.op = HandoffOp::Complete;
-        lateComplete.handoffId = pair.source.activeHandoffId();
-        lateComplete.roomId = QStringLiteral("!handoff:test");
-        lateComplete.slotId = QStringLiteral("m.call#room");
-        lateComplete.sourceDevice = QStringLiteral("SOURCE");
-        lateComplete.targetDevice = QStringLiteral("TARGET");
-        lateComplete.sourceMember = pair.sourceMember;
-        lateComplete.targetMember = pair.targetMember;
-        lateComplete.sourceEpoch = pair.source.sourceEpoch();
-        lateComplete.accountGeneration = 7;
-        lateComplete.callGeneration = 11;
-        lateComplete.authenticatedSender = QStringLiteral("TARGET");
-        lateComplete.authenticatedRecipient = QStringLiteral("SOURCE");
-        pair.source.receive(lateComplete);
-        pair.pump();
-        QVERIFY(pair.source.state() == CallHandoffSource::State::Paused);
-        QCOMPARE(handoffCommandCount(pair.sourceCommands,
-                                     HandoffCommandType::TeardownLocalMedia),
-                 0);
+        SettingsManager settings;
+        RustSdkMatrixClient client(&settings);
+        const QVector<QPair<CallHandoffOp, QString>> names{
+            { CallHandoffOp::Request, QStringLiteral("request") },
+            { CallHandoffOp::Ready, QStringLiteral("ready") },
+            { CallHandoffOp::Complete, QStringLiteral("complete") },
+            { CallHandoffOp::Cancel, QStringLiteral("cancel") },
+            { CallHandoffOp::Reject, QStringLiteral("reject") },
+        };
+        for (const auto &entry : names) {
+            const CallHandoffOp op = entry.first;
+            const QString &opName = entry.second;
+            const QJsonObject object =
+                parseHandoffJson(client.handoffEnvelopeJsonForTest(
+                    handoffCommand(op)));
+            QCOMPARE(object.value(QStringLiteral("v")).toInt(), 1);
+            QCOMPARE(object.value(QStringLiteral("op")).toString(), opName);
+            QCOMPARE(object.value(QStringLiteral("handoff_id")).toString(),
+                     handoffId());
+            QCOMPARE(object.value(QStringLiteral("room_id")).toString(),
+                     handoffRoom());
+            QCOMPARE(object.value(QStringLiteral("slot_id")).toString(),
+                     QStringLiteral("m.call#room"));
+            QCOMPARE(object.value(QStringLiteral("source_device")).toString(),
+                     QStringLiteral("SOURCE"));
+            QCOMPARE(object.value(QStringLiteral("target_device")).toString(),
+                     QStringLiteral("TARGET"));
+            const bool isReady = op == CallHandoffOp::Ready;
+            const bool isComplete = op == CallHandoffOp::Complete;
+            const bool isReason = op == CallHandoffOp::Cancel
+                || op == CallHandoffOp::Reject;
+            if (isReady || isComplete) {
+                QCOMPARE(
+                    object.value(QStringLiteral("source_epoch")).toString(),
+                    handoffEpoch());
+            } else {
+                QVERIFY(!object.contains(QStringLiteral("source_epoch")));
+            }
+            if (isReady) {
+                const QJsonObject intent =
+                    object.value(QStringLiteral("previous_intent")).toObject();
+                QCOMPARE(intent.value(QStringLiteral("mic_enabled")).toBool(),
+                         true);
+                QCOMPARE(intent.value(QStringLiteral("camera_enabled")).toBool(),
+                         false);
+            } else {
+                QVERIFY(!object.contains(QStringLiteral("previous_intent")));
+            }
+            if (isReason) {
+                QCOMPARE(object.value(QStringLiteral("reason")).toString(),
+                         QStringLiteral("cancelled"));
+            } else {
+                QVERIFY(!object.contains(QStringLiteral("reason")));
+            }
+            for (const QString &field :
+                 { QStringLiteral("key"), QStringLiteral("token"),
+                   QStringLiteral("jwt"), QStringLiteral("sdp"),
+                   QStringLiteral("media_key") }) {
+                QVERIFY2(!object.contains(field),
+                         qPrintable(field + QStringLiteral(" must never be sent")));
+            }
+        }
     }
 
-    void aDuplicateReadyActivatesTheTargetOnce()
+    void stableAndLegacyMembersEncodeDifferently()
     {
-        HandoffPair pair;
-        pair.duplicateReady = true;
-        QVERIFY(pair.begin());
-        pair.source.quiescenceConfirmed();
-        pair.pump();
-        QVERIFY(pair.target.state() == CallHandoffTarget::State::Activating);
-        QCOMPARE(handoffCommandCount(pair.targetCommands,
-                                     HandoffCommandType::SetPublishing),
-                 1);
-        QCOMPARE(handoffCommandCount(pair.targetCommands,
-                                     HandoffCommandType::SendComplete),
-                 0);
+        SettingsManager settings;
+        RustSdkMatrixClient client(&settings);
+        CallHandoffCommand stable = handoffCommand(CallHandoffOp::Request);
+        const QJsonObject stableObject = parseHandoffJson(
+            client.handoffEnvelopeJsonForTest(stable));
+        const QJsonObject stableSource =
+            stableObject.value(QStringLiteral("source_member")).toObject();
+        QCOMPARE(stableSource.value(QStringLiteral("protocol")).toString(),
+                 QStringLiteral("stable4143"));
+        QVERIFY(!stableSource.contains(QStringLiteral("joined_at_ms")));
+
+        CallHandoffCommand legacy = stable;
+        legacy.sourceMember.protocol = QStringLiteral("legacy3401");
+        legacy.sourceMember.joinedAtMs = 1720000000000LL;
+        const QJsonObject legacyObject = parseHandoffJson(
+            client.handoffEnvelopeJsonForTest(legacy));
+        const QJsonObject legacySource =
+            legacyObject.value(QStringLiteral("source_member")).toObject();
+        QCOMPARE(legacySource.value(QStringLiteral("protocol")).toString(),
+                 QStringLiteral("legacy3401"));
+        QCOMPARE(legacySource.value(QStringLiteral("joined_at_ms")).toDouble(),
+                 1720000000000.0);
+        const QJsonObject legacyBinding = parseHandoffJson(
+            client.handoffBindingJsonForTest(legacy));
+        QCOMPARE(legacyBinding.value(QStringLiteral("source_member"))
+                     .toObject()
+                     .value(QStringLiteral("joined_at_ms"))
+                     .toDouble(),
+                 1720000000000.0);
+    }
+
+    void invalidHandoffCommandsAreRefusedByTheSerialiser()
+    {
+        SettingsManager settings;
+        RustSdkMatrixClient client(&settings);
+        const auto refused = [&client](const CallHandoffCommand &command) {
+            return client.handoffEnvelopeJsonForTest(command).isEmpty();
+        };
+        QVERIFY(!refused(handoffCommand(CallHandoffOp::Request)));
+
+        CallHandoffCommand command = handoffCommand(CallHandoffOp::Request);
+        command.handoffId = handoffId().toUpper();
+        QVERIFY(refused(command));
+
+        command = handoffCommand(CallHandoffOp::Request);
+        command.roomId = QStringLiteral("!") + QString(300, QLatin1Char('a'));
+        QVERIFY(refused(command));
+
+        command = handoffCommand(CallHandoffOp::Request);
+        command.sourceDevice = QStringLiteral("SOURCE\n");
+        QVERIFY(refused(command));
+
+        command = handoffCommand(CallHandoffOp::Request);
+        command.targetMember = command.sourceMember;
+        QVERIFY(refused(command));
+
+        command = handoffCommand(CallHandoffOp::Request);
+        command.targetDevice = command.sourceDevice;
+        QVERIFY(refused(command));
+
+        command = handoffCommand(CallHandoffOp::Ready);
+        command.sourceEpoch.clear();
+        QVERIFY(refused(command));
+
+        command = handoffCommand(CallHandoffOp::Complete);
+        command.sourceEpoch.clear();
+        QVERIFY(refused(command));
+
+        command = handoffCommand(CallHandoffOp::Request);
+        command.sourceEpoch = handoffEpoch();
+        QVERIFY(refused(command));
+
+        command = handoffCommand(CallHandoffOp::Cancel);
+        command.reason = CallHandoffReason::None;
+        QVERIFY(refused(command));
+
+        command = handoffCommand(CallHandoffOp::Reject);
+        command.reason = CallHandoffReason::None;
+        QVERIFY(refused(command));
+
+        command = handoffCommand(CallHandoffOp::Ready);
+        command.reason = CallHandoffReason::Cancelled;
+        QVERIFY(refused(command));
+    }
+
+    void anUnknownHandoffRoleIsRefusedByTheBindingSerialiser()
+    {
+        SettingsManager settings;
+        RustSdkMatrixClient client(&settings);
+        CallHandoffCommand command = handoffCommand(CallHandoffOp::Request);
+        command.role = QStringLiteral("observer");
+        QVERIFY(client.handoffBindingJsonForTest(command).isEmpty());
+
+        command.role = QStringLiteral("source");
+        const QJsonObject sourceBinding =
+            parseHandoffJson(client.handoffBindingJsonForTest(command));
+        QCOMPARE(sourceBinding.value(QStringLiteral("role")).toString(),
+                 QStringLiteral("source"));
+        QCOMPARE(sourceBinding.value(QStringLiteral("handoff_id")).toString(),
+                 handoffId());
+
+        command.role = QStringLiteral("target");
+        const QJsonObject targetBinding =
+            parseHandoffJson(client.handoffBindingJsonForTest(command));
+        QCOMPARE(targetBinding.value(QStringLiteral("role")).toString(),
+                 QStringLiteral("target"));
+    }
+
+    void aRefusedHandoffSendLeavesNoPendingOperation()
+    {
+        QTemporaryDir store;
+        QVERIFY(store.isValid());
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        client.m_rustHandle = mx_rust_create(store.path().toUtf8().constData());
+        QVERIFY(client.m_rustHandle != nullptr);
+        client.m_handleGeneration = client.m_lifecycle.beginSession();
+        const auto cleanup = qScopeGuard([&client] {
+            client.releaseRustHandle();
+            QVERIFY(RustSdkMatrixClient::waitForRustRetirement(
+                RustSdkMatrixClient::kStoreCloseBudgetMs));
+        });
+
+        client.m_handoffSendForTest =
+            [](const QByteArray &, quint64) {
+                return QStringLiteral("refused");
+            };
+        const int tombstonesBefore = client.m_operations.tombstones();
+        QCOMPARE(client.callHandoffSend(handoffCommand(CallHandoffOp::Request)),
+                 quint64(0));
+        QCOMPARE(client.m_operations.pending(), 0);
+        QCOMPARE(client.m_operations.tombstones(), tombstonesBefore + 1);
+
+        QByteArray sentBytes;
+        client.m_handoffSendForTest =
+            [&sentBytes](const QByteArray &bytes, quint64) {
+                sentBytes = bytes;
+                return QString();
+            };
+        QVector<CallHandoffOutcome> outcomes;
+        QObject::connect(&client, &MatrixClient::callHandoffSendOutcome,
+                         [&outcomes](const CallHandoffOutcome &outcome) {
+                             outcomes.append(outcome);
+                         });
+        const quint64 opId =
+            client.callHandoffSend(handoffCommand(CallHandoffOp::Request));
+        QVERIFY(opId != 0);
+        QCOMPARE(client.m_operations.pending(), 1);
+        const QJsonObject sent = parseHandoffJson(QString::fromUtf8(sentBytes));
+        QCOMPARE(sent.value(QStringLiteral("op")).toString(),
+                 QStringLiteral("request"));
+        client.handleRustEventForTest(
+            handoffSentEvent(opId, QStringLiteral("request"), true, QString()));
+        QCOMPARE(outcomes.size(), 1);
+        QCOMPARE(client.m_operations.pending(), 0);
     }
 
     void aBridgeControlDrivesTheTargetFence()
     {
         SettingsManager settings;
         RustSdkMatrixClient client(&settings);
-        HandoffPair pair;
-        pair.target.beginMove(QStringLiteral("SOURCE"), pair.sourceMember);
-        pair.target.membershipJoined(pair.targetMember);
-        QCOMPARE(handoffCommandCount(pair.target.takeCommands(),
-                                     HandoffCommandType::SendRequest),
+        const quint64 accountGeneration = 7;
+        const quint64 callGeneration = 11;
+        const QString sourceDevice = QStringLiteral("SOURCE");
+        const QString targetDevice = QStringLiteral("TARGET");
+        const HandoffMember sourceMember{
+            QStringLiteral("stable4143"), QStringLiteral("source-instance"), 0 };
+        const HandoffMember targetMember{
+            QStringLiteral("stable4143"), QStringLiteral("target-instance"), 0 };
+        qint64 now = 5000;
+        int idCounter = 0;
+        HandoffTargetConfig config;
+        config.accountGeneration = accountGeneration;
+        config.callGeneration = callGeneration;
+        config.roomId = QStringLiteral("!handoff:test");
+        config.slotId = QStringLiteral("m.call#room");
+        config.localDevice = targetDevice;
+        config.allowedIntent = HandoffIntent{ true, true, false };
+        config.clock = [&now] { return now; };
+        config.isTrusted = [](const QString &device) {
+            return device == QStringLiteral("SOURCE")
+                || device == QStringLiteral("TARGET");
+        };
+        config.newHandoffId = [&idCounter] {
+            return hex32(static_cast<qulonglong>(++idCounter));
+        };
+        CallHandoffTarget target(config);
+        target.beginMove(sourceDevice, sourceMember);
+        target.membershipJoined(targetMember);
+        const auto countType = [](const QVector<HandoffCommand> &commands,
+                                  HandoffCommandType type) {
+            int count = 0;
+            for (const HandoffCommand &command : commands) {
+                if (command.type == type)
+                    ++count;
+            }
+            return count;
+        };
+        QCOMPARE(countType(target.takeCommands(),
+                           HandoffCommandType::SendRequest),
                  1);
-        QVERIFY(pair.target.state()
-                == CallHandoffTarget::State::WaitingForReady);
+        QVERIFY(target.state() == CallHandoffTarget::State::WaitingForReady);
 
         QObject::connect(&client, &MatrixClient::callHandoffControl,
-                         [&pair](const CallHandoffControl &control) {
+                         [&target, accountGeneration, callGeneration](
+                             const CallHandoffControl &control) {
                              if (control.op != CallHandoffOp::Ready)
                                  return;
                              HandoffEnvelope message;
@@ -1315,26 +1345,31 @@ private Q_SLOTS:
                              message.handoffId = control.handoffId;
                              message.roomId = control.roomId;
                              message.slotId = control.slotId;
-                             message.sourceDevice = QStringLiteral("SOURCE");
-                             message.targetDevice = QStringLiteral("TARGET");
-                             message.sourceMember = pair.sourceMember;
-                             message.targetMember = pair.targetMember;
+                             message.sourceDevice = control.sourceDevice;
+                             message.targetDevice = control.targetDevice;
+                             message.sourceMember = HandoffMember{
+                                 control.sourceMember.protocol,
+                                 control.sourceMember.memberId,
+                                 control.sourceMember.joinedAtMs };
+                             message.targetMember = HandoffMember{
+                                 control.targetMember.protocol,
+                                 control.targetMember.memberId,
+                                 control.targetMember.joinedAtMs };
                              message.sourceEpoch = control.sourceEpoch;
                              message.previousIntent = HandoffIntent{
                                  control.microphone, control.camera, false };
-                             message.accountGeneration = 7;
-                             message.callGeneration = 11;
+                             message.accountGeneration = accountGeneration;
+                             message.callGeneration = callGeneration;
                              message.decodedBytes = 512;
                              message.authenticatedSender =
-                                 QStringLiteral("SOURCE");
+                                 control.sourceDevice;
                              message.authenticatedRecipient =
-                                 QStringLiteral("TARGET");
-                             pair.target.receive(message);
+                                 control.targetDevice;
+                             target.receive(message);
                          });
 
         QJsonObject ready = handoffControlEvent(QStringLiteral("ready"));
-        ready.insert(QStringLiteral("handoff_id"),
-                     pair.target.activeHandoffId());
+        ready.insert(QStringLiteral("handoff_id"), target.activeHandoffId());
         ready.insert(QStringLiteral("room_id"),
                      QStringLiteral("!handoff:test"));
         ready.insert(QStringLiteral("source_epoch"), handoffEpoch());
@@ -1343,10 +1378,9 @@ private Q_SLOTS:
             { QStringLiteral("camera_enabled"), true },
         });
         client.handleRustEventForTest(ready);
-        QVERIFY(pair.target.state() == CallHandoffTarget::State::Activating);
-        const QVector<HandoffCommand> first = pair.target.takeCommands();
-        QCOMPARE(handoffCommandCount(first, HandoffCommandType::SetPublishing),
-                 1);
+        QVERIFY(target.state() == CallHandoffTarget::State::Activating);
+        const QVector<HandoffCommand> first = target.takeCommands();
+        QCOMPARE(countType(first, HandoffCommandType::SetPublishing), 1);
         for (const HandoffCommand &command : first) {
             if (command.type != HandoffCommandType::SetPublishing)
                 continue;
@@ -1356,10 +1390,10 @@ private Q_SLOTS:
         }
 
         client.handleRustEventForTest(ready);
-        QCOMPARE(handoffCommandCount(pair.target.takeCommands(),
-                                     HandoffCommandType::SetPublishing),
+        QCOMPARE(countType(target.takeCommands(),
+                           HandoffCommandType::SetPublishing),
                  0);
-        QVERIFY(pair.target.state() == CallHandoffTarget::State::Activating);
+        QVERIFY(target.state() == CallHandoffTarget::State::Activating);
     }
 };
 

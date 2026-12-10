@@ -54,7 +54,9 @@ struct CallHandoffCommand
 
 // One validated inbound handoff control. `accountGeneration` is the bridge
 // session generation; the remaining fields are the operation and call
-// identity a state machine matches an operation on.
+// identity a state machine matches an operation on. The call generation is
+// not carried here: the owning call controller stamps it when it builds its
+// state machine and its outbound envelopes.
 struct CallHandoffControl
 {
     quint64 accountGeneration = 0;
@@ -63,6 +65,8 @@ struct CallHandoffControl
     QString handoffId;
     QString roomId;
     QString slotId;
+    QString sourceDevice;
+    QString targetDevice;
     RtcMembershipHandle sourceMember;
     RtcMembershipHandle targetMember;
     QString sourceEpoch;

@@ -181,6 +181,8 @@ impl Envelope {
             "handoff_id": self.handoff_id,
             "room_id": self.room_id,
             "slot_id": self.slot_id,
+            "source_device": self.source_device,
+            "target_device": self.target_device,
             "source_member": self.source_member,
             "target_member": self.target_member,
             "source_epoch": self.source_epoch,

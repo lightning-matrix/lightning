@@ -1328,6 +1328,8 @@ private:
     {
         return m_operations.diagnostics();
     }
+    QString handoffBindingJsonForTest(const CallHandoffCommand &command) const;
+    QString handoffEnvelopeJsonForTest(const CallHandoffCommand &command) const;
     friend class OfflineRestoreStateTest;
     friend class ContextHandlersTest;
     friend class BrowserSignInRollbackTest;
@@ -1483,6 +1485,7 @@ private:
     matrix::operations::OperationLedger m_operations;
 #ifdef LIGHTNING_OPERATION_LEDGER_TEST
     std::function<QString(quint64)> m_operationStartForTest;
+    std::function<QString(const QByteArray &, quint64)> m_handoffSendForTest;
 #endif
     QHash<quint64, ProductOperationContext> m_productOperations;
     struct ProductEventView {
