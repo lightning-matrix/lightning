@@ -85,6 +85,8 @@ struct PageUpdate {
     shown: bool,
     store_events: usize,
     network_events: usize,
+    saw_store: bool,
+    saw_network: bool,
     unknown: bool,
 }
 
@@ -101,20 +103,32 @@ fn inserted_count<T>(diffs: &[VectorDiff<T>]) -> usize {
         .sum()
 }
 
-fn page_source(
-    store_events: usize,
-    network_events: usize,
-    hit_start: bool,
-    unknown: bool,
-) -> &'static str {
-    if unknown {
+fn page_source(page: &PageUpdate, hit_start: bool, network_calls: u64) -> &'static str {
+    if page.unknown {
         "unknown"
-    } else if store_events > 0 && network_events > 0 {
+    } else if page.saw_store && (page.saw_network || network_calls > 0) {
         "mixed"
-    } else if network_events > 0 {
+    } else if page.saw_network || network_calls > 0 {
         "network"
-    } else if store_events > 0 {
+    } else if page.saw_store {
         "store"
+    } else if hit_start {
+        "start"
+    } else {
+        "empty"
+    }
+}
+
+fn page_result(page: &PageUpdate, hit_start: bool, network_calls: u64) -> &'static str {
+    let inserted = page.store_events + page.network_events;
+    if page.unknown {
+        "unknown"
+    } else if inserted > 0 {
+        "ok"
+    } else if network_calls > 0 {
+        if hit_start { "duplicate" } else { "empty" }
+    } else if page.saw_store {
+        "empty"
     } else if hit_start {
         "start"
     } else {
@@ -127,17 +141,36 @@ fn trace_page(
     room_id: &str,
     page: &PageUpdate,
     hit_start: bool,
+    network_calls: u64,
     elapsed_ms: u128,
 ) {
     let events = page.store_events + page.network_events;
-    let source = page_source(page.store_events, page.network_events, hit_start, page.unknown);
+    let source = page_source(page, hit_start, network_calls);
+    let result = page_result(page, hit_start, network_calls);
     let line = format!(
-        "timeline-pagination room={} open={} source={source} events={events} \
-         store_events={} network_events={} elapsed_ms={elapsed_ms}",
+        "timeline-pagination room={} open={} source={source} result={result} \
+         events={events} store_events={} network_events={} network_calls={network_calls} \
+         elapsed_ms={elapsed_ms}",
         crate::redact_matrix_id(room_id),
         trace.room_gen,
         page.store_events,
         page.network_events,
+    );
+    crate::enqueue(&trace.events, serde_json::json!({ "type": "rust_trace", "line": line }));
+}
+
+fn trace_page_failed(
+    trace: &PageTrace,
+    room_id: &str,
+    network_calls: u64,
+    elapsed_ms: u128,
+) {
+    let source = if network_calls > 0 { "network" } else { "unknown" };
+    let line = format!(
+        "timeline-pagination room={} open={} source={source} result=failed events=0 \
+         store_events=0 network_events=0 network_calls={network_calls} elapsed_ms={elapsed_ms}",
+        crate::redact_matrix_id(room_id),
+        trace.room_gen,
     );
     crate::enqueue(&trace.events, serde_json::json!({ "type": "rust_trace", "line": line }));
 }
@@ -205,8 +238,14 @@ fn drain_page_update(
                 }
                 let count = inserted_count(&update.diffs);
                 match update.origin {
-                    EventsOrigin::Cache => page.store_events += count,
-                    EventsOrigin::Pagination => page.network_events += count,
+                    EventsOrigin::Cache => {
+                        page.saw_store = true;
+                        page.store_events += count;
+                    }
+                    EventsOrigin::Pagination => {
+                        page.saw_network = true;
+                        page.network_events += count;
+                    }
                     EventsOrigin::Sync => {}
                 }
             }
@@ -376,6 +415,7 @@ async fn walk_once(
     // whole walk. Without a subscription nothing is known about a page, so
     // every page counts as productive and the walk is one page, as before it.
     let cache = room.event_cache().await.ok();
+    let probe = cache.as_ref().map(|(room_cache, _drop_handles)| room_cache.clone());
     let subscriber = match cache.as_ref() {
         Some((room_cache, _drop_handles)) => {
             room_cache.subscribe().await.ok().map(|(_events, subscriber)| subscriber)
@@ -389,17 +429,46 @@ async fn walk_once(
         let subscriber = Arc::clone(&subscriber);
         let rules = rules.clone();
         let trace = trace.cloned();
+        let probe = probe.clone();
         async move {
             let started = tokio::time::Instant::now();
-            let hit_start = paginate_within(&timeline, count, deadline, still_wanted).await?;
+            let before = probe.as_ref().map(|cache| cache.network_back_pagination_count());
+            let result = paginate_within(&timeline, count, deadline, still_wanted).await;
             let elapsed_ms = started.elapsed().as_millis();
+            let network_calls = match (before, probe.as_ref()) {
+                (Some(before), Some(cache)) => {
+                    cache.network_back_pagination_count().saturating_sub(before)
+                }
+                _ => 0,
+            };
+            let hit_start = match result {
+                Ok(hit_start) => hit_start,
+                Err(err) => {
+                    if let Some(trace) = trace.as_ref() {
+                        trace_page_failed(
+                            trace,
+                            timeline.room().room_id().as_str(),
+                            network_calls,
+                            elapsed_ms,
+                        );
+                    }
+                    return Err(err);
+                }
+            };
             let mut guard = subscriber.lock().await;
             let page = match guard.as_mut() {
                 Some(subscriber) => drain_page_update(subscriber, &rules),
                 None => PageUpdate { shown: true, unknown: true, ..Default::default() },
             };
             if let Some(trace) = trace.as_ref() {
-                trace_page(trace, timeline.room().room_id().as_str(), &page, hit_start, elapsed_ms);
+                trace_page(
+                    trace,
+                    timeline.room().room_id().as_str(),
+                    &page,
+                    hit_start,
+                    network_calls,
+                    elapsed_ms,
+                );
             }
             Ok::<_, matrix_sdk_ui::timeline::Error>(PageOutcome {
                 hit_start,

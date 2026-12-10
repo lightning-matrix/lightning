@@ -19968,7 +19968,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
 <context>
     <name>PaginationController</name>
     <message>
-        <location filename="../src/models/PaginationController.h" line="+96"/>
+        <location filename="../src/models/PaginationController.h" line="+97"/>
         <source>Original message is unavailable.</source>
         <translation>Oryginalna wiadomość jest niedostępna.</translation>
     </message>
@@ -43192,7 +43192,7 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+21"/>
-        <location filename="../qml/TimelinePane.qml" line="+7749"/>
+        <location filename="../qml/TimelinePane.qml" line="+7754"/>
         <source>Remove</source>
         <translation>Usuń</translation>
     </message>
@@ -43236,8 +43236,8 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+29"/>
-        <location filename="../qml/TimelinePane.qml" line="-6290"/>
-        <location line="+5798"/>
+        <location filename="../qml/TimelinePane.qml" line="-6295"/>
+        <location line="+5803"/>
         <source>Space</source>
         <translation>Przestrzeń</translation>
     </message>
@@ -43253,8 +43253,8 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+142"/>
-        <location filename="../qml/TimelinePane.qml" line="-6698"/>
-        <location line="+7367"/>
+        <location filename="../qml/TimelinePane.qml" line="-6703"/>
+        <location line="+7372"/>
         <source>Room</source>
         <translation>Pokój</translation>
     </message>
@@ -43311,7 +43311,7 @@ Proponowani odbiorcy
         <translation>Wybierz %1</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-6903"/>
+        <location filename="../qml/TimelinePane.qml" line="-6908"/>
         <source>Seen by 1 person</source>
         <translation>Widziane przez 1 osobę</translation>
     </message>
@@ -43438,12 +43438,12 @@ Proponowani odbiorcy
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4198"/>
+        <location line="+4203"/>
         <source>Room information</source>
         <translation>Informacje o pokoju</translation>
     </message>
     <message>
-        <location line="-4187"/>
+        <location line="-4192"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Więcej działań w pokoju</translation>
@@ -43712,18 +43712,23 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+2927"/>
-        <location line="+27"/>
-        <location line="+466"/>
+        <location line="+28"/>
+        <location line="+470"/>
         <source>Loading older messages…</source>
         <translation>Wczytywanie starszych wiadomości…</translation>
     </message>
     <message>
-        <location line="-465"/>
+        <location line="-468"/>
+        <source>Offline — older messages need the server</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Could not load older messages —</source>
         <translation>Nie udało się wczytać starszych wiadomości —</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+23"/>
         <source>Retry loading older messages</source>
         <translation>Ponów wczytywanie starszych wiadomości</translation>
     </message>

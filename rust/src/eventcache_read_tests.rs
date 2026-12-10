@@ -348,6 +348,84 @@ fn take_trace_line(events: &EventQueue) -> String {
     panic!("no rust_trace was emitted");
 }
 
+// The room's next limited timeline arrives with a gap in front of the history
+// the earlier walk had already stored.
+async fn sync_later_limited(client: &Client) {
+    let mut response = v5::Response::new("2".to_owned());
+    let mut room = v5::response::Room::default();
+    room.timeline = vec![Raw::from_json_string(
+        message("$tail", "@alice:localhost", 6_000).to_string(),
+    )
+    .unwrap()];
+    room.limited = true;
+    room.prev_batch = Some("p3".to_owned());
+    response.rooms.insert(room_id!("!reads:localhost").to_owned(), room);
+    client
+        .process_sliding_sync_test_helper(&response, &RequestedRequiredStates::default())
+        .await
+        .unwrap();
+    let room = client.get_room(room_id!("!reads:localhost")).unwrap();
+    let (cache, _handles) = room.event_cache().await.unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while cache.find_event(&EventId::parse("$tail").unwrap()).await.unwrap().is_none() {
+        assert!(Instant::now() < deadline, "the new tail never reached the event cache");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+// Waits for the controller-visible terminal state and returns every trace
+// line emitted while it waited.
+async fn wait_for_pagination_end(events: &EventQueue) -> Vec<String> {
+    let mut traces = Vec::new();
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        {
+            let mut queue = events.lock().unwrap();
+            while let Some(raw) = queue.pop_front() {
+                let value: serde_json::Value = serde_json::from_str(&raw).unwrap();
+                if value["type"] == "rust_trace" {
+                    traces.push(value["line"].as_str().unwrap().to_owned());
+                }
+                if value["type"] == "timeline_pagination"
+                    && (value["state"] == "idle" || value["state"] == "failed")
+                {
+                    return traces;
+                }
+            }
+        }
+        assert!(Instant::now() < deadline, "pagination never reached a terminal state");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+static TRACE_ENV_LOCK: Mutex<()> = Mutex::new(());
+
+fn production_pagination_traces() -> Vec<String> {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let dir = scratch("gate");
+    let stats = Arc::new(Stats::default());
+    let (_server, client) = runtime.block_on(async {
+        let server = MatrixMockServer::new().await;
+        let client = counted_client(&server, &dir, Arc::clone(&stats)).await;
+        sync_limited_newest(&server, &client).await;
+        server
+            .mock_room_messages()
+            .match_from("p1")
+            .ok(messages_page(older_page(), Some("p2")))
+            .mount()
+            .await;
+        (server, client)
+    });
+    let events: EventQueue = Arc::new(Mutex::new(VecDeque::new()));
+    let registry = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
+    registry.open_room(&runtime, client, ROOM.to_owned());
+    runtime.block_on(async { wait_for(&events, "timeline_reset").await });
+    registry.paginate_back(&runtime, ROOM.to_owned(), 20).unwrap();
+    let traces = runtime.block_on(async { wait_for_pagination_end(&events).await });
+    let _ = std::fs::remove_dir_all(&dir);
+    traces
+}
+
 #[test]
 fn a_network_back_pagination_emits_its_source_events_and_elapsed_time() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
@@ -420,4 +498,182 @@ fn a_back_paginated_page_is_served_from_the_store_after_a_client_restart() {
     assert!(store_line.contains("store_events=20"), "{store_line}");
     assert!(store_line.contains("elapsed_ms="), "{store_line}");
     assert!(!outcome.hit_start, "{outcome:?}");
+}
+
+#[test]
+fn a_failing_network_page_emits_a_failed_trace_line() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let dir = scratch("trace-failed");
+    let (result, line) = runtime.block_on(async {
+        let server = MatrixMockServer::new().await;
+        let client = counted_client(&server, &dir, Arc::new(Stats::default())).await;
+        sync_limited_newest(&server, &client).await;
+        let timeline = live_timeline(&client).await;
+        let traces: EventQueue = Arc::new(Mutex::new(VecDeque::new()));
+        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+        let trace = PageTrace { events: Arc::clone(&traces), room_gen: 21 };
+        let claim = registry.start_check_claim(ROOM, 1);
+        let result = walk_backwards(
+            &timeline,
+            20,
+            WalkBudget { max_pages: 1, max_time: Duration::from_secs(5) },
+            || true,
+            &claim,
+            Some(&trace),
+        )
+        .await;
+        (result.is_err(), take_trace_line(&traces))
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(result, "an unanswered /messages must fail the walk");
+    assert!(line.contains("open=21"), "{line}");
+    assert!(line.contains("source=network"), "{line}");
+    assert!(line.contains("result=failed"), "{line}");
+    assert!(line.contains("events=0"), "{line}");
+    assert!(line.contains("network_calls=1"), "{line}");
+    assert!(line.contains("elapsed_ms="), "{line}");
+    assert!(!line.contains(ROOM), "the room id was not redacted: {line}");
+}
+
+#[test]
+fn a_later_limited_sync_puts_a_gap_before_stored_history() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let dir = scratch("trace-gap");
+    let (stored, gap) = runtime.block_on(async {
+        let server = MatrixMockServer::new().await;
+        let first = persistent_client(&server, &dir).await;
+        sync_limited_newest(&server, &first).await;
+        server
+            .mock_room_messages()
+            .match_from("p1")
+            .ok(messages_page(older_page(), Some("p2")))
+            .mount()
+            .await;
+        let timeline = live_timeline(&first).await;
+        let pending: EventQueue = Arc::new(Mutex::new(VecDeque::new()));
+        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+        trace_walk(&timeline, &pending, &registry, 31).await;
+        let stored = take_trace_line(&pending);
+        drop(timeline);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+
+        sync_later_limited(&first).await;
+        drop(first);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+
+        let offline = persistent_client(&server, &dir).await;
+        let timeline = live_timeline(&offline).await;
+        let traces: EventQueue = Arc::new(Mutex::new(VecDeque::new()));
+        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+        let trace = PageTrace { events: Arc::clone(&traces), room_gen: 32 };
+        let claim = registry.start_check_claim(ROOM, 1);
+        let result = walk_backwards(
+            &timeline,
+            20,
+            WalkBudget { max_pages: 1, max_time: Duration::from_secs(5) },
+            || true,
+            &claim,
+            Some(&trace),
+        )
+        .await;
+        assert!(result.is_err(), "the gap must need the server: {result:?}");
+        (stored, take_trace_line(&traces))
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(stored.contains("source=network"), "{stored}");
+    assert!(stored.contains("result=ok"), "{stored}");
+    assert!(gap.contains("open=32"), "{gap}");
+    assert!(gap.contains("source=network"), "{gap}");
+    assert!(gap.contains("result=failed"), "{gap}");
+    assert!(gap.contains("network_calls=1"), "{gap}");
+    assert!(!gap.contains(ROOM), "the room id was not redacted: {gap}");
+}
+
+#[test]
+fn an_empty_network_page_is_traced_as_network_not_start() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let dir = scratch("trace-empty");
+    let (line, outcome) = runtime.block_on(async {
+        let server = MatrixMockServer::new().await;
+        let client = counted_client(&server, &dir, Arc::new(Stats::default())).await;
+        sync_limited_newest(&server, &client).await;
+        server
+            .mock_room_messages()
+            .match_from("p1")
+            .ok(messages_page(Vec::new(), Some("p2")))
+            .mount()
+            .await;
+        let timeline = live_timeline(&client).await;
+        let traces: EventQueue = Arc::new(Mutex::new(VecDeque::new()));
+        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+        let outcome = trace_walk(&timeline, &traces, &registry, 41).await;
+        (take_trace_line(&traces), outcome)
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(!outcome.hit_start, "{outcome:?}");
+    assert!(line.contains("source=network"), "{line}");
+    assert!(line.contains("result=empty"), "{line}");
+    assert!(line.contains("events=0"), "{line}");
+    assert!(line.contains("network_calls=1"), "{line}");
+    assert!(!line.contains("source=start"), "{line}");
+}
+
+#[test]
+fn a_duplicate_only_network_page_is_traced_as_a_duplicate() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let dir = scratch("trace-duplicate");
+    let (line, outcome) = runtime.block_on(async {
+        let server = MatrixMockServer::new().await;
+        let client = counted_client(&server, &dir, Arc::new(Stats::default())).await;
+        sync_limited_newest(&server, &client).await;
+        server
+            .mock_room_messages()
+            .match_from("p1")
+            .ok(messages_page(older_page(), Some("p2")))
+            .mount()
+            .await;
+        let timeline = live_timeline(&client).await;
+        let first: EventQueue = Arc::new(Mutex::new(VecDeque::new()));
+        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+        trace_walk(&timeline, &first, &registry, 51).await;
+
+        server
+            .mock_room_messages()
+            .match_from("p2")
+            .ok(messages_page(older_page(), None))
+            .mount()
+            .await;
+        let traces: EventQueue = Arc::new(Mutex::new(VecDeque::new()));
+        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+        let outcome = trace_walk(&timeline, &traces, &registry, 52).await;
+        (take_trace_line(&traces), outcome)
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(outcome.hit_start, "the duplicate page resolves the gap: {outcome:?}");
+    assert!(line.contains("source=network"), "{line}");
+    assert!(line.contains("result=duplicate"), "{line}");
+    assert!(line.contains("events=0"), "{line}");
+    assert!(line.contains("network_calls=1"), "{line}");
+}
+
+#[test]
+fn the_pagination_trace_is_opt_in() {
+    let _guard = TRACE_ENV_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    std::env::remove_var("LIGHTNING_PAGINATION_TRACE");
+    let absent = production_pagination_traces();
+    assert!(
+        absent.iter().all(|line| !line.contains("timeline-pagination")),
+        "a trace was emitted with the gate unset: {absent:?}"
+    );
+
+    std::env::set_var("LIGHTNING_PAGINATION_TRACE", "1");
+    let present = production_pagination_traces();
+    std::env::remove_var("LIGHTNING_PAGINATION_TRACE");
+    assert!(
+        present.iter().any(|line| line.contains("timeline-pagination")
+            && line.contains("source=network")),
+        "no network trace was emitted with the gate set: {present:?}"
+    );
 }
