@@ -36561,6 +36561,9 @@ mod forged_edit_tests;
 mod send_queue_characterization_tests;
 
 #[cfg(test)]
+mod store_hook_spike;
+
+#[cfg(test)]
 mod event_cache_burst_tests;
 
 #[cfg(test)]

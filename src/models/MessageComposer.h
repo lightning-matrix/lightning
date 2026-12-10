@@ -125,6 +125,8 @@ public:
 
     bool sendTextAsCaption() const { return m_sendTextAsCaption; }
     void setSendTextAsCaption(bool on);
+    bool roomMentionAllowed() const { return m_roomMentionAllowed; }
+    void setRoomMentionAllowed(bool allowed) { m_roomMentionAllowed = allowed; }
 
     QString imageMetadataMode() const { return m_imageMetadataMode; }
     void setImageMetadataMode(const QString &mode);
@@ -332,6 +334,7 @@ private Q_SLOTS:
                                    bool accepted, const QString &transactionId);
 
 private:
+    friend class AttachmentQueueTest;
     void onEventRedacted(const QString &roomId, const QString &eventId);
     void dropRemovedTarget(const QString &eventId);
     void updateCanSend();
@@ -391,6 +394,7 @@ private:
     VimKeymap *m_vim = nullptr;
     VimKeymap *m_threadVim = nullptr;
     bool m_sendTextAsCaption = false;
+    bool m_roomMentionAllowed = true;
     QString m_imageMetadataMode = QStringLiteral("location");
     ImageSendPrep m_imagePrep;
     QString m_text;

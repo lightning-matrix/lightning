@@ -563,7 +563,8 @@ void ThreadController::sendTextInternal(const QString &body, bool allowCommands)
     if (!m_client || m_state == Closed || m_roomId.isEmpty()
         || m_rootEventId.isEmpty())
         return;
-    const mention::Expansion expansion = mention::expand(m_text, m_mentionRefs);
+    const mention::Expansion expansion =
+        mention::expand(m_text, m_mentionRefs, m_roomMentionAllowed);
     QString outBody = expansion.body.trimmed();
     if (outBody.isEmpty())
         outBody = body.trimmed();
@@ -640,7 +641,12 @@ void ThreadController::sendTextInternal(const QString &body, bool allowCommands)
 
     // The text rides on an attachment this send owns (MSC2530); raw bytes
     // need a backend whose thread bytes send carries a caption.
-    if (m_sendTextAsCaption && !outBody.isEmpty() && mentionIds.isEmpty()) {
+    const bool hasUserMention =
+        std::any_of(mentionIds.cbegin(), mentionIds.cend(),
+                    [](const QString &id) {
+                        return id != QLatin1String("@room");
+                    });
+    if (m_sendTextAsCaption && !outBody.isEmpty() && !hasUserMention) {
         const bool bytesCaption = m_client->supportsCaptionedAttachmentBytes();
         for (auto &entry : m_attachments->entries()) {
             if (entry.state != QLatin1String("queued") || entry.sendRequested

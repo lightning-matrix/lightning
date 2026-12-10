@@ -3714,6 +3714,12 @@ Rectangle {
                             && (!messageComposer.threadTargetAvailable
                                 || root.keyboardSelectedEventId === ""))
                         return ""
+                    if (action === "timeline.focusComposerFromSelection"
+                            && (root.activeSelectionId === ""
+                                || root.findOpen || root.infoOpen
+                                || root.searchOpen || root.threadSurfaceOpen
+                                || timeline.pinnedActionsKey !== ""))
+                        return ""
                     return action
                 }
 
@@ -3736,6 +3742,15 @@ Rectangle {
                             stepSelectedMessage(1)
                         break
                     case "timeline.newerMessage": stepSelectedMessage(-1); break
+                    case "timeline.focusComposerFromSelection":
+                        if (root.activeSelectionId === "" || root.findOpen
+                                || root.infoOpen || root.searchOpen
+                                || root.threadSurfaceOpen
+                                || timeline.pinnedActionsKey !== "")
+                            return false
+                        root.engageComposer()
+                        root.focusComposerForTyping()
+                        break
                     case "timeline.extendSelectionOlder":
                         setRangeEnd(root.rangeAnchorEventId,
                                     function() { stepSelectedMessage(1) })
@@ -5155,13 +5170,6 @@ Rectangle {
                     }
                     if (messageDragSelection.active && event.key === Qt.Key_Escape) {
                         messageDragSelection.clear()
-                        event.accepted = true
-                        return
-                    }
-                    if (event.key === Qt.Key_Escape && root.activeSelectionId !== ""
-                            && event.modifiers === Qt.NoModifier) {
-                        root.engageComposer()
-                        root.focusComposerForTyping()
                         event.accepted = true
                         return
                     }

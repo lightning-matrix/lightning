@@ -433,6 +433,12 @@ Item {
           section: "chat", breadcrumb: qsTr("Chat · Message box"),
           control: "vimComposer",
           anchor: "vimComposerCheck" },
+        { title: qsTr("Show the Vim mode badge"),
+          keywords: QT_TR_NOOP("vim insert normal mode badge indicator cursor "
+                         + "block bar message box"),
+          section: "chat", breadcrumb: qsTr("Chat · Message box"),
+          control: "vimShowModeBadge",
+          anchor: "vimShowModeBadgeCheck" },
         { title: qsTr("Send text with an attachment as its caption"),
           keywords: QT_TR_NOOP("caption attachment upload text description"),
           section: "chat", breadcrumb: qsTr("Chat · Message box"),
@@ -2742,6 +2748,15 @@ Item {
                                         Accessible.name: qsTr("Vim-style editing in the composer")
                                         onToggled: app.settings.vimComposer =
                                             !app.settings.vimComposer
+                                    }
+                                    AppSwitch {
+                                        objectName: "settingsSearchInlineVimShowModeBadge_" + resultRow.index
+                                        visible: resultRow.modelData.control === "vimShowModeBadge"
+                                        checked: app.settings.vimShowModeBadge
+                                        enabled: app.settings.vimComposer
+                                        Accessible.name: qsTr("Show the Vim mode badge")
+                                        onToggled: app.settings.vimShowModeBadge =
+                                            !app.settings.vimShowModeBadge
                                     }
                                     AppSwitch {
                                         objectName: "settingsSearchInlineTextAsCaption_" + resultRow.index
@@ -5827,9 +5842,30 @@ Item {
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Esc switches to Normal mode for hjkl, w b e, "
-                                               + "d c y with counts, p, u and Ctrl+R; "
+                                    text: qsTr("The Normal-mode key is rebindable under "
+                                               + "Keyboard shortcuts. Normal mode supports hjkl, "
+                                               + "w b e, d c y with counts, p, u and Ctrl+R; "
                                                + "i or a returns to typing, and Enter in Normal mode sends.")
+                                }
+                                SettingsCheckBox {
+                                    palette.windowText: AppTheme.stormText
+                                    objectName: "vimShowModeBadgeCheck"
+                                    Layout.topMargin: AppTheme.spacing8
+                                    text: qsTr("Show the Vim mode badge")
+                                    checked: app.settings.vimShowModeBadge
+                                    enabled: app.settings.vimComposer
+                                    onToggled: app.settings.vimShowModeBadge = checked
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    Layout.leftMargin: AppTheme.spacing4
+                                    wrapMode: Text.WordWrap
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    text: qsTr("When the badge is hidden, the cursor is a bar "
+                                               + "while typing and a coloured block in Normal mode.")
                                 }
                                 SettingsCheckBox {
                                     palette.windowText: AppTheme.stormText

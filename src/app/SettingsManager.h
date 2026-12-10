@@ -379,6 +379,8 @@ class SettingsManager : public QObject
                    WRITE setUndoSendSeconds NOTIFY undoSendSecondsChanged)
     Q_PROPERTY(bool vimComposer READ vimComposer WRITE setVimComposer
                    NOTIFY vimComposerChanged)
+    Q_PROPERTY(bool vimShowModeBadge READ vimShowModeBadge
+                   WRITE setVimShowModeBadge NOTIFY vimShowModeBadgeChanged)
     Q_PROPERTY(QString composerMode READ composerMode WRITE setComposerMode
                    NOTIFY composerModeChanged)
     Q_PROPERTY(bool spellCheckEnabled READ spellCheckEnabled
@@ -1002,6 +1004,8 @@ public:
     void setUndoSendSeconds(int seconds);
     bool vimComposer() const;
     void setVimComposer(bool enabled);
+    bool vimShowModeBadge() const;
+    void setVimShowModeBadge(bool show);
     QString composerMode() const;
     bool spellCheckEnabled() const;
     void setSpellCheckEnabled(bool enabled);
@@ -1354,6 +1358,7 @@ Q_SIGNALS:
     void enterInsertsNewlineChanged();
     void undoSendSecondsChanged();
     void vimComposerChanged();
+    void vimShowModeBadgeChanged();
     void composerModeChanged();
     void spellCheckEnabledChanged();
     void spellCheckLanguageChanged();

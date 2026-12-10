@@ -61,6 +61,23 @@ pub(crate) fn joined_room(
         .ok_or_else(|| "unknown or not-joined room".to_owned())
 }
 
+/// The same `notifications.room` check the mention popup uses.
+pub(crate) fn member_can_notify_room(
+    member: &matrix_sdk::room::RoomMember,
+) -> bool {
+    member.can_do(PowerLevelAction::TriggerNotification(
+        NotificationPowerLevelType::Room,
+    ))
+}
+
+pub(crate) async fn can_notify_room(room: &matrix_sdk::Room) -> bool {
+    room.get_member_no_sync(room.own_user_id())
+        .await
+        .ok()
+        .flatten()
+        .is_some_and(|member| member_can_notify_room(&member))
+}
+
 pub(crate) fn classify_room_error(message: &str) -> &'static str {
     let lc = message.to_lowercase();
     if lc.contains("m_limit_exceeded") || lc.contains("limit exceeded") || lc.contains("429") {
@@ -3162,11 +3179,8 @@ async fn members_snapshot_json(
         let can_edit_avatar = own_member
             .as_ref()
             .is_some_and(|m| m.can_send_state(StateEventType::RoomAvatar));
-        let can_notify_room = own_member.as_ref().is_some_and(|m| {
-            m.can_do(PowerLevelAction::TriggerNotification(
-                NotificationPowerLevelType::Room,
-            ))
-        });
+        let can_notify_room =
+            own_member.as_ref().is_some_and(member_can_notify_room);
         let can_kick = own_member.as_ref().is_some_and(|m| m.can_kick());
         let can_ban = own_member.as_ref().is_some_and(|m| m.can_ban());
         let can_unban = own_member

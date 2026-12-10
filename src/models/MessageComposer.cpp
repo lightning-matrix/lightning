@@ -4,6 +4,8 @@
 
 #include <utility>
 
+#include <algorithm>
+
 #include <QRegularExpression>
 #include <QSet>
 
@@ -634,7 +636,14 @@ void MessageComposer::clearHeldSend()
 bool MessageComposer::takeTextAsCaption(const QString &body,
                                         const QStringList &mentionIds)
 {
-    if (!m_sendTextAsCaption || body.isEmpty() || !mentionIds.isEmpty()
+    // @room is carried by the caption's own m.mentions.room; a user mention
+    // still needs a separate message, as the attachment path carries no ids.
+    const bool hasUserMention =
+        std::any_of(mentionIds.cbegin(), mentionIds.cend(),
+                    [](const QString &id) {
+                        return id != QLatin1String("@room");
+                    });
+    if (!m_sendTextAsCaption || body.isEmpty() || hasUserMention
         || !m_attachments)
         return false;
     const bool thread = !sendThreadRootId().isEmpty();
@@ -1283,7 +1292,8 @@ void MessageComposer::sendInternal(bool allowCommands)
         finishSuccessfulSend();
         return;
     }
-    const mention::Expansion expansion = mention::expand(m_text, m_mentionRefs);
+    const mention::Expansion expansion =
+        mention::expand(m_text, m_mentionRefs, m_roomMentionAllowed);
     QString body = expansion.body.trimmed();
     if (m_emojiAutoConvert
         && !(allowCommands && m_editingEventId.isEmpty() && isPlainCommand(body)))
@@ -1433,7 +1443,8 @@ bool insideCode(const QString &text, int at, bool openToEnd);
 
 QVariantMap MessageComposer::composedMessage() const
 {
-    const mention::Expansion expansion = mention::expand(m_text, m_mentionRefs);
+    const mention::Expansion expansion =
+        mention::expand(m_text, m_mentionRefs, m_roomMentionAllowed);
     QString body = expansion.body.trimmed();
     if (m_emojiAutoConvert)
         body = convertUnicodeShortcodesForSend(body);
