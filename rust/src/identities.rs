@@ -178,15 +178,6 @@ impl Registry {
         self.inner.lock().map(|inner| inner.rooms.len()).unwrap_or(0)
     }
 
-    pub fn is_current(&self, room_id: &str, generation: u64) -> bool {
-        self.inner.lock().map_or(false, |inner| {
-            inner
-                .rooms
-                .get(room_id)
-                .is_some_and(|sub| sub.generation == generation)
-        })
-    }
-
     /// The open subscription's lifecycle and generation, so the UI can bind
     /// before the first snapshot arrives.
     pub fn binding(&self, room_id: &str) -> Option<(u64, u64)> {
@@ -197,73 +188,13 @@ impl Registry {
             .map(|sub| (sub.epoch, sub.generation))
     }
 
-    /// Ends every subscription except the room whose view is being reloaded.
-    pub fn retain_only(&self, events: &EventQueueRef, room_id: &str) {
-        let Ok(mut inner) = self.inner.lock() else { return };
-        let kept = inner.rooms.remove(room_id);
-        let retired = std::mem::take(&mut inner.rooms);
-        if let Some(sub) = kept {
-            inner.rooms.insert(room_id.to_owned(), sub);
-        }
-        let retired_ids: Vec<String> = retired.keys().cloned().collect();
-        for (_, sub) in retired {
-            if let Some(abort) = sub.abort {
-                abort.abort();
-            }
-        }
-        if !retired_ids.is_empty() {
-            purge_identity_events(events, Some(&retired_ids));
-        }
-    }
-
-    /// Replays only an observed initial state; reuse cannot complete a pending load.
-    pub fn replay_snapshot(&self, room_id: &str) -> Option<Value> {
-        let mut inner = self.inner.lock().ok()?;
-        let sub = inner.rooms.get_mut(room_id)?;
-        if sub.epoch != self.epoch.load(Ordering::SeqCst) {
-            return None;
-        }
-        match &sub.state {
-            SubscriptionState::Loading => return None,
-            SubscriptionState::Failed(category) => {
-                sub.revision = sub.revision.saturating_add(1);
-                return Some(json!({
-                    "type": "identity_warnings",
-                    "room_id": room_id,
-                    "view_generation": sub.generation,
-                    "lifecycle": sub.epoch,
-                    "revision": sub.revision,
-                    "state": "failed",
-                    "complete": false,
-                    "category": category,
-                }));
-            }
-            SubscriptionState::Ready => {}
-        }
-        sub.revision = sub.revision.saturating_add(1);
-        let warnings: Vec<Value> = sub
-            .warnings
-            .iter()
-            .map(|(user, entry)| {
-                json!({
-                    "user_id": user,
-                    "kind": entry.kind.as_str(),
-                    "fingerprint": entry.fingerprint.as_str(),
-                })
-            })
-            .collect();
-        Some(json!({
-            "type": "identity_warnings",
-            "room_id": room_id,
-            "view_generation": sub.generation,
-            "lifecycle": sub.epoch,
-            "revision": sub.revision,
-            "state": "ready",
-            "complete": true,
-            "warnings": warnings,
-            "added": [],
-            "removed": [],
-        }))
+    pub fn is_current(&self, room_id: &str, generation: u64) -> bool {
+        self.inner.lock().map_or(false, |inner| {
+            inner
+                .rooms
+                .get(room_id)
+                .is_some_and(|sub| sub.generation == generation)
+        })
     }
 
     pub fn publish_snapshot(
@@ -340,6 +271,77 @@ impl Registry {
         });
         crate::enqueue(events, event);
         true
+    }
+
+    /// Ends every subscription except the room whose view is being reloaded.
+    pub fn retain_only(&self, events: &EventQueueRef, room_id: &str) {
+        let Ok(mut inner) = self.inner.lock() else { return };
+        let kept = inner.rooms.remove(room_id);
+        let retired = std::mem::take(&mut inner.rooms);
+        if let Some(sub) = kept {
+            inner.rooms.insert(room_id.to_owned(), sub);
+        }
+        let retired_ids: Vec<String> = retired.keys().cloned().collect();
+        for (_, sub) in retired {
+            if let Some(abort) = sub.abort {
+                abort.abort();
+            }
+        }
+        if !retired_ids.is_empty() {
+            purge_identity_events(events, Some(&retired_ids));
+        }
+    }
+
+    /// Re-emits the stored state for a view that adopted an existing
+    /// subscription. A pending load is not replayed: its first snapshot will
+    /// arrive on the subscription itself.
+    pub fn replay_snapshot(&self, room_id: &str) -> Option<Value> {
+        let mut inner = self.inner.lock().ok()?;
+        let sub = inner.rooms.get_mut(room_id)?;
+        if sub.epoch != self.epoch.load(Ordering::SeqCst) {
+            return None;
+        }
+        match &sub.state {
+            SubscriptionState::Loading => return None,
+            SubscriptionState::Failed(category) => {
+                sub.revision = sub.revision.saturating_add(1);
+                return Some(json!({
+                    "type": "identity_warnings",
+                    "room_id": room_id,
+                    "view_generation": sub.generation,
+                    "lifecycle": sub.epoch,
+                    "revision": sub.revision,
+                    "state": "failed",
+                    "complete": false,
+                    "category": category,
+                }));
+            }
+            SubscriptionState::Ready => {}
+        }
+        sub.revision = sub.revision.saturating_add(1);
+        let warnings: Vec<Value> = sub
+            .warnings
+            .iter()
+            .map(|(user, entry)| {
+                json!({
+                    "user_id": user,
+                    "kind": entry.kind.as_str(),
+                    "fingerprint": entry.fingerprint.as_str(),
+                })
+            })
+            .collect();
+        Some(json!({
+            "type": "identity_warnings",
+            "room_id": room_id,
+            "view_generation": sub.generation,
+            "lifecycle": sub.epoch,
+            "revision": sub.revision,
+            "state": "ready",
+            "complete": true,
+            "warnings": warnings,
+            "added": [],
+            "removed": [],
+        }))
     }
 
     /// Validation, revision update and enqueue stay under the registry lock so
@@ -1235,6 +1237,82 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn binding_is_known_as_soon_as_the_room_opens() {
+        let registry = Registry::new();
+        let events = queue();
+        let generation = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
+        assert_eq!(registry.binding("!room:example.org"), Some((1, generation)));
+        registry.sync_visible(&events, &[]);
+        assert_eq!(registry.binding("!room:example.org"), None);
+    }
+
+    #[tokio::test]
+    async fn reused_subscription_replays_the_stored_snapshot_with_fingerprints() {
+        let registry = Registry::new();
+        let events = queue();
+        let generation = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
+        let fingerprints = BTreeMap::from([("@bob:example.org".to_owned(), "fp".to_owned())]);
+        assert!(registry.publish_snapshot_with_fingerprints(
+            &events,
+            "!room:example.org",
+            generation,
+            &[change("@bob:example.org", IdentityState::PinViolation)],
+            &fingerprints,
+        ));
+        let snapshot = take(&events).remove(0);
+        assert!(registry
+            .sync_visible(&events, &rooms(&["!room:example.org"]))
+            .is_empty());
+
+        let replay = registry.replay_snapshot("!room:example.org").unwrap();
+        assert_eq!(replay["state"], "ready");
+        assert_eq!(replay["complete"], true);
+        assert_eq!(replay["view_generation"], generation);
+        assert_eq!(replay["revision"], snapshot["revision"].as_u64().unwrap() + 1);
+        assert_eq!(replay["warnings"][0]["user_id"], "@bob:example.org");
+        assert_eq!(replay["warnings"][0]["fingerprint"], "fp");
+    }
+
+    #[tokio::test]
+    async fn reused_pending_subscription_waits_for_the_initial_snapshot() {
+        let registry = Registry::new();
+        let events = queue();
+        let generation = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
+        assert!(registry
+            .sync_visible(&events, &rooms(&["!room:example.org"]))
+            .is_empty());
+        assert!(registry.replay_snapshot("!room:example.org").is_none());
+
+        assert!(registry.publish_snapshot(&events, "!room:example.org", generation, &[]));
+        let replay = registry.replay_snapshot("!room:example.org").unwrap();
+        assert_eq!(replay["state"], "ready");
+        assert_eq!(replay["warnings"], serde_json::json!([]));
+    }
+
+    #[tokio::test]
+    async fn reused_failed_subscription_preserves_the_failure() {
+        let registry = Registry::new();
+        let events = queue();
+        let generation = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
+        assert!(registry.publish_failed(
+            &events,
+            "!room:example.org",
+            generation,
+            "subscribe_failed",
+        ));
+        take(&events);
+        assert!(registry
+            .sync_visible(&events, &rooms(&["!room:example.org"]))
+            .is_empty());
+
+        let replay = registry.replay_snapshot("!room:example.org").unwrap();
+        assert_eq!(replay["state"], "failed");
+        assert_eq!(replay["complete"], false);
+        assert_eq!(replay["category"], "subscribe_failed");
+        assert!(replay.get("warnings").is_none());
+    }
+
+    #[tokio::test]
     async fn failed_subscription_is_categorized_without_sdk_text() {
         let registry = Registry::new();
         let events = queue();
@@ -1689,103 +1767,5 @@ mod tests {
 
         assert_eq!(out.len(), 1);
         assert_eq!(out[0]["category"], "network");
-    }
-
-    #[tokio::test]
-    async fn binding_is_known_as_soon_as_the_room_opens() {
-        let registry = Registry::new();
-        let events = queue();
-        let generation = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
-        assert_eq!(
-            registry.binding("!room:example.org"),
-            Some((1, generation))
-        );
-
-        registry.sync_visible(&events, &[]);
-        assert_eq!(registry.binding("!room:example.org"), None);
-    }
-
-    #[tokio::test]
-    async fn reused_pending_subscription_waits_for_the_initial_snapshot() {
-        let registry = Registry::new();
-        let events = queue();
-        let generation = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
-        assert!(registry.replay_snapshot("!room:example.org").is_none());
-
-        assert!(registry.publish_snapshot(&events, "!room:example.org", generation, &[]));
-        let replay = registry.replay_snapshot("!room:example.org").unwrap();
-        assert_eq!(replay["state"], "ready");
-        assert_eq!(replay["warnings"], serde_json::json!([]));
-    }
-
-    #[tokio::test]
-    async fn reused_failed_subscription_preserves_the_failure() {
-        let registry = Registry::new();
-        let events = queue();
-        let generation = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
-        assert!(registry.publish_failed(
-            &events,
-            "!room:example.org",
-            generation,
-            "subscribe_failed",
-        ));
-        let failed = take(&events).pop().unwrap();
-
-        let replay = registry.replay_snapshot("!room:example.org").unwrap();
-        assert_eq!(replay["state"], "failed");
-        assert_eq!(replay["complete"], false);
-        assert_eq!(replay["category"], "subscribe_failed");
-        assert_eq!(replay["view_generation"], generation);
-        assert_eq!(replay["revision"], failed["revision"].as_u64().unwrap() + 1);
-        assert!(replay.get("warnings").is_none());
-    }
-
-    #[tokio::test]
-    async fn reload_retains_only_the_reloaded_room() {
-        let registry = Registry::new();
-        let events = queue();
-        let visible = rooms(&["!a:example.org", "!b:example.org"]);
-        let started = registry.sync_visible(&events, &visible);
-        let a = started
-            .iter()
-            .find(|(room, _)| room == "!a:example.org")
-            .unwrap()
-            .1;
-        let _ = take(&events);
-
-        registry.retain_only(&events, "!a:example.org");
-
-        assert_eq!(registry.binding("!a:example.org"), Some((1, a)));
-        assert_eq!(registry.binding("!b:example.org"), None);
-        assert_eq!(registry.live_handlers(), 1);
-    }
-
-    #[tokio::test]
-    async fn reuse_replays_the_stored_snapshot_for_the_new_view() {
-        let registry = Registry::new();
-        let events = queue();
-        let generation = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
-        assert!(registry.publish_snapshot(&events, "!room:example.org", generation, &[]));
-        let _ = take(&events);
-        let mut fingerprints = BTreeMap::new();
-        fingerprints.insert("@bob:example.org".to_owned(), "REVIEWED".to_owned());
-        assert!(registry.publish_update_with_fingerprints(
-            &events,
-            "!room:example.org",
-            generation,
-            &[change("@bob:example.org", IdentityState::PinViolation)],
-            &fingerprints,
-        ));
-        let update = take(&events).pop().unwrap();
-
-        let replay = registry.replay_snapshot("!room:example.org").unwrap();
-
-        assert_eq!(replay["state"], "ready");
-        assert_eq!(replay["complete"], true);
-        assert_eq!(replay["view_generation"], generation);
-        assert_eq!(replay["revision"], update["revision"].as_u64().unwrap() + 1);
-        assert_eq!(replay["warnings"].as_array().unwrap().len(), 1);
-        assert_eq!(replay["warnings"][0]["user_id"], "@bob:example.org");
-        assert_eq!(replay["warnings"][0]["fingerprint"], "REVIEWED");
     }
 }

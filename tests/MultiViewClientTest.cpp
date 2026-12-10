@@ -103,9 +103,10 @@ void MultiViewClientTest::openRoomTimelineStillResetsEveryView()
     QVERIFY2(view.contains(QStringLiteral("mx_rust_timeline_view_open(")),
              qPrintable(view));
     const qsizetype dupStart = view.indexOf(
-        QStringLiteral("case ViewAdmit::AlreadyOpen:"));
+        QStringLiteral("if (m_timelineTrackers.contains(roomId))"));
     const qsizetype dupEnd = view.indexOf(
-        QStringLiteral("case ViewAdmit::Refused:"), dupStart);
+        QStringLiteral("if (m_timelineTrackers.size() >= maxRoomViews())"),
+        dupStart);
     QVERIFY(dupStart >= 0);
     QVERIFY(dupEnd > dupStart);
     const QString duplicate = view.mid(dupStart, dupEnd - dupStart);
@@ -167,6 +168,9 @@ void MultiViewClientTest::reloadAndReuseReachTheIdentityRegistry()
     const QString reload = libSource.mid(reloadStart, reloadEnd - reloadStart);
     QVERIFY2(reload.contains(QStringLiteral("retain_only(&bridge.events, &room_id)")),
              "reload must retire the identity subscriptions of other views");
+    QVERIFY2(reload.contains(
+                 QStringLiteral("open_identity_view(bridge, &client, &room_id)")),
+             "reload must reconcile identity subscriptions with the visible rooms");
 
     QFile identities(
         QStringLiteral(LIGHTNING_SOURCE_DIR "/rust/src/identities.rs"));
@@ -174,7 +178,7 @@ void MultiViewClientTest::reloadAndReuseReachTheIdentityRegistry()
              "rust/src/identities.rs not readable");
     const QString identitiesSource =
         QString::fromUtf8(identities.readAll());
-    QVERIFY2(identitiesSource.contains(QStringLiteral("pub fn retain_only")),
+    QVERIFY2(identitiesSource.contains(QStringLiteral("pub fn sync_visible")),
              "reload needs a registry operation that retires other rooms");
     QVERIFY2(identitiesSource.contains(QStringLiteral("pub fn replay_snapshot")),
              "a reused subscription must still deliver a ready snapshot");

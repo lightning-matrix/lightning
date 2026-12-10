@@ -760,7 +760,9 @@ quint64 MockMatrixClient::appendThreadAttachment(const QString &roomId,
         emitThreadList(roomId);
 
     QTimer::singleShot(50, this, [this, opId, roomId] {
-        Q_EMIT attachmentQueueFinished(opId, roomId, true, QString());
+        Q_EMIT attachmentQueueFinished(
+            opId, roomId, true, QString(), true,
+            QStringLiteral("mock-%1").arg(opId));
     });
     return opId;
 }
@@ -848,7 +850,9 @@ quint64 MockMatrixClient::appendRoomAttachment(const QString &roomId,
     Q_EMIT eventAppended(roomId, ev);
     ackAfter(150, roomId, ev.eventId);
     QTimer::singleShot(50, this, [this, opId, roomId] {
-        Q_EMIT attachmentQueueFinished(opId, roomId, true, QString());
+        Q_EMIT attachmentQueueFinished(
+            opId, roomId, true, QString(), true,
+            QStringLiteral("mock-%1").arg(opId));
     });
     return opId;
 }
@@ -913,7 +917,9 @@ quint64 MockMatrixClient::prepareScheduledMedia(
     }).toJson(QJsonDocument::Compact));
     QTimer::singleShot(50, this, [this, opId, roomId, content] {
         Q_EMIT scheduledMediaPrepared(opId, roomId, true, false, content);
-        Q_EMIT attachmentQueueFinished(opId, roomId, true, QString());
+        Q_EMIT attachmentQueueFinished(
+            opId, roomId, true, QString(), true,
+            QStringLiteral("mock-%1").arg(opId));
     });
     return opId;
 }
@@ -998,8 +1004,6 @@ bool MockMatrixClient::openRoomView(const QString &roomId)
         return false;
     if (m_openRoomViews.contains(roomId)) {
         ++m_openRoomViewRefs[roomId];
-        Q_EMIT roomViewOpened(roomId, quint64(1),
-                              m_openRoomViewGenerations.value(roomId));
         return true;
     }
     if (m_openRoomViews.size() >= maxRoomViews())
@@ -1072,14 +1076,13 @@ void MockMatrixClient::completeIdentityActionForTest(bool ok,
 void MockMatrixClient::closeRoomView(const QString &roomId)
 {
     ++m_roomViewCloses;
-    const auto refs = m_openRoomViewRefs.find(roomId);
-    if (refs != m_openRoomViewRefs.end() && *refs > 1) {
-        --*refs;
+    if (m_openRoomViews.contains(roomId) && m_openRoomViewRefs.value(roomId) > 1) {
+        --m_openRoomViewRefs[roomId];
         return;
     }
+    m_openRoomViews.removeAll(roomId);
     m_openRoomViewRefs.remove(roomId);
     m_openRoomViewGenerations.remove(roomId);
-    m_openRoomViews.removeAll(roomId);
     const QStringList threadIds = openThreadViewsForTest();
     for (const QString &timelineId : threadIds) {
         if (threadTimelineRoomId(timelineId) != roomId)
