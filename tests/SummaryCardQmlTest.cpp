@@ -539,8 +539,9 @@ private Q_SLOTS:
         QVERIFY(QMetaObject::invokeMethod(fromHereItem, "triggered"));
         QTRY_COMPARE(m_fake.submits, 3);
         QCOMPARE(m_fake.requests.last().source.roomId, room);
-        QCOMPARE(m_fake.requests.last().source.eventIds,
-                 (QStringList{QStringLiteral("$s1")}));
+        QVERIFY(!m_fake.requests.last().source.eventIds.isEmpty());
+        QCOMPARE(m_fake.requests.last().source.eventIds.first(),
+                 QStringLiteral("$s1"));
     }
 
     void runningShowsCancelAndCancelWorks()

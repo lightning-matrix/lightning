@@ -2820,7 +2820,7 @@ Rectangle {
             sourceComponent: SummaryCard {
                 maximumHeight: root.height * 0.45
                 viewThreadRootId: ""
-                pane: pane
+                pane: root.pane
             }
         }
 
