@@ -13,8 +13,6 @@
 #include "storage/SecretStore.h"
 #include "calls/noise/NoiseSuppressor.h"
 #include "storage/AppDataPaths.h"
-#include "storage/PassphraseSecretStore.h"
-#include "storage/StoreKeyCustody.h"
 #include "matrix/MediaStoreKey.h"
 #include "models/ConversationOrder.h"
 
@@ -245,6 +243,12 @@ bool storedTrue(const QVariant &v)
 constexpr auto kSecretAccessToken   = "accessToken";
 constexpr auto kSecretRefreshToken  = "refreshToken";
 constexpr auto kSecretOAuthClientId = "oauthClientId";
+// Mirror of matrix::store_key::secretName(StoreKeyKind): this file is linked
+// into test targets that do not link StoreKeyCustody.cpp.
+constexpr const char *kStoreKeySecretNames[] = {
+    "stateStoreKey", "eventCacheStoreKey", "cryptoStoreKey",
+    "mediaStoreKey", "searchStoreKey",
+};
 
 constexpr auto kKeyringInstallId    = "keyring/installId";
 constexpr auto kAccountKeyringItems  = "keyringItems";
@@ -6567,9 +6571,11 @@ void SettingsManager::recordPendingSignOut(
     // exactly what to delete and where. The vault path is a reference only:
     // deleting it still goes through the provider that owns it.
     QString vaultPath;
-    if (auto *vault = dynamic_cast<PassphraseSecretStore *>(m_secretStore))
-        vaultPath = vault->vaultPath();
-    else if (backend == QLatin1String(kPassphraseVaultBackendKind))
+    const QString currentKind = m_secretStore
+        ? m_secretStore->backendKindFor(identity.userId)
+        : QString();
+    if (backend == QLatin1String(kPassphraseVaultBackendKind)
+        || currentKind == QLatin1String(kPassphraseVaultBackendKind))
         vaultPath = matrix::app_data::passphraseVaultPath(identity);
     if (vaultPath.isEmpty())
         m_store->remove(base + QLatin1String("vaultPath"));
@@ -6585,12 +6591,8 @@ void SettingsManager::recordPendingSignOut(
     m_store->setValue(base + QLatin1String("cleanupCategories"),
                       categories);
 
-    namespace stk = matrix::store_key;
     QStringList storeKeys;
-    const auto addKind = [&](stk::StoreKeyKind kind) {
-        const char *name = stk::secretName(kind);
-        if (!name)
-            return;
+    const auto addKey = [&](const char *name) {
         const QString secret = QLatin1String(name);
         if (!storeKeys.contains(secret))
             storeKeys.append(secret);
@@ -6599,26 +6601,22 @@ void SettingsManager::recordPendingSignOut(
         matrix::app_data::storeProtectionRecord(identity);
     for (const QString &kindName : protection.keyedKinds) {
         if (kindName == QLatin1String("state"))
-            addKind(stk::StoreKeyKind::State);
+            addKey(kStoreKeySecretNames[0]);
         else if (kindName == QLatin1String("event_cache"))
-            addKind(stk::StoreKeyKind::EventCache);
+            addKey(kStoreKeySecretNames[1]);
         else if (kindName == QLatin1String("crypto"))
-            addKind(stk::StoreKeyKind::Crypto);
+            addKey(kStoreKeySecretNames[2]);
         else if (kindName == QLatin1String("media"))
-            addKind(stk::StoreKeyKind::Media);
+            addKey(kStoreKeySecretNames[3]);
         else if (kindName == QLatin1String("search"))
-            addKind(stk::StoreKeyKind::Search);
+            addKey(kStoreKeySecretNames[4]);
     }
     if (m_secretStore && m_secretStore->isAvailable()) {
-        const stk::AccountBinding account{identity.effectiveStoreSlug(),
-                                         identity.userId};
-        for (const stk::StoreKeyKind kind :
-             {stk::StoreKeyKind::State, stk::StoreKeyKind::EventCache,
-              stk::StoreKeyKind::Crypto, stk::StoreKeyKind::Media,
-              stk::StoreKeyKind::Search}) {
-            if (stk::read(m_secretStore, account, kind).state
-                == stk::ResolutionState::Present)
-                addKind(kind);
+        for (const char *name : kStoreKeySecretNames) {
+            const QString value = m_secretStore->readSecret(
+                identity.userId, QLatin1String(name));
+            if (!value.isEmpty() && !m_secretStore->lastReadFailed())
+                addKey(name);
         }
     }
     m_store->setValue(base + QLatin1String("storeKeys"), storeKeys);
@@ -7038,14 +7036,7 @@ bool SettingsManager::clearSessionForAccount(const QString &uid,
                 // The protected-store keys live beside the tokens in the
                 // same namespace; a legacy copy of this account's own key is
                 // removed, another install's differing key never is.
-                namespace stk = matrix::store_key;
-                for (const stk::StoreKeyKind kind :
-                     {stk::StoreKeyKind::State, stk::StoreKeyKind::EventCache,
-                      stk::StoreKeyKind::Crypto, stk::StoreKeyKind::Media,
-                      stk::StoreKeyKind::Search}) {
-                    const char *name = stk::secretName(kind);
-                    if (!name)
-                        continue;
+                for (const char *name : kStoreKeySecretNames) {
                     const QString ownKey = m_secretStore->readSecret(
                         recordUserId, QLatin1String(name));
                     if (ownKey.isEmpty() || m_secretStore->lastReadFailed())
