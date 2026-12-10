@@ -7478,6 +7478,19 @@ if(BUILD_TESTING)
     set_tests_properties(activity-center-panel-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # The account-wide outbox surface: every state label, the durability
+    # wording, actions only where the model allows them, and the Activity
+    # Center's Unsent filter appearing only when there is something to show.
+    qt_add_executable(outbox-list-qml-test
+        tests/OutboxListQmlTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(outbox-list-qml-test)
+    target_link_libraries(outbox-list-qml-test PRIVATE Qt6::Test)
+    add_test(NAME outbox-list-qml COMMAND outbox-list-qml-test)
+    set_tests_properties(outbox-list-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # The saved-messages panel: the backdrop close is withheld while a row is edited.
     qt_add_executable(saved-messages-panel-qml-test
         tests/SavedMessagesPanelQmlTest.cpp
