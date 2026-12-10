@@ -3445,12 +3445,43 @@ install unasked reads as the client breaking.
 
 **RESTART TO APPLY**, said plainly in the UI. matrix-sdk 0.18 exposes no
 runtime setter for either half — `decryption_settings()` is read-only and
-there is no recipient-strategy setter — so the alternative would be
-rebuilding the client, store and timeline registry underneath the user. It is
-a process global read at client-BUILD time for the same reason:
-`build_client` is the one path for password login, OAuth and the auth probe.
+there is no recipient-strategy setter — so a settings change cannot reach a
+client that is already built. The setting is read when a handle is built and
+captured on that handle (`RustSdkMatrixClient::trustSnapshot`,
+`labs::TrustPolicy`), including a background profile's choice across promotion;
+the UI shows configured, effective and pending-reconnect separately.
 
-Live validation: **NOT TESTED**.
+Conformance. "Executed" names a registered test case in this tree that the CI
+run executes; state is claimed per client, never inferred from a setting being
+present.
+
+| Behaviour | State | Implementation | Test evidence |
+|---|---|---|---|
+| Post-login recovery prompt | Supported | `CryptoBootstrapModel::needsRecoveryKey`/`statusMessage`, `qml/HomePane.qml` `homeSecurityCard` | `crypto-bootstrap-model` `verifiedWithoutBackupFallsBackToRecoveryKey`, `unansweredRequestEscalatesToManualRecovery`, `unverifiedIdentityBlocksRequests` (executed) |
+| Cross-signing setup prompt | Client-specific: settings action only, never automatic | `qml/CrossSigningSetupCard.qml`, `SettingsScreen.qml` `backupEnableButton`, `BackupController::runCrossSigning` | `backup-controller` `crossSigningActionsAreAccepted`, `anExistingRecoveryKeyNeedsAnExplicitChoice`; `encryption-prompts-stale-state` `hidingTheCardDisarmsTheResetConfirmation` (executed) |
+| Own-session verification offer | Supported, explicit only | `SettingsScreen.qml` `strictTrustCard.strictTrustVerificationOffer`, `AppController::startOwnVerification` | `privacy-settings-qml` `theStrictTrustVerificationOfferIsExplicitAndCancelable` (executed) |
+| Other-user verification start | Partial: controller and Rust only, no profile entry point in this tree | `AppController::beginUserVerification`/`startUserVerification`, `verification_start::start`, `VerificationPanel.qml` DM-side-effect copy | `verification-flow` `outgoingStartNeedsAnExplicitTargetAndKeepsIncomingOtherUser` (executed); cargo `verification_start` `absent_dm_creates_one_dm_for_the_intended_user`, `existing_dm_reuses_the_room_and_targets_the_intended_user`, `removed_peer_is_reinvited_before_the_request`, `own_identity_is_refused_without_any_request`, `stale_lifecycle_is_refused_without_any_request` (executed). No QML caller of `beginUserVerification`; `VerificationPanel.qml` can only complete an already-started flow. |
+| Both MSC4153 knobs from one setting | Supported | `labs::TrustPolicy::room_key_recipient_strategy`/`sender_device_trust_requirement`, `build_client` | cargo `strict_trust_off_keeps_the_sdk_defaults`, `strict_trust_on_selects_identity_based_sending_and_cross_signed_or_legacy_receiving` (executed) |
+| Configured vs effective vs pending restart | Supported | `labs::TrustPolicy::report`, `SessionDiagnostics::strictTrust*`, `SettingsScreen.qml` labels | `session-diagnostics` `reportPendingReconnectSeparatesCapturedFromConfigured`, `reportLeavesTrustUnknownWithoutABuiltClient`, `reportKeepsAdoptedBackgroundPolicyAndRedactsIdentifiers` (executed); cargo `strict_trust_setting_changes_after_build_are_pending_not_applied`, `strict_trust_background_profile_overrides_the_setting_and_survives_promotion`, `login_ok_carries_the_built_trust_snapshot`, `a_setting_change_after_build_keeps_the_emitted_snapshot` (executed) |
+| Call media keys under the captured policy | Supported | `RustClient::call_key_recipient_strategy`, `rtc::send_media_key_with` | cargo `call_key_sends_follow_the_handles_captured_trust_strategy` (executed) |
+| UTD cause categories | Supported | `timeline::utd_category`, `RustTimelineIngest`, `MessageDelegate.qml` | `media-placeholder-qml` `senderTrustFailuresHaveTheirOwnCopy` (executed); cargo `every_sdk_utd_cause_keeps_its_actionable_category` (executed) |
+| Local send-policy refusal and action | Supported | `rooms::send_policy_refusal`, `RustTimelineIngest`, `MessageDelegate.qml`, `AppController::openSendPolicyRecovery` | `send-policy-failure-qml` `aRefusedSendNamesItsPolicyCause`, `aSessionPolicyActionStartsVerificationWithoutResending`, `aChangedIdentityActionOpensReviewWithoutResending`, `aStaleAccountCannotOpenTheRecoveryFlow`, `nonPolicyFailuresOfferNoPolicyAction` (executed); cargo `send_refusal_maps_every_typed_policy_variant`, `send_refusal_maps_the_send_queue_wedge_variants`, `send_refusal_timeline_carries_each_typed_category_and_users` (executed) |
+| Room identity-warning stream | Partial: Rust produces it; no Qt consumer or wrapper in this tree | `identities::Registry` (`identity_warnings`), `mx_rust_identity_pin`/`mx_rust_identity_withdraw_verification` | cargo `nonempty_initial_snapshot_reports_each_warning_kind`, `pinned_after_pin_violation_removes_the_warning_without_trust`, `verified_after_verification_violation_removes_the_warning_without_trust`, `every_visible_room_has_its_own_single_subscription`, `close_then_reopen_discards_old_generation_and_queued_events`, `account_change_retires_every_generation`, `warning_entries_carry_the_reviewed_fingerprint`, `pin_acknowledges_only_the_reviewed_identity`, `withdraw_never_runs_a_verification`, `a_changed_identity_is_refused_before_acting` (executed). No C++/QML consumer; the FFI has no wrapper. |
+| Own-device secret request (gossip) | Supported | `install_event_handlers` `ToDeviceSecretSendEvent`, `queue_missing_secret_requests`, `emit_crypto_bootstrap("secret_request")`, `CryptoBootstrapModel` | `crypto-bootstrap-model` `secretRequestAttemptsRefineWaitingState`, `unverifiedIdentityBlocksRequests`, `exhaustedLadderEscalatesExplicitly`, `secretResponseNamesProcessingState` (executed); cargo `secret_request_event_shape_matches_bootstrap_events` (executed) |
+| Room-key request and forwarding | Supported (SDK feature; both halves) | `rust/Cargo.toml` `automatic-room-key-forwarding`, SDK `should_share_key`/`is_any_verified`; see E2EE above | cargo `utd_recovery_tests` `a_failure_asks_our_verified_device_for_the_key`, `no_request_goes_out_without_a_verified_device_of_ours`, `an_undecryptable_event_fetches_its_key_from_the_backup`, `without_a_backup_key_a_failure_fetches_nothing` (executed) |
+| Lifecycle ownership | Supported | `identities::Registry::sync_visible` (one subscription per visible room, abort on last close/account change), `AppController::openSendPolicyRecovery` account check | cargo `every_visible_room_has_its_own_single_subscription`, `reload_retires_the_other_open_room_and_keeps_the_target`, `close_then_reopen_discards_old_generation_and_queued_events`, `account_change_retires_every_generation`, `a_retired_account_receives_no_identity_outcome` (executed); `send-policy-failure-qml` `aStaleAccountCannotOpenTheRecoveryFlow` (executed) |
+
+The identity-warning stream is a warning source, not a trust directory: the
+SDK reports `Pinned` for a departed user, and the module removes the warning
+for `Pinned`/`Verified`/membership removal without promoting trust. Absence of
+a warning is not a verification badge.
+
+Live validation: **NOT TESTED**. A live check must enable strict trust on an
+unverified session and confirm configured/effective/pending, cancel and
+restart, then exercise calls and older untrusted history with a second device;
+verify another user explicitly and confirm the DM/invite side effect; confirm
+pin/withdraw and identity warnings once a UI consumes them; and confirm both
+directions of the key-request/forwarding routes after verification.
 
 ### Policy lists (Mjolnir-style moderation)
 

@@ -6683,6 +6683,12 @@ Item {
                                     app.settings.strictDeviceTrust
                                     && app.sessionTrustState !== "Verified"
                                     && app.sessionTrustState !== "Cross-signing unavailable"
+                                readonly property bool verificationRunning:
+                                    (app.verificationActive
+                                     || app.verificationState === "starting")
+                                    && app.verificationState !== "done"
+                                    && app.verificationState !== "cancelled"
+                                    && !app.verificationState.startsWith("failed")
 
                                 SettingsCheckBox {
                                     objectName: "strictDeviceTrustCheck"
@@ -6805,20 +6811,20 @@ Item {
                                     Layout.fillWidth: true
                                     spacing: AppTheme.spacing8
                                     visible: strictTrustCard.strictTrustVerificationOffer
-                                             || app.verificationActive
+                                             || strictTrustCard.verificationRunning
                                     AppButton {
                                         objectName: "strictDeviceTrustVerifyButton"
                                         storm: true
                                         size: "sm"
                                         visible: strictTrustCard.strictTrustVerificationOffer
-                                                 && !app.verificationActive
+                                                 && !strictTrustCard.verificationRunning
                                         text: qsTr("Verify this session")
                                         onClicked: app.startOwnVerification()
                                     }
                                     Label {
                                         objectName: "strictDeviceTrustVerificationInProgress"
                                         Layout.fillWidth: true
-                                        visible: app.verificationActive
+                                        visible: strictTrustCard.verificationRunning
                                         wrapMode: Text.WordWrap
                                         lineHeight: AppTheme.lineHeightBody
                                         lineHeightMode: Text.ProportionalHeight
@@ -6832,7 +6838,8 @@ Item {
                                         storm: true
                                         kind: "ghost"
                                         size: "sm"
-                                        visible: app.verificationActive
+                                        visible: strictTrustCard.verificationRunning
+                                                 && app.verificationActive
                                         text: qsTr("Cancel verification")
                                         onClicked: app.cancelVerification()
                                     }

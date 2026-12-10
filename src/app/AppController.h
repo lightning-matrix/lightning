@@ -779,6 +779,7 @@ private:
     void reopenCurrentRoomTimeline();
     void applyReceiptThreading();
     void applyStrictDeviceTrust();
+    friend class PrivacySettingsQmlTest;
     void applyKeepMediaOnDevice();
     bool notificationActionIsForCurrentAccount(const QString &accountUserId);
     bool claimAccountBoundOpen(const QString &accountUserId,
@@ -1118,6 +1119,11 @@ public:
                                            const QString &displayName);
     Q_INVOKABLE void startUserVerification();
 
+    // Route a locally refused send to its recovery flow; never resends.
+    Q_INVOKABLE bool openSendPolicyRecovery(const QString &accountUserId,
+                                            const QString &category,
+                                            const QStringList &userIds);
+
     Q_INVOKABLE void requestEncryptionKeys();
 
     Q_INVOKABLE void refreshSessionTrustState();
@@ -1172,7 +1178,7 @@ public:
     bool strictDeviceTrustEffective() const;
     bool strictDeviceTrustPendingRestart() const
     { return m_settings
-             && m_settings->strictDeviceTrust() != m_strictDeviceTrustEffective; }
+             && m_settings->strictDeviceTrust() != strictDeviceTrustEffective(); }
     QString recoveryInterruptedState() const { return m_recoveryInterruptedState; }
     bool recoveryInterruptedSessionVerified() const
     { return m_recoveryInterruptedSessionVerified; }
