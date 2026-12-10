@@ -499,15 +499,18 @@ QVariantMap ChatBackdropController::backdropFor(const QString &roomId) const
                         .contains(roomId);
     in.showShared = showShared();
     in.sharedRoom = m_shared.value(roomId).content;
-    if (m_shared.value(roomId).mine
-        || (!m_shared.value(roomId).senderKnown
-            && !m_shared.value(roomId).content.isEmpty()))
+    if (m_shared.value(roomId).mine)
         in.ownScopes.append(roomId);
+    else if (!m_shared.value(roomId).senderKnown
+             && !m_shared.value(roomId).content.isEmpty())
+        in.hideExemptScopes.append(roomId);
     for (const QString &space : spaceChainFor(roomId)) {
         const Shared shared = m_shared.value(space);
         in.sharedSpaces.append(qMakePair(space, shared.content));
-        if (shared.mine || (!shared.senderKnown && !shared.content.isEmpty()))
+        if (shared.mine)
             in.ownScopes.append(space);
+        else if (!shared.senderKnown && !shared.content.isEmpty())
+            in.hideExemptScopes.append(space);
     }
 
     const backdrop::Resolved resolved = backdrop::resolve(roomId, in);
@@ -858,15 +861,18 @@ QVariantMap ChatBackdropController::sharedResolvedFor(const QString &roomId) con
     in.roomHidden = roomHidden(roomId);
     in.showShared = showShared();
     in.sharedRoom = m_shared.value(roomId).content;
-    if (m_shared.value(roomId).mine
-        || (!m_shared.value(roomId).senderKnown
-            && !m_shared.value(roomId).content.isEmpty()))
+    if (m_shared.value(roomId).mine)
         in.ownScopes.append(roomId);
+    else if (!m_shared.value(roomId).senderKnown
+             && !m_shared.value(roomId).content.isEmpty())
+        in.hideExemptScopes.append(roomId);
     for (const QString &space : spaceChainFor(roomId)) {
         const Shared shared = m_shared.value(space);
         in.sharedSpaces.append(qMakePair(space, shared.content));
-        if (shared.mine || (!shared.senderKnown && !shared.content.isEmpty()))
+        if (shared.mine)
             in.ownScopes.append(space);
+        else if (!shared.senderKnown && !shared.content.isEmpty())
+            in.hideExemptScopes.append(space);
     }
     const backdrop::Resolved resolved = backdrop::resolve(roomId, in);
     out.insert(QStringLiteral("source"), resolved.source);

@@ -8,6 +8,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 
 #include <memory>
 
@@ -482,7 +483,7 @@ ApplicationWindow {
         QVERIFY2(client.writes.isEmpty(),
                  "Remove wrote an empty shared record for an inherited picture");
 
-        QImage staged(40, 30, QImage::Format_RGB32);
+        QImage staged(40, 30, QImage::Format_ARGB32);
         staged.fill(Qt::green);
         QVERIFY(backdrops->prepareImageForTesting(staged)
                     .value(QStringLiteral("ok")).toBool());
@@ -515,6 +516,9 @@ ApplicationWindow {
         FakeBackdropClient client;
         client.roomList = { joinedRoom(roomId) };
         backdrops->setClient(&client);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        backdrops->setStorageDirForTesting(storage.path());
         QImage img(48, 32, QImage::Format_RGB32);
         img.fill(Qt::blue);
         QVERIFY(backdrops->prepareImageForTesting(img)
@@ -577,6 +581,9 @@ ApplicationWindow {
         FakeBackdropClient client;
         client.roomList = { joinedRoom(roomId) };
         backdrops->setClient(&client);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        backdrops->setStorageDirForTesting(storage.path());
         QImage img(48, 32, QImage::Format_RGB32);
         img.fill(Qt::red);
         QVERIFY(backdrops->prepareImageForTesting(img)
@@ -682,6 +689,7 @@ ApplicationWindow {
         QVERIFY(remove);
         QTRY_VERIFY(remove->isVisible());
         QVERIFY(remove->isEnabled());
+        backdrops->setShowShared(true);
         backdrops->setClient(nullptr);
     }
 
