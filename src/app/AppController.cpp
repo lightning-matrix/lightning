@@ -66,6 +66,7 @@
 #include "notifications/QuietHours.h"
 #include "app/SwitchTrace.h"
 #include "accounts/RustBridgeApi.h"
+#include "accounts/SessionScheduler.h"
 #include "accounts/SessionPool.h"
 #include "accounts/StoreOwnershipRegistry.h"
 #include "spaces/SpaceManager.h"
@@ -797,6 +798,27 @@ AppController::AppController(Backend backend, bool screenshotDemo,
             m_client->requestActivitySeed(60);
     });
     m_calls        = std::make_unique<CallController>(this);
+    {
+        // The pool may be off or idle; only a live legacy call needs resume
+        // detection, so this scheduler probes just for that interval.
+        auto *callResumeScheduler =
+            new lightning::accounts::SessionScheduler({}, {}, this);
+        connect(callResumeScheduler,
+                &lightning::accounts::SessionScheduler::resumeDetected,
+                m_calls.get(),
+                &CallController::requestTransportHealthAfterResume);
+        connect(m_calls.get(), &CallController::stateChanged, this,
+                [this, callResumeScheduler] {
+                    const CallController::State state = m_calls->state();
+                    const bool eligible = !m_calls->rtcSession()
+                        && (state == CallController::State::Connecting
+                            || state == CallController::State::Active);
+                    if (eligible && !callResumeScheduler->probeRunning())
+                        callResumeScheduler->startProbe();
+                    else if (!eligible && callResumeScheduler->probeRunning())
+                        callResumeScheduler->stopProbe();
+                });
+    }
     m_rtc          = std::make_unique<RtcController>(this);
     m_groupCall    = std::make_unique<SfuCallController>(this);
     m_callDevices  = std::make_unique<CallDeviceController>(this);
@@ -9604,10 +9626,11 @@ bool AppController::eventFilter(QObject *watched, QEvent *event)
         if (inside && focused
             && !focused->objectName().startsWith(QStringLiteral("shortcutCaptureSink_"))) {
             const auto *key = static_cast<QKeyEvent *>(event);
-            const bool copying = key->matches(QKeySequence::Copy)
+            const bool editingSelectedText = (key->matches(QKeySequence::Copy)
+                                               || key->matches(QKeySequence::Cut))
                 && !focused->property("selectedText").toString().isEmpty();
             const QString action = m_shortcuts->settingsActionForKey(
-                key->key(), int(key->modifiers()), copying);
+                key->key(), int(key->modifiers()), editingSelectedText);
             if (!action.isEmpty()) {
                 event->accept();
                 if (event->type() == QEvent::KeyPress)

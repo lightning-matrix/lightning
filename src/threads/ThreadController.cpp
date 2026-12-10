@@ -217,8 +217,9 @@ void ThreadController::setClient(MatrixClient *client)
         m_client->disconnect(this);
     ++m_dropGeneration;
     close();
-    m_imagePrep.releaseAll();
+    discardAllAttachments();
     m_pendingThreadReads.clear();
+    m_threadReadThroughMs.clear();
     m_client = client;
     m_slashJoinOp = 0;
     if (std::exchange(m_pendingPollOp, 0) != 0)
@@ -250,25 +251,24 @@ void ThreadController::setClient(MatrixClient *client)
         connect(m_client, &MatrixClient::sendsAbandoned, this, [this] {
             if (std::exchange(m_pendingPollOp, 0) != 0)
                 Q_EMIT pollCreateFinished(false);
-            m_imagePrep.releaseAll();
-            int pending = m_attachments->failDispatching();
+            const quint64 generation = m_client->sessionGeneration();
+            int held = m_attachments->detachInFlight(generation);
             for (auto it = m_parkedAttachments.begin();
                  it != m_parkedAttachments.end(); ++it) {
                 for (auto &entry : it.value()) {
-                    if (entry.state != QLatin1String("dispatching"))
+                    if (entry.state != QLatin1String("dispatching")
+                        || entry.sessionGeneration != generation)
                         continue;
-                    entry.state = QStringLiteral("failed");
-                    entry.error = tr("Upload failed. Retry or remove.");
-                    entry.opId = 0;
-                    entry.retryable = true;
-                    ++pending;
+                    m_attachments->detachEntry(entry);
+                    if (entry.state == QLatin1String("unresolved"))
+                        ++held;
                 }
             }
-            m_attachments->abandonInFlight();
-            if (pending > 0)
-                qCInfo(lcThread) << "thread attachment sends abandoned"
-                                 << "pending=" << pending
-                                 << "state=failed";
+            if (held > 0)
+                qCInfo(lcThread) << "thread attachment sends detached"
+                                 << "pending=" << held
+                                 << "state=unresolved"
+                                 << "generation=" << generation;
         });
         // The room timeline's root summary is the count when the thread
         // model has not loaded the root row.
@@ -304,7 +304,6 @@ void ThreadController::setClient(MatrixClient *client)
             for (const VoiceOp &op : std::as_const(m_voiceOps))
                 QFile::remove(op.localPath);
             m_voiceOps.clear();
-            m_imagePrep.releaseAll();
         });
         connect(m_client, &MatrixClient::timelineReset, this,
                 [this](const QString &timelineId) {
@@ -420,6 +419,7 @@ void ThreadController::setClient(MatrixClient *client)
         connect(m_client, &MatrixClient::loggedOut, this,
                 [this] {
                     m_pendingThreadReads.clear();
+                    m_threadReadThroughMs.clear();
                     close();
                     closeList();
                     discardAllAttachments();
@@ -432,6 +432,8 @@ void ThreadController::setClient(MatrixClient *client)
                     const PendingThreadRead done = it.value();
                     m_pendingThreadReads.erase(it);
                     traceState("receipt_ack");
+                    noteThreadReadThrough(done.roomId, done.rootId,
+                                          done.timestampMs);
                     Q_EMIT threadReadSent(done.roomId, done.rootId,
                                           done.timestampMs);
                 });
@@ -1003,9 +1005,10 @@ void ThreadController::dispatchEntry(AttachmentQueueModel::Entry &entry,
     } else {
         entry.state = QStringLiteral("dispatching");
         entry.opId = opId;
+        entry.sessionGeneration = m_client->sessionGeneration();
         entry.committed = true;
         entry.threadRootId = rootEventId;
-        m_imagePrep.track(opId, strippedSub);
+        m_attachments->retainDispatchSource(entry, sendPath, m_imagePrep, strippedSub);
     }
 }
 
@@ -1057,10 +1060,8 @@ void ThreadController::onAttachmentQueueFinished(quint64 opId,
                                                  const QString &category)
 {
     Q_UNUSED(category);
-    if (opId == 0)
+    if (!m_client || opId == 0)
         return;
-    m_imagePrep.finished(opId);
-    m_attachments->finishOp(opId);
     if (const auto voiceIt = m_voiceOps.constFind(opId);
         voiceIt != m_voiceOps.constEnd()) {
         const VoiceOp op = voiceIt.value();
@@ -1074,8 +1075,17 @@ void ThreadController::onAttachmentQueueFinished(quint64 opId,
     auto &entries = m_attachments->entries();
     for (int row = 0; row < entries.size(); ++row) {
         if (entries[row].opId != opId
+            || entries[row].sessionGeneration != m_client->sessionGeneration()
             || (!roomId.isEmpty() && roomId != m_roomId))
             continue;
+        if (entries[row].state == QLatin1String("unresolved")) {
+            if (ok) {
+                entries[row].state = QStringLiteral("sent");
+                m_attachments->removeAt(row);
+            }
+            pumpAttachments();
+            return;
+        }
         if (ok) {
             entries[row].state = QStringLiteral("sent");
             m_attachments->removeAt(row);
@@ -1093,14 +1103,24 @@ void ThreadController::onAttachmentQueueFinished(quint64 opId,
         for (int row = 0; row < it.value().size(); ++row) {
             auto &entry = it.value()[row];
             if (entry.opId != opId
+                || entry.sessionGeneration != m_client->sessionGeneration()
                 || (!roomId.isEmpty()
                     && MatrixClient::threadTimelineId(roomId, entry.threadRootId)
                            != it.key()))
                 continue;
             const QString key = it.key();
+            if (entry.state == QLatin1String("unresolved")) {
+                if (ok) {
+                    m_attachments->discardEntries({entry});
+                    it.value().removeAt(row);
+                    if (it.value().isEmpty())
+                        m_parkedAttachments.erase(it);
+                }
+                pumpParked(key);
+                return;
+            }
             if (ok) {
                 m_attachments->discardEntries({entry});
-                m_attachments->finishOp(opId);
                 it.value().removeAt(row);
                 if (it.value().isEmpty())
                     m_parkedAttachments.erase(it);
@@ -1466,10 +1486,41 @@ bool ThreadController::threadUnreadHint(const QString &rootEventId) const
     const QString roomId = m_listOpen ? m_listRoomId : m_roomId;
     const auto events = m_client->timeline(roomId);
     for (const auto &event : events) {
-        if (event.eventId == rootEventId)
-            return event.threadUnread;
+        if (event.eventId != rootEventId)
+            continue;
+        if (!event.threadUnread)
+            return false;
+        // The root's summary is not re-emitted when only a thread receipt moves, so
+        // a receipt we sent for the latest reply outranks a stale unread flag.
+        const auto read = m_threadReadThroughMs.constFind(
+            threadReadKey(roomId, rootEventId));
+        return !(read != m_threadReadThroughMs.constEnd()
+                 && event.threadLatestTimestamp.isValid()
+                 && event.threadLatestTimestamp.toMSecsSinceEpoch() <= read.value());
     }
     return false;
+}
+
+QString ThreadController::threadReadKey(const QString &roomId, const QString &rootEventId)
+{
+    return roomId + QLatin1Char('\x1f') + rootEventId;
+}
+
+void ThreadController::noteThreadReadThrough(const QString &roomId,
+                                             const QString &rootEventId,
+                                             qint64 timestampMs)
+{
+    qint64 &through = m_threadReadThroughMs[threadReadKey(roomId, rootEventId)];
+    through = std::max(through, timestampMs);
+    if (!m_listOpen || roomId != m_listRoomId || !m_client)
+        return;
+    const auto events = m_client->timeline(roomId);
+    for (const auto &event : events) {
+        if (event.eventId == rootEventId) {
+            refreshListUnread(event);
+            return;
+        }
+    }
 }
 
 // In place, not re-sorted: a row the reader is looking at must not move.
@@ -1479,9 +1530,10 @@ void ThreadController::refreshListUnread(const TimelineEvent &root)
         QVariantMap map = entry.toMap();
         if (map.value(QStringLiteral("rootEventId")).toString() != root.eventId)
             continue;
-        if (map.value(QStringLiteral("unread")).toBool() == root.threadUnread)
+        const bool unread = threadUnreadHint(root.eventId);
+        if (map.value(QStringLiteral("unread")).toBool() == unread)
             return;
-        map.insert(QStringLiteral("unread"), root.threadUnread);
+        map.insert(QStringLiteral("unread"), unread);
         entry = map;
         Q_EMIT listStateChanged();
         return;

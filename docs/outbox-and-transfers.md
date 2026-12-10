@@ -120,8 +120,8 @@ time) or reopens a user path later.
 | Folder archive | zip built in memory from the reviewed `folderarchive::Review` snapshot | owns bytes | byte FFI, `AttachmentSource::Data` |
 | Edited image (crop, rotate, strokes) | the app-owned edit rendition (`editPreviewPath`/`reviewedPath`) | owns the rendition; the original is never reopened | path FFI, `AttachmentSource::File` on the rendition |
 | Inspected photo | prepared copy under the media scratch root (`reviewedPath`) | owns the reviewed copy | path FFI, `AttachmentSource::File` on the copy |
-| Metadata strip on an ordinary image | temp copy produced at dispatch from `Entry::localPath` | copies whatever the source holds at dispatch | path FFI, `AttachmentSource::File` |
-| Scheduled send | `prepare_scheduled_media` reads the path and uploads while scheduling | reads the source at scheduling, not at the delayed send | `mx_rust_prepare_scheduled_media` → `spoiler::prepare_spoiler` |
+| Metadata strip on an ordinary image | temp copy produced at dispatch from `Entry::artifactPath` | strips the reviewed copy | path FFI, `AttachmentSource::File` |
+| Scheduled send | `prepare_scheduled_media` reads `Entry::artifactPath` and uploads while scheduling | reads the reviewed copy at scheduling, not at the delayed send | `mx_rust_prepare_scheduled_media` → `spoiler::prepare_spoiler` |
 | Forward, ordinary media | bytes fetched through `MediaBridge` for that operation | owns bytes | `mx_rust_room_send_attachment_bytes` (`rooms::send_attachment_bytes_to_room` → `RoomSendQueue::send_attachment`, no open timeline needed); fallback `mx_rust_timeline_send_attachment_bytes` |
 | Forward, spoiler | the same fetched bytes, sent with the spoiler flag | owns bytes | `mx_rust_send_spoiler_media` with an empty path and empty thread root, so `prepare_spoiler` uses the `Data` branch in the target room only |
 | Provider GIF | bytes returned by `GifSendController::onGifDownloadFinished` after `gifDownload` | owns bytes for that operation | `mx_rust_timeline_send_attachment_bytes` or `mx_rust_thread_send_attachment_bytes` |
@@ -129,7 +129,9 @@ time) or reopens a user path later.
 
 Ownership: the attachment model owns `Entry::data` and rendition files and
 releases them when the entry leaves the tray (removal, room switch, sign-out,
-accepted send), together with its `StagedImageStore` token. `ImageSendPrep`
+accepted send), together with its `StagedImageStore` token; a row still
+`dispatching` keeps its artifact in a retirement owner until the result or the
+dispatching backend generation retires. `ImageSendPrep`
 tracks each stripped directory by operation id and removes it after
 `attachment_send_result`; `VoiceRecorder` removes its temp file after the same
 result or on failure. `GifSendController` owns a provider GIF's bytes only
@@ -140,9 +142,17 @@ the SDK, which opens and streams it.
 The SDK send queue owns an accepted attachment separately from C++. Once
 `use_send_queue()` accepts the event, its media store holds the payload for
 retry and persistence, even if the C++ entry is gone; `attachment_send_result`
-reports that queue acceptance, not remote delivery. A `File` source is re-read
-by the SDK at upload time, so a replacement written after review can still be
-sent even though C++ released its entry.
+reports that queue acceptance, not remote delivery, and carries `accepted` with
+the local echo's `transaction_id`. C++ releases its artifact on that result,
+and retrying after acceptance is an SDK transaction retry, never a re-read of
+the original path. `sendsAbandoned` is the UI detach only: the artifact moves
+to a retirement owner tagged with the dispatching session generation and is
+removed when `backendRetired` names that generation, after the retired backend
+has run shutdown. A newer session's artifact is never released by an older
+generation's retirement, and a send whose terminal is lost stays unresolved
+instead of reopening the original path. A `File` source is read by the SDK
+before it queues the event, so a replacement written after review is never the
+payload.
 
 The routes above marked "reopens" can send a replacement written after review.
 `AttachmentQueueTest` and `AttachmentOrderTest` reproduce that for a main-room

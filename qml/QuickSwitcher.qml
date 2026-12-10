@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Effects
 import QtQuick.Layouts
 import MatrixClient
+import "DialogListKeys.js" as DialogListKeys
 
 Popup {
     id: switcher
@@ -748,15 +749,26 @@ Popup {
         return starts
     }
     function dialogAction(event) {
-        return switcher.opened && app.shortcuts
-            ? app.shortcuts.dialogActionForKey(event.key, event.modifiers,
-                queryField.activeFocus && queryField.selectedText.length > 0
-                    && event.matches(StandardKey.Copy)) : ""
+        if (!switcher.opened || !app.shortcuts
+                || (queryField.activeFocus && queryField.inputMethodComposing))
+            return ""
+        const editingSelectedText = queryField.activeFocus && queryField.selectedText.length > 0
+            && (event.matches(StandardKey.Copy) || event.matches(StandardKey.Cut))
+        const action = app.shortcuts.dialogActionForKey(event.key, event.modifiers, editingSelectedText)
+        return action === "dialog.submit" ? "" : action
     }
     function handleDialogKey(event) {
         const action = switcher.dialogAction(event)
         if (action === "dialog.close") {
-            switcher.close()
+            if (!event.isAutoRepeat)
+                switcher.close()
+        } else if (action === "dialog.activate") {
+            if (!event.isAutoRepeat
+                    && (switcher.activeCount() === 0
+                        || DialogListKeys.visibleOrRevealCurrent(switcher.activeList())))
+                switcher.acceptCurrent()
+        } else if (action === "dialog.focusInput") {
+            queryField.forceActiveFocus(Qt.ShortcutFocusReason)
         } else if (action === "dialog.previousItem" || action === "dialog.nextItem") {
             const delta = action === "dialog.previousItem" ? -1 : 1
             const current = switcher.activeList().currentIndex

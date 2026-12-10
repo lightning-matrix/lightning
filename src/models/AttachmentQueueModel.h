@@ -77,6 +77,8 @@ public:
         QString error;
         bool retryable = true;
         quint64 opId = 0;
+        // The backend handle this send was dispatched under.
+        quint64 sessionGeneration = 0;
         // The SDK send queue's job id once it owns the payload; not delivery.
         QString sdkTransactionId;
         bool committed = false;
@@ -199,11 +201,10 @@ public:
     QList<Entry> takeAll();
     void restoreEntries(const QList<Entry> &entries);
     void discardEntries(const QList<Entry> &entries);
-    // A dispatching entry's artifact may still be read by the SDK: holding it
-    // past removal keeps the file alive until the send is settled.
-    void finishOp(quint64 opId);
-    void abandonInFlight();
-    int failDispatching();
+    void retainDispatchSource(const Entry &entry, const QString &path,
+                              ImageSendPrep &prep, const QString &strippedSub);
+    int detachInFlight(quint64 generation);
+    void detachEntry(Entry &entry);
 
     static QString humanSize(qint64 bytes);
     // The name a path send goes out under: the edited entry name, else the
@@ -273,6 +274,7 @@ private:
     QVariantMap finishImageEdit(Entry &entry, const QString &error,
                                 const QString &path, const QSize &size,
                                 bool animated);
+    void startSvgConversion(int row);
     void startSvgConversion(const Entry &entry);
     void finishSvgConversion(const QString &tag,
                              const lightning::svgraster::Result &result);
@@ -291,12 +293,11 @@ private:
     PosterCancelHook m_posterCancelHook;
     TakenEntryLookup m_takenLookup;
     TakenArtifactLookup m_takenArtifactLookup;
-    std::unique_ptr<AttachmentArtifactStore> m_artifacts;
-    QHash<quint64, QString> m_inflightArtifacts;
+    std::shared_ptr<AttachmentArtifactStore> m_artifacts;
     Entry *entryForTag(const QString &tag, int *row);
     void notifyPrepared(int row);
     quint64 m_nextPosterTag = 1;
-    std::unique_ptr<QTemporaryDir> m_convertedDir;
+    std::shared_ptr<QTemporaryDir> m_convertedDir;
     quint64 m_nextConverted = 1;
     QHash<QString, std::shared_ptr<std::atomic<bool>>> m_stripJobs;
     folderarchive::Review m_folderReview;
