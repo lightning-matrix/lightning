@@ -4840,6 +4840,28 @@ void RustSdkMatrixClient::editStickerPack(
     }
 }
 
+void RustSdkMatrixClient::saveStickerRoomPack(
+    const QString &roomId, const QString &stateKey, const QString &ns,
+    const QString &payload, quint64 opId)
+{
+    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty()) {
+        Q_EMIT stickerPackEditFinished(opId, false, QStringLiteral("rejected"),
+                                       QString());
+        return;
+    }
+    const QByteArray room = roomId.toUtf8();
+    const QByteArray key = stateKey.toUtf8();
+    const QByteArray dialect = ns.toUtf8();
+    const QByteArray body = payload.toUtf8();
+    const QString result = takeRustString(mx_rust_stickers_save_room_pack(
+        m_rustHandle, room.constData(), key.constData(), dialect.constData(),
+        body.constData(), opId));
+    if (!result.isEmpty()) {
+        Q_EMIT stickerPackEditFinished(opId, false, QStringLiteral("rejected"),
+                                       QString());
+    }
+}
+
 void RustSdkMatrixClient::addStickerToUserPack(
     const QString &shortcode, const QString &url, const QString &body,
     const QString &mimetype, quint64 width, quint64 height, quint64 size,

@@ -8,6 +8,9 @@
 #include <QDir>
 #include <QGuiApplication>
 #include <QClipboard>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSettings>
 #include <QSharedPointer>
 #include <QFile>
@@ -659,6 +662,9 @@ void StickerPackManager::onEditFinished(quint64 opId, bool ok,
     m_createRoomId.clear();
     m_createName.clear();
     m_createUsage.clear();
+    if (ok && !m_savingRoomPackId.isEmpty())
+        m_pendingRoomEdits.remove(m_savingRoomPackId);
+    m_savingRoomPackId.clear();
     if (ok) {
         m_stale = true;
         refresh();
@@ -801,6 +807,147 @@ void StickerPackManager::createRoomPack(const QString &roomId,
         ? usage : QStringLiteral("both");
     m_createTried.clear();
     dispatchRoomPackCreate();
+}
+
+bool StickerPackManager::canCreateUserPack() const
+{
+    return m_client && available() && m_editOp == 0;
+}
+
+void StickerPackManager::createUserPack(const QString &name,
+                                        const QString &usage)
+{
+    if (!canCreateUserPack())
+        return;
+    const QString kind = usage == QLatin1String("emoticon")
+            || usage == QLatin1String("sticker")
+        ? usage : QStringLiteral("both");
+    const quint64 opId = m_nextOpId++;
+    m_editOp = opId;
+    m_client->editStickerPack(QString(), QString(), QStringLiteral("legacy"),
+                              QStringLiteral("create_user_pack"),
+                              name.trimmed(), kind, opId);
+    emitStateChanged();
+}
+
+bool StickerPackManager::stageRoomPackEdit(const QString &packId,
+                                           const QString &action,
+                                           const QString &argA,
+                                           const QString &argB)
+{
+    if (m_editOp != 0 || !canManagePack(packId))
+        return false;
+    const int row = m_packs->indexOfPack(packId);
+    if (row < 0 || m_packs->packs().at(row).source != QLatin1String("room"))
+        return false;
+    PendingRoomEdits &pending = m_pendingRoomEdits[packId];
+    if (action == QLatin1String("remove_image")) {
+        pending.edits.append(QVariantMap{ { QStringLiteral("op"),
+                                            QStringLiteral("remove") },
+                                          { QStringLiteral("key"), argA } });
+    } else if (action == QLatin1String("rename_image")) {
+        if (argB.isEmpty())
+            return false;
+        pending.edits.append(QVariantMap{ { QStringLiteral("op"),
+                                            QStringLiteral("rename") },
+                                          { QStringLiteral("from"), argA },
+                                          { QStringLiteral("to"), argB } });
+    } else if (action == QLatin1String("set_body")) {
+        pending.edits.append(QVariantMap{ { QStringLiteral("op"),
+                                            QStringLiteral("body") },
+                                          { QStringLiteral("key"), argA },
+                                          { QStringLiteral("body"), argB } });
+    } else if (action == QLatin1String("set_name")) {
+        pending.name = argA;
+        pending.hasName = true;
+    } else if (action == QLatin1String("set_usage")) {
+        if (argA != QLatin1String("emoticon") && argA != QLatin1String("sticker")
+            && argA != QLatin1String("both"))
+            return false;
+        pending.usage = argA;
+        pending.hasUsage = true;
+    } else {
+        return false;
+    }
+    emitStateChanged();
+    return true;
+}
+
+void StickerPackManager::stageRoomPackUploads(const QString &packId,
+                                              const QVariantList &fileUrls)
+{
+    if (m_editOp != 0 || !canManagePack(packId))
+        return;
+    const int row = m_packs->indexOfPack(packId);
+    if (row < 0 || m_packs->packs().at(row).source != QLatin1String("room"))
+        return;
+    PendingRoomEdits &pending = m_pendingRoomEdits[packId];
+    for (const QVariant &value : fileUrls) {
+        const QUrl url = value.toUrl();
+        if (!url.isLocalFile())
+            continue;
+        pending.uploads.append(QVariantMap{
+            { QStringLiteral("path"), url.toLocalFile() } });
+    }
+    emitStateChanged();
+}
+
+void StickerPackManager::saveRoomPackEdits(const QString &packId)
+{
+    if (m_editOp != 0 || !canManagePack(packId))
+        return;
+    auto it = m_pendingRoomEdits.find(packId);
+    if (it == m_pendingRoomEdits.end())
+        return;
+    const int row = m_packs->indexOfPack(packId);
+    if (row < 0 || m_packs->packs().at(row).source != QLatin1String("room"))
+        return;
+    const stickers::Pack &pack = m_packs->packs().at(row);
+    QJsonArray edits;
+    for (const QVariant &value : it->edits)
+        edits.append(QJsonObject::fromVariantMap(value.toMap()));
+    QJsonArray uploads;
+    for (const QVariant &value : it->uploads)
+        uploads.append(QJsonObject::fromVariantMap(value.toMap()));
+    QJsonObject payload;
+    payload.insert(QStringLiteral("edits"), edits);
+    payload.insert(QStringLiteral("uploads"), uploads);
+    if (it->hasName)
+        payload.insert(QStringLiteral("name"), it->name);
+    if (it->hasUsage)
+        payload.insert(QStringLiteral("usage"), it->usage);
+    const QByteArray body =
+        QJsonDocument(payload).toJson(QJsonDocument::Compact);
+    const quint64 opId = m_nextOpId++;
+    m_editOp = opId;
+    m_savingRoomPackId = packId;
+    m_client->saveStickerRoomPack(pack.roomId, pack.stateKey, pack.ns,
+                                  QString::fromUtf8(body), opId);
+    emitStateChanged();
+}
+
+void StickerPackManager::discardRoomPackEdits(const QString &packId)
+{
+    if (m_pendingRoomEdits.remove(packId) > 0)
+        emitStateChanged();
+}
+
+bool StickerPackManager::hasRoomPackEdits(const QString &packId) const
+{
+    const auto it = m_pendingRoomEdits.constFind(packId);
+    if (it == m_pendingRoomEdits.constEnd())
+        return false;
+    return !it->edits.isEmpty() || !it->uploads.isEmpty() || it->hasName
+        || it->hasUsage;
+}
+
+int StickerPackManager::roomPackEditCount(const QString &packId) const
+{
+    const auto it = m_pendingRoomEdits.constFind(packId);
+    if (it == m_pendingRoomEdits.constEnd())
+        return 0;
+    return int(it->edits.size() + it->uploads.size()) + (it->hasName ? 1 : 0)
+        + (it->hasUsage ? 1 : 0);
 }
 
 void StickerPackManager::setPackUsage(const QString &packId,

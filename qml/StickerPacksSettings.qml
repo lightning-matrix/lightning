@@ -14,6 +14,7 @@ ColumnLayout {
 
     property string notice: ""
     property bool noticeIsError: false
+    property bool creating: false
 
     function roomName(roomId) {
         var room = typeof app !== "undefined" && app && app.roomList
@@ -208,6 +209,62 @@ ColumnLayout {
                    + "sticker picker to start your own.")
     }
 
+    ColumnLayout {
+        id: personalCreate
+        objectName: "stickerPackPersonalCreate"
+        Layout.fillWidth: true
+        spacing: AppTheme.spacing4
+        visible: section.available
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: AppTheme.spacing8
+            AppTextField {
+                id: personalPackName
+                objectName: "stickerPackPersonalName"
+                Layout.fillWidth: true
+                placeholderText: qsTr("New pack name")
+                Accessible.name: qsTr("New pack name")
+            }
+            AppComboBox {
+                id: personalPackUsage
+                objectName: "stickerPackPersonalUsage"
+                implicitWidth: 150
+                textRole: "label"
+                valueRole: "value"
+                model: [ { label: qsTr("Emoji and stickers"), value: "both" },
+                         { label: qsTr("Emoji only"), value: "emoticon" },
+                         { label: qsTr("Stickers only"), value: "sticker" } ]
+                Accessible.name: qsTr("What the pack is for")
+            }
+            AppButton {
+                objectName: "stickerPackPersonalCreateButton"
+                text: qsTr("Create personal pack")
+                kind: "primary"
+                size: "sm"
+                enabled: section.available && !section.stickers.editing
+                         && personalPackName.text.trim().length > 0
+                onClicked: {
+                    section.creating = true
+                    section.stickers.createUserPack(
+                        personalPackName.text,
+                        personalPackUsage.currentValue || "both")
+                }
+            }
+        }
+        Label {
+            objectName: "stickerPackPersonalNote"
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            textFormat: Text.PlainText
+            color: AppTheme.stormTextMuted
+            font.pixelSize: AppTheme.textMeta
+            text: qsTr("Just for you: this pack is private to your account "
+                       + "and your other devices. Shared packs are created "
+                       + "from the room's own info panel.")
+        }
+    }
+
     RowLayout {
         Layout.fillWidth: true
         spacing: AppTheme.spacing8
@@ -284,7 +341,18 @@ ColumnLayout {
                 section.notice = ""
         }
         function onEditFinished(ok, category, shortcode) {
-            section.notice = ""
+            if (!section.creating) {
+                section.notice = ""
+                return
+            }
+            section.creating = false
+            section.noticeIsError = !ok
+            if (ok) {
+                personalPackName.text = ""
+                section.notice = qsTr("Your personal pack is ready.")
+            } else {
+                section.notice = qsTr("The pack could not be created.")
+            }
         }
     }
 
