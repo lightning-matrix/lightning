@@ -310,6 +310,8 @@ public:
             Q_EMIT roomUpdated(roomId);
         }
     }
+    void setRoomUnreadCountsForTest(const QString &roomId, int unreadCount,
+                                    int highlightCount = 0);
     void setAutoAcceptThreadReadsForTest(bool on) { m_autoAcceptThreadReads = on; }
     int markThreadReadCallsForTest() const { return m_markThreadReadCalls; }
     QList<quint64> threadReadOpIdsForTest() const { return m_threadReadOpIds; }
@@ -366,6 +368,7 @@ public:
 
     void failNextPaginationForTest(bool transient = false)
     { m_failNextPagination = true; m_nextPaginationFailureTransient = transient; }
+    void setConnectionStateForTest(ConnectionState state) { setState(state); }
 
     void resetTimelineForTest(const QString &roomId,
                               const QList<TimelineEvent> &events,
@@ -377,6 +380,8 @@ public:
     void changeEventAtForTest(const QString &roomId, int index,
                               const TimelineEvent &event);
     void appendEventForTest(const QString &roomId, const TimelineEvent &event);
+    void replaceEventForTest(const QString &roomId, const QString &oldEventId,
+                             const TimelineEvent &newEvent);
     void setPaginationDelayForTest(int ms) { m_paginationDelayMs = ms; }
     void setPaginationChunkForTest(const QList<TimelineEvent> &chunk)
     { m_paginationChunkOverride = chunk; }
@@ -415,6 +420,9 @@ public:
     void setRefuseMediaWhileSignedOutForTest(bool on) { m_refuseMediaSignedOut = on; }
     void setSupportsMediaBridgeForTest(bool on)
     { m_mediaBridgeSupportedForTest = on; }
+    void setMediaBytesForTest(const QString &mediaKey, const QByteArray &bytes,
+                              const QString &mime)
+    { m_mediaBytesForTest.insert(mediaKey, { bytes, mime }); }
     void setAvatarBytesForTest(const QString &mxc, const QByteArray &bytes,
                                const QString &mime)
     { m_avatarBytesForTest.insert(mxc, { bytes, mime }); }
@@ -511,6 +519,7 @@ private:
         QString mime;
     };
     QHash<QString, AvatarBytesFixture> m_avatarBytesForTest;
+    QHash<QString, AvatarBytesFixture> m_mediaBytesForTest;
 
     quint64 m_eventCounter = 0;
     quint64 m_txnCounter = 0;
@@ -519,6 +528,8 @@ private:
     // timeline on open and kept in sync by sendThreadReply.
     QSet<QString> m_openThreadTimelineIds;
     QStringList m_openRoomViews;
+    QHash<QString, quint64> m_openRoomViewGenerations;
+    QHash<QString, int> m_openRoomViewRefs;
     int m_maxRoomViewsForTest = 4;
     int m_roomViewOpens = 0;
     int m_roomViewCloses = 0;

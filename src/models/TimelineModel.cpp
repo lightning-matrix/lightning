@@ -192,12 +192,13 @@ QLatin1String sharedPlaybackCategoryForReason(const QString &reason)
     return kSharedPlaybackNotReady;
 }
 
-bool replyIndexEligible(const TimelineEvent &e)
+bool replyIndexEligible(const TimelineEvent &e, const QString &timelineId)
 {
     return !e.replyToEventId.isEmpty() && !e.eventId.isEmpty()
         && !e.redacted && !e.isVirtual()
         && e.type != TimelineEvent::StateChange
-        && e.threadRootId.isEmpty();
+        && (e.threadRootId.isEmpty()
+            || MatrixClient::threadTimelineRootId(timelineId) == e.threadRootId);
 }
 }
 
@@ -1808,9 +1809,7 @@ void TimelineModel::rebuildReplyIndex()
 {
     m_repliesByTarget.clear();
     for (const auto &e : m_events) {
-        if (e.replyToEventId.isEmpty() || e.eventId.isEmpty() || e.redacted
-            || e.isVirtual() || e.type == TimelineEvent::StateChange
-            || !e.threadRootId.isEmpty())
+        if (!replyIndexEligible(e, m_roomId))
             continue;
         m_repliesByTarget[e.replyToEventId].append(e.eventId);
     }
@@ -1819,8 +1818,8 @@ void TimelineModel::rebuildReplyIndex()
 void TimelineModel::updateReplyIndexForRowChange(const TimelineEvent &before,
                                                  const TimelineEvent &after)
 {
-    const bool beforeEligible = replyIndexEligible(before);
-    const bool afterEligible = replyIndexEligible(after);
+    const bool beforeEligible = replyIndexEligible(before, m_roomId);
+    const bool afterEligible = replyIndexEligible(after, m_roomId);
     const bool idMoved = before.eventId != after.eventId
         && (m_repliesByTarget.contains(before.eventId)
             || m_repliesByTarget.contains(after.eventId));
@@ -2058,6 +2057,8 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
             return QString{};
         if (target && !target->redacted && target->type == TimelineEvent::Audio
             && target->mediaIsVoice)
+            return replyPreviewForEvent(e.replyToEventId);
+        if (target && !target->redacted && target->type == TimelineEvent::Poll)
             return replyPreviewForEvent(e.replyToEventId);
         if (target && target->formattedBody.contains(QLatin1String("data-mx-spoiler"),
                                                      Qt::CaseInsensitive))
@@ -2468,78 +2469,218 @@ QHash<int, QByteArray> TimelineModel::roleNames() const
     };
 }
 
+namespace {
+bool eventIsMedia(const TimelineEvent &e)
+{
+    return e.type == TimelineEvent::Image
+        || e.type == TimelineEvent::File
+        || e.type == TimelineEvent::Video
+        || e.type == TimelineEvent::Audio
+        || e.type == TimelineEvent::Sticker;
+}
+
+bool imageEntryMatches(const QString &mediaKey, const QString &httpUrl,
+                       const QString &key, const QUrl &url)
+{
+    if (!mediaKey.isEmpty())
+        return key == mediaKey;
+    return !httpUrl.isEmpty() && url.toString() == httpUrl;
+}
+}
+
+void TimelineModel::appendMediaEntryMaps(const TimelineEvent &e, int raw,
+                                         bool imagesOnly,
+                                         QVariantList &out) const
+{
+    if (!eventIsMedia(e) || e.redacted)
+        return;
+    const QUrl httpUrl = mediaHttp(e.mediaMxcUrl);
+    if (!e.mediaSourceAvailable && httpUrl.isEmpty())
+        return;
+    if (!e.galleryItems.isEmpty()) {
+        for (const GalleryItem &g : e.galleryItems) {
+            const bool image = g.kind == QLatin1String("image");
+            const bool video = g.kind == QLatin1String("video");
+            if (imagesOnly && !image)
+                continue;
+            QVariantMap entry;
+            entry.insert(QStringLiteral("row"), raw);
+            entry.insert(QStringLiteral("mediaKey"), g.mediaKey);
+            entry.insert(QStringLiteral("filename"), g.filename);
+            entry.insert(QStringLiteral("kind"), g.kind);
+            entry.insert(QStringLiteral("sender"), senderDisplayName(e));
+            entry.insert(QStringLiteral("timestamp"), e.timestamp);
+            entry.insert(QStringLiteral("mime"), g.mimetype);
+            entry.insert(QStringLiteral("httpUrl"), QUrl{});
+            entry.insert(QStringLiteral("isImage"), image);
+            entry.insert(QStringLiteral("isVideo"), video);
+            entry.insert(QStringLiteral("isVisual"), image || video);
+            entry.insert(QStringLiteral("thumbAvailable"), g.thumbAvailable);
+            entry.insert(QStringLiteral("size"), g.size);
+            out.append(entry);
+        }
+        return;
+    }
+    const bool image = e.type == TimelineEvent::Image
+        || e.type == TimelineEvent::Sticker;
+    if (imagesOnly && !image)
+        return;
+    QVariantMap entry;
+    entry.insert(QStringLiteral("row"), raw);
+    entry.insert(QStringLiteral("mediaKey"), e.mediaKey);
+    entry.insert(QStringLiteral("filename"), e.mediaFilename);
+    entry.insert(QStringLiteral("kind"),
+                 image ? QStringLiteral("image")
+                     : e.type == TimelineEvent::Video ? QStringLiteral("video")
+                     : e.type == TimelineEvent::Audio ? QStringLiteral("audio")
+                                                      : QStringLiteral("file"));
+    entry.insert(QStringLiteral("sender"), senderDisplayName(e));
+    entry.insert(QStringLiteral("timestamp"), e.timestamp);
+    entry.insert(QStringLiteral("mime"), e.mediaMimetype);
+    entry.insert(QStringLiteral("httpUrl"), httpUrl);
+    entry.insert(QStringLiteral("isImage"), image);
+    entry.insert(QStringLiteral("isVideo"), e.type == TimelineEvent::Video);
+    entry.insert(QStringLiteral("isVisual"),
+                 image || e.type == TimelineEvent::Video);
+    entry.insert(QStringLiteral("thumbAvailable"), e.mediaThumbAvailable);
+    entry.insert(QStringLiteral("spoiler"), e.mediaSpoiler);
+    entry.insert(QStringLiteral("eventId"), e.eventId);
+    entry.insert(QStringLiteral("size"), static_cast<qint64>(e.mediaSize));
+    out.append(entry);
+}
+
 QVariantList TimelineModel::imageEntries() const
 {
     QVariantList out;
-    const QVariantList all = mediaEntries();
-    for (const QVariant &value : all) {
-        if (value.toMap().value(QStringLiteral("isImage")).toBool())
-            out.append(value);
-    }
+    for (int raw = 0; raw < m_events.size(); ++raw)
+        appendMediaEntryMaps(m_events.at(raw), raw, true, out);
     return out;
 }
 
 QVariantList TimelineModel::mediaEntries() const
 {
     QVariantList out;
-    for (int raw = 0; raw < m_events.size(); ++raw) {
-        const TimelineEvent &e = m_events.at(raw);
-        const bool isMedia = e.type == TimelineEvent::Image
-            || e.type == TimelineEvent::File
-            || e.type == TimelineEvent::Video
-            || e.type == TimelineEvent::Audio
-            || e.type == TimelineEvent::Sticker;
-        if (!isMedia || e.redacted)
+    for (int raw = 0; raw < m_events.size(); ++raw)
+        appendMediaEntryMaps(m_events.at(raw), raw, false, out);
+    return out;
+}
+
+int TimelineModel::imageIndexFor(const QString &mediaKey,
+                                 const QString &httpUrl) const
+{
+    int ordinal = 0;
+    for (const TimelineEvent &e : m_events) {
+        if (!eventIsMedia(e) || e.redacted)
             continue;
-        const QUrl httpUrl = mediaHttp(e.mediaMxcUrl);
-        if (!e.mediaSourceAvailable && httpUrl.isEmpty())
+        const QUrl http = mediaHttp(e.mediaMxcUrl);
+        if (!e.mediaSourceAvailable && http.isEmpty())
             continue;
         if (!e.galleryItems.isEmpty()) {
             for (const GalleryItem &g : e.galleryItems) {
-                const bool image = g.kind == QLatin1String("image");
-                const bool video = g.kind == QLatin1String("video");
-                QVariantMap entry;
-                entry.insert(QStringLiteral("row"), raw);
-                entry.insert(QStringLiteral("mediaKey"), g.mediaKey);
-                entry.insert(QStringLiteral("filename"), g.filename);
-                entry.insert(QStringLiteral("sender"), senderDisplayName(e));
-                entry.insert(QStringLiteral("timestamp"), e.timestamp);
-                entry.insert(QStringLiteral("mime"), g.mimetype);
-                entry.insert(QStringLiteral("httpUrl"), QUrl{});
-                entry.insert(QStringLiteral("isImage"), image);
-                entry.insert(QStringLiteral("isVideo"), video);
-                entry.insert(QStringLiteral("isVisual"), image || video);
-                entry.insert(QStringLiteral("thumbAvailable"), g.thumbAvailable);
-                entry.insert(QStringLiteral("size"), g.size);
-                out.append(entry);
+                if (g.kind != QLatin1String("image"))
+                    continue;
+                if (imageEntryMatches(mediaKey, httpUrl, g.mediaKey, QUrl{}))
+                    return ordinal;
+                ++ordinal;
             }
             continue;
         }
-        QVariantMap entry;
-        entry.insert(QStringLiteral("row"), raw);
-        entry.insert(QStringLiteral("mediaKey"), e.mediaKey);
-        entry.insert(QStringLiteral("filename"), e.mediaFilename);
-        entry.insert(QStringLiteral("sender"), senderDisplayName(e));
-        entry.insert(QStringLiteral("timestamp"), e.timestamp);
-        entry.insert(QStringLiteral("mime"), e.mediaMimetype);
-        entry.insert(QStringLiteral("httpUrl"), httpUrl);
-        entry.insert(QStringLiteral("isImage"),
-                     e.type == TimelineEvent::Image
-                         || e.type == TimelineEvent::Sticker);
-        entry.insert(QStringLiteral("isVideo"),
-                     e.type == TimelineEvent::Video);
-        entry.insert(QStringLiteral("isVisual"),
-                     e.type == TimelineEvent::Image
-                         || e.type == TimelineEvent::Video
-                         || e.type == TimelineEvent::Sticker);
-        entry.insert(QStringLiteral("thumbAvailable"),
-                     e.mediaThumbAvailable);
-        entry.insert(QStringLiteral("spoiler"), e.mediaSpoiler);
-        entry.insert(QStringLiteral("eventId"), e.eventId);
-        entry.insert(QStringLiteral("size"), static_cast<qint64>(e.mediaSize));
-        out.append(entry);
+        if (e.type != TimelineEvent::Image && e.type != TimelineEvent::Sticker)
+            continue;
+        if (imageEntryMatches(mediaKey, httpUrl, e.mediaKey, http))
+            return ordinal;
+        ++ordinal;
     }
-    return out;
+    return -1;
+}
+
+QList<QPair<int, int>> TimelineModel::imageRefs(const QString &mediaKey,
+                                                const QString &httpUrl,
+                                                int *found) const
+{
+    QList<QPair<int, int>> refs;
+    refs.reserve(m_events.size());
+    if (found)
+        *found = -1;
+    for (int raw = 0; raw < m_events.size(); ++raw) {
+        const TimelineEvent &e = m_events.at(raw);
+        if (!eventIsMedia(e) || e.redacted)
+            continue;
+        const QUrl http = mediaHttp(e.mediaMxcUrl);
+        if (!e.mediaSourceAvailable && http.isEmpty())
+            continue;
+        if (!e.galleryItems.isEmpty()) {
+            int local = 0;
+            for (const GalleryItem &g : e.galleryItems) {
+                if (g.kind != QLatin1String("image"))
+                    continue;
+                if (found && *found < 0
+                    && imageEntryMatches(mediaKey, httpUrl, g.mediaKey, QUrl{}))
+                    *found = refs.size();
+                refs.append(qMakePair(raw, local));
+                ++local;
+            }
+            continue;
+        }
+        if (e.type != TimelineEvent::Image && e.type != TimelineEvent::Sticker)
+            continue;
+        if (found && *found < 0
+            && imageEntryMatches(mediaKey, httpUrl, e.mediaKey, http))
+            *found = refs.size();
+        refs.append(qMakePair(raw, 0));
+    }
+    return refs;
+}
+
+QVariantMap TimelineModel::buildImageWindow(const QList<QPair<int, int>> &refs,
+                                            int index, int radius) const
+{
+    radius = qMax(0, radius);
+    const int total = refs.size();
+    QVariantList entries;
+    if (index >= 0 && total > 0) {
+        const int start = qBound(0, index - radius, qMax(0, total - 1));
+        const int end = qMin(total - 1, start + 2 * radius);
+        int mapsRaw = -1;
+        QVariantList maps;
+        for (int i = start; i <= end; ++i) {
+            const int raw = refs.at(i).first;
+            if (raw != mapsRaw) {
+                maps.clear();
+                appendMediaEntryMaps(m_events.at(raw), raw, true, maps);
+                mapsRaw = raw;
+            }
+            QVariantMap entry = maps.at(refs.at(i).second).toMap();
+            entry.insert(QStringLiteral("imageIndex"), i);
+            entries.append(entry);
+        }
+    }
+    return QVariantMap{
+        { QStringLiteral("entries"), entries },
+        { QStringLiteral("first"), entries.isEmpty() ? 0
+                                                     : entries.first().toMap()
+                                                           .value(QStringLiteral("imageIndex")).toInt() },
+        { QStringLiteral("last"), entries.isEmpty() ? -1
+                                                    : entries.last().toMap()
+                                                          .value(QStringLiteral("imageIndex")).toInt() },
+        { QStringLiteral("total"), total },
+        { QStringLiteral("index"), index },
+    };
+}
+
+QVariantMap TimelineModel::imageWindow(int index, int radius) const
+{
+    return buildImageWindow(imageRefs(QString(), QString(), nullptr), index,
+                            radius);
+}
+
+QVariantMap TimelineModel::imageWindowFor(const QString &mediaKey,
+                                          const QString &httpUrl,
+                                          int radius) const
+{
+    int found = -1;
+    const QList<QPair<int, int>> refs = imageRefs(mediaKey, httpUrl, &found);
+    return buildImageWindow(refs, found, radius);
 }
 
 QString TimelineModel::markRoomMention(const QString &safeHtml,
@@ -2682,10 +2823,7 @@ void TimelineModel::onEventAppended(const QString &roomId, const TimelineEvent &
     invalidateReceiptIndex();
     if (!event.threadRootId.isEmpty())
         ++m_threadReplyCounts[event.threadRootId];
-    if (!event.replyToEventId.isEmpty() && !event.eventId.isEmpty()
-        && !event.redacted && !event.isVirtual()
-        && event.type != TimelineEvent::StateChange
-        && event.threadRootId.isEmpty())
+    if (replyIndexEligible(event, m_roomId))
         m_repliesByTarget[event.replyToEventId].append(event.eventId);
     endInsertRows();
     announceReceiptHost(publicRow, receiptsBefore,false,
@@ -2942,10 +3080,7 @@ void TimelineModel::onEventInsertedAt(const QString &roomId, int index,
     invalidateReceiptIndex();
     if (!event.threadRootId.isEmpty())
         ++m_threadReplyCounts[event.threadRootId];
-    if (!event.replyToEventId.isEmpty() && !event.eventId.isEmpty()
-        && !event.redacted && !event.isVirtual()
-        && event.type != TimelineEvent::StateChange
-        && event.threadRootId.isEmpty()) {
+    if (replyIndexEligible(event, m_roomId)) {
         QStringList &replies = m_repliesByTarget[event.replyToEventId];
         int at = 0;
         while (at < replies.size()
@@ -3446,6 +3581,12 @@ const TimelineEvent *TimelineModel::eventForId(const QString &eventId) const
     return row >= 0 ? &m_events.at(row) : nullptr;
 }
 
+bool TimelineModel::isThreadRootEvent(const QString &eventId) const
+{
+    const auto *event = eventForId(eventId);
+    return event && (event->isThreadRoot || m_threadReplyCounts.contains(event->eventId));
+}
+
 QString TimelineModel::visibleTextForEvent(const QString &eventId) const
 {
     const auto *event = eventForId(eventId);
@@ -3499,6 +3640,32 @@ QString TimelineModel::accessibleTextForEvent(const QString &eventId) const
     return text;
 }
 
+QVariantMap TimelineModel::forwardSnapshotForEvent(const QString &eventId) const
+{
+    const int row = rowForEventId(eventId);
+    if (row < 0)
+        return {};
+    const auto &event = m_events.at(row);
+    if (event.redacted || event.isLocalEcho || event.undecryptable
+        || event.isVirtual())
+        return {};
+
+    if (event.type != TimelineEvent::TextMessage && event.type != TimelineEvent::Emote
+        && event.type != TimelineEvent::Notice)
+        return {};
+    const QString body = visibleBodyFor(event);
+    if (body.trimmed().isEmpty())
+        return {};
+
+    return {
+        {QStringLiteral("eventId"), eventId},
+        {QStringLiteral("senderName"), senderDisplayName(event)},
+        {QStringLiteral("timestampMs"), event.timestamp.toMSecsSinceEpoch()},
+        {QStringLiteral("body"), body},
+        {QStringLiteral("formattedBody"), data(index(row), FormattedBodyRole)},
+    };
+}
+
 QStringList TimelineModel::messageIdsBetween(const QString &firstId,
                                              const QString &secondId) const
 {
@@ -3522,6 +3689,21 @@ QStringList TimelineModel::messageIdsInRows(int from, int to) const
             ids.append(event.eventId);
     }
     return ids;
+}
+
+QString TimelineModel::bodyTextForMessages(const QStringList &eventIds) const
+{
+    QStringList bodies;
+    bodies.reserve(eventIds.size());
+    for (const auto &id : eventIds) {
+        const auto *event = eventForId(id);
+        if (!event || event->undecryptable)
+            continue;
+        const QString text = copyTextForEvent(id);
+        if (!text.isEmpty())
+            bodies.append(text);
+    }
+    return bodies.join(QStringLiteral("\n\n"));
 }
 
 static QString normalizedCopyText(QString text)
@@ -3577,6 +3759,15 @@ QString TimelineModel::replyPreviewForEvent(const QString &eventId) const
     if (event && !event->redacted && event->type == TimelineEvent::Audio
         && event->mediaIsVoice)
         return QCoreApplication::translate("EventPreview", "Voice message");
+    if (event && !event->redacted && event->type == TimelineEvent::Poll) {
+        QString question = event->pollQuestion.trimmed();
+        if (question.isEmpty())
+            question = event->body.section(QLatin1Char('\n'), 0, 0).trimmed();
+        return question.isEmpty()
+            ? QCoreApplication::translate("EventPreview", "Poll")
+            : QCoreApplication::translate("EventPreview", "Poll: %1")
+                  .arg(question);
+    }
     if (event && !event->redacted
         && event->formattedBody.contains(QLatin1String("data-mx-spoiler"),
                                          Qt::CaseInsensitive)) {
@@ -3601,7 +3792,7 @@ QVariantList TimelineModel::repliesForEvent(const QString &eventId) const
     out.reserve(ids->size());
     for (const QString &id : *ids) {
         const auto *event = eventForId(id);
-        if (!event || event->redacted || !event->threadRootId.isEmpty())
+        if (!event || !replyIndexEligible(*event, m_roomId))
             continue;
         out.append(QVariantMap{
             { QStringLiteral("eventId"), event->eventId },
@@ -3985,30 +4176,31 @@ QVariantMap TimelineModel::messageDetails(const QString &eventId) const
     case TimelineEvent::Video:       type = QStringLiteral("m.room.message (video)"); break;
     case TimelineEvent::Audio:       type = QStringLiteral("m.room.message (audio)"); break;
     case TimelineEvent::Sticker:     type = QStringLiteral("m.sticker"); break;
-    case TimelineEvent::Unknown:     type = QStringLiteral("Unknown message"); break;
+    case TimelineEvent::Poll:        type = QStringLiteral("m.poll.start"); break;
+    case TimelineEvent::Unknown:     type = tr("Unknown message"); break;
     default:                         return {};
     }
 
     QString delivery;
     if (event->isLocalEcho)
-        delivery = QStringLiteral("Local echo");
+        delivery = tr("Local echo");
     else if (event->status == TimelineEvent::Sending)
-        delivery = QStringLiteral("Sending");
+        delivery = tr("Sending");
     else if (event->status == TimelineEvent::Failed)
-        delivery = QStringLiteral("Failed");
+        delivery = tr("Failed");
     else
-        delivery = QStringLiteral("Sent");
+        delivery = tr("Sent");
 
-    QString encryption = QStringLiteral("Not encrypted");
-    QString decryption = QStringLiteral("Not applicable");
+    QString encryption = tr("Not encrypted");
+    QString decryption = tr("Not applicable");
     if (event->isEncrypted) {
-        encryption = QStringLiteral("Encrypted");
+        encryption = tr("Encrypted");
         if (event->undecryptable)
-            decryption = QStringLiteral("Unable to decrypt");
+            decryption = tr("Unable to decrypt");
         else if (event->isDecrypted)
-            decryption = QStringLiteral("Decrypted");
+            decryption = tr("Decrypted");
         else
-            decryption = QStringLiteral("Pending");
+            decryption = tr("Pending");
     }
 
     QVariantMap details;

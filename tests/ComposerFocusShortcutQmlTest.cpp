@@ -19,6 +19,7 @@
 #include "models/SpaceChannelModel.h"
 #include "spaces/SpaceManager.h"
 #include "models/TimelineModel.h"
+#include "models/VimKeymap.h"
 
 class ComposerFocusShortcutQmlTest : public QObject
 {
@@ -311,6 +312,31 @@ ApplicationWindow {
         QTest::keyClick(m_window, Qt::Key_L, Qt::ControlModifier);
         QTRY_VERIFY_WITH_TIMEOUT(editor->hasActiveFocus(), 1500);
         QCOMPARE(m_controller->composer()->text(), draft);
+    }
+
+    void focusShortcutReachesANormalModeComposerFromSelection()
+    {
+        openJoinedRoom();
+        m_controller->settings()->setVimComposer(true);
+        auto *editor = item("composerInput");
+        QVERIFY(editor);
+        editor->forceActiveFocus();
+        QTRY_VERIFY(editor->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QTRY_VERIFY(m_controller->composer()->vim()->normal());
+        QVERIFY(editor->property("readOnly").toBool());
+
+        QTest::keyClick(m_window, Qt::Key_Space,
+                        Qt::ControlModifier | Qt::ShiftModifier);
+        auto *view = item("timelineListView");
+        QTRY_VERIFY(view->hasActiveFocus());
+        QVERIFY(!item("timelinePane")->property("keyboardSelectedEventId")
+                     .toString().isEmpty());
+
+        QTest::keyClick(m_window, Qt::Key_L, Qt::ControlModifier);
+        QTRY_VERIFY(editor->hasActiveFocus());
+        QVERIFY(m_controller->composer()->vim()->normal());
+        QCOMPARE(m_controller->composer()->text(), QString());
     }
 
     void settingsShortcutWithACyrillicKey_data()
