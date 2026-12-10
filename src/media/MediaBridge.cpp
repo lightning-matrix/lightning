@@ -262,6 +262,12 @@ QString MediaBridge::cachedSource(const QString &cacheKey) const
         + QString::number(m_revision.value(cacheKey, 1));
 }
 
+void MediaBridge::cacheMediaForTest(const QString &mediaKey, int kind,
+                                    const QByteArray &bytes)
+{
+    insertCache(mediaCacheKey(mediaKey, kind), bytes);
+}
+
 QByteArray MediaBridge::cachedBytesForSource(const QString &source) const
 {
     static const QString prefix = QStringLiteral("image://lightning-media/");
