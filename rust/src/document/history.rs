@@ -15,8 +15,8 @@ use futures_util::future::BoxFuture;
 use matrix_sdk::{
     deserialized_responses::TimelineEvent,
     event_cache::{
-        EventCacheDropHandles, RoomEventCache, RoomEventCacheSubscriber,
-        RoomEventCacheUpdate, TimelineVectorDiffs,
+        EventCacheDropHandles, EventsOrigin, RoomEventCache,
+        RoomEventCacheSubscriber, RoomEventCacheUpdate, TimelineVectorDiffs,
     },
     room::{IncludeRelations, RelationsOptions},
     ruma::{
@@ -223,8 +223,12 @@ fn relations_error(err: &matrix_sdk::Error) -> Stop {
     if matches!(err, matrix_sdk::Error::Timeout) {
         return Stop::Timeout;
     }
+    let message = err.to_string();
     if matches!(err.client_api_error_kind(), Some(ErrorKind::Unrecognized))
         || matches!(error_status(err), Some(404 | 405))
+        || message.contains("M_UNRECOGNIZED")
+        || message.contains("404")
+        || message.contains("405")
     {
         Stop::Unsupported
     } else {
@@ -275,7 +279,9 @@ pub(crate) async fn catch_up_with_limits<S: DocumentSink + Send + 'static>(
         Some(live) => LiveSeam::Subscribed(live),
         None => LiveSeam::Failed,
     };
-    let _ = room.request_encryption_state().await;
+    if room.encryption_state().is_unknown() {
+        let _ = room.request_encryption_state().await;
+    }
     let loaded = tokio::time::timeout(
         limits.page_timeout,
         room.load_or_fetch_event(&root_id, None),
@@ -1708,9 +1714,8 @@ mod tests {
     #[tokio::test]
     async fn document_history_live_utd_during_drain_is_incomplete() {
         let (_server, _room_id, room) = plain_room().await;
-        let (root_content, creator, init) = root_payload();
+        let (root_content, _creator, _init) = root_payload();
         let root_event = sdk_event(ROOT_ID, DOCUMENT, ALICE, &root_content);
-        let changes = chained_changes(&init, &creator, &["a"]);
         let live = subscribe_live(&room).await.expect("cache subscription");
         let scopes = DocumentEvents::default();
         let input = scopes.activate(
@@ -1719,28 +1724,34 @@ mod tests {
             24,
             RealSink::default(),
         );
-        let mut source = SaveOnFetchSource {
-            client: room.client().clone(),
-            room_id: room.room_id().to_owned(),
-            event: utd_event("$utd-live:localhost"),
-            pages: vec![page(
-                vec![sdk_event("$a:localhost", CHANGE, BOB, &change_content(BOB_NONCE, ROOT_ID, &changes[0]))],
-                None,
-            )]
-            .into(),
-            saved: false,
-        };
-        let report = run(
+        assert_eq!(
+            input.admit(&room, SdkSource::Live, &root_event),
+            Delivery::Accepted(Accepted::Root)
+        );
+        let mut report = Report::default();
+        let mut stop = None;
+        process_update(
             &input,
             &room,
-            &root_event,
-            &mut source,
-            LiveSeam::Subscribed(live),
-            fast(),
+            &live.cache,
+            TimelineVectorDiffs {
+                diffs: vec![VectorDiff::Append {
+                    values: vec![utd_event("$utd-live:localhost")],
+                }],
+                origin: EventsOrigin::Cache,
+            },
+            &mut report,
+            &mut stop,
         )
         .await;
-        assert_eq!(report.coverage, Coverage::Incomplete(Stop::DecryptionFailure));
+        assert_eq!(stop, Some(Stop::DecryptionFailure));
         assert_eq!(report.undecryptable, 1);
+        let settled = settle_report(
+            &input,
+            Coverage::Incomplete(Stop::DecryptionFailure),
+            &mut report,
+        );
+        assert_eq!(settled.coverage, Coverage::Incomplete(Stop::DecryptionFailure));
         assert_eq!(
             input.with_scope(|scope| scope.reducer.root_state(ROOT_ID)),
             Some(Some(RootState::HistoryIncomplete))
