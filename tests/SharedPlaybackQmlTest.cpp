@@ -400,7 +400,7 @@ private Q_SLOTS:
         QCOMPARE(h.player.playerStartsForTest(), 1);
     }
 
-    void pauseLocallyResumesWithoutStartingAgain()
+    void pauseLocallyStopsAndResumeRestartsOnlyOnExplicitAction()
     {
         Harness h(m_wav);
         Scene scene;
@@ -421,10 +421,12 @@ private Q_SLOTS:
         QCOMPARE(call(scene.bar, "followText").toString(),
                  QStringLiteral("Resume following"));
 
+        QCOMPARE(h.player.playerStartsForTest(), 1);
+
         QCOMPARE(callBool(scene.bar, "toggleFollowLocal"), true);
         QCOMPARE(h.controller.state(),
                  SharedPlaybackController::State::Following);
-        QCOMPARE(h.player.playerStartsForTest(), 1);
+        QTRY_COMPARE(h.player.playerStartsForTest(), 2);
     }
 
     void endedAndDisconnectedStatesDisableControls()
