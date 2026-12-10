@@ -93,6 +93,8 @@ public:
     void setImageMetadataMode(const QString &mode);
     bool sendTextAsCaption() const { return m_sendTextAsCaption; }
     void setSendTextAsCaption(bool on);
+    bool roomMentionAllowed() const { return m_roomMentionAllowed; }
+    void setRoomMentionAllowed(bool allowed) { m_roomMentionAllowed = allowed; }
     void setDraftStore(class DraftStore *store) { m_drafts = store; }
     void discardAllAttachments();
 
@@ -260,6 +262,7 @@ private:
     QHash<quint64, VoiceOp> m_voiceOps;
     QString m_imageMetadataMode = QStringLiteral("location");
     bool m_sendTextAsCaption = false;
+    bool m_roomMentionAllowed = true;
     ImageSendPrep m_imagePrep;
 
     MatrixClient *m_client = nullptr;
