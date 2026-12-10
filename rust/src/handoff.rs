@@ -2057,6 +2057,52 @@ mod tests {
             super::begin(HANDLER_BRIDGE, &binding_json(Role::Source)).expect("arm source");
             let _guards = register_handoff_handlers(&src, &events, &timelines, HANDLER_BRIDGE);
 
+            // Receive leg: a manual SDK Olm send from the target, captured and
+            // synced back so the production handler must emit call_handoff.
+            let src_device_on_tgt = tgt
+                .encryption()
+                .get_device(user, device_id!("SOURCE"))
+                .await
+                .expect("store")
+                .expect("source device known to the target");
+            let raw = Raw::new(&content(Op::Request))
+                .expect("raw content")
+                .cast_unchecked::<AnyToDeviceEventContent>();
+            let delivery = server.mock_capture_put_to_device_then_sync_back(user, &src);
+            let failures = tgt
+                .encryption()
+                .encrypt_and_send_raw_to_device(
+                    vec![&src_device_on_tgt],
+                    EVENT_TYPE,
+                    raw,
+                    CollectStrategy::IdentityBasedStrategy,
+                )
+                .await
+                .expect("manual olm send");
+            assert!(failures.is_empty(), "manual send failures: {failures:?}");
+            delivery.await;
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+            let emitted = loop {
+                let found = events
+                    .lock()
+                    .expect("handler events")
+                    .iter()
+                    .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
+                    .find(|value| value["type"] == "call_handoff");
+                if found.is_some() {
+                    break found;
+                }
+                assert!(
+                    tokio::time::Instant::now() < deadline,
+                    "the handler never emitted call_handoff"
+                );
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+            .expect("emitted payload");
+            assert_eq!(emitted["op"], "request");
+            assert_eq!(emitted["handoff_id"], HANDOFF_ID);
+            assert_eq!(emitted["room_id"], ROOM);
+
             // Send through the production seam from the target client.
             let bridge = crate::RustClient::new(std::path::PathBuf::new()).expect("bridge");
             *bridge.client.lock().expect("client slot") = Some(tgt.clone());
@@ -2098,31 +2144,6 @@ mod tests {
                 assert_eq!(only[0].as_str(), "SOURCE");
                 assert_eq!(devices[&only[0]].len(), 1);
             }
-
-            server
-                .sync_back_pending_to_device_messages(Arc::clone(&queue), &src)
-                .await;
-            let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
-            let emitted = loop {
-                let found = events
-                    .lock()
-                    .expect("handler events")
-                    .iter()
-                    .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
-                    .find(|value| value["type"] == "call_handoff");
-                if found.is_some() {
-                    break found;
-                }
-                assert!(
-                    tokio::time::Instant::now() < deadline,
-                    "the handler never emitted call_handoff"
-                );
-                tokio::time::sleep(Duration::from_millis(25)).await;
-            }
-            .expect("emitted payload");
-            assert_eq!(emitted["op"], "request");
-            assert_eq!(emitted["handoff_id"], HANDOFF_ID);
-            assert_eq!(emitted["room_id"], ROOM);
         });
     }
 
