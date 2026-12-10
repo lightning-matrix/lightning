@@ -208,6 +208,8 @@ ApplicationWindow {
         player: sharedPlayer
         timelineModel: timelineStub
         shown: true
+        video: sourceMap && sourceMap.kind === "video"
+        title: sourceMap && sourceMap.filename ? sourceMap.filename : ""
     }
 }
 )QML";
