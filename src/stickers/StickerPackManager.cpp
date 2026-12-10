@@ -401,7 +401,8 @@ void StickerPackManager::onPacksChanged(const QString &roomId)
 }
 
 void StickerPackManager::sendToRoom(const QString &roomId,
-                                    const QVariantMap &image)
+                                    const QVariantMap &image,
+                                    const QString &replyToEventId)
 {
     if (!m_client || roomId.isEmpty())
         return;
@@ -413,12 +414,14 @@ void StickerPackManager::sendToRoom(const QString &roomId,
                           row.body.isEmpty() ? row.shortcode : row.body,
                           row.mimetype, static_cast<quint64>(qMax(0, row.width)),
                           static_cast<quint64>(qMax(0, row.height)),
-                          static_cast<quint64>(qMax<qint64>(0, row.size)));
+                          static_cast<quint64>(qMax<qint64>(0, row.size)),
+                          replyToEventId);
 }
 
 void StickerPackManager::sendToThread(const QString &roomId,
                                       const QString &rootId,
-                                      const QVariantMap &image)
+                                      const QVariantMap &image,
+                                      const QString &replyToEventId)
 {
     if (!m_client || roomId.isEmpty() || rootId.isEmpty())
         return;
@@ -432,7 +435,8 @@ void StickerPackManager::sendToThread(const QString &roomId,
                           row.body.isEmpty() ? row.shortcode : row.body,
                           row.mimetype, static_cast<quint64>(qMax(0, row.width)),
                           static_cast<quint64>(qMax(0, row.height)),
-                          static_cast<quint64>(qMax<qint64>(0, row.size)));
+                          static_cast<quint64>(qMax<qint64>(0, row.size)),
+                          replyToEventId);
 }
 
 void StickerPackManager::uploadSticker(const QUrl &fileUrl,
