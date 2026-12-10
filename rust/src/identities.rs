@@ -5,6 +5,8 @@
 //! warning membership only: `Pinned`, `Verified` and membership removal drop a
 //! warning and are never reported as trust facts.
 
+pub(crate) mod other_user;
+
 use std::{
     collections::{BTreeMap, VecDeque},
     sync::{
@@ -133,7 +135,6 @@ impl Registry {
             starts.push((room.clone(), generation));
         }
         starts
-
     }
 
     pub fn attach(
@@ -213,7 +214,6 @@ impl Registry {
         if !retired_ids.is_empty() {
             purge_identity_events(events, Some(&retired_ids));
         }
-
     }
 
     /// Replays only an observed initial state; reuse cannot complete a pending load.

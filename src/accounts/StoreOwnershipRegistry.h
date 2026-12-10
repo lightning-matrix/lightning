@@ -5,10 +5,14 @@
 #include <QHash>
 #include <QList>
 #include <QMutex>
+#include <QSet>
 #include <QString>
 #include <QtGlobal>
 
 #include <atomic>
+#include <functional>
+#include <thread>
+#include <vector>
 
 namespace lightning::accounts {
 
@@ -55,6 +59,13 @@ public:
     quint64 recordOpen(const QString &storePath, const QString &slug, Role role);
     void noteReleasing(quint64 serial);
     void noteClosed(quint64 serial, bool storeClosed);
+    // After an unconfirmed close, poll `released` away from the caller and
+    // remove only this serial's record once it positively confirms the actual
+    // close. The predicate must be safe to call from the watcher thread.
+    // The predicate returns 1 once this owner's store is positively gone,
+    // 0 while it is held, -1 when no deferred record exists (stop watching
+    // and leave the record blocked).
+    void noteClosedWhenReleased(quint64 serial, std::function<int()> released);
     bool wouldRefuse(const QString &storePath, quint64 *conflictSerial = nullptr) const;
     QList<Record> records() const;
 
@@ -78,6 +89,9 @@ private:
     QList<Record> m_records;
     quint64 m_nextSerial = 1;
     std::atomic<bool> m_enforced{false};
+    // Declared last so it joins before the record list and mutex go away.
+    QSet<quint64> m_closeWatching;
+    std::vector<std::jthread> m_closeWatchers;
 
     const Record *conflictLocked(const FileIdentity &id, const QString &absPath,
                                  quint64 exceptSerial) const;

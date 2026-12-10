@@ -168,6 +168,7 @@ public:
     }
     bool deleteSecret(const QString &userId, const QString &key) override
     {
+        ++deleteCalls;
         if (m_keyring->locked)
             return false;
         m_keyring->clear(attrs(userId, key));
@@ -175,6 +176,7 @@ public:
     }
     bool deleteLegacySecret(const QString &userId, const QString &key) override
     {
+        ++deleteCalls;
         if (m_keyring->locked)
             return false;
         m_keyring->clear(legacyAttrs(userId, key));
@@ -182,6 +184,7 @@ public:
     }
     bool clearAccountSecrets(const QString &userId) override
     {
+        ++deleteCalls;
         if (m_keyring->locked)
             return false;
         Attributes query = attrs(userId, QString());
@@ -195,6 +198,8 @@ public:
 
     bool failStores = false;
     int storeCalls = 0;
+    int deleteCalls = 0;
+    mutable int readCalls = 0;
     QString kind;
     QString failKey;
 
@@ -207,6 +212,7 @@ private:
     }
     QString read(const Attributes &query) const
     {
+        ++readCalls;
         if (m_keyring->locked) {
             m_lastReadFailed = true;
             return {};
@@ -364,6 +370,9 @@ private Q_SLOTS:
     void aSecretServiceNotUpYetIsTransientAndTheNextReadFindsTheSignIn();
     void signingOutOfAnAccountReadPastTheFileKeyringClearsBothKeyrings();
     void aSignInSavedBeforeTheRecordIsRecordedWhereItIsFound();
+    void aRememberedPresenceNeverHidesALockedRead();
+    void aRememberedPresenceNeverHidesAMissingCredential();
+    void signingOutForgetsOneAccountsPresenceAndKeepsAnothers();
 
 private:
     static void useInstall(const QString &name)
@@ -1117,6 +1126,84 @@ void KeyringScopeTest::aSignInSavedBeforeTheRecordIsRecordedWhereItIsFound()
                              QRegularExpression(QStringLiteral("saved_in= \"?service\"?")));
         QCOMPARE(launch->accessTokenFor(kUser), QStringLiteral("service-access"));
     }
+}
+
+void KeyringScopeTest::aRememberedPresenceNeverHidesALockedRead()
+{
+    FakeKeyring keyring;
+    SharedKeyringStore store(&keyring);
+    auto launch = openInstall(kFlatpak, &store);
+    QVERIFY(launch->saveSession(kHs, kUser, QStringLiteral("FLATPAKDEV"),
+                                QStringLiteral("access-0"),
+                                QStringLiteral("refresh-0")));
+    QVERIFY2(launch->hasAccessTokenFor(kUser),
+             "the presence cache was never primed");
+    const QVariantMap before = launch->accountRecord(kUser);
+    const int itemsBefore = scopedItemsFor(keyring, kUser);
+    const int deletesBefore = store.deleteCalls;
+    QVERIFY(itemsBefore > 0);
+
+    keyring.locked = true;
+    QVERIFY(launch->accessTokenFor(kUser).isEmpty());
+    QVERIFY(launch->secretBackendUnavailable());
+    QVERIFY2(!launch->hasAccessTokenFor(kUser),
+             "a positive presence cached before the keyring locked outlived "
+             "the failed read");
+    QVERIFY(launch->hasSavedAccount(kUser));
+    QCOMPARE(launch->accountRecord(kUser), before);
+    QCOMPARE(store.deleteCalls, deletesBefore);
+    QCOMPARE(scopedItemsFor(keyring, kUser), itemsBefore);
+
+    keyring.locked = false;
+    QVERIFY(launch->hasAccessTokenFor(kUser));
+}
+
+void KeyringScopeTest::aRememberedPresenceNeverHidesAMissingCredential()
+{
+    FakeKeyring keyring;
+    SharedKeyringStore store(&keyring);
+    auto launch = openInstall(kFlatpak, &store);
+    QVERIFY(launch->saveSession(kHs, kUser, QStringLiteral("FLATPAKDEV"),
+                                QStringLiteral("access-0"),
+                                QStringLiteral("refresh-0")));
+    QVERIFY2(launch->hasAccessTokenFor(kUser),
+             "the presence cache was never primed");
+    const QVariantMap before = launch->accountRecord(kUser);
+
+    QVERIFY(store.deleteSecret(kUser, QStringLiteral("accessToken")));
+    const int deletesAfterRemoval = store.deleteCalls;
+    QVERIFY(launch->accessTokenFor(kUser).isEmpty());
+    QVERIFY2(!launch->hasAccessTokenFor(kUser),
+             "a positive presence cached before the token went missing "
+             "outlived the empty read");
+    QVERIFY(launch->hasSavedAccount(kUser));
+    QCOMPARE(launch->accountRecord(kUser), before);
+    QCOMPARE(store.deleteCalls, deletesAfterRemoval);
+}
+
+void KeyringScopeTest::signingOutForgetsOneAccountsPresenceAndKeepsAnothers()
+{
+    const QString bob = QStringLiteral("@bob:keyring.example");
+    FakeKeyring keyring;
+    SharedKeyringStore store(&keyring);
+    auto launch = openInstall(kFlatpak, &store);
+    QVERIFY(launch->saveSession(kHs, kUser, QStringLiteral("DEVICEA"),
+                                QStringLiteral("alice-access"),
+                                QStringLiteral("alice-refresh")));
+    QVERIFY(launch->saveSession(kHs, bob, QStringLiteral("DEVICEB"),
+                                QStringLiteral("bob-access"),
+                                QStringLiteral("bob-refresh")));
+    QVERIFY(launch->hasAccessTokenFor(kUser));
+    QVERIFY(launch->hasAccessTokenFor(bob));
+
+    QVERIFY(launch->clearSessionForAccount(kUser));
+    QVERIFY(!launch->hasAccessTokenFor(kUser));
+    QVERIFY(!launch->hasSavedAccount(kUser));
+    QVERIFY(launch->hasSavedAccount(bob));
+    QCOMPARE(launch->accessTokenFor(bob), QStringLiteral("bob-access"));
+    const int readsBefore = store.readCalls;
+    QVERIFY(launch->hasAccessTokenFor(bob));
+    QCOMPARE(store.readCalls, readsBefore);
 }
 
 QTEST_GUILESS_MAIN(KeyringScopeTest)

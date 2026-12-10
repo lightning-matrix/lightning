@@ -18,7 +18,7 @@ use crate::{
     classify_verification_error, classify_verification_request_error, drive_ready_request,
     flow_slots_are_live, request_cancel_category, verification_cancelled_event, EventQueueRef,
     FlowSlotGuard, RustClient, VerificationClaim, VerificationFailureCategory,
-    VerificationStartGate, SHUTDOWN_FLOW_CANCEL_MS, VERIFICATION_PEER_TICKS, VERIFICATION_POLL_MS,
+    SHUTDOWN_FLOW_CANCEL_MS, VERIFICATION_PEER_TICKS, VERIFICATION_POLL_MS,
 };
 
 pub(crate) const OTHER_USER_FLOW_TAG: &str = "outgoing-other-user";
@@ -31,6 +31,7 @@ pub(crate) enum StartRefusal {
     NotLoggedIn,
     StaleLifecycle,
     Busy,
+    Storage,
 }
 
 impl StartRefusal {
@@ -42,6 +43,7 @@ impl StartRefusal {
             Self::NotLoggedIn => "Rust SDK session is not logged in.",
             Self::StaleLifecycle => "stale lifecycle",
             Self::Busy => "A verification is already in progress.",
+            Self::Storage => "storage",
         }
     }
 }
@@ -90,23 +92,34 @@ fn failed_event(
     })
 }
 
-fn publish_failure(
-    starts: &VerificationStartGate,
-    attempt: u64,
-    timelines: &TimelineRegistry,
+struct StartOutcome {
+    timelines: Arc<TimelineRegistry>,
     lifecycle: u64,
-    events: &EventQueueRef,
-    target: &UserId,
+    events: EventQueueRef,
+    target: OwnedUserId,
     op_id: u64,
-    category: VerificationFailureCategory,
-) {
-    starts.publish(
-        attempt,
-        timelines,
-        lifecycle,
-        events,
-        failed_event(target, category, lifecycle, op_id),
-    );
+    finished: bool,
+}
+
+impl StartOutcome {
+    fn fail(&mut self, category: VerificationFailureCategory) {
+        if self.finished {
+            return;
+        }
+        self.finished = true;
+        if self.timelines.lifecycle_current(self.lifecycle) {
+            crate::enqueue(
+                &self.events,
+                failed_event(&self.target, category, self.lifecycle, self.op_id),
+            );
+        }
+    }
+}
+
+impl Drop for StartOutcome {
+    fn drop(&mut self) {
+        self.fail(VerificationFailureCategory::Unknown);
+    }
 }
 
 pub(crate) fn start(
@@ -130,6 +143,8 @@ pub(crate) fn start(
     if expected_lifecycle != lifecycle {
         return Err(StartRefusal::StaleLifecycle.detail().to_owned());
     }
+    let mut tasks = bridge.verification_tasks.lock()
+        .map_err(|_| StartRefusal::Storage.detail().to_owned())?;
     let starts = Arc::clone(&bridge.verification_start);
     let Some(attempt) = starts.begin(&bridge.events, || {
         flow_slots_are_live(
@@ -148,36 +163,51 @@ pub(crate) fn start(
     let qr_slot = Arc::clone(&bridge.active_qr);
     let nudges = Arc::clone(&bridge.recovery_nudges);
     let shutdown = Arc::clone(&bridge.verification_shutdown);
-    bridge.spawn_verification_task(async move {
-        let fail = |category| {
-            publish_failure(
-                &starts, attempt, &timelines, lifecycle, &events, &target, op_id, category,
-            );
-        };
+    let mut outcome = StartOutcome {
+        timelines: Arc::clone(&timelines),
+        lifecycle,
+        events: Arc::clone(&events),
+        target: target.clone(),
+        op_id,
+        finished: false,
+    };
+    tasks.retain(|task| !task.is_finished());
+    tasks.push(bridge.runtime.spawn(async move {
+        if !timelines.lifecycle_current(lifecycle) {
+            return;
+        }
+        if starts.attempt.load(Ordering::SeqCst) != attempt {
+            outcome.fail(VerificationFailureCategory::CancelledLocal);
+            return;
+        }
 
         let identity = match client.encryption().get_user_identity(&target).await {
             Ok(Some(identity)) => Some(identity),
             Ok(None) => match client.encryption().request_user_identity(&target).await {
                 Ok(identity) => identity,
                 Err(err) => {
-                    fail(classify_verification_error(&err));
+                    outcome.fail(classify_verification_error(&err));
                     return;
                 }
             },
             Err(err) => {
-                fail(classify_identity_lookup_error(&err));
+                outcome.fail(classify_identity_lookup_error(&err));
                 return;
             }
         };
         let Some(identity) = identity else {
-            fail(VerificationFailureCategory::UserIdentityMissing);
+            outcome.fail(VerificationFailureCategory::UserIdentityMissing);
             return;
         };
         if !timelines.lifecycle_current(lifecycle) {
             return;
         }
+        if starts.attempt.load(Ordering::SeqCst) != attempt {
+            outcome.fail(VerificationFailureCategory::CancelledLocal);
+            return;
+        }
         if identity.user_id() != &*target {
-            fail(VerificationFailureCategory::Unknown);
+            outcome.fail(VerificationFailureCategory::Unknown);
             return;
         }
 
@@ -187,7 +217,7 @@ pub(crate) fn start(
         {
             Ok(request) => request,
             Err(err) => {
-                fail(classify_verification_request_error(&err));
+                outcome.fail(classify_verification_request_error(&err));
                 return;
             }
         };
@@ -197,7 +227,7 @@ pub(crate) fn start(
         }
         if request.other_user_id() != &*target || request.is_self_verification() {
             let _ = request.cancel().await;
-            fail(VerificationFailureCategory::Unknown);
+            outcome.fail(VerificationFailureCategory::Unknown);
             return;
         }
 
@@ -221,7 +251,7 @@ pub(crate) fn start(
             }
             VerificationClaim::Occupied => {
                 let _ = request.cancel().await;
-                fail(VerificationFailureCategory::Unknown);
+                outcome.fail(VerificationFailureCategory::Unknown);
                 return;
             }
         }
@@ -242,6 +272,7 @@ pub(crate) fn start(
             let _ = request.cancel().await;
             return;
         }
+        outcome.finished = true;
 
         let mut ready = false;
         for _ in 0..VERIFICATION_PEER_TICKS {
@@ -316,7 +347,7 @@ pub(crate) fn start(
             &shutdown,
         )
         .await;
-    });
+    }));
     Ok(())
 }
 
@@ -324,6 +355,7 @@ pub(crate) fn start(
 mod tests {
     use std::ffi::{c_char, c_void, CStr, CString};
     use std::path::PathBuf;
+    use std::sync::{Arc, Barrier, Condvar, Mutex};
     use std::time::{Duration, Instant};
 
     use matrix_sdk::ruma::{
@@ -405,6 +437,125 @@ mod tests {
             .iter()
             .map(|request| format!("{} {}", request.method, request.url.path()))
             .collect()
+    }
+
+    fn finish_starts(bridge: &RustClient) {
+        let tasks = std::mem::take(&mut *bridge.verification_tasks.lock().unwrap());
+        let joined = bridge.runtime.block_on(async {
+            tokio::time::timeout(
+                Duration::from_secs(30), futures_util::future::join_all(tasks),
+            )
+            .await
+            .expect("verification starts finished")
+        });
+        assert!(joined.iter().all(Result::is_ok));
+    }
+
+    fn drain_events(bridge: &RustClient) -> Vec<Value> {
+        let mut events = Vec::new();
+        for queue in [&bridge.events, &bridge.command_events] {
+            events.extend(queue.lock().unwrap().drain(..).map(|raw| {
+                serde_json::from_str::<Value>(&raw).unwrap()
+            }));
+        }
+        events
+    }
+
+    fn assert_one_failure(events: &[Value], op_id: u64) {
+        let terminals: Vec<_> = events.iter().filter(|event| {
+            event["op_id"].as_u64() == Some(op_id)
+                && matches!(event["type"].as_str(), Some(
+                    "verification_failed" | "verification_request_started" | "op_outcome"
+                ))
+        }).collect();
+        assert_eq!(terminals.len(), 1, "operation {op_id}: {events:?}");
+        assert_eq!(terminals[0]["type"], "verification_failed");
+        assert_eq!(terminals[0]["target_user_id"], "@missing:example.org");
+    }
+
+    #[test]
+    fn overlapping_starts_each_receive_a_correlated_outcome() {
+        let runtime = runtime();
+        let (_server, alice, _bob) = runtime.block_on(server_with_signing_alice_and_bob());
+        let bridge = bridge_with(alice);
+        let ready = Arc::new(Barrier::new(3));
+        let release = Arc::new((Mutex::new(false), Condvar::new()));
+        let mut blockers = Vec::new();
+        for _ in 0..2 {
+            let ready = Arc::clone(&ready);
+            let release = Arc::clone(&release);
+            blockers.push(bridge.runtime.spawn(async move {
+                ready.wait();
+                let (lock, wake) = &*release;
+                let mut released = lock.lock().unwrap();
+                while !*released {
+                    released = wake.wait(released).unwrap();
+                }
+            }));
+        }
+        ready.wait();
+        let lifecycle = bridge.timelines.lifecycle();
+        let first = unsafe { start(&bridge, "@missing:example.org", lifecycle, 71) };
+        let second = unsafe { start(&bridge, "@missing:example.org", lifecycle, 72) };
+        *release.0.lock().unwrap() = true;
+        release.1.notify_all();
+        bridge.runtime.block_on(futures_util::future::join_all(blockers));
+        assert!(first.is_empty(), "{first}");
+        assert!(second.is_empty(), "{second}");
+        finish_starts(&bridge);
+        let events = drain_events(&bridge);
+        assert_one_failure(&events, 71);
+        assert_one_failure(&events, 72);
+        assert_eq!(events.iter().find(|event| event["op_id"] == 71).unwrap()["category"],
+                   "cancelled_local");
+    }
+
+    #[test]
+    fn an_abandoned_start_does_not_claim_confirmed_cancellation() {
+        let bridge = RustClient::new(PathBuf::new()).unwrap();
+        drop(super::StartOutcome {
+            timelines: Arc::clone(&bridge.timelines),
+            lifecycle: bridge.timelines.lifecycle(),
+            events: Arc::clone(&bridge.events),
+            target: user_id!("@missing:example.org").to_owned(),
+            op_id: 73,
+            finished: false,
+        });
+        let events = drain_events(&bridge);
+        assert_one_failure(&events, 73);
+        assert_eq!(events[0]["category"], "unknown");
+    }
+
+    #[test]
+    fn a_new_start_preserves_earlier_correlated_failures() {
+        let runtime = runtime();
+        let (_server, alice, _bob) = runtime.block_on(server_with_signing_alice_and_bob());
+        let bridge = bridge_with(alice);
+        let lifecycle = bridge.timelines.lifecycle();
+        for op_id in [81, 82] {
+            let reply = unsafe { start(&bridge, "@missing:example.org", lifecycle, op_id) };
+            assert!(reply.is_empty(), "{reply}");
+            finish_starts(&bridge);
+        }
+        let events = drain_events(&bridge);
+        assert_one_failure(&events, 81);
+        assert_one_failure(&events, 82);
+    }
+
+    #[test]
+    fn an_unavailable_verification_pool_refuses_the_start() {
+        let runtime = runtime();
+        let (_server, alice, _bob) = runtime.block_on(server_with_signing_alice_and_bob());
+        let bridge = bridge_with(alice);
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _tasks = bridge.verification_tasks.lock().unwrap();
+            panic!("poison the verification task pool");
+        }));
+        let reply = unsafe { start(
+            &bridge, "@missing:example.org", bridge.timelines.lifecycle(), 91,
+        ) };
+        assert!(reply.contains("storage"), "{reply}");
+        assert!(drain_events(&bridge).is_empty());
     }
 
     async fn crypto_client(server: &MatrixMockServer, user: &str, device: &str) -> Client {

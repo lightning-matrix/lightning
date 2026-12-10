@@ -12,6 +12,9 @@ ColumnLayout {
 
     readonly property var exporter: (typeof app !== "undefined" && app)
                                     ? app.logExport : null
+    readonly property var discovery: (typeof app !== "undefined" && app)
+                                     ? app.about : null
+    property var featureTip: ({})
     readonly property var preview: root.exporter ? root.exporter.preview : ({})
     readonly property bool ready: root.preview.ready === true
     readonly property bool preparing: root.preview.preparing === true
@@ -51,10 +54,15 @@ ColumnLayout {
         if (root.exporter)
             root.exporter.prepare()
     }
+    function refreshFeatureTip() {
+        if (root.discovery && !root.featureTip.id)
+            root.featureTip = root.discovery.tipForTask("support")
+    }
     onVisibleChanged: {
         if (visible) {
             root.statusText = ""
             refresh()
+            refreshFeatureTip()
         }
     }
     Timer {
@@ -67,11 +75,61 @@ ColumnLayout {
                 root.refresh()
         }
     }
-    Component.onCompleted: if (visible) refresh()
+    Component.onCompleted: if (visible) {
+        refresh()
+        refreshFeatureTip()
+    }
 
     SettingsGroupLabel {
         objectName: "logExportHeading"
         text: qsTr("Troubleshooting")
+    }
+
+    ColumnLayout {
+        objectName: "logExportFeatureTip"
+        Layout.fillWidth: true
+        visible: !!root.featureTip.id
+        spacing: 2
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: AppTheme.spacing8
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                color: AppTheme.stormText
+                font.weight: AppTheme.weightStrong
+                text: root.featureTip.title || ""
+            }
+            AppButton {
+                storm: true
+                objectName: "logExportFeatureTipDismiss"
+                text: qsTr("Dismiss")
+                onClicked: {
+                    if (root.discovery)
+                        root.discovery.dismissTip(root.featureTip.id)
+                    root.featureTip = ({})
+                }
+            }
+        }
+        Label {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            textFormat: Text.PlainText
+            lineHeight: AppTheme.lineHeightBody
+            lineHeightMode: Text.ProportionalHeight
+            color: AppTheme.stormTextMuted
+            font.pixelSize: AppTheme.textMeta
+            text: root.featureTip.body || ""
+        }
+        Label {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            textFormat: Text.PlainText
+            color: AppTheme.stormTextMuted
+            font.pixelSize: AppTheme.textMeta
+            text: root.featureTip.where || ""
+        }
     }
 
     SettingsCard {
@@ -183,7 +241,22 @@ ColumnLayout {
                     storm: true
                     text: qsTr("Copy last 200 lines")
                     enabled: root.ready && root.preview.available === true
-                    onClicked: root.exporter.copyRecentLines(200)
+                    onClicked: {
+                        root.exporter.copyRecentLines(200)
+                        if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function")
+                            app.noteClipboardCopy()
+                    }
+                }
+                AppButton {
+                    objectName: "logExportReviewButton"
+                    storm: true
+                    text: qsTr("Review files…")
+                    enabled: root.ready && root.preview.available === true
+                           && (root.preview.entries || []).length > 0
+                    onClicked: {
+                        reviewList.currentIndex = 0
+                        reviewDialog.open()
+                    }
                 }
             }
             AppButton {
@@ -202,6 +275,120 @@ ColumnLayout {
                 font.pixelSize: AppTheme.textMeta
                 text: root.statusText
                 textFormat: Text.PlainText
+            }
+        }
+    }
+
+    Dialog {
+        id: reviewDialog
+        objectName: "logExportReviewDialog"
+        title: qsTr("Review the bundle")
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        width: Math.min(760, parent ? parent.width - AppTheme.spacing24 * 2 : 760)
+        padding: AppTheme.spacing20
+        closePolicy: Popup.CloseOnEscape
+        background: Rectangle {
+            color: AppTheme.stormPanel
+            border.color: AppTheme.stormBorderStrong
+            border.width: 1
+            radius: AppTheme.radiusLg
+        }
+        header: Label {
+            text: reviewDialog.title
+            color: AppTheme.stormText
+            font.family: AppTheme.menuFont
+            font.pixelSize: AppTheme.textTitle
+            font.weight: AppTheme.weightBold
+            leftPadding: AppTheme.spacing20
+            rightPadding: AppTheme.spacing20
+            topPadding: AppTheme.spacing16
+            bottomPadding: AppTheme.spacing8
+        }
+        contentItem: ColumnLayout {
+            spacing: AppTheme.spacing8
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                color: AppTheme.stormText
+                font.pixelSize: AppTheme.textBody
+                text: qsTr("These are the exact files the export will contain. "
+                           + "Nothing is sent or shared until you choose "
+                           + "Export logs… and pick a file.")
+            }
+            Label {
+                objectName: "logExportReviewRedactions"
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                color: AppTheme.stormTextMuted
+                font.pixelSize: AppTheme.textMeta
+                text: {
+                    const removed = root.preview.redactions
+                        ? root.preview.redactions.removedLines : 0
+                    const ids = root.preview.redactions
+                        ? root.preview.redactions.idsReplaced : 0
+                    let line = qsTr("%n line(s) were removed before export.",
+                                    "", removed)
+                    if (ids > 0)
+                        line += " " + qsTr("Identifiers replaced: %1.").arg(ids)
+                    return line
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 320
+                spacing: AppTheme.spacing12
+                ListView {
+                    id: reviewList
+                    objectName: "logExportReviewList"
+                    Layout.preferredWidth: 220
+                    Layout.fillHeight: true
+                    clip: true
+                    model: root.preview.entries || []
+                    delegate: Label {
+                        required property int index
+                        required property var modelData
+                        width: ListView.view.width
+                        wrapMode: Text.WordWrap
+                        textFormat: Text.PlainText
+                        color: ListView.isCurrentItem ? AppTheme.stormText
+                                                      : AppTheme.stormTextMuted
+                        font.pixelSize: AppTheme.textMeta
+                        text: modelData.name + " (" + root.sizeText(modelData.bytes) + ")"
+                        TapHandler {
+                            onTapped: reviewList.currentIndex = index
+                        }
+                    }
+                }
+                TextArea {
+                    id: reviewContent
+                    objectName: "logExportReviewContent"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    readOnly: true
+                    wrapMode: TextArea.WrapAnywhere
+                    textFormat: TextEdit.PlainText
+                    font.family: AppTheme.monoFont
+                    font.pixelSize: AppTheme.textMeta
+                    text: reviewList.currentIndex >= 0
+                          && (root.preview.entries || [])[reviewList.currentIndex]
+                          ? root.exporter.previewEntry(
+                                root.preview.entries[reviewList.currentIndex].name)
+                          : ""
+                }
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                spacing: AppTheme.spacing8
+                AppButton {
+                    objectName: "logExportReviewClose"
+                    storm: true
+                    text: qsTr("Close")
+                    onClicked: reviewDialog.close()
+                }
             }
         }
     }
