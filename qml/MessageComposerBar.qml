@@ -608,15 +608,6 @@ Item {
         const roomId = root.launchFocusRoom
         if (roomId === "")
             return
-        if (root.launchFocusAttempts < 3) {
-            const de = activeEditor()
-            console.log("launch focus attempt", root.launchFocusAttempts,
-                !!de, de ? de.activeFocus : false, de ? de.visible : false,
-                de ? de.enabled : false, de ? de.readOnly : false,
-                root.visible, pane.thread.active, root.Window.active,
-                root.Window.activeFocusItem
-                    ? root.Window.activeFocusItem.objectName : "<none>")
-        }
         if (root.focusFromLaunch(roomId)) {
             root.launchFocusRoom = ""
             app.consumeStartupComposerFocus(roomId)

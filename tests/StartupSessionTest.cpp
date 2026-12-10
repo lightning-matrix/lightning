@@ -203,10 +203,24 @@ QQuickWindow *loadMainWindow(QQmlApplicationEngine &engine, AppController &app)
     return qobject_cast<QQuickWindow *>(createdSpy.at(0).at(0).value<QObject *>());
 }
 
+QQuickItem *findItem(QQuickItem *parent, const QString &name)
+{
+    if (!parent)
+        return nullptr;
+    if (parent->objectName() == name)
+        return parent;
+    const auto children = parent->childItems();
+    for (QQuickItem *child : children) {
+        if (QQuickItem *hit = findItem(child, name))
+            return hit;
+    }
+    return nullptr;
+}
+
 bool composerHasFocus(QQuickWindow *window)
 {
-    QQuickItem *composer = window->findChild<QQuickItem *>(
-        QStringLiteral("messageComposer"));
+    QQuickItem *composer = findItem(window->contentItem(),
+                                    QStringLiteral("messageComposer"));
     if (!composer)
         return false;
     for (QQuickItem *it = window->activeFocusItem(); it; it = it->parentItem()) {
@@ -310,30 +324,6 @@ private Q_SLOTS:
         QTRY_COMPARE_WITH_TIMEOUT(app.currentScreen(),
                                   AppController::MainScreen, 5000);
         QTRY_COMPARE_WITH_TIMEOUT(app.currentRoomId(), room, 5000);
-        {
-            QQuickItem *composer = window->findChild<QQuickItem *>(
-                QStringLiteral("messageComposer"));
-            QQuickItem *editor = window->findChild<QQuickItem *>(
-                QStringLiteral("composerInput"));
-            QQuickItem *rich = window->findChild<QQuickItem *>(
-                QStringLiteral("composerRichInput"));
-            qDebug() << "launch-focus diag active"
-                     << (window->activeFocusItem()
-                             ? window->activeFocusItem()->metaObject()->className() : "")
-                     << (window->activeFocusItem()
-                             ? window->activeFocusItem()->objectName() : QString())
-                     << "composer" << composer
-                     << (composer ? composer->isVisible() : false)
-                     << (composer ? composer->property("activeFocus").toBool() : false)
-                     << "editor" << editor
-                     << (editor ? editor->isVisible() : false)
-                     << (editor ? editor->isEnabled() : false)
-                     << (editor ? editor->property("activeFocus").toBool() : false)
-                     << "rich" << rich
-                     << (rich ? rich->isVisible() : false)
-                     << (rich ? rich->isEnabled() : false)
-                     << (rich ? rich->property("activeFocus").toBool() : false);
-        }
         QTRY_VERIFY_WITH_TIMEOUT(composerHasFocus(window), 5000);
         window->close();
     }
