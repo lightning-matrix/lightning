@@ -1883,10 +1883,15 @@ private Q_SLOTS:
 
         m_factory.runtime.finish(m_factory.runtime.runs.first().first);
         QTRY_COMPARE(m_factory.runtime.runs.size(), 2);
-        QCOMPARE(m_factory.runtime.runs.at(1).first, second);
+        QTRY_VERIFY(m_controller->submitResult(second).has_value());
+        QCOMPARE(m_controller->submitResult(second)->error, ErrorCode::None);
+        QCOMPARE(m_factory.runtime.runs.at(1).second.source.eventIds,
+                 QStringList{ QStringLiteral("$second") });
         QCOMPARE(m_factory.runtime.runs.at(1).second.origin,
                  WorkOrigin::UserMessage);
-        QCOMPARE(first, m_factory.runtime.runs.first().first);
+        QCOMPARE(m_factory.runtime.runs.first().second.source.eventIds,
+                 QStringList{ QStringLiteral("$first") });
+        Q_UNUSED(first);
     }
 
     void staleDescriptorReleasesItsReservedBytes()
