@@ -579,52 +579,51 @@ fn take_replace_failure() -> bool {
 }
 
 #[cfg(test)]
-static INJECTED_WRITE: std::sync::Mutex<Option<(PathBuf, usize)>> =
-    std::sync::Mutex::new(None);
+static INJECTED_WRITE: std::sync::Mutex<Vec<(PathBuf, usize)>> =
+    std::sync::Mutex::new(Vec::new());
 
 /// Test seam: fail the `nth` `write_json_atomic` call made for this store.
 #[cfg(test)]
 pub(crate) fn fail_write_number(store: &Path, nth: usize) {
-    *INJECTED_WRITE.lock().unwrap() = Some((store.to_path_buf(), nth));
+    INJECTED_WRITE.lock().unwrap().push((store.to_path_buf(), nth));
 }
 
 #[cfg(test)]
-static INJECTED_RESULT_KNOWN: std::sync::Mutex<Option<PathBuf>> =
-    std::sync::Mutex::new(None);
+static INJECTED_RESULT_KNOWN: std::sync::Mutex<Vec<PathBuf>> =
+    std::sync::Mutex::new(Vec::new());
 
 /// Test seam: fail the next result-known marker write for this store.
 #[cfg(test)]
 pub(crate) fn fail_result_known_write(store: &Path) {
-    *INJECTED_RESULT_KNOWN.lock().unwrap() = Some(store.to_path_buf());
+    INJECTED_RESULT_KNOWN.lock().unwrap().push(store.to_path_buf());
 }
 
 #[cfg(test)]
 fn take_injected_result_known_failure(store: &Path) -> bool {
     let mut guard = INJECTED_RESULT_KNOWN.lock().unwrap();
-    if guard.as_deref() == Some(store) {
-        *guard = None;
-        true
-    } else {
-        false
+    match guard.iter().position(|pending| pending == store) {
+        Some(position) => {
+            guard.remove(position);
+            true
+        }
+        None => false,
     }
 }
 
 #[cfg(test)]
 fn take_injected_write_failure(parent: &Path) -> bool {
     let mut guard = INJECTED_WRITE.lock().unwrap();
-    let Some((store, remaining)) = guard.as_mut() else {
+    let Some(position) = guard.iter().position(|(store, _)| store == parent) else {
         return false;
     };
-    if store != parent || *remaining == 0 {
+    if guard[position].1 == 0 {
         return false;
     }
-    *remaining -= 1;
-    if *remaining == 0 {
-        *guard = None;
-        true
-    } else {
-        false
+    guard[position].1 -= 1;
+    if guard[position].1 == 0 {
+        guard.remove(position);
     }
+    true
 }
 
 

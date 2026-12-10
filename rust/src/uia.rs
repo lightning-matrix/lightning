@@ -2229,14 +2229,11 @@ mod cross_signing_server_tests {
         let bridge = RustClient::new(dir.clone()).expect("bridge");
         let server = bridge.runtime.block_on(async {
             let server = MatrixMockServer::new().await;
-            server.mock_query_keys().ok().mount().await;
             server
                 .mock_upload_cross_signing_keys()
                 .uiaa_stable_oauth("oauth_session", None)
-                .up_to_n_times(1)
                 .mount()
                 .await;
-            server.mock_upload_cross_signing_keys().error500().mount().await;
             server
         });
         let client = bridge.runtime.block_on(async {
