@@ -18,15 +18,13 @@ use std::{
 use age::secrecy::SecretString;
 use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
-use sha2::{Digest, Sha256};
 
 use crate::secretenvelope::{self, EnvelopeBinding, EnvelopeError, EnvelopePurpose};
 use crate::storecrypt::StoreKind;
 
-/// Maximum decrypted vault document. The encrypted file adds the age header
-/// and chunk tags, so the on-disk bound is slightly larger.
+/// Maximum decrypted vault document and on-disk vault file.
 pub(crate) const MAX_VAULT_BYTES: usize = 4 * 1024 * 1024;
-const MAX_VAULT_FILE_BYTES: usize = MAX_VAULT_BYTES + 64 * 1024;
+const MAX_VAULT_FILE_BYTES: usize = 4 * 1024 * 1024;
 
 const VAULT_FORMAT: &str = "lightning-secret-vault";
 const VAULT_VERSION: u32 = 1;
@@ -248,7 +246,7 @@ fn valid_binding_identifier(value: &str) -> bool {
 }
 
 fn valid_canonical_identity(value: &str) -> bool {
-    valid_canonical_text(value, MAX_IDENTIFIER_BYTES)
+    valid_canonical_text(value, MAX_USER_ID_BYTES)
 }
 
 // Identities and tokens are compared byte for byte, so whitespace and control
@@ -311,17 +309,10 @@ fn valid_key_id(value: &str) -> bool {
 /// media keeps its pre-existing fingerprint domain.
 fn typed_key_id(kind: StoreKind, key: &[u8; 32]) -> String {
     if kind == StoreKind::Media {
-        return crate::mediastore::key_id(key);
+        crate::mediastore::key_id(key)
+    } else {
+        crate::mediastore::store_key_id(kind, key)
     }
-    let mut hasher = Sha256::new();
-    hasher.update(b"lightning store key id v1\0");
-    hasher.update(kind.name().as_bytes());
-    hasher.update(b"\0");
-    hasher.update(key);
-    hasher.finalize()[..16]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
 }
 
 struct RawDocument {
@@ -650,8 +641,16 @@ pub(crate) fn seal(
 ) -> Result<Vec<u8>, VaultError> {
     let payload = serialize_document(document)?;
     let binding = binding_for(&document.account)?;
+    encrypt_bytes(passphrase, &binding, &payload)
+}
+
+fn encrypt_bytes(
+    passphrase: SecretString,
+    binding: &EnvelopeBinding,
+    payload: &[u8],
+) -> Result<Vec<u8>, VaultError> {
     let mut ciphertext = Vec::new();
-    secretenvelope::encrypt(passphrase, &binding, payload.as_slice(), &mut ciphertext)
+    secretenvelope::encrypt(passphrase, binding, payload, &mut ciphertext)
         .map_err(VaultError::Envelope)?;
     if ciphertext.len() > MAX_VAULT_FILE_BYTES {
         return Err(VaultError::TooLarge);
@@ -700,7 +699,7 @@ pub(crate) fn write_atomic(
     passphrase: SecretString,
     document: &VaultDocument,
 ) -> Result<(), VaultError> {
-    write_atomic_with(path, passphrase, document, false)
+    write_atomic_with(path, passphrase, document, false, None)
 }
 
 fn write_atomic_with(
@@ -708,13 +707,10 @@ fn write_atomic_with(
     passphrase: SecretString,
     document: &VaultDocument,
     fail_before_rename: bool,
+    fail_after_bytes: Option<usize>,
 ) -> Result<(), VaultError> {
-    let payload = serialize_document(document)?;
-    let binding = binding_for(&document.account)?;
-    atomic_replace(path, fail_before_rename, |writer| {
-        secretenvelope::encrypt(passphrase, &binding, payload.as_slice(), writer)
-            .map_err(VaultError::Envelope)
-    })
+    let ciphertext = seal(passphrase, document)?;
+    atomic_replace(path, fail_before_rename, fail_after_bytes, &ciphertext)
 }
 
 /// Rewraps the exactly authenticated document under a new passphrase. The
@@ -733,6 +729,7 @@ pub(crate) fn rewrap(
         expected_account,
         expected_provider,
         false,
+        None,
     )
 }
 
@@ -743,6 +740,7 @@ fn rewrap_with(
     expected_account: &VaultAccount,
     expected_provider: &str,
     fail_before_rename: bool,
+    fail_after_bytes: Option<usize>,
 ) -> Result<(), VaultError> {
     let ciphertext = read_bounded(path)?;
     let binding = binding_for(expected_account)?;
@@ -761,10 +759,8 @@ fn rewrap_with(
     if document.provider_identity != expected_provider {
         return Err(VaultError::ProviderMismatch);
     }
-    atomic_replace(path, fail_before_rename, |writer| {
-        secretenvelope::encrypt(new_passphrase, &binding, payload.bytes.as_slice(), writer)
-            .map_err(VaultError::Envelope)
-    })
+    let ciphertext = encrypt_bytes(new_passphrase, &binding, &payload.bytes)?;
+    atomic_replace(path, fail_before_rename, fail_after_bytes, &ciphertext)
 }
 
 fn binding_for(account: &VaultAccount) -> Result<EnvelopeBinding, VaultError> {
@@ -782,10 +778,12 @@ fn read_bounded(path: &Path) -> Result<Vec<u8>, VaultError> {
     Ok(bytes)
 }
 
-fn atomic_replace<F>(path: &Path, fail_before_rename: bool, write: F) -> Result<(), VaultError>
-where
-    F: FnOnce(&mut dyn Write) -> Result<(), VaultError>,
-{
+fn atomic_replace(
+    path: &Path,
+    fail_before_rename: bool,
+    fail_after_bytes: Option<usize>,
+    ciphertext: &[u8],
+) -> Result<(), VaultError> {
     let parent = path.parent().ok_or(VaultError::InvalidDocument)?;
     let name = path
         .file_name()
@@ -807,7 +805,12 @@ where
         }
         let file = options.open(&temp)?;
         let mut writer = io::BufWriter::new(file);
-        write(&mut writer)?;
+        if let Some(limit) = fail_after_bytes {
+            writer.write_all(&ciphertext[..limit.min(ciphertext.len())])?;
+            writer.flush()?;
+            return Err(VaultError::InjectedFailure);
+        }
+        writer.write_all(ciphertext)?;
         writer.flush()?;
         let file = writer
             .into_inner()
@@ -1034,6 +1037,17 @@ mod tests {
     }
 
     #[test]
+    fn a_long_provider_identity_seals_and_opens() {
+        let long_user = format!("@{}:example.org", "a".repeat(192));
+        assert!(long_user.len() > 128);
+        let account = account("acct-long-provider", &long_user);
+        let document = document(&account, &long_user);
+        let ciphertext = sealed(PASSPHRASE, &document);
+        let reopened = opened(PASSPHRASE, &account, &long_user, &ciphertext).expect("open vault");
+        assert!(reopened == document);
+    }
+
+    #[test]
     fn unsupported_versions_and_formats_are_refused() {
         let account = account("acct-version", PROVIDER);
         let base = serialized_json(&account, PROVIDER);
@@ -1116,6 +1130,61 @@ mod tests {
             matches!(&err, Some(VaultError::InvalidDocument)),
             "unexpected {err:?}"
         );
+
+        let duplicate_account_field = base.replacen(
+            "\"user_id\":\"@alice:example.org\"",
+            "\"user_id\":\"@alice:example.org\",\"user_id\":\"@alice:example.org\"",
+            1,
+        );
+        let err = parse_document(duplicate_account_field.as_bytes()).err();
+        assert!(
+            matches!(&err, Some(VaultError::InvalidDocument)),
+            "unexpected {err:?}"
+        );
+
+        let unknown_account_field =
+            base.replacen("\"account\":{", "\"account\":{\"unknown_field\":true,", 1);
+        let err = parse_document(unknown_account_field.as_bytes()).err();
+        assert!(
+            matches!(&err, Some(VaultError::InvalidDocument)),
+            "unexpected {err:?}"
+        );
+
+        let hex = encode_key_hex(&state.key);
+        let duplicate_key_field_record = format!(
+            "\"stateStoreKey\":{{\"key\":\"{hex}\",\"key\":\"{hex}\",\"key_id\":\"{}\"}}",
+            state.key_id
+        );
+        let duplicate_key_field =
+            base.replacen(record.as_str(), duplicate_key_field_record.as_str(), 1);
+        let err = parse_document(duplicate_key_field.as_bytes()).err();
+        assert!(
+            matches!(&err, Some(VaultError::InvalidDocument)),
+            "unexpected {err:?}"
+        );
+
+        let unknown_key_field_record = format!(
+            "\"stateStoreKey\":{{\"key\":\"{hex}\",\"key_id\":\"{}\",\"unknown\":true}}",
+            state.key_id
+        );
+        let unknown_key_field =
+            base.replacen(record.as_str(), unknown_key_field_record.as_str(), 1);
+        let err = parse_document(unknown_key_field.as_bytes()).err();
+        assert!(
+            matches!(&err, Some(VaultError::InvalidDocument)),
+            "unexpected {err:?}"
+        );
+
+        let duplicate_credential_field = base.replacen(
+            "\"accessToken\":\"access-token-fixture\"",
+            "\"accessToken\":\"access-token-fixture\",\"accessToken\":\"access-token-fixture\"",
+            1,
+        );
+        let err = parse_document(duplicate_credential_field.as_bytes()).err();
+        assert!(
+            matches!(&err, Some(VaultError::InvalidDocument)),
+            "unexpected {err:?}"
+        );
     }
 
     #[test]
@@ -1177,22 +1246,50 @@ mod tests {
         padded.push(b' ');
         assert!(matches!(parse_document(&padded), Err(VaultError::TooLarge)));
 
-        let mut sized = document.clone();
-        let mut one = sized.clone();
+        let mut one = document.clone();
         one.credentials.access_token = Some("a".to_owned());
         let base = serialize_document(&one).expect("serialize").len();
-        let length = MAX_VAULT_BYTES - base + 1;
-        sized.credentials.access_token = Some("a".repeat(length));
+        let max_length = MAX_VAULT_BYTES - base + 1;
+
+        let mut largest = document.clone();
+        largest.credentials.access_token = Some("a".repeat(max_length));
         assert_eq!(
-            serialize_document(&sized).expect("serialize").len(),
+            serialize_document(&largest).expect("serialize").len(),
             MAX_VAULT_BYTES
         );
-        assert!(seal(secret(PASSPHRASE), &sized).is_ok());
-        sized.credentials.access_token = Some("a".repeat(length + 1));
         assert!(matches!(
-            seal(secret(PASSPHRASE), &sized),
+            seal(secret(PASSPHRASE), &largest),
             Err(VaultError::TooLarge)
         ));
+
+        let mut fitting = document.clone();
+        fitting.credentials.access_token = Some("a".repeat(max_length - 4096));
+        let sealed_fitting = seal(secret(PASSPHRASE), &fitting).expect("seal fitting document");
+        assert!(sealed_fitting.len() <= MAX_VAULT_FILE_BYTES);
+
+        let root = temp_root("bound");
+        fs::create_dir_all(&root).expect("create root");
+        let path = root.join("account-vault.age");
+        write_atomic(&path, secret(PASSPHRASE), &fitting).expect("write fitting vault");
+        let before = fs::read(&path).expect("read vault");
+        assert!(matches!(
+            write_atomic(&path, secret(PASSPHRASE), &largest),
+            Err(VaultError::TooLarge)
+        ));
+        assert_eq!(fs::read(&path).expect("read vault"), before);
+
+        let oversized = vec![0u8; MAX_VAULT_FILE_BYTES + 1];
+        assert!(matches!(
+            opened(PASSPHRASE, &account, PROVIDER, &oversized),
+            Err(VaultError::TooLarge)
+        ));
+        let over_path = root.join("over.age");
+        fs::write(&over_path, &oversized).expect("write oversized");
+        assert!(matches!(
+            read(&over_path, secret(PASSPHRASE), &account, PROVIDER),
+            Err(VaultError::TooLarge)
+        ));
+        fs::remove_dir_all(&root).expect("cleanup");
     }
 
     #[test]
@@ -1279,12 +1376,59 @@ mod tests {
                 &account,
                 PROVIDER,
                 true,
+                None,
             ),
             Err(VaultError::InjectedFailure)
         ));
         assert_eq!(fs::read(&path).expect("read vault"), before);
         let reopened = read(&path, secret(PASSPHRASE), &account, PROVIDER)
             .expect("old passphrase still opens the intact vault");
+        assert!(reopened == document);
+        assert!(matches!(
+            read(&path, secret(OTHER_PASSPHRASE), &account, PROVIDER),
+            Err(VaultError::Envelope(EnvelopeError::WrongPassphrase))
+        ));
+        let entries: Vec<_> = fs::read_dir(&root)
+            .expect("read root")
+            .map(|entry| entry.expect("entry").file_name())
+            .collect();
+        assert_eq!(entries, vec![std::ffi::OsString::from("account-vault.age")]);
+        fs::remove_dir_all(&root).expect("cleanup");
+    }
+
+    #[test]
+    fn a_partial_write_keeps_the_old_vault() {
+        let root = temp_root("partial");
+        fs::create_dir_all(&root).expect("create root");
+        let path = root.join("account-vault.age");
+        let account = account("acct-partial", PROVIDER);
+        let document = document(&account, PROVIDER);
+
+        write_atomic(&path, secret(PASSPHRASE), &document).expect("write vault");
+        let before = fs::read(&path).expect("read vault");
+
+        assert!(matches!(
+            rewrap_with(
+                &path,
+                secret(PASSPHRASE),
+                secret(OTHER_PASSPHRASE),
+                &account,
+                PROVIDER,
+                false,
+                Some(128),
+            ),
+            Err(VaultError::InjectedFailure)
+        ));
+        assert_eq!(fs::read(&path).expect("read vault"), before);
+
+        assert!(matches!(
+            write_atomic_with(&path, secret(OTHER_PASSPHRASE), &document, false, Some(64)),
+            Err(VaultError::InjectedFailure)
+        ));
+        assert_eq!(fs::read(&path).expect("read vault"), before);
+
+        let reopened =
+            read(&path, secret(PASSPHRASE), &account, PROVIDER).expect("old passphrase opens");
         assert!(reopened == document);
         assert!(matches!(
             read(&path, secret(OTHER_PASSPHRASE), &account, PROVIDER),

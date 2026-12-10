@@ -754,7 +754,7 @@ fn remove_fresh_databases(store_path: &Path, placement: &crate::cachelayout::Pla
 
 /// A key fingerprint for one store kind: never the key, and distinct across
 /// kinds even if two stores were given the same bytes.
-fn store_key_id(kind: StoreKind, key: &[u8; 32]) -> String {
+pub(crate) fn store_key_id(kind: StoreKind, key: &[u8; 32]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(b"lightning store key id v1\0");
     hasher.update(kind.name().as_bytes());
