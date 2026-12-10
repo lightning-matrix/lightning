@@ -149,6 +149,7 @@ mod route;
 mod roomaction;
 mod roomexport;
 mod rtc;
+mod handoff;
 mod sticky;
 mod aboutinfo;
 mod serveradmin;
@@ -1358,6 +1359,7 @@ impl Drop for RustClient {
         mediastore::forget(owner, &self.store_path);
         mediastore::forget_protection(owner, &self.store_path);
         route::forget(owner, &self.store_path);
+        handoff::forget(self.bridge_id);
     }
 }
 
@@ -12582,6 +12584,46 @@ pub unsafe extern "C" fn mx_rust_rtc_send_media_key(
     })
 }
 
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_handoff_begin(
+    ptr: *mut c_void,
+    binding_json: *const c_char,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let binding_json = unsafe { cstr_arg(binding_json) }?;
+        handoff::begin(bridge.bridge_id, &binding_json)
+            .map(|_| String::new())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_handoff_finish(
+    ptr: *mut c_void,
+    handoff_id: *const c_char,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let handoff_id = unsafe { cstr_arg(handoff_id) }?;
+        handoff::finish(bridge.bridge_id, &handoff_id);
+        Ok(String::new())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_handoff_send(
+    ptr: *mut c_void,
+    envelope_json: *const c_char,
+    op_id: u64,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let envelope_json = unsafe { cstr_arg(envelope_json) }?;
+        handoff::send(bridge, &envelope_json, op_id)
+            .map(|_| String::new())
+    })
+}
+
 /// Test seam: runs one inbound envelope through the ingress parse gate with
 /// no client. Returns {"ok","protocol","index"} or {"ok":false,"error"},
 /// never key material.
@@ -15595,6 +15637,9 @@ async fn run_authoritative_sync(
     let _rtc_guards = background
         .is_none()
         .then(|| rtc::register_rtc_handlers(&client, &events, &timelines, bridge_id, trust));
+    let _handoff_guards = background
+        .is_none()
+        .then(|| handoff::register_handoff_handlers(&client, &events, &timelines, bridge_id));
     let _aggregator = background.as_ref().map(|bg| {
         let task = tokio::spawn(bgsession::run_aggregator(client.clone(), Arc::clone(bg)));
         bg.set_aggregator(Some(task.abort_handle()));
