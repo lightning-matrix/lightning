@@ -2083,7 +2083,6 @@ mod tests {
                     .olm_machine_for_testing()
                     .await
                     .expect("olm machine present");
-                let machine = machine.as_ref().expect("olm machine");
                 let base_device = src_device_on_tgt.deref().clone();
                 let (requests, withheld) = machine
                     .encrypt_content_for_devices(
