@@ -338,9 +338,11 @@ QString MediaBridge::audioArtworkSource(const QString &mediaKey,
                        || m_artworkBytes + bytes > kArtworkMaxBytes)) {
                 const QString victim = m_artworkLru.takeLast();
                 const auto removed = m_artworkCache.take(victim);
+                m_artworkMediaKeys.remove(victim);
                 m_artworkBytes -= static_cast<qint64>(removed.sizeInBytes());
             }
             m_artworkCache.insert(cacheKey, image);
+            m_artworkMediaKeys.insert(cacheKey, mediaKey);
             m_artworkLru.prepend(cacheKey);
             m_artworkBytes += bytes;
             ++m_revision[cacheKey];
@@ -2912,6 +2914,7 @@ void MediaBridge::clear()
         m_cacheBytesMain = 0;
         m_cacheBytesAvatar = 0;
         m_artworkCache.clear();
+        m_artworkMediaKeys.clear();
         m_artworkLru.clear();
         m_artworkBytes = 0;
         m_revision.clear();
@@ -3041,6 +3044,7 @@ void MediaBridge::invalidateEvent(const QString &roomId, const QString &eventId)
         note(it.key());
 
     int dropped = 0;
+    int droppedArtwork = 0;
     {
         QMutexLocker lock(&m_cacheMutex);
         for (const QString &key : std::as_const(keys)) {
@@ -3058,6 +3062,20 @@ void MediaBridge::invalidateEvent(const QString &roomId, const QString &eventId)
             m_awaitingDecode.remove(key);
             m_contentHashCache.remove(key);
             m_revision.remove(key);
+        }
+        for (auto it = m_artworkMediaKeys.begin();
+             it != m_artworkMediaKeys.end();) {
+            if (!mediaKeyBelongsToEvent(it.value(), eventId)) {
+                ++it;
+                continue;
+            }
+            const QString key = it.key();
+            const QImage removed = m_artworkCache.take(key);
+            m_artworkBytes -= static_cast<qint64>(removed.sizeInBytes());
+            m_artworkLru.removeAll(key);
+            m_revision.remove(key);
+            it = m_artworkMediaKeys.erase(it);
+            ++droppedArtwork;
         }
     }
     const CancelledClaims claims = abortFetches(keys, eventId);
@@ -3115,7 +3133,8 @@ void MediaBridge::invalidateEvent(const QString &roomId, const QString &eventId)
                            << "failures=" << report.failures;
     } else {
         qCInfo(lcMedia) << "media invalidated keys=" << report.keys
-                        << "queued=" << report.queued << "cached=" << dropped;
+                        << "queued=" << report.queued << "cached=" << dropped
+                        << "artwork=" << droppedArtwork;
     }
     const qsizetype activeBefore = m_activeSaves.size();
     m_activeSaves.removeIf([&](const ActiveSave &save) {

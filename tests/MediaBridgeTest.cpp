@@ -4855,6 +4855,33 @@ true),
         QVERIFY(!bridge.cachedSource(QStringLiteral("full:") + survivor).isEmpty());
     }
 
+    void invalidateEventDropsOnlyThatEventsArtwork()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        const QString first = QStringLiteral("$artFirst");
+        const QString second = QStringLiteral("$artSecond");
+        QImage artwork(16, 16, QImage::Format_RGB32);
+        artwork.fill(Qt::red);
+        QVERIFY(!bridge.audioArtworkSource(first, QVariant::fromValue(artwork))
+                     .isEmpty());
+        QVERIFY(!bridge.audioArtworkSource(second, QVariant::fromValue(artwork))
+                     .isEmpty());
+        const auto keyFor = [](const QString &mediaKey) {
+            return QStringLiteral("artwork:")
+                + QString::fromLatin1(QCryptographicHash::hash(
+                      mediaKey.toUtf8(), QCryptographicHash::Sha256).toHex());
+        };
+        QVERIFY(!bridge.cachedArtwork(keyFor(first)).isNull());
+        QVERIFY(!bridge.cachedArtwork(keyFor(second)).isNull());
+
+        bridge.invalidateEvent(QStringLiteral("!room:mock"), first);
+
+        QVERIFY(bridge.cachedArtwork(keyFor(first)).isNull());
+        QVERIFY(!bridge.cachedArtwork(keyFor(second)).isNull());
+    }
+
     void invalidateEventSuppressesAStaleCompletion()
     {
         FakeClient client;

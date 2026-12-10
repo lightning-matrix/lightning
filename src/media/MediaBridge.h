@@ -371,6 +371,8 @@ private:
     qint64 m_cacheBytesMain = 0;
     qint64 m_cacheBytesAvatar = 0;
     QHash<QString, QImage> m_artworkCache;
+    // The media key each artwork belongs to; artwork keys are hashes.
+    QHash<QString, QString> m_artworkMediaKeys;
     QList<QString> m_artworkLru;
     qint64 m_artworkBytes = 0;
     QHash<QString, quint32> m_revision;

@@ -47,8 +47,8 @@ specification.
 
 ## Totals
 
-- Exported declarations: **366** (338 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
-- Kinds: accepted 159, send 72, auth 35, sub 36, sync 36, control 15, job 13.
+- Exported declarations: **367** (339 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
+- Kinds: accepted 159, send 72, auth 35, sub 36, sync 37, control 15, job 13.
 - Asynchronous rows without a usable correlation key: **51** (recorded per row above).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **55**
   (31 legacy-contract, 24 fire-and-forget).
@@ -388,6 +388,7 @@ mx_rust_link_media_fetch	accepted	fetchLinkMedia	op_id	checked (error string)	me
 mx_rust_media_cancel	control	cancelMediaFetch	op_id	n/a (no terminal)	n/a (control)	none	none (no poll event)	ffi-wrapper-contract	Synchronous control; no terminal event by design.
 mx_rust_media_take	sync	handleMediaReady/handleRoomCommandEvent	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
 mx_rust_media_free	control	handleMediaReady/handleRoomCommandEvent	none	n/a (no terminal)	n/a (control)	none	none (no poll event)	ffi-wrapper-contract	Synchronous control; no terminal event by design.
+mx_rust_forget_event_media	sync	evictEventMedia	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Releases event-owned media lookup keys; SDK-cached bytes stay under retention.
 mx_rust_fetch_upload_limit	accepted	handleRustEvent	none (bridge-global; additive entry point required)	IGNORED (legacy contract: upload_limit)	upload_limit	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_shutdown_tasks	sync	logout/retireRustHandleAsync	none	n/a (synchronous)	n/a (synchronous)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
 mx_rust_final_session_tokens	sync	handleRustEvent/retireRustHandleAsync/retryRotatedTokenWrite	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
