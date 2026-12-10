@@ -373,7 +373,7 @@ QString BackupController::failureText(const QString &category) const
     if (category == QLatin1String("setup_interrupted")) {
         return tr("Setting up recovery (or creating a new recovery key) was "
                   "interrupted before Lightning could confirm what the server "
-                  "did. Nothing has been erased, but Lightning cannot tell yet "
+                  "did. Lightning cannot tell yet "
                   "whether a new key was created, and it cannot show a key from "
                   "an interrupted setup again. Check the recovery state above "
                   "and try setting up again if it is still incomplete.");
@@ -419,7 +419,8 @@ QString BackupController::reconciliationText(const QString &category) const
                   "Check the recovery state before starting another setup.");
     }
     if (category == QLatin1String("recovery_partly_applied")) {
-        const QString facts = m_progressAnswered && m_total > 0
+        const QString facts = m_progressAnswered && m_progressCountsObserved
+            && m_total > 0
             ? tr("The last check found %1 of %2 keys backed up.")
                   .arg(m_backedUp).arg(m_total)
             : tr("Lightning could not read the current backup state.");
@@ -429,7 +430,7 @@ QString BackupController::reconciliationText(const QString &category) const
     if (category == QLatin1String("unknown")
         || category == QLatin1String("reconcile_required")) {
         return tr("Lightning cannot yet tell whether the interrupted setup "
-                  "changed anything. Nothing has been erased. Check the recovery "
+                  "changed anything. Check the recovery "
                   "state above and try again in a moment.");
     }
     return failureText(QStringLiteral("setup_interrupted"));

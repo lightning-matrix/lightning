@@ -947,7 +947,7 @@ private Q_SLOTS:
         BackupController c;
         c.setClient(&client);
         Q_EMIT client.backupProgress(QStringLiteral("enabled"),
-                                     QStringLiteral("done"), 12, 20, 0);
+                                     QStringLiteral("done"), 12, 20, 0, true);
         QCOMPARE(c.backupState(), QStringLiteral("enabled"));
         Q_EMIT client.backupActionFinished(0, QStringLiteral("enable"), false,
                                            QString(),
@@ -1292,7 +1292,11 @@ private Q_SLOTS:
         QVERIFY(c.error().contains(QStringLiteral("could not read")));
         QSignalSpy changed(&c, &BackupController::stateChanged);
         Q_EMIT client.backupProgress(QStringLiteral("enabled"),
-                                     QStringLiteral("done"), 12, 20, 0);
+                                     QStringLiteral("done"), 12, 20, 0, false);
+        QVERIFY(c.error().contains(QStringLiteral("could not read")));
+        QVERIFY(!c.error().contains(QStringLiteral("12 of 20")));
+        Q_EMIT client.backupProgress(QStringLiteral("enabled"),
+                                     QStringLiteral("done"), 12, 20, 0, true);
         QVERIFY(changed.count() > 0);
         QVERIFY(c.error().contains(QStringLiteral("12 of 20")));
         QVERIFY(!c.error().contains(QStringLiteral("could not read")));
