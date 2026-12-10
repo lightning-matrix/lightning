@@ -713,6 +713,8 @@ set(APP_SOURCES
 
     src/calls/CallController.h
     src/calls/CallController.cpp
+    src/calls/CallHandoff.h
+    src/calls/CallHandoff.cpp
     src/matrix/RtcSession.h
     src/calls/RtcController.h
     src/calls/RtcController.cpp
@@ -5910,6 +5912,15 @@ if(BUILD_TESTING)
     target_compile_definitions(call-handoff-contract-test PRIVATE
         REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
     add_test(NAME call-handoff-contract COMMAND call-handoff-contract-test)
+
+    # Pure call-handoff source/target model: message, fence and loss semantics.
+    qt_add_executable(call-handoff-test
+        tests/CallHandoffTest.cpp
+        src/calls/CallHandoff.cpp
+    )
+    target_include_directories(call-handoff-test PRIVATE src)
+    target_link_libraries(call-handoff-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME call-handoff COMMAND call-handoff-test)
 
     # Ring policy on a full AppController: ignore/mute/backlog gates,
     # ringForCalls, missed classification, notification-decline routing.
