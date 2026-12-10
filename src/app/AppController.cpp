@@ -3654,6 +3654,8 @@ true, ringSeconds, acceptOffered,
             [this](const QString &roomId, const QString &loss,
                    const QString &roomName) {
                 const bool wasOpen = !roomId.isEmpty() && roomId == m_currentRoomId;
+                if (m_panes)
+                    m_panes->noteMembershipLoss(roomId, loss);
                 if (wasOpen)
                     closeCurrentRoomNoLongerIn(roomId);
                 else if (m_voicePlayback->active()

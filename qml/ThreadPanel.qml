@@ -442,7 +442,6 @@ Rectangle {
             closeButton.objectName: "threadCloseButton"
             onCloseClicked: panel.closeRequested()
             readonly property bool canOpenInNewPane: pane.thread.active && app.workspaces.canOpenPane
-                                                    && app.workspaces.canOpenPane
             // Every visible part at its own width, the room name at none.
             readonly property real inlineWidth: leadingInset
                 + AppTheme.headerActionGutter + AppTheme.headerActionSize

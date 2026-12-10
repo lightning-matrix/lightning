@@ -15,6 +15,15 @@ Rectangle {
     readonly property bool paneLoading:
         pane.availability === ConversationPane.Loading
 
+    onPaneUnavailableChanged: {
+        if (!paneUnavailable || !isFocusedPane)
+            return
+        Qt.callLater(() => {
+            if (paneUnavailable && isFocusedPane && unavailablePane.visible)
+                unavailablePane.focusFirst()
+        })
+    }
+
     Keys.onShortcutOverride: (event) => {
         if (selectionBar.claimsSubmit(event))
             event.accepted = true

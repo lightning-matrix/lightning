@@ -93,7 +93,8 @@ QStringList paneBodies(ConversationPane *pane)
 }
 
 QByteArray workspaceJson(const QString &focus,
-                         const QList<QPair<QString, QString>> &panes)
+                         const QList<QPair<QString, QString>> &panes,
+                         int threadPanelIndex = -1)
 {
     QJsonArray rows;
     double size = 1.0 / panes.size();
@@ -102,7 +103,7 @@ QByteArray workspaceJson(const QString &focus,
             { QStringLiteral("id"), QStringLiteral("p%1").arg(i + 1) },
             { QStringLiteral("room"), panes.at(i).first },
             { QStringLiteral("thread"), panes.at(i).second },
-            { QStringLiteral("threadPanel"), false },
+            { QStringLiteral("threadPanel"), i == threadPanelIndex },
             { QStringLiteral("size"), size },
         };
         rows.append(pane);
@@ -556,6 +557,53 @@ private Q_SLOTS:
         QVERIFY(panel->width() > paneItem->width() * 0.7);
         QTRY_VERIFY_WITH_TIMEOUT(
             !threadPane->readReceipts()->timelineVisible(), 3000);
+    }
+
+    void restoresTheSavedThreadPanelInItsRoomPane()
+    {
+        QVERIFY(startMock({}, true, false));
+        const QString root = firstThreadRoot(mock(), kGeneral);
+        QVERIFY(!root.isEmpty());
+        QVERIFY(m_app->settings()->setWorkspacesJson(
+            kMockUser, workspaceJson(QStringLiteral("p1"),
+                                     {{ kGeneral, root }, { kDevs, QString() }}, 0)));
+        QVERIFY(signInMock());
+
+        ConversationPane *general = m_app->panes()->paneForId(QStringLiteral("p1"));
+        ConversationPane *devs = m_app->panes()->paneForId(QStringLiteral("p2"));
+        QVERIFY(general && devs);
+        QCOMPARE(general->roomId(), kGeneral);
+        QVERIFY(general->threadRootId().isEmpty());
+        QTRY_COMPARE(general->thread()->state(), ThreadController::Ready);
+        QCOMPARE(general->thread()->rootEventId(), root);
+        QVERIFY(!devs->thread()->active());
+    }
+
+    void aLiveBanKeepsItsReasonAndFocusesThePlaceholder()
+    {
+        QVERIFY(startMock(workspaceJson(QStringLiteral("p2"),
+                                        {{ kGeneral, QString() }, { kDevs, QString() }})));
+        auto *client = mock();
+        ConversationPane *pane = m_app->panes()->paneForId(QStringLiteral("p2"));
+        QVERIFY(client && pane);
+        QCOMPARE(m_app->focusedPane(), pane);
+        QQuickItem *view = timelineItem(pane->paneId());
+        QVERIFY(view);
+        QVERIFY(QMetaObject::invokeMethod(view, "focusComposer"));
+
+        client->removeRoomForTest(kDevs);
+        Q_EMIT client->roomMembershipLost(kDevs, QStringLiteral("banned"), QString());
+        QTRY_COMPARE(pane->unavailableReason(), QStringLiteral("banned"));
+        QCOMPARE(m_app->focusedPane(), pane);
+        QQuickItem *choose = findItem(view, QStringLiteral("paneUnavailableChoose"));
+        QVERIFY(choose);
+        QTRY_VERIFY(choose->hasActiveFocus());
+
+        m_app->panes()->refreshAvailability();
+        QCOMPARE(pane->unavailableReason(), QStringLiteral("banned"));
+        client->addRoomForTest(kDevs);
+        QTRY_COMPARE(pane->availability(), int(ConversationPane::Available));
+        QVERIFY(pane->unavailableReason().isEmpty());
     }
 
     void choosingAnotherConversationRetargetsAnUnavailablePane()

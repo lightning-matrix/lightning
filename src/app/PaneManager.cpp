@@ -341,6 +341,19 @@ void PaneManager::attachPane(ConversationPane *pane)
     }
 }
 
+void PaneManager::noteMembershipLoss(const QString &roomId, const QString &loss)
+{
+    if (roomId.isEmpty())
+        return;
+    const QString reason = loss == QLatin1String("banned")
+        ? QStringLiteral("banned") : QStringLiteral("left");
+    for (Entry &entry : m_entries) {
+        if (entry.pane && entry.pane->roomId() == roomId)
+            entry.membershipLoss = reason;
+    }
+    refreshAvailability();
+}
+
 void PaneManager::evaluateAvailability(Entry &entry)
 {
     if (!entry.pane)
@@ -355,6 +368,12 @@ void PaneManager::evaluateAvailability(Entry &entry)
         return;
     }
     const RoomInfo info = m_client->roomInfo(room);
+    if (!info.id.isEmpty() && info.membership == RoomInfo::Joined)
+        entry.membershipLoss.clear();
+    if (!entry.membershipLoss.isEmpty()) {
+        entry.pane->setAvailability(ConversationPane::Unavailable, entry.membershipLoss);
+        return;
+    }
     if (info.id.isEmpty()) {
         entry.pane->setAvailability(ConversationPane::Unavailable,
                                     QStringLiteral("unknown"));
@@ -619,6 +638,8 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
             entry.hydrating = false;
             entry.threadFailed = false;
         }
+        if (oldRooms.value(entry.pane) != record.room)
+            entry.membershipLoss.clear();
         entry.pane->setTarget(record.room, nextThread);
         if (!entry.visible) {
             entry.pane->timeline()->setRoomId(QString());
@@ -726,6 +747,8 @@ void PaneManager::setPaneTarget(const QString &paneId, const QString &room,
     entry.threadFailed = false;
     entry.atLatest = false;
     entry.panelOwned = false;
+    if (entry.pane->roomId() != room)
+        entry.membershipLoss.clear();
     // Let the outgoing timeline persist its selection before the new target
     // resets the model.
     entry.pane->setTarget(room, threadRoot);

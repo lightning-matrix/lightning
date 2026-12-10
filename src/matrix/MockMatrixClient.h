@@ -290,6 +290,11 @@ public:
         }
         Q_EMIT roomsChanged();
     }
+    void removeRoomForTest(const QString &roomId)
+    {
+        m_rooms.removeIf([&roomId](const RoomInfo &room) { return room.id == roomId; });
+        Q_EMIT roomsChanged();
+    }
     void setRoomNameForTest(const QString &roomId, const QString &name)
     {
         for (auto &r : m_rooms) {

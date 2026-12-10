@@ -94,6 +94,7 @@ public:
                        const QString &threadRoot);
     void setThreadPanel(const QString &paneId, const QString &root, bool open);
     void refreshAvailability();
+    void noteMembershipLoss(const QString &roomId, const QString &loss);
     Q_INVOKABLE void setRenderedPanes(const QStringList &paneIds);
     void setMainScreenShown(bool shown);
     void setPaneAtLatest(const QString &paneId, bool atLatest);
@@ -126,6 +127,7 @@ private:
         bool panelOwned = false;
         bool hydrating = false;
         QString threadRoot;
+        QString membershipLoss;
     };
 
     void attachPane(ConversationPane *pane);
