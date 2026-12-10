@@ -2471,7 +2471,7 @@ mod tests {
             },
         );
         assert_eq!(
-            exact.admit(&room, SdkSource::Fetched(&root_id), &other_decrypted),
+            exact.admit(&other_room, SdkSource::Fetched(&root_id), &other_decrypted),
             Delivery::StaleGeneration
         );
     }
