@@ -629,10 +629,12 @@ public:
     virtual void sendSticker(const QString &roomId, const QString &rootId,
                              const QString &url, const QString &body,
                              const QString &mimetype, quint64 width,
-                             quint64 height, quint64 size)
+                             quint64 height, quint64 size,
+                             const QString &replyToEventId = QString())
     {
         Q_UNUSED(roomId); Q_UNUSED(rootId); Q_UNUSED(url); Q_UNUSED(body);
         Q_UNUSED(mimetype); Q_UNUSED(width); Q_UNUSED(height); Q_UNUSED(size);
+        Q_UNUSED(replyToEventId);
     }
     virtual void addStickerToRoomPack(const QString &roomId,
                                       const QString &stateKey,
