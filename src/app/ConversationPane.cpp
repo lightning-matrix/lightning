@@ -34,6 +34,8 @@ ConversationPane::ConversationPane(QObject *parent)
     connect(m_timeline.get(), &TimelineModel::threadFilterRootIdChanged, this,
             [this] {
                 m_composer->setThreadTargetRootId(m_timeline->threadFilterRootId());
+                if (m_timeline->threadFilterRootId().isEmpty())
+                    m_thread->closeComposerList();
             });
     connect(m_timeline.get(), &TimelineModel::threadPresentationChanged, this,
             [this] {
@@ -91,6 +93,8 @@ void ConversationPane::setVisible(bool visible)
     if (m_visible == visible)
         return;
     m_visible = visible;
+    if (!visible)
+        m_thread->closeComposerList();
     Q_EMIT visibleChanged();
 }
 
@@ -139,7 +143,9 @@ bool ConversationPane::chooseComposerThread(const QString &rootEventId)
     // A reply restored with a draft must not override an explicit destination choice.
     if (m_composer->sendThreadRootId() != rootEventId)
         m_composer->cancelReplyOrEdit();
-    if (!rootEventId.isEmpty())
+    if (rootEventId.isEmpty())
+        m_thread->closeComposerList();
+    else
         requestComposerThreadList();
     return true;
 }

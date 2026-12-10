@@ -5712,6 +5712,12 @@ void RustSdkMatrixClient::openThreadList(const QString &roomId)
 {
     if (!m_loggedIn || !m_rustHandle || roomId.isEmpty())
         return;
+    const QString previous = m_threadListRoom;
+    if (!previous.isEmpty() && previous != roomId) {
+        m_threadListRoom.clear();
+        m_threadListGeneration = 0;
+        Q_EMIT threadListUpdated(previous, {}, true, true);
+    }
     m_threadListRoom = roomId;
     m_threadListGeneration = 0;
     const QByteArray roomBytes = roomId.toUtf8();
@@ -5725,10 +5731,13 @@ void RustSdkMatrixClient::openThreadList(const QString &roomId)
 
 void RustSdkMatrixClient::closeThreadList()
 {
-    if (m_rustHandle && !m_threadListRoom.isEmpty())
+    const QString previous = m_threadListRoom;
+    if (m_rustHandle && !previous.isEmpty())
         takeRustString(mx_rust_thread_list_close(m_rustHandle));
     m_threadListRoom.clear();
     m_threadListGeneration = 0;
+    if (!previous.isEmpty())
+        Q_EMIT threadListUpdated(previous, {}, true, true);
 }
 
 void RustSdkMatrixClient::paginateThreadList(const QString &roomId)

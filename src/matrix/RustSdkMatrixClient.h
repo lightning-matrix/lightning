@@ -462,6 +462,7 @@ public:
     bool supportsThreadList() const override { return true; }
     void openThreadList(const QString &roomId) override;
     void closeThreadList() override;
+    QString threadListRoom() const override { return m_threadListRoom; }
     void paginateThreadList(const QString &roomId) override;
     void markThreadRead(const QString &roomId, const QString &rootEventId,
                         quint64 opId) override;

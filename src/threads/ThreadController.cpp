@@ -1513,7 +1513,7 @@ void ThreadController::noteThreadReadThrough(const QString &roomId,
 {
     qint64 &through = m_threadReadThroughMs[threadReadKey(roomId, rootEventId)];
     through = std::max(through, timestampMs);
-    if (!m_listOpen || roomId != m_listRoomId || !m_client)
+    if (roomId != m_listRoomId || !m_client)
         return;
     const auto events = m_client->timeline(roomId);
     for (const auto &event : events) {
@@ -1559,13 +1559,13 @@ void ThreadController::requestComposerList(const QString &roomId)
     if (!m_listRoomId.isEmpty() && m_listRoomId != roomId)
         closeListSubscription();
     m_composerListRequested = true;
-    if (m_listRoomId != roomId || m_listFailed)
-        startList(roomId);
+    startList(roomId);
 }
 
 void ThreadController::startList(const QString &roomId)
 {
-    if (m_listRoomId == roomId && !m_listFailed) {
+    if (m_listRoomId == roomId && !m_listFailed && m_client
+        && m_client->threadListRoom() == roomId) {
         Q_EMIT listStateChanged();
         return;
     }
@@ -1602,7 +1602,8 @@ void ThreadController::closeListSubscription()
 {
     if (m_listRoomId.isEmpty())
         return;
-    if (m_client)
+    // Another pane may have moved the client's single list to its room.
+    if (m_client && m_client->threadListRoom() == m_listRoomId)
         m_client->closeThreadList();
     m_listOpen = false;
     m_composerListRequested = false;

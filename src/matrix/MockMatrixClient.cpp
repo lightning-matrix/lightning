@@ -1262,6 +1262,11 @@ false);
 
 void MockMatrixClient::openThreadList(const QString &roomId)
 {
+    if (!m_openThreadListRoom.isEmpty() && m_openThreadListRoom != roomId) {
+        const QString previous = m_openThreadListRoom;
+        m_openThreadListRoom.clear();
+        Q_EMIT threadListUpdated(previous, {}, true, true);
+    }
     if (!m_timelines.contains(roomId)) {
         Q_EMIT threadListUpdated(roomId, {}, true, true);
         return;
@@ -1273,7 +1278,10 @@ void MockMatrixClient::openThreadList(const QString &roomId)
 void MockMatrixClient::closeThreadList()
 {
     recordClientRequest("closeThreadList");
+    const QString previous = m_openThreadListRoom;
     m_openThreadListRoom.clear();
+    if (!previous.isEmpty())
+        Q_EMIT threadListUpdated(previous, {}, true, true);
 }
 
 void MockMatrixClient::paginateThreadList(const QString &roomId)

@@ -274,6 +274,8 @@ public:
     virtual bool supportsThreadList() const { return false; }
     virtual void openThreadList(const QString &roomId) { Q_UNUSED(roomId); }
     virtual void closeThreadList() {}
+    // The room whose thread list this client is serving, empty when none.
+    virtual QString threadListRoom() const { return {}; }
     virtual void paginateThreadList(const QString &roomId) { Q_UNUSED(roomId); }
     virtual void markThreadRead(const QString &roomId,
                                 const QString &rootEventId, quint64 opId)
