@@ -1851,6 +1851,43 @@ ApplicationWindow {
                                           "toggleSelectionForThisRow"));
         QCOMPARE(forward->selectedCount(), 2);
 
+        auto *shortcuts = m_controller->shortcuts();
+        const auto restore = qScopeGuard([&] { shortcuts->resetToDefault(QStringLiteral("dialog.submit")); });
+        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.submit"),
+                                      QStringLiteral("Ctrl+Return")), QString());
+        auto *pane = item("timelinePane");
+        auto *view = item("timelineListView");
+        QVERIFY(pane && view);
+        auto *picker = pane->findChild<QObject *>(QStringLiteral("forwardSelectionDialog"));
+        QVERIFY(picker);
+        auto *editor = item("composerInput");
+        QVERIFY(editor);
+        editor->forceActiveFocus();
+        QVERIFY(editor->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_Return, Qt::ControlModifier);
+        QVERIFY(!picker->property("visible").toBool());
+        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.submit"),
+                                      QStringLiteral("Ctrl+Shift+Y")), QString());
+        openSwitcher();
+        QTest::keyClick(m_window, Qt::Key_Y, Qt::ControlModifier | Qt::ShiftModifier);
+        QVERIFY(!picker->property("visible").toBool());
+        QVERIFY(switcher()->property("opened").toBool());
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QTRY_VERIFY(!switcher()->property("visible").toBool());
+        QCOMPARE(shortcuts->sequenceFor(QStringLiteral("app.openSettings")), QStringLiteral("Ctrl+,"));
+        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.submit"),
+                                      QStringLiteral("Ctrl+,")), QString());
+        view->forceActiveFocus();
+        QVERIFY(view->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_Comma, Qt::ControlModifier);
+        QTRY_VERIFY(picker->property("opened").toBool());
+        QCOMPARE(m_controller->currentScreen(), AppController::MainScreen);
+        QCOMPARE(forward->selectedCount(), 2);
+        QVERIFY(!forward->busy());
+        QCOMPARE(forward->progressTotal(), 0);
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QTRY_VERIFY(!picker->property("visible").toBool());
+
         QStringList sent;
         auto *mock = m_controller->findChild<MockMatrixClient *>();
         const auto capture = connect(mock, &MatrixClient::eventAppended, this,

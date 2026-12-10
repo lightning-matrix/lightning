@@ -42,7 +42,7 @@ private slots:
         QVERIFY(m_src.contains(QStringLiteral("function acceptCurrent()")));
         QVERIFY(m_src.contains(QStringLiteral("searchMessagesButton.clicked()")));
         QVERIFY(m_src.contains(QStringLiteral("exploreRoomsButton.clicked()")));
-        QCOMPARE(m_src.count(QStringLiteral("switcher.acceptCurrent()")), 2);
+        QCOMPARE(m_src.count(QStringLiteral("switcher.acceptCurrent()")), 3);
     }
 
     void tooltipAndHonestFooter()
