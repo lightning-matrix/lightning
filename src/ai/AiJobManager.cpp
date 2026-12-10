@@ -134,6 +134,12 @@ quint64 AiJobManager::submit(JobRequest request,
     m_jobs.insert(id, job);
     connectRuntime(runtime);
     m_queue.append(id);
+    // A fresh submission may start at once when no other job owns the runtime;
+    // the terminal-before-exit deferral only holds a successor already queued.
+    if (m_scheduleDeferred && !m_running.contains(runtime)
+        && !m_loads.contains(runtime)) {
+        m_scheduleDeferred = false;
+    }
     schedule();
 
     return id;
