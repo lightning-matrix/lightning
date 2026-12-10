@@ -82,6 +82,26 @@ Item {
     // flag could let both believe they own it and send twice.
     readonly property bool voiceActive: app.voiceOwner === "room"
 
+    property string paneId: pane ? pane.paneId : ""
+    readonly property var dictation: (typeof app !== "undefined" && app
+                                      && app.ai) ? app.ai.dictation : null
+    readonly property bool dictationAvailable: {
+        if (!root.dictation || !app.ai || app.ai.revision < 0)
+            return false
+        return app.ai.availability("dictation") === "ready"
+    }
+    property bool dictationStartedHere: false
+    readonly property bool dictationActive: root.dictationStartedHere
+                                            && root.dictation
+                                            ? root.dictation.active : false
+    readonly property bool dictationProcessing: root.dictationStartedHere
+                                                && root.dictation
+                                                ? root.dictation.processing
+                                                : false
+    property int dictationSelectionStart: 0
+    property int dictationSelectionEnd: 0
+    property int dictationCursorPosition: 0
+
     property string attachmentNotice: ""
     property int emojiSelectionStart: 0
     property int emojiSelectionEnd: 0
@@ -110,9 +130,9 @@ Item {
     }
     // Vim-style editing (Settings > Chat > Message box). The keymap lives in
     // pane.composer.vim; this file only routes keys and applies its results.
-    // Esc order in Insert: completion popup, then reply/edit/thread cancel,
-    // then Normal. In Normal: a pending count/operator, then reply/edit/thread
-    // cancel, then the key leaves the composer as before.
+    // Esc order in Insert: completion popup, then Normal. In Normal: a pending
+    // count/operator, then reply/edit/thread cancel, then the key leaves the
+    // composer as before.
     readonly property bool vimEnabled: !!app.settings
                                        && app.settings.vimComposer === true
     readonly property bool vimNormal: root.vimEnabled && pane.composer.vim.normal
@@ -675,6 +695,85 @@ Item {
             root.focusEditor()
     }
 
+    function captureDictationCursor() {
+        var editor = root.activeEditor()
+        root.dictationSelectionStart = editor.selectionStart
+        root.dictationSelectionEnd = editor.selectionEnd
+        root.dictationCursorPosition = editor.cursorPosition
+    }
+    function dictationOwnerMatches(owner) {
+        if (!root.dictation || !owner
+                || typeof app.dictationOwner !== "function")
+            return false
+        if (String(owner.threadRootId || "").length > 0)
+            return false
+        var expected = app.dictationOwner("room", root.paneId)
+        return String(owner.accountId || "") === String(expected.accountId || "")
+            && String(owner.roomId || "") === String(expected.roomId || "")
+            && String(owner.paneId || "") === String(expected.paneId || "")
+            && Number(owner.composerGeneration || 0)
+               === Number(expected.composerGeneration || 0)
+    }
+    function startDictation() {
+        if (!root.dictation || !root.dictationAvailable
+                || pane.roomId === "")
+            return
+        root.captureDictationCursor()
+        if (root.dictation.start(app.dictationOwner("room", root.paneId)))
+            root.dictationStartedHere = true
+    }
+    function stopDictation() {
+        if (root.dictation)
+            root.dictation.stop()
+    }
+    function toggleDictation() {
+        if (!root.dictation)
+            return
+        if (root.dictationActive || root.dictationProcessing)
+            root.stopDictation()
+        else
+            root.startDictation()
+    }
+    function insertDictation(owner, text) {
+        if (!root.dictationOwnerMatches(owner))
+            return
+        var editor = root.activeEditor()
+        var start = Math.min(root.dictationSelectionStart,
+                             root.dictationSelectionEnd)
+        var end = Math.max(root.dictationSelectionStart,
+                           root.dictationSelectionEnd)
+        if (start === end)
+            start = end = root.dictationCursorPosition
+        start = Math.max(0, Math.min(start, editor.length))
+        end = Math.max(start, Math.min(end, editor.length))
+        var body = String(text || "").trim()
+        if (body.length === 0)
+            return
+        var before = start > 0 ? editor.getText(start - 1, start) : ""
+        var after = end < editor.length ? editor.getText(end, end + 1) : ""
+        if (before.length > 0 && !/\s/.test(before)
+                && ".,!?;:%)]}".indexOf(body.charAt(0)) < 0)
+            body = " " + body
+        if (after.length > 0 && !/\s/.test(after)
+                && ".,!?;:%)]}".indexOf(after) < 0)
+            body += " "
+        if (root.richMode)
+            pane.richComposer.replaceRange(editor.textDocument, start,
+                                          end - start, body)
+        else {
+            editor.remove(start, end)
+            editor.insert(start, body)
+        }
+        var caret = start + body.length
+        editor.cursorPosition = caret
+        root.dictationSelectionStart = caret
+        root.dictationSelectionEnd = caret
+        root.dictationCursorPosition = caret
+        if (!root.richMode)
+            pane.composer.text = input.text
+        root.focusEditor()
+    }
+
     EmojiPicker {
         id: emojiPicker
         objectName: "composerEmojiPicker"
@@ -743,6 +842,12 @@ Item {
     }
     EmojiCompletionPopup {
         id: emojiPopup
+        shortcutEditor: root.activeInput()
+        sharedShortcutsEnabled: !root.vimNormal && !commandPopup.visible && !mentionPopup.visible
+        onDismissRequested: {
+            root.emojiPopupDismissed = true
+            emojiPopup.close()
+        }
         onChosen: (entry) => {
             var editor = root.activeInput()
             var pos = entry.kind === "unicode"
@@ -1513,6 +1618,31 @@ Item {
                  && pane.roomId !== "" && app.snippets !== null
         onActivated: snippetPicker.openPicker()
     }
+    Shortcut {
+        sequence: "Escape"
+        enabled: root.dictationActive || root.dictationProcessing
+        onActivated: root.stopDictation()
+    }
+    Connections {
+        target: root.dictation
+        function onStateChanged() {
+            if (root.dictationStartedHere && root.dictation
+                    && !root.dictation.active && !root.dictation.processing)
+                root.dictationStartedHere = false
+        }
+        function onStopped(reasonId) {
+            root.dictationStartedHere = false
+        }
+        function onUtteranceReady(owner, text) {
+            root.insertDictation(owner, text)
+        }
+        function onErrorChanged() {
+            if (!root.dictation || root.dictation.errorText.length === 0)
+                return
+            root.attachmentNotice = root.dictation.errorText
+            noticeTimer.restart()
+        }
+    }
 
     readonly property int editLastMessageScanRows: 200
     function composerIsEmpty() {
@@ -1667,6 +1797,36 @@ Item {
             bottomMargin: AppTheme.composerInsetBottom
         }
         spacing: AppTheme.spacing6
+
+        RowLayout {
+            objectName: "dictationStatus"
+            visible: root.dictationActive || root.dictationProcessing
+            Layout.fillWidth: true
+            spacing: AppTheme.spacing6
+
+            Rectangle {
+                objectName: "dictationDot"
+                Layout.alignment: Qt.AlignVCenter
+                width: 8; height: 8; radius: 4
+                color: AppTheme.dangerFill
+            }
+            Label {
+                objectName: "dictationStatusLabel"
+                Layout.alignment: Qt.AlignVCenter
+                text: root.dictationProcessing ? qsTr("Processing…")
+                                               : qsTr("Listening…")
+                color: AppTheme.textPrimary
+                font.pixelSize: AppTheme.textMeta
+            }
+            AudioLevelBar {
+                objectName: "dictationLevel"
+                Layout.alignment: Qt.AlignVCenter
+                Layout.preferredWidth: 120
+                implicitHeight: 8
+                level: root.dictation ? root.dictation.level : 0
+                active: root.dictationActive
+            }
+        }
 
         Label {
             visible: root.attachmentNotice.length > 0
@@ -1839,6 +1999,8 @@ Item {
                                 text: {
                                     if (model.state === "failed")
                                         return model.error || qsTr("Failed")
+                                    if (model.state === "unresolved")
+                                        return model.error
                                     if (model.state === "dispatching")
                                         return qsTr("Sending…")
                                     return model.sizeLabel
@@ -1851,7 +2013,8 @@ Item {
                                 textFormat: Text.PlainText
                                 HoverHandler { id: chipErrorHover }
                                 ToolTip.visible: chipErrorHover.hovered
-                                                 && model.state === "failed"
+                                                 && (model.state === "failed"
+                                                     || model.state === "unresolved")
                                                  && (model.error || "").length > 0
                                 ToolTip.delay: 500
                                 ToolTip.text: model.error || ""
@@ -1859,6 +2022,7 @@ Item {
                         }
                         IconButton {
                             visible: model.state !== "dispatching"
+                                     && model.state !== "unresolved"
                                      && model.state !== "sent"
                             implicitWidth: 20; implicitHeight: 20
                             radius: AppTheme.radiusSm
@@ -1885,6 +2049,7 @@ Item {
                         }
                         IconButton {
                             visible: model.isImage && model.state !== "dispatching"
+                                     && model.state !== "unresolved"
                                      && model.previewSource
                                      && (model.mime || "") !== "image/svg+xml"
                             implicitWidth: 20; implicitHeight: 20
@@ -1898,6 +2063,7 @@ Item {
                             objectName: "composerSpoilerToggle"
                             visible: model.spoilerAllowed === true
                                      && model.state !== "dispatching"
+                                     && model.state !== "unresolved"
                             implicitWidth: 20; implicitHeight: 20
                             radius: AppTheme.radiusSm
                             iconName: "visibility_off"
@@ -2618,10 +2784,11 @@ Item {
                                 richAutocorrect.cursorMoved()
                                 richSpellTimer.restart()
                             }
+                            Keys.forwardTo: [emojiPopup.dialogKeyTarget]
                             Keys.onReturnPressed: (event) => root._richReturn(event)
                             Keys.onEnterPressed: (event) => root._richReturn(event)
                             Keys.onShortcutOverride: (event) => {
-                                if (root._vimOverride(event)) {
+                                if (root._vimOverride(event) || emojiPopup.claimsShortcut(event)) {
                                     event.accepted = true
                                     return
                                 }
@@ -2687,6 +2854,12 @@ Item {
                                 root.openEditMenuAtCaret(richInput)
                             }
                             Keys.onEscapePressed: (event) => {
+                                if (root.dictationActive
+                                        || root.dictationProcessing) {
+                                    root.stopDictation()
+                                    event.accepted = true
+                                    return
+                                }
                                 if (root._vimKey(event, richInput))
                                     return
                                 if (commandPopup.visible) {
@@ -2701,19 +2874,26 @@ Item {
                                     root.emojiPopupDismissed = true
                                     emojiPopup.close()
                                     event.accepted = true
+                                } else if (root.vimEnabled && !root.vimNormal) {
+                                    root._vimEnterNormal(richInput)
+                                    event.accepted = true
                                 } else if (pane.composer.isReplying
                                            || pane.composer.isEditing
                                            || pane.composer.inThread) {
                                     pane.composer.cancelReplyOrEdit()
-                                    event.accepted = true
-                                } else if (root.vimEnabled && !root.vimNormal) {
-                                    root._vimEnterNormal(richInput)
                                     event.accepted = true
                                 } else {
                                     event.accepted = false
                                 }
                             }
                             Keys.onPressed: (event) => {
+                                if (event.key === Qt.Key_Escape
+                                        && (root.dictationActive
+                                            || root.dictationProcessing)) {
+                                    root.stopDictation()
+                                    event.accepted = true
+                                    return
+                                }
                                 if (root._vimKey(event, richInput))
                                     return
                                 if (event.matches(StandardKey.Copy)
@@ -2878,10 +3058,11 @@ Item {
                             spellTimer.restart()
                         }
                         onWidthChanged: spellTimer.restart()
+                        Keys.forwardTo: [emojiPopup.dialogKeyTarget]
                         Keys.onReturnPressed: (event) => root._plainReturn(event)
                         Keys.onEnterPressed: (event) => root._plainReturn(event)
                         Keys.onShortcutOverride: (event) => {
-                            if (root._vimOverride(event)) {
+                            if (root._vimOverride(event) || emojiPopup.claimsShortcut(event)) {
                                 event.accepted = true
                                 return
                             }
@@ -2947,6 +3128,12 @@ Item {
                             root.openEditMenuAtCaret(input)
                         }
                         Keys.onEscapePressed: (event) => {
+                            if (root.dictationActive
+                                    || root.dictationProcessing) {
+                                root.stopDictation()
+                                event.accepted = true
+                                return
+                            }
                             if (root._vimKey(event, input))
                                 return
                             if (commandPopup.visible) {
@@ -2961,13 +3148,13 @@ Item {
                                 root.emojiPopupDismissed = true
                                 emojiPopup.close()
                                 event.accepted = true
+                            } else if (root.vimEnabled && !root.vimNormal) {
+                                root._vimEnterNormal(input)
+                                event.accepted = true
                             } else if (pane.composer.isReplying
                                        || pane.composer.isEditing
                                        || pane.composer.inThread) {
                                 pane.composer.cancelReplyOrEdit()
-                                event.accepted = true
-                            } else if (root.vimEnabled && !root.vimNormal) {
-                                root._vimEnterNormal(input)
                                 event.accepted = true
                             } else {
                                 event.accepted = false
@@ -3080,6 +3267,13 @@ Item {
                             }
                         }
                         Keys.onPressed: (event) => {
+                            if (event.key === Qt.Key_Escape
+                                    && (root.dictationActive
+                                        || root.dictationProcessing)) {
+                                root.stopDictation()
+                                event.accepted = true
+                                return
+                            }
                             if (root._vimKey(event, input))
                                 return
                             if (event.matches(StandardKey.Copy)
@@ -3263,6 +3457,34 @@ Item {
                         ToolTip.visible: hovered
                         ToolTip.delay: 500
                         onClicked: root.startVoiceMessage()
+                    }
+                    IconButton {
+                        id: dictationButton
+                        objectName: "dictationButton"
+                        Layout.alignment: root.composerExpanded ? Qt.AlignBottom : Qt.AlignVCenter
+                        implicitWidth: 28; implicitHeight: 28
+                        radius: AppTheme.radiusControl
+                        iconName: "graphic_eq"
+                        iconSize: 20
+                        visible: root.dictationAvailable && !root.voiceActive
+                                 && !root.compactInputRow
+                        enabled: pane.roomId !== ""
+                        checkable: true
+                        active: root.dictationActive || root.dictationProcessing
+                        Accessible.name: qsTr("Dictate (on this device)")
+                        Accessible.checkable: true
+                        Accessible.checked: root.dictationActive
+                        ToolTip.text: root.dictationActive || root.dictationProcessing
+                                      ? qsTr("Stop dictation")
+                                      : qsTr("Dictate")
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 500
+                        Binding {
+                            target: dictationButton
+                            property: "checked"
+                            value: root.dictationActive
+                        }
+                        onClicked: root.toggleDictation()
                     }
                     IconButton {
                         objectName: "composerOverflowButton"
@@ -3550,6 +3772,27 @@ Item {
             height: visible ? implicitHeight : 0
             enabled: pane.roomId !== ""
             onTriggered: root.openMediaPicker(true)
+        }
+        AppMenuItem {
+            id: overflowDictationItem
+            objectName: "composerOverflowDictationItem"
+            iconName: "graphic_eq"
+            text: root.dictationActive || root.dictationProcessing
+                  ? qsTr("Stop dictation") : qsTr("Dictate (on this device)")
+            visible: root.compactInputRow && root.dictationAvailable
+                     && !root.voiceActive
+            height: visible ? implicitHeight : 0
+            enabled: pane.roomId !== ""
+            checkable: true
+            Accessible.name: text
+            Accessible.checkable: true
+            Accessible.checked: root.dictationActive
+            Binding {
+                target: overflowDictationItem
+                property: "checked"
+                value: root.dictationActive
+            }
+            onTriggered: root.toggleDictation()
         }
         AppMenuItem {
             objectName: "composerOverflowVoiceItem"

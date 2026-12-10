@@ -43,6 +43,7 @@ void applyHelloFields(EngineInfo &info, const QJsonObject &hello)
 {
     info.version = hello.value(QStringLiteral("engineVersion")).toString();
     info.installed = true;
+    info.verified = true;
 
     QList<Capability> capabilities;
     const QJsonArray caps = hello.value(QStringLiteral("capabilities")).toArray();
@@ -127,6 +128,11 @@ void AiEngineRegistry::refresh()
             info.id = id;
             info.path = file.absoluteFilePath();
             info.installed = true;
+            if (const auto previous = m_engines.constFind(id);
+                previous != m_engines.constEnd()
+                && previous->path == info.path) {
+                info.helloAttempted = previous->helloAttempted;
+            }
 
             const CacheEntry cached = m_cache.value(id);
             if (cached.helloDone && cached.path == info.path
@@ -140,15 +146,38 @@ void AiEngineRegistry::refresh()
         }
     }
 
-    m_engines = found;
-    emit enginesChanged();
+    bool changed = m_engines.size() != found.size();
+    if (!changed) {
+        for (auto it = found.constBegin(); it != found.constEnd(); ++it) {
+            const auto current = m_engines.constFind(it.key());
+            if (current == m_engines.constEnd() || !(current.value() == it.value())) {
+                changed = true;
+                break;
+            }
+        }
+    }
+    if (changed) {
+        m_engines = found;
+        emit enginesChanged();
+    }
 }
 
 QList<EngineInfo> AiEngineRegistry::engines(Capability capability) const
 {
     QList<EngineInfo> result;
     for (const EngineInfo &info : m_engines) {
-        if (info.capabilities.contains(capability))
+        if (info.verified) {
+            if (info.capabilities.contains(capability))
+                result.append(info);
+            continue;
+        }
+        // Before the first hello, the engine's name tells us which capabilities
+        // it can serve. Once it has been probed, only its answer counts.
+        if (!info.installed || info.helloAttempted)
+            continue;
+        const std::optional<QList<Capability>> contract =
+            contractCapabilities(info.id);
+        if (!contract || contract->contains(capability))
             result.append(info);
     }
     return result;
@@ -204,11 +233,11 @@ void AiEngineRegistry::discardPublishedAnswer(const QString &engineId)
     auto it = m_engines.find(engineId);
     if (it == m_engines.end())
         return;
-    const bool published = it->installed || !it->version.isEmpty()
+    const bool published = it->verified || !it->version.isEmpty()
         || !it->capabilities.isEmpty() || !it->modelFormats.isEmpty();
     if (!published)
         return;
-    it->installed = false;
+    it->verified = false;
     it->version.clear();
     it->capabilities.clear();
     it->modelFormats.clear();
@@ -235,6 +264,7 @@ void AiEngineRegistry::startHello(const QString &engineId, bool retried)
     if (it == m_engines.end())
         return;
 
+    it->helloAttempted = true;
     const QFileInfo file(it->path);
     const CacheEntry cached = m_cache.value(engineId);
     const bool matchesCache = cached.helloDone && cached.path == it->path
@@ -244,6 +274,7 @@ void AiEngineRegistry::startHello(const QString &engineId, bool retried)
         it->capabilities.clear();
         it->modelFormats.clear();
         it->installed = true;
+        it->verified = false;
     }
 
     const quint64 serial = ++m_helloSerial;
@@ -272,6 +303,7 @@ void AiEngineRegistry::startHello(const QString &engineId, bool retried)
         finishHello(engineId, serial, 0, false, {});
     });
 
+    Q_EMIT runtimeRestarted(engineId);
     runtime->restart();
     if (m_inFlight.value(engineId).serial == serial) {
         const quint64 request = runtime->hello();
@@ -330,6 +362,7 @@ void AiEngineRegistry::finishHello(const QString &engineId, quint64 serial,
         applyHelloFields(*it, hello);
     } else {
         it->installed = false;
+        it->verified = false;
         it->version.clear();
         it->capabilities.clear();
         it->modelFormats.clear();
@@ -354,6 +387,12 @@ void AiEngineRegistry::runtimeDestroyed(const QString &engineId, quint64 serial)
         return;
     m_inFlight.remove(engineId);
     clearHelloConnections(engineId);
+    if (auto it = m_engines.find(engineId); it != m_engines.end()) {
+        it->verified = false;
+        it->version.clear();
+        it->capabilities.clear();
+        it->modelFormats.clear();
+    }
     settlePending(engineId);
     emit enginesChanged();
 }

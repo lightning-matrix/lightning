@@ -53,6 +53,7 @@ class PaginationController : public QObject
     Q_PROPERTY(bool reachedStart READ reachedStart NOTIFY stateChanged)
     Q_PROPERTY(bool moreHistory READ moreHistory NOTIFY stateChanged)
     Q_PROPERTY(bool failed READ failed NOTIFY stateChanged)
+    Q_PROPERTY(bool offline READ offline NOTIFY stateChanged)
     Q_PROPERTY(PresentationState presentationState READ presentationState NOTIFY stateChanged)
     Q_PROPERTY(InitialHistoryState initialHistoryState READ initialHistoryState NOTIFY stateChanged)
     Q_PROPERTY(bool fillStopped READ fillStopped NOTIFY stateChanged)
@@ -125,6 +126,9 @@ public:
     bool reachedStart() const;
     bool moreHistory() const;
     bool failed() const;
+    // A failed page while the homeserver is unreachable: retrying cannot help
+    // until sync returns, so QML offers the reason, not a Retry button.
+    bool offline() const;
     PresentationState presentationState() const;
     InitialHistoryState initialHistoryState() const;
     bool fillStopped() const { return m_fillStopped; }
