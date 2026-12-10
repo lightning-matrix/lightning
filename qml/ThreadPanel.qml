@@ -320,7 +320,7 @@ Rectangle {
                 replyList.noteNewestReply()
                 panel.restoreThreadScrollPosition()
                 Qt.callLater(function() {
-                    if (pane.thread.active)
+                    if (pane.thread.active && panel.pane === app.focusedPane)
                         panel.activeThreadEditor().forceActiveFocus()
                 })
             }
