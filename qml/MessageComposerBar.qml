@@ -906,6 +906,12 @@ Item {
     }
     EmojiCompletionPopup {
         id: emojiPopup
+        shortcutEditor: root.activeInput()
+        sharedShortcutsEnabled: !root.vimNormal && !commandPopup.visible && !mentionPopup.visible
+        onDismissRequested: {
+            root.emojiPopupDismissed = true
+            emojiPopup.close()
+        }
         onChosen: (entry) => {
             var editor = root.activeInput()
             var pos = entry.kind === "unicode"
@@ -2057,6 +2063,8 @@ Item {
                                 text: {
                                     if (model.state === "failed")
                                         return model.error || qsTr("Failed")
+                                    if (model.state === "unresolved")
+                                        return model.error
                                     if (model.state === "dispatching")
                                         return qsTr("Sending…")
                                     return model.sizeLabel
@@ -2069,7 +2077,8 @@ Item {
                                 textFormat: Text.PlainText
                                 HoverHandler { id: chipErrorHover }
                                 ToolTip.visible: chipErrorHover.hovered
-                                                 && model.state === "failed"
+                                                 && (model.state === "failed"
+                                                     || model.state === "unresolved")
                                                  && (model.error || "").length > 0
                                 ToolTip.delay: 500
                                 ToolTip.text: model.error || ""
@@ -2077,6 +2086,7 @@ Item {
                         }
                         IconButton {
                             visible: model.state !== "dispatching"
+                                     && model.state !== "unresolved"
                                      && model.state !== "sent"
                             implicitWidth: 20; implicitHeight: 20
                             radius: AppTheme.radiusSm
@@ -2103,6 +2113,7 @@ Item {
                         }
                         IconButton {
                             visible: model.isImage && model.state !== "dispatching"
+                                     && model.state !== "unresolved"
                                      && model.previewSource
                                      && (model.mime || "") !== "image/svg+xml"
                             implicitWidth: 20; implicitHeight: 20
@@ -2116,6 +2127,7 @@ Item {
                             objectName: "composerSpoilerToggle"
                             visible: model.spoilerAllowed === true
                                      && model.state !== "dispatching"
+                                     && model.state !== "unresolved"
                             implicitWidth: 20; implicitHeight: 20
                             radius: AppTheme.radiusSm
                             iconName: "visibility_off"
@@ -2844,10 +2856,11 @@ Item {
                                 richAutocorrect.cursorMoved()
                                 richSpellTimer.restart()
                             }
+                            Keys.forwardTo: [emojiPopup.dialogKeyTarget]
                             Keys.onReturnPressed: (event) => root._richReturn(event)
                             Keys.onEnterPressed: (event) => root._richReturn(event)
                             Keys.onShortcutOverride: (event) => {
-                                if (root._vimOverride(event)) {
+                                if (root._vimOverride(event) || emojiPopup.claimsShortcut(event)) {
                                     event.accepted = true
                                     return
                                 }
@@ -3126,10 +3139,11 @@ Item {
                             spellTimer.restart()
                         }
                         onWidthChanged: spellTimer.restart()
+                        Keys.forwardTo: [emojiPopup.dialogKeyTarget]
                         Keys.onReturnPressed: (event) => root._plainReturn(event)
                         Keys.onEnterPressed: (event) => root._plainReturn(event)
                         Keys.onShortcutOverride: (event) => {
-                            if (root._vimOverride(event)) {
+                            if (root._vimOverride(event) || emojiPopup.claimsShortcut(event)) {
                                 event.accepted = true
                                 return
                             }

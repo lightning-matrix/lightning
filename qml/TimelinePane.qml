@@ -8,6 +8,18 @@ Rectangle {
     id: root
     property ConversationPane pane: app.focusedPane
 
+    Keys.onShortcutOverride: (event) => {
+        if (selectionBar.claimsSubmit(event))
+            event.accepted = true
+    }
+    Keys.onPressed: (event) => {
+        if (!selectionBar.claimsSubmit(event))
+            return
+        event.accepted = true
+        if (!event.isAutoRepeat)
+            selectionBar.submit()
+    }
+
     property string replySelectionTarget: ""
     onPaneChanged: replySelectionTarget = ""
 
@@ -6387,6 +6399,7 @@ Rectangle {
         }
 
         Rectangle {
+            id: selectionBar
             objectName: "messageSelectionBar"
             visible: app.forward.selecting === true
             Layout.fillWidth: true
@@ -6438,6 +6451,7 @@ Rectangle {
                     }
                 }
                 AppButton {
+                    id: forwardSelectedButton
                     objectName: "forwardSelectedButton"
                     text: qsTr("Forward…")
                     kind: "primary"
@@ -6445,6 +6459,28 @@ Rectangle {
                     enabled: app.forward.selectedCount > 0
                     onClicked: forwardSelectionDialog.openDialog()
                 }
+            }
+            function ownsSubmitFocus() {
+                for (let focused = root.Window.activeFocusItem; focused; focused = focused.parent) {
+                    if (focused.inputMethodHints !== undefined && focused.cursorPosition !== undefined)
+                        return false
+                    if (focused === root)
+                        return true
+                }
+                return false
+            }
+
+            function claimsSubmit(event) {
+                return selectionBar.visible && forwardSelectedButton.enabled
+                    && !app.appLock.locked && app.currentScreen === 1 && app.loggedIn
+                    && !app.accountSwitching && root.isFocusedPane && !root.focusInOverlay
+                    && app.forward.sourceRoomId === pane.roomId && !app.forward.busy
+                    && !forwardSelectionDialog.visible && selectionBar.ownsSubmitFocus()
+                    && app.shortcuts.dialogActionForKey(event.key, event.modifiers) === "dialog.submit"
+                    && !app.hasOpenPopup(root)
+            }
+            function submit() {
+                forwardSelectedButton.clicked()
             }
             Shortcut {
                 sequence: "Escape"
