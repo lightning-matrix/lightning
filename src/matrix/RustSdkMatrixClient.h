@@ -67,10 +67,11 @@ public:
     static void retireRustHandleAsync(void *handle, const QString &typingRoom,
                                       const RetiringSignIn &signIn,
                                       QPointer<RustSdkMatrixClient> sink,
+                                      quint64 retiringGeneration,
                                       quint64 storeOwnershipSerial = 0,
                                       lightning::accounts::StoreOwnershipRegistry *storeRegistry
                                       = nullptr,
-                                      quint64 handleGeneration = 0);
+                                      AttachmentSources attachmentSources = {});
 
     void persistRetiredSessionTokens();
 
@@ -205,6 +206,7 @@ public:
     void cancelSsoLogin() override;
     bool isLoggedIn() const override { return m_loggedIn; }
     QString currentUserId() const override { return m_userId; }
+    quint64 sessionGeneration() const override { return m_handleGeneration; }
     QString homeserverUrl() const override { return m_homeserver; }
 
     void startSync() override;
@@ -387,6 +389,9 @@ public:
                          const QString &ns,
                          const QString &action, const QString &argA,
                          const QString &argB, quint64 opId) override;
+    void saveStickerRoomPack(const QString &roomId, const QString &stateKey,
+                             const QString &ns, const QString &payload,
+                             quint64 opId) override;
     bool supportsRoomBanners() const override { return true; }
     void fetchRoomBanner(const QString &roomId, quint64 opId) override;
     void setRoomBanner(const QString &roomId, const QString &localPath,

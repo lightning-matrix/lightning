@@ -1027,16 +1027,17 @@ RetiredSignIns &retiredSignIns()
 void RustSdkMatrixClient::retireRustHandleAsync(void *handle,
                                                 const QString &typingRoom)
 {
-    retireRustHandleAsync(handle, typingRoom, RetiringSignIn{}, {});
+    retireRustHandleAsync(handle, typingRoom, RetiringSignIn{}, {}, 0);
 }
 
 void RustSdkMatrixClient::retireRustHandleAsync(void *handle,
                                                 const QString &typingRoom,
                                                 const RetiringSignIn &signIn,
                                                 QPointer<RustSdkMatrixClient> sink,
+                                                quint64 retiringGeneration,
                                                 quint64 storeOwnershipSerial,
                                                 lightning::accounts::StoreOwnershipRegistry *storeRegistry,
-                                                quint64 handleGeneration)
+                                                AttachmentSources attachmentSources)
 {
     if (!handle)
         return;
@@ -1046,8 +1047,9 @@ void RustSdkMatrixClient::retireRustHandleAsync(void *handle,
         ++retiredSignIns().retiring[signIn.userId];
     }
     rustRetirementPool().start([handle, typingRoom, signIn, sink, tracked,
-                                storeOwnershipSerial, storeRegistry,
-                                handleGeneration] {
+                                retiringGeneration, storeOwnershipSerial,
+                                storeRegistry,
+                                attachmentSources = std::move(attachmentSources)]() mutable {
         QElapsedTimer teardown;
         teardown.start();
         if (!typingRoom.isEmpty()) {
@@ -1088,6 +1090,7 @@ void RustSdkMatrixClient::retireRustHandleAsync(void *handle,
             owned ? mx_rust_destroy_and_report_owned(handle, rustSerial)
                   : mx_rust_destroy_and_report(handle));
         const qint64 destroyMs = teardown.elapsed();
+        attachmentSources.clear();
         bool rotatedWhileClosing = false;
         if (ledger) {
             const QString json = takeRustString(mx_rust_token_ledger_latest(ledger));
@@ -1149,12 +1152,12 @@ void RustSdkMatrixClient::retireRustHandleAsync(void *handle,
                     });
             }
         }
-        if (handleGeneration != 0 && QCoreApplication::instance()) {
+        if (retiringGeneration != 0 && QCoreApplication::instance()) {
             QMetaObject::invokeMethod(QCoreApplication::instance(),
-                                      [sink, handleGeneration, importJoined,
+                                      [sink, retiringGeneration, importJoined,
                                        importReceipt] {
                 if (sink)
-                    Q_EMIT sink->rustHandleRetired(handleGeneration,
+                    Q_EMIT sink->rustHandleRetired(retiringGeneration,
                                                    importJoined, importReceipt);
             }, Qt::QueuedConnection);
         }
@@ -1168,6 +1171,13 @@ void RustSdkMatrixClient::retireRustHandleAsync(void *handle,
             QMetaObject::invokeMethod(QCoreApplication::instance(), [sink] {
                 if (sink)
                     sink->persistRetiredSessionTokens();
+            }, Qt::QueuedConnection);
+        }
+        if (QCoreApplication::instance()) {
+            QMetaObject::invokeMethod(QCoreApplication::instance(),
+                                      [sink, retiringGeneration] {
+                if (sink)
+                    Q_EMIT sink->backendRetired(retiringGeneration);
             }, Qt::QueuedConnection);
         }
     });
@@ -1444,10 +1454,14 @@ void RustSdkMatrixClient::releaseRustHandle()
     if (!m_rustHandle)
         return;
     retireOperationLifecycle(m_lifecycle.activeGeneration());
-    Q_EMIT sendsAbandoned();
-
     void *retiring = m_rustHandle;
     const quint64 retiringGeneration = m_handleGeneration;
+    auto attachmentSources = takeAttachmentSources(retiringGeneration);
+    if (!attachmentSources.isEmpty())
+        qCInfo(lcRust) << "attachment sends unresolved at retirement"
+                       << "generation=" << retiringGeneration
+                       << "pending=" << attachmentSources.size();
+    Q_EMIT sendsAbandoned();
     const QString typingRoom = m_typingRoom;
     m_typingRoom.clear();
     RetiringSignIn signIn;
@@ -1481,8 +1495,9 @@ void RustSdkMatrixClient::releaseRustHandle()
     m_pagination.clear();
 
     retireRustHandleAsync(retiring, typingRoom, signIn,
-                          QPointer<RustSdkMatrixClient>(this), storeSerial,
-                          storeRegistry, retiringGeneration);
+                          QPointer<RustSdkMatrixClient>(this),
+                          retiringGeneration, storeSerial, storeRegistry,
+                          std::move(attachmentSources));
 }
 
 void RustSdkMatrixClient::login(const QString &homeserver,
@@ -4863,6 +4878,28 @@ void RustSdkMatrixClient::editStickerPack(
     }
 }
 
+void RustSdkMatrixClient::saveStickerRoomPack(
+    const QString &roomId, const QString &stateKey, const QString &ns,
+    const QString &payload, quint64 opId)
+{
+    if (!m_loggedIn || !m_rustHandle || roomId.isEmpty()) {
+        Q_EMIT stickerPackEditFinished(opId, false, QStringLiteral("rejected"),
+                                       QString());
+        return;
+    }
+    const QByteArray room = roomId.toUtf8();
+    const QByteArray key = stateKey.toUtf8();
+    const QByteArray dialect = ns.toUtf8();
+    const QByteArray body = payload.toUtf8();
+    const QString result = takeRustString(mx_rust_stickers_save_room_pack(
+        m_rustHandle, room.constData(), key.constData(), dialect.constData(),
+        body.constData(), opId));
+    if (!result.isEmpty()) {
+        Q_EMIT stickerPackEditFinished(opId, false, QStringLiteral("rejected"),
+                                       QString());
+    }
+}
+
 void RustSdkMatrixClient::addStickerToUserPack(
     const QString &shortcode, const QString &url, const QString &body,
     const QString &mimetype, quint64 width, quint64 height, quint64 size,
@@ -7703,6 +7740,18 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
     if (type == QLatin1String("room_refreshed")) {
         const QJsonObject room = event.value(QStringLiteral("room")).toObject();
         if (matrix::rust_rooms::applyRoomRefresh({m_rooms, m_roomOrder}, room)) {
+            if (qEnvironmentVariableIsSet("LIGHTNING_UNREAD_TRACE")) {
+                qCDebug(lcRust).noquote()
+                    << "unread-trace row-refreshed room="
+                    << matrix::e2ee::redactId(room.value(QStringLiteral("id")).toString())
+                    << "unread=" << room.value(QStringLiteral("unread_count")).toInt()
+                    << "highlight=" << room.value(QStringLiteral("highlight_count")).toInt()
+                    << "has_unread=" << room.value(QStringLiteral("has_unread_messages")).toBool()
+                    << "unread_threads_only="
+                    << room.value(QStringLiteral("unread_threads_only")).toBool()
+                    << "mention_in_threads="
+                    << room.value(QStringLiteral("mention_in_threads")).toBool();
+            }
             observeHighlightCounts(QJsonArray{ room });
             noteRoomsChanged();
         }
@@ -16595,7 +16644,9 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
         Q_EMIT attachmentQueueFinished(
             opId(), event.value(QStringLiteral("room_id")).toString(),
             event.value(QStringLiteral("ok")).toBool(),
-            event.value(QStringLiteral("category")).toString());
+            event.value(QStringLiteral("category")).toString(),
+            event.value(QStringLiteral("accepted")).toBool(),
+            event.value(QStringLiteral("transaction_id")).toString());
         return true;
     }
 
