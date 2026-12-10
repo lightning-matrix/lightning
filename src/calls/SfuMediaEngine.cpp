@@ -435,14 +435,19 @@ bool parseCandidateInit(const QString &json, QString *candidate,
 
 namespace {
 void announceBlocked(SfuMediaEngine *engine, const QString &streamId,
-                     const QString &reason)
+                     const QString &reason, quint64 generation,
+                     const QString &trackId, quint64 probeId,
+                     const std::shared_ptr<std::atomic<bool>> &live)
 {
     if (!engine)
         return;
     QMetaObject::invokeMethod(
         engine,
-        [engine, streamId, reason] {
-            Q_EMIT engine->remoteMediaBlocked(streamId, reason);
+        [engine, streamId, reason, generation, trackId, probeId, live] {
+            if (!reason.isEmpty() && live && !live->load())
+                return;
+            Q_EMIT engine->remoteMediaBlocked(streamId, reason, generation,
+                                              trackId, probeId);
         },
         Qt::QueuedConnection);
 }
@@ -610,13 +615,27 @@ void SfuMediaEngine::splitVp9SpatialLayers(GstPad *depaySink)
 
 namespace {
 
-enum class CryptoDropCause { None, NoKey, Undecryptable };
+QString finiteReceiveBlockReason(CallFrameCryptor::DecryptFailure reason)
+{
+    switch (reason) {
+    case CallFrameCryptor::DecryptFailure::NoKeyForIndex:
+        return QStringLiteral("no_key");
+    case CallFrameCryptor::DecryptFailure::AuthTag:
+        return QStringLiteral("authentication_failure");
+    default:
+        return QStringLiteral("unknown");
+    }
+}
 
 struct CryptoProbeCtx {
     SfuMediaEngine *engine = nullptr;
     std::shared_ptr<SfuMediaEngine::ProbeGate> gate;
     std::shared_ptr<CallFrameCryptor> cryptor;
     QString streamId;
+    QString trackId;
+    quint64 generation = 0;
+    quint64 probeId = 0;
+    std::shared_ptr<std::atomic<bool>> live;
     bool encrypting = false;
     bool video = false;
     bool h264 = false;
@@ -653,7 +672,8 @@ struct CryptoProbeCtx {
     bool histogramDirty = false;
     bool saidUnexpectedCiphertext = false;
     SfuMediaEngine::BlockedRunPolicy blocked;
-    CryptoDropCause lastCause = CryptoDropCause::None;
+    QString lastReason;
+    QString announcedReason;
     SfuMediaEngine::BlockedRunPolicy ciphertext;
     quint64 ciphertextShaped = 0;
 };
@@ -661,15 +681,25 @@ struct CryptoProbeCtx {
 static void noteCryptoOutcome(CryptoProbeCtx *ctx, bool failed)
 {
     bool raise = false;
-    if (!ctx->blocked.note(failed, &raise))
-        return;
+    const bool transitioned = ctx->blocked.note(failed, &raise);
     if (ctx->encrypting || !ctx->engine)
         return;
-    announceBlocked(ctx->engine, ctx->streamId,
-                    !raise ? QString()
-                           : ctx->lastCause == CryptoDropCause::NoKey
-                               ? QStringLiteral("no_key")
-                               : QStringLiteral("undecryptable"));
+    if (!ctx->blocked.announced) {
+        if (transitioned && !raise) {
+            ctx->announcedReason.clear();
+            announceBlocked(ctx->engine, ctx->streamId, QString(),
+                            ctx->generation, ctx->trackId, ctx->probeId,
+                            ctx->live);
+        }
+        return;
+    }
+    const QString reason = ctx->lastReason.isEmpty()
+        ? QStringLiteral("unknown") : ctx->lastReason;
+    if (!transitioned && ctx->announcedReason == reason)
+        return;
+    ctx->announcedReason = reason;
+    announceBlocked(ctx->engine, ctx->streamId, reason, ctx->generation,
+                    ctx->trackId, ctx->probeId, ctx->live);
 }
 
 static void noteClearFrameShape(CryptoProbeCtx *ctx, GstBuffer *buffer,
@@ -891,6 +921,14 @@ void cryptoProbeCtxFree(void *data)
         closeServerInjectedBurst(ctx);
         if (ctx->histogramDirty)
             logDecryptHistogram(ctx, "final");
+        if (ctx->live)
+            ctx->live->store(false);
+        if (ctx->blocked.announced) {
+            ctx->announcedReason.clear();
+            announceBlocked(ctx->engine, ctx->streamId, QString(),
+                            ctx->generation, ctx->trackId, ctx->probeId,
+                            ctx->live);
+        }
     }
     delete ctx;
 }
@@ -1038,7 +1076,7 @@ GstPadProbeReturn cryptoProbe(GstPad *pad, GstPadProbeInfo *info,
             if (ctx->streamInfo) ctx->streamInfo->dropped.fetch_add(1);
             if (ctx->totalDropped)
                 ctx->totalDropped->fetch_add(1);
-            ctx->lastCause = CryptoDropCause::NoKey;
+            ctx->lastReason = QStringLiteral("no_key");
             noteCryptoOutcome(ctx,true);
             if (!ctx->encrypting) {
                 ++ctx->ringEmpty;
@@ -1117,7 +1155,7 @@ GstPadProbeReturn cryptoProbe(GstPad *pad, GstPadProbeInfo *info,
         if (ctx->streamInfo) ctx->streamInfo->dropped.fetch_add(1);
         if (ctx->totalDropped)
             ctx->totalDropped->fetch_add(1);
-        ctx->lastCause = CryptoDropCause::Undecryptable;
+        ctx->lastReason = finiteReceiveBlockReason(why.reason);
         noteCryptoOutcome(ctx,true);
         const int reasonBit = static_cast<int>(why.reason);
         const bool reasonKnown =
@@ -9000,6 +9038,7 @@ void SfuMediaEngine::installEncryptProbe(GstPad *pad, bool video,
         return;
     auto *ctx = new CryptoProbeCtx;
     ctx->engine = this;
+    ctx->generation = m_generation.load();
     ctx->gate = std::move(gate);
     ctx->cryptor = std::shared_ptr<CallFrameCryptor>(m_sendCryptor.get(),
                                                      [](CallFrameCryptor *) {});
@@ -9018,14 +9057,19 @@ void SfuMediaEngine::installEncryptProbe(GstPad *pad, bool video,
 void SfuMediaEngine::installDecryptProbe(GstPad *pad, bool video,
                                          const QString &streamId,
                                          const QString &videoCodec,
-                                         StreamInfoPtr stats)
+                                         StreamInfoPtr stats,
+                                         const QString &trackId)
 {
     if (!pad)
         return;
     auto *ctx = new CryptoProbeCtx;
     ctx->streamInfo = std::move(stats);
     ctx->engine = this;
+    ctx->generation = m_generation.load();
     ctx->streamId = streamId;
+    ctx->trackId = trackId;
+    ctx->probeId = m_nextProbeId.fetch_add(1) + 1;
+    ctx->live = std::make_shared<std::atomic<bool>>(true);
     recvCryptorFor(streamId);
     ctx->encrypting = false;
     ctx->video = video;
@@ -11505,7 +11549,8 @@ bool SfuMediaEngine::prepareReceiveChain(GstElement *pipeline,
         if (streamInfo)
             streamInfo->encoder = streamInfoFactory(bin, "videodec");
         if (GstPad *framePad = gst_element_get_static_pad(depay, "src")) {
-            installDecryptProbe(framePad, video, streamId, videoCodec, streamInfo);
+            installDecryptProbe(framePad, video, streamId, videoCodec, streamInfo,
+                                trackKey);
             decryptProbeInstalled = true;
             gst_object_unref(framePad);
         }

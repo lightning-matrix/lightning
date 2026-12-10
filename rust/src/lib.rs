@@ -215,6 +215,7 @@ struct RustClient {
     dm_creates: Arc<rooms::DmCreateRegistry>,
     call_media_capable: Arc<std::sync::atomic::AtomicBool>,
     sfu: sfu::SfuState,
+    rtc_call: rtc::RtcCallRegistry,
     rtc_membership_delays: Arc<tokio::sync::Mutex<rtc::MembershipDelayRegistry>>,
     rtc_membership_operations: Arc<Mutex<rtc::MembershipOperations>>,
     sfu_generation: Arc<std::sync::atomic::AtomicU64>,
@@ -393,6 +394,7 @@ impl RustClient {
             outbox_session: Arc::new(Mutex::new(outbox::Session::default())),
             identities: Arc::new(identities::Registry::new()),
             sfu: sfu::SfuState::default(),
+            rtc_call: Arc::new(Mutex::new(None)),
             rtc_membership_delays: Arc::new(tokio::sync::Mutex::new(rtc::MembershipDelayRegistry::default())),
             rtc_membership_operations: Arc::new(Mutex::new(rtc::MembershipOperations::default())),
             sfu_generation: Arc::new(std::sync::atomic::AtomicU64::new(0)),
@@ -2175,6 +2177,7 @@ pub unsafe extern "C" fn mx_rust_start_sync(ptr: *mut c_void) {
         let active_subscription = Arc::clone(&bridge.active_room_subscription);
         let sync_timelines = Arc::clone(&bridge.timelines);
         let sync_media_capable = Arc::clone(&bridge.call_media_capable);
+        let sync_rtc_call = Arc::clone(&bridge.rtc_call);
         let sync_verification_live: VerificationLive = {
             let request = Arc::clone(&bridge.active_request);
             let sas = Arc::clone(&bridge.active_sas);
@@ -2210,8 +2213,8 @@ pub unsafe extern "C" fn mx_rust_start_sync(ptr: *mut c_void) {
                         sync_client, events, sync_search_index, sync_index_all,
                         sync_index_shutdown, sync_mode, room_list_slot,
                         entries_slot, active_subscription, sync_timelines,
-                        sync_media_capable, sync_verification_live, sync_notify,
-                        sync_bridge_id, sync_trust, cancel_rx,
+                        sync_media_capable, sync_rtc_call, sync_verification_live,
+                        sync_notify, sync_bridge_id, sync_trust, cancel_rx,
                     )) => {}
                     _ = stale_invites => {}
                     _ = lost_rooms => {}
@@ -3157,19 +3160,70 @@ pub unsafe extern "C" fn mx_rust_send_read_receipt(
             let event_id = in_room_receipt_target(&room, event_id).await;
             let (receipt_type, thread, event_id) = automatic_receipt(event_id, mode, unthreaded);
             let moved = event_id.as_str() != answered;
+            let mut accepted = event_id.clone();
+            use matrix_sdk::ruma::{api::client::receipt::create_receipt::v3::ReceiptType,
+                events::receipt::ReceiptThread};
+            let thread_kind = match &thread {
+                ReceiptThread::Main => "main",
+                ReceiptThread::Unthreaded => "unthreaded",
+                ReceiptThread::Thread(_) => "thread",
+                _ => "unknown",
+            };
+            let receipt_kind = match &receipt_type {
+                ReceiptType::Read => "read",
+                ReceiptType::ReadPrivate => "read_private",
+                ReceiptType::FullyRead => "fully_read",
+                _ => "unknown",
+            };
             let mut sent = room
-                .send_single_receipt(receipt_type.clone(), thread.clone(), event_id)
+                .send_single_receipt(receipt_type.clone(), thread.clone(), event_id.clone())
                 .await;
             if moved && sent.is_err() {
                 if let Ok(original) = EventId::parse(&answered) {
-                    sent = room.send_single_receipt(receipt_type, thread, original).await;
+                    sent = room
+                        .send_single_receipt(receipt_type, thread, original.clone())
+                        .await;
+                    if sent.is_ok() {
+                        accepted = original;
+                    }
                 }
             }
+            if std::env::var_os("LIGHTNING_UNREAD_TRACE").is_some() {
+                eprintln!(
+                    "unread-trace receipt room={} event={} target={} type={} thread={} moved={} ok={}",
+                    redact_matrix_id(room_id.as_str()),
+                    redact_matrix_id(&answered),
+                    redact_matrix_id(accepted.as_str()),
+                    receipt_kind,
+                    thread_kind,
+                    moved,
+                    sent.is_ok(),
+                );
+            }
             match sent {
-                Ok(()) => enqueue(&events, json!({
-                    "type": "read_marker_advanced", "room_id": room_id,
-                    "event_id": answered
-                })),
+                Ok(()) => {
+                    enqueue(&events, json!({
+                        "type": "read_marker_advanced", "room_id": room_id,
+                        "event_id": answered
+                    }));
+                    // The SDK leaves the unread counts to the next sync; clear
+                    // the row now only when this receipt is the newest event.
+                    let (payload, clears_now) =
+                        room_payload_after_receipt(&room, &accepted, false).await;
+                    if std::env::var_os("LIGHTNING_UNREAD_TRACE").is_some() {
+                        eprintln!(
+                            "unread-trace row-refresh room={} local_clear={} unread={} highlight={} has_unread={}",
+                            redact_matrix_id(room_id.as_str()),
+                            clears_now,
+                            payload["unread_count"],
+                            payload["highlight_count"],
+                            payload["has_unread_messages"],
+                        );
+                    }
+                    enqueue(&events, json!({
+                        "type": "room_refreshed", "room": payload
+                    }));
+                }
                 Err(error) => {
                     let mut event = roomaction::failure_event("read_receipt", &error, 1);
                     event["room_id"] = json!(room_id);
@@ -3447,6 +3501,54 @@ pub(crate) fn receipt_target_past_relations(
     }
 }
 
+async fn newest_cached_event_id(room: &Room) -> Option<OwnedEventId> {
+    match room.event_cache().await {
+        Ok((cache, _drop_handles)) => cache.events().await.ok().and_then(|events| {
+            events.iter().rev().find_map(|event| event.event_id())
+        }),
+        Err(_) => None,
+    }
+}
+
+pub(crate) fn receipt_clears_row(
+    target: &EventId,
+    cache_newest: Option<&EventId>,
+    latest_event: Option<&EventId>,
+    fetched_fallback: bool,
+) -> bool {
+    match cache_newest.or(latest_event) {
+        Some(newest) => newest.as_str() == target.as_str(),
+        // The fetched-newest fallback only exists when nothing is cached.
+        None => fetched_fallback,
+    }
+}
+
+fn clear_row_for_local_receipt(payload: &mut serde_json::Value) {
+    payload["unread_count"] = json!(0);
+    payload["highlight_count"] = json!(0);
+    payload["has_unread_messages"] = json!(false);
+}
+
+async fn room_payload_after_receipt(
+    room: &Room,
+    target: &EventId,
+    fetched_fallback: bool,
+) -> (serde_json::Value, bool) {
+    let mut payload = room_payload(room).await;
+    let cache_newest = newest_cached_event_id(room).await;
+    let latest_event = room.latest_event().event_id();
+    let clears_now = receipt_clears_row(
+        target,
+        cache_newest.as_deref(),
+        latest_event.as_deref(),
+        fetched_fallback,
+    );
+    if clears_now {
+        clear_row_for_local_receipt(&mut payload);
+    }
+    (payload, clears_now)
+}
+
 async fn in_room_receipt_target(room: &Room, chosen: OwnedEventId) -> OwnedEventId {
     let Ok((cache, _drop_handles)) = room.event_cache().await else {
         return chosen;
@@ -3522,13 +3624,16 @@ pub unsafe extern "C" fn mx_rust_mark_room_read(
         bridge.spawn_room_action(async move {
             let delays = &roomaction::ROOM_ACTION_RETRY_DELAYS;
             let latest = resolve_mark_read_target(&room).await;
+            let receipt_target = latest.clone();
             let mut failure: Option<(matrix_sdk::Error, u32)> = None;
+            let mut receipt_ok = false;
             if let Some(event_id) = latest {
                 let (result, attempts) = roomaction::with_transport_retry(delays, || {
                     let room = room.clone();
                     let receipts = receipts_for_mode(event_id.clone(), mode);
                     async move { room.send_multiple_receipts(receipts).await }
                 }).await;
+                receipt_ok = result.is_ok();
                 if let Err(error) = result {
                     failure = Some((error, attempts));
                 }
@@ -3537,14 +3642,39 @@ pub unsafe extern "C" fn mx_rust_mark_room_read(
             if let Err(error) = result {
                 failure.get_or_insert((error, attempts));
             }
+            if std::env::var_os("LIGHTNING_UNREAD_TRACE").is_some() {
+                let receipt_kind = if matches!(mode, 1 | 2) {
+                    "read_private+fully_read"
+                } else {
+                    "read+fully_read"
+                };
+                let target = receipt_target
+                    .as_ref()
+                    .map(|id| redact_matrix_id(id.as_str()))
+                    .unwrap_or_else(|| "<none>".to_owned());
+                eprintln!(
+                    "unread-trace mark-read room={} event={} target={} type={} thread=main ok={}",
+                    redact_matrix_id(room_id.as_str()),
+                    target,
+                    target,
+                    receipt_kind,
+                    receipt_ok,
+                );
+            }
             match failure {
                 None => {
                     enqueue(&events, json!({
                         "type": "read_marker_advanced", "room_id": room_id
                     }));
                     // One room, not the whole list: a bulk pass marks rooms one by one.
+                    let payload = match receipt_target.as_ref() {
+                        Some(target) => {
+                            room_payload_after_receipt(&room, &**target, true).await.0
+                        }
+                        None => room_payload(&room).await,
+                    };
                     enqueue(&events, json!({
-                        "type": "room_refreshed", "room": room_payload(&room).await
+                        "type": "room_refreshed", "room": payload
                     }));
                 }
                 Some((error, attempts)) => {
@@ -8918,12 +9048,36 @@ pub unsafe extern "C" fn mx_rust_stickers_edit_pack(
             }
             "set_name" => stickers::PackEdit::SetName { name: arg_a },
             "set_usage" => stickers::PackEdit::SetUsage { usage: arg_a },
+            "create_user_pack" => {
+                stickers::PackEdit::CreateUserPack { name: arg_a, usage: arg_b }
+            }
             "set_body" => stickers::PackEdit::SetBody { key: arg_a, body: arg_b },
             "delete_pack" => stickers::PackEdit::DeletePack,
             "remove_pack" => stickers::PackEdit::RemovePack,
             _ => return Err("unknown pack edit".to_owned()),
         };
         stickers::edit_pack(bridge, op_id, room_id, state_key, edit, namespace)
+            .map(|_| String::new())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_stickers_save_room_pack(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    state_key: *const c_char,
+    ns: *const c_char,
+    payload_json: *const c_char,
+    op_id: u64,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        let state_key = unsafe { cstr_arg(state_key) }?;
+        let namespace_text = unsafe { cstr_arg(ns) }?;
+        let namespace = pack_namespace(&namespace_text)?;
+        let payload = unsafe { cstr_arg(payload_json) }?;
+        stickers::save_room_pack(bridge, op_id, room_id, state_key, namespace, payload)
             .map(|_| String::new())
     })
 }
@@ -15611,6 +15765,7 @@ async fn run_authoritative_sync(
     active_subscription: Arc<Mutex<warm_rooms::SubscriptionSet>>,
     timelines: Arc<timeline::TimelineRegistry>,
     call_media_capable: Arc<std::sync::atomic::AtomicBool>,
+    rtc_call: rtc::RtcCallRegistry,
     verification_live: VerificationLive,
     sync_notify: Arc<syncnotify::SyncNotify>,
     bridge_id: u64,
@@ -15624,6 +15779,11 @@ async fn run_authoritative_sync(
     let _rtc_guards = background
         .is_none()
         .then(|| rtc::register_rtc_handlers(&client, &events, &timelines, bridge_id, trust));
+    let _call_key_hook = background
+        .is_none()
+        .then(|| rtc::register_call_key_hook(
+            &client, &events, &timelines, &rtc_call))
+        .flatten();
     let _aggregator = background.as_ref().map(|bg| {
         let task = tokio::spawn(bgsession::run_aggregator(client.clone(), Arc::clone(bg)));
         bg.set_aggregator(Some(task.abort_handle()));
@@ -17789,6 +17949,16 @@ async fn room_payload(room: &Room) -> serde_json::Value {
         matrix_sdk::RoomState::Left | matrix_sdk::RoomState::Banned => "left",
     };
     let direct_targets: Vec<String> = room.direct_targets().iter().map(ToString::to_string).collect();
+    let latest_event = room.latest_event();
+    let latest_event_id = latest_event.event_id();
+    let receipt_covers_latest = room
+        .read_receipts()
+        .latest_active
+        .is_some_and(|receipt| {
+            latest_event_id
+                .as_deref()
+                .is_some_and(|latest| receipt.event_id.as_str() == latest.as_str())
+        });
     let notifications = room.unread_notification_counts();
     let (unread_count, highlight_count) = unread_and_highlight_counts(
         room.encryption_state().is_encrypted(),
@@ -17797,21 +17967,6 @@ async fn room_payload(room: &Room) -> serde_json::Value {
         notifications.notification_count,
         notifications.highlight_count,
     );
-    if std::env::var_os("LIGHTNING_UNREAD_TRACE").is_some() {
-        let state = room.encryption_state();
-        eprintln!(
-            "unread-trace room={} encryption={} path={} client_notif={} client_mentions={} server_notif={} server_highlight={} -> unread={} highlight={}",
-            redact_matrix_id(room.room_id().as_str()),
-            if state.is_encrypted() { "encrypted" } else if state.is_unknown() { "unknown" } else { "plain" },
-            if state.is_encrypted() { "client-only" } else { "max-of-both" },
-            room.num_unread_notifications(),
-            room.num_unread_mentions(),
-            notifications.notification_count,
-            notifications.highlight_count,
-            unread_count,
-            highlight_count,
-        );
-    }
     let mut thread_claim = unread_in_threads_only(
         room.encryption_state().is_encrypted(),
         room.read_receipts().latest_active.is_some(),
@@ -17820,15 +17975,39 @@ async fn room_payload(room: &Room) -> serde_json::Value {
         notifications.notification_count,
         notifications.highlight_count,
     );
+    let held_thread_unread = if thread_claim.0 {
+        held_unread_thread_messages(room).await
+    } else {
+        0
+    };
     if thread_claim.0 {
         thread_claim = thread_only_held(
             thread_claim,
-            held_unread_thread_messages(room).await,
+            held_thread_unread,
             notifications.notification_count,
             notifications.highlight_count,
         );
     }
     let (unread_threads_only, mention_in_threads) = thread_claim;
+    if std::env::var_os("LIGHTNING_UNREAD_TRACE").is_some() {
+        let state = room.encryption_state();
+        eprintln!(
+            "unread-trace room={} encryption={} path={} receipt_at_latest={} client_notif={} client_mentions={} server_notif={} server_highlight={} held_threads={} unread_threads_only={} mention_in_threads={} -> unread={} highlight={}",
+            redact_matrix_id(room.room_id().as_str()),
+            if state.is_encrypted() { "encrypted" } else if state.is_unknown() { "unknown" } else { "plain" },
+            if state.is_encrypted() { "client-only" } else { "max-of-both" },
+            receipt_covers_latest,
+            room.num_unread_notifications(),
+            room.num_unread_mentions(),
+            notifications.notification_count,
+            notifications.highlight_count,
+            held_thread_unread,
+            unread_threads_only,
+            mention_in_threads,
+            unread_count,
+            highlight_count,
+        );
+    }
     let (inviter_user_id, inviter_display_name) = if membership == "invited" {
         match room.invite_details().await {
             Ok(invite) => (
@@ -17839,7 +18018,6 @@ async fn room_payload(room: &Room) -> serde_json::Value {
         }
     } else { (String::new(), String::new()) };
 
-    let latest_event = room.latest_event();
     let edited_original = match &latest_event {
         matrix_sdk_base::latest_event::LatestEventValue::Remote(event) => {
             match replaced_event_id(event.raw()) {
@@ -17851,7 +18029,6 @@ async fn room_payload(room: &Room) -> serde_json::Value {
     };
     let edited_ts = edited_original.as_ref().and_then(origin_server_ts_ms);
     let remembered = previewbackfill::remembered(room.own_user_id(), room.room_id());
-    let latest_event_id = latest_event.event_id();
     let utd_now = match &remembered {
         Some(previewbackfill::Remembered::Undecryptable(_, Some(id)))
             if latest_event_id.as_deref() != Some(&**id) =>
@@ -20292,6 +20469,40 @@ mod tests {
             super::unread_and_highlight_counts(false, 0, 0, 5, 1),
             (5, 1)
         );
+    }
+
+    #[test]
+    fn only_a_receipt_on_the_newest_event_clears_the_row_early() {
+        let newest = super::EventId::parse("$2:x").unwrap();
+        let older = super::EventId::parse("$1:x").unwrap();
+        assert!(super::receipt_clears_row(&newest, Some(&newest), None, false));
+        assert!(!super::receipt_clears_row(&older, Some(&newest), None, false));
+    }
+
+    #[test]
+    fn a_latest_event_receipt_fallback_clears_when_no_event_is_cached() {
+        let target = super::EventId::parse("$2:x").unwrap();
+        assert!(super::receipt_clears_row(&target, None, Some(&target), false));
+        let other = super::EventId::parse("$3:x").unwrap();
+        assert!(!super::receipt_clears_row(&target, None, Some(&other), false));
+    }
+
+    #[test]
+    fn a_fetched_newest_receipt_clears_only_when_mark_read_fetched_it() {
+        let target = super::EventId::parse("$2:x").unwrap();
+        assert!(super::receipt_clears_row(&target, None, None, true));
+        assert!(!super::receipt_clears_row(&target, None, None, false));
+    }
+
+    #[test]
+    fn a_local_receipt_clears_the_row_badge_fields() {
+        let mut payload = serde_json::json!({
+            "unread_count": 2, "highlight_count": 1, "has_unread_messages": true
+        });
+        super::clear_row_for_local_receipt(&mut payload);
+        assert_eq!(payload["unread_count"], 0);
+        assert_eq!(payload["highlight_count"], 0);
+        assert_eq!(payload["has_unread_messages"], false);
     }
 
     #[test]
@@ -30956,6 +31167,7 @@ mod sync_probe_selection_tests {
                     Arc::new(Mutex::new(Default::default())),
                     timelines,
                     Arc::new(AtomicBool::new(false)),
+                    Arc::new(Mutex::new(None)),
                     verification_live,
                     Arc::new(syncnotify::SyncNotify::default()),
                     0,
