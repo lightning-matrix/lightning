@@ -7571,7 +7571,7 @@ Orientacja EXIF: %4</translation>
 <context>
     <name>CryptoHealthModel</name>
     <message>
-        <location filename="../src/crypto/CryptoHealthModel.cpp" line="+163"/>
+        <location filename="../src/crypto/CryptoHealthModel.cpp" line="+122"/>
         <source>This backend does not support end-to-end encryption.</source>
         <translation>Ten backend nie obsługuje szyfrowania end-to-end.</translation>
     </message>
@@ -7586,22 +7586,7 @@ Orientacja EXIF: %4</translation>
         <translation>Sprawdzanie stanu szyfrowania…</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>The current recovery key has not been confirmed saved.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location line="+2"/>
-        <source>Recovery was interrupted after it started; some changes may already have been applied.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>An interrupted recovery setup still needs to be checked.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+3"/>
         <source>This session is verified and key backup is active.</source>
         <translation>Ta sesja jest zweryfikowana, a kopia zapasowa kluczy jest aktywna.</translation>
     </message>

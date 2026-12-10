@@ -7491,7 +7491,7 @@ EXIF 方向：%4</translation>
 <context>
     <name>CryptoHealthModel</name>
     <message>
-        <location filename="../src/crypto/CryptoHealthModel.cpp" line="+163"/>
+        <location filename="../src/crypto/CryptoHealthModel.cpp" line="+122"/>
         <source>This backend does not support end-to-end encryption.</source>
         <translation>此后端不支持端到端加密。</translation>
     </message>
@@ -7506,22 +7506,7 @@ EXIF 方向：%4</translation>
         <translation>正在检查加密状态…</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>The current recovery key has not been confirmed saved.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location line="+2"/>
-        <source>Recovery was interrupted after it started; some changes may already have been applied.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>An interrupted recovery setup still needs to be checked.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+3"/>
         <source>This session is verified and key backup is active.</source>
         <translation>此会话已验证，密钥备份已启用。</translation>
     </message>
