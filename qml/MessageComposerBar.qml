@@ -130,9 +130,9 @@ Item {
     }
     // Vim-style editing (Settings > Chat > Message box). The keymap lives in
     // pane.composer.vim; this file only routes keys and applies its results.
-    // Esc order in Insert: completion popup, then reply/edit/thread cancel,
-    // then Normal. In Normal: a pending count/operator, then reply/edit/thread
-    // cancel, then the key leaves the composer as before.
+    // Esc order in Insert: completion popup, then Normal. In Normal: a pending
+    // count/operator, then reply/edit/thread cancel, then the key leaves the
+    // composer as before.
     readonly property bool vimEnabled: !!app.settings
                                        && app.settings.vimComposer === true
     readonly property bool vimNormal: root.vimEnabled && pane.composer.vim.normal
@@ -842,6 +842,12 @@ Item {
     }
     EmojiCompletionPopup {
         id: emojiPopup
+        shortcutEditor: root.activeInput()
+        sharedShortcutsEnabled: !root.vimNormal && !commandPopup.visible && !mentionPopup.visible
+        onDismissRequested: {
+            root.emojiPopupDismissed = true
+            emojiPopup.close()
+        }
         onChosen: (entry) => {
             var editor = root.activeInput()
             var pos = entry.kind === "unicode"
@@ -1392,10 +1398,16 @@ Item {
     function onStickerPicked(image) {
         root.mediaSendRequested()
         var threadRoot = pane.composer.sendThreadRootId || ""
-        if (threadRoot.length > 0)
-            app.stickers.sendToThread(pane.roomId, threadRoot, image)
-        else
-            app.stickers.sendToRoom(pane.roomId, image)
+        if (threadRoot.length > 0) {
+            var replyTo = pane.composer.replyingToEventId === threadRoot
+                    ? "" : pane.composer.replyingToEventId
+            app.stickers.sendToThread(pane.roomId, threadRoot, image,
+                                      replyTo)
+        } else {
+            app.stickers.sendToRoom(pane.roomId, image,
+                                    pane.composer.replyingToEventId)
+        }
+        pane.composer.clearReplyTarget()
     }
 
     function onGifPicked(result) {
@@ -1993,6 +2005,8 @@ Item {
                                 text: {
                                     if (model.state === "failed")
                                         return model.error || qsTr("Failed")
+                                    if (model.state === "unresolved")
+                                        return model.error
                                     if (model.state === "dispatching")
                                         return qsTr("Sending…")
                                     return model.sizeLabel
@@ -2005,7 +2019,8 @@ Item {
                                 textFormat: Text.PlainText
                                 HoverHandler { id: chipErrorHover }
                                 ToolTip.visible: chipErrorHover.hovered
-                                                 && model.state === "failed"
+                                                 && (model.state === "failed"
+                                                     || model.state === "unresolved")
                                                  && (model.error || "").length > 0
                                 ToolTip.delay: 500
                                 ToolTip.text: model.error || ""
@@ -2013,6 +2028,7 @@ Item {
                         }
                         IconButton {
                             visible: model.state !== "dispatching"
+                                     && model.state !== "unresolved"
                                      && model.state !== "sent"
                             implicitWidth: 20; implicitHeight: 20
                             radius: AppTheme.radiusSm
@@ -2039,6 +2055,7 @@ Item {
                         }
                         IconButton {
                             visible: model.isImage && model.state !== "dispatching"
+                                     && model.state !== "unresolved"
                                      && model.previewSource
                                      && (model.mime || "") !== "image/svg+xml"
                             implicitWidth: 20; implicitHeight: 20
@@ -2052,6 +2069,7 @@ Item {
                             objectName: "composerSpoilerToggle"
                             visible: model.spoilerAllowed === true
                                      && model.state !== "dispatching"
+                                     && model.state !== "unresolved"
                             implicitWidth: 20; implicitHeight: 20
                             radius: AppTheme.radiusSm
                             iconName: "visibility_off"
@@ -2772,10 +2790,11 @@ Item {
                                 richAutocorrect.cursorMoved()
                                 richSpellTimer.restart()
                             }
+                            Keys.forwardTo: [emojiPopup.dialogKeyTarget]
                             Keys.onReturnPressed: (event) => root._richReturn(event)
                             Keys.onEnterPressed: (event) => root._richReturn(event)
                             Keys.onShortcutOverride: (event) => {
-                                if (root._vimOverride(event)) {
+                                if (root._vimOverride(event) || emojiPopup.claimsShortcut(event)) {
                                     event.accepted = true
                                     return
                                 }
@@ -2861,13 +2880,13 @@ Item {
                                     root.emojiPopupDismissed = true
                                     emojiPopup.close()
                                     event.accepted = true
+                                } else if (root.vimEnabled && !root.vimNormal) {
+                                    root._vimEnterNormal(richInput)
+                                    event.accepted = true
                                 } else if (pane.composer.isReplying
                                            || pane.composer.isEditing
                                            || pane.composer.inThread) {
                                     pane.composer.cancelReplyOrEdit()
-                                    event.accepted = true
-                                } else if (root.vimEnabled && !root.vimNormal) {
-                                    root._vimEnterNormal(richInput)
                                     event.accepted = true
                                 } else {
                                     event.accepted = false
@@ -3045,10 +3064,11 @@ Item {
                             spellTimer.restart()
                         }
                         onWidthChanged: spellTimer.restart()
+                        Keys.forwardTo: [emojiPopup.dialogKeyTarget]
                         Keys.onReturnPressed: (event) => root._plainReturn(event)
                         Keys.onEnterPressed: (event) => root._plainReturn(event)
                         Keys.onShortcutOverride: (event) => {
-                            if (root._vimOverride(event)) {
+                            if (root._vimOverride(event) || emojiPopup.claimsShortcut(event)) {
                                 event.accepted = true
                                 return
                             }
@@ -3134,13 +3154,13 @@ Item {
                                 root.emojiPopupDismissed = true
                                 emojiPopup.close()
                                 event.accepted = true
+                            } else if (root.vimEnabled && !root.vimNormal) {
+                                root._vimEnterNormal(input)
+                                event.accepted = true
                             } else if (pane.composer.isReplying
                                        || pane.composer.isEditing
                                        || pane.composer.inThread) {
                                 pane.composer.cancelReplyOrEdit()
-                                event.accepted = true
-                            } else if (root.vimEnabled && !root.vimNormal) {
-                                root._vimEnterNormal(input)
                                 event.accepted = true
                             } else {
                                 event.accepted = false

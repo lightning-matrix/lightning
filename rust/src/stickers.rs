@@ -41,11 +41,14 @@ use matrix_sdk::{
     deserialized_responses::RawAnySyncOrStrippedState,
     ruma::{
         events::{
-            macros::EventContent, room::ImageInfo, sticker::StickerEventContent,
+            macros::EventContent,
+            relation::{InReplyTo, Reply, Thread},
+            room::{message::Relation, ImageInfo},
+            sticker::StickerEventContent,
             AnyMessageLikeEventContent, GlobalAccountDataEvent, GlobalAccountDataEventType,
             StateEventType,
         },
-        MxcUri, OwnedMxcUri, RoomId, UInt,
+        MxcUri, OwnedEventId, OwnedMxcUri, RoomId, UInt,
     },
 };
 use serde_json::{json, Value};
@@ -1633,6 +1636,25 @@ fn sticker_image_info(mimetype: String, width: u64, height: u64, size: u64) -> I
     info
 }
 
+// A thread send with no explicit reply keeps no relation here: the SDK's
+// thread timeline attaches its own `m.thread` fallback when sending.
+fn sticker_content(
+    body: String,
+    info: ImageInfo,
+    url: OwnedMxcUri,
+    thread_root: Option<OwnedEventId>,
+    in_reply_to: Option<OwnedEventId>,
+) -> StickerEventContent {
+    let mut content = StickerEventContent::new(body, info, url);
+    content.relates_to = match (thread_root, in_reply_to) {
+        (Some(root), Some(reply)) => Some(Relation::Thread(Thread::reply(root, reply))),
+        (Some(_), None) => None,
+        (None, Some(reply)) => Some(Relation::Reply(Reply::new(InReplyTo::new(reply)))),
+        (None, None) => None,
+    };
+    content
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn send_sticker(
     bridge: &RustClient,
@@ -1644,6 +1666,7 @@ pub(crate) fn send_sticker(
     width: u64,
     height: u64,
     size: u64,
+    in_reply_to: String,
 ) -> Result<(), String> {
     // Re-check at the edge: a non-mxc source must never be sent.
     if !is_valid_mxc(&url) {
@@ -1661,10 +1684,14 @@ pub(crate) fn send_sticker(
         return Err("Rust SDK session is not logged in.".to_owned());
     };
 
-    let content = StickerEventContent::new(
+    let reply = crate::timeline::parse_reply_target(&in_reply_to)?;
+    let thread_root = crate::timeline::parse_reply_target(&thread_root_id)?;
+    let content = sticker_content(
         body,
         sticker_image_info(mimetype, width, height, size),
         OwnedMxcUri::from(url),
+        thread_root,
+        reply,
     );
 
     bridge.timelines.send_content(
@@ -2185,6 +2212,7 @@ pub(crate) enum PackEdit {
     SetBody { key: String, body: String },
     DeletePack,
     RemovePack,
+    CreateUserPack { name: String, usage: String },
 }
 
 impl PackEdit {
@@ -2229,6 +2257,18 @@ impl PackEdit {
                     Ok((out, String::new()))
                 }
             },
+            PackEdit::CreateUserPack { name, usage } => {
+                let mut content = set_pack_display_name_content(existing, name)?;
+                if !usage.is_empty() {
+                    if content.get("pack").and_then(|p| p.as_object()).is_none() {
+                        content["pack"] = json!({});
+                    }
+                    if let Some(pack) = content["pack"].as_object_mut() {
+                        pack.insert("usage".to_owned(), usage_value(usage));
+                    }
+                }
+                Ok((content, String::new()))
+            }
         }
     }
 }
@@ -2274,6 +2314,183 @@ pub(crate) fn edit_pack(
     Ok(())
 }
 
+struct BatchUpload {
+    shortcode: String,
+    body: String,
+    path: String,
+}
+
+fn batch_text(item: &Value, name: &str) -> String {
+    item.get(name).and_then(Value::as_str).unwrap_or("").to_owned()
+}
+
+fn parse_batch_edits(value: Option<&Value>) -> Result<Vec<PackEdit>, String> {
+    let mut edits = Vec::new();
+    let Some(items) = value.and_then(Value::as_array) else {
+        return Ok(edits);
+    };
+    for item in items {
+        edits.push(match item.get("op").and_then(Value::as_str) {
+            Some("remove") => PackEdit::RemoveImage { key: batch_text(item, "key") },
+            Some("rename") => {
+                let to = batch_text(item, "to");
+                if to.is_empty() {
+                    return Err("rejected".to_owned());
+                }
+                PackEdit::RenameImage { from: batch_text(item, "from"), to }
+            }
+            Some("body") => PackEdit::SetBody {
+                key: batch_text(item, "key"), body: batch_text(item, "body"),
+            },
+            _ => return Err("rejected".to_owned()),
+        });
+    }
+    Ok(edits)
+}
+
+fn parse_batch_uploads(value: Option<&Value>) -> Result<Vec<BatchUpload>, String> {
+    let mut uploads = Vec::new();
+    let Some(items) = value.and_then(Value::as_array) else {
+        return Ok(uploads);
+    };
+    for item in items {
+        let path = batch_text(item, "path");
+        if path.is_empty() {
+            return Err("rejected".to_owned());
+        }
+        uploads.push(BatchUpload {
+            shortcode: batch_text(item, "shortcode"),
+            body: batch_text(item, "body"),
+            path,
+        });
+    }
+    Ok(uploads)
+}
+
+/// One read, every collected change applied, one state event.
+pub(crate) fn save_room_pack(
+    bridge: &RustClient,
+    op_id: u64,
+    room_id: String,
+    state_key: String,
+    namespace: Namespace,
+    payload: String,
+) -> Result<(), String> {
+    if RoomId::parse(&room_id).is_err() {
+        return Err("room id is not valid".to_owned());
+    }
+    let payload: Value = serde_json::from_str(&payload)
+        .map_err(|_| "rejected".to_owned())?;
+    let edits = parse_batch_edits(payload.get("edits"))?;
+    let uploads = parse_batch_uploads(payload.get("uploads"))?;
+    let name = payload.get("name").and_then(Value::as_str).map(str::to_owned);
+    let usage = payload.get("usage").and_then(Value::as_str).map(str::to_owned);
+    let client = require_client(bridge)?;
+    let events = Arc::clone(&bridge.events);
+    let timelines = Arc::clone(&bridge.timelines);
+    let lifecycle = timelines.lifecycle();
+
+    bridge.spawn_room_action(async move {
+        let outcome = save_room_pack_inner(
+            &client, &room_id, &state_key, namespace, edits, uploads, name, usage,
+        )
+        .await;
+        if !timelines.lifecycle_current(lifecycle) {
+            return;
+        }
+        let (ok, category, shortcode) = match outcome {
+            Ok(code) => (true, String::new(), code),
+            Err(category) => (false, category, String::new()),
+        };
+        enqueue(
+            &events,
+            json!({
+                "type": "sticker_pack_edit_result",
+                "op_id": op_id,
+                "lifecycle": lifecycle,
+                "ok": ok,
+                "category": category,
+                "shortcode": shortcode,
+            }),
+        );
+    });
+    Ok(())
+}
+
+async fn save_room_pack_inner(
+    client: &matrix_sdk::Client,
+    room_id: &str,
+    state_key: &str,
+    namespace: Namespace,
+    edits: Vec<PackEdit>,
+    uploads: Vec<BatchUpload>,
+    name: Option<String>,
+    usage: Option<String>,
+) -> Result<String, String> {
+    let room = joined_room(client, room_id).map_err(|_| "unknown_room".to_owned())?;
+    if !can_manage_room_packs(client, room_id, namespace).await {
+        return Err("forbidden".to_owned());
+    }
+    let mut content =
+        base_for_edit(read_room_pack_fresh(client, room_id, state_key, namespace).await)?;
+
+    let add_usage = match namespace {
+        Namespace::Stable => "",
+        Namespace::Legacy => "sticker",
+    };
+    let mut first_code = String::new();
+    for upload in uploads {
+        let metadata = tokio::fs::metadata(&upload.path)
+            .await
+            .map_err(|_| "read_failed".to_owned())?;
+        if !metadata.is_file() || metadata.len() == 0
+            || metadata.len() > MAX_STICKER_UPLOAD_BYTES {
+            return Err("unsupported_image".to_owned());
+        }
+        let data = tokio::fs::read(&upload.path)
+            .await
+            .map_err(|_| "read_failed".to_owned())?;
+        let mime_str = crate::rooms::sniff_image_mime(&data)
+            .ok_or_else(|| "unsupported_image".to_owned())?;
+        let mime: mime::Mime = mime_str
+            .parse()
+            .map_err(|_| "unsupported_image".to_owned())?;
+        let size = data.len() as u64;
+        let (width, height) = header_dimensions(&data);
+        let uploaded = client
+            .media()
+            .upload(&mime, data, None)
+            .await
+            .map_err(|_| "upload_failed".to_owned())?;
+        let (next, code) = add_image_to_pack_content(
+            content, propose_shortcode(&upload.shortcode), uploaded.content_uri.to_string(),
+            one_line(&upload.body, MAX_BODY_CHARS), mime_str.to_owned(), width, height,
+            size, add_usage,
+        )?;
+        content = next;
+        if first_code.is_empty() {
+            first_code = code;
+        }
+    }
+    for edit in edits {
+        content = edit.apply_in(content, namespace)?.0;
+    }
+    if let Some(name) = name {
+        content = set_pack_display_name_content(content, &name)?;
+    }
+    if let Some(usage) = usage {
+        if !usage.is_empty() {
+            content = set_pack_usage_content(content, &usage)?;
+        }
+    }
+    let written = room
+        .send_state_event_raw(namespace.room_type(), state_key, content)
+        .await;
+    forget_room(client, room_id);
+    written.map_err(|err| classify_room_error(&err.to_string()).to_owned())?;
+    Ok(first_code)
+}
+
 async fn edit_user_pack_inner(
     client: &matrix_sdk::Client,
     edit: &PackEdit,
@@ -2282,9 +2499,15 @@ async fn edit_user_pack_inner(
     // Unlike the add path, a 404 is a real answer here: these operations edit
     // something that must already exist. An unparseable body is a failed
     // read, never an empty pack to overwrite.
-    let existing = base_for_edit(account_data_read(
+    let read = account_data_read(
         client.account().fetch_account_data(ty.clone()).await,
-    ))?;
+    );
+    // Creating the one account pack must work before its first image exists.
+    let existing = if matches!(edit, PackEdit::CreateUserPack { .. }) {
+        base_for_add(read)?
+    } else {
+        base_for_edit(read)?
+    };
     let (content, code) = edit.apply(existing)?;
     let raw = matrix_sdk::ruma::serde::Raw::new(&content)
         .map_err(|_| "rejected".to_owned())?
@@ -3035,6 +3258,49 @@ mod tests {
         assert_eq!(image.body, "cat");
         assert!(image.is_emoticon);
         assert!(image.is_sticker);
+    }
+
+    #[test]
+    fn a_sticker_carries_its_reply_and_thread_relations() {
+        let root = OwnedEventId::try_from("$root:example.org").unwrap();
+        let target = OwnedEventId::try_from("$target:example.org").unwrap();
+        let build = |thread_root: Option<OwnedEventId>, reply: Option<OwnedEventId>| {
+            serde_json::to_value(sticker_content(
+                "cat".to_owned(),
+                sticker_image_info("image/png".to_owned(), 128, 96, 4096),
+                OwnedMxcUri::from("mxc://example.org/abc"),
+                thread_root,
+                reply,
+            ))
+            .unwrap()
+        };
+
+        let plain = build(None, None);
+        assert!(plain.get("m.relates_to").is_none(), "{plain}");
+
+        let reply = build(None, Some(target.clone()));
+        assert_eq!(
+            reply["m.relates_to"]["m.in_reply_to"]["event_id"],
+            "$target:example.org",
+            "{reply}"
+        );
+        assert!(reply["m.relates_to"].get("rel_type").is_none(), "{reply}");
+
+        let in_thread = build(Some(root.clone()), Some(target.clone()));
+        assert_eq!(in_thread["m.relates_to"]["rel_type"], "m.thread", "{in_thread}");
+        assert_eq!(
+            in_thread["m.relates_to"]["event_id"],
+            "$root:example.org",
+            "{in_thread}"
+        );
+        assert_eq!(
+            in_thread["m.relates_to"]["m.in_reply_to"]["event_id"],
+            "$target:example.org",
+            "{in_thread}"
+        );
+
+        let thread_plain = build(Some(root), None);
+        assert!(thread_plain.get("m.relates_to").is_none(), "{thread_plain}");
     }
 
     #[test]
@@ -4286,10 +4552,107 @@ mod tests {
     }
 
     #[test]
+    fn batch_edits_apply_in_order_and_keep_unknown_fields() {
+        let base = json!({
+            "x-pack-meta": { "keep": true },
+            "images": {
+                "a": { "url": "mxc://e/1", "x-img": 1 },
+                "b": { "url": "mxc://e/2" },
+                "c": { "url": "mxc://e/3" },
+            }
+        });
+        let edits = parse_batch_edits(Some(&json!([
+            { "op": "rename", "from": "a", "to": "z" },
+            { "op": "body", "key": "z", "body": "A new name" },
+            { "op": "remove", "key": "c" },
+        ]))).expect("parses");
+        let mut content = base;
+        for edit in edits {
+            content = edit.apply_in(content, Namespace::Stable).expect("applies").0;
+        }
+        assert_eq!(content["images"]["z"]["x-img"], json!(1));
+        assert_eq!(content["images"]["z"]["body"], json!("A new name"));
+        assert!(content["images"].get("a").is_none());
+        assert!(content["images"].get("c").is_none());
+        assert_eq!(content["x-pack-meta"]["keep"], json!(true));
+        assert_eq!(parse_batch_edits(Some(&json!([{ "op": "rename", "from": "a" }])))
+                       .err().as_deref(), Some("rejected"));
+        assert_eq!(parse_batch_edits(Some(&json!([{ "op": "nope" }])))
+                       .err().as_deref(), Some("rejected"));
+    }
+
+    #[test]
+    fn a_batch_can_rename_then_describe_and_remove_the_same_row() {
+        let base = json!({
+            "images": {
+                "cat": { "url": "mxc://e/1" },
+                "dog": { "url": "mxc://e/2" },
+            }
+        });
+        let edits = parse_batch_edits(Some(&json!([
+            { "op": "rename", "from": "cat", "to": "kitty" },
+            { "op": "body", "key": "kitty", "body": "A cat" },
+        ]))).expect("parses");
+        let mut content = base.clone();
+        for edit in edits {
+            content = edit.apply_in(content, Namespace::Stable).expect("applies").0;
+        }
+        assert_eq!(content["images"]["kitty"]["body"], json!("A cat"));
+        assert!(content["images"].get("cat").is_none());
+
+        let edits = parse_batch_edits(Some(&json!([
+            { "op": "rename", "from": "cat", "to": "puss" },
+            { "op": "remove", "key": "puss" },
+        ]))).expect("parses");
+        let mut removed = base;
+        for edit in edits {
+            removed = edit.apply_in(removed, Namespace::Stable).expect("applies").0;
+        }
+        assert!(removed["images"].get("puss").is_none());
+        assert!(removed["images"].get("cat").is_none());
+        assert_eq!(removed["images"]["dog"]["url"], json!("mxc://e/2"));
+    }
+
+    #[test]
+    fn a_batch_save_writes_one_state_event() {
+        let source = include_str!("stickers.rs");
+        let start = source.find("async fn save_room_pack_inner(").expect("writer");
+        let end = source[start + "async fn ".len()..]
+            .find("\nasync fn ")
+            .into_iter()
+            .chain(source[start + "async fn ".len()..].find("\npub(crate) "))
+            .min()
+            .map(|n| start + "async fn ".len() + n)
+            .expect("end");
+        let body = &source[start..end];
+        assert_eq!(body.matches("send_state_event_raw(").count(), 1,
+                   "collected edits must be one state event");
+    }
+
+    #[test]
+    fn creating_the_personal_pack_seeds_an_absent_account_pack() {
+        let (content, _) = PackEdit::CreateUserPack {
+            name: "Mine".into(), usage: "both".into(),
+        }
+        .apply_in(json!({ "images": {} }), Namespace::Legacy)
+        .expect("creates");
+        assert_eq!(content["pack"]["display_name"], json!("Mine"));
+        assert_eq!(content["pack"]["usage"], json!(["sticker", "emoticon"]));
+        let (named, _) = PackEdit::CreateUserPack {
+            name: "Renamed".into(), usage: String::new(),
+        }
+        .apply_in(content, Namespace::Legacy)
+        .expect("renames");
+        assert_eq!(named["pack"]["display_name"], json!("Renamed"));
+        assert_eq!(named["pack"]["usage"], json!(["sticker", "emoticon"]));
+    }
+
+    #[test]
     fn every_room_pack_writer_reads_fresh() {
         let source = include_str!("stickers.rs");
         let production = &source[..source.find("#[cfg(test)]").unwrap()];
         for writer in ["async fn add_to_room_pack_inner(", "async fn edit_room_pack_inner(",
+                       "async fn save_room_pack_inner(",
                        "pub(crate) fn create_room_pack(", "pub(crate) fn migrate_user_pack("] {
             let start = production.find(writer).unwrap_or_else(|| panic!("{writer}"));
             let end = production[start + writer.len()..]

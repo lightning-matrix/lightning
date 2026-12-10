@@ -172,6 +172,76 @@ private slots:
                  "an edit that is not a pack creation leaves the old notice up");
     }
 
+    void settingsNeverCreatesARoomPackInTheOpenRoom()
+    {
+        const QString settings = settingsQml();
+        QVERIFY(!settings.isEmpty());
+        QVERIFY2(!settings.contains(QStringLiteral("createRoomPack")),
+                 "Settings creates a room pack again");
+        QVERIFY2(!settings.contains(QStringLiteral("currentRoomId")),
+                 "Settings targets the open room again");
+    }
+
+    void thePackListLabelsPersonalAndSharedPacks()
+    {
+        const QString settings = settingsQml();
+        QVERIFY(!settings.isEmpty());
+        QVERIFY2(settings.contains(QStringLiteral("qsTr(\"Personal\")")),
+                 "a personal pack is not labelled Personal");
+        QVERIFY2(settings.contains(QStringLiteral("qsTr(\"Shared in %1\").arg(")),
+                 "a room pack does not name its room");
+    }
+
+    void settingsCreatesThePersonalPackAndNeverTheOpenRoom()
+    {
+        const QString settings = settingsQml();
+        QVERIFY(!settings.isEmpty());
+        QVERIFY2(settings.contains(QStringLiteral("createUserPack(")),
+                 "Settings no longer offers to create the personal pack");
+        QVERIFY2(settings.contains(
+                     QStringLiteral("qsTr(\"Create personal pack\")")),
+                 "the personal create action is not labelled");
+        QVERIFY2(settings.contains(
+                     QStringLiteral("private to your account")),
+                 "the personal choice does not say it is only for the user");
+        QVERIFY2(!settings.contains(QStringLiteral("currentRoomId")),
+                 "Settings still reaches for the room that was open");
+    }
+
+    void aRoomPackEditorBatchesItsChangesAndCanCancelThem()
+    {
+        const QString editor = editorQml();
+        QVERIFY(!editor.isEmpty());
+        QVERIFY2(editor.contains(QStringLiteral("root.isRoomPack")),
+                 "the editor does not tell a room pack from a personal one");
+        QVERIFY2(editor.contains(
+                     QStringLiteral("stageRoomPackEdit(root.packId")),
+                 "a room-pack change is not collected before Save");
+        QVERIFY2(editor.contains(
+                     QStringLiteral("saveRoomPackEdits(root.packId)")),
+                 "the editor has no Save that writes the collected changes");
+        QVERIFY2(editor.contains(
+                     QStringLiteral("discardRoomPackEdits(root.packId)")),
+                 "the editor has no Cancel that drops the collected changes");
+        QVERIFY2(editor.contains(QStringLiteral("qsTr(\"Saving to %1…\")")),
+                 "the editor never says it is saving to the room");
+    }
+
+    void aRoomPackIsCreatedOnlyFromAnExplicitRoomAndSaysWhoSeesIt()
+    {
+        const QString row = readFile(QStringLiteral(QML_DIR "/RoomPackCreateRow.qml"));
+        QVERIFY(!row.isEmpty());
+        QVERIFY2(row.contains(QStringLiteral("createRoomPack(root.roomId,")),
+                 "the room pack is not created in the room it was opened for");
+        QVERIFY2(!row.contains(QStringLiteral("currentRoomId")),
+                 "the room pack targets the open room implicitly");
+        QVERIFY2(row.contains(QStringLiteral("Every member of %1 can see")),
+                 "the shared pack does not say that every member sees it");
+        QVERIFY2(readFile(QStringLiteral(QML_DIR "/RoomInfoPanel.qml"))
+                     .contains(QStringLiteral("roomId: app.roomInfo.roomId")),
+                 "RoomInfoPanel does not hand the row its own room");
+    }
+
     void theKeyboardPathsAreWired()
     {
         const QString editor = editorQml();
