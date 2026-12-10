@@ -514,7 +514,7 @@ entries must go through the same compressed/unpacked hash and limit checks.
 | Qwen 1.1 GB downloaded-byte hash; whisper base/small downloaded-byte hashes; other Mozilla pairs | model catalog cards |
 | Per-file model terms for whisper, tessdata_fast and Mozilla models are repository-level only; no separate per-file grant was found | catalog review |
 | Tesseract/Leptonica Windows and macOS source builds; Bergamot Windows/macOS toolchains and the macOS ARM SGEMM choice | packaging cards / PKG-AI-02 |
-| `packaging-ci/packaging/common/ai-sources.json` and the source-build script are not created | PKG-AI-03 |
+| `packaging-ci/packaging/common/ai-sources.json` and the source-build script are not created; the nix/CMake prefix recipe is in section 10 | parked packaging cards (`pkg-ai-04/06/08/10/13`) |
 | No compile, runtime or inference evidence was produced by this card; it is a read-only dependency record | PKG-AI-02/03 and the feature cards |
 
 ## 7. Rejected alternatives
@@ -677,3 +677,60 @@ the Windows MinGW/MSVC `CMAKE_SYSTEM_PROCESSOR` behaviour are still unproven
 - **Fall back to an SSE2 kernel, another model or a cloud service when the CPU
   or model is unavailable.** Rejected: the honest state is translation
   unavailable; no automatic fallback.
+
+## 10. Bergamot library install prefix (PKG-AI-03)
+
+**Decision.** `nix/bergamot.nix` builds one installed prefix from the same
+pinned source record as section 9: nixpkgs `translatelocally`
+`27771d884d3607cf6331da16b15e27aba819573d`, whose
+`3rd_party/bergamot-translator` gitlink is Bergamot
+`9271618ebbdc5d21ac4dc4df9e72beb7ce644774`. The application recipe is the build
+vehicle only. The GUI still links no engine; the prefix exists for the
+`lightning-ai-bergamot` helper (`lai-6b`).
+
+**Installed layout.**
+
+| Path | Contents |
+|---|---|
+| `include/bergamot/tree/` | Headers and the few implementation units a header embeds (`spdlog/details/format.cc`, `threadsafe_batching_pool.cpp`), mirroring the pinned include roots. |
+| `include/bergamot/build/` | Generated headers from the build tree. |
+| `lib/*.a` | Every static archive the pinned build produced (`bergamot-translator`, `marian`, `ssplit`, `sentencepiece`, `intgemm`, …). |
+| `lib/libbergamot.a` | GNU ld script grouping those archives in order-independent form, plus the recorded external libraries. |
+| `share/bergamot/include-dirs.txt` | Include roots, relative to the prefix. |
+| `share/bergamot/runtime-lib-dirs.txt` | Absolute runtime library directories for the rpath. |
+
+The archive list is the build tree's actual output, not a hand-written list.
+The include list is the pinned build's public target interface: the Bergamot
+root and `src`, the marian roots its headers include, and the ssplit root, in
+the order the build used them. Naming them explicitly keeps a same-named header
+(such as `translator/logging.h`) from resolving into an unrelated third-party
+tree. Generated headers come from the matching build paths. No source checkout
+is read at link time.
+
+**External libraries.** The static archives leave these symbols to the
+consumer; the prefix records them and the ld script names them:
+BLAS/CBLAS (`pkgs.blas`), PCRE2 (`pkgs.pcre2`), and tcmalloc
+(`pkgs.gperftools`, `libtcmalloc_minimal`). They are declared build inputs, not
+system packages. They remain dynamic at runtime; a package that needs a fully
+static helper must record that separately.
+
+**CMake consumption.** `cmake/FindBergamot.cmake` exposes
+`Bergamot::bergamot` with the recorded include dirs, library and rpath.
+`find_package(Bergamot REQUIRED)` (the `-DBERGAMOT=ON` path) fails with the
+standard missing-package error when the prefix is absent.
+`find_package(Bergamot QUIET)` (the `AUTO` path) leaves `Bergamot_FOUND` false
+and is not an error; the caller then omits the translation helper. Adapter code
+must not treat absence as a translation result.
+
+**Evidence.** `bergamot-link-smoke` (Linux x86_64, in the locked dev shell)
+configures both modes, compiles and links a small example against the installed
+prefix only, and runs a real `Bonjour` -> `Hello` translation through
+`BlockingService`. Other targets are NOT RUN: Windows, macOS and ARM64 recipes
+are owned by the parked package cards, and no result here is evidence for them.
+
+**Not in this card.** `packaging-ci/packaging/common/ai-sources.json` and
+`packaging-ci/scripts/build-ai-dependencies.sh` stay with the parked package
+cards. They must record the source closure and the same prefix layout per
+target, drive this recipe (or an equivalent source build), verify the installed
+bytes, keep model files and the Lightning runtime adapter out of the library
+prefix, and run the equivalent compile/link/run gate on each target they claim.

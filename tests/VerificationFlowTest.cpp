@@ -1230,6 +1230,8 @@ private Q_SLOTS:
         const QList<Case> cases{
             {QStringLiteral("own_identity_missing"),
              QStringLiteral("cross-signing")},
+            {QStringLiteral("user_identity_missing"),
+             QStringLiteral("Ask them to set up cross-signing")},
             {QStringLiteral("network"), QStringLiteral("connection")},
             {QStringLiteral("cancelled_remote"),
              QStringLiteral("other session")},
@@ -1321,6 +1323,26 @@ private Q_SLOTS:
                  QStringLiteral("cancelled_remote"));
         QVERIFY(app.property("verificationTerminalText").toString()
                     .contains(QStringLiteral("other session")));
+#endif
+    }
+
+    void aTerminalCannotChangeAVerificationOwnedByAnotherAccount()
+    {
+#ifdef ENABLE_RUST_SDK_BACKEND
+        AppController app(AppController::RustBackend);
+        auto *rust = rustClient(app);
+        QVERIFY(rust);
+        const QString flow = QStringLiteral("flow-account");
+        rust->m_userId = QStringLiteral("@alice:example.org");
+        reachSasReady(app, rust, flow);
+        const QString state = app.verificationState();
+        QCOMPARE(app.m_verificationAccountId, rust->m_userId);
+
+        rust->m_userId = QStringLiteral("@bob:example.org");
+        failVerification(rust, flow, QStringLiteral("network"));
+        QCOMPARE(app.verificationState(), state);
+        QVERIFY(app.verificationTerminalText().isEmpty());
+        QVERIFY(app.property("verificationFailureCategory").toString().isEmpty());
 #endif
     }
 

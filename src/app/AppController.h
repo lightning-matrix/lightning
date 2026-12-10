@@ -65,6 +65,9 @@
 #include "models/UnifiedInboxModel.h"
 #include "app/NotificationNotices.h"
 #include "text/SpellChecker.h"
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+#include "summaries/SummaryController.h"
+#endif
 
 #include <QByteArray>
 #include <QElapsedTimer>
@@ -486,6 +489,7 @@ class AppController : public QObject
                    CONSTANT)
     Q_PROPERTY(VoiceRecorder* voiceRecorder READ voiceRecorder CONSTANT)
     Q_PROPERTY(QObject *ai READ ai CONSTANT)
+    Q_PROPERTY(QObject *summaries READ summaries CONSTANT)
     Q_PROPERTY(QString voiceOwner READ voiceOwner NOTIFY voiceOwnerChanged)
     Q_PROPERTY(MediaPlaybackController* playback READ playback CONSTANT)
     Q_PROPERTY(VoicePlaybackController* voicePlayback READ voicePlayback
@@ -873,6 +877,7 @@ public:
         return m_voiceRecorder.get();
     }
     QObject *ai();
+    QObject *summaries();
     int aiSourceTrackingCountForTest() const;
     TimelineModel *aiModelForSource(const lightning::ai::SourceScope &source,
                                     const QString &eventId) const;
@@ -1787,6 +1792,7 @@ private:
     std::unique_ptr<VoiceRecorder> m_voiceRecorder;
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
     std::unique_ptr<lightning::ai::AiController> m_ai;
+    std::unique_ptr<summaries::SummaryController> m_summaries;
 #endif
     QString m_voiceOwner;
     void retryFailedNotificationModes();
