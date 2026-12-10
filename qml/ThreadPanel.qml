@@ -76,7 +76,7 @@ Rectangle {
             vimLeaderTimer.stop()
             panel.vimLeaderArmed = false
             if (step.remove > 0)
-                editor.remove(step.start, step.remove)
+                editor.remove(step.start, step.start + step.remove)
             VimEditing.enterNormal(pane.composer.threadVim, editor)
             event.accepted = true
             return true

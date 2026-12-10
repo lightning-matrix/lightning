@@ -357,11 +357,11 @@ private Q_SLOTS:
         QVERIFY(!vim()->normal());
         QCOMPARE(text(), QStringLiteral("jk"));
 
-        focusFresh();
+        focusFresh(QStringLiteral("ab"));
         QTest::keyClick(m_window, Qt::Key_J);
         QTest::keyClick(m_window, Qt::Key_K);
         QVERIFY(vim()->normal());
-        QCOMPARE(text(), QString());
+        QCOMPARE(text(), QStringLiteral("ab"));
     }
 
     void hiddenBadgeMarksTheCursorByMode()

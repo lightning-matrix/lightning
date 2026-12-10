@@ -172,7 +172,7 @@ Item {
             vimLeaderTimer.stop()
             root.vimLeaderArmed = false
             if (step.remove > 0)
-                editor.remove(step.start, step.remove)
+                editor.remove(step.start, step.start + step.remove)
             root._vimEnterNormal(editor)
             event.accepted = true
             return true
