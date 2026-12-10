@@ -995,6 +995,8 @@ set(APP_SOURCES
     src/media/PlayableFileWriter.cpp
     src/media/MediaImageProvider.h
     src/media/MediaImageProvider.cpp
+    src/media/BlurHashDecoder.h
+    src/media/BlurHashDecoder.cpp
     src/media/MediaVisibilityStore.h
     src/media/MediaVisibilityStore.cpp
     src/app/TrayIcon.h
@@ -5059,6 +5061,17 @@ if(BUILD_TESTING)
         Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME image-metadata COMMAND image-metadata-test)
 
+    # Bounded BlurHash decoding of attacker-controlled room content.
+    qt_add_executable(blurhash-test
+        tests/BlurHashTest.cpp
+        src/media/BlurHashDecoder.h
+        src/media/BlurHashDecoder.cpp
+    )
+    target_include_directories(blurhash-test PRIVATE src)
+    target_link_libraries(blurhash-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME blurhash COMMAND blurhash-test)
+
     # Sticker pack ZIP: writer round trip and the hostile-input reader.
     qt_add_executable(sticker-pack-archive-test
         tests/StickerPackArchiveTest.cpp
@@ -7687,6 +7700,7 @@ if(BUILD_TESTING)
         src/media/VideoPosterExtractor.cpp
         src/media/MediaImageProvider.h
         src/media/MediaImageProvider.cpp
+        src/media/BlurHashDecoder.cpp
         src/matrix/MatrixClient.h
         src/matrix/MatrixClient.cpp
     )
@@ -7711,6 +7725,7 @@ if(BUILD_TESTING)
         src/media/VideoPosterExtractor.cpp
         src/media/MediaImageProvider.h
         src/media/MediaImageProvider.cpp
+        src/media/BlurHashDecoder.cpp
         src/matrix/MatrixClient.h
         src/matrix/MatrixClient.cpp
     )

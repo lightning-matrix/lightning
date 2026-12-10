@@ -2,6 +2,7 @@
 
 #include "app/GuiStallTracer.h"
 
+#include "media/BlurHashDecoder.h"
 #include "media/ImageFormatSupport.h"
 #include "media/ImageMetadataSize.h"
 #include "media/MediaBridge.h"
@@ -136,6 +137,20 @@ QImage MediaImageProvider::requestImage(const QString &id, QSize *size,
     const int revisionPos = cacheKey.lastIndexOf(QLatin1String("?r="));
     if (revisionPos >= 0)
         cacheKey.truncate(revisionPos);
+
+    if (cacheKey.startsWith(QLatin1String("blurhash:"))) {
+        QImage image =
+            lightning::blurhash::decode(cacheKey.mid(9));
+        if (image.isNull())
+            return {};
+        if (maskCircle || maskRatio > 0.0)
+            image = roundedMasked(image, maskCircle, maskRatio);
+        else if (roundRatio > 0.0)
+            image = roundedCorners(image, roundRatio);
+        if (size)
+            *size = image.size();
+        return image;
+    }
 
     if (cacheKey.startsWith(QLatin1String("artwork:"))) {
         QImage image = m_bridge->cachedArtwork(cacheKey);

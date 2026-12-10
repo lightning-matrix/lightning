@@ -139,6 +139,9 @@ struct TimelineEvent {
     qint64  mediaSize = 0;
     int     mediaWidth = 0;
     int     mediaHeight = 0;
+    // Attacker-controlled room content; bounded at ingest, decoded only by
+    // the bounded C++ decoder behind the media image provider.
+    QString mediaBlurhash;
     QString mediaThumbnailMxcUrl;
     qint64  mediaDurationMs = 0;
     bool    mediaIsVoice = false;

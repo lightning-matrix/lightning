@@ -173,6 +173,7 @@ QString sharedPlaybackRevision(const TimelineEvent &event)
     material += ':';
     material += QByteArray::number(event.mediaHeight);
     material += ':';
+    add(event.mediaBlurhash);
     material += QByteArray::number(event.mediaDurationMs);
     return QString::fromLatin1(
         QCryptographicHash::hash(material, QCryptographicHash::Sha256).toHex());
@@ -2088,6 +2089,7 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
     case MediaSizeRole:          return static_cast<qint64>(e.mediaSize);
     case MediaWidthRole:         return e.mediaWidth;
     case MediaHeightRole:        return e.mediaHeight;
+    case MediaBlurhashRole:      return e.mediaBlurhash;
     case IsImageRole:            return e.type == TimelineEvent::Image;
     case IsFileRole:             return e.type == TimelineEvent::File;
     case IsVideoRole:            return e.type == TimelineEvent::Video;
@@ -2466,6 +2468,7 @@ QHash<int, QByteArray> TimelineModel::roleNames() const
         { ImageGridItemsRole,       "imageGridItems" },
         { RepliesCountRole,         "repliesCount" },
         { TimestampIncludesDateRole, "timestampIncludesDate" },
+        { MediaBlurhashRole,      "mediaBlurhash" },
     };
 }
 
@@ -3494,6 +3497,7 @@ QVariantMap TimelineModel::layoutMetadataAt(int row) const
     metadata.insert(QStringLiteral("mediaKind"), mediaKind);
     metadata.insert(QStringLiteral("mediaWidth"), e.mediaWidth);
     metadata.insert(QStringLiteral("mediaHeight"), e.mediaHeight);
+    metadata.insert(QStringLiteral("mediaBlurhash"), e.mediaBlurhash);
     const QString visibleBody = visibleBodyFor(e);
     metadata.insert(QStringLiteral("bodyLength"), visibleBody.size());
     metadata.insert(QStringLiteral("bodyLineCount"), visibleBody.isEmpty()
