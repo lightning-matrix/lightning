@@ -13385,6 +13385,29 @@ false);
         QVERIFY(next.at(1).toULongLong() > generation);
     }
 
+    void anExpiredRingEndsOnTheLifetimeSlot()
+    {
+        RecordingCallClient client;
+        CallController calls;
+        calls.setClient(&client);
+        QSignalSpy terminal(&calls, callEndedMethod());
+        QSignalSpy incoming(&calls, &CallController::incomingCallEnded);
+
+        CallSignal invite = freshInvite(QStringLiteral("ring-slot"));
+        invite.lifetimeMs = 5000;
+        invite.originServerTs = QDateTime::currentMSecsSinceEpoch() - 4500;
+        client.emitSignal(invite);
+        QCOMPARE(calls.state(), CallController::State::Ringing);
+        // Block past the deadline without letting the lifetime timer run.
+        QTest::qSleep(700);
+        QVERIFY(QMetaObject::invokeMethod(&calls, "onLifetimeExpired",
+                                          Qt::DirectConnection));
+        QCOMPARE(calls.state(), CallController::State::Ended);
+        QCOMPARE(calls.endReason(), CallController::EndReason::InviteTimeout);
+        QCOMPARE(terminal.count(), 1);
+        QCOMPARE(incoming.count(), 1);
+    }
+
     void endReasonNotifiesOncePerChange()
     {
         RecordingCallClient client;
