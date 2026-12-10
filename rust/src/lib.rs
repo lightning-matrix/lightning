@@ -37234,11 +37234,13 @@ mod verification_failure_categories {
 mod room_mutation_outcome_tests {
     use std::ffi::{c_void, CStr, CString};
     use std::path::PathBuf;
-    use std::sync::atomic::Ordering;
-    use std::sync::Arc;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
-    use matrix_sdk::ruma::room_id;
+    use matrix_sdk::ruma::{room_id, RoomId};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use serde_json::{json, Value};
 
@@ -37461,6 +37463,164 @@ mod room_mutation_outcome_tests {
         server
     }
 
+    struct RawMutationServer {
+        paths: Arc<Mutex<Vec<String>>>,
+        stop: Arc<AtomicBool>,
+        handle: Option<std::thread::JoinHandle<()>>,
+    }
+
+    impl RawMutationServer {
+        fn requests(&self, needle: &str) -> usize {
+            self.paths
+                .lock()
+                .expect("request log")
+                .iter()
+                .filter(|path| path.contains(needle))
+                .count()
+        }
+    }
+
+    impl Drop for RawMutationServer {
+        fn drop(&mut self) {
+            self.stop.store(true, Ordering::SeqCst);
+            if let Some(handle) = self.handle.take() {
+                let _ = handle.join();
+            }
+        }
+    }
+
+    /// Serves knock and leave over a raw socket: matrix-sdk 0.18 has no mock
+    /// endpoint helper for either.
+    fn attach_raw_mutation_server(
+        bridge: &super::RustClient,
+        room: &RoomId,
+        knock_status: u16,
+        gate: Option<Arc<AtomicBool>>,
+    ) -> RawMutationServer {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("listener");
+        listener.set_nonblocking(true).expect("nonblocking listener");
+        let url = format!("http://{}", listener.local_addr().expect("addr"));
+        let client = bridge.runtime.block_on(async {
+            let client = matrix_sdk::Client::builder()
+                .homeserver_url(url)
+                .build()
+                .await
+                .expect("test client");
+            let session = matrix_sdk::authentication::matrix::MatrixSession {
+                meta: matrix_sdk::SessionMeta {
+                    user_id: "@alice:example.org".parse().expect("user id"),
+                    device_id: "TESTDEVICE".to_owned().into(),
+                },
+                tokens: matrix_sdk::SessionTokens {
+                    access_token: "test-access-token".to_owned(),
+                    refresh_token: None,
+                },
+            };
+            client
+                .matrix_auth()
+                .restore_session(session, matrix_sdk::store::RoomLoadSettings::default())
+                .await
+                .expect("restore test session");
+            client
+        });
+        *bridge.client.lock().expect("client slot") = Some(client);
+        let paths = Arc::new(Mutex::new(Vec::new()));
+        let stop = Arc::new(AtomicBool::new(false));
+        let logged = Arc::clone(&paths);
+        let stopping = Arc::clone(&stop);
+        let room = room.to_owned();
+        let handle = std::thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(30);
+            while !stopping.load(Ordering::SeqCst) && Instant::now() < deadline {
+                let (mut stream, _) = match listener.accept() {
+                    Ok(connection) => connection,
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(Duration::from_millis(5));
+                        continue;
+                    }
+                    Err(_) => return,
+                };
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+                let mut buf = [0u8; 8192];
+                let read = stream.read(&mut buf).unwrap_or(0);
+                let request = String::from_utf8_lossy(&buf[..read]).to_string();
+                let path = request
+                    .split_whitespace()
+                    .nth(1)
+                    .unwrap_or_default()
+                    .to_owned();
+                logged.lock().expect("request log").push(path.clone());
+                let (status, body) = if path.contains("/knock/") {
+                    if let Some(gate) = &gate {
+                        while !gate.load(Ordering::SeqCst)
+                            && Instant::now() < deadline
+                        {
+                            std::thread::sleep(Duration::from_millis(5));
+                        }
+                    }
+                    if knock_status == 200 {
+                        ("200 OK", json!({ "room_id": room.as_str() }).to_string())
+                    } else {
+                        (
+                            "403 Forbidden",
+                            json!({
+                                "errcode": "M_FORBIDDEN",
+                                "error": "not allowed",
+                            })
+                            .to_string(),
+                        )
+                    }
+                } else if path.contains("/versions") {
+                    ("200 OK", json!({ "versions": ["v1.11"] }).to_string())
+                } else {
+                    ("200 OK", "{}".to_owned())
+                };
+                let response = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len(),
+                );
+                let _ = stream.write_all(response.as_bytes());
+            }
+        });
+        RawMutationServer { paths, stop, handle: Some(handle) }
+    }
+
+    unsafe fn collect_knock_terminals(
+        handle: *mut c_void,
+        op_id: u64,
+    ) -> Vec<(bool, Value)> {
+        let bridge = state(handle);
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let mut terminals = Vec::new();
+        loop {
+            let finished = bridge.room_action_tasks.lock().expect("action tasks")
+                .iter().all(|task| task.is_finished());
+            for command in [true, false] {
+                terminals.extend(unsafe { drain(handle, command) }.into_iter()
+                    .filter(|value| value["op_id"] == op_id)
+                    .map(|value| (command, value)));
+            }
+            if finished {
+                return terminals;
+            }
+            assert!(Instant::now() < deadline, "operation {op_id} did not finish");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    unsafe fn one_knock_terminal(
+        handle: *mut c_void,
+        op_id: u64,
+        kind: &str,
+    ) -> Value {
+        let mut terminals = unsafe { collect_knock_terminals(handle, op_id) };
+        assert_eq!(terminals.len(), 1, "operation {op_id}: {terminals:?}");
+        let (command, terminal) = terminals.pop().unwrap();
+        assert!(command, "the typed terminal did not use the reserved lane");
+        assert_eq!(terminal["type"], kind, "{terminal}");
+        terminal
+    }
+
     #[test]
     fn the_room_mutations_refuse_without_a_session_and_queue_nothing() {
         let (handle, dir) = bridge("ffi-room-mutations-no-session");
@@ -37480,6 +37640,10 @@ mod room_mutation_outcome_tests {
                     handle, room.as_ptr(), 9104))),
                 ("join", take(super::mx_rust_join_room(
                     handle, room.as_ptr(), room.as_ptr(), 9105))),
+                ("knock", take(super::mx_rust_knock_room(
+                    handle, room.as_ptr(), room.as_ptr(), room.as_ptr(), 9106))),
+                ("cancel knock", take(super::mx_rust_cancel_knock(
+                    handle, room.as_ptr(), 9107))),
             ] {
                 assert!(err.contains("no active Matrix session"),
                         "{label} accepted without a session: {err}");
@@ -37533,6 +37697,16 @@ mod room_mutation_outcome_tests {
             assert!(take(super::mx_rust_join_room(
                 handle, bad_room.as_ptr(), bad_room.as_ptr(), 9205))
                 .contains("invalid room id or alias"));
+            assert!(take(super::mx_rust_knock_room(
+                handle, bad_room.as_ptr(), bad_room.as_ptr(),
+                bad_room.as_ptr(), 9206))
+                .contains("invalid room id or alias"));
+            assert!(take(super::mx_rust_cancel_knock(
+                handle, bad_room.as_ptr(), 9207))
+                .contains("invalid room id"));
+            assert!(take(super::mx_rust_cancel_knock(
+                handle, room.as_ptr(), 9208))
+                .contains("no pending knock for that room"));
             assert!(drain(handle, true).is_empty(), "a refusal queued a terminal");
             assert!(drain(handle, false).is_empty(), "a refusal queued an event");
             assert_eq!(bridge.completions.reserved(), 0);
@@ -37877,6 +38051,122 @@ mod room_mutation_outcome_tests {
                 super::lock_invite_outcomes(&bridge.invite_outcomes).used(),
                 0,
                 "panic left unreconciled invite progress");
+        }
+        drop(server);
+        unsafe { finish(handle, dir) };
+    }
+
+    #[test]
+    fn knock_success_is_one_correlated_terminal() {
+        let (handle, dir) = bridge("ffi-knock-success");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let room = room_id!("!knock-success:localhost");
+        let server = attach_raw_mutation_server(bridge, room, 200, None);
+        let target = CString::new(room.as_str()).unwrap();
+        let empty_via = CString::new("").unwrap();
+        let reason = CString::new("please").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_knock_room(
+                handle, target.as_ptr(), empty_via.as_ptr(), reason.as_ptr(),
+                9801));
+            assert!(err.is_empty(), "knock refused: {err}");
+            let found = one_knock_terminal(handle, 9801, "room_knock_result");
+            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
+            assert_eq!(found["room_id"], room.as_str());
+            assert_eq!(found["ok"], true, "{found}");
+            assert_eq!(server.requests("/knock/"), 1, "knock request count");
+            wait_settled(bridge, 9801, lifecycle);
+        }
+        drop(server);
+        unsafe { finish(handle, dir) };
+    }
+
+    #[test]
+    fn knock_failure_is_one_correlated_terminal() {
+        let (handle, dir) = bridge("ffi-knock-failed");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let room = room_id!("!knock-failed:localhost");
+        let server = attach_raw_mutation_server(bridge, room, 403, None);
+        let target = CString::new(room.as_str()).unwrap();
+        let empty_via = CString::new("").unwrap();
+        let reason = CString::new("").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_knock_room(
+                handle, target.as_ptr(), empty_via.as_ptr(), reason.as_ptr(),
+                9811));
+            assert!(err.is_empty(), "knock refused: {err}");
+            let found = one_knock_terminal(handle, 9811, "room_knock_result");
+            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
+            assert_eq!(found["ok"], false, "{found}");
+            assert_eq!(found["category"], "forbidden", "{found}");
+            assert_eq!(server.requests("/knock/"), 1, "knock request count");
+            wait_settled(bridge, 9811, lifecycle);
+        }
+        drop(server);
+        unsafe { finish(handle, dir) };
+    }
+
+    #[test]
+    fn cancel_knock_success_is_one_correlated_terminal() {
+        let (handle, dir) = bridge("ffi-knock-cancel-success");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let room = room_id!("!knock-cancel:localhost");
+        let server = attach_raw_mutation_server(bridge, room, 200, None);
+        let target = CString::new(room.as_str()).unwrap();
+        let empty_via = CString::new("").unwrap();
+        let reason = CString::new("").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_knock_room(
+                handle, target.as_ptr(), empty_via.as_ptr(), reason.as_ptr(),
+                9821));
+            assert!(err.is_empty(), "knock refused: {err}");
+            let knocked = one_knock_terminal(handle, 9821, "room_knock_result");
+            assert_eq!(knocked["ok"], true, "{knocked}");
+            wait_settled(bridge, 9821, lifecycle);
+
+            let err = take(super::mx_rust_cancel_knock(
+                handle, target.as_ptr(), 9822));
+            assert!(err.is_empty(), "cancel knock refused: {err}");
+            let cancelled = one_knock_terminal(handle, 9822, "knock_cancel_result");
+            assert_eq!(cancelled["lifecycle"].as_u64(), Some(lifecycle));
+            assert_eq!(cancelled["room_id"], room.as_str());
+            assert_eq!(cancelled["ok"], true, "{cancelled}");
+            assert_eq!(server.requests("/knock/"), 1, "knock request count");
+            assert_eq!(server.requests("/leave"), 1, "leave request count");
+            wait_settled(bridge, 9822, lifecycle);
+        }
+        drop(server);
+        unsafe { finish(handle, dir) };
+    }
+
+    #[test]
+    fn late_knock_result_after_lifecycle_advance_is_dropped() {
+        let (handle, dir) = bridge("ffi-knock-late");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let room = room_id!("!knock-late:localhost");
+        let gate = Arc::new(AtomicBool::new(false));
+        let server =
+            attach_raw_mutation_server(bridge, room, 200, Some(Arc::clone(&gate)));
+        let target = CString::new(room.as_str()).unwrap();
+        let empty_via = CString::new("").unwrap();
+        let reason = CString::new("").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_knock_room(
+                handle, target.as_ptr(), empty_via.as_ptr(), reason.as_ptr(),
+                9831));
+            assert!(err.is_empty(), "knock refused: {err}");
+        }
+        bridge.timelines.advance_lifecycle();
+        gate.store(true, Ordering::SeqCst);
+        unsafe {
+            let terminals = collect_knock_terminals(handle, 9831);
+            assert!(terminals.is_empty(), "late terminals: {terminals:?}");
+            wait_settled(bridge, 9831, lifecycle);
+            assert_eq!(server.requests("/knock/"), 1, "knock request count");
         }
         drop(server);
         unsafe { finish(handle, dir) };

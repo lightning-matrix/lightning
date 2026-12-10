@@ -6924,6 +6924,8 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
         { "room_invite_done", matrix::operations::Family::Rooms, "invite" },
         { "room_leave_result", matrix::operations::Family::Rooms, "room_leave" },
         { "room_join_result", matrix::operations::Family::Rooms, "room_join" },
+        { "room_knock_result", matrix::operations::Family::Rooms, "room_knock" },
+        { "knock_cancel_result", matrix::operations::Family::Rooms, "knock_cancel" },
     };
     // These results name no family: the same wire name carries link media,
     // attachment fetches and thumbnail reads.
@@ -7228,6 +7230,10 @@ void RustSdkMatrixClient::dispatchGenericOperationTerminal(
             Q_EMIT roomLeaveFinished(opId, settled.context.roomId, ok, error);
         } else if (settled.context.kind == QLatin1String("room_join")) {
             Q_EMIT roomJoinFinished(opId, ok, QString(), error);
+        } else if (settled.context.kind == QLatin1String("room_knock")) {
+            Q_EMIT roomKnockFinished(opId, ok, QString(), error);
+        } else if (settled.context.kind == QLatin1String("knock_cancel")) {
+            Q_EMIT knockCancelFinished(opId, ok, settled.context.roomId, error);
         } else {
             qCInfo(lcRust) << "operation outcome has no family signal"
                            << "family=" << matrix::operations::familyLabel(settled.family);
@@ -12192,13 +12198,24 @@ quint64 RustSdkMatrixClient::knockRoom(const QString &target,
     if (!m_rustHandle || target.trimmed().isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Rooms,
+                           { QStringLiteral("room_knock"), target })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray targetBytes = target.toUtf8();
     const QByteArray viaBytes = via.join(QLatin1Char('\n')).toUtf8();
     const QByteArray reasonBytes = reason.toUtf8();
     const QString result = takeRustString(mx_rust_knock_room(
         m_rustHandle, targetBytes.constData(), viaBytes.constData(),
         reasonBytes.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "knock room rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::cancelKnock(const QString &roomId)
@@ -12206,10 +12223,21 @@ quint64 RustSdkMatrixClient::cancelKnock(const QString &roomId)
     if (!m_rustHandle || roomId.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Rooms,
+                           { QStringLiteral("knock_cancel"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray room = roomId.toUtf8();
     const QString result = takeRustString(
         mx_rust_cancel_knock(m_rustHandle, room.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "cancel knock rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::callInvite(const QString &roomId,
