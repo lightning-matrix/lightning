@@ -17,6 +17,9 @@ int main(int argc, char **argv) {
   }
 
   auto options = marian::bergamot::parseOptionsFromFilePath(argv[1]);
+  // The pinned app supplies this; the model config does not, and the batching
+  // pool aborts when max-length-break*max-length-factor exceeds it.
+  options->set("mini-batch-words", 1000);
   auto model = std::make_shared<marian::bergamot::TranslationModel>(options, 1);
   marian::bergamot::BlockingService::Config serviceConfig;
   marian::bergamot::BlockingService service(serviceConfig);
