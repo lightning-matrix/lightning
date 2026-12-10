@@ -208,6 +208,7 @@ Item {
                 required property int index
                 objectName: "paneSlot_" + slot.paneId
 
+                focus: slot.focused
                 SplitView.fillWidth: slot.index === 0
                 SplitView.minimumWidth: AppTheme.scaled(320)
                 readonly property real preferredPaneWidth:

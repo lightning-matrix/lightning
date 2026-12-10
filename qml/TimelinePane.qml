@@ -325,9 +325,9 @@ Rectangle {
         property string lastRoot: ""
         function onThreadPresentationChanged() {
             var rootId = pane.timeline.threadFilterRootId || ""
-            if (rootId !== "" && rootId !== lastRoot)
+            if (root.isFocusedPane && rootId !== "" && rootId !== lastRoot)
                 Qt.callLater(function() {
-                    if (root)
+                    if (root.isFocusedPane)
                         root.focusComposerForTyping()
                 })
             lastRoot = rootId
