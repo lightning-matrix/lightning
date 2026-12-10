@@ -753,6 +753,7 @@ QVariantList DownloadsController::items() const
             {QStringLiteral("fileName"), item.fileName},
             {QStringLiteral("folderName"), folderName},
             {QStringLiteral("state"), state},
+            {QStringLiteral("asked"), item.asked},
             {QStringLiteral("message"), item.message},
             {QStringLiteral("risky"),
              savenaming::isRiskyToOpen(item.fileName, item.mime)},
