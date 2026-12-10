@@ -4515,7 +4515,12 @@ mod tests {
     fn a_batch_save_writes_one_state_event() {
         let source = include_str!("stickers.rs");
         let start = source.find("async fn save_room_pack_inner(").expect("writer");
-        let end = source[start..].find("\npub(crate) ").map(|n| start + n)
+        let end = source[start + "async fn ".len()..]
+            .find("\nasync fn ")
+            .into_iter()
+            .chain(source[start + "async fn ".len()..].find("\npub(crate) "))
+            .min()
+            .map(|n| start + "async fn ".len() + n)
             .expect("end");
         let body = &source[start..end];
         assert_eq!(body.matches("send_state_event_raw(").count(), 1,
