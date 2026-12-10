@@ -752,6 +752,7 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     m_media        = std::make_unique<MediaManager>(this);
     m_crypto       = std::make_unique<CryptoManager>(this);
     m_cryptoHealth = std::make_unique<CryptoHealthModel>(this);
+    m_identityChanges = std::make_unique<IdentityChangeModel>(this);
     m_backup       = std::make_unique<BackupController>(this);
     m_accountPrefs = std::make_unique<AccountPrefsController>(this);
     m_privacyOverview = std::make_unique<PrivacyOverview>(this);
@@ -2125,6 +2126,7 @@ AppController::AppController(Backend backend, bool screenshotDemo,
         connect(m_settings.get(), &SettingsManager::roomNotificationModeChanged, this,
                 [this](const QString &) { m_trayUnreadCoalesce.start(); });
 
+    m_identityChanges->setClient(m_client.get());
     m_mediaHistory->setClient(m_client.get());
     m_qrLogin->setClient(m_client.get());
     m_policy->setClient(m_client.get());
@@ -3576,6 +3578,27 @@ true, ringSeconds, acceptOffered,
             return;
         refreshOwnProfile(kOwnProfileEventRefreshMs);
     });
+    connect(m_client.get(), &MatrixClient::identityActionFinished, this,
+            [this](quint64 opId, const QString &, const QString &userId,
+                   bool ok, const QString &category, bool, bool, bool) {
+        if (opId == 0 || opId != m_identityActionOp)
+            return;
+        m_identityActionOp = 0;
+        m_identityActionUserId = userId;
+        m_identityActionErrorCategory = ok ? QString() : category;
+        Q_EMIT identityActionStateChanged();
+        if (!ok) {
+            Q_EMIT errorReported(tr("That identity change could not be saved."));
+        }
+    });
+    connect(m_client.get(), &MatrixClient::loggedOut, this, [this] {
+        m_identityActionOp = 0;
+        m_pendingUserVerificationOp = 0;
+        m_pendingUserVerificationTarget.clear();
+        m_pendingUserVerificationGeneration = 0;
+        m_identityActionErrorCategory.clear();
+        Q_EMIT identityActionStateChanged();
+    });
     connect(m_client.get(), &MatrixClient::ownAvatarChanged, this,
             [this](quint64 opId, bool ok, const QString &error) {
         if (opId == 0 || opId != m_avatarOp)
@@ -4007,6 +4030,19 @@ true, ringSeconds, acceptOffered,
         });
         connect(rust, &RustSdkMatrixClient::verificationFailed,
                 this, [this](const QString &flowId, const QString &msg) {
+            if (flowId.isEmpty() && m_pendingUserVerificationOp != 0
+                && m_verificationState == QLatin1String("starting")
+                && m_verificationOtherUser == m_pendingUserVerificationTarget
+                && m_client
+                && m_client->sessionGeneration()
+                       == m_pendingUserVerificationGeneration) {
+                m_pendingUserVerificationOp = 0;
+                m_pendingUserVerificationTarget.clear();
+                m_verificationState = QStringLiteral("failed:%1").arg(msg);
+                clearVerificationQr();
+                Q_EMIT verificationStateChanged();
+                return;
+            }
             if (flowId != m_verificationFlowId) return;
             if (m_verificationState == QLatin1String("done")) return;
             m_verificationState = QStringLiteral("failed:%1").arg(msg);
@@ -4018,6 +4054,12 @@ true, ringSeconds, acceptOffered,
                 this, [this](const QString &flowId,
                              const QString &otherUser,
                              bool isSelf) {
+            if (!isSelf && m_pendingUserVerificationOp != 0
+                && otherUser == m_pendingUserVerificationTarget) {
+                m_pendingUserVerificationOp = 0;
+                m_pendingUserVerificationTarget.clear();
+                m_pendingUserVerificationGeneration = 0;
+            }
             m_verificationFlowId = flowId;
             m_verificationOtherUser = otherUser;
             m_verificationOtherDevice.clear();
@@ -8716,6 +8758,9 @@ void AppController::cancelVerification()
     m_verificationState.clear();
     m_verificationEmojis.clear();
     m_verificationDecimals.clear();
+    m_pendingUserVerificationOp = 0;
+    m_pendingUserVerificationTarget.clear();
+    m_pendingUserVerificationGeneration = 0;
     clearVerificationQr();
     Q_EMIT verificationStateChanged();
 #endif
@@ -8761,11 +8806,125 @@ void AppController::startOwnVerification()
     m_verificationFlowId.clear();
     m_verificationEmojis.clear();
     m_verificationDecimals.clear();
+    m_pendingUserVerificationOp = 0;
+    m_pendingUserVerificationTarget.clear();
+    m_pendingUserVerificationGeneration = 0;
     clearVerificationQr();
     m_verificationState = QStringLiteral("starting");
     Q_EMIT verificationStateChanged();
     if (auto *rust = qobject_cast<RustSdkMatrixClient *>(m_client.get()))
         rust->startOwnVerification();
+#endif
+}
+
+bool AppController::pinIdentityWarning(const QString &roomId,
+                                       const QString &userId,
+                                       const QString &expectedFingerprint)
+{
+    if (!m_client || !m_identityChanges || userId.isEmpty()
+        || m_identityActionOp != 0)
+        return false;
+    const QString current = m_identityChanges->warningFingerprint(roomId, userId);
+    if (current.isEmpty() || current != expectedFingerprint) {
+        m_identityActionKind = QStringLiteral("pin");
+        m_identityActionUserId = userId;
+        m_identityActionErrorCategory = QStringLiteral("invalid");
+        Q_EMIT identityActionStateChanged();
+        Q_EMIT errorReported(tr(
+            "That identity changed again. Review the new identity first."));
+        return false;
+    }
+    const quint64 op = m_client->pinUserIdentity(
+        userId, current, m_identityChanges->roomLifecycle(roomId));
+    if (op == 0) {
+        m_identityActionKind = QStringLiteral("pin");
+        m_identityActionUserId = userId;
+        m_identityActionErrorCategory = QStringLiteral("invalid");
+        Q_EMIT identityActionStateChanged();
+        return false;
+    }
+    m_identityActionOp = op;
+    m_identityActionKind = QStringLiteral("pin");
+    m_identityActionUserId = userId;
+    m_identityActionErrorCategory.clear();
+    Q_EMIT identityActionStateChanged();
+    return true;
+}
+
+bool AppController::withdrawVerificationWarning(const QString &roomId,
+                                                const QString &userId,
+                                                const QString &expectedFingerprint)
+{
+    if (!m_client || !m_identityChanges || userId.isEmpty()
+        || m_identityActionOp != 0)
+        return false;
+    const QString current = m_identityChanges->warningFingerprint(roomId, userId);
+    if (current.isEmpty() || current != expectedFingerprint) {
+        m_identityActionKind = QStringLiteral("withdraw_verification");
+        m_identityActionUserId = userId;
+        m_identityActionErrorCategory = QStringLiteral("invalid");
+        Q_EMIT identityActionStateChanged();
+        Q_EMIT errorReported(tr(
+            "That identity changed again. Review the new identity first."));
+        return false;
+    }
+    const quint64 op = m_client->withdrawUserVerification(
+        userId, current, m_identityChanges->roomLifecycle(roomId));
+    if (op == 0) {
+        m_identityActionKind = QStringLiteral("withdraw_verification");
+        m_identityActionUserId = userId;
+        m_identityActionErrorCategory = QStringLiteral("invalid");
+        Q_EMIT identityActionStateChanged();
+        return false;
+    }
+    m_identityActionOp = op;
+    m_identityActionKind = QStringLiteral("withdraw_verification");
+    m_identityActionUserId = userId;
+    m_identityActionErrorCategory.clear();
+    Q_EMIT identityActionStateChanged();
+    return true;
+}
+
+bool AppController::startUserVerification(const QString &userId)
+{
+#ifdef ENABLE_RUST_SDK_BACKEND
+    if (m_backend != RustBackend || !m_client || userId.isEmpty()
+        || userId == m_client->currentUserId()) {
+        Q_EMIT errorReported(tr(
+            "Verification is only available on the Rust backend."));
+        return false;
+    }
+    const bool live = !m_verificationFlowId.isEmpty()
+        && m_verificationState != QLatin1String("done")
+        && m_verificationState != QLatin1String("cancelled")
+        && !m_verificationState.startsWith(QLatin1String("failed"));
+    if (live || m_verificationState == QLatin1String("starting")
+        || m_pendingUserVerificationOp != 0) {
+        Q_EMIT errorReported(tr("A verification is already in progress."));
+        return false;
+    }
+    const quint64 op = m_client->startUserVerification(userId);
+    if (op == 0) {
+        Q_EMIT errorReported(tr("That verification could not be started."));
+        return false;
+    }
+    m_pendingUserVerificationOp = op;
+    m_pendingUserVerificationTarget = userId;
+    m_pendingUserVerificationGeneration = m_client->sessionGeneration();
+    m_verificationFlowId.clear();
+    m_verificationOtherUser = userId;
+    m_verificationOtherDevice.clear();
+    m_verificationIsSelf = false;
+    m_verificationRole = QStringLiteral("other_user");
+    m_verificationEmojis.clear();
+    m_verificationDecimals.clear();
+    clearVerificationQr();
+    m_verificationState = QStringLiteral("starting");
+    Q_EMIT verificationStateChanged();
+    return true;
+#else
+    Q_UNUSED(userId);
+    return false;
 #endif
 }
 

@@ -4135,6 +4135,47 @@ void MockMatrixClient::setOwnDisplayName(const QString &name, quint64 opId)
     });
 }
 
+quint64 MockMatrixClient::pinUserIdentity(const QString &userId,
+                                          const QString &expectedFingerprint,
+                                          quint64 expectedLifecycle)
+{
+    Q_UNUSED(expectedLifecycle);
+    identityActionUsers.append(userId);
+    identityActionFingerprints.append(expectedFingerprint);
+    const quint64 opId = ++mockIdentityActionOp;
+    const QString failure = mockIdentityActionFailCategory;
+    QTimer::singleShot(0, this, [this, opId, userId, failure] {
+        Q_EMIT identityActionFinished(opId, QStringLiteral("pin"), userId,
+                                      failure.isEmpty(), failure, failure.isEmpty(),
+                                      false, false);
+    });
+    return opId;
+}
+
+quint64 MockMatrixClient::withdrawUserVerification(const QString &userId,
+                                                   const QString &expectedFingerprint,
+                                                   quint64 expectedLifecycle)
+{
+    Q_UNUSED(expectedLifecycle);
+    identityActionUsers.append(userId);
+    identityActionFingerprints.append(expectedFingerprint);
+    const quint64 opId = ++mockIdentityActionOp;
+    const QString failure = mockIdentityActionFailCategory;
+    QTimer::singleShot(0, this, [this, opId, userId, failure] {
+        Q_EMIT identityActionFinished(opId,
+                                      QStringLiteral("withdraw_verification"),
+                                      userId, failure.isEmpty(), failure,
+                                      failure.isEmpty(), false, false);
+    });
+    return opId;
+}
+
+quint64 MockMatrixClient::startUserVerification(const QString &userId)
+{
+    startedVerifications.append(userId);
+    return ++mockIdentityActionOp;
+}
+
 quint64 MockMatrixClient::writeRoomWidget(const QString &roomId,
                                           const QString &widgetId,
                                           const QString &contentJson)

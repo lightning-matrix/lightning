@@ -748,6 +748,9 @@ char *mx_rust_identity_withdraw_verification(void *client,
                                              const char *expected_fingerprint,
                                              uint64_t expected_lifecycle,
                                              uint64_t op_id);
+/* Current timeline-registry lifecycle as a decimal string, for
+ * mx_rust_start_user_verification's expected_lifecycle. */
+char *mx_rust_timeline_lifecycle(void *client);
 char *mx_rust_timeline_paginate_back(void *client,
                                      const char *room_id,
                                      unsigned short count);

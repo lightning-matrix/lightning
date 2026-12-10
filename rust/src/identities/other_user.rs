@@ -474,6 +474,19 @@ mod tests {
     }
 
     #[test]
+    fn timeline_lifecycle_ffi_reports_the_registry_lifecycle() {
+        let bridge = RustClient::new(PathBuf::new()).unwrap();
+        let raw = unsafe {
+            crate::mx_rust_timeline_lifecycle(bridge as *const RustClient as *mut c_void)
+        };
+        let text = unsafe { take(raw) };
+        assert_eq!(
+            text.parse::<u64>().unwrap(),
+            bridge.timelines.lifecycle()
+        );
+    }
+
+    #[test]
     fn overlapping_starts_each_receive_a_correlated_outcome() {
         let runtime = runtime();
         let (_server, alice, _bob) = runtime.block_on(server_with_signing_alice_and_bob());

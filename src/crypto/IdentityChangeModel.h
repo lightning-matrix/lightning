@@ -41,20 +41,30 @@ public:
     Q_INVOKABLE int loadState(const QString &roomId) const;
     Q_INVOKABLE QVariantList warnings(const QString &roomId) const;
     Q_INVOKABLE QString warningKind(const QString &roomId,
-                                    const QString &userId) const;
+                                     const QString &userId) const;
+    // Public master-key fingerprint of the identity the warning was raised
+    // for; empty until the SDK snapshot supplies one.
+    Q_INVOKABLE QString warningFingerprint(const QString &roomId,
+                                           const QString &userId) const;
+    Q_INVOKABLE quint64 roomLifecycle(const QString &roomId) const;
     Q_INVOKABLE QString failureCategory(const QString &roomId) const;
 
 Q_SIGNALS:
     void warningsChanged(const QString &roomId);
 
 private:
+    struct Warning {
+        QString kind;
+        QString fingerprint;
+    };
+
     struct Room {
         quint64 lifecycle = 0;
         quint64 generation = 0;
         quint64 revision = 0;
         LoadState state = Loading;
         QString failureCategory;
-        QMap<QString, QString> warnings;
+        QMap<QString, Warning> warnings;
     };
 
     void applyEvent(const QVariantMap &event);

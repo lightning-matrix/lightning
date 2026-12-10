@@ -42,6 +42,7 @@
 #include "crypto/CryptoBootstrapModel.h"
 #include "crypto/CryptoHealthModel.h"
 #include "crypto/CryptoManager.h"
+#include "crypto/IdentityChangeModel.h"
 #include "crypto/TrustOnboarding.h"
 #include "privacy/PrivacyOverview.h"
 #include "crypto/RecoveryCenterModel.h"
@@ -398,6 +399,11 @@ class AppController : public QObject
     Q_PROPERTY(ModerationQueueController* moderationQueue READ moderationQueue CONSTANT)
     Q_PROPERTY(AboutController* about READ about CONSTANT)
     Q_PROPERTY(CryptoHealthModel* cryptoHealth READ cryptoHealth CONSTANT)
+    Q_PROPERTY(IdentityChangeModel* identityChanges READ identityChanges CONSTANT)
+    Q_PROPERTY(bool identityActionBusy READ identityActionBusy NOTIFY identityActionStateChanged)
+    Q_PROPERTY(QString identityActionUserId READ identityActionUserId NOTIFY identityActionStateChanged)
+    Q_PROPERTY(QString identityActionKind READ identityActionKind NOTIFY identityActionStateChanged)
+    Q_PROPERTY(QString identityActionErrorCategory READ identityActionErrorCategory NOTIFY identityActionStateChanged)
     Q_PROPERTY(RecoveryCenterModel* recoveryCenter READ recoveryCenter CONSTANT)
     Q_PROPERTY(QObject* backup READ backup CONSTANT)
     Q_PROPERTY(AppLockController* appLock READ appLock CONSTANT)
@@ -1100,6 +1106,18 @@ public:
 
     Q_INVOKABLE void startOwnVerification();
 
+    // Identity-warning actions. The fingerprint is the one the caller
+    // reviewed; a second key change since then refuses here and in Rust.
+    Q_INVOKABLE bool pinIdentityWarning(const QString &roomId,
+                                        const QString &userId,
+                                        const QString &expectedFingerprint);
+    Q_INVOKABLE bool withdrawVerificationWarning(const QString &roomId,
+                                                 const QString &userId,
+                                                 const QString &expectedFingerprint);
+    // Explicit other-user verification after the caller explained the
+    // possible DM side effect. Opening a profile never calls this.
+    Q_INVOKABLE bool startUserVerification(const QString &userId);
+
     Q_INVOKABLE void requestEncryptionKeys();
 
     Q_INVOKABLE void refreshSessionTrustState();
@@ -1108,6 +1126,11 @@ public:
     // straight to Rust and is never stored or logged.
     Q_INVOKABLE void importRoomKeys(const QUrl &fileUrl, const QString &passphrase);
 
+    IdentityChangeModel *identityChanges() const { return m_identityChanges.get(); }
+    bool identityActionBusy() const { return m_identityActionOp != 0; }
+    QString identityActionUserId() const { return m_identityActionUserId; }
+    QString identityActionKind() const { return m_identityActionKind; }
+    QString identityActionErrorCategory() const { return m_identityActionErrorCategory; }
     bool verificationActive() const { return !m_verificationFlowId.isEmpty(); }
     QString verificationFlowId() const { return m_verificationFlowId; }
     QString verificationOtherUser() const { return m_verificationOtherUser; }
@@ -1226,6 +1249,7 @@ Q_SIGNALS:
     void timelinesReloadedAfterIgnoreChange(bool room, bool thread);
 
     void verificationStateChanged();
+    void identityActionStateChanged();
     void sessionVerificationWarningChanged();
     void sessionDevicesChanged();
     void activeRoomAtLatestChanged();
@@ -1630,6 +1654,14 @@ private:
     std::unique_ptr<MediaManager> m_media;
     std::unique_ptr<CryptoManager> m_crypto;
     std::unique_ptr<CryptoHealthModel> m_cryptoHealth;
+    std::unique_ptr<IdentityChangeModel> m_identityChanges;
+    quint64 m_identityActionOp = 0;
+    QString m_identityActionUserId;
+    QString m_identityActionKind;
+    QString m_identityActionErrorCategory;
+    quint64 m_pendingUserVerificationOp = 0;
+    QString m_pendingUserVerificationTarget;
+    quint64 m_pendingUserVerificationGeneration = 0;
     std::unique_ptr<class BackupController> m_backup;
     std::unique_ptr<RecoveryCenterModel> m_recoveryCenter;
     std::unique_ptr<class AccountPrefsController> m_accountPrefs;

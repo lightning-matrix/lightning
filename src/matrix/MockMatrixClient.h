@@ -729,6 +729,18 @@ public:
     bool supportsOwnProfileEditing() const override { return true; }
     quint64 fetchUserProfile(const QString &userId) override;
     void setOwnDisplayName(const QString &name, quint64 opId) override;
+    quint64 pinUserIdentity(const QString &userId,
+                            const QString &expectedFingerprint,
+                            quint64 expectedLifecycle) override;
+    quint64 withdrawUserVerification(const QString &userId,
+                                     const QString &expectedFingerprint,
+                                     quint64 expectedLifecycle) override;
+    quint64 startUserVerification(const QString &userId) override;
+    QStringList identityActionUsers;
+    QStringList identityActionFingerprints;
+    QStringList startedVerifications;
+    QString mockIdentityActionFailCategory;
+    quint64 mockIdentityActionOp = 0;
 
     QVariantMap mockResolveResult;
     QVariantList mockPublicRooms;
