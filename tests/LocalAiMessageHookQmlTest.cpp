@@ -595,9 +595,9 @@ private Q_SLOTS:
         QVERIFY(uncertainSegment->property("_ink").value<QColor>()
                 != firstSegment->property("_ink").value<QColor>());
 
-        QVERIFY(!m_controller->voicePlayback()->isCurrent(kEventId));
+        QVERIFY(!m_controller->voicePlayback()->isCurrent(m_rowEventId));
         QVERIFY(QMetaObject::invokeMethod(uncertainSegment, "clicked"));
-        QTRY_VERIFY(m_controller->voicePlayback()->isCurrent(kEventId));
+        QTRY_VERIFY(m_controller->voicePlayback()->isCurrent(m_rowEventId));
         QTRY_COMPARE(m_controller->voicePlayback()->position(), qint64(1000));
     }
 };

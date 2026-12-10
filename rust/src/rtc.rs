@@ -9513,7 +9513,7 @@ mod tests {
     async fn rtc_key_sent(bridge: &crate::RustClient) -> serde_json::Value {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         loop {
-            let found = bridge.events.lock().unwrap().iter().find_map(|raw| {
+            let found = bridge.command_events.lock().unwrap().iter().find_map(|raw| {
                 let value: serde_json::Value = serde_json::from_str(raw).ok()?;
                 (value["type"] == "rtc_key_sent").then_some(value)
             });
