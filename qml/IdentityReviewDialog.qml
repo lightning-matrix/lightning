@@ -50,6 +50,7 @@ AppDialog {
         root.reviewRevision = app.identityChanges.warningRevision(root.roomId)
         root.reviewedWarnings = app.identityChanges.warnings(root.roomId)
         root.changedSinceOpen = false
+        root.confirmingUser = ""
         root.actionError = ""
     }
 

@@ -465,6 +465,29 @@ private slots:
                  QStringLiteral("FP-ALICE-2"));
     }
 
+    void changedIdentityDisarmsTheWithdrawalConfirmation()
+    {
+        const QString user = QStringLiteral("@bob:example.org");
+        QVERIFY(openReview(user));
+        click(visibleItem("identityWithdrawButton"));
+        QVERIFY(visibleItem("identityWithdrawConfirmButton"));
+
+        m_client->publishIdentityWarningsForTest(warningEvent(
+            m_room, m_lifecycle, m_generation, 2,
+            {warningEntry(user, QStringLiteral("verification_violation"),
+                          QStringLiteral("FP-BOB-2"))}));
+
+        click(visibleItem("identityReviewAgainButton"));
+        QTRY_VERIFY(!visibleItem("identityWithdrawConfirmButton"));
+        QCOMPARE(intResult(m_client.get(), "identityWithdrawCallsForTest"), 0);
+
+        click(visibleItem("identityWithdrawButton"));
+        click(visibleItem("identityWithdrawConfirmButton"));
+        QCOMPARE(intResult(m_client.get(), "identityWithdrawCallsForTest"), 1);
+        QCOMPARE(stringResult(m_client.get(), "lastIdentityFingerprintForTest"),
+                 QStringLiteral("FP-BOB-2"));
+    }
+
     void warningsAppearWhileTheDialogIsOpen()
     {
         QMetaObject::invokeMethod(m_client.get(), "resetIdentityActionsForTest");
