@@ -12664,6 +12664,89 @@ false,-1, fd);
         engine.stop();
     }
 
+    void aHandoffQuiesceWaitsForThePublishTeardownThenRefusesNewTracks()
+    {
+        static const bool registered =
+            gst_element_register(nullptr, "lightningslowstopcam",
+                                 GST_RANK_NONE, slow_stop_cam_get_type());
+        QVERIFY(registered);
+        SfuMediaEngine engine;
+        engine.setTestSourceMode(true);
+        engine.setVideoSourceForTest(QStringLiteral("lightningslowstopcam"));
+        engine.start();
+        const QString videoCid = QStringLiteral("cid-handoff-video");
+        engine.publishVideo(videoCid, false, -1);
+        QVERIFY(engine.hasPublishedBinForTest(videoCid));
+        engine.publishAudio(QStringLiteral("cid-handoff-audio"));
+        QTRY_VERIFY_WITH_TIMEOUT(engine.microphoneRtpOutForTest() > 0, 5000);
+
+        QSignalSpy quiesced(&engine, &SfuMediaEngine::handoffQuiesced);
+        const quint64 token = engine.beginHandoffQuiesce();
+        QVERIFY(token != 0);
+        QVERIFY(engine.handoffQuiesceActive());
+        QTest::qWait(300);
+        QCOMPARE(quiesced.count(), 0);
+        QVERIFY2(engine.pendingTeardownsForTest() > 0,
+                 "the slow camera teardown was not outstanding");
+        QTRY_COMPARE_WITH_TIMEOUT(quiesced.count(), 1, 4 * kSlowStartCamMs);
+        QCOMPARE(quiesced.at(0).at(0).toULongLong(), token);
+        QVERIFY(!engine.hasPublishedBinForTest(videoCid));
+
+        const quint64 rtpOut = engine.microphoneRtpOutForTest();
+        engine.publishAudio(QStringLiteral("cid-after-audio"));
+        engine.publishVideo(QStringLiteral("cid-after-video"), false, -1);
+        QVERIFY(!engine.hasPublishedBinForTest(
+            QStringLiteral("cid-after-audio")));
+        QVERIFY(!engine.hasPublishedBinForTest(
+            QStringLiteral("cid-after-video")));
+        QTest::qWait(300);
+        QCOMPARE(engine.microphoneRtpOutForTest(), rtpOut);
+        engine.stop();
+    }
+
+    void aHandoffQuiesceIsNotStrandedByALateShareAudioBranchStart()
+    {
+        using lightning::shareaudio::Mode;
+        SfuMediaEngine engine;
+        engine.setTestSourceMode(true);
+        auto listing = std::make_shared<ScriptedListing>();
+        listing->live = { scriptedStream(QStringLiteral("61"),
+                                         QStringLiteral("tonea")) };
+        installListing(engine, listing, false);
+        engine.setShareAudioStartDelayForTest(3000);
+        engine.start();
+        lightning::shareaudio::Selection system;
+        system.mode = Mode::System;
+        engine.publishShareAudio(QStringLiteral("cid-handoff-share-audio"),
+                                 system);
+        QVERIFY(engine.shareAudioBranchStartingForTest(
+            QStringLiteral("61")));
+
+        QSignalSpy quiesced(&engine, &SfuMediaEngine::handoffQuiesced);
+        const quint64 token = engine.beginHandoffQuiesce();
+        QVERIFY(token != 0);
+        QTRY_COMPARE_WITH_TIMEOUT(quiesced.count(), 1, 10000);
+        QCOMPARE(quiesced.at(0).at(0).toULongLong(), token);
+        QTRY_COMPARE_WITH_TIMEOUT(engine.pendingTeardownsForTest(), 0, 10000);
+        engine.stop();
+    }
+
+    void aCancelledHandoffQuiesceIssuesAFreshToken()
+    {
+        SfuMediaEngine engine;
+        engine.setTestSourceMode(true);
+        engine.start();
+        const quint64 first = engine.beginHandoffQuiesce();
+        QVERIFY(first != 0);
+        engine.cancelHandoffQuiesce();
+        QSignalSpy quiesced(&engine, &SfuMediaEngine::handoffQuiesced);
+        const quint64 second = engine.beginHandoffQuiesce();
+        QVERIFY(second != first);
+        QTRY_COMPARE_WITH_TIMEOUT(quiesced.count(), 1, 5000);
+        QCOMPARE(quiesced.at(0).at(0).toULongLong(), second);
+        engine.stop();
+    }
+
     void anEngineDestroyedDuringAPortalCameraStartLeavesItInert()
     {
         static const bool registered =

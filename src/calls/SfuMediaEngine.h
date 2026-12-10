@@ -1191,9 +1191,12 @@ private:
     bool m_cameraEverLive = false;
     std::shared_ptr<std::atomic<int>> m_pendingTeardowns
         = std::make_shared<std::atomic<int>>(0);
+    std::shared_ptr<std::atomic<int>> m_publishTeardowns
+        = std::make_shared<std::atomic<int>>(0);
     bool m_handoffQuiesce = false;
     bool m_handoffQuiesceEmitted = false;
     quint64 m_handoffQuiesceGeneration = 0;
+    quint64 m_handoffQuiesceCounter = 0;
     bool m_failNextPublishLink = false;
     bool m_failNextShareBackup = false;
     bool m_holdCameraCaptureReleaseForTest = false;
