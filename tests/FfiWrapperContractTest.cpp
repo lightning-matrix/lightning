@@ -414,6 +414,7 @@ private Q_SLOTS:
     void movingAnIgnoredReturnExceptionIsRejected();
     void theCoverageCheckerRejectsMissingAndOrphanRows();
     void theInventoryTotalsMatchTheInspection();
+    void accountAndExportWrappersInvokeTheBackendOncePerStart();
 };
 
 void FfiWrapperContractTest::inventoryCoversEveryDeclaration()
@@ -723,6 +724,44 @@ void FfiWrapperContractTest::theInventoryTotalsMatchTheInspection()
         const auto kindMatch = kindRe.match(kindsLine);
         QVERIFY2(kindMatch.hasMatch(), qPrintable(QStringLiteral("no total for kind %1").arg(it.key())));
         QCOMPARE(kindMatch.captured(1).toInt(), it.value());
+    }
+}
+
+void FfiWrapperContractTest::accountAndExportWrappersInvokeTheBackendOncePerStart()
+{
+    const QString source = readSource(QStringLiteral("src/matrix/RustSdkMatrixClient.cpp"));
+    QVERIFY2(!source.isEmpty(), "the Rust wrapper source is unreadable");
+    const QString code = codeOnly(source);
+    const QList<MethodRange> ranges = wrapperRanges(code);
+    const QHash<QString, QString> wrappers{
+        { QStringLiteral("requestOAuthManagementUrl"),
+          QStringLiteral("mx_rust_oauth_management_url") },
+        { QStringLiteral("changePassword"),
+          QStringLiteral("mx_rust_change_password") },
+        { QStringLiteral("probePasswordChange"),
+          QStringLiteral("mx_rust_password_change_probe") },
+        { QStringLiteral("exportRoomKeys"),
+          QStringLiteral("mx_rust_export_room_keys") },
+    };
+    for (auto it = wrappers.cbegin(); it != wrappers.cend(); ++it) {
+        const MethodRange *found = nullptr;
+        for (const MethodRange &range : ranges) {
+            if (range.name == it.key()) {
+                found = &range;
+                break;
+            }
+        }
+        QVERIFY2(found, qPrintable(QStringLiteral("wrapper not found: %1").arg(it.key())));
+        const QString body = code.mid(found->start, found->end - found->start);
+        const QRegularExpression call(
+            QStringLiteral("\\b%1\\s*\\(").arg(it.value()));
+        int calls = 0;
+        auto callIt = call.globalMatch(body);
+        while (callIt.hasNext()) {
+            callIt.next();
+            ++calls;
+        }
+        QCOMPARE(calls, 1);
     }
 }
 
