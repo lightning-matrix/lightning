@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
-import "DialogListKeys.js" as DialogListKeys
 
 Dialog {
     id: root
@@ -11,7 +10,7 @@ Dialog {
     Overlay.modal: Rectangle { color: AppTheme.modalScrim }
     focus: true
     standardButtons: Dialog.NoButton
-    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    closePolicy: Popup.CloseOnEscape
     parent: Overlay.overlay
     width: Math.min(620, parent ? parent.width - AppTheme.spacing24 * 2 : 620)
     height: Math.min(640, parent ? parent.height - AppTheme.spacing24 * 2 : 640)
@@ -26,8 +25,6 @@ Dialog {
     readonly property bool unsentAvailable: !!outbox
         && (outbox.count > 0 || outbox.health !== "healthy")
     readonly property bool showingUnsent: unsentFilter && unsentAvailable
-    property Item pointerResult: null
-    property point lastResultPointerPosition: Qt.point(-1, -1)
     readonly property bool showingThreads: !!activity && activity.filter === "threads"
     readonly property bool showingFollowUps: !!activity && activity.filter === "todo"
     readonly property var followUps: typeof app !== "undefined" ? app.followUps : null
@@ -37,10 +34,7 @@ Dialog {
         var revision = activity.threadActivityRevision
         return activity.threadActivity(threadScope)
     }
-    onShowingThreadsChanged: pointerResult = null
-    onShowingFollowUpsChanged: pointerResult = null
     onOpened: {
-        pointerResult = null
         if (showingUnsent) {
             unsentList.forceActiveFocus(Qt.PopupFocusReason)
         } else if (showingFollowUps) {
@@ -76,15 +70,8 @@ Dialog {
     }
 
     function dialogAction(event) {
-        if (!root.opened || activityOptionsMenu.visible || !app.shortcuts
-                || (activitySearch.activeFocus && activitySearch.inputMethodComposing))
-            return ""
-        const copying = activitySearch.activeFocus && activitySearch.selectedText.length > 0
-                        && (event.matches(StandardKey.Copy) || event.matches(StandardKey.Cut))
-        const action = app.shortcuts.dialogActionForKey(event.key, event.modifiers, copying)
-        if (action === "dialog.submit" || (action === "dialog.focusInput" && !activitySearch.visible))
-            return ""
-        return action
+        return root.opened && app.shortcuts
+            ? app.shortcuts.dialogActionForKey(event.key, event.modifiers, false) : ""
     }
     function isFindKey(event) {
         if (!app.shortcuts)
@@ -102,37 +89,12 @@ Dialog {
             root.activity.searchQuery = ""
     }
     function focusSearch() {
-        root.pointerResult = null
         activitySearch.forceActiveFocus(Qt.ShortcutFocusReason)
         activitySearch.selectAll()
     }
-    function activeResults() {
-        return root.showingUnsent ? unsentList
-             : root.showingFollowUps ? followUpList
-             : root.showingThreads ? threadList : listView
-    }
-    function pointAtResult(position) {
-        if (!root.opened || activityOptionsMenu.visible)
-            return
-        const last = root.lastResultPointerPosition
-        // Scrolling a row under a parked pointer must not take over selection.
-        if (Math.abs(last.x - position.x) < 1 && Math.abs(last.y - position.y) < 1)
-            return
-        root.lastResultPointerPosition = position
-        const list = root.activeResults()
-        const local = list.contentItem.mapFromItem(null, position.x, position.y)
-        const item = list.itemAt(local.x, local.y)
-        root.pointerResult = item
-        if (item)
-            list.currentIndex = item.index
-    }
-    function focusResult(list, index) {
-        root.pointerResult = null
-        if (list.count > 0) {
-            list.currentIndex = Math.max(0, Math.min(list.count - 1, index))
-            list.positionViewAtIndex(list.currentIndex, ListView.Contain)
-        }
-        list.forceActiveFocus(Qt.ShortcutFocusReason)
+    function resultsHaveFocus() {
+        return listView.activeFocus || threadList.activeFocus
+            || followUpList.activeFocus || unsentList.activeFocus
     }
     function typedText(event) {
         if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))
@@ -142,74 +104,50 @@ Dialog {
                && t.charCodeAt(0) !== 127 ? t : ""
     }
     function overridesShortcut(event) {
-        return !activityOptionsMenu.visible
-            && (root.dialogAction(event) !== ""
-                || (activitySearch.visible && root.isFindKey(event))
-                || (event.key === Qt.Key_Escape && root.searchHasText()))
+        return root.dialogAction(event) !== "" || root.isFindKey(event)
+            || (event.key === Qt.Key_Escape && root.searchHasText())
     }
     function handleDialogKey(event) {
-        if (activityOptionsMenu.visible)
-            return false
         if (event.key === Qt.Key_Escape && root.searchHasText()) {
-            if (!activitySearch.activeFocus && root.activeResults().activeFocus)
+            if (!activitySearch.activeFocus && root.resultsHaveFocus())
                 root.focusSearch()
             else
                 root.clearSearch()
             event.accepted = true
             return true
         }
-        const action = root.dialogAction(event)
-        switch (action) {
-        case "dialog.close":
+        if (root.isFindKey(event)) {
+            root.focusSearch()
             event.accepted = true
-            if (!event.isAutoRepeat)
-                root.close()
-            return true
-        case "dialog.focusInput":
-            root.pointerResult = null
-            activitySearch.forceActiveFocus(Qt.ShortcutFocusReason)
-            break
-        case "dialog.activate": {
-            event.accepted = true
-            const list = root.activeResults()
-            if (event.isAutoRepeat)
-                return true
-            if (list.activeFocus || (root.pointerResult && root.pointerResult === list.currentItem)) {
-                if (DialogListKeys.visibleOrRevealCurrent(list))
-                    list.openCurrent()
-            }
             return true
         }
-        case "dialog.previousItem":
-        case "dialog.nextItem": {
-            const list = root.activeResults()
-            const next = action === "dialog.nextItem"
-            if (activitySearch.activeFocus) {
-                if (list.count > 0)
-                    root.focusResult(list, next ? 0 : list.count - 1)
-            } else {
-                root.focusResult(list, list.currentIndex < 0 ? 0
-                                 : list.currentIndex + (next ? 1 : -1))
-            }
-            break
-        }
-        default:
-            if (activitySearch.visible && root.isFindKey(event)) {
-                root.focusSearch()
-                break
-            }
-            if (root.activeResults().activeFocus
-                    && [Qt.Key_Up, Qt.Key_Down, Qt.Key_Home, Qt.Key_End,
-                        Qt.Key_PageUp, Qt.Key_PageDown].indexOf(event.key) !== -1)
-                root.pointerResult = null
-            const typed = activitySearch.visible && !activitySearch.activeFocus
-                        ? root.typedText(event) : ""
-            if (typed.length === 0)
-                return false
+        if (activitySearch.activeFocus && event.key !== Qt.Key_Escape)
+            return false
+        const typed = root.typedText(event)
+        if (typed.length > 0) {
             activitySearch.forceActiveFocus(Qt.ShortcutFocusReason)
             activitySearch.insert(activitySearch.cursorPosition, typed)
             if (root.activity)
                 root.activity.searchQuery = activitySearch.text
+            event.accepted = true
+            return true
+        }
+        const action = root.dialogAction(event)
+        if (action === "dialog.close") {
+            root.close()
+        } else if (action === "dialog.previousItem" || action === "dialog.nextItem") {
+            var activeList = root.showingUnsent ? unsentList
+                           : root.showingFollowUps ? followUpList
+                           : root.showingThreads ? threadList : listView
+            if (activeList.count > 0) {
+                const delta = action === "dialog.previousItem" ? -1 : 1
+                activeList.currentIndex = Math.max(0, Math.min(activeList.count - 1,
+                    activeList.currentIndex < 0 ? 0 : activeList.currentIndex + delta))
+                activeList.positionViewAtIndex(activeList.currentIndex, ListView.Contain)
+            }
+            activeList.forceActiveFocus(Qt.ShortcutFocusReason)
+        } else {
+            return false
         }
         event.accepted = true
         return true
@@ -376,12 +314,10 @@ Dialog {
                 AppMenu {
                     id: activityOptionsMenu
                     objectName: "activityOptionsMenu"
-                    dialogShortcuts: app.shortcuts
                     parent: activityOptionsButton
                     x: activityOptionsButton.width - width
                     y: activityOptionsButton.height + 4
                     menuWidth: 280
-                    onOpened: root.pointerResult = null
 
                     MenuSectionLabel {
                         text: qsTr("Hide read activity older than")
@@ -551,25 +487,15 @@ Dialog {
                 Accessible.name: placeholderText
                 text: root.activity ? root.activity.searchQuery : ""
                 onTextEdited: if (root.activity) root.activity.searchQuery = text
-                Keys.onPressed: (event) => {
-                    if (activitySearch.selectedText.length > 0
-                            && (event.matches(StandardKey.Copy) || event.matches(StandardKey.Cut))) {
-                        if (event.matches(StandardKey.Cut))
-                            activitySearch.cut()
-                        else
-                            activitySearch.copy()
-                        if (typeof app !== "undefined"
-                                && typeof app.noteClipboardCopy === "function")
-                            app.noteClipboardCopy()
-                        event.accepted = true
-                    } else if (!root.handleDialogKey(event)
-                            && event.key === Qt.Key_Down && event.modifiers === Qt.NoModifier
-                            && !activitySearch.inputMethodComposing) {
-                        const list = root.activeResults()
-                        if (list.count > 0)
-                            root.focusResult(list, 0)
-                        event.accepted = true
+                Keys.onDownPressed: (event) => {
+                    var activeList = root.showingFollowUps ? followUpList
+                                   : root.showingThreads ? threadList : listView
+                    if (activeList.count > 0) {
+                        activeList.currentIndex = 0
+                        activeList.forceActiveFocus(Qt.TabFocusReason)
+                        activeList.positionViewAtIndex(0, ListView.Contain)
                     }
+                    event.accepted = true
                 }
             }
             IconButton {
@@ -715,14 +641,6 @@ Dialog {
             }
             Layout.fillWidth: true
             Layout.fillHeight: true
-            HoverHandler {
-                onPointChanged: if (hovered) root.pointAtResult(point.scenePosition)
-                onHoveredChanged: if (!hovered) root.pointerResult = null
-            }
-            Connections {
-                target: root.activeResults()
-                function onContentYChanged() { root.pointerResult = null }
-            }
             ListView {
                 id: listView
                 objectName: "activityList"
@@ -807,9 +725,7 @@ Dialog {
                     width: ListView.view.width
                     implicitHeight: rowContent.implicitHeight + AppTheme.spacing12 * 2
                     radius: AppTheme.radiusTile
-                    readonly property bool pointerHighlighted:
-                        root.pointerResult === row && row.ListView.isCurrentItem
-                    color: pointerHighlighted ? AppTheme.stormSelection : AppTheme.stormInset
+                    color: rowHover.hovered ? AppTheme.stormSelection : AppTheme.stormInset
                     border.width: 1
                     border.color: row.seen ? AppTheme.stormBorder : AppTheme.stormBorderStrong
                     Accessible.role: Accessible.Button
@@ -828,8 +744,8 @@ Dialog {
                         border.width: 2
                         border.color: AppTheme.stormBorderStrong
                         visible: row.ListView.isCurrentItem && listView.activeFocus
-                                 && !row.pointerHighlighted
                     }
+                    HoverHandler { id: rowHover }
                     TapHandler {
                         gesturePolicy: TapHandler.WithinBounds
                         onTapped: {
@@ -961,11 +877,8 @@ Dialog {
                     width: threadList.width
                     implicitHeight: threadContent.implicitHeight + AppTheme.spacing12 * 2
                     radius: AppTheme.radiusTile
-                    readonly property bool pointerHighlighted:
-                        root.pointerResult === threadRow && threadRow.ListView.isCurrentItem
-                    color: pointerHighlighted ? AppTheme.stormSelection : AppTheme.stormInset
-                    border.width: threadRow.ListView.isCurrentItem && threadList.activeFocus
-                                  && !pointerHighlighted ? 2 : 1
+                    color: hover.hovered ? AppTheme.stormSelection : AppTheme.stormInset
+                    border.width: threadRow.ListView.isCurrentItem && threadList.activeFocus ? 2 : 1
                     border.color: AppTheme.stormBorder
                     function openThread() {
                         threadList.currentIndex = index
@@ -981,6 +894,7 @@ Dialog {
                          modelData.encrypted ? qsTr("Encrypted message")
                                              : modelData.preview])
                     Accessible.onPressAction: openThread()
+                    HoverHandler { id: hover }
                     TapHandler { onTapped: threadRow.openThread() }
                     RowLayout {
                         id: threadContent
@@ -1064,7 +978,6 @@ Dialog {
                 anchors.fill: parent
                 visible: root.showingFollowUps
                 activity: root.activity
-                pointerResult: root.pointerResult
                 Keys.forwardTo: [dialogKeySink]
                 onEntryOpened: root.close()
             }

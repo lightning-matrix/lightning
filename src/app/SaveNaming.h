@@ -14,9 +14,7 @@ bool looksLikeExtension(const QString &suffix);
 
 QString extensionOf(const QString &leaf);
 
-QString suggestedFileName(const QString &rawName, const QString &mime,
-                          const QString &msgtype = {},
-                          const QByteArray &bytes = {});
+QString suggestedFileName(const QString &rawName, const QString &mime);
 
 QString ensureExtension(const QString &chosenLeaf,
                         const QString &expectedExtension);

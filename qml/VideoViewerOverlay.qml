@@ -11,10 +11,6 @@ Popup {
     property var player: null
     property var cardOutput: null
     property var cardAudio: null
-    // A joined shared session's player: the overlay borrows its one player,
-    // audio output and sink; closing only detaches this view.
-    property var sharedPlayer: null
-    readonly property bool sharedMode: sharedPlayer !== null
     property real declaredDurationMs: 0
     property string title: ""
     property string senderName: ""
@@ -53,18 +49,6 @@ Popup {
         open()
         mediaPlayer.videoOutput = expandedOutput
     }
-    function openForShared(shared, intent) {
-        if (!shared)
-            return
-        if (intent)
-            trackIntent = intent
-        sharedPlayer = shared
-        player = shared.player
-        cardOutput = null
-        cardAudio = shared.audioOutput
-        open()
-        shared.attachSink(expandedOutput)
-    }
 
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -80,16 +64,6 @@ Popup {
                     ? app.settings.clockTimeFormat : "hh:mm"
         return Qt.locale(AppLocale.name).toString(ts, "d MMM yyyy") + " "
                + Qt.formatTime(ts, clock)
-    }
-
-    Connections {
-        target: root.sharedPlayer
-        enabled: root.sharedMode
-        function onPlayerChanged() {
-            root.player = root.sharedPlayer ? root.sharedPlayer.player : null
-            root.cardAudio = root.sharedPlayer ? root.sharedPlayer.audioOutput
-                                               : null
-        }
     }
 
     Connections {
@@ -109,10 +83,6 @@ Popup {
         if (player && cardOutput)
             player.videoOutput = cardOutput
         player = null
-        if (sharedPlayer) {
-            sharedPlayer.detachSink(expandedOutput)
-            sharedPlayer = null
-        }
         cardOutput = null
         cardAudio = null
     }
@@ -128,7 +98,7 @@ Popup {
                          ? qsTr("Video: %1").arg(root.title) : qsTr("Video")
 
         Keys.onPressed: (event) => {
-            if (!root.player || root.sharedMode) return
+            if (!root.player) return
             if (root.ended && (event.key === Qt.Key_Space
                                || event.key === Qt.Key_K)) {
                 root.replayRequested()
@@ -141,7 +111,6 @@ Popup {
 
         VideoOutput {
             id: expandedOutput
-            objectName: "videoViewerOutput"
             anchors.fill: parent
             anchors.margins: AppTheme.spacing24
             anchors.topMargin: AppTheme.spacing12 + header.height
@@ -211,7 +180,7 @@ Popup {
             onTapped: (eventPoint) => {
                 if (onTheBar(eventPoint.position.y))
                     return
-                if (!root.player || root.sharedMode) return
+                if (!root.player) return
                 if (root.ended) {
                     root.replayRequested()
                     return
@@ -339,7 +308,7 @@ Popup {
             anchors.leftMargin: AppTheme.spacing24
             anchors.rightMargin: AppTheme.spacing24
             anchors.bottomMargin: AppTheme.spacing8
-            player: root.sharedMode ? null : root.player
+            player: root.player
             audio: root.cardAudio
             declaredDurationMs: root.declaredDurationMs
             showExpand: true
@@ -348,7 +317,7 @@ Popup {
             expandIcon: "close_fullscreen"
             onExpandRequested: root.close()
             readonly property bool shown: root.chromeShown
-            visible: !root.sharedMode && opacity > 0
+            visible: opacity > 0
             opacity: shown ? 1.0 : 0.0
             Behavior on opacity {
                 enabled: !AppTheme.reducedMotion

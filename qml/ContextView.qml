@@ -5,7 +5,6 @@ import MatrixClient
 
 Rectangle {
     id: view
-    property ConversationPane pane: app.focusedPane
     objectName: "contextView"
     color: AppTheme.background
     visible: app.eventContext.active
@@ -20,16 +19,12 @@ Rectangle {
 
     property var openImage: function(mediaKey, httpUrl) {}
     property var openArtwork: function(source, title) {}
-    property var saveMedia: function(mediaKey, filename, mime, ask, msgtype) {}
+    property var saveMedia: function(mediaKey, filename, mime, ask) {}
     property var openReactionPicker: function(eventId, point, expanded) {}
     property var openSenderProfile: function(member, anchor) {}
     property var openReceiptList: function(readers, totalOthers, point, eventId) {}
     property var closeTransientRowSurfaces: function() {}
     property var currentRoom: ({})
-
-    property string replySelectionTarget: ""
-    property var jumpFromReply: function(eventId, selectTarget) { pane.pagination.jumpToEvent(eventId) }
-    signal replySelectionConsumed()
 
     property string highlightEventId: ""
     property bool targetPositioned: false
@@ -64,10 +59,6 @@ Rectangle {
             view.highlightEventId = app.eventContext.eventId
             highlightTimer.restart()
             list.positionViewAtIndex(row, ListView.Center)
-            if (view.replySelectionTarget === view.highlightEventId) {
-                view.replySelectionConsumed()
-                list.selectReplyTarget(view.highlightEventId)
-            }
         } else {
             view.anchorId = app.eventContext.model.stableIdAt(row)
             view.anchorScreenY = list.height + offset
@@ -95,7 +86,6 @@ Rectangle {
                 view.anchorId = ""
                 view.anchorFixPending = false
                 view.restoreFillPending = false
-                list.keyboardSelectedEventId = ""
             }
         }
         function onTargetLocated(row) {
@@ -262,7 +252,7 @@ Rectangle {
         var item = eventId !== "" ? list.itemAtIndex(row - 1) : null
         if (!item)
             return
-        pane.pagination.saveScrollAnchor(app.eventContext.roomId, eventId,
+        app.pagination.saveScrollAnchor(app.eventContext.roomId, eventId,
                                         item.y - list.contentY - list.height,
                                         false, app.eventContext.accountId)
     }
@@ -300,8 +290,8 @@ Rectangle {
     }
     Shortcut {
         sequence: "Escape"
-        enabled: view.visible && !pane.composer.isReplying
-                 && !pane.composer.isEditing
+        enabled: view.visible && !app.composer.isReplying
+                 && !app.composer.isEditing
         onActivated: app.eventContext.jumpToLatest()
     }
 
@@ -432,27 +422,7 @@ Rectangle {
                 }
 
                 activeFocusOnTab: true
-                property string keyboardSelectedEventId: ""
-                function selectReplyTarget(eventId) {
-                    keyboardSelectedEventId = eventId
-                    forceActiveFocus()
-                }
-                Keys.onShortcutOverride: (event) => {
-                    const action = app.shortcuts.messageSelectionActionForKey(event.key, event.modifiers)
-                    if (activeFocus && keyboardSelectedEventId !== ""
-                            && (action === "timeline.jumpToRepliedMessage" || action === "timeline.showReplies"))
-                        event.accepted = true
-                }
                 Keys.onPressed: (event) => {
-                    const action = app.shortcuts.messageSelectionActionForKey(event.key, event.modifiers)
-                    if (keyboardSelectedEventId !== "" && (action === "timeline.jumpToRepliedMessage"
-                            || action === "timeline.showReplies")) {
-                        const row = timelineModel.rowForStableId(keyboardSelectedEventId)
-                        const item = row >= 0 ? itemAtIndex(row) : null
-                        if (item)
-                            event.accepted = item.runSelectionAction(action)
-                        return
-                    }
                     var step = 48
                     var page = Math.max(step, list.height - step)
                     var top = list.originY - list.topMargin
@@ -512,7 +482,7 @@ Rectangle {
                 property var openReceiptList: view.openReceiptList
                 property var closeTransientRowSurfaces: view.closeTransientRowSurfaces
                 property string navigationHighlightEventId: view.highlightEventId
-                property var navigateToEvent: function(eventId, selectTarget) {
+                property var navigateToEvent: function(eventId) {
                     if (!eventId)
                         return
                     var row = app.eventContext.model.rowForStableId(eventId)
@@ -520,15 +490,12 @@ Rectangle {
                         view.highlightEventId = eventId
                         highlightTimer.restart()
                         list.positionViewAtIndex(row, ListView.Center)
-                        if (selectTarget === true)
-                            list.selectReplyTarget(eventId)
                     } else {
-                        view.jumpFromReply(eventId, selectTarget)
+                        app.pagination.jumpToEvent(eventId)
                     }
                 }
 
                 delegate: MessageDelegate {
-                    pane: view.pane
                     Component.onCompleted: {
                         if (app.eventContext.traceEnabled
                                 && app.eventContext.state === ContextController.Ready

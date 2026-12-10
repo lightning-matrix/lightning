@@ -6,8 +6,6 @@ AppMenu {
     id: root
     objectName: "roomListSortMenu"
 
-    signal showArchivedRequested()
-
     menuWidth: 280
 
     readonly property int sortActivity: 0
@@ -119,9 +117,6 @@ AppMenu {
         iconName: "archive"
         text: qsTr("Archived (%1)").arg(root.archivedCount)
               + (root.archivedUnread > 0 ? " \u2022" : "")
-        onTriggered: {
-            app.settings.roomFilterMode = 5
-            root.showArchivedRequested()
-        }
+        onTriggered: app.settings.roomFilterMode = 5
     }
 }

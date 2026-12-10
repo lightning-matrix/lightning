@@ -1,9 +1,6 @@
 #include "calls/CallSoundPlayer.h"
 
 #include "app/AsyncLogSink.h"
-#include "calls/CallSoundFallback.h"
-#include "calls/SoundSourceSnapshot.h"
-#include "calls/SoundEvents.h"
 #include "calls/CallSoundMixer.h"
 #include "calls/CallSoundRebuild.h"
 #include "calls/PulseServerProbe.h"
@@ -42,7 +39,17 @@ Q_DECLARE_LOGGING_CATEGORY(lcCallSound)
 
 namespace {
 
-const QStringList kSounds = callsound::eventNames();
+const QStringList kSounds = {
+    QStringLiteral("join"),         QStringLiteral("leave"),
+    QStringLiteral("connected"),    QStringLiteral("ended"),
+    QStringLiteral("disconnected"), QStringLiteral("mute"),
+    QStringLiteral("unmute"),       QStringLiteral("deafen"),
+    QStringLiteral("undeafen"),     QStringLiteral("share-start"),
+    QStringLiteral("share-stop"),   QStringLiteral("hand-raised"),
+    QStringLiteral("ring"),         QStringLiteral("call-waiting"),
+    QStringLiteral("ringback"),     QStringLiteral("message"),
+    QStringLiteral("mention"),
+};
 
 float linearGain(qreal perceptual)
 {
@@ -108,39 +115,7 @@ public:
     virtual void loop(const QString &sound, float gain,
                       const QString &device) = 0;
     virtual int reloadUnusable() = 0;
-    virtual void sourcesChanged() = 0;
     virtual void stopAll() = 0;
-
-    void setSourceSnapshot(
-        std::shared_ptr<const SoundSourceSnapshot> snapshot)
-    {
-        m_sourceSnapshot = std::move(snapshot);
-    }
-
-    QUrl sourceUrl(const QString &sound) const
-    {
-        const QString path = sourcePath(sound);
-        if (path.startsWith(QLatin1Char(':')))
-            return QUrl(QStringLiteral("qrc") + path);
-        return path.isEmpty() ? QUrl() : QUrl::fromLocalFile(path);
-    }
-
-    QString sourcePath(const QString &sound) const
-    {
-        if (m_sourceSnapshot)
-            return m_sourceSnapshot->sourcePath(sound);
-        return bundledPath(sound);
-    }
-
-    static QString bundledPath(const QString &sound)
-    {
-        return QStringLiteral(":/sounds/%1.wav").arg(sound);
-    }
-
-    static QUrl bundledUrl(const QString &sound)
-    {
-        return QUrl(QStringLiteral("qrc:/sounds/%1.wav").arg(sound));
-    }
 
 protected:
     static QAudioDevice resolveOutput(const QString &wanted)
@@ -160,8 +135,6 @@ protected:
 
     static void setReady(const std::shared_ptr<CallSoundReadiness> &readiness,
                          const QString &sound, bool ready);
-
-    std::shared_ptr<const SoundSourceSnapshot> m_sourceSnapshot;
 };
 
 class QSoundEffectCues final : public CallSoundEffects
@@ -183,14 +156,11 @@ public:
 
     void play(const QString &sound, float gain, const QString &device) override
     {
-        if (sourceChanged(sound))
-            reloadUnusable();
         if (sound == m_loopSound)
             return;
         QSoundEffect *e = effect(sound);
         if (!e)
             return;
-        m_fallbacks[sound].oneShot(gain, device);
         route(e, device);
         e->setLoopCount(1);
         e->setVolume(gain);
@@ -199,19 +169,13 @@ public:
 
     void loop(const QString &sound, float gain, const QString &device) override
     {
-        if (sourceChanged(sound))
-            reloadUnusable();
         if (sound == m_loopSound) {
-            m_loopGain = gain;
             if (QSoundEffect *e = m_effects.value(sound))
                 e->setVolume(gain);
-            m_fallbacks[sound].setLoopGain(gain);
             return;
         }
         if (QSoundEffect *old = m_effects.value(m_loopSound))
             old->stop();
-        if (!m_loopSound.isEmpty())
-            m_fallbacks[m_loopSound].stop();
         m_loopSound.clear();
         if (sound.isEmpty())
             return;
@@ -221,7 +185,6 @@ public:
         m_loopSound = sound;
         m_loopGain = gain;
         m_loopDevice = device;
-        m_fallbacks[sound].loop(gain, device);
         route(e, device);
         e->setLoopCount(QSoundEffect::Infinite);
         e->setVolume(gain);
@@ -230,8 +193,6 @@ public:
 
     int reloadUnusable() override
     {
-        m_fellBack.clear();
-        m_fallbacks.clear();
         bool loopLost = false;
         if (QSoundEffect *old = m_effects.value(m_loopSound)) {
             loopLost =
@@ -247,7 +208,6 @@ public:
             [this](const QString &sound) { return effect(sound) != nullptr; });
         if (loopLost) {
             if (QSoundEffect *e = m_effects.value(m_loopSound)) {
-                m_fallbacks[m_loopSound].loop(m_loopGain, m_loopDevice);
                 route(e, m_loopDevice);
                 e->setLoopCount(QSoundEffect::Infinite);
                 e->setVolume(m_loopGain);
@@ -257,22 +217,13 @@ public:
         return reloaded;
     }
 
-    void sourcesChanged() override { reloadUnusable(); }
-
     void stopAll() override
     {
-        for (callsound::SourceFallback &fallback : m_fallbacks)
-            fallback.stop();
         for (QSoundEffect *e : std::as_const(m_effects))
             e->stop();
     }
 
 private:
-    bool sourceChanged(const QString &sound)
-    {
-        return m_sources.value(sound) != sourcePath(sound);
-    }
-
     QSoundEffect *effect(const QString &sound)
     {
         if (QSoundEffect *existing = m_effects.value(sound))
@@ -282,47 +233,18 @@ private:
         auto *e = new QSoundEffect(this);
         m_effects.insert(sound, e);
         std::shared_ptr<CallSoundReadiness> readiness = m_readiness;
-        connect(e, &QSoundEffect::statusChanged, this,
-                [this, e, sound, readiness] {
-                    {
-                        QMutexLocker lock(&readiness->mutex);
-                        if (e->status() == QSoundEffect::Ready)
-                            readiness->ready.insert(sound);
-                        else
-                            readiness->ready.remove(sound);
-                    }
-                    if (e->status() == QSoundEffect::Ready) {
-                        const callsound::PlaybackRequest replay =
-                            m_fallbacks[sound].takeReplay();
-                        if (!replay.valid)
-                            return;
-                        if (e->isPlaying())
-                            return;
-                        route(e, replay.device);
-                        e->setLoopCount(replay.loop ? QSoundEffect::Infinite
-                                                    : 1);
-                        e->setVolume(replay.gain);
-                        e->play();
-                        return;
-                    }
-                    if (e->status() != QSoundEffect::Error)
-                        return;
-                    qCWarning(lcCallSound)
-                        << "call sound unusable sound=" << sound;
-                    if (m_fellBack.contains(sound)
-                        || m_sources.value(sound) == bundledPath(sound)) {
-                        return;
-                    }
-                    m_fellBack.insert(sound);
-                    qCWarning(lcCallSound)
-                        << "custom call sound could not be loaded; using the "
-                           "bundled sound event="
-                        << sound;
-                    m_fallbacks[sound].sourceFailed();
-                    e->setSource(bundledUrl(sound));
-                });
-        e->setSource(sourceUrl(sound));
-        m_sources.insert(sound, sourcePath(sound));
+        connect(e, &QSoundEffect::statusChanged, this, [e, sound, readiness] {
+            {
+                QMutexLocker lock(&readiness->mutex);
+                if (e->status() == QSoundEffect::Ready)
+                    readiness->ready.insert(sound);
+                else
+                    readiness->ready.remove(sound);
+            }
+            if (e->status() == QSoundEffect::Error)
+                qCWarning(lcCallSound) << "call sound unusable sound=" << sound;
+        });
+        e->setSource(QUrl(QStringLiteral("qrc:/sounds/%1.wav").arg(sound)));
         return e;
     }
 
@@ -353,9 +275,6 @@ private:
 
     std::shared_ptr<CallSoundReadiness> m_readiness;
     QHash<QString, QSoundEffect *> m_effects;
-    QHash<QString, QString> m_sources;
-    QSet<QString> m_fellBack;
-    QHash<QString, callsound::SourceFallback> m_fallbacks;
     QString m_loopSound;
     float m_loopGain = 1.0f;
     QString m_loopDevice;
@@ -441,49 +360,21 @@ public:
     {
         QElapsedTimer timer;
         timer.start();
-        rememberSources();
         m_engine.preload();
         qCInfo(lcCallSound) << "call sounds preloading ms=" << timer.elapsed();
     }
     void play(const QString &sound, float gain, const QString &device) override
     {
-        refreshSource(sound);
         m_engine.play(sound, gain, device);
     }
     void loop(const QString &sound, float gain, const QString &device) override
     {
-        refreshSource(sound);
         m_engine.loop(sound, gain, device);
     }
-    int reloadUnusable() override
-    {
-        const int reloaded = m_engine.reloadUnusable();
-        rememberSources();
-        return reloaded;
-    }
-    void sourcesChanged() override
-    {
-        m_engine.reloadSources();
-        rememberSources();
-    }
+    int reloadUnusable() override { return m_engine.reloadUnusable(); }
     void stopAll() override { m_engine.stopAll(); }
 
 private:
-    void rememberSources()
-    {
-        m_sources.clear();
-        for (const QString &sound : kSounds)
-            m_sources.insert(sound, sourcePath(sound));
-    }
-
-    void refreshSource(const QString &sound)
-    {
-        if (m_sources.value(sound) == sourcePath(sound))
-            return;
-        m_engine.reloadSources();
-        rememberSources();
-    }
-
     static QAudioDevice outputById(const QByteArray &id)
     {
         const QList<QAudioDevice> outputs = QMediaDevices::audioOutputs();
@@ -494,7 +385,7 @@ private:
         return {};
     }
 
-    CueEngine::Hooks hooks(std::shared_ptr<CallSoundReadiness> readiness)
+    static CueEngine::Hooks hooks(std::shared_ptr<CallSoundReadiness> readiness)
     {
         CueEngine::Hooks h;
         h.resolveOutput = [](const QString &wanted) -> std::optional<QByteArray> {
@@ -514,14 +405,8 @@ private:
                 return nullptr;
             return new AudioSinkOutput(device, format, parent);
         };
-        h.wav = [this](const QString &sound) -> std::optional<QByteArray> {
-            QFile file(sourcePath(sound));
-            if (!file.open(QIODevice::ReadOnly))
-                return std::nullopt;
-            return file.readAll();
-        };
-        h.bundledWav = [](const QString &sound) -> std::optional<QByteArray> {
-            QFile file(bundledPath(sound));
+        h.wav = [](const QString &sound) -> std::optional<QByteArray> {
+            QFile file(QStringLiteral(":/sounds/%1.wav").arg(sound));
             if (!file.open(QIODevice::ReadOnly))
                 return std::nullopt;
             return file.readAll();
@@ -574,7 +459,6 @@ private:
     }
 
     CueEngine m_engine;
-    QHash<QString, QString> m_sources;
 };
 
 void CallSoundEffects::setReady(
@@ -613,13 +497,11 @@ void CallSoundPlayer::setExitStatus(int status)
     g_exitStatus.store(status);
 }
 
-CallSoundPlayer::CallSoundPlayer(
-    std::function<QString()> callSpeakerId, QObject *parent,
-    std::shared_ptr<const SoundSourceSnapshot> sources)
+CallSoundPlayer::CallSoundPlayer(std::function<QString()> callSpeakerId,
+                                 QObject *parent)
     : QObject(parent)
     , m_callSpeakerId(std::move(callSpeakerId))
     , m_readiness(std::make_shared<CallSoundReadiness>())
-    , m_sourceSnapshot(std::move(sources))
 {
     startEffects(kEffectsOffTheGuiThread);
     m_anyOutput = [] { return !QMediaDevices::audioOutputs().isEmpty(); };
@@ -652,19 +534,16 @@ CallSoundPlayer::~CallSoundPlayer()
                "leaving it behind, and the process will end without Qt's "
                "audio teardown";
         g_soundThreadStuck.store(true);
-        if (QCoreApplication::instance() && !m_forTest)
+        if (QCoreApplication::instance())
             qAddPostRoutine(endWithoutTeardown);
         return;
     }
     delete m_thread;
 }
 
-CallSoundPlayer::CallSoundPlayer(
-    ForTest, bool offTheGuiThread,
-    std::shared_ptr<const SoundSourceSnapshot> sources)
+CallSoundPlayer::CallSoundPlayer(ForTest, bool offTheGuiThread)
     : QObject(nullptr)
     , m_readiness(std::make_shared<CallSoundReadiness>())
-    , m_sourceSnapshot(std::move(sources))
 {
     m_forTest = true;
     startEffects(offTheGuiThread);
@@ -681,18 +560,12 @@ void CallSoundPlayer::startEffects(bool offTheGuiThread)
         m_effects = new MixerCues(m_readiness);
     else
         m_effects = new QSoundEffectCues(m_readiness);
-    m_effects->setSourceSnapshot(m_sourceSnapshot);
     if (offTheGuiThread) {
         m_thread = new QThread();
         m_thread->setObjectName(QStringLiteral("call-sounds"));
         m_effects->moveToThread(m_thread);
         m_thread->start();
     }
-}
-
-void CallSoundPlayer::soundsChanged()
-{
-    post([](CallSoundEffects *effects) { effects->sourcesChanged(); });
 }
 
 void CallSoundPlayer::post(std::function<void(CallSoundEffects *)> job)
@@ -725,17 +598,6 @@ void CallSoundPlayer::post(std::function<void(CallSoundEffects *)> job)
 void CallSoundPlayer::postForTest(std::function<void()> job)
 {
     post([job = std::move(job)](CallSoundEffects *) { job(); });
-}
-
-void CallSoundPlayer::postSourcePathAfterForTest(
-    const QString &sound, std::function<void()> wait,
-    std::function<void(QString)> done)
-{
-    post([sound, wait = std::move(wait), done = std::move(done)](
-             CallSoundEffects *effects) {
-        wait();
-        done(effects->sourcePath(sound));
-    });
 }
 
 void CallSoundPlayer::audioOutputsChanged()

@@ -208,7 +208,6 @@ Dialog {
                         managedCommandClipboard.text = root.managedHelpCommand
                         managedCommandClipboard.selectAll()
                         managedCommandClipboard.copy()
-                        if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function") app.noteClipboardCopy()
                         managedCommandClipboard.text = ""
                         root.managedHelpCopied = true
                         managedHelpCopiedTimer.restart()

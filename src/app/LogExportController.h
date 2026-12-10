@@ -1,6 +1,5 @@
 #pragma once
 
-#include <QHash>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -36,7 +35,6 @@ public:
     Q_INVOKABLE void exportTo(const QUrl &file);
     Q_INVOKABLE void copyRecentLines(int count = 200);
     Q_INVOKABLE QString suggestedFileName() const;
-    Q_INVOKABLE QString previewEntry(const QString &name) const;
 
     QByteArray buildZipNow(QString *recentLinesOut = nullptr);
 
@@ -56,7 +54,6 @@ private:
     std::function<QStringList()> m_literals;
     QString m_directory;
     QVariantMap m_preview;
-    QHash<QString, QByteArray> m_previewFiles;
     QString m_recent;
     quint64 m_generation = 0;
 };

@@ -107,8 +107,6 @@ Item {
         id: channelList
         objectName: "channelList"
         anchors.fill: parent
-        anchors.topMargin: attentionLocator.topBand
-        anchors.bottomMargin: attentionLocator.bottomBand
         clip: true
         model: app.spaceChannels
         currentIndex: -1
@@ -315,9 +313,8 @@ Item {
         }
     }
     RoomListAttentionLocator {
-        id: attentionLocator
         z: 30
-        anchors.fill: parent
+        anchors.fill: channelList
         list: channelList
         attentionModel: app.spaceChannels
     }

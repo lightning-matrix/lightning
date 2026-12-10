@@ -388,9 +388,15 @@ private Q_SLOTS:
         openThreeRooms();
         QObject *menu =
             m_root->findChild<QObject *>(QStringLiteral("roomListAddMenu"));
-        auto *composer = item("messageComposer");
-        QVERIFY(composer);
-        QObject *mention = composer->findChild<QObject *>(QStringLiteral("mentionPopup"));
+        QObject *mention = nullptr;
+        const auto all = m_root->findChildren<QObject *>();
+        for (QObject *o : all) {
+            if (QByteArray(o->metaObject()->className())
+                    .startsWith("MentionPopup")) {
+                mention = o;
+                break;
+            }
+        }
         QVERIFY(menu && mention);
         QVERIFY(QMetaObject::invokeMethod(mention, "open"));
         QTRY_VERIFY(mention->property("visible").toBool());
@@ -444,9 +450,15 @@ private Q_SLOTS:
     void altLeftDoesNotNavigateUnderAMentionPopup()
     {
         openThreeRooms();
-        auto *composer = item("messageComposer");
-        QVERIFY(composer);
-        QObject *mention = composer->findChild<QObject *>(QStringLiteral("mentionPopup"));
+        QObject *mention = nullptr;
+        const auto all = m_root->findChildren<QObject *>();
+        for (QObject *o : all) {
+            if (QByteArray(o->metaObject()->className())
+                    .startsWith("MentionPopup")) {
+                mention = o;
+                break;
+            }
+        }
         QVERIFY2(mention, "the composer's MentionPopup was not found");
         QVERIFY(!mention->property("modal").toBool());
         constexpr int kCloseOnEscape = 0x10;

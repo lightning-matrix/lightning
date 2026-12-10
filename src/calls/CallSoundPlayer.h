@@ -56,7 +56,6 @@
 class QMediaDevices;
 class QThread;
 class QTimer;
-class SoundSourceSnapshot;
 class CallSoundEffects;
 struct CallSoundReadiness;
 
@@ -65,9 +64,8 @@ class CallSoundPlayer : public QObject, public CallSoundSink
     Q_OBJECT
 
 public:
-    explicit CallSoundPlayer(
-        std::function<QString()> callSpeakerId, QObject *parent = nullptr,
-        std::shared_ptr<const SoundSourceSnapshot> sources = {});
+    explicit CallSoundPlayer(std::function<QString()> callSpeakerId,
+                             QObject *parent = nullptr);
     ~CallSoundPlayer() override;
 
     void play(const QString &sound, qreal volume, bool inCall) override;
@@ -86,12 +84,8 @@ public:
     static void setExitStatus(int status);
 
     struct ForTest {};
-    CallSoundPlayer(ForTest, bool offTheGuiThread,
-                    std::shared_ptr<const SoundSourceSnapshot> sources = {});
+    CallSoundPlayer(ForTest, bool offTheGuiThread);
     void postForTest(std::function<void()> job);
-    void postSourcePathAfterForTest(const QString &sound,
-                                    std::function<void()> wait,
-                                    std::function<void(QString)> done);
     void markReadyForTest(const QString &sound);
 
     void audioOutputsChanged();
@@ -107,9 +101,6 @@ public:
         m_outputChangeQuietMs = quietMs;
         m_outputChangeMaxWaitMs = maxWaitMs;
     }
-    // Connected to the registry that owns the sources when the user chooses a
-    // different file.
-    void soundsChanged();
     int soundReloadsForTest() const { return m_soundReloads; }
     bool lastReloadHadOutputForTest() const { return m_lastReloadAnyOutput; }
 
@@ -122,7 +113,6 @@ private:
     QThread *m_thread = nullptr;
     CallSoundEffects *m_effects = nullptr;
     QString m_loopSound;
-    std::shared_ptr<const SoundSourceSnapshot> m_sourceSnapshot;
 
     void reloadAfterOutputChange();
     QMediaDevices *m_devices = nullptr;

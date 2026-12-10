@@ -9,21 +9,10 @@ import "VimEditing.js" as VimEditing
 
 Item {
     id: root
-    property ConversationPane pane: app.focusedPane
     AttachmentImageEditDialog { id: attachmentImageEditor }
     AttachmentRenameDialog { id: attachmentRenameDialog }
-    AttachmentReviewDialogs {
-        id: attachmentReview
-        pane: root.pane
-        onArchiveStaged: root.focusStagedAttachmentSend()
-    }
+    AttachmentReviewDialogs { id: attachmentReview; onArchiveStaged: root.focusStagedAttachmentSend() }
     focus: false
-    signal editorEngaged()
-    signal mediaSendRequested()
-    TapHandler {
-        acceptedButtons: Qt.LeftButton | Qt.RightButton
-        onPressedChanged: if (pressed) root.editorEngaged()
-    }
     property bool composerExpanded: false
     function toggleComposerHeight() { composerExpanded = !composerExpanded }
     readonly property int editorCornerReserve: 26
@@ -33,13 +22,13 @@ Item {
 
     readonly property bool roomReplaced: app.roomUpgrade.upgraded === true
     readonly property bool openFactsAreOurs:
-        !!pane.openRoomPermissions
-        && pane.openRoomPermissions.roomId === pane.roomId
-        && pane.openRoomPermissions.sendKnown === true
+        !!app.openRoomPermissions
+        && app.openRoomPermissions.roomId === app.currentRoomId
+        && app.openRoomPermissions.sendKnown === true
     readonly property bool roomInfoIsOurs:
-        app.roomInfo.roomId === pane.roomId
+        app.roomInfo.roomId === app.currentRoomId
     readonly property var postFacts: openFactsAreOurs
-        ? pane.openRoomPermissions : (roomInfoIsOurs ? app.roomInfo : null)
+        ? app.openRoomPermissions : (roomInfoIsOurs ? app.roomInfo : null)
     readonly property bool postBlocked:
         roomReplaced || (!!postFacts && postFacts.canSendMessages === false)
     readonly property string postBlockedReason: {
@@ -82,26 +71,6 @@ Item {
     // flag could let both believe they own it and send twice.
     readonly property bool voiceActive: app.voiceOwner === "room"
 
-    property string paneId: pane ? pane.paneId : ""
-    readonly property var dictation: (typeof app !== "undefined" && app
-                                      && app.ai) ? app.ai.dictation : null
-    readonly property bool dictationAvailable: {
-        if (!root.dictation || !app.ai || app.ai.revision < 0)
-            return false
-        return app.ai.availability("dictation") === "ready"
-    }
-    property bool dictationStartedHere: false
-    readonly property bool dictationActive: root.dictationStartedHere
-                                            && root.dictation
-                                            ? root.dictation.active : false
-    readonly property bool dictationProcessing: root.dictationStartedHere
-                                                && root.dictation
-                                                ? root.dictation.processing
-                                                : false
-    property int dictationSelectionStart: 0
-    property int dictationSelectionEnd: 0
-    property int dictationCursorPosition: 0
-
     property string attachmentNotice: ""
     property int emojiSelectionStart: 0
     property int emojiSelectionEnd: 0
@@ -120,7 +89,7 @@ Item {
     }
 
     function focusStagedAttachmentSend() {
-        if (pane.composer.hasAttachments && pane.composer.canSend)
+        if (app.composer.hasAttachments && app.composer.canSend)
             Qt.callLater(function () { root.focusEditor() })
     }
     function _returnShouldSend(modifiers) {
@@ -129,16 +98,16 @@ Item {
             Qt.ControlModifier, Qt.ShiftModifier)
     }
     // Vim-style editing (Settings > Chat > Message box). The keymap lives in
-    // pane.composer.vim; this file only routes keys and applies its results.
-    // Esc order in Insert: completion popup, then Normal. In Normal: a pending
-    // count/operator, then reply/edit/thread cancel, then the key leaves the
-    // composer as before.
+    // app.composer.vim; this file only routes keys and applies its results.
+    // Esc order in Insert: completion popup, then reply/edit/thread cancel,
+    // then Normal. In Normal: a pending count/operator, then reply/edit/thread
+    // cancel, then the key leaves the composer as before.
     readonly property bool vimEnabled: !!app.settings
                                        && app.settings.vimComposer === true
-    readonly property bool vimNormal: root.vimEnabled && pane.composer.vim.normal
-    onVimEnabledChanged: if (!root.vimEnabled) pane.composer.vim.enterInsert()
+    readonly property bool vimNormal: root.vimEnabled && app.composer.vim.normal
+    onVimEnabledChanged: if (!root.vimEnabled) app.composer.vim.enterInsert()
     function _vimEnterNormal(editor) {
-        VimEditing.enterNormal(pane.composer.vim, editor)
+        VimEditing.enterNormal(app.composer.vim, editor)
     }
     function _vimOverride(event) {
         return VimEditing.shortcutOverride(root.vimNormal, event)
@@ -146,13 +115,13 @@ Item {
     function _vimKey(event, editor) {
         if (!root.vimNormal)
             return false
-        var step = VimEditing.selectionStepAction(pane.composer.vim, event)
+        var step = VimEditing.selectionStepAction(app.composer.vim, event)
         if (step !== "") {
             root.timelineKeyRequested(step)
             event.accepted = true
             return true
         }
-        var r = VimEditing.handleKey(pane.composer.vim, event, editor,
+        var r = VimEditing.handleKey(app.composer.vim, event, editor,
                                      editor === richInput)
         if (!r)
             return false
@@ -191,7 +160,7 @@ Item {
             return
         }
         event.accepted = true
-        pane.composer.send()
+        app.composer.send()
         root.focusEditor()
     }
     function _richReturn(event) {
@@ -241,8 +210,8 @@ Item {
             return
         }
         if (!root._returnShouldSend(event.modifiers)
-                || !pane.composer.hasAttachments
-                || !pane.composer.canSend) {
+                || !app.composer.hasAttachments
+                || !app.composer.canSend) {
             event.accepted = false
             return
         }
@@ -255,8 +224,8 @@ Item {
             return
         }
         if (!root._returnShouldSend(event.modifiers)
-                || !pane.composer.hasAttachments
-                || !pane.composer.canSend) {
+                || !app.composer.hasAttachments
+                || !app.composer.canSend) {
             event.accepted = false
             return
         }
@@ -267,12 +236,12 @@ Item {
         !root.richMode || root.formatFlags["inlineTarget"] !== false
     function refreshFormatState() {
         if (root.richMode) {
-            formatFlags = pane.richComposer.formatState(richInput.textDocument,
+            formatFlags = app.richComposer.formatState(richInput.textDocument,
                                                        richInput.selectionStart,
                                                        richInput.selectionEnd)
             return
         }
-        formatFlags = pane.composer.formatState(input.text,
+        formatFlags = app.composer.formatState(input.text,
                                                input.selectionStart,
                                                input.selectionEnd)
     }
@@ -304,7 +273,7 @@ Item {
     }
     // Composer modes: "markdown" is the source editor (`input`); "rich" is the
     // WYSIWYG editor (`richInput`), whose document is the message and whose
-    // wire bodies come from pane.richComposer. Both editors exist and are
+    // wire bodies come from app.richComposer. Both editors exist and are
     // visibility-exclusive. The composer text is the markdown mirror in both
     // modes: the rich editor pushes toMarkdown() on every edit, so canSend,
     // typing notices, drafts and slash commands behave identically and a mode
@@ -317,37 +286,32 @@ Item {
     function submitComposer() {
         root.flushRichMirror()
         if (root.richMode)
-            pane.richComposer.sendDocument(richInput.textDocument)
+            app.richComposer.sendDocument(richInput.textDocument)
         else
-            pane.composer.send()
+            app.composer.send()
     }
     readonly property int pendingScheduledCount: {
-        if (!app.scheduledSends || pane.roomId === "")
+        if (!app.scheduledSends || app.currentRoomId === "")
             return 0
         var tick = app.scheduledSends.pendingCount
-        return app.scheduledSends.pendingForRoom(pane.roomId).length
+        return app.scheduledSends.pendingForRoom(app.currentRoomId).length
     }
-    SendLaterDialog {
-        id: sendLaterDialog
-        pane: root.pane
-    }
-    SnippetPicker { id: snippetPicker; composer: root }
-    DraftShelfDialog { id: draftShelfDialog }
+    SendLaterDialog { id: sendLaterDialog }
     function openScheduledList() {
         sendLaterDialog.openFor({})
     }
     function openSendLater() {
-        if (!pane.composer.canSend || (pane.composer.text.trim().length === 0
-                                      && !pane.composer.hasAttachments)) {
+        if (!app.composer.canSend || (app.composer.text.trim().length === 0
+                                      && !app.composer.hasAttachments)) {
             sendLaterDialog.openFor({})
             return
         }
-        var snapshot = pane.composer.composedMessage()
-        snapshot.withAttachments = pane.composer.hasAttachments
+        var snapshot = app.composer.composedMessage()
+        snapshot.withAttachments = app.composer.hasAttachments
         // A rich document is sent as its own message, never as a caption.
         snapshot.captionable = !root.richMode
         if (root.richMode) {
-            var composed = pane.richComposer.composeDocument(richInput.textDocument)
+            var composed = app.richComposer.composeDocument(richInput.textDocument)
             snapshot.body = composed.body
             snapshot.html = composed.html
             snapshot.mentionIds = composed.mentionIds
@@ -359,8 +323,8 @@ Item {
             richMirrorTimer.stop()
             if (!root.richMode) {
                 root.richSyncing = true
-                pane.composer.text =
-                    pane.richComposer.toMarkdown(richInput.textDocument)
+                app.composer.text =
+                    app.richComposer.toMarkdown(richInput.textDocument)
                 root.richSyncing = false
             }
         }
@@ -378,43 +342,43 @@ Item {
             // What the markdown box showed, line for line. Returning with the
             // box untouched keeps the document: the text is its mirror, folded
             // at 80 columns, and a fold is not a line.
-            if (pane.composer.text !== root.richTextAtLeave)
-                pane.richComposer.loadMarkdownLines(richInput.textDocument,
-                                                   pane.composer.text)
+            if (app.composer.text !== root.richTextAtLeave)
+                app.richComposer.loadMarkdownLines(richInput.textDocument,
+                                                   app.composer.text)
             root.richSyncing = false
             mentionPopup.tokenActive = false
             mentionPopup.close()
             commandPopup.close()
             Qt.callLater(function () { richInput.forceActiveFocus() })
         } else {
-            if (pane.richComposer.toMarkdown(richInput.textDocument).trim()
-                    === pane.composer.text.trim())
-                pane.composer.text =
-                    pane.richComposer.markdownForPlainBox(richInput.textDocument)
-            root.richTextAtLeave = pane.composer.text
+            if (app.richComposer.toMarkdown(richInput.textDocument).trim()
+                    === app.composer.text.trim())
+                app.composer.text =
+                    app.richComposer.markdownForPlainBox(richInput.textDocument)
+            root.richTextAtLeave = app.composer.text
             mentionPopup.tokenActive = false
             mentionPopup.close()
             commandPopup.close()
-            Qt.callLater(function () { root.activeEditor().forceActiveFocus() })
+            Qt.callLater(function () { root.focusEditor() })
         }
         refreshFormatState()
     }
     Connections {
-        target: pane.composer
+        target: app.composer
         function onOwnMessageSent() { root.composerExpanded = false }
         function onTextChanged() {
             if (!root.richMode || root.richSyncing)
                 return
-            var current = pane.richComposer.toMarkdown(richInput.textDocument)
-            if (current.trim() === pane.composer.text.trim())
+            var current = app.richComposer.toMarkdown(richInput.textDocument)
+            if (current.trim() === app.composer.text.trim())
                 return
             root.richSyncing = true
-            if (pane.composer.isEditing)
-                pane.richComposer.loadMarkdownLines(richInput.textDocument,
-                                                   pane.composer.text)
+            if (app.composer.isEditing)
+                app.richComposer.loadMarkdownLines(richInput.textDocument,
+                                                   app.composer.text)
             else
-                pane.richComposer.loadMarkdown(richInput.textDocument,
-                                              pane.composer.text)
+                app.richComposer.loadMarkdown(richInput.textDocument,
+                                              app.composer.text)
             root.richSyncing = false
         }
     }
@@ -429,7 +393,7 @@ Item {
         if (!root.richMode || root.richSyncing)
             return
         root.richSyncing = true
-        pane.composer.text = pane.richComposer.toMarkdown(richInput.textDocument)
+        app.composer.text = app.richComposer.toMarkdown(richInput.textDocument)
         root.richSyncing = false
         root.commandPopupDismissed = false
         root.updateCommandPopupState()
@@ -448,11 +412,11 @@ Item {
         }
         if (format === "underline")
             return
-        var result = pane.composer.toggleFormat(format, input.text,
+        var result = app.composer.toggleFormat(format, input.text,
                                                input.selectionStart,
                                                input.selectionEnd)
         input.text = result.text
-        pane.composer.text = result.text
+        app.composer.text = result.text
         input.select(result.selectionStart, result.selectionEnd)
         root.focusEditor()
         refreshFormatState()
@@ -462,7 +426,7 @@ Item {
                 && root.formatFlags["link"] !== true) {
             var selected = richInput.selectedText
             if (selected.length > 0
-                    && pane.richComposer.isSafeLinkTarget(selected)) {
+                    && app.richComposer.isSafeLinkTarget(selected)) {
                 argument = selected
             } else {
                 linkDialog.openFor(richInput.selectionStart,
@@ -470,7 +434,7 @@ Item {
                 return
             }
         }
-        pane.richComposer.toggleFormat(richInput.textDocument,
+        app.richComposer.toggleFormat(richInput.textDocument,
                                       richInput.selectionStart,
                                       richInput.selectionEnd, format,
                                       argument)
@@ -503,21 +467,21 @@ Item {
     function updateRichMentionState() {
         if (!root.richMode)
             return
-        if (pane.roomId === "" || root.vimNormal) {
+        if (app.currentRoomId === "" || root.vimNormal) {
             mentionPopup.tokenActive = false
             mentionPopup.close()
             return
         }
         var plain = richInput.getText(0, richInput.length)
-        var tok = pane.composer.mentionTokenAt(plain, richInput.cursorPosition)
+        var tok = app.composer.mentionTokenAt(plain, richInput.cursorPosition)
         if (tok && tok.active === true
                 && richInput.getFormattedText(tok.start, tok.start + 1)
                        .indexOf("matrix.to/#/") >= 0)
             tok = { active: false }
         if (tok && tok.active === true) {
             root.mentionTokenStart = tok.start
-            pane.mentionSuggestions.roomId = pane.roomId
-            pane.mentionSuggestions.query = tok.query
+            app.mentionSuggestions.roomId = app.currentRoomId
+            app.mentionSuggestions.query = tok.query
             mentionPopup.query = tok.query
             mentionPopup.anchorInputTop =
                 root.composerPopupAnchor(richFlick)
@@ -555,39 +519,29 @@ Item {
         return root.richMode ? richInput : input
     }
     function focusEditor() {
-        root.editorEngaged()
         activeEditor().forceActiveFocus()
     }
     function _backspaceRemovesAttachment(editor, event) {
         return event.key === Qt.Key_Backspace
                && event.modifiers === Qt.NoModifier
                && !root.vimNormal
-               && pane.composer.hasAttachments
+               && app.composer.hasAttachments
                && editor.selectionStart === editor.selectionEnd
                && editor.cursorPosition === 0
                && (root.richMode ? root.richBlank
                                  : editor.text.length === 0)
     }
     function _removeLastAttachment() {
-        pane.composer.attachments.removeAt(pane.composer.attachments.count - 1)
+        app.composer.attachments.removeAt(app.composer.attachments.count - 1)
     }
 
     function focusForTyping() {
-        if (!root.visible || pane.roomId === "" || pane.thread.active)
+        if (!root.visible || app.currentRoomId === "" || app.thread.active)
             return false
         const editor = activeEditor()
         if (!editor || !editor.visible || !editor.enabled || editor.readOnly)
             return false
         editor.forceActiveFocus()
-        return true
-    }
-    function insertSnippetText(text) {
-        if (!root.focusForTyping())
-            return false
-        const editor = activeEditor()
-        if (editor.selectionStart !== editor.selectionEnd)
-            editor.remove(editor.selectionStart, editor.selectionEnd)
-        editor.insert(editor.cursorPosition, text)
         return true
     }
     function typeForward(text) {
@@ -610,7 +564,7 @@ Item {
             const generation = ++root.composerFocusGeneration
             Qt.callLater(function () {
                 if (generation === root.composerFocusGeneration
-                        && roomId === pane.roomId)
+                        && roomId === app.currentRoomId)
                     root.focusForTyping()
             })
             composerFocusSettle.roomId = roomId
@@ -622,7 +576,7 @@ Item {
         property string roomId: ""
         interval: 250
         onTriggered: {
-            if (roomId !== pane.roomId)
+            if (roomId !== app.currentRoomId)
                 return
             const editor = root.activeEditor()
             if (editor && editor.activeFocus)
@@ -690,88 +644,9 @@ Item {
         emojiSelectionEnd = start + emoji.length
         emojiCursorPosition = start + emoji.length
         if (!root.richMode)
-            pane.composer.text = input.text
+            app.composer.text = input.text
         if (!emojiPicker.opened || emojiPicker.closeAfterSelection)
             root.focusEditor()
-    }
-
-    function captureDictationCursor() {
-        var editor = root.activeEditor()
-        root.dictationSelectionStart = editor.selectionStart
-        root.dictationSelectionEnd = editor.selectionEnd
-        root.dictationCursorPosition = editor.cursorPosition
-    }
-    function dictationOwnerMatches(owner) {
-        if (!root.dictation || !owner
-                || typeof app.dictationOwner !== "function")
-            return false
-        if (String(owner.threadRootId || "").length > 0)
-            return false
-        var expected = app.dictationOwner("room", root.paneId)
-        return String(owner.accountId || "") === String(expected.accountId || "")
-            && String(owner.roomId || "") === String(expected.roomId || "")
-            && String(owner.paneId || "") === String(expected.paneId || "")
-            && Number(owner.composerGeneration || 0)
-               === Number(expected.composerGeneration || 0)
-    }
-    function startDictation() {
-        if (!root.dictation || !root.dictationAvailable
-                || pane.roomId === "")
-            return
-        root.captureDictationCursor()
-        if (root.dictation.start(app.dictationOwner("room", root.paneId)))
-            root.dictationStartedHere = true
-    }
-    function stopDictation() {
-        if (root.dictation)
-            root.dictation.stop()
-    }
-    function toggleDictation() {
-        if (!root.dictation)
-            return
-        if (root.dictationActive || root.dictationProcessing)
-            root.stopDictation()
-        else
-            root.startDictation()
-    }
-    function insertDictation(owner, text) {
-        if (!root.dictationOwnerMatches(owner))
-            return
-        var editor = root.activeEditor()
-        var start = Math.min(root.dictationSelectionStart,
-                             root.dictationSelectionEnd)
-        var end = Math.max(root.dictationSelectionStart,
-                           root.dictationSelectionEnd)
-        if (start === end)
-            start = end = root.dictationCursorPosition
-        start = Math.max(0, Math.min(start, editor.length))
-        end = Math.max(start, Math.min(end, editor.length))
-        var body = String(text || "").trim()
-        if (body.length === 0)
-            return
-        var before = start > 0 ? editor.getText(start - 1, start) : ""
-        var after = end < editor.length ? editor.getText(end, end + 1) : ""
-        if (before.length > 0 && !/\s/.test(before)
-                && ".,!?;:%)]}".indexOf(body.charAt(0)) < 0)
-            body = " " + body
-        if (after.length > 0 && !/\s/.test(after)
-                && ".,!?;:%)]}".indexOf(after) < 0)
-            body += " "
-        if (root.richMode)
-            pane.richComposer.replaceRange(editor.textDocument, start,
-                                          end - start, body)
-        else {
-            editor.remove(start, end)
-            editor.insert(start, body)
-        }
-        var caret = start + body.length
-        editor.cursorPosition = caret
-        root.dictationSelectionStart = caret
-        root.dictationSelectionEnd = caret
-        root.dictationCursorPosition = caret
-        if (!root.richMode)
-            pane.composer.text = input.text
-        root.focusEditor()
     }
 
     EmojiPicker {
@@ -786,7 +661,7 @@ Item {
             if (emojiSelectionStart === emojiSelectionEnd)
                 start = emojiCursorPosition
             root.insertEmoji(":" + (row.key || row.shortcode) + ": ")
-            pane.composer.bindEmoticonAt(start, row)
+            app.composer.bindEmoticonAt(start, row)
         }
         onAboutToHide: root.notePickerDismissed("emoji")
         onClosed: Qt.callLater(input.forceActiveFocus)
@@ -795,7 +670,7 @@ Item {
     property int mentionTokenStart: -1
     MentionPopup {
         id: mentionPopup
-        suggestions: pane.mentionSuggestions
+        suggestions: app.mentionSuggestions
         onChosen: (userId, displayName) => root.insertMention(userId, displayName)
         onVisibleChanged: root.refreshMentionHighlight()
     }
@@ -803,18 +678,18 @@ Item {
     property bool commandPopupDismissed: false
     SlashCommandPopup {
         id: commandPopup
-        completions: pane.composer.commandCompletions
+        completions: app.composer.commandCompletions
         onChosen: (name) => {
-            var pos = pane.composer.acceptCommandCompletion(name)
+            var pos = app.composer.acceptCommandCompletion(name)
             if (pos >= 0)
                 input.cursorPosition = pos
         }
     }
     function updateCommandPopupState() {
-        var comps = pane.composer.commandCompletions
+        var comps = app.composer.commandCompletions
         var flick = root.richMode ? richFlick : inputFlick
         if (comps.length > 0 && !root.commandPopupDismissed && !root.vimNormal
-                && root.activeInput().activeFocus && pane.roomId !== "") {
+                && root.activeInput().activeFocus && app.currentRoomId !== "") {
             commandPopup.anchorInputTop = root.composerPopupAnchor(flick)
             commandPopup.anchorWidth = flick.width
             if (!commandPopup.visible)
@@ -824,7 +699,7 @@ Item {
         }
     }
     Connections {
-        target: pane.composer
+        target: app.composer
         function onCommandCompletionsChanged() { root.updateCommandPopupState() }
     }
 
@@ -834,7 +709,7 @@ Item {
         if (root.emojiAutoConverting)
             return
         root.emojiAutoConverting = true
-        var pos = pane.composer.maybeAutoConvertShortcodeBeforeCursor(
+        var pos = app.composer.maybeAutoConvertShortcodeBeforeCursor(
             editor.cursorPosition)
         root.emojiAutoConverting = false
         if (pos >= 0)
@@ -842,18 +717,12 @@ Item {
     }
     EmojiCompletionPopup {
         id: emojiPopup
-        shortcutEditor: root.activeInput()
-        sharedShortcutsEnabled: !root.vimNormal && !commandPopup.visible && !mentionPopup.visible
-        onDismissRequested: {
-            root.emojiPopupDismissed = true
-            emojiPopup.close()
-        }
         onChosen: (entry) => {
             var editor = root.activeInput()
             var pos = entry.kind === "unicode"
-                ? pane.composer.acceptUnicodeEmojiCompletionAt(
+                ? app.composer.acceptUnicodeEmojiCompletionAt(
                       editor.cursorPosition, entry.emoji)
-                : pane.composer.acceptEmoticonCompletionAt(
+                : app.composer.acceptEmoticonCompletionAt(
                       editor.cursorPosition, entry)
             if (pos >= 0)
                 editor.cursorPosition = pos
@@ -866,12 +735,12 @@ Item {
             return
         }
         var editor = root.activeInput()
-        if (!editor || !editor.activeFocus || pane.roomId === ""
+        if (!editor || !editor.activeFocus || app.currentRoomId === ""
                 || root.vimNormal) {
             emojiPopup.close()
             return
         }
-        var comps = pane.composer.emojiCompletionsAt(editor.cursorPosition)
+        var comps = app.composer.emojiCompletionsAt(editor.cursorPosition)
         if (comps.length > 0 && !root.emojiPopupDismissed) {
             emojiPopup.completions = comps
             var flick = root.richMode ? richFlick : inputFlick
@@ -908,9 +777,9 @@ Item {
         }
         function apply() {
             var target = linkField.text.trim()
-            if (!pane.richComposer.isSafeLinkTarget(target))
+            if (!app.richComposer.isSafeLinkTarget(target))
                 return
-            pane.richComposer.toggleFormat(richInput.textDocument,
+            app.richComposer.toggleFormat(richInput.textDocument,
                                           linkDialog.selStart,
                                           linkDialog.selEnd, "link", target)
             close()
@@ -943,7 +812,7 @@ Item {
             Label {
                 Layout.fillWidth: true
                 visible: linkField.text.trim().length > 0
-                         && !pane.richComposer.isSafeLinkTarget(linkField.text.trim())
+                         && !app.richComposer.isSafeLinkTarget(linkField.text.trim())
                 text: qsTr("Only http, https, mailto and matrix links can be added.")
                 color: AppTheme.danger
                 font.pixelSize: AppTheme.fontChip
@@ -961,19 +830,19 @@ Item {
                     objectName: "composerLinkApply"
                     text: qsTr("Add link")
                     kind: "primary"
-                    enabled: pane.richComposer.isSafeLinkTarget(linkField.text.trim())
+                    enabled: app.richComposer.isSafeLinkTarget(linkField.text.trim())
                     onClicked: linkDialog.apply()
                 }
             }
         }
     }
     readonly property var openFacts:
-        !!pane.openRoomPermissions
-        && pane.openRoomPermissions.roomId === pane.roomId
-        ? pane.openRoomPermissions.commandFacts : ({})
-    readonly property bool infoOnRoom: app.roomInfo.roomId === pane.roomId
+        !!app.openRoomPermissions
+        && app.openRoomPermissions.roomId === app.currentRoomId
+        ? app.openRoomPermissions.commandFacts : ({})
+    readonly property bool infoOnRoom: app.roomInfo.roomId === app.currentRoomId
     Binding {
-        target: pane.composer
+        target: app.composer
         property: "commandPermissions"
         value: ({
             "kick": root.openFacts.kick !== undefined ? root.openFacts.kick
@@ -1002,17 +871,17 @@ Item {
             return
         root.lastMentionScanText = input.text
         root.lastMentionScanCursor = input.cursorPosition
-        if (pane.roomId === "" || root.vimNormal) {
+        if (app.currentRoomId === "" || root.vimNormal) {
             mentionPopup.tokenActive = false
             mentionPopup.close()
             root.refreshMentionHighlight()
             return
         }
-        var tok = pane.composer.mentionTokenAt(input.text, input.cursorPosition)
+        var tok = app.composer.mentionTokenAt(input.text, input.cursorPosition)
         if (tok && tok.active === true) {
             root.mentionTokenStart = tok.start
-            pane.mentionSuggestions.roomId = pane.roomId
-            pane.mentionSuggestions.query = tok.query
+            app.mentionSuggestions.roomId = app.currentRoomId
+            app.mentionSuggestions.query = tok.query
             mentionPopup.query = tok.query
             mentionPopup.anchorInputTop =
                 root.composerPopupAnchor(inputFlick)
@@ -1030,7 +899,7 @@ Item {
     property var mentionHighlightRanges: []
     function refreshMentionHighlight() {
         var ranges = []
-        var live = pane.composer.mentionRanges
+        var live = app.composer.mentionRanges
         for (var k = 0; k < live.length; ++k)
             ranges.push({ start: live[k].start, length: live[k].length })
         var current = root.mentionHighlightRanges
@@ -1049,7 +918,7 @@ Item {
         root.mentionHighlightRanges = ranges
     }
     Connections {
-        target: pane.composer
+        target: app.composer
         function onMentionRangesChanged() { root.refreshMentionHighlight() }
     }
 
@@ -1061,8 +930,8 @@ Item {
     property var richSpellUnderlines: []
     property bool richBlank: true
     function refreshRichBlank() {
-        root.richBlank = !pane.richComposer
-                         || pane.richComposer.documentIsBlank(richInput.textDocument)
+        root.richBlank = !app.richComposer
+                         || app.richComposer.documentIsBlank(richInput.textDocument)
     }
     property string spellMenuWord: ""
     property int spellMenuStart: -1
@@ -1074,8 +943,8 @@ Item {
     }
     function spellSkipRanges() {
         if (root.richMode)
-            return pane.richComposer.spellSkipRanges(richInput.textDocument)
-        return pane.composer.mentionRanges
+            return app.richComposer.spellSkipRanges(richInput.textDocument)
+        return app.composer.mentionRanges
     }
 
     readonly property bool autocorrectActive: root.spellActive
@@ -1086,7 +955,7 @@ Item {
         editor: input
         active: root.autocorrectActive && !root.richMode
         textFn: function () { return input.text }
-        skipFn: function () { return pane.composer.mentionRanges }
+        skipFn: function () { return app.composer.mentionRanges }
     }
     SpellAutocorrect {
         id: richAutocorrect
@@ -1095,10 +964,10 @@ Item {
         active: root.autocorrectActive && root.richMode
         textFn: function () { return richInput.getText(0, richInput.length) }
         skipFn: function () {
-            return pane.richComposer.spellSkipRanges(richInput.textDocument)
+            return app.richComposer.spellSkipRanges(richInput.textDocument)
         }
         replaceFn: function (start, length, text) {
-            pane.richComposer.replaceRange(richInput.textDocument, start,
+            app.richComposer.replaceRange(richInput.textDocument, start,
                                           length, text)
         }
     }
@@ -1148,7 +1017,7 @@ Item {
         var w = root.spellWindow(input, inputFlick)
         var ranges = app.spell.misspelledRanges(input.text,
                                                 input.cursorPosition,
-                                                pane.composer.mentionRanges,
+                                                app.composer.mentionRanges,
                                                 w.from, w.to)
         root.spellUnderlines = root.spellUnderlineRects(input, ranges)
     }
@@ -1202,7 +1071,7 @@ Item {
             return
         var at = root.spellMenuStart
         if (root.richMode) {
-            pane.richComposer.replaceRange(richInput.textDocument, at,
+            app.richComposer.replaceRange(richInput.textDocument, at,
                                           root.spellMenuLength, replacement)
             richInput.cursorPosition = at + replacement.length
         } else {
@@ -1230,18 +1099,18 @@ Item {
             root.insertRichMention(userId, displayName)
             return
         }
-        var newCursor = pane.composer.insertMention(userId, displayName,
+        var newCursor = app.composer.insertMention(userId, displayName,
                                                    root.mentionTokenStart,
                                                    input.cursorPosition)
-        if (input.text !== pane.composer.text)
-            input.text = pane.composer.text
+        if (input.text !== app.composer.text)
+            input.text = app.composer.text
         input.cursorPosition = newCursor
         mentionPopup.close()
         root.focusEditor()
     }
     Connections {
-        target: pane
-        function onTargetChanged() {
+        target: app
+        function onCurrentRoomIdChanged() {
             mentionPopup.tokenActive = false
             mentionPopup.close()
             var discarded = root.voiceActive || root.pendingVoice !== null
@@ -1270,8 +1139,7 @@ Item {
                                       waveform: waveform }
                 return
             }
-            root.mediaSendRequested()
-            pane.composer.sendVoiceMessage(filePath, mime, durationMs,
+            app.composer.sendVoiceMessage(filePath, mime, durationMs,
                                           waveform)
         }
         function onRecovered(filePath, mime, durationMs, waveform, reason) {
@@ -1310,8 +1178,7 @@ Item {
             return
         var v = root.pendingVoice
         root.pendingVoice = null
-        root.mediaSendRequested()
-        pane.composer.sendVoiceMessage(v.filePath, v.mime, v.durationMs,
+        app.composer.sendVoiceMessage(v.filePath, v.mime, v.durationMs,
                                       v.waveform)
     }
     function discardPendingVoice() {
@@ -1396,27 +1263,25 @@ Item {
     }
 
     function onStickerPicked(image) {
-        root.mediaSendRequested()
-        var threadRoot = pane.composer.sendThreadRootId || ""
+        var threadRoot = app.composer.sendThreadRootId || ""
         if (threadRoot.length > 0)
-            app.stickers.sendToThread(pane.roomId, threadRoot, image)
+            app.stickers.sendToThread(app.currentRoomId, threadRoot, image)
         else
-            app.stickers.sendToRoom(pane.roomId, image)
+            app.stickers.sendToRoom(app.currentRoomId, image)
     }
 
     function onGifPicked(result) {
-        root.mediaSendRequested()
-        var threadRoot = pane.composer.sendThreadRootId || ""
+        var threadRoot = app.composer.sendThreadRootId || ""
         if (threadRoot.length > 0) {
-            var replyTo = pane.composer.replyingToEventId === threadRoot
-                    ? "" : pane.composer.replyingToEventId
-            app.gifSend.sendToThread(pane.roomId, threadRoot, result,
+            var replyTo = app.composer.replyingToEventId === threadRoot
+                    ? "" : app.composer.replyingToEventId
+            app.gifSend.sendToThread(app.currentRoomId, threadRoot, result,
                                      replyTo)
         } else {
-            app.gifSend.sendToRoom(pane.roomId, result,
-                                   pane.composer.replyingToEventId)
+            app.gifSend.sendToRoom(app.currentRoomId, result,
+                                   app.composer.replyingToEventId)
         }
-        pane.composer.clearReplyTarget()
+        app.composer.clearReplyTarget()
     }
     Connections {
         target: app.gifSend
@@ -1432,7 +1297,7 @@ Item {
         onTriggered: root.attachmentNotice = ""
     }
     Connections {
-        target: pane.composer
+        target: app.composer
         function onAttachmentRejected(reason) {
             root.attachmentNotice = reason
             noticeTimer.restart()
@@ -1451,7 +1316,7 @@ Item {
         fileMode: "openMany"
         onAccepted: {
             for (var i = 0; i < selectedFiles.length; ++i)
-                pane.composer.addAttachment(selectedFiles[i])
+                app.composer.addAttachment(selectedFiles[i])
             root.focusStagedAttachmentSend()
         }
     }
@@ -1461,16 +1326,16 @@ Item {
         purpose: "attach"
         title: qsTr("Send image")
         currentFolder: app.defaultFileDialogFolder()
-        nameFilters: [ ImageFormats.nameFilter(qsTr("Images (*.png *.jpg *.jpeg *.gif *.webp *.bmp)")),
+        nameFilters: [ qsTr("Images (*.png *.jpg *.jpeg *.gif *.webp *.bmp)"),
                        qsTr("All files (*)") ]
-        onAccepted: app.media.sendPickedImage(pane.roomId, selectedFile)
+        onAccepted: app.media.sendPickedImage(app.currentRoomId, selectedFile)
     }
     NativeFileDialog {
         id: pickFileDialog
         purpose: "attach"
         title: qsTr("Send file")
         currentFolder: app.defaultFileDialogFolder()
-        onAccepted: app.media.sendPickedFile(pane.roomId, selectedFile)
+        onAccepted: app.media.sendPickedFile(app.currentRoomId, selectedFile)
     }
     AppMenu {
         id: legacyAttachMenu
@@ -1526,22 +1391,22 @@ Item {
             objectName: "createPollMenuItem"
             iconName: "check_circle"
             text: qsTr("Create poll…")
-            visible: pane.composer.pollsSupported()
+            visible: app.composer.pollsSupported()
             onTriggered: createPollDialog.openDialog()
         }
         AppMenuItem {
             objectName: "createChecklistMenuItem"
             iconName: "format_list_bulleted"
             text: qsTr("Create checklist…")
-            visible: pane.composer.pollsSupported()
-            onTriggered: createCardDialog.openCreate(pane.roomId, "checklist")
+            visible: app.composer.pollsSupported()
+            onTriggered: createCardDialog.openCreate(app.currentRoomId, "checklist")
         }
         AppMenuItem {
             objectName: "createEventMenuItem"
             iconName: "schedule"
             text: qsTr("Create event…")
-            visible: pane.composer.pollsSupported()
-            onTriggered: createCardDialog.openCreate(pane.roomId, "event")
+            visible: app.composer.pollsSupported()
+            onTriggered: createCardDialog.openCreate(app.currentRoomId, "event")
         }
         AppMenuItem {
             objectName: "composerEmojiMenuItem"
@@ -1563,16 +1428,15 @@ Item {
     }
     CreatePollDialog {
         id: createPollDialog
-        pane: root.pane
     }
     CreateCardDialog {
         id: createCardDialog
     }
 
     function openAttachFiles() {
-        if (pane.roomId === "")
+        if (app.currentRoomId === "")
             return
-        if (pane.composer.attachmentsSupported)
+        if (app.composer.attachmentsSupported)
             root.openPicker(pickAttachmentsDialog)
         else
             root.openPicker(pickFileDialog)
@@ -1584,7 +1448,7 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("composer.emojiPicker")]
         }
-        enabled: !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
+        enabled: app.currentScreen === 1 && app.currentRoomId !== ""
         onActivated: root.openEmojiPicker(false)
     }
     Shortcut {
@@ -1592,8 +1456,8 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("composer.gifPicker")]
         }
-        enabled: !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
-                 && !pane.timeline.searchActive
+        enabled: app.currentScreen === 1 && app.currentRoomId !== ""
+                 && !app.timeline.searchActive
                  && (app.gif.available || app.stickers.available)
         onActivated: {
             if (!gifPicker.opened && !stickerPicker.opened)
@@ -1606,42 +1470,8 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("composer.attach")]
         }
-        enabled: !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
+        enabled: app.currentScreen === 1 && app.currentRoomId !== ""
         onActivated: root.openAttachFiles()
-    }
-    Shortcut {
-        sequences: {
-            var _rev = app.shortcuts.bindingRevision
-            return [app.shortcuts.sequenceFor("composer.snippets")]
-        }
-        enabled: !app.appLock.locked && app.currentScreen === 1
-                 && pane.roomId !== "" && app.snippets !== null
-        onActivated: snippetPicker.openPicker()
-    }
-    Shortcut {
-        sequence: "Escape"
-        enabled: root.dictationActive || root.dictationProcessing
-        onActivated: root.stopDictation()
-    }
-    Connections {
-        target: root.dictation
-        function onStateChanged() {
-            if (root.dictationStartedHere && root.dictation
-                    && !root.dictation.active && !root.dictation.processing)
-                root.dictationStartedHere = false
-        }
-        function onStopped(reasonId) {
-            root.dictationStartedHere = false
-        }
-        function onUtteranceReady(owner, text) {
-            root.insertDictation(owner, text)
-        }
-        function onErrorChanged() {
-            if (!root.dictation || root.dictation.errorText.length === 0)
-                return
-            root.attachmentNotice = root.dictation.errorText
-            noticeTimer.restart()
-        }
     }
 
     readonly property int editLastMessageScanRows: 200
@@ -1649,26 +1479,26 @@ Item {
         return root.richMode ? root.richBlank : (input.length === 0)
     }
     function editLastOwnMessage() {
-        if (pane.roomId === "" || !pane.timeline)
+        if (app.currentRoomId === "" || !app.timeline)
             return false
         if (!root.composerIsEmpty())
             return false
-        if (pane.composer.isEditing || pane.composer.inThread
-                || pane.composer.hasAttachments)
+        if (app.composer.isEditing || app.composer.inThread
+                || app.composer.hasAttachments)
             return false
-        if (pane.timeline.roomId !== pane.roomId)
+        if (app.timeline.roomId !== app.currentRoomId)
             return false
-        var newest = pane.timeline.count - 1
+        var newest = app.timeline.count - 1
         var oldestScanned =
             Math.max(0, newest - root.editLastMessageScanRows + 1)
         for (var row = newest; row >= oldestScanned; --row) {
-            var eventId = pane.timeline.eventIdAt(row)
-            if (eventId === "" || !pane.timeline.canEditEvent(eventId))
+            var eventId = app.timeline.eventIdAt(row)
+            if (eventId === "" || !app.timeline.canEditEvent(eventId))
                 continue
-            pane.composer.beginEdit(
+            app.composer.beginEdit(
                 eventId,
-                pane.timeline.visibleTextForEvent(eventId),
-                pane.timeline.sanitizedHtmlForEvent(eventId))
+                app.timeline.visibleTextForEvent(eventId),
+                app.timeline.sanitizedHtmlForEvent(eventId))
             root.focusEditor()
             return true
         }
@@ -1695,7 +1525,7 @@ Item {
     DropArea {
         id: dropArea
         anchors.fill: parent
-        enabled: pane.composer.attachmentsSupported
+        enabled: app.composer.attachmentsSupported
         keys: ["text/uri-list", "application/vnd.portal.filetransfer",
                "application/vnd.portal.files"]
         function portalKey(drop) {
@@ -1710,13 +1540,13 @@ Item {
         onDropped: (drop) => {
             var key = portalKey(drop)
             if (!drop.hasUrls && key === "") return
-            pane.composer.addDroppedAttachments(drop.hasUrls ? drop.urls : [],
+            app.composer.addDroppedAttachments(drop.hasUrls ? drop.urls : [],
                                                key)
             drop.accept(Qt.CopyAction)
         }
     }
     Connections {
-        target: pane.composer
+        target: app.composer
         function onDroppedAttachmentsResolved() {
             root.focusStagedAttachmentSend()
         }
@@ -1798,36 +1628,6 @@ Item {
         }
         spacing: AppTheme.spacing6
 
-        RowLayout {
-            objectName: "dictationStatus"
-            visible: root.dictationActive || root.dictationProcessing
-            Layout.fillWidth: true
-            spacing: AppTheme.spacing6
-
-            Rectangle {
-                objectName: "dictationDot"
-                Layout.alignment: Qt.AlignVCenter
-                width: 8; height: 8; radius: 4
-                color: AppTheme.dangerFill
-            }
-            Label {
-                objectName: "dictationStatusLabel"
-                Layout.alignment: Qt.AlignVCenter
-                text: root.dictationProcessing ? qsTr("Processing…")
-                                               : qsTr("Listening…")
-                color: AppTheme.textPrimary
-                font.pixelSize: AppTheme.textMeta
-            }
-            AudioLevelBar {
-                objectName: "dictationLevel"
-                Layout.alignment: Qt.AlignVCenter
-                Layout.preferredWidth: 120
-                implicitHeight: 8
-                level: root.dictation ? root.dictation.level : 0
-                active: root.dictationActive
-            }
-        }
-
         Label {
             visible: root.attachmentNotice.length > 0
             Layout.fillWidth: true
@@ -1838,12 +1638,12 @@ Item {
         }
 
         Flow {
-            visible: pane.composer.hasAttachments
+            visible: app.composer.hasAttachments
             Layout.fillWidth: true
             spacing: AppTheme.spacingXS
 
             Repeater {
-                model: pane.composer.attachments
+                model: app.composer.attachments
                 Rectangle {
                     id: attachmentChip
                     objectName: "composerAttachmentChip"
@@ -2029,7 +1829,7 @@ Item {
                             ToolTip.visible: hovered
                             ToolTip.delay: 500
                             onClicked: attachmentRenameDialog.openFor(
-                                           pane.composer.attachments, index,
+                                           app.composer.attachments, index,
                                            model.fileName)
                         }
                         IconButton {
@@ -2052,7 +1852,7 @@ Item {
                             iconName: "edit_square"
                             iconSize: 14
                             Accessible.name: qsTr("Edit image %1").arg(model.fileName)
-                            onClicked: attachmentImageEditor.openFor(pane.composer.attachments, index)
+                            onClicked: attachmentImageEditor.openFor(app.composer.attachments, index)
                         }
                         IconButton {
                             objectName: "composerSpoilerToggle"
@@ -2071,7 +1871,7 @@ Item {
                                           ? qsTr("Marked as spoiler") : qsTr("Mark as spoiler")
                             ToolTip.visible: hovered
                             ToolTip.delay: 500
-                            onClicked: pane.composer.attachments.setSpoilerAt(
+                            onClicked: app.composer.attachments.setSpoilerAt(
                                            index, model.spoiler !== true)
                         }
                         IconButton {
@@ -2083,8 +1883,8 @@ Item {
                             iconSize: 14
                             Accessible.name: qsTr("Retry sending %1").arg(model.fileName)
                             onClicked: {
-                                pane.composer.attachments.retryAt(index)
-                                pane.composer.send()
+                                app.composer.attachments.retryAt(index)
+                                app.composer.send()
                             }
                         }
                         IconButton {
@@ -2094,55 +1894,10 @@ Item {
                             iconName: "close"
                             iconSize: 13
                             Accessible.name: qsTr("Remove attachment %1").arg(model.fileName)
-                            onClicked: pane.composer.attachments.removeAt(index)
+                            onClicked: app.composer.attachments.removeAt(index)
                         }
                     }
                 }
-            }
-        }
-
-        RowLayout {
-            objectName: "composerUndoSend"
-            // A missing app would leave visible at its default and grow the composer.
-            visible: typeof app !== "undefined" && pane.composer !== null
-                     && pane.composer.undoPending
-            Layout.fillWidth: true
-            Layout.leftMargin: AppTheme.spacing4
-            Layout.rightMargin: AppTheme.spacing4
-            spacing: AppTheme.spacing8
-            Label {
-                Layout.fillWidth: true
-                text: {
-                    var seconds = Math.max(1,
-                        Math.ceil(pane.composer.undoRemainingMs / 1000))
-                    var where = pane.composer.undoRoomId !== ""
-                                && pane.composer.undoRoomId !== pane.roomId
-                                ? qsTr("Sending to another conversation in %1 s.")
-                                : qsTr("Sending in %1 s.")
-                    return where.arg(seconds)
-                }
-                color: AppTheme.stormTextSecondary
-                font.pixelSize: AppTheme.textMeta
-                wrapMode: Text.WordWrap
-                Accessible.name: text
-            }
-            AppButton {
-                objectName: "composerUndoButton"
-                storm: true
-                kind: "secondary"
-                size: "sm"
-                text: qsTr("Undo")
-                Accessible.name: qsTr("Undo sending this message")
-                onClicked: pane.composer.undoPendingSend()
-            }
-            AppButton {
-                objectName: "composerSendNowButton"
-                storm: true
-                kind: "ghost"
-                size: "sm"
-                text: qsTr("Send now")
-                Accessible.name: qsTr("Send this message now")
-                onClicked: pane.composer.sendPendingNow()
             }
         }
 
@@ -2181,7 +1936,7 @@ Item {
                 Item {
                     id: commandErrorRow
                     objectName: "composerCommandError"
-                    visible: pane.composer.commandError.length > 0
+                    visible: app.composer.commandError.length > 0
                     Layout.fillWidth: true
                     Layout.leftMargin: AppTheme.spacing12 + 2
                     Layout.rightMargin: AppTheme.spacing8
@@ -2198,7 +1953,7 @@ Item {
                             Layout.fillWidth: true
                             textFormat: Text.PlainText
                             elide: Label.ElideRight
-                            text: pane.composer.commandError
+                            text: app.composer.commandError
                             color: AppTheme.danger
                             font.pixelSize: AppTheme.scaled(12)
                         }
@@ -2207,9 +1962,9 @@ Item {
                             text: qsTr("Send as message")
                             kind: "ghost"
                             size: "sm"
-                            visible: pane.composer.canSend
-                                     && pane.composer.commandErrorBypassable
-                            onClicked: pane.composer.sendBypassingCommands()
+                            visible: app.composer.canSend
+                                     && app.composer.commandErrorBypassable
+                            onClicked: app.composer.sendBypassingCommands()
                         }
                     }
                 }
@@ -2217,8 +1972,8 @@ Item {
                 Item {
                     id: contextRow
                     objectName: "composerContextBanner"
-                    visible: pane.composer.isReplying || pane.composer.isEditing
-                             || pane.composer.inThread
+                    visible: app.composer.isReplying || app.composer.isEditing
+                             || app.composer.inThread
                     Layout.fillWidth: true
                     Layout.leftMargin: AppTheme.spacing12 + 2
                     Layout.rightMargin: AppTheme.spacing8
@@ -2227,29 +1982,29 @@ Item {
                     implicitHeight: contextLayout.implicitHeight
 
                     readonly property bool jumpable:
-                        pane.composer.isReplying && !pane.composer.isEditing
-                        && (pane.composer.replyingToEventId || "").length > 0
+                        app.composer.isReplying && !app.composer.isEditing
+                        && (app.composer.replyingToEventId || "").length > 0
                     readonly property string titleText: {
-                        if (pane.composer.isEditing)
+                        if (app.composer.isEditing)
                             return qsTr("Editing message")
-                        if (pane.composer.inThread)
+                        if (app.composer.inThread)
                             return qsTr("Replying in thread")
                         return qsTr("Replying to %1")
-                                   .arg(pane.composer.replyingToSender
+                                   .arg(app.composer.replyingToSender
                                         || qsTr("someone"))
                     }
                     readonly property string bodyText: {
-                        if (pane.composer.isEditing)
+                        if (app.composer.isEditing)
                             return root.previewLine(
-                                pane.composer.editOriginalText)
-                        if (pane.composer.inThread)
-                            return root.previewLine(pane.composer.threadPreview)
-                        return root.previewLine(pane.composer.replyingToPreview)
+                                app.composer.editOriginalText)
+                        if (app.composer.inThread)
+                            return root.previewLine(app.composer.threadPreview)
+                        return root.previewLine(app.composer.replyingToPreview)
                     }
                     function jumpToTarget() {
                         if (contextRow.jumpable)
-                            pane.pagination.jumpToEvent(
-                                pane.composer.replyingToEventId)
+                            app.pagination.jumpToEvent(
+                                app.composer.replyingToEventId)
                     }
 
                     activeFocusOnTab: visible && jumpable
@@ -2303,8 +2058,8 @@ Item {
                             id: composerReplyThumb
                             objectName: "composerReplyThumb"
                             readonly property string replyKey:
-                                pane.composer.isReplying
-                                ? (pane.composer.replyingToMediaKey || "") : ""
+                                app.composer.isReplying
+                                ? (app.composer.replyingToMediaKey || "") : ""
                             readonly property string bridgeSource: {
                                 var _tick = resolveTick
                                 return replyKey.length > 0
@@ -2377,13 +2132,13 @@ Item {
                             radius: AppTheme.radiusControl
                             iconName: "close"
                             iconSize: 16
-                            Accessible.name: pane.composer.isEditing
+                            Accessible.name: app.composer.isEditing
                                              ? qsTr("Cancel editing")
                                              : qsTr("Cancel reply")
                             ToolTip.text: Accessible.name
                             ToolTip.visible: hovered
                             ToolTip.delay: 500
-                            onClicked: pane.composer.cancelReplyOrEdit()
+                            onClicked: app.composer.cancelReplyOrEdit()
                         }
                     }
                 }
@@ -2424,7 +2179,7 @@ Item {
                             radius: AppTheme.radiusControl
                             iconName: modelData.icon
                             iconSize: 18
-                            enabled: pane.roomId !== ""
+                            enabled: app.currentRoomId !== ""
                                      && root.inlineFormatAvailable
                             active: root.formatFlags[modelData.key] === true
                             Accessible.name: modelData.label
@@ -2457,7 +2212,7 @@ Item {
                             radius: AppTheme.radiusControl
                             iconName: modelData.icon
                             iconSize: 18
-                            enabled: pane.roomId !== ""
+                            enabled: app.currentRoomId !== ""
                             active: root.formatFlags[modelData.key] === true
                             Accessible.name: modelData.label
                             ToolTip.text: modelData.label
@@ -2477,7 +2232,7 @@ Item {
                         // U + COMBINING LOW LINE: AppButton sets its own font,
                         // so font.underline would not reach the label.
                         text: "U̲"
-                        enabled: root.richMode && pane.roomId !== ""
+                        enabled: root.richMode && app.currentRoomId !== ""
                                  && root.inlineFormatAvailable
                         Accessible.name: qsTr("Underline")
                         ToolTip.text: qsTr("Underline")
@@ -2494,7 +2249,7 @@ Item {
                         size: "sm"
                         minWidth: 0
                         text: "1."
-                        enabled: root.richMode && pane.roomId !== ""
+                        enabled: root.richMode && app.currentRoomId !== ""
                         Accessible.name: qsTr("Numbered list")
                         ToolTip.text: qsTr("Numbered list")
                         ToolTip.visible: hovered
@@ -2510,7 +2265,7 @@ Item {
                         size: "sm"
                         minWidth: 0
                         text: "H1"
-                        enabled: root.richMode && pane.roomId !== ""
+                        enabled: root.richMode && app.currentRoomId !== ""
                         Accessible.name: qsTr("Heading")
                         ToolTip.text: Accessible.name
                         ToolTip.visible: hovered
@@ -2587,14 +2342,14 @@ Item {
                         radius: AppTheme.radiusControl
                         iconName: "add_circle"
                         iconSize: 20
-                        enabled: pane.roomId !== ""
+                        enabled: app.currentRoomId !== ""
                         Accessible.name: qsTr("Attach files or create a poll")
                         onClicked: {
-                            if (!pane.composer.attachmentsSupported) {
+                            if (!app.composer.attachmentsSupported) {
                                 legacyAttachMenu.open()
                                 return
                             }
-                            if (pane.composer.pollsSupported()
+                            if (app.composer.pollsSupported()
                                     || root.compactInputRow)
                                 attachMenu.open()
                             else
@@ -2650,7 +2405,7 @@ Item {
                         visible: root.vimEnabled
                         Layout.alignment: root.composerExpanded ? Qt.AlignBottom : Qt.AlignVCenter
                         normal: root.vimNormal
-                        pending: pane.composer.vim.pending
+                        pending: app.composer.vim.pending
                     }
 
                     Flickable {
@@ -2684,17 +2439,6 @@ Item {
                         TextArea.flickable: TextArea {
                             id: richInput
                             objectName: "composerRichInput"
-                            // Observe presses on the editor even when it already owns focus.
-                            PointHandler {
-                                acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                onActiveChanged: if (active) root.editorEngaged()
-                            }
-                            onActiveFocusChanged: {
-                                if (activeFocus && (focusReason === Qt.MouseFocusReason
-                                        || focusReason === Qt.TabFocusReason
-                                        || focusReason === Qt.BacktabFocusReason))
-                                    root.editorEngaged()
-                            }
                             readOnly: root.vimNormal
                             cursorDelegate: richIdleCaret.delegate
                             IdleCaret { id: richIdleCaret; block: root.vimNormal; field: richInput }
@@ -2719,9 +2463,6 @@ Item {
                                     radius: 1
                                     color: Qt.alpha(AppTheme.danger, 0.85)
                                 }
-                            }
-                            ParagraphDirection {
-                                document: richInput.textDocument
                             }
                             MouseArea {
                                 anchors.fill: parent
@@ -2752,7 +2493,7 @@ Item {
                             verticalAlignment: root.composerExpanded
                                                ? TextEdit.AlignTop : TextEdit.AlignVCenter
                             wrapMode: TextArea.Wrap
-                            enabled: pane.roomId !== ""
+                            enabled: app.currentRoomId !== ""
                             background: Rectangle { color: "transparent" }
                             onTextChanged: {
                                 richSpellTimer.restart()
@@ -2778,11 +2519,10 @@ Item {
                                 richAutocorrect.cursorMoved()
                                 richSpellTimer.restart()
                             }
-                            Keys.forwardTo: [emojiPopup.dialogKeyTarget]
                             Keys.onReturnPressed: (event) => root._richReturn(event)
                             Keys.onEnterPressed: (event) => root._richReturn(event)
                             Keys.onShortcutOverride: (event) => {
-                                if (root._vimOverride(event) || emojiPopup.claimsShortcut(event)) {
+                                if (root._vimOverride(event)) {
                                     event.accepted = true
                                     return
                                 }
@@ -2848,12 +2588,6 @@ Item {
                                 root.openEditMenuAtCaret(richInput)
                             }
                             Keys.onEscapePressed: (event) => {
-                                if (root.dictationActive
-                                        || root.dictationProcessing) {
-                                    root.stopDictation()
-                                    event.accepted = true
-                                    return
-                                }
                                 if (root._vimKey(event, richInput))
                                     return
                                 if (commandPopup.visible) {
@@ -2868,41 +2602,21 @@ Item {
                                     root.emojiPopupDismissed = true
                                     emojiPopup.close()
                                     event.accepted = true
+                                } else if (app.composer.isReplying
+                                           || app.composer.isEditing
+                                           || app.composer.inThread) {
+                                    app.composer.cancelReplyOrEdit()
+                                    event.accepted = true
                                 } else if (root.vimEnabled && !root.vimNormal) {
                                     root._vimEnterNormal(richInput)
-                                    event.accepted = true
-                                } else if (pane.composer.isReplying
-                                           || pane.composer.isEditing
-                                           || pane.composer.inThread) {
-                                    pane.composer.cancelReplyOrEdit()
                                     event.accepted = true
                                 } else {
                                     event.accepted = false
                                 }
                             }
                             Keys.onPressed: (event) => {
-                                if (event.key === Qt.Key_Escape
-                                        && (root.dictationActive
-                                            || root.dictationProcessing)) {
-                                    root.stopDictation()
-                                    event.accepted = true
-                                    return
-                                }
                                 if (root._vimKey(event, richInput))
                                     return
-                                if (event.matches(StandardKey.Copy)
-                                        || event.matches(StandardKey.Cut)) {
-                                    if (richInput.selectedText.length > 0) {
-                                        if (event.matches(StandardKey.Cut))
-                                            richInput.cut()
-                                        else
-                                            richInput.copy()
-                                        if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function")
-                                            app.noteClipboardCopy()
-                                        event.accepted = true
-                                    }
-                                    return
-                                }
                                 if (event.key === Qt.Key_F10
                                         && (event.modifiers & Qt.ShiftModifier)) {
                                     event.accepted = true
@@ -2919,12 +2633,8 @@ Item {
                                     event.accepted = true
                                     return
                                 }
-                                if ((event.text.length > 0 && event.text.charCodeAt(0) >= 0x20)
-                                        || event.matches(StandardKey.Paste)
-                                        || event.key === Qt.Key_Backspace || event.key === Qt.Key_Delete)
-                                    root.editorEngaged()
                                 if (event.matches(StandardKey.Paste)
-                                        && pane.composer.pasteFromClipboard()) {
+                                        && app.composer.pasteFromClipboard()) {
                                     event.accepted = true
                                     return
                                 }
@@ -2987,25 +2697,15 @@ Item {
                         TextArea.flickable: TextArea {
                         id: input
                         objectName: "composerInput"
-                        PointHandler {
-                            acceptedButtons: Qt.LeftButton | Qt.RightButton
-                            onActiveChanged: if (active) root.editorEngaged()
-                        }
-                        onActiveFocusChanged: {
-                            if (activeFocus && (focusReason === Qt.MouseFocusReason
-                                    || focusReason === Qt.TabFocusReason
-                                    || focusReason === Qt.BacktabFocusReason))
-                                root.editorEngaged()
-                        }
                         readOnly: root.vimNormal
                         cursorDelegate: idleCaret.delegate
                         IdleCaret { id: idleCaret; block: root.vimNormal; field: input }
                         placeholderText: {
-                            if (pane.roomId === "")
+                            if (app.currentRoomId === "")
                                 return qsTr("Select a room to start typing")
-                            if (pane.composer.isEditing)
+                            if (app.composer.isEditing)
                                 return qsTr("Edit message…")
-                            if ((pane.composer.threadTargetRootId || "").length > 0)
+                            if ((app.composer.threadTargetRootId || "").length > 0)
                                 return qsTr("Reply in thread…")
                             var _rev = root.roomListRevision
                             return qsTr("Message %1").arg(root.isolatedRoomName())
@@ -3028,10 +2728,10 @@ Item {
                         verticalAlignment: root.composerExpanded
                                            ? TextEdit.AlignTop : TextEdit.AlignVCenter
                         wrapMode: TextArea.Wrap
-                        enabled: pane.roomId !== ""
-                        text: pane.composer.text
+                        enabled: app.currentRoomId !== ""
+                        text: app.composer.text
                         onTextChanged: {
-                            if (pane.composer.text !== text) pane.composer.text = text
+                            if (app.composer.text !== text) app.composer.text = text
                             root.refreshFormatState()
                             root.updateMentionState()
                             root.commandPopupDismissed = false
@@ -3052,11 +2752,10 @@ Item {
                             spellTimer.restart()
                         }
                         onWidthChanged: spellTimer.restart()
-                        Keys.forwardTo: [emojiPopup.dialogKeyTarget]
                         Keys.onReturnPressed: (event) => root._plainReturn(event)
                         Keys.onEnterPressed: (event) => root._plainReturn(event)
                         Keys.onShortcutOverride: (event) => {
-                            if (root._vimOverride(event) || emojiPopup.claimsShortcut(event)) {
+                            if (root._vimOverride(event)) {
                                 event.accepted = true
                                 return
                             }
@@ -3122,12 +2821,6 @@ Item {
                             root.openEditMenuAtCaret(input)
                         }
                         Keys.onEscapePressed: (event) => {
-                            if (root.dictationActive
-                                    || root.dictationProcessing) {
-                                root.stopDictation()
-                                event.accepted = true
-                                return
-                            }
                             if (root._vimKey(event, input))
                                 return
                             if (commandPopup.visible) {
@@ -3142,13 +2835,13 @@ Item {
                                 root.emojiPopupDismissed = true
                                 emojiPopup.close()
                                 event.accepted = true
+                            } else if (app.composer.isReplying
+                                       || app.composer.isEditing
+                                       || app.composer.inThread) {
+                                app.composer.cancelReplyOrEdit()
+                                event.accepted = true
                             } else if (root.vimEnabled && !root.vimNormal) {
                                 root._vimEnterNormal(input)
-                                event.accepted = true
-                            } else if (pane.composer.isReplying
-                                       || pane.composer.isEditing
-                                       || pane.composer.inThread) {
-                                pane.composer.cancelReplyOrEdit()
                                 event.accepted = true
                             } else {
                                 event.accepted = false
@@ -3230,26 +2923,18 @@ Item {
                             AppMenuItem {
                                 text: qsTr("Cut")
                                 enabled: root.activeEditor().selectedText.length > 0
-                                onTriggered: {
-                                    root.activeEditor().cut()
-                                    if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function")
-                                        app.noteClipboardCopy()
-                                }
+                                onTriggered: root.activeEditor().cut()
                             }
                             AppMenuItem {
                                 text: qsTr("Copy")
                                 enabled: root.activeEditor().selectedText.length > 0
-                                onTriggered: {
-                                    root.activeEditor().copy()
-                                    if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function")
-                                        app.noteClipboardCopy()
-                                }
+                                onTriggered: root.activeEditor().copy()
                             }
                             AppMenuItem {
                                 objectName: "composerPasteItem"
                                 text: qsTr("Paste")
                                 onTriggered: {
-                                    if (!pane.composer.pasteFromClipboard())
+                                    if (!app.composer.pasteFromClipboard())
                                         root.activeEditor().paste()
                                 }
                             }
@@ -3261,28 +2946,8 @@ Item {
                             }
                         }
                         Keys.onPressed: (event) => {
-                            if (event.key === Qt.Key_Escape
-                                    && (root.dictationActive
-                                        || root.dictationProcessing)) {
-                                root.stopDictation()
-                                event.accepted = true
-                                return
-                            }
                             if (root._vimKey(event, input))
                                 return
-                            if (event.matches(StandardKey.Copy)
-                                    || event.matches(StandardKey.Cut)) {
-                                if (input.selectedText.length > 0) {
-                                    if (event.matches(StandardKey.Cut))
-                                        input.cut()
-                                    else
-                                        input.copy()
-                                    if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function")
-                                        app.noteClipboardCopy()
-                                    event.accepted = true
-                                }
-                                return
-                            }
                             if (event.key === Qt.Key_F10
                                     && (event.modifiers & Qt.ShiftModifier)) {
                                 event.accepted = true
@@ -3292,7 +2957,7 @@ Item {
                             if ((event.key === Qt.Key_Backspace
                                  && event.modifiers === Qt.NoModifier)
                                     || event.matches(StandardKey.Undo)) {
-                                var undone = pane.composer.undoShortcodeAutoConvert(
+                                var undone = app.composer.undoShortcodeAutoConvert(
                                     input.cursorPosition)
                                 if (undone >= 0) {
                                     input.cursorPosition = undone
@@ -3310,19 +2975,15 @@ Item {
                                 event.accepted = true
                                 return
                             }
-                            if ((event.text.length > 0 && event.text.charCodeAt(0) >= 0x20)
-                                    || event.matches(StandardKey.Paste)
-                                    || event.key === Qt.Key_Backspace || event.key === Qt.Key_Delete)
-                                root.editorEngaged()
                             if (event.matches(StandardKey.Paste)
-                                    && pane.composer.pasteFromClipboard()) {
+                                    && app.composer.pasteFromClipboard()) {
                                 event.accepted = true
                                 return
                             }
                             if ((event.key === Qt.Key_Backspace
                                  || event.key === Qt.Key_Delete)
                                     && input.selectionStart === input.selectionEnd) {
-                                var ranges = pane.composer.mentionRanges
+                                var ranges = app.composer.mentionRanges
                                 for (var i = 0; i < ranges.length; ++i) {
                                     var r = ranges[i]
                                     var hit = event.key === Qt.Key_Backspace
@@ -3385,9 +3046,6 @@ Item {
                             // face.
                             emojiFontFamily: app.emojiFontFamily || ""
                         }
-                        ParagraphDirection {
-                            document: input.textDocument
-                        }
                         }
                     }
 
@@ -3401,7 +3059,7 @@ Item {
                         radius: AppTheme.radiusControl
                         iconName: "mood"
                         iconSize: 20
-                        enabled: pane.roomId !== ""
+                        enabled: app.currentRoomId !== ""
                         Accessible.name: qsTr("Insert emoji")
                         ToolTip.text: qsTr("Emoji")
                         ToolTip.visible: hovered && !emojiPicker.visible
@@ -3419,7 +3077,7 @@ Item {
                         radius: AppTheme.radiusControl
                         iconName: "gif_box"
                         iconSize: 20
-                        enabled: pane.roomId !== ""
+                        enabled: app.currentRoomId !== ""
                                  && (app.gif.available || app.stickers.available)
                         Accessible.name: qsTr("Insert a GIF or sticker")
                         ToolTip.text: !app.gif.available && !app.stickers.available
@@ -3444,41 +3102,13 @@ Item {
                         visible: !root.voiceActive
                                  && root.composerButtonShown("voice")
                                  && !root.compactInputRow
-                        enabled: pane.roomId !== ""
-                                 && pane.composer.attachmentsSupported
+                        enabled: app.currentRoomId !== ""
+                                 && app.composer.attachmentsSupported
                         Accessible.name: qsTr("Record a voice message")
                         ToolTip.text: qsTr("Record a voice message")
                         ToolTip.visible: hovered
                         ToolTip.delay: 500
                         onClicked: root.startVoiceMessage()
-                    }
-                    IconButton {
-                        id: dictationButton
-                        objectName: "dictationButton"
-                        Layout.alignment: root.composerExpanded ? Qt.AlignBottom : Qt.AlignVCenter
-                        implicitWidth: 28; implicitHeight: 28
-                        radius: AppTheme.radiusControl
-                        iconName: "graphic_eq"
-                        iconSize: 20
-                        visible: root.dictationAvailable && !root.voiceActive
-                                 && !root.compactInputRow
-                        enabled: pane.roomId !== ""
-                        checkable: true
-                        active: root.dictationActive || root.dictationProcessing
-                        Accessible.name: qsTr("Dictate (on this device)")
-                        Accessible.checkable: true
-                        Accessible.checked: root.dictationActive
-                        ToolTip.text: root.dictationActive || root.dictationProcessing
-                                      ? qsTr("Stop dictation")
-                                      : qsTr("Dictate")
-                        ToolTip.visible: hovered
-                        ToolTip.delay: 500
-                        Binding {
-                            target: dictationButton
-                            property: "checked"
-                            value: root.dictationActive
-                        }
-                        onClicked: root.toggleDictation()
                     }
                     IconButton {
                         objectName: "composerOverflowButton"
@@ -3488,7 +3118,7 @@ Item {
                         iconName: "more_horiz"
                         iconSize: 20
                         visible: root.compactInputRow && !root.voiceActive
-                        enabled: pane.roomId !== ""
+                        enabled: app.currentRoomId !== ""
                         Accessible.name: qsTr("More")
                         ToolTip.text: qsTr("More")
                         ToolTip.visible: hovered && !composerOverflowMenu.visible
@@ -3638,12 +3268,12 @@ Item {
                         fill: true
                         fillColor: AppTheme.sendButton
                         fillInk: AppTheme.sendButtonInk
-                        iconName: pane.composer.isEditing ? "check" : "send"
+                        iconName: app.composer.isEditing ? "check" : "send"
                         iconSize: 20
-                        enabled: pane.composer.canSend
-                        Accessible.name: pane.composer.isEditing
+                        enabled: app.composer.canSend
+                        Accessible.name: app.composer.isEditing
                                          ? qsTr("Save edit") : qsTr("Send message")
-                        ToolTip.text: pane.composer.isEditing ? qsTr("Save") : qsTr("Send")
+                        ToolTip.text: app.composer.isEditing ? qsTr("Save") : qsTr("Send")
                         ToolTip.visible: hovered
                         ToolTip.delay: 500
                         onClicked: {
@@ -3664,8 +3294,8 @@ Item {
                         iconName: "expand_more"
                         iconSize: 18
                         active: root.pendingScheduledCount > 0
-                        enabled: pane.roomId !== ""
-                                 && !pane.composer.isEditing
+                        enabled: app.currentRoomId !== ""
+                                 && !app.composer.isEditing
                         Accessible.name: qsTr("Send options")
                         ToolTip.text: root.pendingScheduledCount > 0
                                       ? qsTr("Send options (%1 scheduled)")
@@ -3739,7 +3369,7 @@ Item {
             text: qsTr("Underline")
             visible: root.richMode && root.tightToolbarRow
             height: visible ? implicitHeight : 0
-            enabled: visible && pane.roomId !== ""
+            enabled: visible && app.currentRoomId !== ""
                      && root.inlineFormatAvailable
             onTriggered: root.applyFormat("underline")
         }
@@ -3748,14 +3378,14 @@ Item {
             text: qsTr("Numbered list")
             visible: root.richMode && root.tightToolbarRow
             height: visible ? implicitHeight : 0
-            enabled: visible && pane.roomId !== ""
+            enabled: visible && app.currentRoomId !== ""
             onTriggered: root.applyFormat("orderedlist")
         }
         AppMenuItem {
             objectName: "composerOverflowEmojiItem"
             iconName: "mood"
             text: qsTr("Emoji")
-            enabled: pane.roomId !== ""
+            enabled: app.currentRoomId !== ""
             onTriggered: root.openEmojiPicker(true)
         }
         AppMenuItem {
@@ -3764,29 +3394,8 @@ Item {
             text: qsTr("GIFs and stickers")
             visible: app.gif.available || app.stickers.available
             height: visible ? implicitHeight : 0
-            enabled: pane.roomId !== ""
+            enabled: app.currentRoomId !== ""
             onTriggered: root.openMediaPicker(true)
-        }
-        AppMenuItem {
-            id: overflowDictationItem
-            objectName: "composerOverflowDictationItem"
-            iconName: "graphic_eq"
-            text: root.dictationActive || root.dictationProcessing
-                  ? qsTr("Stop dictation") : qsTr("Dictate (on this device)")
-            visible: root.compactInputRow && root.dictationAvailable
-                     && !root.voiceActive
-            height: visible ? implicitHeight : 0
-            enabled: pane.roomId !== ""
-            checkable: true
-            Accessible.name: text
-            Accessible.checkable: true
-            Accessible.checked: root.dictationActive
-            Binding {
-                target: overflowDictationItem
-                property: "checked"
-                value: root.dictationActive
-            }
-            onTriggered: root.toggleDictation()
         }
         AppMenuItem {
             objectName: "composerOverflowVoiceItem"
@@ -3794,7 +3403,7 @@ Item {
             text: qsTr("Record a voice message")
             visible: root.composerButtonShown("voice")
             height: visible ? implicitHeight : 0
-            enabled: pane.roomId !== "" && pane.composer.attachmentsSupported
+            enabled: app.currentRoomId !== "" && app.composer.attachmentsSupported
             onTriggered: root.startVoiceMessage()
         }
     }
@@ -3809,22 +3418,8 @@ Item {
             objectName: "composerSendLaterMenuItem"
             iconName: "schedule"
             text: qsTr("Send later…")
-            enabled: pane.composer.canSend
+            enabled: app.composer.canSend
             onTriggered: root.openSendLater()
-        }
-        AppMenuItem {
-            objectName: "composerDraftShelfMenuItem"
-            iconName: "description"
-            text: qsTr("Draft shelf…")
-            enabled: pane.roomId !== "" && app.drafts !== null
-            onTriggered: draftShelfDialog.openShelf()
-        }
-        AppMenuItem {
-            objectName: "composerSnippetsMenuItem"
-            iconName: "bookmark"
-            text: qsTr("Insert snippet…")
-            enabled: pane.roomId !== "" && app.snippets !== null
-            onTriggered: snippetPicker.openPicker()
         }
         AppMenuItem {
             objectName: "composerScheduledListMenuItem"
@@ -3869,23 +3464,23 @@ Item {
         return app.localization.rightToLeft ? "\u2066" + n + "\u2069" : n
     }
     function roomDisplayName() {
-        var room = app.roomList.findRoom(pane.roomId)
+        var room = app.roomList.findRoom(app.currentRoomId)
         var name = room && room.name ? room.name : qsTr("this room")
         return room && room.isDirect === true ? name : "#" + name
     }
 
     Connections {
-        target: pane.composer
+        target: app.composer
         function onTextChanged() {
-            if (input.text !== pane.composer.text) input.text = pane.composer.text
+            if (input.text !== app.composer.text) input.text = app.composer.text
         }
         function onEditStateChanged() {
-            if (pane.composer.isEditing)
+            if (app.composer.isEditing)
                 Qt.callLater(root.placeEditCaret)
         }
         function onReplyStateChanged() {
-            if (!pane.composer.isReplying
-                    || pane.composer.roomId !== root.composerRoomSeen)
+            if (!app.composer.isReplying
+                    || app.composer.roomId !== root.composerRoomSeen)
                 return
             Qt.callLater(function () { root.focusEditor() })
         }
@@ -3894,13 +3489,13 @@ Item {
         }
     }
     readonly property string composerRoomSeen:
-        pane.composer ? pane.composer.roomId : ""
+        app.composer ? app.composer.roomId : ""
     function placeEditCaret() {
         input.cursorPosition = input.length
         root.focusEditor()
     }
     function placeDraftCaret() {
-        if (pane.composer.isEditing)
+        if (app.composer.isEditing)
             return
         input.cursorPosition = input.length
     }

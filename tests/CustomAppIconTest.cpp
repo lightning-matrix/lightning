@@ -259,13 +259,10 @@ private Q_SLOTS:
         QCOMPARE(undecodableWith(packaged0_8_0,true),
                  QStringList{ QStringLiteral("image/webp") });
         QVERIFY(undecodableWith(packaged0_8_0,false)
-                    .contains(QStringLiteral("image/avif")));
-        QVERIFY(undecodableWith(packaged0_8_0,false)
                     .contains(QStringLiteral("image/jxl")));
 
         QSet<QString> fixed = packaged0_8_0;
         fixed.insert(QStringLiteral("webp"));
-        fixed.insert(QStringLiteral("avif"));
         fixed.insert(QStringLiteral("jxl"));
         QVERIFY(undecodableWith(fixed, false).isEmpty());
 
@@ -273,8 +270,7 @@ private Q_SLOTS:
         noJxl.insert(QStringLiteral("webp"));
         QVERIFY(undecodableWith(noJxl,true).isEmpty());
         QCOMPARE(undecodableWith(noJxl,false),
-                 (QStringList{ QStringLiteral("image/avif"),
-                               QStringLiteral("image/jxl") }));
+                 QStringList{ QStringLiteral("image/jxl") });
 
         QVERIFY(!canDecodeWith(packaged0_8_0, QStringLiteral("webp")));
         QVERIFY(canDecodeWith(packaged0_8_0, QStringLiteral("png")));

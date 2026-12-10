@@ -47,14 +47,7 @@ import QtQuick
 QtObject {
     property var outbox: null
     property string mediaKeepState: "kept"
-    property var shortcuts: QtObject {
-        function dialogActionForKey(key, modifiers, copying) {
-            return key === Qt.Key_A && modifiers === Qt.ControlModifier
-                && !copying ? "dialog.activate" : ""
-        }
-        function sequenceFromKeyEvent(key, modifiers) { return "" }
-        function sequenceFor(action) { return "" }
-    }
+    property var shortcuts: null
     property var followUps: null
     property var stickers: null
     property var roomList: null
@@ -480,35 +473,6 @@ private Q_SLOTS:
         QVERIFY(activityList);
         QVERIFY(!activityList->isVisible());
         QTRY_VERIFY(rowAt(outboxList, 0));
-        QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
-    }
-
-    void theUnsentListUsesTheSharedDialogActivation()
-    {
-        Fixture f;
-        const QVariantList rows{
-            outboxRow(QStringLiteral("one"), QStringLiteral("queued"))
-        };
-        QVERIFY(f.create(rows, QStringLiteral("healthy"), QStringLiteral("kept")));
-        QVERIFY(f.open(kPanelWindowQml));
-        auto *panel = f.window->property("panel").value<QObject *>();
-        QVERIFY(panel);
-        QVERIFY(QMetaObject::invokeMethod(panel, "openPanel"));
-        Fixture::settle();
-        auto *segment = findVisualItem(f.window->contentItem(),
-                                       QStringLiteral("activityFilter_unsent"));
-        QVERIFY(segment);
-        QVERIFY(QMetaObject::invokeMethod(segment, "clicked"));
-        Fixture::settle();
-        auto *outboxList = findVisualItem(f.window->contentItem(),
-                                          QStringLiteral("outboxList"));
-        QVERIFY(outboxList);
-        QTRY_VERIFY(rowAt(outboxList, 0));
-        QTRY_VERIFY(outboxList->hasActiveFocus());
-        QSignalSpy opened(f.outbox.get(), &OutboxModel::openConversationRequested);
-        QTest::keyClick(f.window, Qt::Key_A, Qt::ControlModifier);
-        QTRY_COMPARE(opened.count(), 1);
-        QCOMPARE(opened.first().at(0).toString(), kRoom);
         QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
     }
 };

@@ -10,8 +10,6 @@ Menu {
     property string submenuIconName: ""
     property string contextLabel: ""
     property bool contextBolt: true
-    property var dialogShortcuts: null
-    property var ownsLocalShortcut: null
 
     readonly property int _headerHeight:
         contextLabel.length > 0 ? AppTheme.menuContextHeaderHeight : 0
@@ -36,79 +34,8 @@ Menu {
     }
     Connections {
         target: root
-        function onOpened() {
-            root.refitWidth()
-            if (root.dialogShortcuts && root.currentIndex < 0)
-                root.contentItem.forceActiveFocus(Qt.PopupFocusReason)
-        }
+        function onOpened() { root.refitWidth() }
         function onCountChanged() { root.refitWidth() }
-    }
-
-    function dialogAction(event) {
-        if (!root.opened || !root.dialogShortcuts || !root.contentItem.activeFocus
-                || (root.ownsLocalShortcut && root.ownsLocalShortcut(event)))
-            return ""
-        const action = root.dialogShortcuts.dialogActionForKey(event.key, event.modifiers)
-        return action === "dialog.previousItem" || action === "dialog.nextItem"
-            || action === "dialog.activate" || action === "dialog.close" ? action : ""
-    }
-
-    function selectableItem(index) {
-        const item = root.itemAt(index)
-        return item && item.visible && item.enabled && typeof item.triggered === "function"
-            ? item : null
-    }
-
-    function moveHighlight(delta) {
-        const start = root.currentIndex >= 0 ? root.currentIndex + delta
-                    : delta > 0 ? 0 : root.count - 1
-        for (let i = start; i >= 0 && i < root.count; i += delta) {
-            const item = root.selectableItem(i)
-            if (item) {
-                root.currentIndex = i
-                item.forceActiveFocus(Qt.ShortcutFocusReason)
-                return
-            }
-        }
-    }
-
-    function activateItem(item) {
-        if (typeof item.click === "function") {
-            item.click()
-        } else {
-            if (item.checkable)
-                item.toggle()
-            item.clicked()
-        }
-    }
-
-    Connections {
-        target: root.dialogShortcuts && root.contentItem ? root.contentItem.Keys : null
-        function onShortcutOverride(event) {
-            if (root.dialogAction(event) !== "")
-                event.accepted = true
-        }
-        function onPressed(event) {
-            // Qt dismisses the menu on the Alt press before an Alt chord arrives.
-            if (event.key === Qt.Key_Alt && root.opened && root.contentItem.activeFocus) {
-                event.accepted = true
-                return
-            }
-            const action = root.dialogAction(event)
-            if (action === "")
-                return
-            event.accepted = true
-            if (action === "dialog.close") {
-                if (!event.isAutoRepeat)
-                    root.close()
-            } else if (action === "dialog.activate") {
-                const item = root.selectableItem(root.currentIndex)
-                if (item && !event.isAutoRepeat)
-                    root.activateItem(item)
-            } else {
-                root.moveHighlight(action === "dialog.nextItem" ? 1 : -1)
-            }
-        }
     }
 
     width: fittedWidth

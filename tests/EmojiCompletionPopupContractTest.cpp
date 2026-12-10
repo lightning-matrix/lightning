@@ -10,8 +10,6 @@
 #include <QSignalSpy>
 #include <QtTest/QtTest>
 
-#include <memory>
-
 namespace {
 
 class FakeMediaBridge : public QObject
@@ -41,7 +39,6 @@ private:
 // Defined after the class: moc loses its place inside this raw string
 // and would not see the test class at all.
 const char *sceneText();
-const char *editorPolicyText();
 
 }
 
@@ -64,26 +61,6 @@ private:
     }
 
 private Q_SLOTS:
-    void navigationCanOwnWaylandsEndOfLineAlias()
-    {
-        QQmlEngine engine;
-        QQmlComponent component(&engine);
-        component.setData(editorPolicyText(),
-                          QUrl(QStringLiteral("qrc:/qt/qml/MatrixClient/editor-key-test.qml")));
-        std::unique_ptr<QObject> policy(component.create());
-        QVERIFY2(policy, qPrintable(component.errorString()));
-        for (const auto *action : { "dialog.previousItem", "dialog.nextItem",
-                                    "dialog.activate", "dialog.submit", "dialog.close" }) {
-            QVariant editorOwns;
-            QVERIFY(QMetaObject::invokeMethod(policy.get(), "editorOwns",
-                                              Q_RETURN_ARG(QVariant, editorOwns),
-                                              Q_ARG(QVariant, QString::fromLatin1(action))));
-            const bool navigation = QByteArray(action) == "dialog.previousItem"
-                || QByteArray(action) == "dialog.nextItem";
-            QCOMPARE(editorOwns.toBool(), !navigation);
-        }
-    }
-
     void customAndUnicodeRowsAreDistinguishable()
     {
         QQmlApplicationEngine engine;
@@ -177,23 +154,6 @@ ApplicationWindow {
 }
 )QML";
 const char *sceneText() { return kScene; }
-
-const char *editorPolicyText()
-{
-    return R"QML(
-import QtQuick
-import "DialogEditorKeys.js" as EditorKeys
-
-QtObject {
-    function editorOwns(action) {
-        const editor = { activeFocus: true, inputMethodComposing: false, selectedText: "" }
-        const event = { key: Qt.Key_K, modifiers: Qt.ControlModifier, text: "",
-                        matches: key => key === StandardKey.DeleteEndOfLine }
-        return EditorKeys.ownsKey(editor, event, action)
-    }
-}
-)QML";
-}
 }
 
 #include "EmojiCompletionPopupContractTest.moc"

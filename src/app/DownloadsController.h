@@ -67,11 +67,9 @@ public:
     QString downloadFolder() const;
 
     Q_INVOKABLE void download(const QString &mediaKey, const QString &rawName,
-                              const QString &mime,
-                              const QString &msgtype = {});
+                              const QString &mime);
     Q_INVOKABLE void saveAs(const QString &mediaKey, const QString &rawName,
-                            const QString &mime,
-                            const QString &msgtype = {});
+                            const QString &mime);
     Q_INVOKABLE bool open(int id);
     Q_INVOKABLE bool showInFolder(int id);
     Q_INVOKABLE void cancel(int id);
@@ -103,7 +101,6 @@ private:
         QString mediaKey;
         QString rawName;
         QString mime;
-        QString msgtype;
         bool asked = false;
         QString fileName;
         QString accountKey;
@@ -115,15 +112,14 @@ private:
     };
 
     void startDirect(const QString &mediaKey, const QString &rawName,
-                     const QString &mime, const QString &msgtype);
+                     const QString &mime);
     void startAsking(const QString &mediaKey, const QString &rawName,
-                     const QString &mime, const QString &msgtype);
+                     const QString &mime);
     int addItem(const QString &mediaKey, const QString &rawName,
-                const QString &mime, const QString &msgtype, bool asked,
-                const QString &fileName);
+                const QString &mime, bool asked, const QString &fileName);
     void refuseSandboxOnlySave(const QString &mediaKey, const QString &rawName,
-                               const QString &mime, const QString &msgtype,
-                               bool asked, const QString &fileName);
+                               const QString &mime, bool asked,
+                               const QString &fileName);
     static QString sandboxOnlyMessage();
     Item *itemById(int id);
     const Item *itemById(int id) const;

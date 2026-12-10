@@ -370,11 +370,11 @@ private Q_SLOTS:
         const QString thread = qmlCodeLines(qmlSource(QStringLiteral("ThreadPanel.qml")));
         QVERIFY(bar.contains(QStringLiteral("property bool richBlank: true")));
         QVERIFY(bar.contains(QStringLiteral(
-            "pane.richComposer.documentIsBlank(richInput.textDocument)")));
+            "app.richComposer.documentIsBlank(richInput.textDocument)")));
         QVERIFY(bar.contains(QStringLiteral("placeholderText: root.richBlank")));
         QVERIFY(thread.contains(QStringLiteral("property bool threadRichBlank: true")));
         QVERIFY(thread.contains(QStringLiteral(
-            "pane.richComposer.documentIsBlank(threadRichInput.textDocument)")));
+            "app.richComposer.documentIsBlank(threadRichInput.textDocument)")));
         QVERIFY(thread.contains(QStringLiteral("placeholderText: panel.threadRichBlank")));
         QVERIFY(bar.contains(QStringLiteral("root.refreshRichBlank()")));
         QVERIFY(thread.contains(QStringLiteral("panel.refreshThreadRichBlank()")));

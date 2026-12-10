@@ -120,8 +120,6 @@ Item {
             selected: kind === "room" && model.roomId === app.currentRoomId
             folder: kind === "space" || kind === "group"
             folderCollapsed: model.collapsed === true
-            spaceHeader: kind === "space"
-            spaceColour: model.spaceColour || ""
             iconName: kind === "group" ? "folder"
                       : kind === "space" || kind === "room" ? ""
                       : model.iconName || ""

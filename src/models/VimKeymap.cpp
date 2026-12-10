@@ -225,11 +225,8 @@ void VimKeymap::setRegister(const QString &text)
     if (!m_useClipboard)
         return;
     if (auto *app = qobject_cast<QGuiApplication *>(QCoreApplication::instance())) {
-        if (QClipboard *clipboard = app->clipboard()) {
+        if (QClipboard *clipboard = app->clipboard())
             clipboard->setText(text);
-            if (m_clipboardWriteNotifier)
-                m_clipboardWriteNotifier();
-        }
     }
 }
 

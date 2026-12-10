@@ -1,6 +1,5 @@
 #include "privacy/Handoff.h"
 
-#include "app/ClipboardWriteNotifier.h"
 #include "app/UrlLauncher.h"
 
 #include <QClipboard>
@@ -223,10 +222,8 @@ QString HandoffExporter::preview(const QVariantMap &fields, bool asFile) const
 
 void HandoffExporter::copyText(const QVariantMap &fields) const
 {
-    if (auto *clipboard = QGuiApplication::clipboard()) {
+    if (auto *clipboard = QGuiApplication::clipboard())
         clipboard->setText(preview(fields, false));
-        lightning::clipboard::noteWrite();
-    }
 }
 
 bool HandoffExporter::saveFile(const QUrl &target, const QVariantMap &fields) const

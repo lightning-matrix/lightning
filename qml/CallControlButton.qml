@@ -14,9 +14,6 @@ AbstractButton {
     /// "unavailableReason": a disabled control gets no hover, so a tooltip
     /// can't explain it. Callers that can't offer the control should hide it.
     property string tooltip: ""
-    /// An on/off control. Platforms expose a toggle pattern only when
-    /// checkable is set; the checked state alone is not a toggle.
-    property bool toggle: false
 
     implicitWidth: diameter
     implicitHeight: diameter
@@ -25,8 +22,6 @@ AbstractButton {
 
     Accessible.role: Accessible.Button
     Accessible.name: tooltip
-    Accessible.checkable: root.toggle
-    Accessible.checked: root.toggle && root.role === "active"
 
     readonly property color _fill: {
         if (!root.enabled)

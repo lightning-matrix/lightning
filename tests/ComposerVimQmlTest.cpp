@@ -243,7 +243,7 @@ private Q_SLOTS:
         QVERIFY(m_actions.isEmpty());
     }
 
-    void escapeEntersNormalBeforeCancellingAReply()
+    void escapeCancelsAReplyBeforeEnteringNormal()
     {
         m_controller->settings()->setVimComposer(true);
         focusFresh(QStringLiteral("draft"));
@@ -253,13 +253,10 @@ private Q_SLOTS:
                              QStringLiteral("hi"));
         QVERIFY(composer->isReplying());
         QTest::keyClick(m_window, Qt::Key_Escape);
-        QVERIFY(vim()->normal());
-        QVERIFY(composer->isReplying());
-        QCOMPARE(text(), QStringLiteral("draft"));
-        QTest::keyClick(m_window, Qt::Key_Escape);
         QVERIFY(!composer->isReplying());
+        QVERIFY(!vim()->normal());
+        QTest::keyClick(m_window, Qt::Key_Escape);
         QVERIFY(vim()->normal());
-        QCOMPARE(text(), QStringLiteral("draft"));
 
         composer->beginReply(QStringLiteral("$event:mock.local"),
                              QStringLiteral("@alice:mock.local"),
@@ -272,35 +269,6 @@ private Q_SLOTS:
         QVERIFY(!composer->isReplying());
         QVERIFY(vim()->normal());
         QCOMPARE(text(), QStringLiteral("draft"));
-    }
-
-    void escapeEntersNormalBeforeCancellingAnEdit()
-    {
-        m_controller->settings()->setVimComposer(true);
-        focusFresh(QStringLiteral("draft"));
-        MessageComposer *composer = m_controller->composer();
-        composer->beginEdit(QStringLiteral("$event:mock.local"),
-                            QStringLiteral("original body"));
-        QVERIFY(composer->isEditing());
-        QTest::keyClick(m_window, Qt::Key_Escape);
-        QVERIFY(vim()->normal());
-        QVERIFY(composer->isEditing());
-        QTest::keyClick(m_window, Qt::Key_Escape);
-        QVERIFY(!composer->isEditing());
-        QVERIFY(vim()->normal());
-    }
-
-    void withVimOffEscapeCancelsAnEditAtOnce()
-    {
-        QVERIFY(!m_controller->settings()->vimComposer());
-        focusFresh(QStringLiteral("draft"));
-        MessageComposer *composer = m_controller->composer();
-        composer->beginEdit(QStringLiteral("$event:mock.local"),
-                            QStringLiteral("original body"));
-        QVERIFY(composer->isEditing());
-        QTest::keyClick(m_window, Qt::Key_Escape);
-        QVERIFY(!composer->isEditing());
-        QVERIFY(!vim()->normal());
     }
 
     void completionPopupsStayClosedInNormalMode()

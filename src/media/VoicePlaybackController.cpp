@@ -89,18 +89,6 @@ QString cleanTag(const QVariant &value)
     }
     return out.simplified();
 }
-
-QString localErrorCategory(QMediaPlayer::Error error)
-{
-    switch (error) {
-    case QMediaPlayer::ResourceError: return QStringLiteral("resource");
-    case QMediaPlayer::FormatError: return QStringLiteral("format");
-    case QMediaPlayer::NetworkError: return QStringLiteral("network");
-    case QMediaPlayer::AccessDeniedError: return QStringLiteral("refused");
-    // Qt has one bucket for an unsupported or undecodable container.
-    default: return QStringLiteral("format");
-    }
-}
 }
 
 VoicePlaybackController::VoicePlaybackController(QObject *parent)
@@ -133,7 +121,9 @@ void VoicePlaybackController::setMediaBridge(MediaBridge *bridge)
     connect(m_bridge, &MediaBridge::playableMediaReady, this,
             &VoicePlaybackController::onPlayableReady);
     connect(m_bridge, &MediaBridge::mediaFetchFailed, this,
-            &VoicePlaybackController::onFetchFailed);
+            [this](const QString &cacheKey, const QString &) {
+                onFetchFailed(cacheKey);
+            });
 }
 
 void VoicePlaybackController::setAudibility(MediaPlaybackController *playback)
@@ -234,17 +224,6 @@ bool VoicePlaybackController::rowOnScreen() const
 QObject *VoicePlaybackController::visibleRow() const
 {
     return rowOnScreen() ? *m_visibleRows.cbegin() : nullptr;
-}
-
-void VoicePlaybackController::retry()
-{
-    if (!active() || !failureRetryable())
-        return;
-    if (m_bridge)
-        m_bridge->retry(cacheKey());
-    clearFailure();
-    setLoaded(false);
-    startOrFetch();
 }
 
 void VoicePlaybackController::clearSession()
@@ -356,8 +335,7 @@ void VoicePlaybackController::ensurePlayer()
                 if (error == QMediaPlayer::NoError || !active())
                     return;
                 qCWarning(lcVoicePlayback) << "player error" << error;
-                if (m_failureCategory.isEmpty())
-                    failWith(localErrorCategory(error));
+                setFetchState(kFailed);
             });
     applySettings();
     Q_EMIT playerChanged();
@@ -394,11 +372,8 @@ void VoicePlaybackController::play(const QString &eventId,
         if (startAt >= 0)
             seek(startAt);
         if (m_fetchState == kFailed) {
-            if (!failureRetryable())
-                return;
             if (m_bridge)
                 m_bridge->retry(cacheKey());
-            clearFailure();
             setLoaded(false);
             startOrFetch();
         } else {
@@ -414,7 +389,6 @@ void VoicePlaybackController::play(const QString &eventId,
         carried = m_upNext.mid(1);
 
     stop();
-    clearFailure();
 
     m_eventId = eventId;
     m_roomId = roomId;
@@ -472,12 +446,10 @@ void VoicePlaybackController::togglePlayPause()
         return;
     if (playing())
         pause();
-    else if (m_fetchState == kFailed) {
-        if (failureRetryable())
-            retry();
-    } else {
+    else if (m_fetchState == kFailed)
+        play(m_eventId, m_roomId, m_mediaKey, {});
+    else
         resume();
-    }
 }
 
 void VoicePlaybackController::pause()
@@ -963,7 +935,6 @@ void VoicePlaybackController::stop()
         m_audibility->release(owner);
     setLoaded(false);
     setFetchState(kIdle);
-    clearFailure();
     m_eventId.clear();
     m_roomId.clear();
     m_roomName.clear();
@@ -1032,15 +1003,8 @@ void VoicePlaybackController::startOrFetch()
         return;
     }
     if (!m_testSourceResolver && !m_bridge) {
-        failWith(QStringLiteral("resource"));
+        setFetchState(kFailed);
         return;
-    }
-    if (!m_testSourceResolver && m_bridge) {
-        const QString known = m_bridge->failureCategory(cacheKey());
-        if (!known.isEmpty()) {
-            failWith(known);
-            return;
-        }
     }
     m_fetchingKey = m_mediaKey;
     setFetchState(kFetching);
@@ -1102,7 +1066,7 @@ void VoicePlaybackController::playGated()
             m_gateWaiting = false;
             qCWarning(lcVoicePlayback)
                 << "the sound server did not come back; playback not started";
-            failWith(QStringLiteral("audio"));
+            setFetchState(kFailed);
         });
 }
 
@@ -1183,74 +1147,12 @@ void VoicePlaybackController::onPlayableReady(const QString &cacheKey)
     startSource(url);
 }
 
-void VoicePlaybackController::onFetchFailed(const QString &cacheKey,
-                                             const QString &category)
+void VoicePlaybackController::onFetchFailed(const QString &cacheKey)
 {
     if (m_fetchState != kFetching || cacheKey != this->cacheKey())
         return;
     m_fetchingKey.clear();
-    failWith(category);
-}
-
-void VoicePlaybackController::failWith(const QString &category)
-{
-    const QString safe = category.isEmpty() ? QStringLiteral("failed") : category;
-    if (m_failureCategory == safe && m_fetchState == kFailed)
-        return;
-    m_failureCategory = safe;
-    m_failureReason = reasonForCategory(safe);
     setFetchState(kFailed);
-    Q_EMIT failureChanged();
-}
-
-void VoicePlaybackController::clearFailure()
-{
-    if (m_failureCategory.isEmpty() && m_failureReason.isEmpty())
-        return;
-    m_failureCategory.clear();
-    m_failureReason.clear();
-    Q_EMIT failureChanged();
-}
-
-bool VoicePlaybackController::failureRetryable() const
-{
-    return m_failureReason != QLatin1String("unavailable")
-        && m_failureReason != QLatin1String("too_large")
-        && m_failureReason != QLatin1String("refused")
-        && m_failureReason != QLatin1String("format");
-}
-
-QString VoicePlaybackController::reasonForCategory(const QString &category)
-{
-    if (category == QLatin1String("timeout")
-        || category == QLatin1String("server_unreachable")
-        || category == QLatin1String("server_error")
-        || category == QLatin1String("rate_limited")
-        || category == QLatin1String("request_failure")
-        || category == QLatin1String("bad_request")
-        || category == QLatin1String("unrecognized")
-        || category == QLatin1String("network"))
-        return QStringLiteral("network");
-    if (category == QLatin1String("not_found"))
-        return QStringLiteral("unavailable");
-    if (category == QLatin1String("too_large"))
-        return QStringLiteral("too_large");
-    if (category == QLatin1String("rejected")
-        || category == QLatin1String("blocked")
-        || category == QLatin1String("forbidden")
-        || category == QLatin1String("refused"))
-        return QStringLiteral("refused");
-    if (category == QLatin1String("resource")
-        || category == QLatin1String("unavailable"))
-        return QStringLiteral("resource");
-    if (category == QLatin1String("audio"))
-        return QStringLiteral("audio");
-    if (category == QLatin1String("invalid_gif")
-        || category == QLatin1String("unsupported_mime")
-        || category == QLatin1String("invalid")
-        || category == QLatin1String("format"))
-        return QStringLiteral("format");
-    return QStringLiteral("failed");
 }
 
 void VoicePlaybackController::onMediaStatus(int status)
@@ -1276,9 +1178,8 @@ void VoicePlaybackController::onMediaStatus(int status)
     if ((status == int(QMediaPlayer::LoadedMedia)
          || status == int(QMediaPlayer::BufferedMedia)) && active())
         applyPendingSeek();
-    if (status == int(QMediaPlayer::InvalidMedia) && active()
-        && m_failureCategory.isEmpty())
-        failWith(QStringLiteral("format"));
+    if (status == int(QMediaPlayer::InvalidMedia) && active())
+        setFetchState(kFailed);
 }
 
 #include "VoicePlaybackController.moc"

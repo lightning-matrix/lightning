@@ -76,8 +76,6 @@ QString scrollPositionsFile(const QString &accountRootDir);
 
 QString remindersFile(const QString &accountRootDir);
 
-QString messageExpiryFile(const QString &accountRootDir);
-
 QString followUpsFile(const QString &accountRootDir);
 
 QString savedSearchesFile(const QString &accountRootDir);
@@ -89,10 +87,6 @@ QString meetingNotesFile(const QString &accountRootDir);
 QString mediaBookmarksFile(const QString &accountRootDir);
 
 QString roomKnowledgeFile(const QString &accountRootDir);
-
-QString readingShelfFile(const QString &accountRootDir);
-
-QString automationRulesFile(const QString &accountRootDir);
 
 enum class LegacyMove { Moved, Absent, Kept, Failed };
 

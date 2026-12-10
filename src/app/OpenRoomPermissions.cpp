@@ -60,17 +60,6 @@ bool OpenRoomPermissions::canSendMessages() const
         && (!m_sendAnswered || m_canSendMessages);
 }
 
-bool OpenRoomPermissions::callSendKnown() const
-{
-    return knownNotJoined(m_ownMembership) || m_callSendAnswered;
-}
-
-bool OpenRoomPermissions::canSendCallInvite() const
-{
-    return !knownNotJoined(m_ownMembership)
-        && (!m_callSendAnswered || m_canSendCallInvite);
-}
-
 QString OpenRoomPermissions::sendBlockedReason() const
 {
     if (knownNotJoined(m_ownMembership))
@@ -98,8 +87,6 @@ void OpenRoomPermissions::clearFacts()
     m_ownMembership.clear();
     m_sendAnswered = false;
     m_canSendMessages = true;
-    m_callSendAnswered = false;
-    m_canSendCallInvite = true;
     m_redactKnown = false;
     m_canRedactOthers = false;
     m_moderation.clear();
@@ -124,14 +111,11 @@ void OpenRoomPermissions::onReceived(quint64 opId, const QString &roomId,
         return;
     m_op = 0;
     const QString sendKey = QStringLiteral("canSendMessages");
-    const QString callKey = QStringLiteral("canSendCallInvite");
     const QString redactKey = QStringLiteral("canRedactOthers");
     const QString membership =
         facts.value(QStringLiteral("ownMembership")).toString();
     const bool sendAnswered = facts.contains(sendKey);
     const bool canSend = !sendAnswered || facts.value(sendKey).toBool();
-    const bool callAnswered = facts.contains(callKey);
-    const bool canCall = !callAnswered || facts.value(callKey).toBool();
     const bool redactKnown = facts.contains(redactKey);
     const bool canRedact = redactKnown && facts.value(redactKey).toBool();
     static const struct { const char *key; const char *hint; } kModeration[] = {
@@ -145,23 +129,18 @@ void OpenRoomPermissions::onReceived(quint64 opId, const QString &roomId,
             moderation.insert(QLatin1String(m.hint),
                               facts.value(QLatin1String(m.key)).toBool());
     }
-    const bool valuesChanged =
-        membership != m_ownMembership || sendAnswered != m_sendAnswered
-        || canSend != m_canSendMessages || callAnswered != m_callSendAnswered
-        || canCall != m_canSendCallInvite || redactKnown != m_redactKnown
-        || canRedact != m_canRedactOthers || moderation != m_moderation;
+    if (membership == m_ownMembership && sendAnswered == m_sendAnswered
+        && canSend == m_canSendMessages && redactKnown == m_redactKnown
+        && canRedact == m_canRedactOthers && moderation == m_moderation) {
+        return;
+    }
     m_ownMembership = membership;
     m_sendAnswered = sendAnswered;
     m_canSendMessages = canSend;
-    m_callSendAnswered = callAnswered;
-    m_canSendCallInvite = canCall;
     m_redactKnown = redactKnown;
     m_canRedactOthers = canRedact;
     m_moderation = moderation;
-    if (valuesChanged)
-        Q_EMIT changed();
-    ++m_answerRevision;
-    Q_EMIT answerReceived();
+    Q_EMIT changed();
 }
 
 void OpenRoomPermissions::onRoomPoked(const QString &roomId)

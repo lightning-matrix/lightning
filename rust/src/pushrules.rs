@@ -20,7 +20,7 @@ use serde_json::{json, Value};
 
 use crate::push_verdict::fallback_room_ctx;
 use crate::rooms::{classify_room_error, require_client};
-use crate::{enqueue, notification_settings_handle, opoutcome, RustClient};
+use crate::{enqueue, notification_settings_handle, RustClient};
 
 const MAX_KEYWORD_CHARS: usize = 120;
 const MAX_KEYWORDS: usize = 200;
@@ -523,10 +523,10 @@ fn failure_event(op_id: u64, lifecycle: u64, category: &str) -> Value {
 
 pub(crate) fn request_snapshot(bridge: &RustClient, op_id: u64) -> Result<(), String> {
     let client = require_client(bridge)?;
-    let terminal = Arc::clone(&bridge.command_events);
+    let events = Arc::clone(&bridge.events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    let action = async move {
+    bridge.spawn_room_action(async move {
         let result = client.account().push_rules().await;
         if !timelines.lifecycle_current(lifecycle) {
             return;
@@ -535,12 +535,8 @@ pub(crate) fn request_snapshot(bridge: &RustClient, op_id: u64) -> Result<(), St
             Ok(rules) => snapshot_event(op_id, lifecycle, &rules),
             Err(err) => failure_event(op_id, lifecycle, classify_room_error(&err.to_string())),
         };
-        crate::enqueue_terminal_routed(&terminal, None, None, event);
-    };
-    if !bridge.spawn_correlated_action_emitting(
-        opoutcome::Family::SettingsSync, op_id, action) {
-        return Err("the operation queue is busy".to_owned());
-    }
+        enqueue(&events, event);
+    });
     Ok(())
 }
 
@@ -553,13 +549,12 @@ pub(crate) fn write_rule(
 ) -> Result<(), String> {
     let client = require_client(bridge)?;
     let events = Arc::clone(&bridge.events);
-    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let slot = Arc::clone(&bridge.notification_settings);
     let lifecycle = timelines.lifecycle();
-    let action = async move {
+    bridge.spawn_room_action(async move {
         let report = |ok: bool, category: &str| {
-            crate::enqueue_terminal_routed(&terminal, None, None, json!({
+            enqueue(&events, json!({
                 "type": "push_rules_write",
                 "op_id": op_id,
                 "lifecycle": lifecycle,
@@ -580,15 +575,11 @@ pub(crate) fn write_rule(
         let steps = match plan(&rules, &kind, &key, &value) {
             Ok(steps) => steps,
             Err(PlanError::Invalid) => {
-                if timelines.lifecycle_current(lifecycle) {
-                    report(false, "invalid");
-                }
+                report(false, "invalid");
                 return;
             }
             Err(PlanError::Unsupported) => {
-                if timelines.lifecycle_current(lifecycle) {
-                    report(false, "unsupported");
-                }
+                report(false, "unsupported");
                 return;
             }
         };
@@ -607,21 +598,13 @@ pub(crate) fn write_rule(
         if !timelines.lifecycle_current(lifecycle) {
             return;
         }
-        // Snapshot is a follow-up refresh, not a second terminal for this operation.
+        report(true, "");
         let event = match client.account().push_rules().await {
             Ok(rules) => snapshot_event(op_id, lifecycle, &rules),
             Err(err) => failure_event(op_id, lifecycle, classify_room_error(&err.to_string())),
         };
-        if !timelines.lifecycle_current(lifecycle) {
-            return;
-        }
-        report(true, "");
         enqueue(&events, event);
-    };
-    if !bridge.spawn_scoped_correlated_action(
-        "push_rules_write", opoutcome::Family::SettingsSync, op_id, lifecycle, action) {
-        return Err("the operation queue is busy".to_owned());
-    }
+    });
     Ok(())
 }
 
@@ -682,10 +665,10 @@ pub(crate) fn simulate(
 ) -> Result<(), String> {
     let client = require_client(bridge)?;
     let room_id = RoomId::parse(room_id).map_err(|_| "invalid room id".to_owned())?;
-    let terminal = Arc::clone(&bridge.command_events);
+    let events = Arc::clone(&bridge.events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    let action = async move {
+    bridge.spawn_room_action(async move {
         let outcome = async {
             let room = client.get_room(&room_id).ok_or("room_not_found")?;
             let context = match room.push_condition_room_ctx().await {
@@ -717,12 +700,8 @@ pub(crate) fn simulate(
         if event.get("ok").is_none() {
             event["ok"] = json!(true);
         }
-        crate::enqueue_terminal_routed(&terminal, None, None, event);
-    };
-    if !bridge.spawn_correlated_action_emitting(
-        opoutcome::Family::SettingsSync, op_id, action) {
-        return Err("the operation queue is busy".to_owned());
-    }
+        enqueue(&events, event);
+    });
     Ok(())
 }
 

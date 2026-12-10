@@ -78,7 +78,8 @@ SessionPool::SessionPool(Deps deps, QObject *parent)
     m_lastLiveTimer.setInterval(kLastLiveIntervalMs);
     connect(&m_lastLiveTimer, &QTimer::timeout, this, &SessionPool::writeLastLiveAt);
     m_memoryTimer.setInterval(kMemoryIntervalMs);
-    connect(&m_memoryTimer, &QTimer::timeout, this, &SessionPool::sampleMemory);
+    connect(&m_memoryTimer, &QTimer::timeout, this,
+            [this] { (void)m_scheduler->memoryGuardWouldPause(); });
     m_shutdownPoll.setInterval(kShutdownPollMs);
     connect(&m_shutdownPoll, &QTimer::timeout, this, &SessionPool::checkShutdownDrained);
 
@@ -285,29 +286,10 @@ SessionPool::Eligibility SessionPool::eligibility(const QString &uid) const
     return Eligibility::Eligible;
 }
 
-void SessionPool::sampleMemory()
-{
-    const bool wasPressure = m_admissionPressure;
-    const bool pressure = m_scheduler->memoryGuardWouldPause();
-    noteAdmissionPressure(pressure);
-    if (wasPressure && !pressure)
-        schedule();
-}
-
-void SessionPool::noteAdmissionPressure(bool pressure)
-{
-    if (m_admissionPressure == pressure)
-        return;
-    m_admissionPressure = pressure;
-    Q_EMIT admissionPressureChanged(pressure);
-}
-
 void SessionPool::admit()
 {
     if (!m_started || m_quitting || m_shuttingDown || !m_deps.settings)
         return;
-    const bool pressure = m_scheduler->memoryGuardWouldPause();
-    noteAdmissionPressure(pressure);
     const QStringList pins = m_deps.settings->keepRunningUserIds();
     for (const QString &uid : pins) {
         switch (eligibility(uid)) {
@@ -327,7 +309,7 @@ void SessionPool::admit()
     if (!m_scheduler->gateOpen() || !m_scheduler->catchUpFree())
         return;
     restartReconnecting();
-    if (!m_scheduler->catchUpFree() || pressure)
+    if (!m_scheduler->catchUpFree())
         return;
     for (const QString &uid : pins) {
         if (eligibility(uid) != Eligibility::Eligible)
@@ -427,13 +409,6 @@ void SessionPool::beginStart(const QString &uid)
             m_scheduler->noteFailure(uid, hs, true);
             abandonStart(uid, hs);
             setState(uid, LiveState::NeedsSignIn);
-            return;
-        }
-        const bool pressure = m_scheduler->memoryGuardWouldPause();
-        noteAdmissionPressure(pressure);
-        if (pressure) {
-            abandonStart(uid, hs);
-            setState(uid, LiveState::NotLive);
             return;
         }
         createHost(uid, result.mediaKey, result.mediaAdmitEncrypted, result.accessToken,

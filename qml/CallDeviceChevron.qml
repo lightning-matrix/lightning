@@ -53,7 +53,6 @@ AbstractButton {
     // gated on `opened` missed: `opened` turns true only after the enter
     // transition, so the menu stayed below and was pushed over the bar.
     property bool menuFlipsUp: false
-    property bool menuHadFocus: false
     function openMenu() {
         var gap = AppTheme.spacing4
         var win = root.Window.window
@@ -62,7 +61,6 @@ AbstractButton {
             var at = root.mapToItem(null, 0, 0)
             below = at.y + root.height / 2 <= win.height / 2
         }
-        root.menuHadFocus = root.activeFocus
         root.menuFlipsUp = !below
         menu.popup(root, 0, below ? root.height + gap
                                   : -Math.max(menu.height, menu.implicitHeight) - gap)
@@ -71,19 +69,9 @@ AbstractButton {
 
     CallDeviceMenu {
         id: menu
-        objectName: "callDeviceMenu"
         kind: root.kind
         onOpened: if (root.menuFlipsUp) y = -height - AppTheme.spacing4
         onHeightChanged: if (visible && root.menuFlipsUp)
                              y = -height - AppTheme.spacing4
-        onClosed: {
-            if (!root.menuHadFocus)
-                return
-            root.menuHadFocus = false
-            Qt.callLater(function() {
-                if (root.visible)
-                    root.forceActiveFocus(Qt.PopupFocusReason)
-            })
-        }
     }
 }

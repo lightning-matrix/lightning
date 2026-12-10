@@ -418,7 +418,6 @@ Popup {
         themeClipboard.text = payload
         themeClipboard.selectAll()
         themeClipboard.copy()
-        if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function") app.noteClipboardCopy()
         themeClipboard.text = ""
         root.copyNote = qsTr("Copied. Paste it to share it.")
     }

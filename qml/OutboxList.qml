@@ -91,10 +91,6 @@ ListView {
         outbox.openConversation(row.roomId, row.threadRoot || "")
         list.conversationOpened(row.roomId, row.threadRoot || "")
     }
-    function openCurrent() {
-        if (currentItem)
-            openRow(currentItem)
-    }
     function retryRow(row) {
         if (outbox)
             outbox.retry(row.roomId, row.transactionId)

@@ -11,9 +11,7 @@
 
 #include <QCoreApplication>
 #include <QColor>
-#include <QCryptographicHash>
 #include <QRegularExpression>
-#include <QSet>
 #include <QUrl>
 #include <QVariantMap>
 
@@ -34,171 +32,6 @@ inline QString shownName(const QString &raw, const QString &userId)
     const QString name =
         matrix::presentable_name::withoutDirectionalControls(raw);
     return name == userId ? QString() : name;
-}
-
-// Only the fixed failure categories may reach QML: a bridge change must not
-// turn an SDK error string into visible copy.
-QString sendErrorCategory(const QString &raw)
-{
-    static const QSet<QString> kFixed = {
-        QStringLiteral("network"),
-        QStringLiteral("rejected"),
-        QStringLiteral("room_gone"),
-        QStringLiteral("cross_signing_missing"),
-        QStringLiteral("own_session_unverified"),
-        QStringLiteral("verified_identity_changed"),
-        QStringLiteral("verified_user_unsigned_device"),
-        QStringLiteral("cross_verification_required"),
-        QStringLiteral("unknown"),
-    };
-    if (raw.isEmpty() || kFixed.contains(raw))
-        return raw;
-    return QStringLiteral("unknown");
-}
-
-const QLatin1String kSharedPlaybackEligible("eligible");
-const QLatin1String kSharedPlaybackUnsupported("unsupported");
-const QLatin1String kSharedPlaybackNotReady("not_ready");
-const QLatin1String kSharedPlaybackRefused("refused");
-
-QString sharedPlaybackKindFromSuffix(const QString &filename)
-{
-    static const QStringList audio = {
-        QStringLiteral("aac"), QStringLiteral("aif"), QStringLiteral("aiff"),
-        QStringLiteral("amr"), QStringLiteral("caf"), QStringLiteral("flac"),
-        QStringLiteral("m4a"), QStringLiteral("mka"), QStringLiteral("mp3"),
-        QStringLiteral("oga"), QStringLiteral("ogg"), QStringLiteral("opus"),
-        QStringLiteral("wav"), QStringLiteral("weba"), QStringLiteral("wma"),
-    };
-    static const QStringList video = {
-        QStringLiteral("3gp"), QStringLiteral("avi"), QStringLiteral("m2ts"),
-        QStringLiteral("m4v"), QStringLiteral("mkv"), QStringLiteral("mov"),
-        QStringLiteral("mp4"), QStringLiteral("mpeg"), QStringLiteral("mpg"),
-        QStringLiteral("ogv"), QStringLiteral("ts"), QStringLiteral("webm"),
-        QStringLiteral("wmv"),
-    };
-    const QString suffix =
-        filename.section(QLatin1Char('.'), -1).trimmed().toLower();
-    if (audio.contains(suffix))
-        return QStringLiteral("audio");
-    if (video.contains(suffix))
-        return QStringLiteral("video");
-    return {};
-}
-
-// A media key is a local registry handle, never a path or an external URL:
-// only the SDK-resolved key for this event may reach MediaBridge. Plain
-// tokens stay supported for the mock backend; event-shaped keys must match.
-bool safeSharedPlaybackKey(const QString &key, const QString &eventId)
-{
-    if (key.isEmpty() || key.size() > 1024)
-        return false;
-    if (key.contains(QLatin1String("://"))
-        || key.startsWith(QLatin1String("data:"), Qt::CaseInsensitive)
-        || key.startsWith(QLatin1String("file:"), Qt::CaseInsensitive)
-        || key.contains(QLatin1String("send-queue.localhost"),
-                        Qt::CaseInsensitive)
-        || key.contains(QLatin1Char('/')) || key.contains(QLatin1Char('\\')))
-        return false;
-    for (const QChar c : key) {
-        if (c.isSpace() || c.category() == QChar::Other_Control)
-            return false;
-    }
-    const bool eventShaped = key.startsWith(QLatin1Char('$'))
-        || key.startsWith(QLatin1String("local:"), Qt::CaseInsensitive);
-    return !eventShaped || key == eventId
-        || key.startsWith(eventId + QLatin1Char('#'));
-}
-
-QString sharedPlaybackKindForEvent(const TimelineEvent &event, QString *reason)
-{
-    switch (event.type) {
-    case TimelineEvent::Audio:
-        return QStringLiteral("audio");
-    case TimelineEvent::Video:
-        return QStringLiteral("video");
-    case TimelineEvent::File: {
-        const QString mimetype = event.mediaMimetype
-                                     .section(QLatin1Char(';'), 0, 0)
-                                     .trimmed()
-                                     .toLower();
-        if (mimetype.startsWith(QLatin1String("audio/")))
-            return QStringLiteral("audio");
-        if (mimetype.startsWith(QLatin1String("video/")))
-            return QStringLiteral("video");
-        const QString bySuffix =
-            sharedPlaybackKindFromSuffix(event.mediaFilename);
-        if (!bySuffix.isEmpty())
-            return bySuffix;
-        if (reason)
-            *reason = QStringLiteral("unknown_file");
-        return {};
-    }
-    case TimelineEvent::Image:
-        if (reason)
-            *reason = QStringLiteral("image");
-        return {};
-    case TimelineEvent::Sticker:
-        if (reason)
-            *reason = QStringLiteral("sticker");
-        return {};
-    default:
-        if (reason)
-            *reason = QStringLiteral("not_media");
-        return {};
-    }
-}
-
-QString sharedPlaybackRevision(const TimelineEvent &event)
-{
-    QByteArray material;
-    const auto add = [&material](const QString &value) {
-        const QByteArray bytes = value.toUtf8();
-        material += QByteArray::number(bytes.size());
-        material += ':';
-        material += bytes;
-    };
-    add(event.eventId);
-    add(event.replacementEventId);
-    add(event.mediaKey);
-    add(event.mediaMimetype);
-    add(event.mediaFilename);
-    add(event.mediaMxcUrl);
-    add(event.body);
-    add(event.formattedBody);
-    add(event.edited ? QStringLiteral("1") : QStringLiteral("0"));
-    material += QByteArray::number(event.mediaSize);
-    material += ':';
-    material += QByteArray::number(event.mediaWidth);
-    material += ':';
-    material += QByteArray::number(event.mediaHeight);
-    material += ':';
-    material += QByteArray::number(event.mediaDurationMs);
-    return QString::fromLatin1(
-        QCryptographicHash::hash(material, QCryptographicHash::Sha256).toHex());
-}
-
-QLatin1String sharedPlaybackCategoryForReason(const QString &reason)
-{
-    if (reason == QLatin1String("identity")
-        || reason == QLatin1String("unknown_event"))
-        return kSharedPlaybackRefused;
-    if (reason == QLatin1String("image")
-        || reason == QLatin1String("sticker")
-        || reason == QLatin1String("not_media")
-        || reason == QLatin1String("unknown_file")
-        || reason == QLatin1String("nonseekable"))
-        return kSharedPlaybackUnsupported;
-    return kSharedPlaybackNotReady;
-}
-
-bool replyIndexEligible(const TimelineEvent &e, const QString &timelineId)
-{
-    return !e.replyToEventId.isEmpty() && !e.eventId.isEmpty()
-        && !e.redacted && !e.isVirtual()
-        && e.type != TimelineEvent::StateChange
-        && (e.threadRootId.isEmpty()
-            || MatrixClient::threadTimelineRootId(timelineId) == e.threadRootId);
 }
 }
 
@@ -628,8 +461,6 @@ void TimelineModel::setClient(MatrixClient *client)
     if (m_client)
         m_client->disconnect(this);
     m_client = client;
-    ++m_viewGeneration;
-    m_sharedSeekability.clear();
     m_selfUserId = m_client ? m_client->currentUserId() : QString{};
     if (m_client) {
         connect(m_client, &MatrixClient::eventAppended,
@@ -762,8 +593,6 @@ void TimelineModel::setRoomId(const QString &roomId)
     Q_EMIT roomIdChanged();
     endSearch();
     m_spoilersRevealed.clear();
-    m_sharedSeekability.clear();
-    ++m_viewGeneration;
     m_cancelRequested.clear();
     m_tooLateToCancel.clear();
     if (!m_threadFilterRootId.isEmpty()) {
@@ -1590,8 +1419,7 @@ QString TimelineModel::visibleBodyFor(const TimelineEvent &e) const
     return e.body;
 }
 
-bool TimelineModel::dividerIntroducesVisibleContentIgnoringChronology(
-    int dividerRow) const
+bool TimelineModel::dividerIntroducesVisibleContent(int dividerRow) const
 {
     // The SDK keeps its read marker when the row after it is removed (a UTD
     // that decrypts to a thread reply), so it can end up introducing nothing.
@@ -1617,80 +1445,6 @@ bool TimelineModel::dividerIntroducesVisibleContentIgnoringChronology(
         }
     }
     return false;
-}
-
-// The SDK's divider carries its day, but the content it introduces is the
-// truth when a test or a stale page hands over a mismatched timestamp.
-QDate TimelineModel::dividerDay(int dividerRow) const
-{
-    QDate day = m_events.at(dividerRow).timestamp.toLocalTime().date();
-    bool stateRunChecked = false;
-    for (int row = dividerRow + 1; row < m_events.size(); ++row) {
-        const auto &e = m_events.at(row);
-        if (e.type == TimelineEvent::DateDivider)
-            break;
-        if (e.isVirtual() || isOmittedRedaction(e))
-            continue;
-        if (isCallEventRow(e) || e.type != TimelineEvent::StateChange) {
-            const QDate contentDay = e.timestamp.toLocalTime().date();
-            if (contentDay.isValid()
-                && (!day.isValid() || contentDay > day))
-                day = contentDay;
-            break;
-        }
-        if (!stateRunChecked) {
-            stateRunChecked = true;
-            if (!stateGroupEntriesFrom(row).isEmpty()) {
-                const QDate contentDay = e.timestamp.toLocalTime().date();
-                if (contentDay.isValid()
-                    && (!day.isValid() || contentDay > day))
-                    day = contentDay;
-                break;
-            }
-        }
-    }
-    return day;
-}
-
-void TimelineModel::ensureDividerChronology() const
-{
-    if (!m_dividerChronologyDirty)
-        return;
-    m_dividerChronologyDirty = false;
-    m_latestShownDividerDates.clear();
-    m_latestShownDividerDates.reserve(m_events.size());
-    QDate latest;
-    for (int row = 0; row < m_events.size(); ++row) {
-        m_latestShownDividerDates.append(latest);
-        const auto &e = m_events.at(row);
-        if (e.type != TimelineEvent::DateDivider
-            || !dividerIntroducesVisibleContentIgnoringChronology(row))
-            continue;
-        const QDate day = dividerDay(row);
-        if (day.isValid() && (!latest.isValid() || day > latest))
-            latest = day;
-    }
-}
-
-QDate TimelineModel::latestShownDividerDateBefore(int row) const
-{
-    ensureDividerChronology();
-    if (row < 0 || row >= m_latestShownDividerDates.size())
-        return {};
-    return m_latestShownDividerDates.at(row);
-}
-
-bool TimelineModel::dividerIntroducesVisibleContent(int dividerRow) const
-{
-    if (dividerRow < 0 || dividerRow >= m_events.size()
-        || !dividerIntroducesVisibleContentIgnoringChronology(dividerRow))
-        return false;
-    const auto &e = m_events.at(dividerRow);
-    if (e.type != TimelineEvent::DateDivider || m_roomId != m_realRoomId)
-        return true;
-    const QDate latest = latestShownDividerDateBefore(dividerRow);
-    const QDate day = dividerDay(dividerRow);
-    return day.isValid() && (!latest.isValid() || day > latest);
 }
 
 bool TimelineModel::activityKindVisible(const QString &stateKind) const
@@ -1745,7 +1499,6 @@ void TimelineModel::setShowRedactions(bool show)
     if (m_showRedactions == show)
         return;
     m_showRedactions = show;
-    m_dividerChronologyDirty = true;
     refreshImageGrid();
     if (rowCount() > 0)
         Q_EMIT dataChanged(index(0), index(rowCount() - 1));
@@ -1762,7 +1515,6 @@ void TimelineModel::refreshActivityPresentation()
 
 void TimelineModel::emitPresentationGroupingChanged(int first, int last)
 {
-    m_dividerChronologyDirty = true;
     refreshImageGrid();
     const int exposed = rowCount();
     if (exposed == 0)
@@ -1787,13 +1539,7 @@ void TimelineModel::emitPresentationGroupingChanged(int first, int last)
                          SameSenderAsPreviousRole,
                          BeginsSenderGroupRole, ContinuesSenderGroupRole,
                          EndsSenderGroupRole, ShowSenderIdentityRole,
-                         DividerIntroducesVisibleContentRole,
-                         TimestampRole,
-                         TimestampIncludesDateRole });
-    if (last + 1 < exposed && m_roomId == m_realRoomId)
-        Q_EMIT dataChanged(index(last + 1), index(exposed - 1),
-                           { DividerIntroducesVisibleContentRole,
-                             TimestampIncludesDateRole });
+                         DividerIntroducesVisibleContentRole });
 }
 
 void TimelineModel::rebuildThreadReplyIndex()
@@ -1802,71 +1548,6 @@ void TimelineModel::rebuildThreadReplyIndex()
     for (const auto &e : m_events) {
         if (!e.threadRootId.isEmpty())
             ++m_threadReplyCounts[e.threadRootId];
-    }
-}
-
-void TimelineModel::rebuildReplyIndex()
-{
-    m_repliesByTarget.clear();
-    for (const auto &e : m_events) {
-        if (!replyIndexEligible(e, m_roomId))
-            continue;
-        m_repliesByTarget[e.replyToEventId].append(e.eventId);
-    }
-}
-
-void TimelineModel::updateReplyIndexForRowChange(const TimelineEvent &before,
-                                                 const TimelineEvent &after)
-{
-    const bool beforeEligible = replyIndexEligible(before, m_roomId);
-    const bool afterEligible = replyIndexEligible(after, m_roomId);
-    const bool idMoved = before.eventId != after.eventId
-        && (m_repliesByTarget.contains(before.eventId)
-            || m_repliesByTarget.contains(after.eventId));
-    if (beforeEligible == afterEligible
-        && !(beforeEligible
-             && (before.replyToEventId != after.replyToEventId
-                 || before.eventId != after.eventId))
-        && !idMoved)
-        return;
-
-    rebuildReplyIndex();
-    if (before.eventId != after.eventId && !before.eventId.isEmpty()
-        && !after.eventId.isEmpty()
-        && m_repliesByTarget.contains(before.eventId)) {
-        QStringList moved = m_repliesByTarget.take(before.eventId);
-        QStringList &destination = m_repliesByTarget[after.eventId];
-        for (const QString &id : std::as_const(moved)) {
-            if (!destination.contains(id))
-                destination.append(id);
-        }
-        std::stable_sort(destination.begin(), destination.end(),
-                         [this](const QString &a, const QString &b) {
-                             return rowForEventId(a) < rowForEventId(b);
-                         });
-    }
-    refreshReplyCountFor(before.replyToEventId);
-    refreshReplyCountFor(after.replyToEventId);
-    refreshReplyCountFor(before.eventId);
-    refreshReplyCountFor(after.eventId);
-}
-
-void TimelineModel::refreshReplyCountFor(const QString &targetEventId)
-{
-    if (targetEventId.isEmpty())
-        return;
-    const int row = rowForEventId(targetEventId);
-    if (row < 0)
-        return;
-    const auto idx = index(row);
-    Q_EMIT dataChanged(idx, idx, { RepliesCountRole });
-}
-
-void TimelineModel::notifyReplyCountsChanged()
-{
-    for (int row = 0; row < m_events.size(); ++row) {
-        if (m_repliesByTarget.contains(m_events.at(row).eventId))
-            Q_EMIT dataChanged(index(row), index(row), { RepliesCountRole });
     }
 }
 
@@ -1980,21 +1661,7 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         }
         return out;
     }
-    case TimestampRole: {
-        if (e.type == TimelineEvent::DateDivider && m_roomId == m_realRoomId) {
-            const QDate day = dividerDay(raw);
-            if (day.isValid() && day != e.timestamp.toLocalTime().date())
-                return day.startOfDay();
-        }
-        return e.timestamp;
-    }
-    case TimestampIncludesDateRole: {
-        if (m_roomId != m_realRoomId || e.isVirtual() || !e.timestamp.isValid())
-            return false;
-        const QDate latest = latestShownDividerDateBefore(raw);
-        return latest.isValid()
-            && e.timestamp.toLocalTime().date() < latest;
-    }
+    case TimestampRole:          return e.timestamp;
     case TypeRole:               return static_cast<int>(e.type);
     case StatusRole:             return static_cast<int>(e.status);
     case IsOwnRole:              return e.sender == m_selfUserId;
@@ -2057,8 +1724,6 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
             return QString{};
         if (target && !target->redacted && target->type == TimelineEvent::Audio
             && target->mediaIsVoice)
-            return replyPreviewForEvent(e.replyToEventId);
-        if (target && !target->redacted && target->type == TimelineEvent::Poll)
             return replyPreviewForEvent(e.replyToEventId);
         if (target && target->formattedBody.contains(QLatin1String("data-mx-spoiler"),
                                                      Qt::CaseInsensitive))
@@ -2209,8 +1874,7 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
     case ErrorKindRole:          return e.errorKind;
     case ItemIdRole:             return e.itemId;
     case IsLocalEchoRole:        return e.isLocalEcho;
-    case SendErrorRole:          return sendErrorCategory(e.sendErrorCategory);
-    case SendErrorUsersRole:     return e.sendErrorUsers;
+    case SendErrorRole:          return e.sendErrorCategory;
     case UploadProgressRole:
         return e.uploadTotalBytes > 0
             ? qBound(0.0, static_cast<double>(e.uploadedBytes)
@@ -2289,8 +1953,6 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         const auto *target = eventForId(e.replyToEventId);
         return e.redacted || (target && target->redacted) ? 0 : e.replyToCount;
     }
-    case RepliesCountRole:
-        return e.redacted ? 0 : m_repliesByTarget.value(e.eventId).size();
     case SentReceiptRole: {
         if (m_sentReceiptEventId.isEmpty() || isImageGridFollower(raw))
             return false;
@@ -2397,7 +2059,6 @@ QHash<int, QByteArray> TimelineModel::roleNames() const
         { ItemIdRole,              "itemId" },
         { IsLocalEchoRole,         "isLocalEcho" },
         { SendErrorRole,           "sendErrorCategory" },
-        { SendErrorUsersRole,      "sendErrorUsers" },
         { UploadProgressRole,      "uploadProgress" },
         { IsVirtualRole,           "isVirtual" },
         { MediaKeyRole,            "mediaKey" },
@@ -2464,8 +2125,6 @@ QHash<int, QByteArray> TimelineModel::roleNames() const
         { SentReceiptRole,          "sentReceipt" },
         { ImageGridIndexRole,       "imageGridIndex" },
         { ImageGridItemsRole,       "imageGridItems" },
-        { RepliesCountRole,         "repliesCount" },
-        { TimestampIncludesDateRole, "timestampIncludesDate" },
     };
 }
 
@@ -2503,7 +2162,6 @@ QVariantList TimelineModel::mediaEntries() const
                 entry.insert(QStringLiteral("row"), raw);
                 entry.insert(QStringLiteral("mediaKey"), g.mediaKey);
                 entry.insert(QStringLiteral("filename"), g.filename);
-                entry.insert(QStringLiteral("kind"), g.kind);
                 entry.insert(QStringLiteral("sender"), senderDisplayName(e));
                 entry.insert(QStringLiteral("timestamp"), e.timestamp);
                 entry.insert(QStringLiteral("mime"), g.mimetype);
@@ -2521,15 +2179,6 @@ QVariantList TimelineModel::mediaEntries() const
         entry.insert(QStringLiteral("row"), raw);
         entry.insert(QStringLiteral("mediaKey"), e.mediaKey);
         entry.insert(QStringLiteral("filename"), e.mediaFilename);
-        entry.insert(QStringLiteral("kind"),
-                     e.type == TimelineEvent::Image
-                         || e.type == TimelineEvent::Sticker
-                         ? QStringLiteral("image")
-                         : e.type == TimelineEvent::Video
-                             ? QStringLiteral("video")
-                             : e.type == TimelineEvent::Audio
-                                 ? QStringLiteral("audio")
-                                 : QStringLiteral("file"));
         entry.insert(QStringLiteral("sender"), senderDisplayName(e));
         entry.insert(QStringLiteral("timestamp"), e.timestamp);
         entry.insert(QStringLiteral("mime"), e.mediaMimetype);
@@ -2693,14 +2342,11 @@ void TimelineModel::onEventAppended(const QString &roomId, const TimelineEvent &
     invalidateReceiptIndex();
     if (!event.threadRootId.isEmpty())
         ++m_threadReplyCounts[event.threadRootId];
-    if (replyIndexEligible(event, m_roomId))
-        m_repliesByTarget[event.replyToEventId].append(event.eventId);
     endInsertRows();
     announceReceiptHost(publicRow, receiptsBefore,false,
 false);
     Q_EMIT countChanged();
     emitPresentationGroupingChanged(publicRow - 1, publicRow);
-    refreshReplyCountFor(event.replyToEventId);
 }
 
 void TimelineModel::onEventReplaced(const QString &roomId,
@@ -2713,8 +2359,7 @@ void TimelineModel::onEventReplaced(const QString &roomId,
     if (row < 0)
         return;
     const QHash<QString, QString> receiptsBefore = receiptPositionsByEvent();
-    const TimelineEvent replyBefore = m_events.at(row);
-    const bool groupingChanged = groupingInputsDiffer(replyBefore, newEvent);
+    const bool groupingChanged = groupingInputsDiffer(m_events.at(row), newEvent);
     const bool hostedBefore = rowHostsReceipts(row);
     m_events[row] = newEvent;
     noteSenderProfile(newEvent);
@@ -2722,7 +2367,6 @@ void TimelineModel::onEventReplaced(const QString &roomId,
     forgetRenderedHtml(oldEventId);
     forgetRenderedHtml(newEvent.eventId);
     rebuildThreadReplyIndex();
-    updateReplyIndexForRowChange(replyBefore, m_events.at(row));
     const auto idx = index(row);
     Q_EMIT dataChanged(idx, idx);
     announceReceiptHost(row, receiptsBefore, hostedBefore != rowHostsReceipts(row),
@@ -2861,16 +2505,12 @@ void TimelineModel::onEventRedacted(const QString &roomId, const QString &eventI
         return;
     const int row = rowForEventId(eventId);
     if (row < 0) return;
-    const TimelineEvent replyBefore = m_events[row];
     m_events[row].redacted = true;
     m_events[row].body.clear();
     m_imageGridDirty = true;
     forgetRenderedHtml(eventId);
-    updateReplyIndexForRowChange(replyBefore, m_events[row]);
     const auto idx = index(row);
-    Q_EMIT dataChanged(idx, idx,
-                       { BodyRole, RedactedRole, ReactionsRole,
-                         RepliesCountRole });
+    Q_EMIT dataChanged(idx, idx, { BodyRole, RedactedRole, ReactionsRole });
     emitPresentationGroupingChanged(row - 1, row + 1);
     // A row quoting the removed event must drop the excerpt it cached and
     // re-read its reply roles; otherwise the quoted text outlives the removal.
@@ -2918,12 +2558,10 @@ void TimelineModel::onEventsPrepended(const QString &roomId,
     invalidateRowIndex();
     invalidateReceiptIndex();
     rebuildThreadReplyIndex();
-    rebuildReplyIndex();
     endInsertRows();
     Q_EMIT countChanged();
     emitPresentationGroupingChanged(0, events.size());
     Q_EMIT olderPrepended(static_cast<int>(events.size()));
-    notifyReplyCountsChanged();
 }
 
 void TimelineModel::onTimelineReset(const QString &roomId)
@@ -2950,14 +2588,6 @@ void TimelineModel::onEventInsertedAt(const QString &roomId, int index,
     invalidateReceiptIndex();
     if (!event.threadRootId.isEmpty())
         ++m_threadReplyCounts[event.threadRootId];
-    if (replyIndexEligible(event, m_roomId)) {
-        QStringList &replies = m_repliesByTarget[event.replyToEventId];
-        int at = 0;
-        while (at < replies.size()
-               && rowForEventId(replies.at(at)) < index)
-            ++at;
-        replies.insert(at, event.eventId);
-    }
     endInsertRows();
     announceReceiptHost(index, receiptsBefore, rowHostsReceipts(index),
 false);
@@ -2965,7 +2595,6 @@ false);
     emitPresentationGroupingChanged(index - 1, index + 1);
     if (!event.eventId.isEmpty())
         refreshQuotesOfRepliesTo({event.eventId});
-    refreshReplyCountFor(event.replyToEventId);
 }
 
 void TimelineModel::onEventsInsertedAt(
@@ -2986,7 +2615,6 @@ void TimelineModel::onEventsInsertedAt(
     invalidateRowIndex();
     invalidateReceiptIndex();
     rebuildThreadReplyIndex();
-    rebuildReplyIndex();
     endInsertRows();
     bool anyHosting = false;
     for (int r = index; r < index + events.size() && !anyHosting; ++r)
@@ -3001,7 +2629,6 @@ void TimelineModel::onEventsInsertedAt(
             arrived.insert(inserted.eventId);
     }
     refreshQuotesOfRepliesTo(arrived);
-    notifyReplyCountsChanged();
 }
 
 void TimelineModel::onEventChangedAt(const QString &roomId, int index,
@@ -3021,33 +2648,32 @@ void TimelineModel::onEventChangedAt(const QString &roomId, int index,
         m_events.at(index).isVirtual() != event.isVirtual();
     const bool callnessChanged =
         isCallEventRow(m_events.at(index)) != isCallEventRow(event);
-    const TimelineEvent replyBefore = m_events.at(index);
-    forgetRenderedHtml(replyBefore.eventId);
+    forgetRenderedHtml(m_events.at(index).eventId);
     forgetRenderedHtml(event.eventId);
     const bool hostedBefore = rowHostsReceipts(index);
     // matrix-sdk drops the thread summary when it redacts a root in place.
     const bool keepThread = event.redacted && !event.isThreadRoot
         && m_events.at(index).isThreadRoot
         && m_events.at(index).eventId == event.eventId;
+    const TimelineEvent before = keepThread ? m_events.at(index) : TimelineEvent{};
     m_events[index] = event;
     if (keepThread) {
         auto &kept = m_events[index];
         kept.isThreadRoot = true;
-        kept.threadReplyCount = replyBefore.threadReplyCount;
-        kept.threadLatestPreview = replyBefore.threadLatestPreview;
-        kept.threadLatestKind = replyBefore.threadLatestKind;
-        kept.threadLatestSender = replyBefore.threadLatestSender;
-        kept.threadLatestSenderDisplayName = replyBefore.threadLatestSenderDisplayName;
-        kept.threadLatestSenderAvatarUrl = replyBefore.threadLatestSenderAvatarUrl;
-        kept.threadLatestTimestamp = replyBefore.threadLatestTimestamp;
-        kept.threadUnread = replyBefore.threadUnread;
+        kept.threadReplyCount = before.threadReplyCount;
+        kept.threadLatestPreview = before.threadLatestPreview;
+        kept.threadLatestKind = before.threadLatestKind;
+        kept.threadLatestSender = before.threadLatestSender;
+        kept.threadLatestSenderDisplayName = before.threadLatestSenderDisplayName;
+        kept.threadLatestSenderAvatarUrl = before.threadLatestSenderAvatarUrl;
+        kept.threadLatestTimestamp = before.threadLatestTimestamp;
+        kept.threadUnread = before.threadUnread;
     }
     noteSenderProfile(event);
     invalidateRowIndex();
     invalidateReceiptIndex();
     if (threadIndexChanged)
         rebuildThreadReplyIndex();
-    updateReplyIndexForRowChange(replyBefore, m_events.at(index));
     const auto idx = this->index(index);
     Q_EMIT dataChanged(idx, idx);
     announceReceiptHost(index, receiptsBefore, hostedBefore != rowHostsReceipts(index),
@@ -3076,7 +2702,6 @@ void TimelineModel::onEventRemovedAt(const QString &roomId, int index)
     const bool removedHosted = rowHostsReceipts(index);
     beginRemoveRows({}, index, index);
     const QString removedRoot = m_events.at(index).threadRootId;
-    const QString removedReplyTarget = m_events.at(index).replyToEventId;
     forgetRenderedHtml(m_events.at(index).eventId);
     m_events.removeAt(index);
     invalidateRowIndex();
@@ -3086,14 +2711,11 @@ void TimelineModel::onEventRemovedAt(const QString &roomId, int index)
         if (it != m_threadReplyCounts.end() && --it.value() <= 0)
             m_threadReplyCounts.erase(it);
     }
-    rebuildReplyIndex();
     endRemoveRows();
     Q_EMIT countChanged();
     announceReceiptHost(qMin(index, static_cast<int>(m_events.size()) - 1),
                         receiptsBefore, removedHosted,true);
     emitPresentationGroupingChanged(index - 1, index);
-    notifyReplyCountsChanged();
-    refreshReplyCountFor(removedReplyTarget);
 }
 
 void TimelineModel::onEventsTruncatedTo(const QString &roomId, int length)
@@ -3108,23 +2730,16 @@ void TimelineModel::onEventsTruncatedTo(const QString &roomId, int length)
         return;
     const int publicSize = static_cast<int>(m_events.size());
     beginRemoveRows({}, length, publicSize - 1);
-    QSet<QString> removedReplyTargets;
     while (m_events.size() > length) {
-        if (!m_events.last().replyToEventId.isEmpty())
-            removedReplyTargets.insert(m_events.last().replyToEventId);
         forgetRenderedHtml(m_events.last().eventId);
         m_events.removeLast();
     }
     invalidateRowIndex();
     invalidateReceiptIndex();
     rebuildThreadReplyIndex();
-    rebuildReplyIndex();
     endRemoveRows();
     Q_EMIT countChanged();
     emitPresentationGroupingChanged(length - 1, length);
-    notifyReplyCountsChanged();
-    for (const QString &target : std::as_const(removedReplyTargets))
-        refreshReplyCountFor(target);
 }
 
 void TimelineModel::onLoggedOut()
@@ -3137,15 +2752,12 @@ void TimelineModel::onLoggedOut()
     // not outlive the session.
     clearRenderedHtml();
     m_threadReplyCounts.clear();
-    m_repliesByTarget.clear();
     // Session-scoped like every cache here: avatar pairs from account A must
     // not leak into account B's session.
     m_senderAvatarIndex.clear();
     m_senderNameIndex.clear();
     m_cancelRequested.clear();
     m_tooLateToCancel.clear();
-    m_sharedSeekability.clear();
-    ++m_viewGeneration;
     m_imageGridAnnounced.clear();
     m_roomId.clear();
     m_realRoomId.clear();
@@ -3451,12 +3063,6 @@ const TimelineEvent *TimelineModel::eventForId(const QString &eventId) const
     return row >= 0 ? &m_events.at(row) : nullptr;
 }
 
-bool TimelineModel::isThreadRootEvent(const QString &eventId) const
-{
-    const auto *event = eventForId(eventId);
-    return event && (event->isThreadRoot || m_threadReplyCounts.contains(event->eventId));
-}
-
 QString TimelineModel::visibleTextForEvent(const QString &eventId) const
 {
     const auto *event = eventForId(eventId);
@@ -3494,48 +3100,6 @@ QString TimelineModel::copyTextForEvent(const QString &eventId) const
     return text;
 }
 
-QString TimelineModel::accessibleTextForEvent(const QString &eventId) const
-{
-    const QString text = visibleTextForEvent(eventId);
-    if (text.isEmpty())
-        return {};
-    const TimelineEvent *event = eventForId(eventId);
-    if (!m_spoilersRevealed.contains(eventId)
-        && event->formattedBody.contains(QLatin1String("data-mx-spoiler"),
-                                         Qt::CaseInsensitive)) {
-        return MessageHtml::plainTextConcealingSpoilers(
-            event->formattedBody, tr("hidden spoiler"),
-            [this](const QString &userId) { return mentionNameFor(userId, false); });
-    }
-    return text;
-}
-
-QVariantMap TimelineModel::forwardSnapshotForEvent(const QString &eventId) const
-{
-    const int row = rowForEventId(eventId);
-    if (row < 0)
-        return {};
-    const auto &event = m_events.at(row);
-    if (event.redacted || event.isLocalEcho || event.undecryptable
-        || event.isVirtual())
-        return {};
-
-    if (event.type != TimelineEvent::TextMessage && event.type != TimelineEvent::Emote
-        && event.type != TimelineEvent::Notice)
-        return {};
-    const QString body = visibleBodyFor(event);
-    if (body.trimmed().isEmpty())
-        return {};
-
-    return {
-        {QStringLiteral("eventId"), eventId},
-        {QStringLiteral("senderName"), senderDisplayName(event)},
-        {QStringLiteral("timestampMs"), event.timestamp.toMSecsSinceEpoch()},
-        {QStringLiteral("body"), body},
-        {QStringLiteral("formattedBody"), data(index(row), FormattedBodyRole)},
-    };
-}
-
 QStringList TimelineModel::messageIdsBetween(const QString &firstId,
                                              const QString &secondId) const
 {
@@ -3559,21 +3123,6 @@ QStringList TimelineModel::messageIdsInRows(int from, int to) const
             ids.append(event.eventId);
     }
     return ids;
-}
-
-QString TimelineModel::bodyTextForMessages(const QStringList &eventIds) const
-{
-    QStringList bodies;
-    bodies.reserve(eventIds.size());
-    for (const auto &id : eventIds) {
-        const auto *event = eventForId(id);
-        if (!event || event->undecryptable)
-            continue;
-        const QString text = copyTextForEvent(id);
-        if (!text.isEmpty())
-            bodies.append(text);
-    }
-    return bodies.join(QStringLiteral("\n\n"));
 }
 
 static QString normalizedCopyText(QString text)
@@ -3629,15 +3178,6 @@ QString TimelineModel::replyPreviewForEvent(const QString &eventId) const
     if (event && !event->redacted && event->type == TimelineEvent::Audio
         && event->mediaIsVoice)
         return QCoreApplication::translate("EventPreview", "Voice message");
-    if (event && !event->redacted && event->type == TimelineEvent::Poll) {
-        QString question = event->pollQuestion.trimmed();
-        if (question.isEmpty())
-            question = event->body.section(QLatin1Char('\n'), 0, 0).trimmed();
-        return question.isEmpty()
-            ? QCoreApplication::translate("EventPreview", "Poll")
-            : QCoreApplication::translate("EventPreview", "Poll: %1")
-                  .arg(question);
-    }
     if (event && !event->redacted
         && event->formattedBody.contains(QLatin1String("data-mx-spoiler"),
                                          Qt::CaseInsensitive)) {
@@ -3648,227 +3188,12 @@ QString TimelineModel::replyPreviewForEvent(const QString &eventId) const
     return visibleTextForEvent(eventId);
 }
 
-QVariantList TimelineModel::repliesForEvent(const QString &eventId) const
-{
-    QVariantList out;
-    if (eventId.isEmpty())
-        return out;
-    const auto *target = eventForId(eventId);
-    if (!target || target->redacted)
-        return out;
-    const auto ids = m_repliesByTarget.constFind(eventId);
-    if (ids == m_repliesByTarget.constEnd())
-        return out;
-    out.reserve(ids->size());
-    for (const QString &id : *ids) {
-        const auto *event = eventForId(id);
-        if (!event || !replyIndexEligible(*event, m_roomId))
-            continue;
-        out.append(QVariantMap{
-            { QStringLiteral("eventId"), event->eventId },
-            { QStringLiteral("sender"), event->sender },
-            { QStringLiteral("senderDisplayName"), senderDisplayName(*event) },
-            { QStringLiteral("preview"), replyPreviewForEvent(event->eventId) },
-            { QStringLiteral("timestamp"), event->timestamp },
-        });
-    }
-    return out;
-}
-
 QString TimelineModel::mediaKeyForEvent(const QString &eventId) const
 {
     const auto *event = eventForId(eventId);
     if (!event || event->type != TimelineEvent::Image)
         return {};
     return event->mediaKey;
-}
-
-QVariantMap TimelineModel::SharedPlaybackSource::toVariantMap() const
-{
-    QVariantMap map{
-        { QStringLiteral("eligible"), eligible },
-        { QStringLiteral("category"), category },
-        { QStringLiteral("reason"), reason },
-    };
-    if (revision.isEmpty())
-        return map;
-    map.insert(QStringLiteral("accountId"), accountId);
-    map.insert(QStringLiteral("roomId"), roomId);
-    map.insert(QStringLiteral("eventId"), eventId);
-    map.insert(QStringLiteral("mediaKey"), mediaKey);
-    map.insert(QStringLiteral("kind"), kind);
-    map.insert(QStringLiteral("revision"), revision);
-    map.insert(QStringLiteral("operationId"), operationId);
-    map.insert(QStringLiteral("seekability"), seekability);
-    map.insert(QStringLiteral("filename"), filename);
-    map.insert(QStringLiteral("mimetype"), mimetype);
-    map.insert(QStringLiteral("durationMs"), durationMs);
-    map.insert(QStringLiteral("sizeBytes"), sizeBytes);
-    map.insert(QStringLiteral("isVoice"), isVoice);
-    map.insert(QStringLiteral("spoiler"), spoiler);
-    return map;
-}
-
-QString TimelineModel::sharedPlaybackKeyForEvent(const QString &eventId,
-                                                 QString *reason) const
-{
-    const auto fail = [reason](const QString &token) {
-        if (reason)
-            *reason = token;
-        return QString{};
-    };
-    const TimelineEvent *event = eventForId(eventId);
-    if (!event || event->isVirtual())
-        return fail(QStringLiteral("unknown_event"));
-    if (m_selfUserId.isEmpty() || event->eventId != eventId
-        || event->roomId.isEmpty()
-        || realRoomIdForEvent(eventId) != m_realRoomId)
-        return fail(QStringLiteral("identity"));
-    if (event->isLocalEcho || eventId.startsWith(QLatin1String("local:")))
-        return fail(QStringLiteral("local_echo"));
-    if (event->redacted)
-        return fail(QStringLiteral("redacted"));
-    if (event->undecryptable)
-        return fail(QStringLiteral("undecryptable"));
-    QString kindReason;
-    if (sharedPlaybackKindForEvent(*event, &kindReason).isEmpty())
-        return fail(kindReason);
-    if (!event->mediaSourceAvailable || event->mediaKey.isEmpty())
-        return fail(QStringLiteral("source_unavailable"));
-    if (!safeSharedPlaybackKey(event->mediaKey, eventId))
-        return fail(QStringLiteral("untrusted_source"));
-    return event->mediaKey;
-}
-
-QString TimelineModel::playableMediaKeyForEvent(const QString &eventId,
-                                                 bool spoilerRevealed) const
-{
-    const TimelineEvent *event = eventForId(eventId);
-    if (!event || (event->mediaSpoiler && !spoilerRevealed))
-        return {};
-    return sharedPlaybackKeyForEvent(eventId, nullptr);
-}
-
-QString TimelineModel::sharedPlaybackProbeId(const TimelineEvent &event,
-                                             const QString &revision) const
-{
-    QByteArray material;
-    const auto add = [&material](const QString &value) {
-        const QByteArray bytes = value.toUtf8();
-        material += QByteArray::number(bytes.size());
-        material += ':';
-        material += bytes;
-    };
-    add(QString::number(m_viewGeneration));
-    add(m_selfUserId);
-    add(m_realRoomId);
-    add(event.eventId);
-    add(revision);
-    return QString::fromLatin1(
-        QCryptographicHash::hash(material, QCryptographicHash::Sha256).toHex());
-}
-
-bool TimelineModel::recordSharedPlaybackSeekability(const QString &eventId,
-                                                    const QString &operationId,
-                                                    bool seekable)
-{
-    if (eventId.isEmpty() || operationId.isEmpty())
-        return false;
-    const TimelineEvent *event = eventForId(eventId);
-    if (!event)
-        return false;
-    const QString revision = sharedPlaybackRevision(*event);
-    if (sharedPlaybackKeyForEvent(eventId, nullptr).isEmpty())
-        return false;
-    if (operationId != sharedPlaybackProbeId(*event, revision))
-        return false;
-    if (m_sharedSeekability.size() >= 64
-        && !m_sharedSeekability.contains(eventId))
-        m_sharedSeekability.clear();
-    m_sharedSeekability.insert(eventId,
-                               QPair<QString, bool>(revision, seekable));
-    return true;
-}
-
-QVariantMap TimelineModel::sharedPlaybackSource(const QString &accountId,
-                                                const QString &roomId,
-                                                const QString &eventId,
-                                                bool spoilerRevealed) const
-{
-    const auto refuse = [](const QLatin1String &category,
-                           const QString &reason) {
-        SharedPlaybackSource source;
-        source.category = category;
-        source.reason = reason;
-        return source.toVariantMap();
-    };
-
-    const TimelineEvent *event = eventForId(eventId);
-    if (!event || event->isVirtual())
-        return refuse(kSharedPlaybackRefused, QStringLiteral("unknown_event"));
-    if (m_selfUserId.isEmpty() || accountId != m_selfUserId
-        || event->eventId != eventId || event->roomId.isEmpty()
-        || roomId != m_realRoomId
-        || realRoomIdForEvent(eventId) != m_realRoomId)
-        return refuse(kSharedPlaybackRefused, QStringLiteral("identity"));
-
-    if (event->isLocalEcho || eventId.startsWith(QLatin1String("local:")))
-        return refuse(kSharedPlaybackNotReady, QStringLiteral("local_echo"));
-    if (event->redacted)
-        return refuse(kSharedPlaybackNotReady, QStringLiteral("redacted"));
-    if (event->undecryptable)
-        return refuse(kSharedPlaybackNotReady,
-                      QStringLiteral("undecryptable"));
-
-    QString kindReason;
-    const QString kind = sharedPlaybackKindForEvent(*event, &kindReason);
-    if (kind.isEmpty())
-        return refuse(kSharedPlaybackUnsupported, kindReason);
-
-    if (event->mediaSpoiler && !spoilerRevealed)
-        return refuse(kSharedPlaybackNotReady, QStringLiteral("spoiler"));
-
-    QString keyReason;
-    const QString key = sharedPlaybackKeyForEvent(eventId, &keyReason);
-    if (key.isEmpty())
-        return refuse(sharedPlaybackCategoryForReason(keyReason), keyReason);
-
-    const QString revision = sharedPlaybackRevision(*event);
-
-    SharedPlaybackSource source;
-    source.accountId = m_selfUserId;
-    source.roomId = m_realRoomId;
-    source.eventId = event->eventId;
-    source.mediaKey = key;
-    source.kind = kind;
-    source.revision = revision;
-    source.operationId = sharedPlaybackProbeId(*event, revision);
-    source.seekability = QStringLiteral("pending");
-    source.filename = event->mediaFilename;
-    source.mimetype = event->mediaMimetype;
-    source.durationMs = event->mediaDurationMs;
-    source.sizeBytes = event->mediaSize;
-    source.isVoice =
-        event->type == TimelineEvent::Audio && event->mediaIsVoice;
-    source.spoiler = event->mediaSpoiler;
-
-    const auto recorded = m_sharedSeekability.constFind(eventId);
-    if (recorded != m_sharedSeekability.constEnd()
-        && recorded->first == revision) {
-        if (!recorded->second)
-            return refuse(kSharedPlaybackUnsupported,
-                          QStringLiteral("nonseekable"));
-        source.seekability = QStringLiteral("verified");
-    }
-
-    source.eligible = source.seekability == QLatin1String("verified");
-    if (source.eligible) {
-        source.category = kSharedPlaybackEligible;
-    } else {
-        source.category = kSharedPlaybackNotReady;
-        source.reason = QStringLiteral("seekability_pending");
-    }
-    return source.toVariantMap();
 }
 
 double TimelineModel::inlineImageAspect(const QString &source) const
@@ -4046,31 +3371,30 @@ QVariantMap TimelineModel::messageDetails(const QString &eventId) const
     case TimelineEvent::Video:       type = QStringLiteral("m.room.message (video)"); break;
     case TimelineEvent::Audio:       type = QStringLiteral("m.room.message (audio)"); break;
     case TimelineEvent::Sticker:     type = QStringLiteral("m.sticker"); break;
-    case TimelineEvent::Poll:        type = QStringLiteral("m.poll.start"); break;
-    case TimelineEvent::Unknown:     type = tr("Unknown message"); break;
+    case TimelineEvent::Unknown:     type = QStringLiteral("Unknown message"); break;
     default:                         return {};
     }
 
     QString delivery;
     if (event->isLocalEcho)
-        delivery = tr("Local echo");
+        delivery = QStringLiteral("Local echo");
     else if (event->status == TimelineEvent::Sending)
-        delivery = tr("Sending");
+        delivery = QStringLiteral("Sending");
     else if (event->status == TimelineEvent::Failed)
-        delivery = tr("Failed");
+        delivery = QStringLiteral("Failed");
     else
-        delivery = tr("Sent");
+        delivery = QStringLiteral("Sent");
 
-    QString encryption = tr("Not encrypted");
-    QString decryption = tr("Not applicable");
+    QString encryption = QStringLiteral("Not encrypted");
+    QString decryption = QStringLiteral("Not applicable");
     if (event->isEncrypted) {
-        encryption = tr("Encrypted");
+        encryption = QStringLiteral("Encrypted");
         if (event->undecryptable)
-            decryption = tr("Unable to decrypt");
+            decryption = QStringLiteral("Unable to decrypt");
         else if (event->isDecrypted)
-            decryption = tr("Decrypted");
+            decryption = QStringLiteral("Decrypted");
         else
-            decryption = tr("Pending");
+            decryption = QStringLiteral("Pending");
     }
 
     QVariantMap details;
@@ -4207,7 +3531,6 @@ void TimelineModel::reload()
     invalidateReceiptIndex();
     clearRenderedHtml();
     rebuildThreadReplyIndex();
-    rebuildReplyIndex();
     rebuildSenderProfileIndex();
     forgetImageGridAnnouncements();
     endResetModel();

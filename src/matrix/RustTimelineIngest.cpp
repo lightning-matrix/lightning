@@ -259,8 +259,6 @@ TimelineEvent eventFromItemJson(const QJsonObject &item, const QString &roomId)
     e.cardKind = item.value(QStringLiteral("card_kind")).toString();
 
     e.edited = item.value(QStringLiteral("edited")).toBool(false);
-    e.replacementEventId =
-        item.value(QStringLiteral("replacement_event_id")).toString();
     e.redacted = item.value(QStringLiteral("redacted")).toBool(false);
     e.isEncrypted = item.value(QStringLiteral("is_encrypted")).toBool(false);
     e.isDecrypted = item.value(QStringLiteral("is_decrypted")).toBool(false);
@@ -276,12 +274,6 @@ TimelineEvent eventFromItemJson(const QJsonObject &item, const QString &roomId)
     else
         e.status = TimelineEvent::Sent;
     e.sendErrorCategory = item.value(QStringLiteral("send_error")).toString();
-    e.sendErrorUsers.clear();
-    for (const QJsonValue &user :
-         item.value(QStringLiteral("send_error_users")).toArray()) {
-        if (user.isString() && !user.toString().isEmpty())
-            e.sendErrorUsers.append(user.toString());
-    }
     e.uploadedBytes = static_cast<qint64>(
         item.value(QStringLiteral("send_upload_current")).toDouble(0));
     e.uploadTotalBytes = static_cast<qint64>(
@@ -523,12 +515,6 @@ QList<TimelineEvent> eventsFromItemArray(const QJsonArray &items,
     return out;
 }
 
-bool shouldEmitEventEdited(const DiffOutcome &outcome)
-{
-    return outcome.kind == DiffOutcome::Changed && outcome.sourceEdit
-        && !outcome.becameRedacted && !outcome.becameDecrypted;
-}
-
 DiffOutcome applyTimelineDiff(QList<TimelineEvent> &mirror,
                               const QJsonObject &diff,
                               const QString &roomId)
@@ -603,11 +589,6 @@ DiffOutcome applyTimelineDiff(QList<TimelineEvent> &mirror,
             out.becameDecrypted = sameEvent && previous.undecryptable
                 && !next.undecryptable && !next.redacted;
             out.becameRedacted = sameEvent && !previous.redacted && next.redacted;
-            out.sourceEdit = sameEvent
-                && (previous.body != next.body
-                    || previous.formattedBody != next.formattedBody
-                    || previous.mediaKey != next.mediaKey
-                    || previous.type != next.type);
         }
         mirror[index] = out.items.first();
         out.kind = DiffOutcome::Changed;
@@ -684,6 +665,5 @@ QHash<QString, MemberInfo> membersFromPayload(const QJsonArray &rows)
     }
     return members;
 }
-
 
 }

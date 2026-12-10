@@ -158,21 +158,6 @@ Dialog {
                 wrapMode: TextEdit.Wrap
                 placeholderText: qsTr("Notes")
                 Accessible.name: qsTr("Notes")
-                Keys.onPressed: (event) => {
-                    if (!event.matches(StandardKey.Copy)
-                            && !event.matches(StandardKey.Cut))
-                        return
-                    if (notesField.selectedText.length > 0) {
-                        if (event.matches(StandardKey.Cut))
-                            notesField.cut()
-                        else
-                            notesField.copy()
-                        if (typeof app !== "undefined"
-                                && typeof app.noteClipboardCopy === "function")
-                            app.noteClipboardCopy()
-                        event.accepted = true
-                    }
-                }
             }
         }
         RowLayout {
@@ -235,8 +220,6 @@ Dialog {
                 enabled: root.previewText.length > 0
                 onClicked: {
                     exporter.copyText(root.fields)
-                    if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function")
-                        app.noteClipboardCopy()
                     root.status = qsTr("Copied.")
                 }
             }

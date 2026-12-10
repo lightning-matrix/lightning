@@ -18,10 +18,6 @@
 #include "media/ImageMetadataSize.h"
 #include "media/MediaBridge.h"
 
-namespace {
-constexpr int kMaxSelected = 50;
-}
-
 ForwardController::ForwardController(QObject *parent)
     : QObject(parent)
 {
@@ -38,14 +34,12 @@ void ForwardController::setClient(MatrixClient *client)
     settleInFlightAsUnconfirmed();
     m_dispatchedSends.clear();
     resetToIdle();
-    cancelSelecting();
     if (m_client) {
         connect(m_client, &MatrixClient::loggedOut, this, [this] {
             m_queue.clear();
             settleInFlightAsUnconfirmed();
             m_dispatchedSends.clear();
             resetToIdle();
-            cancelSelecting();
             Q_EMIT changed();
         });
         connect(m_client, &MatrixClient::sendsAbandoned, this, [this] {
@@ -279,12 +273,11 @@ void ForwardController::beginSelecting(const QString &sourceRoomId)
 
 void ForwardController::cancelSelecting()
 {
-    if (!m_selecting && m_selectionSnapshots.isEmpty() && m_selectedIds.isEmpty())
+    if (!m_selecting && m_selectedIds.isEmpty())
         return;
     m_selecting = false;
     m_selectedIds.clear();
     m_selectionSnapshots.clear();
-    m_failedPairs.clear();
     m_selectionActive = false;
     Q_EMIT changed();
 }
@@ -309,6 +302,7 @@ void ForwardController::toggleSelected(const QString &eventId,
             Q_EMIT changed();
             return;
         }
+        constexpr int kMaxSelected = 50;
         if (m_selectedIds.size() >= kMaxSelected) {
             setError(tr("You can forward up to %1 messages at once.")
                          .arg(kMaxSelected));
@@ -337,20 +331,10 @@ void ForwardController::beginSelection(const QString &sourceRoomId,
     m_progressDone = 0;
     m_progressTotal = 0;
     m_sourceRoomId = sourceRoomId;
-    m_selecting = false;
-    m_selectedIds.clear();
-    m_selectionSnapshots.clear();
-    m_selectionActive = false;
-    if (snapshots.size() > kMaxSelected) {
-        setError(tr("You can forward up to %1 messages at once.").arg(kMaxSelected));
-        return;
-    }
-    if (snapshots.isEmpty() || sourceRoomId.isEmpty()) {
-        setError(tr("Nothing was selected to forward."));
-        return;
-    }
     m_selectionSnapshots = snapshots;
-    m_selectionActive = true;
+    m_selectionActive = !snapshots.isEmpty() && !sourceRoomId.isEmpty();
+    if (!m_selectionActive)
+        setError(tr("Nothing was selected to forward."));
     Q_EMIT changed();
 }
 
@@ -386,8 +370,7 @@ QString ForwardController::contextPrefixFor(const QVariantMap &snapshot) const
 
 void ForwardController::sendSelection(const QVariantList &targets)
 {
-    if (!m_selectionActive || !m_client || m_busy || m_progressTotal > 0
-        || targets.isEmpty())
+    if (!m_selectionActive || !m_client || targets.isEmpty())
         return;
     m_queue.clear();
     m_inFlight.clear();
@@ -395,17 +378,14 @@ void ForwardController::sendSelection(const QVariantList &targets)
     m_failedPairs.clear();
     m_unconfirmed = 0;
     m_progressDone = 0;
+    // Selection is kept in click order; copies go out oldest first.
     QVariantList ordered = m_selectionSnapshots;
-    // Only pointer selections arrive in click order; keyboard ranges already
-    // follow the timeline, which need not agree with event timestamps.
-    if (m_selecting) {
-        std::stable_sort(ordered.begin(), ordered.end(),
-                         [](const QVariant &a, const QVariant &b) {
-            const QString key = QStringLiteral("timestampMs");
-            return a.toMap().value(key).toLongLong()
-                < b.toMap().value(key).toLongLong();
-        });
-    }
+    std::stable_sort(ordered.begin(), ordered.end(),
+                     [](const QVariant &a, const QVariant &b) {
+        const QString key = QStringLiteral("timestampMs");
+        return a.toMap().value(key).toLongLong()
+            < b.toMap().value(key).toLongLong();
+    });
     for (const QVariant &snapValue : ordered) {
         const QVariantMap snapshot = snapValue.toMap();
         for (const QVariant &targetValue : targets) {

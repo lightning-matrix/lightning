@@ -24,14 +24,12 @@
 #include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickWindow>
-#include <QScopeGuard>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 
 #include "app/AppController.h"
 #include "app/SettingsManager.h"
-#include "app/ShortcutRegistry.h"
 #include "auth/AuthManager.h"
 #include "models/EmojiCatalog.h"
 #include "models/RoomListModel.h"
@@ -569,153 +567,6 @@ private Q_SLOTS:
         panel = panelOf(s.picker);
         QTRY_VERIFY(std::abs(sceneRect(panel).width() - dragged.width()) <= 2);
         QVERIFY(std::abs(sceneRect(panel).height() - dragged.height()) <= 2);
-    }
-
-    void bothReactionViewsUseSharedBindings()
-    {
-        Scene s;
-        QVERIFY(buildScene(s, QSize(1366, 768)));
-        auto *shortcuts = s.controller.shortcuts();
-        const auto restore = qScopeGuard([&] {
-            shortcuts->resetToDefault(QStringLiteral("dialog.activate"));
-            shortcuts->resetToDefault(QStringLiteral("dialog.close"));
-            shortcuts->resetToDefault(QStringLiteral("dialog.submit"));
-        });
-        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.activate"),
-                                      QStringLiteral("Ctrl+Shift+Return")), QString());
-        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.submit"),
-                                      QStringLiteral("Ctrl+Return")), QString());
-        constexpr auto activate = Qt::ControlModifier | Qt::ShiftModifier;
-        QQuickItem *row = rowNear(s, 0.3, nullptr);
-        QVERIFY(row);
-        s.timeline->forceActiveFocus();
-        QVERIFY(openFromRow(s, row));
-        auto *quick = s.picker->findChild<QQuickItem *>(QStringLiteral("reactionQuickBar"));
-        QVERIFY(quick);
-        QTRY_VERIFY(quick->hasActiveFocus());
-        QSignalSpy chosen(s.picker, SIGNAL(emojiChosen(QString)));
-        QVERIFY(chosen.isValid());
-        const QStringList emojis = quick->property("quickEmoji").toStringList();
-        QVERIFY(emojis.size() > 1);
-        QVERIFY(!quick->property("keyboardActive").toBool());
-        QTest::keyClick(&s.window, Qt::Key_Return, Qt::ControlModifier);
-        QVERIFY(chosen.isEmpty());
-        QVERIFY(s.picker->property("opened").toBool());
-        QVERIFY(!quick->property("keyboardActive").toBool());
-        QTest::keyClick(&s.window, Qt::Key_Return, activate);
-        QVERIFY(chosen.isEmpty());
-        QVERIFY(s.picker->property("opened").toBool());
-        QVERIFY(quick->property("keyboardActive").toBool());
-        QTest::keyClick(&s.window, Qt::Key_J, Qt::ControlModifier);
-        QCOMPARE(quick->property("focusIndex").toInt(), 1);
-        QTest::keyClick(&s.window, Qt::Key_Return, activate);
-        QTRY_COMPARE(chosen.count(), 1);
-        QCOMPARE(chosen.takeFirst().at(0).toString(), emojis.at(1));
-        QTRY_VERIFY(!s.picker->property("visible").toBool());
-
-        s.timeline->forceActiveFocus();
-        QVERIFY(openFromRow(s, row));
-        expand(s.picker);
-        auto *grid = s.picker->findChild<QQuickItem *>(QStringLiteral("emojiGrid"));
-        auto *search = s.picker->findChild<QQuickItem *>(QStringLiteral("emojiSearch"));
-        QVERIFY(grid && search);
-        QTRY_VERIFY(search->hasActiveFocus());
-        for (const char c : { 's', 'm', 'i' })
-            QTest::keyClick(&s.window, c);
-        QTRY_COMPARE(s.controller.emojiCatalog()->searchText(), QStringLiteral("smi"));
-        QVERIFY(grid->property("count").toInt() > 1);
-        QTest::keyClick(&s.window, Qt::Key_Return, Qt::ControlModifier);
-        QVERIFY(chosen.isEmpty());
-        QVERIFY(search->hasActiveFocus());
-        QTest::keyClick(&s.window, Qt::Key_J, Qt::ControlModifier);
-        QTRY_VERIFY(grid->hasActiveFocus());
-        QCOMPARE(grid->property("currentIndex").toInt(), 0);
-        QTest::keyClick(&s.window, Qt::Key_J, Qt::ControlModifier);
-        QCOMPARE(grid->property("currentIndex").toInt(), 1);
-        QTest::keyClick(&s.window, Qt::Key_L, Qt::ControlModifier);
-        QTRY_VERIFY(search->hasActiveFocus());
-        QCOMPARE(search->property("text").toString(), QStringLiteral("smi"));
-        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.close"),
-                                      QStringLiteral("Ctrl+Backspace")), QString());
-        QTest::keyClick(&s.window, Qt::Key_Backspace, Qt::ControlModifier);
-        QVERIFY(s.picker->property("opened").toBool());
-        QCOMPARE(search->property("text").toString(), QString());
-        QCOMPARE(shortcuts->resetToDefault(QStringLiteral("dialog.close")), QString());
-        for (const char c : { 's', 'm', 'i' })
-            QTest::keyClick(&s.window, c);
-        QTRY_COMPARE(s.controller.emojiCatalog()->searchText(), QStringLiteral("smi"));
-        QTest::keyClick(&s.window, Qt::Key_J, Qt::ControlModifier);
-        QTest::keyClick(&s.window, Qt::Key_J, Qt::ControlModifier);
-        auto *cell = grid->property("currentItem").value<QQuickItem *>();
-        QVERIFY(cell);
-        const QString glyph = cell->property("emoji").toString();
-        QVERIFY(!glyph.isEmpty());
-        QTest::keyClick(&s.window, Qt::Key_Return, Qt::ControlModifier);
-        QVERIFY(chosen.isEmpty());
-        QVERIFY(grid->hasActiveFocus());
-        QTest::keyClick(&s.window, Qt::Key_Return, activate);
-        QTRY_COMPARE(chosen.count(), 1);
-        QCOMPARE(chosen.takeFirst().at(0).toString(), glyph);
-        QTRY_VERIFY(!s.picker->property("visible").toBool());
-
-        s.timeline->forceActiveFocus();
-        QVERIFY(openFromRow(s, row));
-        QTRY_VERIFY(quick->hasActiveFocus());
-        QTest::keyClick(&s.window, Qt::Key_C, Qt::ControlModifier);
-        QTRY_VERIFY(!s.picker->property("visible").toBool());
-        QTRY_VERIFY(s.timeline->hasActiveFocus());
-        QVERIFY(chosen.isEmpty());
-    }
-
-    void sharedDismissClosesTheTonePopupBeforeTheReactionPicker()
-    {
-        Scene s;
-        QVERIFY(buildScene(s, QSize(1366, 768)));
-        auto *shortcuts = s.controller.shortcuts();
-        const auto restore = qScopeGuard([&] {
-            shortcuts->resetToDefault(QStringLiteral("dialog.close"));
-            shortcuts->resetToDefault(QStringLiteral("dialog.submit"));
-        });
-        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.close"),
-                                      QStringLiteral("Ctrl+Return")), QString());
-        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.submit"),
-                                      QStringLiteral("Ctrl+Shift+Return")), QString());
-        QSignalSpy chosen(s.picker, SIGNAL(emojiChosen(QString)));
-        QVERIFY(chosen.isValid());
-        auto *row = rowNear(s, 0.3, nullptr);
-        QVERIFY(row);
-        s.timeline->forceActiveFocus();
-        QVERIFY(openFromRow(s, row));
-        expand(s.picker);
-        auto *search = s.picker->findChild<QQuickItem *>(QStringLiteral("emojiSearch"));
-        auto *grid = s.picker->findChild<QQuickItem *>(QStringLiteral("emojiGrid"));
-        auto *tones = s.picker->findChild<QObject *>(QStringLiteral("emojiTonePopup"));
-        QVERIFY(search && grid && tones);
-        QTRY_VERIFY(search->hasActiveFocus());
-        for (const char c : { 't', 'h', 'u', 'm', 'b', 's' })
-            QTest::keyClick(&s.window, c);
-        QTRY_COMPARE(s.controller.emojiCatalog()->searchText(), QStringLiteral("thumbs"));
-        QTest::keyClick(&s.window, Qt::Key_J, Qt::ControlModifier);
-        QTRY_VERIFY(grid->hasActiveFocus());
-        auto *cell = grid->property("currentItem").value<QQuickItem *>();
-        QVERIFY(cell && cell->property("hasSkinTones").toBool());
-        QTest::keyClick(&s.window, Qt::Key_V, Qt::AltModifier);
-        QTRY_VERIFY(tones->property("opened").toBool());
-        QTest::keyClick(&s.window, Qt::Key_Return, Qt::ControlModifier | Qt::ShiftModifier);
-        QVERIFY(chosen.isEmpty());
-        QVERIFY(tones->property("opened").toBool());
-        QTest::keyClick(&s.window, Qt::Key_Return, Qt::ControlModifier);
-        QVERIFY(chosen.isEmpty());
-        QTRY_VERIFY(!tones->property("visible").toBool());
-        QVERIFY(s.picker->property("opened").toBool());
-        QTRY_VERIFY(grid->hasActiveFocus());
-        QKeyEvent repeat(QEvent::KeyPress, Qt::Key_Return, Qt::ControlModifier, QString(), true);
-        QCoreApplication::sendEvent(&s.window, &repeat);
-        QVERIFY(s.picker->property("opened").toBool());
-        QTest::keyClick(&s.window, Qt::Key_Return, Qt::ControlModifier);
-        QTRY_VERIFY(!s.picker->property("visible").toBool());
-        QTRY_VERIFY(s.timeline->hasActiveFocus());
-        QVERIFY(chosen.isEmpty());
     }
 
     void theQuickBarIsKeyboardOperable()

@@ -125,12 +125,10 @@ bool AccountManager::sessionRevoked(const QString &userId) const
     return m_revokedSessions.contains(userId);
 }
 
-bool AccountManager::removeAccount(const QString &userId,
-                                   const QString &keyringBackend)
+bool AccountManager::removeAccount(const QString &userId)
 {
     if (!m_settings)
         return false;
     clearSessionRevoked(userId);
-    return m_settings->clearSessionForAccount(userId, nullptr,
-                                              keyringBackend);
+    return m_settings->clearSessionForAccount(userId);
 }

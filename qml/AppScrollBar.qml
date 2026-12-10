@@ -8,8 +8,7 @@ ScrollBar {
     property bool thin: false
     property bool scrim: false
 
-    readonly property bool _wide: !thin
-                                  && (hovered || pressed || AppTheme.alwaysShowScrollbars)
+    readonly property bool _wide: !thin && (hovered || pressed)
     readonly property int _thickness: _wide ? AppTheme.scrollbarWidth
                                             : AppTheme.scrollbarWidthThin
 
@@ -62,7 +61,7 @@ ScrollBar {
     states: State {
         name: "active"
         when: root.policy === ScrollBar.AlwaysOn
-              || ((root.active || AppTheme.alwaysShowScrollbars) && root.size < 1.0)
+              || (root.active && root.size < 1.0)
         PropertyChanges { handle.opacity: 1.0 }
         PropertyChanges { groove.opacity: root.hovered || root.pressed ? 1.0 : 0.0 }
     }

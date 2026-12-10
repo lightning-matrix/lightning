@@ -69,7 +69,6 @@ Rectangle {
 
         CallControlButton {
             objectName: "voiceBarMuteButton"
-            toggle: true
             iconName: app.groupCall.microphoneMuted ? "mic_off" : "mic"
             role: app.groupCall.microphoneMuted ? "active" : "neutral"
             diameter: 28
@@ -79,7 +78,6 @@ Rectangle {
         }
         CallControlButton {
             objectName: "voiceBarDeafenButton"
-            toggle: true
             iconName: app.groupCall.deafened ? "headset_off" : "headset_mic"
             role: app.groupCall.deafened ? "active" : "neutral"
             diameter: 28

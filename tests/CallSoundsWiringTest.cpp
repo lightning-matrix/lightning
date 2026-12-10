@@ -26,7 +26,7 @@
 
 namespace {
 constexpr int kSignalTimeoutMs = 3000;
-const QString kRoom = QStringLiteral("!dm-bob:mock.local");
+const QString kRoom = QStringLiteral("!general:mock.local");
 
 struct Log {
     QStringList events;
@@ -59,7 +59,7 @@ private:
 };
 
 CallSignal invite(const QString &callId,
-                  const QString &sender = QStringLiteral("@bob:mock.local"))
+                  const QString &sender = QStringLiteral("@peer:mock.local"))
 {
     CallSignal s;
     s.kind = CallSignal::Kind::Invite;
@@ -77,7 +77,7 @@ CallSignal invite(const QString &callId,
 }
 
 CallSignal hangup(const QString &callId,
-                  const QString &sender = QStringLiteral("@bob:mock.local"))
+                  const QString &sender = QStringLiteral("@peer:mock.local"))
 {
     CallSignal s;
     s.kind = CallSignal::Kind::Hangup;
@@ -158,14 +158,7 @@ private:
 
     static MockMatrixClient *mock(AppController &controller)
     {
-        auto *client = controller.findChild<MockMatrixClient *>();
-        if (client) {
-            MemberInfo self;
-            self.userId = controller.auth()->currentUserId();
-            self.displayName = QStringLiteral("Alice");
-            client->setRoomMemberForTest(kRoom, self);
-        }
-        return client;
+        return controller.findChild<MockMatrixClient *>();
     }
 
     static std::shared_ptr<Log> install(AppController &controller,
@@ -220,7 +213,7 @@ private Q_SLOTS:
         auto *client = mock(controller);
         QVERIFY(client);
         client->emitCallSignalForTest(invite(QStringLiteral("call-x")));
-        QTRY_COMPARE_WITH_TIMEOUT(log->loop, QStringLiteral("ring"), kSignalTimeoutMs);
+        QCOMPARE(log->loop, QStringLiteral("ring"));
         QVERIFY(!notices->playOwnSoundForTest(true));
         QVERIFY(!log->events.contains(QStringLiteral("play:mention")));
         client->emitCallSignalForTest(hangup(QStringLiteral("call-x")));
@@ -256,8 +249,8 @@ private Q_SLOTS:
         auto *notices = controller.notificationsForTest();
 
         client->emitCallSignalForTest(invite(QStringLiteral("call-1")));
-        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(), CallController::State::Ringing, kSignalTimeoutMs);
-        QTRY_COMPARE_WITH_TIMEOUT(log->loop, QStringLiteral("ring"), kSignalTimeoutMs);
+        QCOMPARE(controller.calls()->state(), CallController::State::Ringing);
+        QCOMPARE(log->loop, QStringLiteral("ring"));
         QCOMPARE(notices->activeCallIdForTest(), QStringLiteral("call-1"));
         QVERIFY(!notices->callRingActiveForTest());
 
@@ -275,7 +268,7 @@ private Q_SLOTS:
         auto log = install(controller, true);
         mock(controller)->emitCallSignalForTest(
             invite(QStringLiteral("call-1")));
-        QTRY_COMPARE_WITH_TIMEOUT(log->loop, QStringLiteral("ring"), kSignalTimeoutMs);
+        QCOMPARE(log->loop, QStringLiteral("ring"));
         QVERIFY(controller.calls()->rejectIncoming());
         QCOMPARE(log->loop, QString());
     }
@@ -288,9 +281,7 @@ private Q_SLOTS:
         mock(controller)->emitCallSignalForTest(
             invite(QStringLiteral("call-1")));
         QCOMPARE(log->loop, QString());
-        QTRY_VERIFY_WITH_TIMEOUT(
-            controller.notificationsForTest()->callRingActiveForTest(),
-            kSignalTimeoutMs);
+        QVERIFY(controller.notificationsForTest()->callRingActiveForTest());
     }
 
     void theRingSwitchSilencesBoth()
@@ -301,7 +292,7 @@ private Q_SLOTS:
         auto log = install(controller, true);
         mock(controller)->emitCallSignalForTest(
             invite(QStringLiteral("call-1")));
-        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(), CallController::State::Ringing, kSignalTimeoutMs);
+        QCOMPARE(controller.calls()->state(), CallController::State::Ringing);
         QCOMPARE(log->loop, QString());
         QVERIFY(!controller.notificationsForTest()->callRingActiveForTest());
     }
@@ -314,7 +305,7 @@ private Q_SLOTS:
         auto log = install(controller, true);
         mock(controller)->emitCallSignalForTest(
             invite(QStringLiteral("call-1")));
-        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(), CallController::State::Ringing, kSignalTimeoutMs);
+        QCOMPARE(controller.calls()->state(), CallController::State::Ringing);
         QCOMPARE(log->loop, QString());
     }
 
@@ -328,18 +319,18 @@ private Q_SLOTS:
                                   &CallSoundController::ringingCallIdChanged);
         mock(controller)->emitCallSignalForTest(
             invite(QStringLiteral("call-1")));
-        QTRY_COMPARE_WITH_TIMEOUT(log->loop, QStringLiteral("ring"), kSignalTimeoutMs);
+        QCOMPARE(log->loop, QStringLiteral("ring"));
         QCOMPARE(sounds->ringingCallId(), QStringLiteral("call-1"));
         QVERIFY(ringingChanged.count() >= 1);
         auto *notices = controller.notificationsForTest();
-        QTRY_VERIFY_WITH_TIMEOUT(notices->callSilenceOfferedForTest(), kSignalTimeoutMs);
+        QVERIFY(notices->callSilenceOfferedForTest());
         QVERIFY(!notices->callSoundActiveForTest());
 
         QVERIFY(sounds->silenceRing(QStringLiteral("call-1")));
         QCOMPARE(log->loop, QString());
         QCOMPARE(sounds->ringingCallId(), QString());
         QVERIFY(sounds->isRingSilenced(QStringLiteral("call-1")));
-        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(), CallController::State::Ringing, kSignalTimeoutMs);
+        QCOMPARE(controller.calls()->state(), CallController::State::Ringing);
         QCOMPARE(notices->activeCallIdForTest(), QStringLiteral("call-1"));
         QVERIFY(!notices->callSilenceOfferedForTest());
         QVERIFY(controller.calls()->rejectIncoming());
@@ -357,11 +348,11 @@ private Q_SLOTS:
         auto *notices = controller.notificationsForTest();
         mock(controller)->emitCallSignalForTest(
             invite(QStringLiteral("call-1")));
-        QTRY_COMPARE_WITH_TIMEOUT(log->loop, QStringLiteral("ring"), kSignalTimeoutMs);
+        QCOMPARE(log->loop, QStringLiteral("ring"));
 
         QVERIFY(!sounds->silenceRing(QString()));
         QVERIFY(!sounds->silenceRing(QStringLiteral("call-0")));
-        QTRY_COMPARE_WITH_TIMEOUT(log->loop, QStringLiteral("ring"), kSignalTimeoutMs);
+        QCOMPARE(log->loop, QStringLiteral("ring"));
         QVERIFY(!sounds->isRingSilenced(QStringLiteral("call-0")));
 
         notices->setActiveCallNotificationIdForTest(42);
@@ -374,20 +365,20 @@ private Q_SLOTS:
             QVERIFY(QMetaObject::invokeMethod(
                 notices, "onActionInvoked", Q_ARG(quint32, 42u),
                 Q_ARG(QString, action)));
-            QTRY_COMPARE_WITH_TIMEOUT(log->loop, QStringLiteral("ring"), kSignalTimeoutMs);
+            QCOMPARE(log->loop, QStringLiteral("ring"));
         }
         QVERIFY(QMetaObject::invokeMethod(
             notices, "onActionInvoked", Q_ARG(quint32, 7u),
             Q_ARG(QString, QStringLiteral("silence"))));
-        QTRY_COMPARE_WITH_TIMEOUT(log->loop, QStringLiteral("ring"), kSignalTimeoutMs);
-        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(), CallController::State::Ringing, kSignalTimeoutMs);
+        QCOMPARE(log->loop, QStringLiteral("ring"));
+        QCOMPARE(controller.calls()->state(), CallController::State::Ringing);
 
         QVERIFY(QMetaObject::invokeMethod(
             notices, "onActionInvoked", Q_ARG(quint32, 42u),
             Q_ARG(QString, QStringLiteral("silence"))));
         QCOMPARE(log->loop, QString());
         QVERIFY(sounds->isRingSilenced(QStringLiteral("call-1")));
-        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(), CallController::State::Ringing, kSignalTimeoutMs);
+        QCOMPARE(controller.calls()->state(), CallController::State::Ringing);
 
         mock(controller)->emitCallSignalForTest(
             hangup(QStringLiteral("call-1")));
@@ -401,9 +392,6 @@ private Q_SLOTS:
         auto log = install(controller, true);
         mock(controller)->emitCallSignalForTest(
             invite(QStringLiteral("call-1")));
-        QTRY_VERIFY_WITH_TIMEOUT(
-            controller.calls()->state() == CallController::State::Ringing,
-            kSignalTimeoutMs);
         QVERIFY(controller.callSounds()->silenceRing(QStringLiteral("call-1")));
         QCOMPARE(log->loop, QString());
 
@@ -432,9 +420,9 @@ private Q_SLOTS:
         mock(controller)->emitCallSignalForTest(
             invite(QStringLiteral("call-1")));
         QCOMPARE(log->loop, QString());
-        QTRY_VERIFY_WITH_TIMEOUT(notices->callRingActiveForTest(), kSignalTimeoutMs);
-        QTRY_VERIFY_WITH_TIMEOUT(notices->callSoundActiveForTest(), kSignalTimeoutMs);
-        QTRY_VERIFY_WITH_TIMEOUT(notices->callSilenceOfferedForTest(), kSignalTimeoutMs);
+        QVERIFY(notices->callRingActiveForTest());
+        QVERIFY(notices->callSoundActiveForTest());
+        QVERIFY(notices->callSilenceOfferedForTest());
 
         notices->setActiveCallNotificationIdForTest(42);
         QVERIFY(QMetaObject::invokeMethod(
@@ -462,18 +450,15 @@ private Q_SLOTS:
         auto log = install(controller, true);
         mock(controller)->emitCallSignalForTest(
             invite(QStringLiteral("call-1")));
-        QTRY_VERIFY_WITH_TIMEOUT(
-            controller.calls()->state() == CallController::State::Ringing,
-            kSignalTimeoutMs);
         QVERIFY(controller.callSounds()->silenceRing(QStringLiteral("call-1")));
         mock(controller)->emitCallSignalForTest(
             hangup(QStringLiteral("call-1")));
         QCOMPARE(log->loop, QString());
 
-        mock(controller)->emitCallSignalForTest(
-            invite(QStringLiteral("call-2")));
-        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(), CallController::State::Ringing, kSignalTimeoutMs);
-        QTRY_COMPARE_WITH_TIMEOUT(log->loop, QStringLiteral("ring"), kSignalTimeoutMs);
+        mock(controller)->emitCallSignalForTest(invite(
+            QStringLiteral("call-2"), QStringLiteral("@carol:mock.local")));
+        QCOMPARE(controller.calls()->state(), CallController::State::Ringing);
+        QCOMPARE(log->loop, QStringLiteral("ring"));
         QCOMPARE(controller.callSounds()->ringingCallId(),
                  QStringLiteral("call-2"));
         QVERIFY(!controller.callSounds()->isRingSilenced(
@@ -549,7 +534,7 @@ private Q_SLOTS:
 
         mock(controller)->emitCallSignalForTest(
             invite(QStringLiteral("call-1")));
-        QTRY_COMPARE_WITH_TIMEOUT(log->loop, QStringLiteral("ring"), kSignalTimeoutMs);
+        QCOMPARE(log->loop, QStringLiteral("ring"));
         QCOMPARE(notices->activeCallIdForTest(), QStringLiteral("call-1"));
         QTRY_VERIFY_WITH_TIMEOUT(root->property("shouldShow").toBool(),
                                  kSignalTimeoutMs);
@@ -561,7 +546,7 @@ private Q_SLOTS:
             QStringLiteral("call-1")));
         QCOMPARE(notices->activeCallIdForTest(), QString());
         QVERIFY(!root->property("shouldShow").toBool());
-        QTRY_COMPARE_WITH_TIMEOUT(controller.calls()->state(), CallController::State::Ringing, kSignalTimeoutMs);
+        QCOMPARE(controller.calls()->state(), CallController::State::Ringing);
         QVERIFY(controller.calls()->rejectIncoming());
 
         QVERIFY(!controller.callSounds()->dismissRing(QStringLiteral("call-1")));

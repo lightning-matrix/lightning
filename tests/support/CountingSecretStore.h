@@ -35,11 +35,6 @@ public:
     }
 
     int reads(const QString &userId) const { QMutexLocker l(&m_mutex); return m_reads.value(userId); }
-    int readsForKey(const QString &userId, const QString &key) const
-    {
-        QMutexLocker l(&m_mutex);
-        return m_keyReads.value(mapKey(userId, key));
-    }
     int writes(const QString &userId) const { QMutexLocker l(&m_mutex); return m_writes.value(userId); }
     int deletes(const QString &userId) const { QMutexLocker l(&m_mutex); return m_deletes.value(userId); }
     int totalReads() const
@@ -63,21 +58,11 @@ public:
     {
         QMutexLocker l(&m_mutex);
         m_reads[userId] -= n;
-        if (n <= 0)
-            return;
-        const QString prefix = userId + QLatin1Char('\x1f');
-        for (auto it = m_keyReads.begin(); it != m_keyReads.end();) {
-            if (it.key().startsWith(prefix))
-                it = m_keyReads.erase(it);
-            else
-                ++it;
-        }
     }
     void resetCounts()
     {
         QMutexLocker l(&m_mutex);
         m_reads.clear();
-        m_keyReads.clear();
         m_writes.clear();
         m_deletes.clear();
         m_threads.clear();
@@ -106,7 +91,6 @@ public:
         sleepFor(&CountingSecretStore::m_readLatencyMs);
         QMutexLocker l(&m_mutex);
         ++m_reads[userId];
-        ++m_keyReads[mapKey(userId, key)];
         m_threads.append(QThread::currentThread());
         m_lastReadFailed = m_failReads;
         if (m_failReads)
@@ -154,7 +138,6 @@ private:
     mutable QMutex m_mutex;
     QHash<QString, QString> m_values;
     mutable QHash<QString, int> m_reads;
-    mutable QHash<QString, int> m_keyReads;
     QHash<QString, int> m_writes;
     QHash<QString, int> m_deletes;
     mutable QList<QThread *> m_threads;

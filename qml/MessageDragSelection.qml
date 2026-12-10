@@ -159,7 +159,6 @@ Item {
         clipboardHelper.text = text(timeFormat)
         clipboardHelper.selectAll()
         clipboardHelper.copy()
-        if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function") app.noteClipboardCopy()
         clipboardHelper.text = ""
     }
     TextEdit {

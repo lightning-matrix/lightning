@@ -78,7 +78,6 @@ public:
         IconNameRole,
         RawUnreadRole,
         JoinRuleRole,
-        SpaceColourRole,
     };
 
     explicit SpaceChannelModel(QObject *parent = nullptr);
@@ -123,11 +122,6 @@ public:
 
     Q_INVOKABLE void toggleCollapsed(const QString &headerId);
     Q_INVOKABLE bool isCollapsed(const QString &headerId) const;
-    Q_INVOKABLE bool setSpaceColour(const QString &accountId,
-                                    const QString &spaceId,
-                                    const QString &key);
-    Q_INVOKABLE bool clearSpaceColour(const QString &accountId,
-                                      const QString &spaceId);
 
     Q_INVOKABLE int rowForRoom(const QString &roomId) const;
     Q_INVOKABLE int attentionRowFrom(int fromRow, int step,
@@ -212,8 +206,6 @@ private:
     void loadCollapsed() const;
     void saveCollapsed();
     bool filterAdmits(bool isDirect, bool unread, bool favourite) const;
-    bool spaceColourTargetIsCurrent(const QString &accountId,
-                                    const QString &spaceId) const;
     bool matchesQuery(const QString &name) const;
     int appendGroup(QVector<Row> &rows, Row header, QVector<Row> rooms);
     QStringList listedSpaceIds(const QHash<QString, RoomInfo> &byId) const;

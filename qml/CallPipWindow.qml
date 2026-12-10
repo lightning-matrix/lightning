@@ -20,7 +20,6 @@ Window {
 
     readonly property bool wanted:
         root.callLive && root.stageState && root.stageState.pictureInPicture
-        && !app.appLock.locked
 
     readonly property int shareRow: {
         if (!root.shareModel || !root.stageState)
@@ -69,7 +68,7 @@ Window {
     onFillShareShownChanged: if (root.fillShareShown.length === 0) root.shareFills = false
     Shortcut {
         sequence: "Escape"
-        enabled: (!app.appLock.locked) && (root.shareFillActive)
+        enabled: root.shareFillActive
         onActivated: root.shareFills = false
     }
 
@@ -220,7 +219,6 @@ Window {
 
                 CallControlButton {
                     objectName: "pipMuteButton"
-                    toggle: true
                     iconName: root.micMuted ? "mic_off" : "mic"
                     role: root.micMuted ? "active" : "neutral"
                     diameter: 30
@@ -236,7 +234,6 @@ Window {
                 }
                 CallControlButton {
                     objectName: "pipDeafenButton"
-                    toggle: true
                     iconName: root.deafened ? "headset_off" : "headset_mic"
                     role: root.deafened ? "active" : "neutral"
                     diameter: 30
@@ -251,7 +248,6 @@ Window {
                 }
                 CallControlButton {
                     objectName: "pipShareFillButton"
-                    toggle: true
                     visible: root.groupLive && root.shareIdShown.length > 0
                     iconName: root.shareFillActive ? "close_fullscreen"
                                                    : "fit_screen"

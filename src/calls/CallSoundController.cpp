@@ -6,7 +6,6 @@
 #include "calls/CallController.h"
 #include "calls/CallParticipantModel.h"
 #include "calls/SfuCallController.h"
-#include "calls/SoundEvents.h"
 
 Q_LOGGING_CATEGORY(lcCallSound, "lightning.calls.sound")
 
@@ -415,14 +414,9 @@ void CallSoundController::preview(const QString &sound)
 {
     if (!m_sink)
         return;
-    if (callsound::isLoopingEvent(sound)) {
-        m_sink->play(sound, ringVolume(), false);
+    if (sound == callsound::soundName(Loop::Ring)) {
+        m_sink->play(sound, ringVolume(),false);
         return;
     }
-    if (sound == QStringLiteral("message")
-        || sound == QStringLiteral("mention")) {
-        m_sink->play(sound, notificationVolume(), false);
-        return;
-    }
-    m_sink->play(sound, cueVolume(), true);
+    m_sink->play(sound, cueVolume(),true);
 }

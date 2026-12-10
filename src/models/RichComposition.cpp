@@ -1027,16 +1027,15 @@ QVariantList RichComposition::spellSkipRanges(const QTextDocument &document)
 void RichComposition::replaceRange(QTextDocument *document, int start, int length,
                                    const QString &replacement)
 {
-    if (!document || start < 0 || length < 0)
+    if (!document || start < 0 || length <= 0
+        || start + length > document->characterCount() - 1) {
         return;
-    const int last = document->characterCount() - 1;
-    if (start > last || length > last - start)
-        return;
+    }
     QTextCursor cursor(document);
     cursor.setPosition(start);
     cursor.setPosition(start + length, QTextCursor::KeepAnchor);
     QTextCursor probe(document);
-    probe.setPosition(start + (length > 0 ? 1 : 0));
+    probe.setPosition(start + 1);
     const QTextCharFormat keep = probe.charFormat();
     cursor.beginEditBlock();
     cursor.insertText(replacement, keep);

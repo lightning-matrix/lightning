@@ -28,8 +28,6 @@ public:
 
     void setUnread(int count, bool anyUnread);
     void setAccountLabel(const QString &label);
-    void setLocked(bool locked);
-    bool locked() const { return m_locked; }
 
     static QString badgeLabel(int count, bool anyUnread);
 
@@ -105,6 +103,5 @@ private:
     QAction *m_quitAction = nullptr;
     int m_unread = 0;
     bool m_anyUnread = false;
-    bool m_locked = false;
     QString m_account;
 };

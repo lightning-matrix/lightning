@@ -320,7 +320,6 @@ Rectangle {
                                + "now. Lightning does not keep it and will not show it again.")
                 }
                 TextEdit {
-                    id: recoveryKeyText
                     objectName: "crossSigningRecoveryKeyText"
                     Layout.fillWidth: true
                     readOnly: true
@@ -330,17 +329,6 @@ Rectangle {
                     font.family: AppTheme.monoFont
                     font.pixelSize: AppTheme.textBody
                     text: app.backup ? app.backup.recoveryKey : ""
-                    Keys.onPressed: (event) => {
-                        if (!event.matches(StandardKey.Copy))
-                            return
-                        if (recoveryKeyText.selectedText.length > 0) {
-                            recoveryKeyText.copy()
-                            if (typeof app !== "undefined"
-                                    && typeof app.noteClipboardCopy === "function")
-                                app.noteClipboardCopy()
-                        }
-                        event.accepted = true
-                    }
                 }
                 RowLayout {
                     Item { Layout.fillWidth: true }
@@ -349,7 +337,7 @@ Rectangle {
                         kind: "primary"
                         size: "sm"
                         text: qsTr("I have saved it")
-                        onClicked: app.backup.acknowledgeSavedRecoveryKey()
+                        onClicked: app.backup.dismissRecoveryKey()
                     }
                 }
             }

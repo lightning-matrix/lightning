@@ -2,7 +2,6 @@
 #include "models/TimelineModel.h"
 
 #include <QDateTime>
-#include <QTranslator>
 #include <QtTest/QtTest>
 
 namespace {
@@ -187,67 +186,6 @@ private Q_SLOTS:
         QVERIFY(formatted.contains(QStringLiteral("spoiler:toggle")));
         QCOMPARE(row.value(QStringLiteral("body")).toString(),
                  QStringLiteral("the ending"));
-    }
-
-    void outOfOrderTimestampsKeepTheirTimelineOrder()
-    {
-        ReaderFakeClient client;
-        TimelineModel model;
-        model.setClient(&client);
-        model.setRoomId(kRoom);
-        TimelineEvent early = textEvent(QStringLiteral("$early"),
-                                        QStringLiteral("early"));
-        early.timestamp = QDateTime(QDate(2020, 10, 8), QTime(21, 8));
-        TimelineEvent later = textEvent(QStringLiteral("$later"),
-                                        QStringLiteral("later"));
-        later.timestamp = QDateTime(QDate(2020, 10, 26), QTime(12, 0));
-        TimelineEvent back = textEvent(QStringLiteral("$back"),
-                                       QStringLiteral("back"));
-        back.timestamp = QDateTime(QDate(2020, 10, 8), QTime(22, 0));
-        client.prepend(kRoom, { early, later, back });
-
-        const QVariantList rows = model.readerRows();
-        QCOMPARE(rows.size(), 3);
-        QCOMPARE(rows.at(0).toMap().value(QStringLiteral("eventId")).toString(),
-                 QStringLiteral("$early"));
-        QCOMPARE(rows.at(1).toMap().value(QStringLiteral("eventId")).toString(),
-                 QStringLiteral("$later"));
-        QCOMPARE(rows.at(2).toMap().value(QStringLiteral("eventId")).toString(),
-                 QStringLiteral("$back"));
-        QCOMPARE(rows.at(2).toMap().value(QStringLiteral("timestampMs")).toLongLong(),
-                 back.timestamp.toMSecsSinceEpoch());
-    }
-
-    void detailValuesGoThroughTheTranslator()
-    {
-        struct Stub : QTranslator {
-            QString translate(const char *ctx, const char *src, const char *,
-                              int) const override
-            {
-                if (QByteArray(ctx) != "TimelineModel")
-                    return {};
-                const QByteArray s(src);
-                if (s == "Sent") return QStringLiteral("TRANSLATED sent");
-                if (s == "Not encrypted") return QStringLiteral("TRANSLATED plain");
-                return {};
-            }
-            bool isEmpty() const override { return false; }
-        } stub;
-        ReaderFakeClient client;
-        TimelineModel model;
-        model.setClient(&client);
-        model.setRoomId(kRoom);
-        client.prepend(kRoom, { textEvent(QStringLiteral("$one"),
-                                          QStringLiteral("hi")) });
-        QCoreApplication::installTranslator(&stub);
-        const QVariantMap details = model.messageDetails(QStringLiteral("$one"));
-        QCoreApplication::removeTranslator(&stub);
-        QCOMPARE(details.value(QStringLiteral("delivery")).toString(),
-                 QStringLiteral("TRANSLATED sent"));
-        QCOMPARE(details.value(QStringLiteral("encryption")).toString(),
-                 QStringLiteral("TRANSLATED plain"));
-        QCOMPARE(details.value(QStringLiteral("eventType")).toString(),
-                 QStringLiteral("m.room.message (text)"));
     }
 };
 

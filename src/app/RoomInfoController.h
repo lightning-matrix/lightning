@@ -10,10 +10,6 @@
 #include <QVariantList>
 #include <QVariantMap>
 
-#include "matrix/PendingOps.h"
-
-#include <functional>
-
 class MatrixClient;
 
 class RoomInfoController : public QObject
@@ -191,11 +187,6 @@ public:
     // How long a hint counts as still shown, for rescans and eviction.
     void setMutualHintWindowMs(qint64 ms) { m_mutualHintWindowMs = ms; }
 
-    // Deadline seams: operation timers are monotonic and injected in tests.
-    void setPendingClockForTest(std::function<qint64()> clock);
-    void expirePendingForTest();
-    int pendingRoomOpsForTest() const { return m_pending.pending(); }
-
     Q_INVOKABLE QVariantMap memberFor(const QString &userId) const;
     Q_INVOKABLE QVariantMap memberFor(const QString &userId,
                                       const QString &roomId) const;
@@ -326,11 +317,6 @@ private:
     void clearPermissions();
     void moderate(const QString &userId, const QString &reason,
                   const QString &op);
-    bool trackRoomOp(quint64 opId, matrix::pending::Timing::Mode mode,
-                     const QString &kind);
-    matrix::pending::Settled settleRoomOp(quint64 opId, bool ok);
-    void retireRoomOps();
-    void expireRoomOps();
     QVariantList visibleMembers(const QString &needle,
                                 const QString &membership,
                                 bool alphabetical) const;
@@ -341,7 +327,6 @@ private:
     quint64 m_editOp = 0;
     int m_profileOps = 0;
     QString m_profileError;
-    QSet<quint64> m_profileErrorOps;
     quint64 m_leaveOp = 0;
     QSet<quint64> m_adhocLeaveOps;
     QVariantList m_members;
@@ -389,14 +374,8 @@ private:
     quint64 m_powerLevelOp = 0;
     QString m_powerLevelUserId;
     quint64 m_moderationOp = 0;
-    QString m_moderationUser;
-    QString m_moderationKind;
     QString m_inviteBackUserId;
     quint64 m_inviteBackOp = 0;
-    quint64 m_generation = 0;
-    quint64 m_clientGeneration = 0;
-    matrix::pending::PendingTracker m_pending;
-    QTimer m_pendingSweep;
     QString m_editError;
     QString m_leaveError;
 };

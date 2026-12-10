@@ -2,8 +2,6 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import MatrixClient
-import "DialogEditorKeys.js" as DialogEditorKeys
-import "DialogListKeys.js" as DialogListKeys
 
 Popup {
     id: root
@@ -13,13 +11,8 @@ Popup {
     property point anchorInputTop: Qt.point(0, 0)
     property real anchorWidth: 320
     property int currentIndex: 0
-    property Item shortcutEditor: null
-    property bool sharedShortcutsEnabled: true
-    property var heldDialogActions: ({})
-    property alias dialogKeyTarget: sharedKeySink
 
     signal chosen(var entry)
-    signal dismissRequested()
 
     parent: Overlay.overlay
     focus: false
@@ -65,59 +58,6 @@ Popup {
     function moveUp() { move(-1) }
     function moveDown() { move(1) }
 
-    function sharedAction(event) {
-        if (!visible || !sharedShortcutsEnabled || !shortcutEditor || !shortcutEditor.activeFocus
-                || app.appLock.locked)
-            return ""
-        const action = app.shortcuts.dialogActionForKey(event.key, event.modifiers)
-        if (DialogEditorKeys.ownsKey(shortcutEditor, event, action)
-                || (action === "dialog.activate" && DialogEditorKeys.ownsSubmitKey(shortcutEditor, event)))
-            return ""
-        return action === "dialog.previousItem" || action === "dialog.nextItem"
-            || action === "dialog.close" || action === "dialog.activate" ? action : ""
-    }
-
-    function claimsShortcut(event) {
-        return (event.isAutoRepeat && heldDialogActions[event.key] !== undefined)
-            || sharedAction(event) !== ""
-    }
-
-    Item {
-        id: sharedKeySink
-        // Keep receiving the key through release after Dismiss hides the popup.
-        parent: root.shortcutEditor
-        Keys.onPressed: (event) => {
-            const action = root.sharedAction(event)
-            if (!event.isAutoRepeat) {
-                delete root.heldDialogActions[event.key]
-                if (action !== "")
-                    root.heldDialogActions[event.key] = action
-            } else if (root.heldDialogActions[event.key] !== undefined
-                       && root.heldDialogActions[event.key] !== action) {
-                event.accepted = true
-                return
-            }
-            if (action === "")
-                return
-            event.accepted = true
-            if (action === "dialog.previousItem" || action === "dialog.nextItem")
-                root.move(action === "dialog.nextItem" ? 1 : -1)
-            else if (!event.isAutoRepeat) {
-                if (action === "dialog.close")
-                    root.dismissRequested()
-                else if (DialogListKeys.visibleOrRevealCurrent(list))
-                    root.accept()
-            }
-        }
-        Keys.onReleased: (event) => {
-            if (root.heldDialogActions[event.key] === undefined)
-                return
-            if (!event.isAutoRepeat)
-                delete root.heldDialogActions[event.key]
-            event.accepted = true
-        }
-    }
-
     background: Rectangle {
         objectName: "emojiCompletionPopupSurface"
         color: AppTheme.stormPanel
@@ -151,7 +91,6 @@ Popup {
         width: parent.width
         height: root.visibleRows * root.rowH
         model: root.completions
-        currentIndex: root.currentIndex
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         interactive: count > root.visibleRows

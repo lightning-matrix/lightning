@@ -5,15 +5,11 @@ import MatrixClient
 
 Dialog {
     id: root
-    property ConversationPane pane: app.focusedPane
     objectName: "createPollDialog"
 
     readonly property int maxAnswers: 20
-    // pane.composer for the room, pane.thread for the open thread.
-    property var target: pane.composer
-    property var targetAtOpen: null
-    property string openedRoomId: ""
-    property string openedAccountId: ""
+    // app.composer for the room, app.thread for the open thread.
+    property var target: app.composer
     property var answerModel: ListModel {}
     property int answerRevision: 0
     function bumpAnswerRevision() { answerRevision = answerRevision + 1 }
@@ -30,18 +26,9 @@ Dialog {
     }
 
     function openDialog() {
-        targetAtOpen = target
-        openedRoomId = pane ? pane.roomId : ""
-        openedAccountId = app.accounts ? app.accounts.activeUserId : ""
         resetAll()
         open()
         questionField.forceActiveFocus()
-    }
-    function targetStillOpen() {
-        return !!root.targetAtOpen && root.target === root.targetAtOpen
-            && !!root.pane && root.pane.roomId === root.openedRoomId
-            && root.openedAccountId
-               === (app.accounts ? app.accounts.activeUserId : "")
     }
     function resetAll() {
         questionField.text = ""
@@ -73,7 +60,7 @@ Dialog {
     property bool sending: false
     property bool sendFailed: false
     function submit() {
-        if (!formValid || sending || !targetStillOpen()) return
+        if (!formValid || sending) return
         var answers = answerTexts()
         sendFailed = !root.target.createPoll(
             questionField.text.trim(), answers,
@@ -172,8 +159,8 @@ Dialog {
     onClosed: resetAll()
 
     Connections {
-        target: pane
-        function onTargetChanged() {
+        target: app
+        function onCurrentRoomIdChanged() {
             if (root.visible) root.close()
         }
     }

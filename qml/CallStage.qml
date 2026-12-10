@@ -46,9 +46,6 @@ Rectangle {
     readonly property var participantModel: app.groupCall.participantModel
     readonly property var shareModel: app.groupCall.shareModel
     readonly property var stageState: app.groupCall.stageState
-    readonly property var captions: (typeof app !== "undefined" && app
-                                     && typeof app.callCaptions !== "undefined")
-                                    ? app.callCaptions : null
 
     readonly property int peopleCount:
         root.participantModel ? root.participantModel.count : 0
@@ -80,11 +77,6 @@ Rectangle {
         // The host's Loader rebuilds the stage on every room change while the
         // call outlives it, so full screen may already be on at creation.
         root.syncFullScreenWindow();
-    }
-
-    Connections {
-        target: app.appLock
-        function onLockedChanged() { root.syncFullScreenWindow() }
     }
 
     readonly property bool voiceOnly:
@@ -193,9 +185,7 @@ Rectangle {
     function syncFullScreenWindow() {
         if (!fullScreenWindow)
             return;
-        const locked = typeof app !== "undefined" && app.appLock
-            && app.appLock.locked;
-        if (root.fullScreenActive && !locked) {
+        if (root.fullScreenActive) {
             root.placeOnThisApplicationsScreen();
             fullScreenWindow.showFullScreen();
             fullScreenSurface.forceActiveFocus();
@@ -704,7 +694,6 @@ Rectangle {
 
                             CallControlButton {
                                 objectName: "callStreamInfoButton"
-                                toggle: true
                                 iconName: "speed"
                                 diameter: 30
                                 glyphSize: 16
@@ -905,18 +894,6 @@ Rectangle {
                 }
             }
         }
-
-        Loader {
-            objectName: "callCaptionsHost"
-            Layout.fillWidth: true
-            Layout.preferredHeight: active && item ? item.implicitHeight : 0
-            active: !root.collapsed && !!root.captions
-                    && (root.captions.active
-                        || root.captions.state === "failed"
-                        || root.captions.state === "unsupported_language")
-            visible: active
-            sourceComponent: CallCaptions {}
-        }
     }
 
     Window {
@@ -1031,7 +1008,6 @@ Rectangle {
 
                 CallControlButton {
                     objectName: "callFullScreenStreamInfoButton"
-                    toggle: true
                     iconName: "speed"
                     diameter: 36
                     glyphSize: 18

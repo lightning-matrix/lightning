@@ -4,8 +4,6 @@
 #include <QString>
 #include <QtGlobal>
 
-#include <optional>
-
 namespace i18n {
 
 // The locale of the desktop's TIME category. On Unix that is the first set of
@@ -49,14 +47,8 @@ inline bool usesTwelveHourClock(const QString &format)
 
 inline QString followSystemClockFormat(const QLocale &ui,
                                        const QLocale &timeCategory,
-                                       const QString &systemTimeFormat,
-                                       std::optional<bool> desktopTwentyFour = std::nullopt)
+                                       const QString &systemTimeFormat)
 {
-    // A desktop clock preference is not part of the locale: GNOME and COSMIC
-    // keep it separately, so it wins over LC_TIME when one is readable.
-    if (desktopTwentyFour.has_value())
-        return *desktopTwentyFour ? QStringLiteral("HH:mm")
-                                  : QStringLiteral("h:mm AP");
     if (timeCategory.language() == ui.language())
         return timeCategory.timeFormat(QLocale::ShortFormat);
     const QString uiFormat = ui.timeFormat(QLocale::ShortFormat);

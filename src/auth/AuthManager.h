@@ -169,7 +169,6 @@ private:
     QString m_loginStage = QStringLiteral("idle");
     QString m_discoveryState = QStringLiteral("idle");
     QString m_discoveredHomeserver;
-    QString m_probingHomeserver;
     bool m_serverPassword = false;
     bool m_serverOauth = false;
     bool m_serverSso = false;
@@ -187,7 +186,7 @@ private:
     qint64 m_abandonedLoginBoundMs = 150 * 1000;
     bool m_discoveryDeferred = false;
     QString m_deferredDiscovery;
-    bool m_ignoreDiscoveryReplies = false;
+    bool m_dropNextDiscovery = false;
     QString m_detailsFor;
     QVariantMap m_details;
     bool m_serverReachable = true;

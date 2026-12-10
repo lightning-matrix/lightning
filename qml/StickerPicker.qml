@@ -176,7 +176,7 @@ AnchoredPopup {
                 purpose: "image"
                 title: qsTr("Choose a sticker")
                 currentFolder: app.defaultFileDialogFolder()
-                nameFilters: [ImageFormats.nameFilter(qsTr("Images (*.png *.jpg *.jpeg *.webp *.gif *.svg)"))]
+                nameFilters: [qsTr("Images (*.png *.jpg *.jpeg *.webp *.gif *.svg)")]
                 onAccepted: picker.stickers.uploadImage(selectedFile, "", picker.stickers.usage)
             }
             IconButton {

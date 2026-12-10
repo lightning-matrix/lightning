@@ -31,7 +31,7 @@ NotificationContextBuilder::build(const NotificationContextInputs &in)
             && in.threadPanelAtLatest;
     } else {
         context.roomVisibleAtLatest =
-            in.roomsVisibleAtLatest.contains(in.roomId);
+            in.roomId == in.currentRoomId && in.activeRoomAtLatest;
     }
     context.roomHydrating =
         in.roomId == in.currentRoomId && in.activeRoomHydrating;

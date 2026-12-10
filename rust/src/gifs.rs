@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use serde_json::json;
 
-use crate::{opoutcome, RustClient};
+use crate::RustClient;
 
 const MAX_GIF_JSON_BYTES: usize = 2 * 1_048_576;
 
@@ -40,7 +40,7 @@ pub(crate) fn gif_get(
     let parked = Arc::clone(&bridge.media_results);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    let action = async move {
+    bridge.spawn_room_action(async move {
         let result = crate::rooms::safe_get_following_redirects(
             parsed, MAX_GIF_JSON_BYTES, "application/json").await;
         if !timelines.lifecycle_current(lifecycle) {
@@ -85,11 +85,7 @@ pub(crate) fn gif_get(
                 }));
             }
         }
-    };
-    if !bridge.spawn_correlated_action_emitting(
-        opoutcome::Family::Gifs, op_id, action) {
-        return Err("the operation queue is busy".to_owned());
-    }
+    });
     Ok(())
 }
 
@@ -143,7 +139,7 @@ pub(crate) fn gif_download(
     let timelines = Arc::clone(&bridge.timelines);
     let results = Arc::clone(&bridge.media_results);
     let lifecycle = timelines.lifecycle();
-    let action = async move {
+    bridge.spawn_room_action(async move {
         let fetched = crate::rooms::safe_get_following_redirects(
             parsed, MAX_GIF_BYTES, "image/gif").await;
         if !timelines.lifecycle_current(lifecycle) {
@@ -194,11 +190,7 @@ pub(crate) fn gif_download(
             }
             Err(category) => emit_fail(category),
         }
-    };
-    if !bridge.spawn_correlated_action_emitting(
-        opoutcome::Family::Gifs, op_id, action) {
-        return Err("the operation queue is busy".to_owned());
-    }
+    });
     Ok(())
 }
 

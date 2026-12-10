@@ -148,7 +148,6 @@ ItemDelegate {
                 clipboardHelper.text = row.url
                 clipboardHelper.selectAll()
                 clipboardHelper.copy()
-                if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function") app.noteClipboardCopy()
                 clipboardHelper.text = ""
             }
         }

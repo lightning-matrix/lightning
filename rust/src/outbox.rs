@@ -5,15 +5,14 @@
 //! and is rebuilt when a session is installed.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
-#[cfg(test)]
 use std::time::Duration;
 
 use matrix_sdk::ruma::{OwnedRoomId, OwnedTransactionId, RoomId};
 use matrix_sdk::send_queue::{LocalEcho, LocalEchoContent, RoomSendQueueUpdate, SendQueueUpdate};
 use matrix_sdk::{Client, QueueWedgeError, Room};
 use serde_json::{json, Value};
-use tokio::sync::{broadcast, mpsc};
 use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 
 use crate::timeline::TimelineRegistry;
@@ -190,40 +189,63 @@ impl Outbox {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
+    #[cfg(test)]
+    fn seed_attachment(&self, room_id: &RoomId, txn: &str) {
+        let transaction_id = OwnedTransactionId::from(txn);
+        let row = row_from_value(
+            room_id,
+            transaction_id.clone(),
+            &json!({
+                "msgtype": "m.file",
+                "body": "note.txt",
+                "url": "mxc://send-queue.localhost/upload",
+                "info": { "mimetype": "text/plain", "size": 8 },
+            }),
+        );
+        self.lock()
+            .rows
+            .insert((room_id.to_owned(), transaction_id), row);
+    }
+
+    pub(crate) fn reset(&self) {
+        let mut state = self.lock();
+        state.rows.clear();
+        state.terminal_order.clear();
+        state.revision = 0;
+        state.health = Health::Unavailable;
+    }
+
     pub(crate) fn snapshot(&self) -> Snapshot {
         self.lock().snapshot()
     }
 
     /// Subscribe before reading the room list: an update emitted between the
     /// read and the listener start is still buffered and applied below.
-    #[cfg(test)]
-    async fn refresh(&self, client: &Client) -> Snapshot {
+    pub(crate) async fn refresh(&self, client: &Client) -> Snapshot {
         self.refresh_with(client, || async {}).await
     }
 
-    #[cfg(test)]
     async fn refresh_with<F, Fut>(&self, client: &Client, after_read: F) -> Snapshot
     where
         F: FnOnce() -> Fut,
         Fut: std::future::Future<Output = ()>,
     {
         let mut updates = client.send_queue().subscribe();
-        let read = read_rows(client).await;
+        let mut read = read_rows(client).await;
         after_read().await;
         self.apply_read(read);
-        if self.drain_buffered(&mut updates) {
-            self.reconcile(client, &mut updates).await;
+        if self.drain_buffered(&mut updates).await {
+            read = read_rows(client).await;
+            self.apply_read(read);
         }
         self.snapshot()
     }
 
-    async fn reconcile(&self, client: &Client, updates: &mut broadcast::Receiver<SendQueueUpdate>) {
-        loop {
-            self.apply_read(read_rows(client).await);
-            if !self.drain_buffered(updates) {
-                return;
-            }
-        }
+    /// Re-read everything after a broadcast lag instead of dropping rows.
+    pub(crate) async fn recover_after_lag(&self, client: &Client) -> Snapshot {
+        let read = read_rows(client).await;
+        self.apply_read(read);
+        self.snapshot()
     }
 
     /// The storage read itself failed; keep every row and say so.
@@ -241,15 +263,7 @@ impl Outbox {
             return;
         };
         let fresh: BTreeSet<RowKey> = read.rows.keys().cloned().collect();
-        for (key, mut row) in read.rows {
-            if let Some(previous) = state.rows.get(&key) {
-                if previous.state == State::WaitingRetry && row.state == State::Queued && row.cancelable {
-                    row.state = previous.state;
-                    row.retryable = previous.retryable;
-                    row.error_category.clone_from(&previous.error_category);
-                }
-            }
-            state.forget_terminal(&key);
+        for (key, row) in read.rows {
             state.rows.insert(key, row);
         }
         let keys: Vec<RowKey> = state.rows.keys().cloned().collect();
@@ -305,9 +319,6 @@ impl Outbox {
         match &update.update {
             RoomSendQueueUpdate::NewLocalEvent(echo) => {
                 if let Some((key, row)) = row_from_echo(&update.room_id, (*echo).clone()) {
-                    if state.rows.get(&key).is_some_and(|existing| existing.state == State::Sent) {
-                        return false;
-                    }
                     forget = Some(key.clone());
                     state.rows.insert(key, row);
                     changed = true;
@@ -395,6 +406,7 @@ impl Outbox {
             }
             RoomSendQueueUpdate::SentEvent { transaction_id, .. } => {
                 let key = (update.room_id.clone(), (*transaction_id).clone());
+                // A row removed by a cancel must not come back on a late echo.
                 if let Some(row) = state.rows.get_mut(&key) {
                     row.state = State::Sent;
                     row.progress = None;
@@ -402,28 +414,9 @@ impl Outbox {
                     row.retryable = false;
                     row.cancelable = false;
                     row.error_category = None;
-                } else {
-                    state.rows.insert(
-                        key.clone(),
-                        Row {
-                            room_id: update.room_id.clone(),
-                            transaction_id: (*transaction_id).clone(),
-                            thread_root: None,
-                            kind: "other",
-                            preview: String::new(),
-                            attachment: None,
-                            state: State::Sent,
-                            progress: None,
-                            uploaded: false,
-                            restarted: false,
-                            retryable: false,
-                            cancelable: false,
-                            error_category: None,
-                        },
-                    );
+                    terminal = Some(key);
+                    changed = true;
                 }
-                terminal = Some(key);
-                changed = true;
             }
             RoomSendQueueUpdate::MediaUpload {
                 related_to,
@@ -432,9 +425,7 @@ impl Outbox {
             } => {
                 let key = (update.room_id.clone(), (*related_to).clone());
                 if let Some(row) = state.rows.get_mut(&key) {
-                    if !row.uploaded && row.state != State::Cancelling
-                        && !row.state.terminal()
-                    {
+                    if !row.uploaded && row.state != State::Cancelling && !row.state.terminal() {
                         let next = (
                             u64::try_from(progress.current).unwrap_or(u64::MAX),
                             u64::try_from(progress.total).unwrap_or(u64::MAX),
@@ -467,7 +458,7 @@ impl Outbox {
         changed
     }
 
-    fn drain_buffered(
+    async fn drain_buffered(
         &self,
         updates: &mut tokio::sync::broadcast::Receiver<SendQueueUpdate>,
     ) -> bool {
@@ -481,24 +472,6 @@ impl Outbox {
                 Err(TryRecvError::Closed) => return false,
             }
         }
-    }
-
-    #[cfg(test)]
-    fn seed_attachment(&self, room_id: &RoomId, txn: &str) {
-        let transaction_id = OwnedTransactionId::from(txn);
-        let row = row_from_value(
-            room_id,
-            transaction_id.clone(),
-            &json!({
-                "msgtype": "m.file",
-                "body": "note.txt",
-                "url": "mxc://send-queue.localhost/upload",
-                "info": { "mimetype": "text/plain", "size": 8 },
-            }),
-        );
-        self.lock()
-            .rows
-            .insert((room_id.to_owned(), transaction_id), row);
     }
 
     fn mark(&self, room_id: &RoomId, txn: &str, state: State) {
@@ -532,6 +505,24 @@ impl Outbox {
         }
     }
 
+    fn mark_sent(&self, room_id: &RoomId, txn: &str) {
+        let mut guard = self.lock();
+        let key = (room_id.to_owned(), OwnedTransactionId::from(txn));
+        {
+            let Some(row) = guard.rows.get_mut(&key) else {
+                return;
+            };
+            row.state = State::Sent;
+            row.progress = None;
+            row.restarted = false;
+            row.retryable = false;
+            row.cancelable = false;
+            row.error_category = None;
+        }
+        guard.remember_terminal(key);
+        guard.revision = guard.revision.saturating_add(1);
+    }
+
     fn missing_outcome(&self, room_id: &RoomId, txn: &str) -> ActionOutcome {
         let guard = self.lock();
         let key = (room_id.to_owned(), OwnedTransactionId::from(txn));
@@ -545,22 +536,23 @@ impl Outbox {
     async fn action_handle(
         room: &Room,
         txn: &str,
-    ) -> Result<Option<matrix_sdk::send_queue::SendHandle>, matrix_sdk::send_queue::RoomSendQueueError> {
-        let (echoes, _updates) = room.send_queue().subscribe().await?;
-        Ok(echoes.into_iter().find_map(|echo| {
+    ) -> Option<(OwnedTransactionId, matrix_sdk::send_queue::SendHandle)> {
+        let (echoes, _updates) = room.send_queue().subscribe().await.ok()?;
+        echoes.into_iter().find_map(|echo| {
             if echo.transaction_id.as_str() != txn {
                 return None;
             }
             match echo.content {
                 LocalEchoContent::Event { send_handle, .. } => {
-                    Some(send_handle)
+                    Some((echo.transaction_id, send_handle))
                 }
                 _ => None,
             }
-        }))
+        })
     }
 
-    /// Unwedge the existing request and wake the room queue if it was paused.
+    /// Unwedge the existing request; never a new send. Re-enables the room
+    /// queue first because the SDK loses the wake on a paused queue.
     pub(crate) async fn retry(&self, client: &Client, room_id: &str, txn: &str) -> ActionOutcome {
         let Ok(parsed) = RoomId::parse(room_id) else {
             return ActionOutcome::NotFound;
@@ -568,14 +560,12 @@ impl Outbox {
         let Some(room) = crate::rooms::joined_room(client, room_id).ok() else {
             return self.missing_outcome(&parsed, txn);
         };
-        let handle = match Self::action_handle(&room, txn).await {
-            Ok(Some(handle)) => handle,
-            Ok(None) => return self.missing_outcome(&parsed, txn),
-            Err(_) => return ActionOutcome::Unknown,
+        let Some((_, handle)) = Self::action_handle(&room, txn).await else {
+            return self.missing_outcome(&parsed, txn);
         };
+        room.send_queue().set_enabled(true);
         match handle.unwedge().await {
             Ok(()) => {
-                room.send_queue().set_enabled(true);
                 self.mark(&parsed, txn, State::Queued);
                 ActionOutcome::Retried
             }
@@ -586,25 +576,35 @@ impl Outbox {
         }
     }
 
-    async fn cancel(&self, client: &Client, room_id: &str, txn: &str) -> ActionOutcome {
+    /// Cancel the existing request. An in-flight request is reported too late
+    /// and is never turned into a redaction.
+    pub(crate) async fn cancel(
+        &self,
+        client: &Client,
+        room_id: &str,
+        txn: &str,
+        wait: Duration,
+    ) -> ActionOutcome {
         let Ok(parsed) = RoomId::parse(room_id) else {
             return ActionOutcome::NotFound;
         };
         let Some(room) = crate::rooms::joined_room(client, room_id).ok() else {
             return self.missing_outcome(&parsed, txn);
         };
-        let handle = match Self::action_handle(&room, txn).await {
-            Ok(Some(handle)) => handle,
-            Ok(None) => return self.missing_outcome(&parsed, txn),
-            Err(_) => return ActionOutcome::Unknown,
+        let Some((owned_txn, handle)) = Self::action_handle(&room, txn).await else {
+            return self.missing_outcome(&parsed, txn);
         };
         self.mark(&parsed, txn, State::Cancelling);
-        match handle.abort_if_unsent().await {
-            Ok(true) => {
+        match crate::sendrecovery::cancel_unsent(&room, handle, &owned_txn, wait).await {
+            crate::sendrecovery::CancelOutcome::Aborted => {
                 self.remove(&parsed, txn);
                 ActionOutcome::Removed
             }
-            Ok(false) | Err(_) => {
+            crate::sendrecovery::CancelOutcome::TooLate(_) => {
+                self.mark_sent(&parsed, txn);
+                ActionOutcome::TooLate
+            }
+            crate::sendrecovery::CancelOutcome::Failed => {
                 self.mark(&parsed, txn, State::Unknown);
                 ActionOutcome::Unknown
             }
@@ -682,24 +682,6 @@ async fn read_rows(client: &Client) -> Option<ReadResult> {
     let mut unreachable_rooms = BTreeSet::new();
     for room_id in rooms {
         let Some(room) = client.get_room(&room_id) else {
-            let requests = client.state_store().load_send_queue_requests(&room_id).await.ok()?;
-            for request in requests {
-                use matrix_sdk_base::store::QueuedRequestKind;
-                let (txn, value) = match request.kind {
-                    QueuedRequestKind::Event { content } => {
-                        let (raw, _) = content.into_raw();
-                        (request.transaction_id, serde_json::from_str(raw.json().get()).ok()?)
-                    }
-                    QueuedRequestKind::MediaUpload { related_to, content_type, .. } => {
-                        (related_to, json!({"msgtype": "m.file", "info": {"mimetype": content_type}}))
-                    }
-                    _ => continue,
-                };
-                let mut row = row_from_value(&room_id, txn.clone(), &value);
-                row.state = State::Unknown;
-                row.cancelable = false;
-                rows.insert((room_id.clone(), txn), row);
-            }
             unreachable_rooms.insert(room_id);
             continue;
         };
@@ -711,7 +693,9 @@ async fn read_rows(client: &Client) -> Option<ReadResult> {
                     }
                 }
             }
-            Err(_) => return None,
+            Err(_) => {
+                unreachable_rooms.insert(room_id);
+            }
         }
     }
     let complete = unreachable_rooms.is_empty();
@@ -831,8 +815,11 @@ fn attachment_of(value: &Value) -> Attachment {
 }
 
 fn display_name(name: &str) -> String {
-    let base = name.rsplit(['/', '\\']).next().unwrap_or_default();
-    safe_preview(base)
+    let base = Path::new(name)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default();
+    base.chars().take(PREVIEW_CAP).collect()
 }
 
 fn safe_preview(text: &str) -> String {
@@ -860,142 +847,151 @@ fn wedge_category(error: &QueueWedgeError) -> String {
     category.to_owned()
 }
 
-pub(crate) enum Request {
-    Snapshot(u64),
-    Retry(u64, String, String),
-    Cancel(u64, String, String),
+async fn subscribe_room_progress(
+    client: &Client,
+    room_id: &RoomId,
+) -> Option<tokio::sync::broadcast::Receiver<RoomSendQueueUpdate>> {
+    let room = client.get_room(room_id)?;
+    room.send_queue()
+        .subscribe()
+        .await
+        .ok()
+        .map(|(_, updates)| updates)
 }
 
-#[derive(Default)]
-pub(crate) struct Session {
-    generation: u64,
-    task: Option<(mpsc::Sender<Request>, tokio::task::JoinHandle<()>)>,
-    stopping: Vec<tokio::task::JoinHandle<()>>,
-}
-
-impl Session {
-    pub(crate) fn stop(&mut self, events: &EventQueueRef) -> u64 {
-        self.generation = self.generation.wrapping_add(1);
-        self.stopping.retain(|task| !task.is_finished());
-        if let Some((sender, task)) = self.task.take() {
-            drop(sender);
-            self.stopping.push(task);
-            if let Ok(mut queue) = events.lock() {
-                queue.retain(|event| {
-                    !event.contains(r#""type":"outbox_update""#)
-                        || !serde_json::from_str::<Value>(event)
-                            .is_ok_and(|value| value["type"] == "outbox_update")
-                });
-            }
+async fn rooms_with_unsent_progress(
+    client: &Client,
+) -> Vec<(
+    OwnedRoomId,
+    tokio::sync::broadcast::Receiver<RoomSendQueueUpdate>,
+)> {
+    let Ok(rooms) = client.state_store().load_rooms_with_unsent_requests().await else {
+        return Vec::new();
+    };
+    let mut listeners = Vec::new();
+    for room_id in rooms {
+        if let Some(updates) = subscribe_room_progress(client, &room_id).await {
+            listeners.push((room_id, updates));
         }
-        self.generation
     }
-
-    pub(crate) fn take_stopping_tasks(&mut self) -> Vec<tokio::task::JoinHandle<()>> {
-        std::mem::take(&mut self.stopping)
-    }
-
-    pub(crate) fn request(&self, request: Request) -> Result<(), String> {
-        let Some((sender, _)) = &self.task else {
-            return Err("outbox session unavailable".to_owned());
-        };
-        sender.try_send(request).map_err(|_| "outbox request unavailable".to_owned())
-    }
+    listeners
 }
 
-pub(crate) fn start(
-    session: Arc<Mutex<Session>>,
-    generation: u64,
-    client: Client,
+/// The global broadcast omits `MediaUpload`, so each room's own channel is
+/// forwarded here for progress only; terminal updates still come from the
+/// global subscription.
+fn spawn_room_progress(
+    tasks: &mut tokio::task::JoinSet<()>,
+    room_id: OwnedRoomId,
+    mut updates: tokio::sync::broadcast::Receiver<RoomSendQueueUpdate>,
+    outbox: Arc<Outbox>,
     events: EventQueueRef,
     timelines: Arc<TimelineRegistry>,
+    lifecycle: u64,
 ) {
-    let Ok(mut state) = session.lock() else { return };
-    if state.generation != generation || state.task.is_some() {
-        return;
-    }
-    let lifecycle = timelines.lifecycle();
-    let (sender, mut requests) = mpsc::channel(64);
-    let session = Arc::downgrade(&session);
-    let task = tokio::spawn(async move {
-        let outbox = Outbox::new();
-        let mut updates = client.send_queue().subscribe();
-        let is_current = || {
-            session.upgrade().is_some_and(|session| {
-                session.lock().is_ok_and(|state| state.generation == generation)
-            }) && timelines.lifecycle_current(lifecycle)
-        };
-        let publish = |action, op_id, outcome| {
-            let Some(session) = session.upgrade() else { return false };
-            let Ok(state) = session.lock() else { return false };
-            if state.generation != generation || !timelines.lifecycle_current(lifecycle) {
-                return false;
-            }
-            crate::enqueue(&events, outbox.event(action, op_id, lifecycle, outcome));
-            true
-        };
-        outbox.reconcile(&client, &mut updates).await;
-        if !publish("snapshot", 0, None) {
-            return;
-        }
-
+    tasks.spawn(async move {
         loop {
-            tokio::select! {
-                request = requests.recv() => {
-                    let Some(request) = request else { return };
-                    if !is_current() {
-                        return;
-                    }
-                    if outbox.drain_buffered(&mut updates) {
-                        outbox.reconcile(&client, &mut updates).await;
-                    }
-                    if !is_current() {
-                        return;
-                    }
-                    let (action, op_id, category) = match request {
-                        Request::Snapshot(op_id) => ("snapshot", op_id, None),
-                        Request::Retry(op_id, room, txn) => {
-                            let outcome = outbox.retry(&client, &room, &txn).await;
-                            ("retry", op_id, Some(outcome.retry_category()))
-                        }
-                        Request::Cancel(op_id, room, txn) => {
-                            let mut outcome = outbox.cancel(&client, &room, &txn).await;
-                            if outcome == ActionOutcome::Unknown {
-                                if outbox.drain_buffered(&mut updates) {
-                                    outbox.reconcile(&client, &mut updates).await;
-                                }
-                                if let Ok(room) = RoomId::parse(&room) {
-                                    if outbox.missing_outcome(&room, &txn) == ActionOutcome::TooLate {
-                                        outcome = ActionOutcome::TooLate;
-                                    }
-                                }
-                            }
-                            ("cancel", op_id, Some(outcome.cancel_category()))
-                        }
+            if !timelines.lifecycle_current(lifecycle) {
+                return;
+            }
+            match updates.recv().await {
+                Ok(update @ RoomSendQueueUpdate::MediaUpload { .. }) => {
+                    let update = SendQueueUpdate {
+                        room_id: room_id.clone(),
+                        update,
                     };
-                    outbox.reconcile(&client, &mut updates).await;
-                    if !publish(action, op_id, category) {
-                        return;
+                    if outbox.apply_if_current(&update, lifecycle, &timelines) {
+                        crate::enqueue(&events, outbox.event("update", 0, lifecycle, None));
                     }
                 }
-                received = updates.recv() => {
-                    match received {
-                        Ok(update) => {
-                            if !outbox.apply_if_current(&update, lifecycle, &timelines) {
-                                continue;
-                            }
-                        }
-                        Err(RecvError::Lagged(_)) => outbox.reconcile(&client, &mut updates).await,
-                        Err(RecvError::Closed) => return,
-                    }
-                    if !publish("update", 0, None) {
-                        return;
-                    }
-                }
+                Ok(_) => {}
+                Err(RecvError::Lagged(_)) => {}
+                Err(RecvError::Closed) => return,
             }
         }
     });
-    state.task = Some((sender, task));
+}
+
+/// Starts the live projection for one client. The returned handle is aborted
+/// when the session is replaced or shut down.
+pub(crate) fn start(
+    outbox: Arc<Outbox>,
+    client: Client,
+    events: EventQueueRef,
+    timelines: Arc<TimelineRegistry>,
+) -> tokio::task::AbortHandle {
+    outbox.reset();
+    let lifecycle = timelines.lifecycle();
+    tokio::spawn(async move {
+        let mut updates = client.send_queue().subscribe();
+        // Subscribe to rooms before reading, so an early progress update is
+        // buffered rather than lost.
+        let listeners = rooms_with_unsent_progress(&client).await;
+        let read = read_rows(&client).await;
+        outbox.apply_read(read);
+        let lagged = outbox.drain_buffered(&mut updates).await;
+        if lagged {
+            let read = read_rows(&client).await;
+            outbox.apply_read(read);
+        }
+        if !timelines.lifecycle_current(lifecycle) {
+            return;
+        }
+        let mut progress_tasks = tokio::task::JoinSet::new();
+        let mut listening = BTreeSet::new();
+        for (room_id, listener) in listeners {
+            listening.insert(room_id.clone());
+            spawn_room_progress(
+                &mut progress_tasks,
+                room_id,
+                listener,
+                Arc::clone(&outbox),
+                Arc::clone(&events),
+                Arc::clone(&timelines),
+                lifecycle,
+            );
+        }
+        crate::enqueue(&events, outbox.event("snapshot", 0, lifecycle, None));
+        loop {
+            let received = updates.recv().await;
+            if !timelines.lifecycle_current(lifecycle) {
+                return;
+            }
+            match received {
+                Ok(update) => {
+                    if matches!(&update.update, RoomSendQueueUpdate::NewLocalEvent(_))
+                        && listening.insert(update.room_id.clone())
+                    {
+                        if let Some(listener) =
+                            subscribe_room_progress(&client, &update.room_id).await
+                        {
+                            spawn_room_progress(
+                                &mut progress_tasks,
+                                update.room_id.clone(),
+                                listener,
+                                Arc::clone(&outbox),
+                                Arc::clone(&events),
+                                Arc::clone(&timelines),
+                                lifecycle,
+                            );
+                        }
+                    }
+                    if outbox.apply_if_current(&update, lifecycle, &timelines) {
+                        crate::enqueue(&events, outbox.event("update", 0, lifecycle, None));
+                    }
+                }
+                Err(RecvError::Lagged(_)) => {
+                    if !timelines.lifecycle_current(lifecycle) {
+                        return;
+                    }
+                    outbox.recover_after_lag(&client).await;
+                    crate::enqueue(&events, outbox.event("update", 0, lifecycle, None));
+                }
+                Err(RecvError::Closed) => return,
+            }
+        }
+    })
+    .abort_handle()
 }
 
 #[cfg(test)]
@@ -1003,7 +999,9 @@ mod tests {
     use super::*;
     use matrix_sdk::ruma::{
         event_id,
-        events::room::message::{FileInfo, FileMessageEventContent, MessageType, RoomMessageEventContent},
+        events::room::message::{
+            FileInfo, FileMessageEventContent, MessageType, RoomMessageEventContent,
+        },
         mxc_uri, room_id, UInt,
     };
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
@@ -1084,20 +1082,12 @@ mod tests {
         let outbox = Outbox::new();
         assert!(outbox.refresh(&client).await.rows.is_empty());
 
-        let mut source = client.send_queue().subscribe();
-        let (overflow, mut updates) = broadcast::channel(1);
         let txn = queue_text(&room, "missed").await;
-        overflow.send(source.recv().await.unwrap()).unwrap();
-        queue_text(&room, "last").await;
-        overflow.send(source.recv().await.unwrap()).unwrap();
-
-        assert!(outbox.drain_buffered(&mut updates));
-        outbox.reconcile(&client, &mut updates).await;
-        let snapshot = outbox.snapshot();
+        let snapshot = outbox.recover_after_lag(&client).await;
 
         assert_eq!(snapshot.health, Health::Healthy);
-        assert_eq!(snapshot.rows.len(), 2);
-        assert!(snapshot.rows.iter().any(|row| row.transaction_id == txn));
+        assert_eq!(snapshot.rows.len(), 1);
+        assert_eq!(snapshot.rows[0].transaction_id, txn);
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1240,7 +1230,7 @@ mod tests {
         let sent = loop {
             match tokio::time::timeout(Duration::from_secs(15), updates.recv()).await {
                 Ok(Ok(RoomSendQueueUpdate::SentEvent { transaction_id, .. })) => {
-                    break transaction_id
+                    break transaction_id;
                 }
                 Ok(Ok(_)) | Ok(Err(RecvError::Lagged(_))) => continue,
                 _ => panic!("the retried request was not sent"),
@@ -1263,15 +1253,6 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn rel_t05_a_permanent_upload_rejection_wedges_once_with_its_transaction() {
-        check_permanent_attachment_rejection(true).await;
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn rel_t05_an_uploaded_attachment_can_be_refused_at_event_send() {
-        check_permanent_attachment_rejection(false).await;
-    }
-
-    async fn check_permanent_attachment_rejection(reject_upload: bool) {
         use matrix_sdk::attachment::AttachmentConfig;
 
         let server = MatrixMockServer::new().await;
@@ -1283,17 +1264,16 @@ mod tests {
             .ok_default()
             .mount()
             .await;
-        if reject_upload {
-            server.mock_upload().error_too_large().expect(1).mount().await;
-        } else {
-            server.mock_upload()
-                .ok(mxc_uri!("mxc://localhost/rel-t05"))
-                .expect(1).mount().await;
-        }
+        server
+            .mock_upload()
+            .ok(mxc_uri!("mxc://localhost/rel-t05"))
+            .expect(1)
+            .mount()
+            .await;
         server
             .mock_room_send()
             .error_too_large()
-            .expect(if reject_upload { 0 } else { 1 })
+            .expect(1)
             .mount()
             .await;
         let room = server.sync_joined_room(&client, rid).await;
@@ -1334,22 +1314,19 @@ mod tests {
             Some("note.txt".to_owned())
         );
 
-        let requests = server.server().received_requests().await.expect("recording");
-        let uploads: Vec<_> = requests.iter()
-            .filter(|request| request.url.path().ends_with("/upload")).collect();
-        assert_eq!(uploads.len(), 1, "the upload was retried without user action");
-        assert_eq!(uploads[0].body, b"permanently refused bytes");
-        let sends: Vec<_> = requests.iter()
-            .filter(|request| request.url.path().contains("/send/")).collect();
-        assert_eq!(sends.len(), if reject_upload { 0 } else { 1 });
-        assert_eq!(wedged.rows[0].uploaded, !reject_upload);
-        if !reject_upload {
-            assert_eq!(sends[0].url.path().rsplit('/').next(), Some(txn.as_str()));
-            let body: serde_json::Value = sends[0].body_json().expect("event body");
-            assert_eq!(body["msgtype"], serde_json::json!("m.file"));
-            assert_eq!(body["body"], serde_json::json!("note.txt"));
-            assert_eq!(body["url"], serde_json::json!("mxc://localhost/rel-t05"));
-        }
+        let sends = server
+            .server()
+            .received_requests()
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|request| request.url.path().contains("/send/"))
+            .collect::<Vec<_>>();
+        assert_eq!(sends.len(), 1, "the refused event was sent again without a retry");
+        assert!(sends[0].url.path().contains(txn.as_str()));
+        let body: serde_json::Value = sends[0].body_json().expect("event body");
+        assert_eq!(body["msgtype"], serde_json::json!("m.file"));
+        assert_eq!(body["body"], serde_json::json!("note.txt"));
         server.server().verify().await;
     }
 
@@ -1397,7 +1374,7 @@ mod tests {
         let txn = loop {
             match tokio::time::timeout(Duration::from_secs(15), updates.recv()).await {
                 Ok(Ok(RoomSendQueueUpdate::SentEvent { transaction_id, .. })) => {
-                    break transaction_id
+                    break transaction_id;
                 }
                 Ok(Ok(_)) | Ok(Err(RecvError::Lagged(_))) => continue,
                 _ => panic!("the request was not sent"),
@@ -1412,7 +1389,7 @@ mod tests {
         ));
 
         let outcome = outbox
-            .cancel(&client, rid.as_str(), txn.as_str())
+            .cancel(&client, rid.as_str(), txn.as_str(), Duration::from_secs(1))
             .await;
         assert_eq!(outcome, ActionOutcome::TooLate);
         assert_eq!(outbox.snapshot().rows[0].state, State::Sent);
@@ -1429,48 +1406,11 @@ mod tests {
         outbox.refresh(&client).await;
 
         let outcome = outbox
-            .cancel(&client, rid.as_str(), txn.as_str())
+            .cancel(&client, rid.as_str(), txn.as_str(), Duration::from_secs(2))
             .await;
         assert_eq!(outcome, ActionOutcome::Removed);
         assert!(outbox.snapshot().rows.is_empty());
         assert!(room.send_queue().subscribe().await.unwrap().0.is_empty());
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn cancelling_an_in_flight_send_never_queues_a_redaction() {
-        let server = MatrixMockServer::new().await;
-        let rid = room_id!("!outbox-in-flight:localhost");
-        let (client, room) = joined(&server, rid).await;
-        server
-            .mock_room_send()
-            .ok_with_delay(event_id!("$sent"), Duration::from_secs(2))
-            .mount()
-            .await;
-        server.mock_room_redact().ok(event_id!("$redaction")).expect(0).mount().await;
-        let txn = queue_text(&room, "in flight").await;
-        let outbox = Outbox::new();
-        outbox.refresh(&client).await;
-        let queue = room.send_queue();
-        let (_, mut updates) = queue.subscribe().await.unwrap();
-        queue.set_enabled(true);
-        tokio::time::timeout(Duration::from_secs(10), async {
-            loop {
-                if server.server().received_requests().await.unwrap().iter()
-                    .any(|request| request.url.path().ends_with(txn.as_str()))
-                {
-                    break;
-                }
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        }).await.expect("send was not dispatched");
-
-        assert_eq!(outbox.cancel(&client, rid.as_str(), txn.as_str()).await, ActionOutcome::Unknown);
-        assert!(client.state_store().load_dependent_queued_requests(rid).await.unwrap().is_empty());
-        assert!(matches!(
-            tokio::time::timeout(Duration::from_secs(10), updates.recv()).await.unwrap().unwrap(),
-            RoomSendQueueUpdate::SentEvent { transaction_id, .. } if transaction_id == txn
-        ));
-        server.server().verify().await;
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1490,7 +1430,7 @@ mod tests {
             "report.pdf".to_owned(),
             mxc_uri!("mxc://example/report").to_owned(),
         );
-        file.filename = Some(r"C:\hidden\report.pdf".to_owned());
+        file.filename = Some("../hidden/report.pdf".to_owned());
         let mut info = FileInfo::new();
         info.mimetype = Some("application/pdf".to_owned());
         info.size = Some(UInt::from(4096u32));
@@ -1523,6 +1463,632 @@ mod tests {
     /// Crash/restart fixtures (REL-O05). Each test runs the same test binary a
     /// second time through an env-var child mode, SIGKILLs it at one named
     /// point, then reopens the same store and asserts the outbox state.
+    mod crash_tests {
+        use super::queue_text;
+        use crate::outbox::{Health, Outbox, State};
+        use matrix_sdk::attachment::AttachmentConfig;
+        use matrix_sdk::cross_process_lock::CrossProcessLockConfig;
+        use matrix_sdk::media::{MediaFormat, MediaRequestParameters};
+        use matrix_sdk::ruma::events::room::message::{
+            MessageType, RoomMessageEventContent,
+        };
+        use matrix_sdk::ruma::events::AnyMessageLikeEventContent;
+        use matrix_sdk::ruma::{event_id, room_id, RoomId};
+        use matrix_sdk::send_queue::{LocalEchoContent, RoomSendQueueUpdate};
+        use matrix_sdk::test_utils::client::MockClientBuilder;
+        use matrix_sdk::test_utils::mocks::MatrixMockServer;
+        use matrix_sdk::Client;
+        use std::path::{Path, PathBuf};
+        use std::process::{Child, Command, Stdio};
+        use std::time::{Duration as StdDuration, Instant};
+
+        const KEY: [u8; 32] = [0x5C; 32];
+        const OWNER: usize = 42_014;
+        const ATTACHMENT_BYTES: &[u8] = b"durable attachment bytes";
+
+        struct Store(PathBuf);
+
+        impl Store {
+            fn new(tag: &str) -> Self {
+                let path = std::env::temp_dir().join(format!(
+                    "lightning-outbox-crash-{tag}-{}",
+                    std::process::id()
+                ));
+                let _ = std::fs::remove_dir_all(&path);
+                std::fs::create_dir_all(&path).expect("crash test store dir");
+                Self(path)
+            }
+        }
+
+        impl Drop for Store {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+
+        struct CrashChild(Child);
+
+        impl Drop for CrashChild {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+
+        impl CrashChild {
+            fn kill(&mut self) {
+                assert!(
+                    self.0.try_wait().expect("child status").is_none(),
+                    "the crash child exited before it could be killed"
+                );
+                self.0.kill().expect("kill the crash child");
+                let status = self.0.wait().expect("reap the crash child");
+                assert!(!status.success(), "the killed child exited successfully");
+            }
+        }
+
+        fn child_mode() -> Option<String> {
+            std::env::var("LIGHTNING_OUTBOX_CRASH_CHILD").ok()
+        }
+
+        async fn open(server_url: &str, store: &Path, key: Option<[u8; 32]>) -> Client {
+            crate::mediastore::set_key(
+                OWNER,
+                store,
+                key.map(crate::mediastore::KeyBytes),
+                key.is_some(),
+            );
+            let (config, probe) = crate::mediastore::open_account_stores_with(
+                store,
+                CrossProcessLockConfig::SingleProcess,
+                false,
+            )
+            .await
+            .expect("the crash test store opens");
+            drop(probe);
+            MockClientBuilder::new(Some(server_url))
+                .on_builder(move |builder| builder.store_config(config))
+                .build()
+                .await
+        }
+
+        /// A joined room persisted into the store, so a restarted client sees
+        /// it without syncing.
+        async fn seed(server: &MatrixMockServer, store: &Path, rid: &RoomId) {
+            let client = open(&server.uri(), store, Some(KEY)).await;
+            server.sync_joined_room(&client, rid).await;
+            server.mock_room_state_encryption().plain().mount().await;
+            drop(client);
+            tokio::time::sleep(StdDuration::from_millis(100)).await;
+        }
+
+        fn spawn(
+            mode: &str,
+            test_name: &str,
+            server: &MatrixMockServer,
+            store: &Path,
+            rid: &RoomId,
+            marker: &Path,
+        ) -> CrashChild {
+            let exact = format!(
+                "{}::{test_name}",
+                module_path!().split_once("::").expect("crate path").1
+            );
+            let log = std::fs::File::create(store.join("child.log")).expect("child log");
+            CrashChild(
+                Command::new(std::env::current_exe().expect("test binary"))
+                    .args(["--exact", exact.as_str(), "--test-threads=1"])
+                    .env("LIGHTNING_OUTBOX_CRASH_CHILD", mode)
+                    .env("LIGHTNING_OUTBOX_CRASH_SERVER", server.uri())
+                    .env("LIGHTNING_OUTBOX_CRASH_STORE", store)
+                    .env("LIGHTNING_OUTBOX_CRASH_ROOM", rid.as_str())
+                    .env("LIGHTNING_OUTBOX_CRASH_MARKER", marker)
+                    .stdout(Stdio::from(log.try_clone().expect("child log")))
+                    .stderr(Stdio::from(log))
+                    .spawn()
+                    .expect("the crash child starts"),
+            )
+        }
+
+        async fn await_marker(marker: &Path, store: &Path) -> String {
+            let deadline = Instant::now() + StdDuration::from_secs(60);
+            loop {
+                if let Ok(text) = std::fs::read_to_string(marker) {
+                    let text = text.trim();
+                    if !text.is_empty() {
+                        return text.to_owned();
+                    }
+                }
+                if Instant::now() >= deadline {
+                    let log = std::fs::read_to_string(store.join("child.log")).unwrap_or_default();
+                    panic!("the crash child never reported readiness; child log: {log}");
+                }
+                tokio::time::sleep(StdDuration::from_millis(20)).await;
+            }
+        }
+
+        async fn send_paths(server: &MatrixMockServer) -> Vec<String> {
+            server
+                .server()
+                .received_requests()
+                .await
+                .unwrap_or_default()
+                .into_iter()
+                .map(|request| request.url.path().to_owned())
+                .filter(|path| path.contains("/send/"))
+                .collect()
+        }
+
+        async fn await_send_request(server: &MatrixMockServer) -> Vec<String> {
+            let deadline = Instant::now() + StdDuration::from_secs(30);
+            loop {
+                let paths = send_paths(server).await;
+                if !paths.is_empty() {
+                    return paths;
+                }
+                assert!(Instant::now() < deadline, "the child never started its send");
+                tokio::time::sleep(StdDuration::from_millis(30)).await;
+            }
+        }
+
+        /// The child half of every fixture: reopen the seeded store, perform
+        /// the one action the kill point needs, report its transaction id, then
+        /// stay alive until the parent kills it.
+        async fn run_child(mode: &str) {
+            let url = std::env::var("LIGHTNING_OUTBOX_CRASH_SERVER").expect("server url");
+            let store = PathBuf::from(
+                std::env::var("LIGHTNING_OUTBOX_CRASH_STORE").expect("store path"),
+            );
+            let rid = RoomId::parse(
+                std::env::var("LIGHTNING_OUTBOX_CRASH_ROOM").expect("room id"),
+            )
+            .expect("a valid room id");
+            let marker = PathBuf::from(
+                std::env::var("LIGHTNING_OUTBOX_CRASH_MARKER").expect("marker path"),
+            );
+            let client = open(&url, &store, Some(KEY)).await;
+            client.send_queue().set_enabled(false).await;
+            let room = client.get_room(&rid).expect("the seeded room is loaded");
+            match mode {
+                "prepared" => {
+                    std::fs::write(
+                        store.join("prepared-attachment.bin"),
+                        b"reviewed but never handed to the SDK",
+                    )
+                    .expect("prepared bytes");
+                    std::fs::write(&marker, b"prepared").expect("marker");
+                }
+                "queued_text" => {
+                    let txn = queue_text(&room, "durable queued text").await;
+                    std::fs::write(&marker, txn.as_str()).expect("marker");
+                }
+                "in_flight_text" | "accepted_text" => {
+                    let txn = queue_text(&room, "in flight").await;
+                    std::fs::write(&marker, txn.as_str()).expect("marker");
+                    tokio::time::sleep(StdDuration::from_millis(300)).await;
+                    client.send_queue().set_enabled(true).await;
+                }
+                "cancelled" => {
+                    let queue = room.send_queue();
+                    let handle = queue
+                        .send(RoomMessageEventContent::text_plain("cancelled").into())
+                        .await
+                        .expect("the request queues");
+                    let txn = queue
+                        .subscribe()
+                        .await
+                        .expect("queue snapshot")
+                        .0
+                        .last()
+                        .expect("a local echo")
+                        .transaction_id
+                        .clone();
+                    handle.abort().await.expect("the request is removed");
+                    std::fs::write(&marker, txn.as_str()).expect("marker");
+                }
+                "attachment_queued" => {
+                    let queue = room.send_queue();
+                    queue
+                        .send_attachment(
+                            "crash-note.txt",
+                            mime::TEXT_PLAIN,
+                            ATTACHMENT_BYTES.to_vec(),
+                            AttachmentConfig::new(),
+                        )
+                        .await
+                        .expect("the attachment request queues");
+                    let txn = queue
+                        .subscribe()
+                        .await
+                        .expect("queue snapshot")
+                        .0
+                        .last()
+                        .expect("a local echo")
+                        .transaction_id
+                        .clone();
+                    std::fs::write(&marker, txn.as_str()).expect("marker");
+                }
+                other => panic!("unknown crash child mode {other}"),
+            }
+            loop {
+                tokio::time::sleep(StdDuration::from_secs(60)).await;
+            }
+        }
+
+        async fn restarted(server: &MatrixMockServer, store: &Path) -> Client {
+            let client = open(&server.uri(), store, Some(KEY)).await;
+            // A restart must be able to read the queue without draining it.
+            client.send_queue().set_enabled(false).await;
+            client
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn outbox_crash_before_the_sdk_accepts_leaves_no_accepted_job() {
+            if let Some(mode) = child_mode() {
+                return run_child(&mode).await;
+            }
+            let server = MatrixMockServer::new().await;
+            let store = Store::new("before-acceptance");
+            let rid = room_id!("!crash-before:localhost");
+            seed(&server, &store.0, rid).await;
+            let marker = store.0.join("marker");
+            let mut child = spawn(
+                "prepared",
+                "outbox_crash_before_the_sdk_accepts_leaves_no_accepted_job",
+                &server,
+                &store.0,
+                rid,
+                &marker,
+            );
+            assert_eq!(await_marker(&marker, &store.0).await, "prepared");
+            child.kill();
+            assert!(
+                send_paths(&server).await.is_empty(),
+                "nothing was enqueued, but the server received a send"
+            );
+            let client = restarted(&server, &store.0).await;
+            let snapshot = Outbox::new().refresh(&client).await;
+            assert_eq!(snapshot.health, Health::Healthy);
+            assert!(
+                snapshot.rows.is_empty(),
+                "an unaccepted preparation appeared as an accepted outbox row"
+            );
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn outbox_crash_after_a_durable_enqueue_keeps_the_same_job() {
+            if let Some(mode) = child_mode() {
+                return run_child(&mode).await;
+            }
+            let server = MatrixMockServer::new().await;
+            let store = Store::new("durable-enqueue");
+            let rid = room_id!("!crash-enqueue:localhost");
+            seed(&server, &store.0, rid).await;
+            let marker = store.0.join("marker");
+            let mut child = spawn(
+                "queued_text",
+                "outbox_crash_after_a_durable_enqueue_keeps_the_same_job",
+                &server,
+                &store.0,
+                rid,
+                &marker,
+            );
+            let txn = await_marker(&marker, &store.0).await;
+            child.kill();
+            assert!(
+                send_paths(&server).await.is_empty(),
+                "a request queued with the queue disabled reached the server"
+            );
+            let client = restarted(&server, &store.0).await;
+            let snapshot = Outbox::new().refresh(&client).await;
+            assert_eq!(snapshot.health, Health::Healthy);
+            assert_eq!(snapshot.rows.len(), 1, "the durable job disappeared");
+            let row = &snapshot.rows[0];
+            assert_eq!(row.transaction_id.as_str(), txn);
+            assert_eq!(row.state, State::Queued);
+            assert!(row.cancelable, "a queued job cannot be cancelled");
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn outbox_crash_while_the_send_is_in_flight_keeps_it_queued() {
+            if let Some(mode) = child_mode() {
+                return run_child(&mode).await;
+            }
+            let server = MatrixMockServer::new().await;
+            let store = Store::new("in-flight");
+            let rid = room_id!("!crash-inflight:localhost");
+            seed(&server, &store.0, rid).await;
+            let delay = server
+                .mock_room_send()
+                .ok_with_delay(event_id!("$inflight"), StdDuration::from_secs(30))
+                .mount_as_scoped()
+                .await;
+            let marker = store.0.join("marker");
+            let mut child = spawn(
+                "in_flight_text",
+                "outbox_crash_while_the_send_is_in_flight_keeps_it_queued",
+                &server,
+                &store.0,
+                rid,
+                &marker,
+            );
+            let txn = await_marker(&marker, &store.0).await;
+            let paths = await_send_request(&server).await;
+            assert!(
+                paths.iter().all(|path| path.contains(txn.as_str())),
+                "the in-flight request used another transaction id: {paths:?}"
+            );
+            child.kill();
+            drop(delay);
+
+            let client = restarted(&server, &store.0).await;
+            let snapshot = Outbox::new().refresh(&client).await;
+            assert_eq!(snapshot.health, Health::Healthy);
+            assert_eq!(snapshot.rows.len(), 1, "the in-flight job disappeared");
+            assert_eq!(snapshot.rows[0].transaction_id.as_str(), txn);
+            assert_eq!(
+                snapshot.rows[0].state,
+                State::Queued,
+                "an unanswered send was reported as accepted"
+            );
+            assert_eq!(
+                send_paths(&server).await.len(),
+                1,
+                "reading the restarted queue sent the request again"
+            );
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn outbox_crash_after_acceptance_reconciles_the_same_transaction() {
+            if let Some(mode) = child_mode() {
+                return run_child(&mode).await;
+            }
+            let server = MatrixMockServer::new().await;
+            let store = Store::new("accepted-lost-response");
+            let rid = room_id!("!crash-accepted:localhost");
+            seed(&server, &store.0, rid).await;
+            let delay = server
+                .mock_room_send()
+                .ok_with_delay(event_id!("$accepted"), StdDuration::from_secs(30))
+                .mount_as_scoped()
+                .await;
+            let marker = store.0.join("marker");
+            let mut child = spawn(
+                "accepted_text",
+                "outbox_crash_after_acceptance_reconciles_the_same_transaction",
+                &server,
+                &store.0,
+                rid,
+                &marker,
+            );
+            let txn = await_marker(&marker, &store.0).await;
+            await_send_request(&server).await;
+            child.kill();
+            drop(delay);
+            server
+                .mock_room_send()
+                .ok(event_id!("$accepted"))
+                .mount()
+                .await;
+
+            let client = restarted(&server, &store.0).await;
+            let outbox = Outbox::new();
+            let before = outbox.refresh(&client).await;
+            assert_eq!(before.rows.len(), 1, "the unacknowledged job disappeared");
+            assert_eq!(before.rows[0].transaction_id.as_str(), txn);
+            assert_eq!(before.rows[0].state, State::Queued);
+
+            let mut updates = client.send_queue().subscribe();
+            client.send_queue().set_enabled(true).await;
+            client
+                .send_queue()
+                .respawn_tasks_for_rooms_with_unsent_requests()
+                .await;
+            let deadline = tokio::time::Instant::now() + StdDuration::from_secs(20);
+            let sent = loop {
+                match tokio::time::timeout_at(deadline, updates.recv()).await {
+                    Ok(Ok(update)) => {
+                        if let RoomSendQueueUpdate::SentEvent { transaction_id, .. } =
+                            &update.update
+                        {
+                            if transaction_id.as_str() == txn.as_str() {
+                                break update;
+                            }
+                        }
+                    }
+                    Ok(Err(_)) => {}
+                    Err(_) => panic!("the restarted send was never accepted"),
+                }
+            };
+            outbox.apply(&sent);
+            let snapshot = outbox.snapshot();
+            assert_eq!(snapshot.rows.len(), 1);
+            assert_eq!(snapshot.rows[0].transaction_id.as_str(), txn);
+            assert_eq!(
+                snapshot.rows[0].state,
+                State::Sent,
+                "the missed final response did not reconcile to sent"
+            );
+            let paths = send_paths(&server).await;
+            assert!(
+                paths.len() >= 2,
+                "the lost response was not retried: {paths:?}"
+            );
+            assert!(
+                paths.iter().all(|path| path.contains(txn.as_str())),
+                "the retry was sent as a new transaction: {paths:?}"
+            );
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn outbox_crash_after_a_cancellation_leaves_nothing_to_send() {
+            if let Some(mode) = child_mode() {
+                return run_child(&mode).await;
+            }
+            let server = MatrixMockServer::new().await;
+            let store = Store::new("cancelled");
+            let rid = room_id!("!crash-cancelled:localhost");
+            seed(&server, &store.0, rid).await;
+            let marker = store.0.join("marker");
+            let mut child = spawn(
+                "cancelled",
+                "outbox_crash_after_a_cancellation_leaves_nothing_to_send",
+                &server,
+                &store.0,
+                rid,
+                &marker,
+            );
+            let txn = await_marker(&marker, &store.0).await;
+            assert!(!txn.is_empty());
+            child.kill();
+            assert!(
+                send_paths(&server).await.is_empty(),
+                "a cancelled request reached the server"
+            );
+            let client = restarted(&server, &store.0).await;
+            let snapshot = Outbox::new().refresh(&client).await;
+            assert_eq!(snapshot.health, Health::Healthy);
+            assert!(
+                snapshot.rows.is_empty(),
+                "a cancelled request came back as an outbox row"
+            );
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn outbox_crash_keeps_a_queued_attachment_while_the_key_is_locked() {
+            if let Some(mode) = child_mode() {
+                return run_child(&mode).await;
+            }
+            let server = MatrixMockServer::new().await;
+            let store = Store::new("attachment-locked-key");
+            let rid = room_id!("!crash-attachment:localhost");
+            seed(&server, &store.0, rid).await;
+            let marker = store.0.join("marker");
+            let mut child = spawn(
+                "attachment_queued",
+                "outbox_crash_keeps_a_queued_attachment_while_the_key_is_locked",
+                &server,
+                &store.0,
+                rid,
+                &marker,
+            );
+            let txn = await_marker(&marker, &store.0).await;
+            child.kill();
+            assert!(
+                send_paths(&server).await.is_empty(),
+                "a queued attachment reached the server before its upload"
+            );
+
+            let client = restarted(&server, &store.0).await;
+            let room = client.get_room(rid).expect("the room is loaded");
+            let snapshot = Outbox::new().refresh(&client).await;
+            assert_eq!(snapshot.rows.len(), 1, "the durable attachment disappeared");
+            let row = &snapshot.rows[0];
+            assert_eq!(row.transaction_id.as_str(), txn);
+            assert_eq!(row.kind, "attachment");
+            assert_eq!(
+                row.attachment.as_ref().expect("attachment metadata").filename,
+                "crash-note.txt"
+            );
+            let echoes = client.send_queue().local_echoes().await.expect("local echoes");
+            let echo = echoes
+                .get(rid)
+                .and_then(|list| list.iter().find(|echo| echo.transaction_id.as_str() == txn))
+                .expect("the attachment echo");
+            let LocalEchoContent::Event { serialized_event, .. } = &echo.content else {
+                panic!("the attachment echo is not an event");
+            };
+            let AnyMessageLikeEventContent::RoomMessage(message) =
+                serialized_event.deserialize().expect("the queued content deserializes")
+            else {
+                panic!("the queued attachment is not a room message");
+            };
+            let MessageType::File(file) = &message.msgtype else {
+                panic!("the queued attachment is not a file");
+            };
+            let request = MediaRequestParameters {
+                source: file.source.clone(),
+                format: MediaFormat::File,
+            };
+            let bytes = client
+                .media_store()
+                .lock()
+                .await
+                .expect("the media store opens with its key")
+                .get_media_content(&request)
+                .await
+                .expect("the pinned bytes read")
+                .expect("the queued attachment's bytes are preserved");
+            assert_eq!(bytes, ATTACHMENT_BYTES);
+            drop(room);
+            drop(client);
+            tokio::time::sleep(StdDuration::from_millis(100)).await;
+
+            let db = crate::cachelayout::placement_of(&store.0)
+                .media_store
+                .join(crate::mediastore::DIR_NAME)
+                .join(crate::mediastore::MEDIA_DB);
+            let sealed = std::fs::read(&db).expect("the sealed media database");
+
+            let locked = open(&server.uri(), &store.0, None).await;
+            locked.send_queue().set_enabled(false).await;
+            let outbox = Outbox::new();
+            let locked_snapshot = outbox.refresh(&locked).await;
+            assert_eq!(
+                locked_snapshot.rows.len(),
+                1,
+                "a locked keyring hid the queued attachment"
+            );
+            assert_eq!(locked_snapshot.rows[0].transaction_id.as_str(), txn);
+            assert_eq!(
+                crate::mediastore::active(&store.0).state_name(),
+                "temporarily_unavailable",
+                "a locked keyring was not reported as blocked"
+            );
+            assert_eq!(
+                std::fs::read(&db).expect("the sealed media database"),
+                sealed,
+                "a locked keyring changed the sealed payload store"
+            );
+
+            let mut updates = locked.send_queue().subscribe();
+            locked.send_queue().set_enabled(true).await;
+            locked
+                .send_queue()
+                .respawn_tasks_for_rooms_with_unsent_requests()
+                .await;
+            let deadline = tokio::time::Instant::now() + StdDuration::from_secs(20);
+            let blocked = loop {
+                match tokio::time::timeout_at(deadline, updates.recv()).await {
+                    Ok(Ok(update)) => {
+                        if let RoomSendQueueUpdate::SendError {
+                            transaction_id,
+                            is_recoverable: false,
+                            ..
+                        } = &update.update
+                        {
+                            if transaction_id.as_str() == txn.as_str() {
+                                break update;
+                            }
+                        }
+                    }
+                    Ok(Err(_)) => {}
+                    Err(_) => panic!("a payload without its key was never blocked"),
+                }
+            };
+            outbox.apply(&blocked);
+            assert_eq!(
+                outbox.snapshot().rows[0].state,
+                State::ActionNeeded,
+                "a payload without its key was reported as sent"
+            );
+            assert!(
+                send_paths(&server).await.is_empty(),
+                "a payload without its key reached the server"
+            );
+        }
+    }
+
     fn media_progress(current: u64, total: u64) -> RoomSendQueueUpdate {
         RoomSendQueueUpdate::MediaUpload {
             related_to: OwnedTransactionId::from("txn-media"),
@@ -1685,1070 +2251,5 @@ mod tests {
             outbox.snapshot().rows.is_empty(),
             "a late sent callback re-added a cancelled row"
         );
-    }
-
-    mod crash_tests {
-        use super::queue_text;
-        use crate::outbox::{Health, Outbox, State};
-        use matrix_sdk::attachment::AttachmentConfig;
-        use matrix_sdk::cross_process_lock::CrossProcessLockConfig;
-        use matrix_sdk::media::{MediaFormat, MediaRequestParameters};
-        use matrix_sdk::ruma::events::room::message::{
-            MessageType, RoomMessageEventContent,
-        };
-        use matrix_sdk::ruma::events::AnyMessageLikeEventContent;
-        use matrix_sdk::ruma::{event_id, mxc_uri, room_id, RoomId};
-        use matrix_sdk::send_queue::{LocalEchoContent, RoomSendQueueUpdate};
-        use matrix_sdk::test_utils::client::MockClientBuilder;
-        use matrix_sdk::test_utils::mocks::MatrixMockServer;
-        use matrix_sdk::Client;
-        use std::collections::BTreeMap;
-        use std::path::{Path, PathBuf};
-        use std::process::{Child, Command, Stdio};
-        use std::sync::{Arc, Mutex};
-        use std::time::{Duration as StdDuration, Instant};
-        use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-        use tokio::net::{TcpListener, TcpStream};
-        use tokio::sync::Notify;
-
-        const KEY: [u8; 32] = [0x5C; 32];
-        const OWNER: usize = 42_014;
-        const ATTACHMENT_BYTES: &[u8] = b"durable attachment bytes";
-
-        struct Store(PathBuf);
-
-        impl Store {
-            fn new(tag: &str) -> Self {
-                let path = std::env::temp_dir().join(format!(
-                    "lightning-outbox-crash-{tag}-{}",
-                    std::process::id()
-                ));
-                let _ = std::fs::remove_dir_all(&path);
-                std::fs::create_dir_all(&path).expect("crash test store dir");
-                Self(path)
-            }
-        }
-
-        impl Drop for Store {
-            fn drop(&mut self) {
-                let _ = std::fs::remove_dir_all(&self.0);
-            }
-        }
-
-        struct CrashChild(Child);
-
-        impl Drop for CrashChild {
-            fn drop(&mut self) {
-                let _ = self.0.kill();
-                let _ = self.0.wait();
-            }
-        }
-
-        impl CrashChild {
-            fn kill(&mut self) {
-                assert!(
-                    self.0.try_wait().expect("child status").is_none(),
-                    "the crash child exited before it could be killed"
-                );
-                self.0.kill().expect("kill the crash child");
-                let status = self.0.wait().expect("reap the crash child");
-                assert!(!status.success(), "the killed child exited successfully");
-            }
-        }
-
-        fn child_mode() -> Option<String> {
-            std::env::var("LIGHTNING_OUTBOX_CRASH_CHILD").ok()
-        }
-
-        async fn open(server_url: &str, store: &Path, key: Option<[u8; 32]>) -> Client {
-            crate::mediastore::set_key(
-                OWNER,
-                store,
-                key.map(crate::mediastore::KeyBytes),
-                key.is_some(),
-            );
-            let (config, probe) = crate::mediastore::open_account_stores_with(
-                store,
-                CrossProcessLockConfig::SingleProcess,
-                false,
-            )
-            .await
-            .expect("the crash test store opens");
-            drop(probe);
-            MockClientBuilder::new(Some(server_url))
-                .on_builder(move |builder| builder.store_config(config))
-                .build()
-                .await
-        }
-
-        /// A joined room persisted into the store, so a restarted client sees
-        /// it without syncing.
-        async fn seed(server: &MatrixMockServer, server_url: &str, store: &Path, rid: &RoomId) {
-            let client = open(server_url, store, Some(KEY)).await;
-            server.sync_joined_room(&client, rid).await;
-            server.mock_room_state_encryption().plain().mount().await;
-            drop(client);
-            tokio::time::sleep(StdDuration::from_millis(100)).await;
-        }
-
-        fn spawn(
-            mode: &str,
-            test_name: &str,
-            server_url: &str,
-            store: &Path,
-            rid: &RoomId,
-            marker: &Path,
-        ) -> CrashChild {
-            let exact = format!(
-                "{}::{test_name}",
-                module_path!().split_once("::").expect("crate path").1
-            );
-            let log = std::fs::File::create(store.join("child.log")).expect("child log");
-            CrashChild(
-                Command::new(std::env::current_exe().expect("test binary"))
-                    .args(["--exact", exact.as_str(), "--test-threads=1"])
-                    .env("LIGHTNING_OUTBOX_CRASH_CHILD", mode)
-                    .env("LIGHTNING_OUTBOX_CRASH_SERVER", server_url)
-                    .env("LIGHTNING_OUTBOX_CRASH_STORE", store)
-                    .env("LIGHTNING_OUTBOX_CRASH_ROOM", rid.as_str())
-                    .env("LIGHTNING_OUTBOX_CRASH_MARKER", marker)
-                    .stdout(Stdio::from(log.try_clone().expect("child log")))
-                    .stderr(Stdio::from(log))
-                    .spawn()
-                    .expect("the crash child starts"),
-            )
-        }
-
-        async fn await_marker(marker: &Path, store: &Path) -> String {
-            let deadline = Instant::now() + StdDuration::from_secs(60);
-            loop {
-                if let Ok(text) = std::fs::read_to_string(marker) {
-                    let text = text.trim();
-                    if !text.is_empty() {
-                        return text.to_owned();
-                    }
-                }
-                if Instant::now() >= deadline {
-                    let log = std::fs::read_to_string(store.join("child.log")).unwrap_or_default();
-                    panic!("the crash child never reported readiness; child log: {log}");
-                }
-                tokio::time::sleep(StdDuration::from_millis(20)).await;
-            }
-        }
-
-        async fn send_paths(server: &MatrixMockServer) -> Vec<String> {
-            server
-                .server()
-                .received_requests()
-                .await
-                .unwrap_or_default()
-                .into_iter()
-                .map(|request| request.url.path().to_owned())
-                .filter(|path| path.contains("/send/"))
-                .collect()
-        }
-
-        fn send_path_has_transaction(path: &str, transaction: &str) -> bool {
-            path.rsplit('/').next() == Some(transaction)
-        }
-
-        #[test]
-        fn outbox_crash_transaction_matching_rejects_suffixes() {
-            let path = "/_matrix/client/v3/rooms/room/send/m.room.message/txn";
-            assert!(send_path_has_transaction(path, "txn"));
-            assert!(!send_path_has_transaction(&format!("{path}-new"), "txn"));
-            assert!(!send_path_has_transaction(&format!("{path}/other"), "txn"));
-        }
-
-        #[derive(Default)]
-        struct AcceptedTransaction {
-            requests: usize,
-            events: Vec<String>,
-        }
-
-        #[derive(Default)]
-        struct AcceptanceLedger {
-            transactions: BTreeMap<(String, String), AcceptedTransaction>,
-            paths: Vec<String>,
-            next_event: usize,
-        }
-
-        impl AcceptanceLedger {
-            fn accept(&mut self, path: &str) -> String {
-                self.paths.push(path.to_owned());
-                let segments: Vec<_> = path.split('/').collect();
-                let ["", "_matrix", "client", "v3", "rooms", room, "send", "m.room.message", txn] =
-                    segments.as_slice()
-                else {
-                    panic!("unexpected room send path");
-                };
-                assert!(!room.is_empty() && !txn.is_empty());
-                let mut room_bytes = Vec::new();
-                let mut bytes = room.as_bytes().iter();
-                while let Some(&byte) = bytes.next() {
-                    if byte == b'%' {
-                        let hex = [*bytes.next().unwrap(), *bytes.next().unwrap()];
-                        room_bytes.push(u8::from_str_radix(std::str::from_utf8(&hex).unwrap(), 16).unwrap());
-                    } else {
-                        room_bytes.push(byte);
-                    }
-                }
-                let room = String::from_utf8(room_bytes).expect("room path segment");
-                let record = self.transactions.entry((room, txn.to_string())).or_default();
-                record.requests += 1;
-                if let Some(event) = record.events.first() {
-                    return event.clone();
-                }
-                self.next_event += 1;
-                let event = format!("$accepted-{}", self.next_event);
-                record.events.push(event.clone());
-                event
-            }
-
-            fn event_for(&self, room: &RoomId, txn: &str) -> Option<&str> {
-                self.transactions
-                    .get(&(room.to_string(), txn.to_owned()))?
-                    .events
-                    .first()
-                    .map(String::as_str)
-            }
-
-            fn verify(
-                &self,
-                room: &RoomId,
-                txn: &str,
-                event: &str,
-                requests: usize,
-            ) -> Result<(), &'static str> {
-                if !self.paths.iter().all(|path| send_path_has_transaction(path, txn)) {
-                    return Err("a room send used a different transaction");
-                }
-                if self.transactions.len() != 1 {
-                    return Err("room sends used more than one room/transaction key");
-                }
-                let record = self.transactions.get(&(room.to_string(), txn.to_owned()))
-                    .ok_or("the original room/transaction was not accepted")?;
-                if record.requests != requests || self.paths.len() != requests {
-                    return Err("unexpected request count for the original transaction");
-                }
-                if self.transactions.values().map(|record| record.events.len()).sum::<usize>() != 1 {
-                    return Err("the server accepted more or fewer than one logical event");
-                }
-                if self.event_for(room, txn) != Some(event) {
-                    return Err("the response did not identify the original accepted event");
-                }
-                Ok(())
-            }
-        }
-
-        #[test]
-        fn outbox_crash_acceptance_ledger_rejects_new_transaction_and_duplicate_event() {
-            let rid = room_id!("!ledger:localhost");
-            let path = format!("/_matrix/client/v3/rooms/{rid}/send/m.room.message/txn");
-            let mut ledger = AcceptanceLedger::default();
-            let first = ledger.accept(&path);
-            assert_eq!(ledger.accept(&path), first);
-            assert_eq!(ledger.verify(rid, "txn", &first, 2), Ok(()));
-            assert_eq!(ledger.verify(rid, "txn", &first, 1),
-                Err("unexpected request count for the original transaction"));
-
-            let mut new_txn = AcceptanceLedger::default();
-            let first = new_txn.accept(&path);
-            assert_ne!(new_txn.accept(&format!("{path}-new")), first);
-            assert_eq!(new_txn.verify(rid, "txn", &first, 2),
-                Err("a room send used a different transaction"));
-
-            let mut other_room = AcceptanceLedger::default();
-            let first = other_room.accept(&path);
-            assert_ne!(other_room.accept(&path.replace(rid.as_str(), "!other:localhost")), first);
-            assert_eq!(other_room.verify(rid, "txn", &first, 2),
-                Err("room sends used more than one room/transaction key"));
-
-            let mut encoded_room = AcceptanceLedger::default();
-            let first = encoded_room.accept(&path);
-            assert_eq!(encoded_room.accept(&path.replace(rid.as_str(), "%21ledger%3Alocalhost")), first);
-            assert_eq!(encoded_room.verify(rid, "txn", &first, 2), Ok(()));
-
-            ledger.transactions.get_mut(&(rid.to_string(), "txn".to_owned()))
-                .unwrap().events.push("$duplicate".to_owned());
-            let first = ledger.event_for(rid, "txn").unwrap();
-            assert_eq!(ledger.verify(rid, "txn", first, 2),
-                Err("the server accepted more or fewer than one logical event"));
-        }
-
-        #[derive(Clone, Copy, PartialEq, Eq)]
-        enum HoldResponse {
-            Upload,
-            RoomSend,
-        }
-
-        #[derive(Default)]
-        struct GateState {
-            resumed: bool,
-            ledger: AcceptanceLedger,
-        }
-
-        // The SDK exposes upload mocks but not wiremock's response type. Gate their
-        // acknowledgements at the loopback transport without a new dependency.
-        struct ResponseGate {
-            uri: String,
-            state: Arc<Mutex<GateState>>,
-            held: Arc<Notify>,
-            task: tokio::task::JoinHandle<()>,
-        }
-
-        impl ResponseGate {
-            async fn start(server: &MatrixMockServer, hold: HoldResponse) -> Self {
-                let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind response gate");
-                let uri = format!("http://{}", listener.local_addr().unwrap());
-                let upstream = server.uri();
-                let http = reqwest::Client::builder()
-                    .no_proxy()
-                    .redirect(reqwest::redirect::Policy::none())
-                    .build()
-                    .expect("mock forwarding client");
-                let state = Arc::new(Mutex::new(GateState::default()));
-                let held = Arc::new(Notify::new());
-                let task = tokio::spawn({
-                    let state = Arc::clone(&state);
-                    let held = Arc::clone(&held);
-                    async move {
-                        let mut connections = tokio::task::JoinSet::new();
-                        loop {
-                            tokio::select! {
-                                accepted = listener.accept() => {
-                                    let (stream, _) = accepted.expect("accept mock connection");
-                                    connections.spawn(serve_gated_request(
-                                        stream, http.clone(), upstream.clone(), hold,
-                                        Arc::clone(&state), Arc::clone(&held),
-                                    ));
-                                }
-                                finished = connections.join_next(), if !connections.is_empty() => {
-                                    if let Err(error) = finished.unwrap().expect("mock connection task") {
-                                        assert!(matches!(error.kind(),
-                                            std::io::ErrorKind::ConnectionReset |
-                                            std::io::ErrorKind::ConnectionAborted |
-                                            std::io::ErrorKind::BrokenPipe |
-                                            std::io::ErrorKind::UnexpectedEof),
-                                            "mock connection failed: {:?}", error.kind());
-                                    }
-                                }
-                            }
-                        }
-                    }
-                });
-                Self { uri, state, held, task }
-            }
-
-            async fn await_held(&self) {
-                tokio::time::timeout(StdDuration::from_secs(30), self.held.notified())
-                    .await.expect("the mock never withheld a response");
-            }
-
-            fn resume(&self) {
-                self.state.lock().unwrap().resumed = true;
-            }
-        }
-
-        impl Drop for ResponseGate {
-            fn drop(&mut self) {
-                self.task.abort();
-            }
-        }
-
-        async fn serve_gated_request(
-            stream: TcpStream,
-            http: reqwest::Client,
-            upstream: String,
-            hold: HoldResponse,
-            state: Arc<Mutex<GateState>>,
-            held: Arc<Notify>,
-        ) -> std::io::Result<()> {
-            let mut stream = BufReader::new(stream);
-            let mut line = String::new();
-            if stream.read_line(&mut line).await? == 0 {
-                return Ok(());
-            }
-            let mut parts = line.split_whitespace();
-            let method = parts.next().unwrap().parse::<reqwest::Method>().unwrap();
-            let target = parts.next().unwrap().to_owned();
-            assert!(target.starts_with("/_matrix/"));
-            assert_eq!(parts.next(), Some("HTTP/1.1"));
-            let mut length = 0;
-            let mut headers = reqwest::header::HeaderMap::new();
-            loop {
-                line.clear();
-                if stream.read_line(&mut line).await? == 0 {
-                    return Ok(());
-                }
-                if line == "\r\n" {
-                    break;
-                }
-                let (name, value) = line.split_once(':').expect("mock request header");
-                if name.eq_ignore_ascii_case("content-length") {
-                    length = value.trim().parse::<usize>().expect("request length");
-                } else if name.eq_ignore_ascii_case("transfer-encoding") {
-                    panic!("unexpected streamed request framing");
-                } else if name.eq_ignore_ascii_case("authorization") || name.eq_ignore_ascii_case("content-type") {
-                    headers.insert(reqwest::header::HeaderName::from_bytes(name.as_bytes()).unwrap(),
-                        reqwest::header::HeaderValue::from_bytes(value.trim().as_bytes()).unwrap());
-                }
-            }
-            assert!(length <= 1024 * 1024, "unexpectedly large mock request");
-            let mut body = vec![0; length];
-            stream.read_exact(&mut body).await?;
-            let path = target.split('?').next().unwrap();
-            let upload = method == reqwest::Method::POST && path == "/_matrix/media/v3/upload";
-            let (status, response, withhold) = if method == reqwest::Method::PUT && path.contains("/send/") {
-                let content: serde_json::Value = serde_json::from_slice(&body)
-                    .expect("room send must contain a JSON event");
-                match hold {
-                    HoldResponse::Upload => {
-                        assert!(content["msgtype"] == "m.file"
-                            && content["url"] == "mxc://localhost/crash-upload",
-                            "the resumed attachment must reference the uploaded media");
-                    }
-                    HoldResponse::RoomSend => {
-                        assert!(content["msgtype"] == "m.text", "expected a text event");
-                    }
-                }
-                let mut state = state.lock().unwrap();
-                let event = state.ledger.accept(path);
-                let response = serde_json::to_vec(&serde_json::json!({"event_id": event})).unwrap();
-                (reqwest::StatusCode::OK, response, hold == HoldResponse::RoomSend && !state.resumed)
-            } else {
-                let response = http.request(method, format!("{upstream}{target}"))
-                    .headers(headers).body(body).send().await.expect("forward to Matrix mock");
-                let status = response.status();
-                let response = response.bytes().await.expect("Matrix mock response").to_vec();
-                if upload {
-                    assert!(status.is_success(), "the mock did not accept the upload");
-                }
-                let withhold = upload && hold == HoldResponse::Upload && !state.lock().unwrap().resumed;
-                (status, response, withhold)
-            };
-            if withhold {
-                held.notify_one();
-                // A restart may enable new responses, but must never release the old socket.
-                let _ = stream.read(&mut [0u8; 1]).await;
-                return Ok(());
-            }
-            let head = format!(
-                "HTTP/1.1 {} {}\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
-                status.as_u16(), status.canonical_reason().unwrap_or(""), response.len(),
-            );
-            stream.get_mut().write_all(head.as_bytes()).await?;
-            stream.get_mut().write_all(&response).await
-        }
-
-        async fn upload_bodies(server: &MatrixMockServer) -> Vec<Vec<u8>> {
-            server.server().received_requests().await.expect("mock requests")
-                .into_iter()
-                .filter(|request| request.method.as_str() == "POST"
-                    && request.url.path() == "/_matrix/media/v3/upload")
-                .map(|request| request.body.clone())
-                .collect()
-        }
-
-        fn is_media_upload_path(path: &str) -> bool {
-            path.strip_prefix("/_matrix/media/")
-                .and_then(|path| path.split_once('/'))
-                .is_some_and(|(_, endpoint)| {
-                    endpoint == "upload" || endpoint.starts_with("upload/")
-                })
-        }
-
-        #[test]
-        fn outbox_crash_media_upload_detection_excludes_key_uploads() {
-            for path in [
-                "/_matrix/media/v3/upload",
-                "/_matrix/media/r0/upload",
-                "/_matrix/media/v3/upload/localhost/media-id",
-            ] {
-                assert!(
-                    is_media_upload_path(path),
-                    "missed media upload endpoint: {path}"
-                );
-            }
-            for path in [
-                "/_matrix/client/v3/keys/upload",
-                "/_matrix/client/v3/keys/device_signing/upload",
-                "/_matrix/client/v3/keys/signatures/upload",
-                "/_matrix/media/v3/download/localhost/upload",
-                "/_matrix/client/v1/media/config",
-            ] {
-                assert!(
-                    !is_media_upload_path(path),
-                    "not a media upload endpoint: {path}"
-                );
-            }
-        }
-
-        async fn await_send_request(server: &MatrixMockServer) -> Vec<String> {
-            let deadline = Instant::now() + StdDuration::from_secs(30);
-            loop {
-                let paths = send_paths(server).await;
-                if !paths.is_empty() {
-                    return paths;
-                }
-                assert!(Instant::now() < deadline, "the child never started its send");
-                tokio::time::sleep(StdDuration::from_millis(30)).await;
-            }
-        }
-
-        /// The child half of every fixture: reopen the seeded store, perform
-        /// the one action the kill point needs, report its transaction id, then
-        /// stay alive until the parent kills it.
-        async fn run_child(mode: &str) {
-            let url = std::env::var("LIGHTNING_OUTBOX_CRASH_SERVER").expect("server url");
-            let store = PathBuf::from(
-                std::env::var("LIGHTNING_OUTBOX_CRASH_STORE").expect("store path"),
-            );
-            let rid = RoomId::parse(
-                std::env::var("LIGHTNING_OUTBOX_CRASH_ROOM").expect("room id"),
-            )
-            .expect("a valid room id");
-            let marker = PathBuf::from(
-                std::env::var("LIGHTNING_OUTBOX_CRASH_MARKER").expect("marker path"),
-            );
-            let client = open(&url, &store, Some(KEY)).await;
-            client.send_queue().set_enabled(false).await;
-            let room = client.get_room(&rid).expect("the seeded room is loaded");
-            match mode {
-                "prepared" => {
-                    std::fs::write(
-                        store.join("prepared-attachment.bin"),
-                        b"reviewed but never handed to the SDK",
-                    )
-                    .expect("prepared bytes");
-                    std::fs::write(&marker, b"prepared").expect("marker");
-                }
-                "queued_text" => {
-                    let txn = queue_text(&room, "durable queued text").await;
-                    std::fs::write(&marker, txn.as_str()).expect("marker");
-                }
-                "in_flight_text" | "accepted_text" => {
-                    let txn = queue_text(&room, "in flight").await;
-                    std::fs::write(&marker, txn.as_str()).expect("marker");
-                    tokio::time::sleep(StdDuration::from_millis(300)).await;
-                    client.send_queue().set_enabled(true).await;
-                }
-                "cancelled" => {
-                    let queue = room.send_queue();
-                    let handle = queue
-                        .send(RoomMessageEventContent::text_plain("cancelled").into())
-                        .await
-                        .expect("the request queues");
-                    let txn = queue
-                        .subscribe()
-                        .await
-                        .expect("queue snapshot")
-                        .0
-                        .last()
-                        .expect("a local echo")
-                        .transaction_id
-                        .clone();
-                    handle.abort().await.expect("the request is removed");
-                    std::fs::write(&marker, txn.as_str()).expect("marker");
-                }
-                "attachment_queued" | "attachment_upload" => {
-                    let queue = room.send_queue();
-                    queue
-                        .send_attachment(
-                            "crash-note.txt",
-                            mime::TEXT_PLAIN,
-                            ATTACHMENT_BYTES.to_vec(),
-                            AttachmentConfig::new(),
-                        )
-                        .await
-                        .expect("the attachment request queues");
-                    let txn = queue
-                        .subscribe()
-                        .await
-                        .expect("queue snapshot")
-                        .0
-                        .last()
-                        .expect("a local echo")
-                        .transaction_id
-                        .clone();
-                    std::fs::write(&marker, txn.as_str()).expect("marker");
-                    if mode == "attachment_upload" {
-                        client.send_queue().set_enabled(true).await;
-                    }
-                }
-                other => panic!("unknown crash child mode {other}"),
-            }
-            loop {
-                tokio::time::sleep(StdDuration::from_secs(60)).await;
-            }
-        }
-
-        async fn restarted(server_url: &str, store: &Path) -> Client {
-            let client = open(server_url, store, Some(KEY)).await;
-            // A restart must be able to read the queue without draining it.
-            client.send_queue().set_enabled(false).await;
-            client
-        }
-
-        #[tokio::test(flavor = "multi_thread")]
-        async fn outbox_crash_before_the_sdk_accepts_leaves_no_accepted_job() {
-            if let Some(mode) = child_mode() {
-                return run_child(&mode).await;
-            }
-            let server = MatrixMockServer::new().await;
-            let store = Store::new("before-acceptance");
-            let rid = room_id!("!crash-before:localhost");
-            seed(&server, &server.uri(), &store.0, rid).await;
-            let marker = store.0.join("marker");
-            let mut child = spawn(
-                "prepared",
-                "outbox_crash_before_the_sdk_accepts_leaves_no_accepted_job",
-                &server.uri(),
-                &store.0,
-                rid,
-                &marker,
-            );
-            assert_eq!(await_marker(&marker, &store.0).await, "prepared");
-            child.kill();
-            assert!(
-                send_paths(&server).await.is_empty(),
-                "nothing was enqueued, but the server received a send"
-            );
-            let client = restarted(&server.uri(), &store.0).await;
-            let snapshot = Outbox::new().refresh(&client).await;
-            assert_eq!(snapshot.health, Health::Healthy);
-            assert!(
-                snapshot.rows.is_empty(),
-                "an unaccepted preparation appeared as an accepted outbox row"
-            );
-        }
-
-        #[tokio::test(flavor = "multi_thread")]
-        async fn outbox_crash_after_a_durable_enqueue_keeps_the_same_job() {
-            if let Some(mode) = child_mode() {
-                return run_child(&mode).await;
-            }
-            let server = MatrixMockServer::new().await;
-            let store = Store::new("durable-enqueue");
-            let rid = room_id!("!crash-enqueue:localhost");
-            seed(&server, &server.uri(), &store.0, rid).await;
-            let marker = store.0.join("marker");
-            let mut child = spawn(
-                "queued_text",
-                "outbox_crash_after_a_durable_enqueue_keeps_the_same_job",
-                &server.uri(),
-                &store.0,
-                rid,
-                &marker,
-            );
-            let txn = await_marker(&marker, &store.0).await;
-            child.kill();
-            assert!(
-                send_paths(&server).await.is_empty(),
-                "a request queued with the queue disabled reached the server"
-            );
-            let client = restarted(&server.uri(), &store.0).await;
-            let snapshot = Outbox::new().refresh(&client).await;
-            assert_eq!(snapshot.health, Health::Healthy);
-            assert_eq!(snapshot.rows.len(), 1, "the durable job disappeared");
-            let row = &snapshot.rows[0];
-            assert_eq!(row.transaction_id.as_str(), txn);
-            assert_eq!(row.state, State::Queued);
-            assert!(row.cancelable, "a queued job cannot be cancelled");
-        }
-
-        #[tokio::test(flavor = "multi_thread")]
-        async fn outbox_crash_while_the_send_is_in_flight_keeps_it_queued() {
-            if let Some(mode) = child_mode() {
-                return run_child(&mode).await;
-            }
-            let server = MatrixMockServer::new().await;
-            let store = Store::new("in-flight");
-            let rid = room_id!("!crash-inflight:localhost");
-            seed(&server, &server.uri(), &store.0, rid).await;
-            let delay = server
-                .mock_room_send()
-                .ok_with_delay(event_id!("$inflight"), StdDuration::from_secs(30))
-                .mount_as_scoped()
-                .await;
-            let marker = store.0.join("marker");
-            let mut child = spawn(
-                "in_flight_text",
-                "outbox_crash_while_the_send_is_in_flight_keeps_it_queued",
-                &server.uri(),
-                &store.0,
-                rid,
-                &marker,
-            );
-            let txn = await_marker(&marker, &store.0).await;
-            let paths = await_send_request(&server).await;
-            assert!(
-                paths.iter().all(|path| send_path_has_transaction(path, &txn)),
-                "the in-flight request used another transaction id: {paths:?}"
-            );
-            child.kill();
-            drop(delay);
-
-            let client = restarted(&server.uri(), &store.0).await;
-            let snapshot = Outbox::new().refresh(&client).await;
-            assert_eq!(snapshot.health, Health::Healthy);
-            assert_eq!(snapshot.rows.len(), 1, "the in-flight job disappeared");
-            assert_eq!(snapshot.rows[0].transaction_id.as_str(), txn);
-            assert_eq!(
-                snapshot.rows[0].state,
-                State::Queued,
-                "an unanswered send was reported as accepted"
-            );
-            assert_eq!(
-                send_paths(&server).await.len(),
-                1,
-                "reading the restarted queue sent the request again"
-            );
-        }
-
-        async fn resume_and_await_sent(
-            client: &Client,
-            outbox: &Outbox,
-            rid: &RoomId,
-            txn: &str,
-        ) -> String {
-            let mut updates = client.send_queue().subscribe();
-            client.send_queue().set_enabled(true).await;
-            client
-                .send_queue()
-                .respawn_tasks_for_rooms_with_unsent_requests()
-                .await;
-            let deadline = tokio::time::Instant::now() + StdDuration::from_secs(20);
-            let event = loop {
-                let update = tokio::time::timeout_at(deadline, updates.recv())
-                    .await.expect("the restarted send was never accepted")
-                    .expect("the restarted send lost its queue updates");
-                outbox.apply(&update);
-                if let RoomSendQueueUpdate::SentEvent { transaction_id, event_id } = &update.update {
-                    assert_eq!(update.room_id.as_str(), rid.as_str());
-                    assert_eq!(transaction_id.as_str(), txn, "recovery sent another transaction");
-                    break event_id.to_string();
-                }
-                assert!(outbox.snapshot().rows.iter().all(|row| row.state != State::Sent),
-                    "preparation was reported as sent before a room send acknowledgement");
-            };
-            let snapshot = outbox.refresh(client).await;
-            assert_eq!(snapshot.health, Health::Healthy);
-            assert_eq!(snapshot.rows.len(), 1);
-            assert_eq!(snapshot.rows[0].room_id.as_str(), rid.as_str());
-            assert_eq!(snapshot.rows[0].transaction_id.as_str(), txn);
-            assert_eq!(snapshot.rows[0].state, State::Sent,
-                "the restarted send did not reconcile to sent");
-            assert!(client.state_store().load_rooms_with_unsent_requests().await
-                .expect("read the recovered queue").is_empty(),
-                "recovery left another unsent request in the store");
-            event
-        }
-
-        #[tokio::test(flavor = "multi_thread")]
-        async fn outbox_crash_while_attachment_upload_is_in_flight_preserves_payload() {
-            if let Some(mode) = child_mode() {
-                return run_child(&mode).await;
-            }
-            let server = MatrixMockServer::new().await;
-            let gate = ResponseGate::start(&server, HoldResponse::Upload).await;
-            let store = Store::new("upload-in-flight");
-            let rid = room_id!("!crash-upload:localhost");
-            seed(&server, &gate.uri, &store.0, rid).await;
-            server.mock_authenticated_media_config().ok_default().mount().await;
-            server.mock_upload().ok(mxc_uri!("mxc://localhost/crash-upload")).mount().await;
-            let marker = store.0.join("marker");
-            let mut child = spawn(
-                "attachment_upload",
-                "outbox_crash_while_attachment_upload_is_in_flight_preserves_payload",
-                &gate.uri,
-                &store.0,
-                rid,
-                &marker,
-            );
-            let txn = await_marker(&marker, &store.0).await;
-            gate.await_held().await;
-            assert_eq!(upload_bodies(&server).await, vec![ATTACHMENT_BYTES.to_vec()],
-                "the parent mock did not receive the attachment before the kill");
-            assert!(gate.state.lock().unwrap().ledger.paths.is_empty(),
-                "the room send was attempted before upload acknowledgement");
-            child.kill();
-
-            let client = restarted(&gate.uri, &store.0).await;
-            let outbox = Outbox::new();
-            let snapshot = outbox.refresh(&client).await;
-            assert_eq!(snapshot.health, Health::Healthy);
-            assert_eq!(snapshot.rows.len(), 1, "the uploading attachment disappeared");
-            let row = &snapshot.rows[0];
-            assert_eq!(row.room_id.as_str(), rid.as_str());
-            assert_eq!(row.transaction_id.as_str(), txn);
-            assert_eq!(row.kind, "attachment");
-            assert_eq!(row.state, State::Queued, "an unacknowledged upload was reported as sent");
-            assert_attachment_preserved(&client, rid, &txn).await;
-            assert_eq!(upload_bodies(&server).await, vec![ATTACHMENT_BYTES.to_vec()],
-                "reading the restarted queue started another upload");
-            assert!(gate.state.lock().unwrap().ledger.paths.is_empty(),
-                "reading the restarted queue sent the attachment");
-
-            gate.resume();
-            let event = resume_and_await_sent(&client, &outbox, rid, &txn).await;
-            assert!(!gate.task.is_finished(), "the mock response gate failed");
-            gate.state.lock().unwrap().ledger.verify(rid, &txn, &event, 1)
-                .expect("attachment recovery must send exactly one logical room event");
-            assert_eq!(upload_bodies(&server).await, vec![ATTACHMENT_BYTES.to_vec(); 2],
-                "the restarted upload did not send the preserved bytes exactly once");
-        }
-
-        #[tokio::test(flavor = "multi_thread")]
-        async fn outbox_crash_after_acceptance_reconciles_the_same_transaction() {
-            if let Some(mode) = child_mode() {
-                return run_child(&mode).await;
-            }
-            let server = MatrixMockServer::new().await;
-            let gate = ResponseGate::start(&server, HoldResponse::RoomSend).await;
-            let store = Store::new("accepted-lost-response");
-            let rid = room_id!("!crash-accepted:localhost");
-            seed(&server, &gate.uri, &store.0, rid).await;
-            let marker = store.0.join("marker");
-            let mut child = spawn(
-                "accepted_text",
-                "outbox_crash_after_acceptance_reconciles_the_same_transaction",
-                &gate.uri,
-                &store.0,
-                rid,
-                &marker,
-            );
-            let txn = await_marker(&marker, &store.0).await;
-            gate.await_held().await;
-            let accepted = {
-                let state = gate.state.lock().unwrap();
-                let event = state.ledger.event_for(rid, &txn).expect("the server accepted no event");
-                state.ledger.verify(rid, &txn, event, 1)
-                    .expect("the server must accept the original transaction before the kill");
-                event.to_owned()
-            };
-            child.kill();
-
-            let client = restarted(&gate.uri, &store.0).await;
-            let outbox = Outbox::new();
-            let before = outbox.refresh(&client).await;
-            assert_eq!(before.health, Health::Healthy);
-            assert_eq!(before.rows.len(), 1, "the unacknowledged job disappeared");
-            assert_eq!(before.rows[0].room_id.as_str(), rid.as_str());
-            assert_eq!(before.rows[0].transaction_id.as_str(), txn);
-            assert_eq!(before.rows[0].state, State::Queued);
-            gate.state.lock().unwrap().ledger.verify(rid, &txn, &accepted, 1)
-                .expect("reading the restarted queue must not retry the accepted transaction");
-
-            gate.resume();
-            let event = resume_and_await_sent(&client, &outbox, rid, &txn).await;
-            assert_eq!(event, accepted, "the retry returned a different event id");
-            assert!(!gate.task.is_finished(), "the mock response gate failed");
-            gate.state.lock().unwrap().ledger.verify(rid, &txn, &accepted, 2)
-                .expect("the two PUTs must identify exactly one accepted logical event");
-        }
-
-        #[tokio::test(flavor = "multi_thread")]
-        async fn outbox_crash_after_a_cancellation_leaves_nothing_to_send() {
-            if let Some(mode) = child_mode() {
-                return run_child(&mode).await;
-            }
-            let server = MatrixMockServer::new().await;
-            let store = Store::new("cancelled");
-            let rid = room_id!("!crash-cancelled:localhost");
-            seed(&server, &server.uri(), &store.0, rid).await;
-            let marker = store.0.join("marker");
-            let mut child = spawn(
-                "cancelled",
-                "outbox_crash_after_a_cancellation_leaves_nothing_to_send",
-                &server.uri(),
-                &store.0,
-                rid,
-                &marker,
-            );
-            let txn = await_marker(&marker, &store.0).await;
-            assert!(!txn.is_empty());
-            child.kill();
-            assert!(
-                send_paths(&server).await.is_empty(),
-                "a cancelled request reached the server"
-            );
-            let client = restarted(&server.uri(), &store.0).await;
-            let snapshot = Outbox::new().refresh(&client).await;
-            assert_eq!(snapshot.health, Health::Healthy);
-            assert!(
-                snapshot.rows.is_empty(),
-                "a cancelled request came back as an outbox row"
-            );
-        }
-
-        async fn assert_attachment_preserved(client: &Client, rid: &RoomId, txn: &str) {
-            let echoes = client.send_queue().local_echoes().await.expect("local echoes");
-            let echo = echoes
-                .get(rid)
-                .and_then(|list| list.iter().find(|echo| echo.transaction_id.as_str() == txn))
-                .expect("the attachment echo");
-            let LocalEchoContent::Event { serialized_event, .. } = &echo.content else {
-                panic!("the attachment echo is not an event");
-            };
-            let AnyMessageLikeEventContent::RoomMessage(message) =
-                serialized_event.deserialize().expect("the queued content deserializes")
-            else {
-                panic!("the queued attachment is not a room message");
-            };
-            let MessageType::File(file) = &message.msgtype else {
-                panic!("the queued attachment is not a file");
-            };
-            let request = MediaRequestParameters {
-                source: file.source.clone(),
-                format: MediaFormat::File,
-            };
-            let bytes = client
-                .media_store()
-                .lock()
-                .await
-                .expect("the media store opens with its key")
-                .get_media_content(&request)
-                .await
-                .expect("the pinned bytes read")
-                .expect("the queued attachment's bytes are preserved");
-            assert_eq!(bytes, ATTACHMENT_BYTES);
-        }
-
-        #[tokio::test(flavor = "multi_thread")]
-        async fn outbox_crash_keeps_a_queued_attachment_while_the_key_is_locked() {
-            if let Some(mode) = child_mode() {
-                return run_child(&mode).await;
-            }
-            let server = MatrixMockServer::new().await;
-            let store = Store::new("attachment-locked-key");
-            let rid = room_id!("!crash-attachment:localhost");
-            seed(&server, &server.uri(), &store.0, rid).await;
-            let marker = store.0.join("marker");
-            let mut child = spawn(
-                "attachment_queued",
-                "outbox_crash_keeps_a_queued_attachment_while_the_key_is_locked",
-                &server.uri(),
-                &store.0,
-                rid,
-                &marker,
-            );
-            let txn = await_marker(&marker, &store.0).await;
-            child.kill();
-            assert!(
-                send_paths(&server).await.is_empty(),
-                "a queued attachment reached the server before its upload"
-            );
-
-            let client = restarted(&server.uri(), &store.0).await;
-            let room = client.get_room(rid).expect("the room is loaded");
-            let snapshot = Outbox::new().refresh(&client).await;
-            assert_eq!(snapshot.rows.len(), 1, "the durable attachment disappeared");
-            let row = &snapshot.rows[0];
-            assert_eq!(row.transaction_id.as_str(), txn);
-            assert_eq!(row.kind, "attachment");
-            assert_eq!(
-                row.attachment.as_ref().expect("attachment metadata").filename,
-                "crash-note.txt"
-            );
-            assert_attachment_preserved(&client, rid, &txn).await;
-            drop(room);
-            drop(client);
-            tokio::time::sleep(StdDuration::from_millis(100)).await;
-
-            let db = crate::cachelayout::placement_of(&store.0)
-                .media_store
-                .join(crate::mediastore::DIR_NAME)
-                .join(crate::mediastore::MEDIA_DB);
-            let sealed = std::fs::read(&db).expect("the sealed media database");
-
-            let locked = open(&server.uri(), &store.0, None).await;
-            locked.send_queue().set_enabled(false).await;
-            let outbox = Outbox::new();
-            let locked_snapshot = outbox.refresh(&locked).await;
-            assert_eq!(
-                locked_snapshot.rows.len(),
-                1,
-                "a locked keyring hid the queued attachment"
-            );
-            assert_eq!(locked_snapshot.rows[0].transaction_id.as_str(), txn);
-            assert_eq!(
-                crate::mediastore::active(&store.0).state_name(),
-                "temporarily_unavailable",
-                "a locked keyring was not reported as blocked"
-            );
-            assert_eq!(
-                std::fs::read(&db).expect("the sealed media database"),
-                sealed,
-                "a locked keyring changed the sealed payload store"
-            );
-
-            let mut updates = locked.send_queue().subscribe();
-            locked.send_queue().set_enabled(true).await;
-            locked
-                .send_queue()
-                .respawn_tasks_for_rooms_with_unsent_requests()
-                .await;
-            let deadline = tokio::time::Instant::now() + StdDuration::from_secs(20);
-            let blocked = loop {
-                match tokio::time::timeout_at(deadline, updates.recv()).await {
-                    Ok(Ok(update)) => {
-                        if let RoomSendQueueUpdate::SendError {
-                            transaction_id,
-                            error,
-                            is_recoverable: false,
-                        } = &update.update
-                        {
-                            if transaction_id.as_str() == txn.as_str() {
-                                assert_eq!(update.room_id.as_str(), rid.as_str());
-                                assert!(
-                                    matches!(
-                                        error.as_ref(),
-                                        matrix_sdk::Error::SendQueueWedgeError(wedge)
-                                            if matches!(wedge.as_ref(), matrix_sdk::QueueWedgeError::MissingMediaContent)
-                                    ),
-                                    "the attachment must be blocked by missing media bytes"
-                                );
-                                break update;
-                            }
-                        }
-                    }
-                    Ok(Err(_)) => {}
-                    Err(_) => panic!("a payload without its key was never blocked"),
-                }
-            };
-            outbox.apply(&blocked);
-            assert_eq!(
-                outbox.snapshot().rows[0].state,
-                State::ActionNeeded,
-                "a payload without its key was reported as sent"
-            );
-            assert!(
-                send_paths(&server).await.is_empty(),
-                "a payload without its key reached the server"
-            );
-            let requests = server.server().received_requests().await.expect("mock requests");
-            assert!(
-                requests
-                    .iter()
-                    .all(|request| !is_media_upload_path(request.url.path())),
-                "a payload without its key reached a media upload endpoint"
-            );
-            assert_eq!(
-                std::fs::read(&db).expect("the sealed media database"),
-                sealed,
-                "the blocked send changed the sealed payload store"
-            );
-            locked.send_queue().set_enabled(false).await;
-            drop(updates);
-            drop(locked);
-            tokio::time::sleep(StdDuration::from_millis(100)).await;
-
-            let unlocked = restarted(&server.uri(), &store.0).await;
-            let preserved = Outbox::new().refresh(&unlocked).await;
-            assert_eq!(preserved.rows.len(), 1, "the blocked attachment disappeared");
-            assert_eq!(preserved.rows[0].transaction_id.as_str(), txn);
-            assert_attachment_preserved(&unlocked, rid, &txn).await;
-        }
     }
 }

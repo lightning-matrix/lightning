@@ -7,7 +7,6 @@
 #include <QHash>
 #include <QRegularExpression>
 #include <QSet>
-#include <QStringList>
 #include <QVariantMap>
 #include <QtTest>
 
@@ -42,7 +41,6 @@ struct World {
     QHash<QString, int> preview;
     bool notificationsEnabled = true;
     QString currentRoomId;
-    QStringList roomsVisibleAtLatest;
     std::optional<FakeThread> thread;
     bool activeRoomAtLatest = false;
     bool activeRoomHydrating = false;
@@ -123,7 +121,7 @@ NotificationContextInputs gather(const World &w, const QString &roomId,
     in.eventThreadRootId = event.threadRootId;
     in.fromThread = fromThread;
     in.currentRoomId = w.currentRoomId;
-    in.roomsVisibleAtLatest = w.roomsVisibleAtLatest;
+    in.activeRoomAtLatest = w.activeRoomAtLatest;
     in.activeRoomHydrating = w.activeRoomHydrating;
     in.threadPanelPresent = w.thread.has_value();
     in.threadPanelRootId = w.thread ? w.thread->rootEventId() : QString();
@@ -207,8 +205,6 @@ private Q_SLOTS:
             w.currentRoomId = current;
             w.thread = panel;
             w.activeRoomAtLatest = atLatest;
-            w.roomsVisibleAtLatest = (atLatest && !current.isEmpty())
-                ? QStringList{current} : QStringList{};
             w.activeRoomHydrating = hydr;
             const int n = compared;
             w.theme = n % 11;
@@ -265,7 +261,6 @@ private Q_SLOTS:
         World w = baseWorld();
         w.currentRoomId = kRoomA;
         w.activeRoomAtLatest = true;
-        w.roomsVisibleAtLatest = {kRoomA};
         w.thread = FakeThread{QStringLiteral("$root"), false};
         TimelineEvent ev;
         ev.eventId = QStringLiteral("$e");
@@ -293,55 +288,6 @@ private Q_SLOTS:
         QCOMPARE(NotificationContextBuilder::build(gather(w, kRoomB, ev, false))
                      .roomName,
                  kRoomB);
-    }
-
-    void everyVisibleRoomAtLatestSuppressesItsOwnNotifications()
-    {
-        World w = baseWorld();
-        w.currentRoomId = kRoomA;
-        w.roomsVisibleAtLatest = { kRoomA, kRoomB };
-        TimelineEvent ev;
-        ev.eventId = QStringLiteral("$e");
-        ev.sender = kSender;
-
-        QVERIFY(NotificationContextBuilder::build(gather(w, kRoomA, ev, false))
-                    .roomVisibleAtLatest);
-        QVERIFY(NotificationContextBuilder::build(gather(w, kRoomB, ev, false))
-                    .roomVisibleAtLatest);
-        const QString other = QStringLiteral("!gamma:example.org");
-        QVERIFY(!NotificationContextBuilder::build(gather(w, other, ev, false))
-                     .roomVisibleAtLatest);
-
-        w.roomsVisibleAtLatest = { kRoomB };
-        QVERIFY(!NotificationContextBuilder::build(gather(w, kRoomA, ev, false))
-                     .roomVisibleAtLatest);
-        QVERIFY(NotificationContextBuilder::build(gather(w, kRoomB, ev, false))
-                    .roomVisibleAtLatest);
-    }
-
-    void singlePaneInputIsTheOldRule()
-    {
-        for (const QString &current : { kRoomA, kRoomB, QString() })
-        for (const bool atLatest : { false, true }) {
-            World w = baseWorld();
-            w.currentRoomId = current;
-            w.activeRoomAtLatest = atLatest;
-            w.roomsVisibleAtLatest = (atLatest && !current.isEmpty())
-                ? QStringList{current} : QStringList{};
-            TimelineEvent ev;
-            ev.eventId = QStringLiteral("$e");
-            ev.sender = kSender;
-            for (const QString &room : { kRoomA, kRoomB }) {
-                const NotificationManager::Context built =
-                    NotificationContextBuilder::build(gather(w, room, ev, false));
-                const NotificationManager::Context oracle =
-                    oldContextFor(w, room, ev, false);
-                QVERIFY2(built == oracle,
-                         qPrintable(QStringLiteral("room %1:\n  old: %2\n  new: %3")
-                                        .arg(room, describe(oracle),
-                                             describe(built))));
-            }
-        }
     }
 
     void theAccountIsCopiedAndEmptyByDefault()
@@ -402,7 +348,7 @@ private Q_SLOTS:
         QVERIFY2(open >= 0 && close > open, "NotificationContextInputs not found");
         QSet<QString> fields;
         const QRegularExpression decl(
-            QStringLiteral(R"re(^\s*(?:QStringList|QString|bool|int)\s+(\w+)\b)re"),
+            QStringLiteral(R"re(^\s*(?:QString|bool|int)\s+(\w+)\b)re"),
             QRegularExpression::MultilineOption);
         for (auto it = decl.globalMatch(header.mid(open, close - open)); it.hasNext();)
             fields.insert(it.next().captured(1));
@@ -428,14 +374,13 @@ private Q_SLOTS:
             {QStringLiteral("eventThreadRootId"), QStringLiteral("event.threadRootId")},
             {QStringLiteral("fromThread"), QStringLiteral("fromThread")},
             {QStringLiteral("currentRoomId"), QStringLiteral("m_currentRoomId")},
-            {QStringLiteral("roomsVisibleAtLatest"), QStringLiteral(
-                 "m_panes ? m_panes->visibleRoomsAtLatest() : QStringList{}")},
+            {QStringLiteral("activeRoomAtLatest"), QStringLiteral("m_activeRoomAtLatest")},
             {QStringLiteral("activeRoomHydrating"), QStringLiteral("m_activeRoomHydrating")},
-            {QStringLiteral("threadPanelPresent"), QStringLiteral("focusedPane()->thread() != nullptr")},
+            {QStringLiteral("threadPanelPresent"), QStringLiteral("m_thread != nullptr")},
             {QStringLiteral("threadPanelRootId"), QStringLiteral(
-                 "focusedPane()->thread() ? focusedPane()->thread()->rootEventId() : QString()")},
+                 "m_thread ? m_thread->rootEventId() : QString()")},
             {QStringLiteral("threadPanelAtLatest"), QStringLiteral(
-                 "focusedPane()->thread() && focusedPane()->thread()->viewerAtLatest()")},
+                 "m_thread && m_thread->viewerAtLatest()")},
             {QStringLiteral("initialSyncComplete"),
              QStringLiteral("m_client->initialSyncDone()")},
             {QStringLiteral("soundMode"), QStringLiteral("m_settings->notificationSound()")},

@@ -6,12 +6,8 @@
 #include <QQmlEngine>
 #include <QQmlExpression>
 #include <QQuickItem>
-#include <QQuickTextDocument>
-#include <QScopeGuard>
 #include <QQuickWindow>
 #include <QTemporaryDir>
-#include <QTextBlock>
-#include <QTextDocument>
 
 #include "app/AppController.h"
 #include "app/SettingsManager.h"
@@ -60,13 +56,6 @@ class ThreadComposerVimQmlTest : public QObject
     {
         for (const QChar c : keys)
             QTest::keyClick(m_window, c.toLatin1());
-    }
-
-    void typeUnicode(const QString &text)
-    {
-        for (const QChar c : text)
-            QTest::sendKeyEvent(QTest::Click, m_window, Qt::Key_unknown,
-                                QString(c), Qt::NoModifier);
     }
 
     void openThreadPanel()
@@ -122,17 +111,6 @@ class ThreadComposerVimQmlTest : public QObject
         };
     }
 
-    QString nonRootThreadEventId() const
-    {
-        auto *thread = m_controller->thread();
-        for (int row = 0; row < thread->model()->rowCount(); ++row) {
-            const QString id = thread->model()->eventIdAt(row);
-            if (!id.isEmpty() && id != thread->rootEventId())
-                return id;
-        }
-        return {};
-    }
-
     // Types ":lc_b" into the thread composer and accepts the popup row with `url`.
     void pickThreadEmoticon(const QString &url)
     {
@@ -141,9 +119,7 @@ class ThreadComposerVimQmlTest : public QObject
         editor->forceActiveFocus();
         QTRY_VERIFY(editor->hasActiveFocus());
         type(QStringLiteral("x :lc_b"));
-        auto *panel = item("threadPanel");
-        QVERIFY(panel);
-        auto *popup = panel->findChild<QObject *>(
+        auto *popup = m_window->findChild<QObject *>(
             QStringLiteral("threadEmojiCompletionPopup"));
         QVERIFY(popup);
         QTRY_VERIFY(popup->property("visible").toBool());
@@ -295,140 +271,6 @@ ApplicationWindow {
                                 .arg(e.x()).arg(e.y()).arg(e.width()).arg(e.height())));
     }
 
-    void mixedDirectionParagraphsKeepTheirOwnDirection_data()
-    {
-        QTest::addColumn<QString>("mode");
-        QTest::newRow("markdown") << QStringLiteral("markdown");
-        QTest::newRow("rich") << QStringLiteral("rich");
-    }
-
-    void mixedDirectionParagraphsKeepTheirOwnDirection()
-    {
-        QFETCH(QString, mode);
-        m_controller->settings()->setComposerMode(mode);
-        openThreadPanel();
-        auto *editor = item(mode == QLatin1String("rich")
-                                ? "threadRichInput" : "threadComposerInput");
-        QVERIFY(editor);
-        auto *quickDoc =
-            editor->property("textDocument").value<QQuickTextDocument *>();
-        QVERIFY(quickDoc);
-        QTextDocument *doc = quickDoc->textDocument();
-        QVERIFY(doc);
-
-        const QString arabic =
-            QString::fromUtf8("\xd9\x85\xd8\xb1\xd8\xad\xd8\xa8\xd8\xa7");
-        m_controller->thread()->setText(
-            QStringLiteral("Hello world\n\n") + arabic
-            + QStringLiteral(" !room:example.org"));
-        QTRY_VERIFY2(doc->blockCount() >= 2,
-                     "the thread composer never took the text");
-        QCOMPARE(doc->firstBlock().textDirection(), Qt::LeftToRight);
-        QVERIFY2(doc->lastBlock().textDirection() == Qt::RightToLeft,
-                 qPrintable(QStringLiteral(
-                     "the Arabic paragraph was laid out %1")
-                     .arg(doc->lastBlock().textDirection() == Qt::LeftToRight
-                              ? QStringLiteral("left to right")
-                              : QStringLiteral("in no direction"))));
-        QVERIFY(doc->lastBlock().text().contains(arabic));
-        QVERIFY(doc->lastBlock().text().contains(
-            QStringLiteral("!room:example.org")));
-    }
-
-    void undoRemovesTypedMixedDirectionText_data()
-    {
-        QTest::addColumn<QString>("mode");
-        QTest::newRow("markdown") << QStringLiteral("markdown");
-        QTest::newRow("rich") << QStringLiteral("rich");
-    }
-
-    void undoRemovesTypedMixedDirectionText()
-    {
-        QFETCH(QString, mode);
-        auto *settings = m_controller->settings();
-        settings->setComposerMode(mode);
-        const bool enterNewline = settings->enterInsertsNewline();
-        const auto restoreEnter =
-            qScopeGuard([&] { settings->setEnterInsertsNewline(enterNewline); });
-        settings->setEnterInsertsNewline(true);
-        openThreadPanel();
-        auto *editor = item(mode == QLatin1String("rich")
-                                ? "threadRichInput" : "threadComposerInput");
-        QVERIFY(editor);
-        auto *quickDoc =
-            editor->property("textDocument").value<QQuickTextDocument *>();
-        QVERIFY(quickDoc);
-        QTextDocument *doc = quickDoc->textDocument();
-        QVERIFY(doc);
-        QMetaObject::invokeMethod(editor, "forceActiveFocus");
-        QTRY_VERIFY(editor->hasActiveFocus());
-
-        type(QStringLiteral("Hello"));
-        QTest::keyClick(m_window, Qt::Key_Return);
-        const QString arabic =
-            QString::fromUtf8("\xd9\x85\xd8\xb1\xd8\xad\xd8\xa8\xd8\xa7");
-        typeUnicode(arabic);
-        QTRY_VERIFY2(doc->toPlainText().contains(arabic),
-                     "the thread input never took the Arabic word");
-        QTRY_COMPARE(doc->lastBlock().textDirection(), Qt::RightToLeft);
-
-        bool gone = false;
-        for (int step = 0; step < 20 && !gone; ++step) {
-            QTest::keyClick(m_window, Qt::Key_Z, Qt::ControlModifier);
-            QTest::qWait(40);
-            gone = !doc->toPlainText().contains(arabic);
-        }
-        QVERIFY2(gone, qPrintable(QStringLiteral(
-                     "20 undos left '%1': the direction write is its own undo step")
-                     .arg(doc->toPlainText())));
-        QVERIFY2(doc->isRedoAvailable(),
-                 "an undo left no redo: the direction write cleared the redo stack");
-    }
-
-    void escapeEntersNormalBeforeCancellingAReply()
-    {
-        m_controller->settings()->setVimComposer(true);
-        openThreadPanel();
-        auto *editor = item("threadComposerInput");
-        QVERIFY(editor);
-        editor->forceActiveFocus();
-        QTRY_VERIFY(editor->hasActiveFocus());
-        auto *thread = m_controller->thread();
-        const QString target = nonRootThreadEventId();
-        QVERIFY(!target.isEmpty());
-        thread->beginReply(target);
-        QTRY_VERIFY(thread->inReply());
-
-        QTest::keyClick(m_window, Qt::Key_Escape);
-        QVERIFY(vim()->normal());
-        QVERIFY(thread->inReply());
-        QVERIFY(thread->active());
-
-        QTest::keyClick(m_window, Qt::Key_Escape);
-        QVERIFY(!thread->inReply());
-        QVERIFY(thread->active());
-        QVERIFY(vim()->normal());
-    }
-
-    void withVimOffEscapeCancelsAReplyAtOnce()
-    {
-        openThreadPanel();
-        auto *editor = item("threadComposerInput");
-        QVERIFY(editor);
-        editor->forceActiveFocus();
-        QTRY_VERIFY(editor->hasActiveFocus());
-        auto *thread = m_controller->thread();
-        const QString target = nonRootThreadEventId();
-        QVERIFY(!target.isEmpty());
-        thread->beginReply(target);
-        QTRY_VERIFY(thread->inReply());
-
-        QTest::keyClick(m_window, Qt::Key_Escape);
-        QVERIFY(!thread->inReply());
-        QVERIFY(thread->active());
-        QVERIFY(!vim()->normal());
-    }
-
     void withVimOffEscapeStillClosesThePanel()
     {
         openThreadPanel();
@@ -504,19 +346,17 @@ ApplicationWindow {
         QTRY_VERIFY(plus->isEnabled() && plus->width() > 0);
         if (!testsupport::clickWhenSettled(m_window, plus))
             return;
-        auto *panel = item("threadPanel");
-        QVERIFY(panel);
-        auto *menu = panel->findChild<QObject *>(QStringLiteral("threadAttachMenu"));
+        auto *menu = m_window->findChild<QObject *>(QStringLiteral("threadAttachMenu"));
         QVERIFY2(menu, "the thread + has no menu");
         QTRY_VERIFY(menu->property("opened").toBool());
-        auto *pollItem = menu->findChild<QQuickItem *>(
+        auto *pollItem = m_window->findChild<QQuickItem *>(
             QStringLiteral("threadCreatePollMenuItem"));
         QVERIFY(pollItem);
         QTRY_VERIFY(pollItem->isVisible() && pollItem->isEnabled() && pollItem->width() > 0);
         if (!testsupport::clickWhenSettled(m_window, pollItem))
             return;
 
-        auto *dialog = panel->findChild<QObject *>(QStringLiteral("threadCreatePollDialog"));
+        auto *dialog = m_window->findChild<QObject *>(QStringLiteral("threadCreatePollDialog"));
         QVERIFY(dialog);
         QTRY_VERIFY(dialog->property("opened").toBool());
         auto *content = dialog->property("contentItem").value<QQuickItem *>();

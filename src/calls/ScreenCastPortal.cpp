@@ -69,9 +69,9 @@ void closePortalObject(const QString &path, const char *interface)
         QStringLiteral("Close")));
 }
 
-constexpr uint kCursorHidden = ScreenCastPortal::HiddenCursor;
-constexpr uint kCursorEmbedded = ScreenCastPortal::EmbeddedCursor;
-constexpr uint kCursorMetadata = ScreenCastPortal::MetadataCursor;
+constexpr uint kCursorHidden = 1;
+constexpr uint kCursorEmbedded = 2;
+constexpr uint kCursorMetadata = 4;
 #endif
 }
 
@@ -191,8 +191,6 @@ void ScreenCastPortal::retire()
 {
     ++m_generation;
     m_busy = false;
-    m_cursorMode = NoCursor;
-    m_sourceType = 0;
     m_requestTimeout.stop();
     m_answerWatchdog.stop();
 #ifdef HAVE_QT_DBUS
@@ -272,8 +270,6 @@ void ScreenCastPortal::requestShare(int types, int preparationBoundMs,
 
     m_cancelled = false;
     m_busy = true;
-    m_cursorMode = NoCursor;
-    m_sourceType = 0;
     m_requestTimeout.start();
     m_pickerBoundMs = pickerBoundMs;
     armAnswerWatchdog(preparationBoundMs);
@@ -400,7 +396,6 @@ void ScreenCastPortal::negotiateSources(int types)
                                         "pointer into the picture; it will "
                                         "not be visible cursor_mode="
                                      << cursorMode;
-                m_cursorMode = cursorMode;
                 int offered = types;
                 const QVariant sourceTypes =
                     properties.value(QStringLiteral("AvailableSourceTypes"));
@@ -571,9 +566,6 @@ void ScreenCastPortal::handleStreams(const QVariantMap &results)
         argument.endStructure();
         if (!found) {
             nodeId = id;
-            const auto type = properties.constFind(QStringLiteral("source_type"));
-            if (type != properties.cend())
-                m_sourceType = type->toUInt();
             const auto it = properties.constFind(QStringLiteral("pipewire-serial"));
             if (it != properties.cend()) {
                 if (it->metaType().id() == QMetaType::ULongLong)
