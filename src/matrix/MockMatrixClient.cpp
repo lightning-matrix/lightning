@@ -912,7 +912,7 @@ void MockMatrixClient::sendSticker(const QString &roomId, const QString &rootId,
         Q_EMIT eventAppended(roomId, ev);
     ackAfter(150, roomId, ev.eventId);
     const QString timelineId = threadTimelineId(roomId, rootId);
-    if (!rootId.isEmpty() && m_openThreadTimelineId == timelineId) {
+    if (!rootId.isEmpty() && m_openThreadTimelineIds.contains(timelineId)) {
         TimelineEvent threadCopy = ev;
         threadCopy.roomId = timelineId;
         m_timelines[timelineId].append(threadCopy);
