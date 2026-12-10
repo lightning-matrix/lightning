@@ -1405,6 +1405,42 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     m_sharedPlaybackPlayer->setMediaBridge(m_mediaBridge.get());
     m_sharedPlaybackPlayer->setAudibility(m_playback.get());
     m_sharedPlaybackPlayer->setSharedPlayback(m_sharedPlayback.get());
+    connect(m_mediaBridge.get(), &MediaBridge::eventMediaInvalidated, this,
+            [this](const QString &roomId, const QString &eventId) {
+                if (!m_sharedPlayback || !m_sharedPlaybackPlayer)
+                    return;
+                if (m_sharedPlayback->roomId() == roomId
+                    && m_sharedPlayback->sourceEventId() == eventId) {
+                    m_sharedPlaybackPlayer->handleSourceInvalidated(
+                        QStringLiteral("redacted"));
+                }
+            });
+    connect(m_client.get(), &MatrixClient::eventRedacted, this,
+            [this](const QString &roomId, const QString &eventId) {
+                if (!m_sharedPlayback)
+                    return;
+                if (m_sharedPlayback->roomId() == roomId
+                    && m_sharedPlayback->sessionId() == eventId) {
+                    m_sharedPlayback->handleSessionInvalidated();
+                }
+            });
+    connect(m_client.get(), &MatrixClient::eventChangedAt, this,
+            [this](const QString &timelineId, int, const TimelineEvent &event) {
+                if (!m_sharedPlayback || !m_sharedPlaybackPlayer
+                    || MatrixClient::isContextTimelineId(timelineId))
+                    return;
+                const QString source = m_sharedPlayback->sourceEventId();
+                if (source.isEmpty() || (event.eventId != source
+                                         && event.replacesEventId != source))
+                    return;
+                if (event.redacted) {
+                    m_sharedPlaybackPlayer->handleSourceInvalidated(
+                        QStringLiteral("redacted"));
+                } else if (event.edited) {
+                    m_sharedPlaybackPlayer->handleSourceInvalidated(
+                        QStringLiteral("edited"));
+                }
+            });
     connect(m_client.get(), &MatrixClient::productEventFinished, this,
             [this](quint64 opId, int kind, const QString &roomId,
                    const QString &, const QString &sessionId, quint64,
@@ -1488,9 +1524,20 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     connect(m_client.get(), &MatrixClient::loginSucceeded, this,
             [this](const QString &userId) {
                 m_sharedPlayback->setAccount(userId, 1);
+                m_sharedPlaybackPlayer->setAccount(userId, 1);
             });
     connect(m_client.get(), &MatrixClient::loggedOut, this, [this] {
         m_sharedPlayback->setAccount(QString(), 0);
+        m_sharedPlaybackPlayer->setAccount(QString(), 0);
+    });
+    connect(this, &AppController::accountSwitchingChanged, this, [this] {
+        if (!m_accountSwitching)
+            return;
+        clearSharedPlaybackInvitation();
+        if (m_sharedPlaybackPlayer)
+            m_sharedPlaybackPlayer->unload();
+        if (m_sharedPlayback)
+            m_sharedPlayback->leave();
     });
     connect(m_client.get(), &MatrixClient::roomMembershipLost, this,
             [this](const QString &roomId, const QString &, const QString &) {
@@ -3156,7 +3203,8 @@ true, ringSeconds, acceptOffered,
     connect(this, &AppController::currentRoomIdChanged, this,
             checkVoiceRedaction);
     const auto voiceCallWasLive = std::make_shared<bool>(false);
-    const auto pauseVoiceForCall = [this, voiceCallWasLive] {
+    const auto sharedCallWasLive = std::make_shared<bool>(false);
+    const auto pauseForCall = [this, voiceCallWasLive, sharedCallWasLive] {
         using CallState = CallController::State;
         const auto oneToOne = m_calls->state();
         const bool callLive = oneToOne == CallState::Inviting
@@ -3168,11 +3216,16 @@ true, ringSeconds, acceptOffered,
         else if (!callLive && *voiceCallWasLive)
             m_voicePlayback->resumeAfterCall();
         *voiceCallWasLive = callLive;
+        if (callLive && !*sharedCallWasLive)
+            m_sharedPlayback->handleCallStarted();
+        else if (!callLive && *sharedCallWasLive)
+            m_sharedPlayback->handleCallEnded();
+        *sharedCallWasLive = callLive;
     };
     connect(m_calls.get(), &CallController::stateChanged, this,
-            pauseVoiceForCall);
+            pauseForCall);
     connect(m_groupCall.get(), &SfuCallController::stateChanged, this,
-            pauseVoiceForCall);
+            pauseForCall);
     primaryPane()->thread()->setClient(m_client.get());
     m_eventContext->setClient(m_client.get());
     primaryPane()->thread()->setDraftStore(m_draftStore.get());
@@ -4850,6 +4903,10 @@ void AppController::prepareForShutdown()
         m_sessionPool->beginQuit();
     }
 
+    if (m_sharedPlaybackPlayer)
+        m_sharedPlaybackPlayer->unload();
+    if (m_sharedPlayback)
+        m_sharedPlayback->leave();
     if (m_playback) {
         stalltrace::Scope stallScope("quit-stop-playback");
         if (m_voicePlayback)

@@ -129,6 +129,7 @@ public:
     void handleDisconnected();
     void handleReconnected();
     void handleMembershipLost();
+    void handleSessionInvalidated();
     void setAccount(const QString &userId, quint64 generation);
     void setViewGeneration(quint64 generation);
     void handlePlaybackEvent(const QString &roomId, const QString &sessionId,
@@ -139,6 +140,7 @@ public:
 
     // Test seam: production uses steady_clock milliseconds.
     void setMonotonicClockForTest(std::function<qint64()> clock);
+    bool timerActiveForTest() const;
     void tick(qint64 nowMs);
 
 Q_SIGNALS:
@@ -247,6 +249,7 @@ private:
     QString m_sourceRevision;
     QString m_accountId;
     quint64 m_accountGeneration = 0;
+    quint64 m_sessionAccountGeneration = 0;
     quint64 m_viewGeneration = 0;
     quint64 m_sessionGeneration = 0;
     quint64 m_consentGeneration = 0;
