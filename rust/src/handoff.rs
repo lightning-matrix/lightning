@@ -2077,6 +2077,29 @@ mod tests {
                 src_device_on_tgt.is_verified_with_cross_signing(),
                 "fixture: the source device is verified with cross-signing on the target"
             );
+            {
+                use std::ops::Deref as _;
+                let machine = tgt
+                    .olm_machine_for_testing()
+                    .await
+                    .expect("olm machine present");
+                let machine = machine.as_ref().expect("olm machine");
+                let base_device = src_device_on_tgt.deref().clone();
+                let (requests, withheld) = machine
+                    .encrypt_content_for_devices(
+                        vec![base_device],
+                        EVENT_TYPE,
+                        &content(Op::Request),
+                        CollectStrategy::IdentityBasedStrategy,
+                    )
+                    .await
+                    .expect("encrypt content for devices");
+                assert!(
+                    withheld.is_empty(),
+                    "withheld: {withheld:?} after {} request(s)",
+                    requests.len()
+                );
+            }
             let raw = Raw::new(&content(Op::Request))
                 .expect("raw content")
                 .cast_unchecked::<AnyToDeviceEventContent>();
