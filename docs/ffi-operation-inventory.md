@@ -47,8 +47,8 @@ specification.
 
 ## Totals
 
-- Exported declarations: **366** (338 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
-- Kinds: accepted 159, send 72, auth 35, sub 36, sync 36, control 15, job 13.
+- Exported declarations: **367** (339 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
+- Kinds: accepted 160, send 72, auth 35, sub 36, sync 36, control 15, job 13.
 - Asynchronous rows without a usable correlation key: **51** (recorded per row above).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **55**
   (31 legacy-contract, 24 fire-and-forget).
