@@ -760,7 +760,9 @@ quint64 MockMatrixClient::appendThreadAttachment(const QString &roomId,
         emitThreadList(roomId);
 
     QTimer::singleShot(50, this, [this, opId, roomId] {
-        Q_EMIT attachmentQueueFinished(opId, roomId, true, QString());
+        Q_EMIT attachmentQueueFinished(
+            opId, roomId, true, QString(), true,
+            QStringLiteral("mock-%1").arg(opId));
     });
     return opId;
 }
@@ -848,7 +850,9 @@ quint64 MockMatrixClient::appendRoomAttachment(const QString &roomId,
     Q_EMIT eventAppended(roomId, ev);
     ackAfter(150, roomId, ev.eventId);
     QTimer::singleShot(50, this, [this, opId, roomId] {
-        Q_EMIT attachmentQueueFinished(opId, roomId, true, QString());
+        Q_EMIT attachmentQueueFinished(
+            opId, roomId, true, QString(), true,
+            QStringLiteral("mock-%1").arg(opId));
     });
     return opId;
 }
@@ -913,7 +917,9 @@ quint64 MockMatrixClient::prepareScheduledMedia(
     }).toJson(QJsonDocument::Compact));
     QTimer::singleShot(50, this, [this, opId, roomId, content] {
         Q_EMIT scheduledMediaPrepared(opId, roomId, true, false, content);
-        Q_EMIT attachmentQueueFinished(opId, roomId, true, QString());
+        Q_EMIT attachmentQueueFinished(
+            opId, roomId, true, QString(), true,
+            QStringLiteral("mock-%1").arg(opId));
     });
     return opId;
 }
