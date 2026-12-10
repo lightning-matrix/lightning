@@ -9,13 +9,22 @@
 
 class MatrixClient;
 
-// Owns the publish state of one open document: the root becomes editable only
-// after the SDK reports its server event id, and edit status comes from the
-// durable queue rather than from a local cache.
+// Owns one account-bound editor. Identity (account, room, root) is captured
+// at open/create and never follows pane focus or later account changes; a
+// retired scope clears its text. The root becomes editable only after the
+// SDK reports its server event id, and edit status comes from the durable
+// queue rather than from a local cache.
 class DocumentController : public QObject
 {
     Q_OBJECT
-    Q_PROPERTY(QString documentId READ documentId NOTIFY changed)
+    Q_PROPERTY(QString accountId READ accountId NOTIFY scopeChanged)
+    Q_PROPERTY(QString roomId READ roomId NOTIFY scopeChanged)
+    Q_PROPERTY(QString documentId READ documentId NOTIFY scopeChanged)
+    Q_PROPERTY(QString text READ text NOTIFY textChanged)
+    Q_PROPERTY(int selectionStart READ selectionStart NOTIFY textChanged)
+    Q_PROPERTY(int selectionEnd READ selectionEnd NOTIFY textChanged)
+    Q_PROPERTY(QStringList heads READ heads NOTIFY textChanged)
+    Q_PROPERTY(int pendingLocalEdits READ pendingLocalEdits NOTIFY textChanged)
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(bool canEdit READ canEdit NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
@@ -26,21 +35,55 @@ public:
 
     void setClient(MatrixClient *client);
 
+    QString accountId() const { return m_accountId; }
+    QString roomId() const { return m_roomId; }
     QString documentId() const { return m_documentId; }
+    QString text() const { return m_text; }
+    int selectionStart() const { return m_selectionStart; }
+    int selectionEnd() const { return m_selectionEnd; }
+    QStringList heads() const { return m_heads; }
+    int pendingLocalEdits() const { return int(m_pendingSpans); }
     QString status() const { return m_status; }
     bool canEdit() const;
     QString error() const { return m_error; }
     int pendingBatches() const { return int(m_batches.size()); }
+    quint64 viewGeneration() const { return m_viewGeneration; }
 
     Q_INVOKABLE bool createDocument(const QString &roomId,
                                     const QString &title,
                                     const QString &initChangeBase64);
+    // Captures account/room/root for one existing document and subscribes to
+    // its product events. Text arrives through applyRemotePatch; until the
+    // first patch the editor stays in "loading" and cannot edit.
+    Q_INVOKABLE bool openDocument(const QString &accountId,
+                                  const QString &roomId,
+                                  const QString &rootEventId,
+                                  const QString &docUuid,
+                                  const QString &actorNonce);
     Q_INVOKABLE bool appendEdits(const QStringList &base64Changes);
+    // Applies one local UTF-16 edit span to the mirror text. The span is
+    // handed to the CRDT layer through localEditRequested; it is never
+    // emitted for remote patches.
+    Q_INVOKABLE bool applyLocalEdit(int startUtf16, int deleteCountUtf16,
+                                    const QString &insertedText);
+    Q_INVOKABLE void setSelection(int startUtf16, int endUtf16);
     Q_INVOKABLE void flush();
     Q_INVOKABLE void close();
 
+    // Applies a remote CRDT patch result (full current text + heads) under
+    // the echo-suppression guard: no localEditRequested, no send. Stale
+    // generations and foreign scopes are ignored.
+    bool applyRemotePatch(const QString &newText, const QStringList &newHeads,
+                          quint64 viewGeneration);
+    void handleRoomLeft();
+    void handleAccountRetired();
+
 Q_SIGNALS:
     void changed();
+    void scopeChanged();
+    void textChanged();
+    void localEditRequested(int startUtf16, int deleteCountUtf16,
+                            const QString &insertedText);
 
 private:
     enum class BatchKind { Root, Change };
@@ -54,6 +97,9 @@ private:
     static constexpr int kMaxBatchChanges = 8;
     static constexpr int kMaxBatchBytes = 32 * 1024;
     static constexpr int kMaxBufferedChanges = 1024;
+    static constexpr int kMaxPendingSpans = 1024;
+    static constexpr int kMaxTextUtf8Bytes = 64 * 1024;
+    static constexpr int kMaxHeads = 256;
 
     void onProductEventFinished(quint64 opId, int kind,
                                 const QString &roomId,
@@ -66,17 +112,34 @@ private:
     void flushBuffered();
     void updateStatus();
     void setStatus(const QString &status, const QString &error = QString());
+    void clearScope();
+    void retireScope(const QString &error);
+    void subscribeToCaptured();
+    void unsubscribeCaptured();
     static bool splitBatches(const QStringList &changes,
                              QVector<QStringList> *batches);
+    static bool isUtf16Boundary(const QString &text, int pos);
+    static int snapToBoundary(const QString &text, int pos);
+    static bool hasUnpairedSurrogate(const QString &text);
+    static int mapPositionAcrossPatch(int pos, int oldLength, int prefix,
+                                      int suffix, int newLength);
 
     MatrixClient *m_client = nullptr;
+    QString m_accountId;
     QString m_roomId;
     QString m_docUuid;
     QString m_actorNonce;
     QString m_documentId;
+    QString m_text;
+    int m_selectionStart = 0;
+    int m_selectionEnd = 0;
+    QStringList m_heads;
+    int m_pendingSpans = 0;
+    bool m_applyingRemote = false;
     QString m_status = QStringLiteral("unavailable");
     QString m_error;
     quint64 m_rootOp = 0;
+    quint64 m_viewGeneration = 0;
     QHash<quint64, Batch> m_batches;
     QStringList m_buffer;
     QTimer m_idleTimer;

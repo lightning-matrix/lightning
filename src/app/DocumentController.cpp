@@ -18,6 +18,10 @@ DocumentController::DocumentController(QObject *parent)
 
 void DocumentController::setClient(MatrixClient *client)
 {
+    if (client == m_client)
+        return;
+    if (!m_documentId.isEmpty() || m_rootOp != 0 || !m_text.isEmpty())
+        close();
     if (m_client)
         disconnect(m_client, nullptr, this, nullptr);
     m_client = client;
@@ -30,8 +34,6 @@ void DocumentController::setClient(MatrixClient *client)
                quint64 viewGeneration, bool ok, bool shared,
                const QString &stage, const QString &eventId,
                const QString &category) {
-            Q_UNUSED(documentId);
-            Q_UNUSED(sessionId);
             onProductEventFinished(opId, kind, roomId, documentId, sessionId,
                                    viewGeneration, ok, shared, stage, eventId,
                                    category);
@@ -41,7 +43,9 @@ void DocumentController::setClient(MatrixClient *client)
 bool DocumentController::canEdit() const
 {
     return !m_documentId.isEmpty() && m_status != QLatin1String("failed")
-        && m_status != QLatin1String("unavailable");
+        && m_status != QLatin1String("unavailable")
+        && m_status != QLatin1String("loading")
+        && m_status != QLatin1String("creating");
 }
 
 bool DocumentController::createDocument(const QString &roomId,
@@ -58,6 +62,7 @@ bool DocumentController::createDocument(const QString &roomId,
         setStatus(QStringLiteral("failed"), QStringLiteral("already_open"));
         return false;
     }
+    m_accountId = m_client->currentUserId();
     m_roomId = roomId;
     m_docUuid = QUuid::createUuid().toString(QUuid::Id128);
     m_actorNonce = QUuid::createUuid().toString(QUuid::Id128);
@@ -70,6 +75,42 @@ bool DocumentController::createDocument(const QString &roomId,
     }
     m_batches.insert(m_rootOp, Batch{ BatchKind::Root, BatchState::Saving });
     setStatus(QStringLiteral("creating"));
+    Q_EMIT scopeChanged();
+    return true;
+}
+
+bool DocumentController::openDocument(const QString &accountId,
+                                      const QString &roomId,
+                                      const QString &rootEventId,
+                                      const QString &docUuid,
+                                      const QString &actorNonce)
+{
+    if (!m_client || !m_client->supportsProductEvents() || roomId.isEmpty()
+        || rootEventId.isEmpty() || docUuid.isEmpty()
+        || actorNonce.isEmpty()) {
+        setStatus(QStringLiteral("unavailable"),
+                  QStringLiteral("unsupported"));
+        return false;
+    }
+    const QString capturedAccount =
+        accountId.isEmpty() ? m_client->currentUserId() : accountId;
+    if (capturedAccount.isEmpty()
+        || capturedAccount != m_client->currentUserId()) {
+        setStatus(QStringLiteral("unavailable"),
+                  QStringLiteral("account_mismatch"));
+        return false;
+    }
+    if (!m_documentId.isEmpty() || m_rootOp != 0 || !m_text.isEmpty())
+        close();
+    m_accountId = capturedAccount;
+    m_roomId = roomId;
+    m_documentId = rootEventId;
+    m_docUuid = docUuid;
+    m_actorNonce = actorNonce;
+    subscribeToCaptured();
+    setStatus(QStringLiteral("loading"));
+    Q_EMIT scopeChanged();
+    Q_EMIT textChanged();
     return true;
 }
 
@@ -101,6 +142,99 @@ bool DocumentController::appendEdits(const QStringList &base64Changes)
     return true;
 }
 
+bool DocumentController::applyLocalEdit(int startUtf16, int deleteCountUtf16,
+                                        const QString &insertedText)
+{
+    if (m_applyingRemote)
+        return false;
+    if (!canEdit()) {
+        setStatus(m_status, QStringLiteral("no_root"));
+        return false;
+    }
+    const int length = int(m_text.size());
+    if (startUtf16 < 0 || startUtf16 > length || deleteCountUtf16 < 0
+        || startUtf16 + deleteCountUtf16 > length
+        || !isUtf16Boundary(m_text, startUtf16)
+        || !isUtf16Boundary(m_text, startUtf16 + deleteCountUtf16)
+        || hasUnpairedSurrogate(insertedText)
+        || m_pendingSpans >= kMaxPendingSpans) {
+        setStatus(m_status, QStringLiteral("invalid_edit"));
+        return false;
+    }
+    QString next = m_text;
+    next.replace(startUtf16, deleteCountUtf16, insertedText);
+    if (next.toUtf8().size() > kMaxTextUtf8Bytes) {
+        setStatus(m_status, QStringLiteral("text_too_large"));
+        return false;
+    }
+    m_text = next;
+    m_selectionStart = m_selectionEnd = startUtf16 + int(insertedText.size());
+    ++m_pendingSpans;
+    if (m_status == QLatin1String("shared"))
+        setStatus(QStringLiteral("saving"));
+    Q_EMIT textChanged();
+    Q_EMIT localEditRequested(startUtf16, deleteCountUtf16, insertedText);
+    return true;
+}
+
+void DocumentController::setSelection(int startUtf16, int endUtf16)
+{
+    int start = qBound(0, startUtf16, int(m_text.size()));
+    int end = qBound(0, endUtf16, int(m_text.size()));
+    if (start > end)
+        std::swap(start, end);
+    start = snapToBoundary(m_text, start);
+    end = snapToBoundary(m_text, end);
+    if (start == m_selectionStart && end == m_selectionEnd)
+        return;
+    m_selectionStart = start;
+    m_selectionEnd = end;
+    Q_EMIT textChanged();
+}
+
+bool DocumentController::applyRemotePatch(const QString &newText,
+                                          const QStringList &newHeads,
+                                          quint64 viewGeneration)
+{
+    if (m_documentId.isEmpty() || m_rootOp != 0)
+        return false;
+    if (m_viewGeneration != 0 && viewGeneration != m_viewGeneration)
+        return false;
+    if (newText.toUtf8().size() > kMaxTextUtf8Bytes
+        || newHeads.size() > kMaxHeads || hasUnpairedSurrogate(newText)) {
+        setStatus(m_status, QStringLiteral("invalid_patch"));
+        return false;
+    }
+    const int oldLength = int(m_text.size());
+    int prefix = 0;
+    const int common = qMin(oldLength, int(newText.size()));
+    while (prefix < common && m_text.at(prefix) == newText.at(prefix))
+        ++prefix;
+    int suffix = 0;
+    while (suffix < common - prefix
+           && m_text.at(oldLength - 1 - suffix)
+                  == newText.at(int(newText.size()) - 1 - suffix))
+        ++suffix;
+    m_applyingRemote = true;
+    m_text = newText;
+    m_selectionStart = snapToBoundary(
+        m_text,
+        mapPositionAcrossPatch(m_selectionStart, oldLength, prefix, suffix,
+                               int(newText.size())));
+    m_selectionEnd = snapToBoundary(
+        m_text,
+        mapPositionAcrossPatch(m_selectionEnd, oldLength, prefix, suffix,
+                               int(newText.size())));
+    if (m_selectionStart > m_selectionEnd)
+        std::swap(m_selectionStart, m_selectionEnd);
+    m_heads = newHeads;
+    m_applyingRemote = false;
+    if (m_status == QLatin1String("loading"))
+        setStatus(QStringLiteral("shared"));
+    Q_EMIT textChanged();
+    return true;
+}
+
 void DocumentController::flush()
 {
     flushBuffered();
@@ -108,18 +242,69 @@ void DocumentController::flush()
 
 void DocumentController::close()
 {
+    clearScope();
+}
+
+void DocumentController::handleRoomLeft()
+{
+    retireScope(QStringLiteral("left_room"));
+}
+
+void DocumentController::handleAccountRetired()
+{
+    retireScope(QStringLiteral("account_retired"));
+}
+
+void DocumentController::clearScope()
+{
     m_idleTimer.stop();
     m_maxTimer.stop();
+    unsubscribeCaptured();
     m_rootOp = 0;
     m_batches.clear();
     m_buffer.clear();
+    m_accountId.clear();
     m_roomId.clear();
     m_docUuid.clear();
     m_actorNonce.clear();
     m_documentId.clear();
+    m_text.clear();
+    m_selectionStart = m_selectionEnd = 0;
+    m_heads.clear();
+    m_pendingSpans = 0;
+    m_applyingRemote = false;
     m_status = QStringLiteral("unavailable");
     m_error.clear();
+    Q_EMIT scopeChanged();
+    Q_EMIT textChanged();
     Q_EMIT changed();
+}
+
+void DocumentController::retireScope(const QString &error)
+{
+    if (m_documentId.isEmpty() && m_rootOp == 0 && m_text.isEmpty()) {
+        setStatus(QStringLiteral("unavailable"), error);
+        return;
+    }
+    clearScope();
+    m_error = error;
+    Q_EMIT changed();
+}
+
+void DocumentController::subscribeToCaptured()
+{
+    m_viewGeneration = 0;
+    if (!m_client || m_roomId.isEmpty() || m_documentId.isEmpty())
+        return;
+    m_viewGeneration =
+        m_client->subscribeProductEvents(m_roomId, m_documentId, QString());
+}
+
+void DocumentController::unsubscribeCaptured()
+{
+    if (m_client && m_viewGeneration != 0)
+        m_client->unsubscribeProductEvents(m_viewGeneration);
+    m_viewGeneration = 0;
 }
 
 bool DocumentController::splitBatches(const QStringList &changes,
@@ -148,6 +333,49 @@ bool DocumentController::splitBatches(const QStringList &changes,
     return !batches->isEmpty();
 }
 
+bool DocumentController::isUtf16Boundary(const QString &text, int pos)
+{
+    if (pos < 0 || pos > text.size())
+        return false;
+    if (pos == 0 || pos == text.size())
+        return true;
+    return !(text.at(pos - 1).isHighSurrogate() && text.at(pos).isLowSurrogate());
+}
+
+int DocumentController::snapToBoundary(const QString &text, int pos)
+{
+    int snapped = qBound(0, pos, int(text.size()));
+    while (snapped < text.size() && !isUtf16Boundary(text, snapped))
+        ++snapped;
+    return snapped;
+}
+
+bool DocumentController::hasUnpairedSurrogate(const QString &text)
+{
+    for (int i = 0; i < text.size(); ++i) {
+        const QChar ch = text.at(i);
+        if (ch.isHighSurrogate()) {
+            if (i + 1 >= text.size() || !text.at(i + 1).isLowSurrogate())
+                return true;
+            ++i;
+        } else if (ch.isLowSurrogate()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+int DocumentController::mapPositionAcrossPatch(int pos, int oldLength,
+                                               int prefix, int suffix,
+                                               int newLength)
+{
+    if (pos <= prefix)
+        return pos;
+    if (pos >= oldLength - suffix)
+        return pos + (newLength - oldLength);
+    return prefix + (newLength - prefix - suffix);
+}
+
 void DocumentController::flushBuffered()
 {
     m_idleTimer.stop();
@@ -163,7 +391,8 @@ void DocumentController::flushBuffered()
     bool failed = false;
     for (const QStringList &batch : std::as_const(batches)) {
         const quint64 op = m_client->sendDocumentChanges(
-            m_roomId, m_documentId, m_docUuid, m_actorNonce, batch, 0);
+            m_roomId, m_documentId, m_docUuid, m_actorNonce, batch,
+            m_viewGeneration);
         if (op == 0) {
             failed = true;
             remaining += batch;
@@ -184,11 +413,15 @@ void DocumentController::onProductEventFinished(
     const QString &stage, const QString &eventId, const QString &category)
 {
     Q_UNUSED(kind);
-    Q_UNUSED(documentId);
     Q_UNUSED(sessionId);
-    Q_UNUSED(viewGeneration);
     Q_UNUSED(shared);
     if (!roomId.isEmpty() && roomId != m_roomId)
+        return;
+    if (m_viewGeneration != 0 && viewGeneration != 0
+        && viewGeneration != m_viewGeneration)
+        return;
+    if (!documentId.isEmpty() && documentId != m_documentId
+        && documentId != m_docUuid)
         return;
     auto it = m_batches.find(opId);
     if (it == m_batches.end())
@@ -203,14 +436,22 @@ void DocumentController::onProductEventFinished(
         }
         if (it->state == BatchState::Shared)
             return;
-        const BatchKind kind = it->kind;
-        if (kind == BatchKind::Root) {
+        const BatchKind batchKind = it->kind;
+        if (batchKind == BatchKind::Root) {
             m_documentId = eventId;
             m_rootOp = 0;
+            subscribeToCaptured();
+            Q_EMIT scopeChanged();
         }
         m_batches.erase(it);
+        if (batchKind == BatchKind::Change && m_pendingSpans > 0
+            && m_buffer.isEmpty()) {
+            // Byte batches queued by appendEdits carry the spans' changes.
+            m_pendingSpans = 0;
+            Q_EMIT textChanged();
+        }
         updateStatus();
-        if (kind == BatchKind::Root && !m_buffer.isEmpty())
+        if (batchKind == BatchKind::Root && !m_buffer.isEmpty())
             flushBuffered();
         return;
     }
@@ -259,7 +500,7 @@ void DocumentController::updateStatus()
     if (m_rootOp != 0 && root != m_batches.end()
         && root->state != BatchState::Shared) {
         setStatus(QStringLiteral("creating"));
-    } else if (anySaving) {
+    } else if (anySaving || m_pendingSpans > 0) {
         setStatus(QStringLiteral("saving"));
     } else if (anySaved) {
         setStatus(QStringLiteral("saved_locally"));
