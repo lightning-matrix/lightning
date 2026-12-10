@@ -1113,6 +1113,49 @@ private Q_SLOTS:
         QCOMPARE(h.controls.count(), 0);
     }
 
+    void playWhilePlayingKeepsTheHeartbeatPositionAdvancing()
+    {
+        Harness h;
+        h.joinReady();
+        QVERIFY(h.controller.publishPlay());
+        h.controls.clear();
+        h.starts.clear();
+        h.pauses.clear();
+        h.samples.clear();
+
+        Harness remote;
+        remote.controller.setAccount(BOB, 2);
+        remote.joinReady();
+
+        h.now += 2'000;
+        QVERIFY(h.controller.publishPlay());
+        QCOMPARE(h.controls.count(), 1);
+        const QList<QVariant> second = h.controls.takeFirst();
+        const qint64 captured = second.at(5).toLongLong();
+        QCOMPARE(captured, qint64(2'000));
+        QCOMPARE(second.at(6).toBool(), true);
+        QCOMPARE(h.starts.count(), 0);
+        QCOMPARE(h.pauses.count(), 0);
+
+        remote.deliverControl(second.at(3).toULongLong(),
+                              second.at(4).toString(), ALICE, captured, true,
+                              QStringLiteral("$second-play:example.org"));
+        QCOMPARE(remote.controls.count(), 0);
+
+        h.now += SharedPlaybackController::kHeartbeatIntervalMs;
+        h.controller.tick(h.now);
+        QCOMPARE(h.samples.count(), 1);
+        const QList<QVariant> args = h.samples.takeFirst();
+        QCOMPARE(args.at(3).toULongLong(), second.at(3).toULongLong());
+        QCOMPARE(args.at(4).toString(), second.at(4).toString());
+        QCOMPARE(args.at(7).toBool(), true);
+        QVERIFY(args.at(6).toLongLong() > captured);
+        QCOMPARE(args.at(6).toLongLong(),
+                 captured + SharedPlaybackController::kHeartbeatIntervalMs);
+        QCOMPARE(h.starts.count(), 0);
+        QCOMPARE(h.pauses.count(), 0);
+    }
+
     void threeClientsExchangeControlsWithoutAnEchoStorm()
     {
         Harness a;

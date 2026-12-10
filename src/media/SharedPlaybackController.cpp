@@ -415,9 +415,14 @@ bool SharedPlaybackController::publishPlay()
         || m_disconnected) {
         return false;
     }
+    const bool wasPlaying = m_playing;
     const qint64 position =
         m_playing ? m_syncClock.interpolatedPositionMs(now()) : m_positionMs;
-    return publishControl(position, true, false);
+    if (!publishControl(position, true, false))
+        return false;
+    if (wasPlaying)
+        m_syncClock.setLocalPosition(m_positionMs, true, now());
+    return true;
 }
 
 bool SharedPlaybackController::publishPause()
