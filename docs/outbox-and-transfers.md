@@ -144,7 +144,7 @@ time) or reopens a user path later.
 | Inspected photo | prepared copy under the media scratch root (`reviewedPath`) | owns the reviewed copy | path FFI, `AttachmentSource::File` on the copy |
 | Metadata strip on an ordinary image | temp copy produced at dispatch from `Entry::artifactPath` | strips the reviewed copy | path FFI, `AttachmentSource::File` |
 | Scheduled send | `prepare_scheduled_media` reads `Entry::artifactPath` and uploads while scheduling | reads the reviewed copy at scheduling, not at the delayed send | `mx_rust_prepare_scheduled_media` → `spoiler::prepare_spoiler` |
-| Forward, ordinary media | bytes fetched through `MediaBridge` for that operation | owns bytes | `mx_rust_room_send_attachment_bytes` (`rooms::send_attachment_bytes_to_room`, no open timeline needed); fallback `mx_rust_timeline_send_attachment_bytes` |
+| Forward, ordinary media | bytes fetched through `MediaBridge` for that operation | owns bytes | `mx_rust_room_send_attachment_bytes` (`rooms::send_attachment_bytes_to_room` → `RoomSendQueue::send_attachment`, no open timeline needed); fallback `mx_rust_timeline_send_attachment_bytes` |
 | Forward, spoiler | the same fetched bytes, sent with the spoiler flag | owns bytes | `mx_rust_send_spoiler_media` with an empty path and empty thread root, so `prepare_spoiler` uses the `Data` branch in the target room only |
 | Provider GIF | bytes returned by `GifSendController::onGifDownloadFinished` after `gifDownload` | owns bytes for that operation | `mx_rust_timeline_send_attachment_bytes` or `mx_rust_thread_send_attachment_bytes` |
 | Local or saved GIF | `GifSendController::startLocal` re-reads the app cache by id at send and validates it | bytes read at send from an app-owned cache, not a reviewed file | `mx_rust_timeline_send_attachment_bytes` or `mx_rust_thread_send_attachment_bytes` |
@@ -152,8 +152,8 @@ time) or reopens a user path later.
 Ownership: the attachment model owns `Entry::data` and rendition files and
 releases them when the entry leaves the tray (removal, room switch, sign-out,
 accepted send), together with its `StagedImageStore` token; a row still
-`dispatching` keeps its artifact in a quarantine until the result or
-`sendsAbandoned`. `ImageSendPrep`
+`dispatching` keeps its artifact in a retirement owner until the result or the
+dispatching backend generation retires. `ImageSendPrep`
 tracks each stripped directory by operation id and removes it after
 `attachment_send_result`; `VoiceRecorder` removes its temp file after the same
 result or on failure. `GifSendController` owns a provider GIF's bytes only
@@ -167,11 +167,14 @@ retry and persistence, even if the C++ entry is gone; `attachment_send_result`
 reports that queue acceptance, not remote delivery, and carries `accepted` with
 the local echo's `transaction_id`. C++ releases its artifact on that result,
 and retrying after acceptance is an SDK transaction retry, never a re-read of
-the original path. Clearing the composer or detaching an account while a send
-is still dispatching keeps the artifact in a quarantine; it is released when
-the result arrives or when the backend handle is gone (`sendsAbandoned`). A
-`File` source is read by the SDK before it queues the event, so a replacement
-written after review is never the payload.
+the original path. `sendsAbandoned` is the UI detach only: the artifact moves
+to a retirement owner tagged with the dispatching session generation and is
+removed when `backendRetired` names that generation, after the retired backend
+has run shutdown. A newer session's artifact is never released by an older
+generation's retirement, and a send whose terminal is lost stays unresolved
+instead of reopening the original path. A `File` source is read by the SDK
+before it queues the event, so a replacement written after review is never the
+payload.
 
 `AttachmentQueueTest` and `AttachmentOrderTest` compare the captured transmit
 bytes to the reviewed copy for a main-room file, a same-length rewrite, an
@@ -293,9 +296,21 @@ sets health to `unavailable`. An active row that leaves the queue without a
 terminal update becomes `unknown`.
 
 Only `LocalEchoContent::Event` rows are projected; redactions and reactions are
-not outbox messages. The SDK global broadcast carries no `MediaUpload`
-progress (that event is per-room only), so `progress` is null and a queued
-request stays `queued` until an error or `sent` update arrives.
+not outbox messages. The SDK global broadcast carries no `MediaUpload` progress
+(that event is per-room only), so the projection also forwards each room's own
+send-queue channel for progress. Progress is bytes for the current attempt,
+never acceptance: a retry or an SDK-internal restart begins again at zero, and
+the row then carries `progress_restarted`. Store inventories have no live
+attempt counters: preserve the last projected progress and recoverable error
+until the SDK reports a new phase, failure or retry. Reconcile per-room
+progress subscriptions after a global broadcast lag. Once both uploads finish
+the SDK replaces the local echo with the real MXC source and queues the event;
+that state is `uploaded` (media stored, event not accepted), not `sent`. A
+`CancelledLocalEvent` can mean a dependent redaction was queued for an
+in-flight send, so it does not settle an outbox cancel. Keep `cancelling`
+until the action outcome or confirmed acceptance. Confirmed removals are
+remembered in the bounded terminal history to reject stale inventories and
+initial echoes; late progress or `sent` callbacks cannot re-add a removed row.
 
 ### FFI
 
@@ -340,24 +355,34 @@ redaction.
         "size": 4096,
         "filename": "display name only, no directory"
       } | null,
-      "state": "queued" | "sending" | "waiting_retry" | "action_needed" |
-               "cancelling" | "sent" | "unknown",
+      "state": "queued" | "sending" | "uploaded" | "waiting_retry" |
+               "action_needed" | "cancelling" | "sent" | "unknown",
       "progress": { "current": 0, "total": 0 } | null,
+      "progress_restarted": false,
       "retryable": false,
       "cancelable": true,
       "error_category": "network" | "rate_limited" | "forbidden" | "invalid" |
                         "not_found" | "unrecognized" | "unsupported_media" |
                         "media_unavailable" | "unverified_devices" |
                         "verification_required" | "server_refused" |
-                        "action_needed" | null
+                        "action_needed" | null,
+      "retry_after_ms": 0 | null
     }
   ]
 }
 ```
 
 `op_id` echoes the caller's id (0 for unsolicited live updates). `revision`
-strictly increases for each emitted state change. `retry` adds
-`"category": "retried" | "too_late" | "not_found" | "unknown"`; `cancel` adds
+strictly increases for each emitted state change. `uploaded` means the media
+bytes are stored and the event is waiting for the server's `SentEvent`;
+`progress_restarted` means the current upload attempt restarted at byte zero.
+The SDK's `SendError` carries the recoverable flag and, when the homeserver
+sends a `LimitExceeded` error, a `RetryAfter` delay or date. The projection
+converts it with `rate_limit_facts` / `retry_after_to_ms` into
+`retry_after_ms`, and clears the field on the next progress, retry, replace,
+cancel or send update. No other retry-after time is projected.
+`retry` adds `"category": "retried" | "too_late" | "not_found" | "unknown"`;
+`cancel` adds
 `"category": "removed" | "too_late" | "not_found" | "unknown"`. After a
 `removed` cancel the row is gone; after `too_late` it is `sent`; after
 `unknown` it is `unknown`.

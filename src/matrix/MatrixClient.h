@@ -7,6 +7,7 @@
 #include "matrix/TimelineEvent.h"
 
 #include <QByteArray>
+#include <QHash>
 #include <QList>
 #include <QObject>
 #include <QString>
@@ -14,6 +15,8 @@
 #include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
+
+#include <memory>
 
 // Outcome of releasing one event's media. `keys` counts the event's media
 // source entries dropped, including gallery items and edited-file keys; `blobs`
@@ -58,7 +61,7 @@ public:
         End,
     };
 
-    explicit MatrixClient(QObject *parent = nullptr) : QObject(parent) {}
+    explicit MatrixClient(QObject *parent = nullptr);
     ~MatrixClient() override = default;
 
     virtual void login(const QString &homeserver,
@@ -633,10 +636,12 @@ public:
     virtual void sendSticker(const QString &roomId, const QString &rootId,
                              const QString &url, const QString &body,
                              const QString &mimetype, quint64 width,
-                             quint64 height, quint64 size)
+                             quint64 height, quint64 size,
+                             const QString &replyToEventId = QString())
     {
         Q_UNUSED(roomId); Q_UNUSED(rootId); Q_UNUSED(url); Q_UNUSED(body);
         Q_UNUSED(mimetype); Q_UNUSED(width); Q_UNUSED(height); Q_UNUSED(size);
+        Q_UNUSED(replyToEventId);
     }
     virtual void addStickerToRoomPack(const QString &roomId,
                                       const QString &stateKey,
@@ -725,6 +730,14 @@ public:
     {
         Q_UNUSED(roomId); Q_UNUSED(stateKey); Q_UNUSED(ns); Q_UNUSED(action);
         Q_UNUSED(argA); Q_UNUSED(argB); Q_UNUSED(opId);
+    }
+    virtual void saveStickerRoomPack(const QString &roomId,
+                                     const QString &stateKey,
+                                     const QString &ns,
+                                     const QString &payload, quint64 opId)
+    {
+        Q_UNUSED(roomId); Q_UNUSED(stateKey); Q_UNUSED(ns); Q_UNUSED(payload);
+        Q_UNUSED(opId);
     }
     virtual void clearRoomNotificationMode(const QString &roomId)
     {
@@ -1701,6 +1714,18 @@ public:
     }
 
     virtual qint64 maxUploadSize() const { return 0; }
+    // Identifies the backend handle an attachment send was dispatched under.
+    // A retirement names the exact generation that stopped reading sources.
+    virtual quint64 sessionGeneration() const { return 0; }
+
+    using AttachmentSources = QHash<quint64, std::shared_ptr<const void>>;
+    void retainAttachmentSource(quint64 opId, std::shared_ptr<const void> source);
+
+protected:
+    AttachmentSources takeAttachmentSources(quint64 generation);
+
+private:
+    QHash<quint64, AttachmentSources> m_attachmentSources;
 
 private:
     QStringList m_defaultOpenRoomViews;
@@ -1798,6 +1823,18 @@ Q_SIGNALS:
                             const QString &roomName);
     void directPeerAvatarChanged(const QString &roomId, const QString &userId,
                                  const QString &avatarUrl);
+
+    // One per visible room; duplicate views repeat the same binding.
+    void roomViewOpened(const QString &roomId, quint64 lifecycle,
+                        quint64 generation);
+    void roomViewClosed(const QString &roomId);
+    // Room-scoped SDK identity warnings: {room_id, view_generation,
+    // lifecycle, revision, state:"ready"|"update"|"failed", complete,
+    // warnings:[{user_id, kind}], added, removed, category}. kind is
+    // pin_violation or verification_violation only; Pinned/Verified/leave
+    // remove an entry and are never a trust value. "ready" with an empty
+    // warnings list is the completed initial snapshot.
+    void identityWarningsChanged(const QVariantMap &event);
 
     void roomNotificationModeChanged(const QString &roomId, int mode,
                                      bool userDefined);
@@ -2032,8 +2069,11 @@ Q_SIGNALS:
     // Public user ids named by a local identity-policy refusal for the same
     // operation; sent before roomSendFinished so the completion stays one event.
     void roomSendFailureUsers(quint64 opId, const QStringList &userIds);
-    // The backend handle went away: no pending send will be answered.
+    // The UI is detaching; the backend may still be reading send sources.
     void sendsAbandoned();
+    // The retired handle has stopped reading its sources; the generation is
+    // the one it had while it was the active session.
+    void backendRetired(quint64 sessionGeneration);
     // `encrypted`: the content carries file keys and must stay in memory.
     void scheduledMediaPrepared(quint64 opId, const QString &roomId, bool ok,
                                 bool encrypted, const QString &contentJson);
@@ -2170,6 +2210,15 @@ Q_SIGNALS:
     void rtcMediaKeyReceived(const QString &roomId, const QString &sender,
                              const QString &claimedDeviceId, int keyIndex,
                              const QString &keyBase64);
+    /// The SDK refused a decrypted call media key because the authenticated
+    /// sender device failed strict trust. `roomId` is the key's call room and
+    /// `callGeneration` the live SFU producer registration that observed it;
+    /// the controller rejects it unless both are current. No key material is
+    /// carried.
+    void rtcMediaKeyTrustRefused(const QString &roomId,
+                                 quint64 callGeneration,
+                                 const QString &sender,
+                                 const QString &deviceId);
 
     void sfuStateChanged(const QString &state, const QString &category);
     void sfuConnectionEvent(const QVariantMap &event);
