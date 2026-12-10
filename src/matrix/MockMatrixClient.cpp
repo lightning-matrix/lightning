@@ -877,6 +877,57 @@ quint64 MockMatrixClient::sendAttachment(const QString &roomId,
                                 mime, replyToEventId);
 }
 
+quint64 MockMatrixClient::sendVoiceMessage(const QString &roomId,
+                                           const QString &localPath,
+                                           const QString &mime,
+                                           qint64 durationMs,
+                                           const QList<int> &waveform,
+                                           const QString &replyToEventId)
+{
+    Q_UNUSED(durationMs); Q_UNUSED(waveform);
+    const quint64 opId = appendRoomAttachment(
+        roomId, QFileInfo(localPath).fileName(), mime, replyToEventId);
+    if (opId != 0)
+        ++m_roomVoiceCalls;
+    return opId;
+}
+
+void MockMatrixClient::sendSticker(const QString &roomId, const QString &rootId,
+                                   const QString &url, const QString &body,
+                                   const QString &mimetype, quint64 width,
+                                   quint64 height, quint64 size)
+{
+    Q_UNUSED(width); Q_UNUSED(height); Q_UNUSED(size);
+    if (!m_timelines.contains(roomId))
+        return;
+    TimelineEvent ev;
+    ev.eventId = nextEventId();
+    ev.roomId = roomId;
+    ev.sender = m_userId;
+    ev.senderDisplayName = QStringLiteral("You");
+    ev.body = body;
+    ev.mediaMxcUrl = url;
+    ev.mediaMimetype = mimetype;
+    ev.timestamp = QDateTime::currentDateTimeUtc();
+    ev.type = TimelineEvent::Sticker;
+    ev.status = TimelineEvent::Sending;
+    ev.threadRootId = rootId;
+    m_timelines[roomId].append(ev);
+    if (rootId.isEmpty() || !m_screenshotDemoMode || m_threadRepliesInLive)
+        Q_EMIT eventAppended(roomId, ev);
+    ackAfter(150, roomId, ev.eventId);
+    const QString timelineId = threadTimelineId(roomId, rootId);
+    if (!rootId.isEmpty() && m_openThreadTimelineIds.contains(timelineId)) {
+        TimelineEvent threadCopy = ev;
+        threadCopy.roomId = timelineId;
+        m_timelines[timelineId].append(threadCopy);
+        Q_EMIT eventAppended(timelineId, threadCopy);
+        ackAfter(150, timelineId, ev.eventId);
+    }
+    if (!rootId.isEmpty() && m_openThreadListRoom == roomId)
+        emitThreadList(roomId);
+}
+
 quint64 MockMatrixClient::sendThreadVoiceMessage(const QString &roomId,
                                                  const QString &rootEventId,
                                                  const QString &localPath,
@@ -1211,6 +1262,11 @@ false);
 
 void MockMatrixClient::openThreadList(const QString &roomId)
 {
+    if (!m_openThreadListRoom.isEmpty() && m_openThreadListRoom != roomId) {
+        const QString previous = m_openThreadListRoom;
+        m_openThreadListRoom.clear();
+        Q_EMIT threadListUpdated(previous, {}, true, true);
+    }
     if (!m_timelines.contains(roomId)) {
         Q_EMIT threadListUpdated(roomId, {}, true, true);
         return;
@@ -1222,7 +1278,10 @@ void MockMatrixClient::openThreadList(const QString &roomId)
 void MockMatrixClient::closeThreadList()
 {
     recordClientRequest("closeThreadList");
+    const QString previous = m_openThreadListRoom;
     m_openThreadListRoom.clear();
+    if (!previous.isEmpty())
+        Q_EMIT threadListUpdated(previous, {}, true, true);
 }
 
 void MockMatrixClient::paginateThreadList(const QString &roomId)

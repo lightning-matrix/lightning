@@ -315,6 +315,10 @@ void MessageComposer::setClient(MatrixClient *client)
             // account's plaintext. The text goes too.
             m_draftDebounce.stop();
             m_roomId.clear();
+            if (!m_threadTargetRootId.isEmpty()) {
+                m_threadTargetRootId.clear();
+                Q_EMIT threadStateChanged();
+            }
             cancelReplyOrEdit();
             m_draftDebounce.stop();
             if (!m_text.isEmpty()) {
@@ -360,11 +364,7 @@ void MessageComposer::dropRemovedTarget(const QString &eventId)
         cancelReplyOrEdit();
     }
     if (m_replyingToEventId == eventId) {
-        m_replyingToEventId.clear();
-        m_replyingToSender.clear();
-        m_replyingToPreview.clear();
-        m_replyingToMediaKey.clear();
-        Q_EMIT replyStateChanged();
+        clearReplyTarget();
         // The durable draft must not keep the removed excerpt.
         saveDraftNow();
     }
@@ -2652,18 +2652,6 @@ bool MessageComposer::createPoll(const QString &question,
                                            question, answers, undisclosed,
                                            maxSelections);
     return m_pendingPollOp != 0;
-}
-
-void MessageComposer::sendImageFromPath(const QString &localPath)
-{
-    if (!m_client || m_roomId.isEmpty() || localPath.isEmpty()) return;
-    m_client->sendImage(m_roomId, localPath);
-}
-
-void MessageComposer::sendFileFromPath(const QString &localPath)
-{
-    if (!m_client || m_roomId.isEmpty() || localPath.isEmpty()) return;
-    m_client->sendFile(m_roomId, localPath);
 }
 
 void MessageComposer::updateCanSend()

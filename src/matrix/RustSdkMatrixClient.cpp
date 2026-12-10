@@ -5211,11 +5211,19 @@ void RustSdkMatrixClient::openRoomTimeline(const QString &roomId)
         mx_rust_timeline_open(m_rustHandle, roomBytes.constData()));
     if (!result.isEmpty()) {
         m_timelineTrackers.remove(roomId);
+        if (m_threadListRoom == roomId) {
+            m_threadListRoom.clear();
+            m_threadListGeneration = 0;
+            Q_EMIT threadListUpdated(roomId, {}, true, true);
+        }
         Q_EMIT errorOccurred(result.startsWith(QLatin1String("error: "))
                                  ? result.mid(7)
                                  : result);
         return;
     }
+    // Opening the live timeline retires the SDK's thread-list subscription.
+    if (m_threadListRoom == roomId)
+        openThreadList(roomId);
     const auto binding = identityWarningBinding(m_rustHandle, roomId);
     m_identityWarningsBindings.insert(roomId, binding);
     Q_EMIT roomViewOpened(roomId, binding.first, binding.second);
@@ -5726,6 +5734,12 @@ void RustSdkMatrixClient::openThreadList(const QString &roomId)
 {
     if (!m_loggedIn || !m_rustHandle || roomId.isEmpty())
         return;
+    const QString previous = m_threadListRoom;
+    if (!previous.isEmpty() && previous != roomId) {
+        m_threadListRoom.clear();
+        m_threadListGeneration = 0;
+        Q_EMIT threadListUpdated(previous, {}, true, true);
+    }
     m_threadListRoom = roomId;
     m_threadListGeneration = 0;
     const QByteArray roomBytes = roomId.toUtf8();
@@ -5739,10 +5753,13 @@ void RustSdkMatrixClient::openThreadList(const QString &roomId)
 
 void RustSdkMatrixClient::closeThreadList()
 {
-    if (m_rustHandle && !m_threadListRoom.isEmpty())
+    const QString previous = m_threadListRoom;
+    if (m_rustHandle && !previous.isEmpty())
         takeRustString(mx_rust_thread_list_close(m_rustHandle));
     m_threadListRoom.clear();
     m_threadListGeneration = 0;
+    if (!previous.isEmpty())
+        Q_EMIT threadListUpdated(previous, {}, true, true);
 }
 
 void RustSdkMatrixClient::paginateThreadList(const QString &roomId)

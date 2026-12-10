@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Effects
 import QtQuick.Layouts
+import QtQml.Models
 import QtMultimedia
 import MatrixClient
 import "ComposerBehavior.js" as ComposerBehavior
@@ -51,6 +52,10 @@ Item {
     }
 
     property bool toolbarExpanded: false
+    readonly property bool threadTargetAvailable: pane.roomId !== ""
+        && pane.timeline.threadRepliesInline && pane.thread.supported
+        && !pane.thread.active && pane.timeline.threadFilterRootId === ""
+        && !root.postBlocked
 
     readonly property bool compactInputRow: root.width > 0 && root.width < 460
 
@@ -557,6 +562,19 @@ Item {
     function focusEditor() {
         root.editorEngaged()
         activeEditor().forceActiveFocus()
+    }
+    function chooseThreadTarget(id, fromMessage) {
+        if (richMirrorTimer.running)
+            root.mirrorRichText()
+        var selected = fromMessage ? pane.selectComposerThreadForMessage(id)
+                                   : pane.selectComposerThread(id)
+        if (selected) {
+            mentionPopup.tokenActive = false
+            mentionPopup.close()
+            commandPopup.close()
+            emojiPopup.close()
+        }
+        return selected
     }
     function _backspaceRemovesAttachment(editor, event) {
         return event.key === Qt.Key_Backspace
@@ -1242,6 +1260,8 @@ Item {
     Connections {
         target: pane
         function onTargetChanged() {
+            if (composerThreadMenu)
+                composerThreadMenu.close()
             mentionPopup.tokenActive = false
             mentionPopup.close()
             var discarded = root.voiceActive || root.pendingVoice !== null
@@ -1797,6 +1817,95 @@ Item {
             bottomMargin: AppTheme.composerInsetBottom
         }
         spacing: AppTheme.spacing6
+
+        AbstractButton {
+            id: composerThreadChip
+            objectName: "composerThreadTargetChip"
+            visible: root.threadTargetAvailable
+            enabled: visible
+            focusPolicy: Qt.StrongFocus
+            hoverEnabled: true
+            text: pane.composer.sendThreadRootId === ""
+                  ? qsTr("Room")
+                  : qsTr("Thread: %1").arg(pane.composerThreadPreview
+                                         || pane.composer.sendThreadRootId)
+            Accessible.name: qsTr("Send to %1").arg(text)
+            Layout.maximumWidth: Math.min(280, composerCol.width)
+            padding: AppTheme.spacing6
+            implicitWidth: contentItem.implicitWidth + leftPadding + rightPadding
+            implicitHeight: contentItem.implicitHeight + topPadding + bottomPadding
+            background: Rectangle {
+                radius: AppTheme.radiusSm
+                color: composerThreadChip.hovered ? AppTheme.hover : AppTheme.cardElevated
+                border.color: composerThreadChip.activeFocus ? AppTheme.focusRing : AppTheme.border
+                border.width: 1
+            }
+            contentItem: RowLayout {
+                spacing: AppTheme.spacing6
+                Label {
+                    Layout.fillWidth: true
+                    text: composerThreadChip.text
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    font.pixelSize: AppTheme.textMeta
+                    color: AppTheme.text
+                }
+                Icon { name: "expand_more"; size: 14; color: AppTheme.text }
+            }
+            onClicked: composerThreadMenu.open()
+            onVisibleChanged: if (!visible && composerThreadMenu) composerThreadMenu.close()
+            Keys.onShortcutOverride: (event) => {
+                if (event.key === Qt.Key_Escape && event.modifiers === Qt.NoModifier)
+                    event.accepted = true
+            }
+            Keys.onEscapePressed: (event) => {
+                if (root.chooseThreadTarget("", false))
+                    root.focusEditor()
+                event.accepted = true
+            }
+
+            AppMenu {
+                id: composerThreadMenu
+                objectName: "composerThreadTargetMenu"
+                y: -height
+                onAboutToShow: pane.requestComposerThreadList()
+                AppMenuItem {
+                    objectName: "composerThreadTargetRoom"
+                    text: qsTr("Room")
+                    radio: true
+                    radioSelected: pane.composer.sendThreadRootId === ""
+                    onTriggered: {
+                        if (root.chooseThreadTarget("", false))
+                            Qt.callLater(root.focusEditor)
+                    }
+                }
+                Instantiator {
+                    model: pane.thread.threadList.slice(0, 10)
+                    delegate: AppMenuItem {
+                        required property var modelData
+                        readonly property string targetRootId: modelData.rootEventId
+                        objectName: "composerThreadTargetEntry"
+                        text: qsTr("Thread: %1").arg(modelData.rootPreview || targetRootId)
+                        radio: true
+                        radioSelected: pane.composer.sendThreadRootId === targetRootId
+                        onTriggered: {
+                            if (root.chooseThreadTarget(targetRootId, false))
+                                Qt.callLater(root.focusEditor)
+                        }
+                    }
+                    onObjectAdded: (index, object) => composerThreadMenu.insertItem(index + 1, object)
+                    onObjectRemoved: (index, object) => composerThreadMenu.removeItem(object)
+                }
+                AppMenuItem {
+                    visible: pane.thread.listLoading || pane.thread.listFailed
+                             || pane.thread.threadList.length === 0
+                    enabled: false
+                    text: pane.thread.listLoading ? qsTr("Loading threads…")
+                          : pane.thread.listFailed ? qsTr("Could not load threads.")
+                          : qsTr("No recent threads")
+                }
+            }
+        }
 
         RowLayout {
             objectName: "dictationStatus"

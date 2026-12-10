@@ -582,8 +582,6 @@ AppController::AppController(Backend backend, bool screenshotDemo,
             [this] { applyShowHiddenEvents(true); });
     connect(primaryPane()->timeline(), &TimelineModel::threadPresentationChanged, this,
             [this] {
-                primaryPane()->composer()->setThreadTargetRootId(
-                    primaryPane()->timeline()->threadFilterRootId());
                 m_settings->setHideThreadReplies(
                     primaryPane()->timeline()->hideThreadReplies());
                 applyReceiptThreading();

@@ -1845,6 +1845,65 @@ private Q_SLOTS:
         QVERIFY(timeline->property("stickToBottom").toBool());
     }
 
+    void settledJumpDoesNotOverrideAReaderWhoScrolledAway()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(!loginAndRoomIdAt(controller, 0).isEmpty());
+        const QString roomId = QStringLiteral("!general:mock.local");
+        QQmlApplicationEngine engine;
+        QQuickWindow window;
+        QQuickItem *timeline = nullptr;
+        auto *root = paneWithEvents(controller, engine, window, roomId,
+                                    textFixture(roomId, 220, "late", "late"),
+                                    0, 400, &timeline);
+        QVERIFY(root != nullptr);
+        QVERIFY(timeline != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(timeline->property("count").toInt() > 200,
+                                 5000);
+        QVERIFY2(waitForRowsToStopArriving(controller),
+                 "the wheel bounds would be read while rows still arrive");
+
+        QQmlExpression minY(qmlContext(timeline), timeline,
+                            QStringLiteral("wheelMinY()"));
+        const qreal bottomY = minY.evaluate().toReal();
+        QVERIFY(!minY.hasError());
+        QQmlExpression maxY(qmlContext(timeline), timeline,
+                            QStringLiteral("wheelMaxY()"));
+        const qreal topY = maxY.evaluate().toReal();
+        QVERIFY(!maxY.hasError());
+        const qreal viewportHeight = timeline->property("height").toReal();
+        const int smoothViewports =
+            timeline->property("smoothJumpViewports").toInt();
+        QVERIFY(viewportHeight > 0);
+        QVERIFY(smoothViewports > 0);
+        QVERIFY2(topY - bottomY > viewportHeight * (smoothViewports + 1),
+                 "the fixture must be tall enough to park far from the newest");
+
+        // Schedule the deferred settle, then scroll away before the event
+        // loop runs the deferred re-position.
+        QVERIFY(timeline->setProperty("stickToBottom", false));
+        QQmlExpression settle(qmlContext(timeline), timeline,
+                              QStringLiteral("settleAtLatest()"));
+        settle.evaluate();
+        QVERIFY2(!settle.hasError(),
+                 settle.error().toString().toUtf8().constData());
+        QVERIFY(timeline->setProperty("stickToBottom", false));
+        const qreal parkedY =
+            bottomY + viewportHeight * (smoothViewports + 0.5);
+        timeline->setProperty("contentY", parkedY);
+        QCoreApplication::processEvents();
+        QTest::qWait(50);
+
+        QTRY_VERIFY2_WITH_TIMEOUT(
+            timeline->property("contentY").toReal()
+                > bottomY + viewportHeight * smoothViewports,
+            qPrintable(QStringLiteral("contentY %1 bottomY %2 vp %3 smooth %4 "
+                                      "max %5")
+                           .arg(timeline->property("contentY").toReal())
+                           .arg(bottomY).arg(viewportHeight)
+                           .arg(smoothViewports).arg(topY)), 5000);
+    }
+
     static QQuickItem *deepHistoryPane(AppController &controller,
                                        QQmlApplicationEngine &engine,
                                        QQuickWindow &window,

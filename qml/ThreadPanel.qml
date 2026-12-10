@@ -1839,6 +1839,7 @@ Rectangle {
                     // With nothing selected, Ctrl+C is not this view's copy
                     // key: leave it for a window shortcut such as thread.close.
                     if ((action !== ""
+                            && action !== "thread.targetSelectedMessage"
                             && !(action === "timeline.copyMessageText"
                                  && selectedEventId === ""))
                             || (threadDragSelection.active

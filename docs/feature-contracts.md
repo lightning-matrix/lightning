@@ -1054,11 +1054,19 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
     (`threadRepliesToggleButton`). The narrowed thread wins while set; the
     filter bar's "Back to the room" returns to the room as the reader keeps it.
   * **§8 still holds for sending**: while narrowed, the ROOM composer targets
-    the thread (`MessageComposer::threadTargetRootId`, persistent across
-    sends) and text, rich text, replies, attachments, voice, polls, GIFs and
-    stickers all go through the SDK THREAD send paths
-    (`sendThreadReplyTo`, `sendThread*`), never a room send. A reply to a
-    thread reply shown inline goes into its thread as an in-thread reply.
+    the thread. In the interleaved Inline view, its target chip offers the
+    room and recent threads from the Threads list, without opening a thread
+    or changing the timeline filter. Ctrl+Shift+T targets the selected
+    message's root (or its thread root if it is a reply), and focuses the
+    composer; Ctrl+Alt+Shift+T or Esc on the chip returns to the room. Both
+    shortcuts are rebindable. `MessageComposer::threadTargetRootId` persists
+    across sends, clears on a room switch, and selects the corresponding
+    draft and attachment tray. Text, rich text, replies, attachments, voice,
+    polls, GIFs and stickers go through the SDK THREAD send paths
+    (`sendThreadReplyTo`, `sendThread*`) when the effective target is a
+    thread, never a room send. A reply to a thread reply shown inline still
+    goes into its thread as an in-thread reply; the chip shows this effective
+    destination.
   * The automatic read receipt covers only what the reader can see. Inline
     with the room shown whole it is UNTHREADED (the newest row may be a
     threaded event, which a main-thread receipt cannot name, and the reader
