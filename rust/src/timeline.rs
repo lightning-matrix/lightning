@@ -377,18 +377,17 @@ fn push_reply_mention(
 
 async fn reply_target_sender(timeline: &Timeline, reply_to: &EventId) -> Option<OwnedUserId> {
     if let Some(item) = timeline.item_by_event_id(reply_to).await {
-        if let Some(event) = item.as_event() {
-            return Some(event.sender().to_owned());
-        }
+        return Some(item.sender().to_owned());
     }
-    tokio::time::timeout(
+    match tokio::time::timeout(
         REPLY_SENDER_LOOKUP_TIMEOUT,
         timeline.room().load_or_fetch_event(reply_to, None),
     )
     .await
-    .ok()?
-    .ok()
-    .map(|event| event.sender().to_owned())
+    {
+        Ok(Ok(Some(event))) => Some(event.sender().to_owned()),
+        _ => None,
+    }
 }
 
 async fn with_reply_mention(
