@@ -4413,11 +4413,6 @@ bool AppController::claimAccountBoundOpen(const QString &accountUserId,
 {
     // Consume the following legacy signal even when the named account is refused.
     m_claimedOpen = ClaimedOpen{ roomId, eventId, threadRootId };
-    if (m_liveRemovals.contains(accountUserId)
-        || (m_accountActivity && m_accountActivity->isRemoved(accountUserId))) {
-        Q_EMIT errorReported(tr("That account is not signed in on this device."));
-        return true;
-    }
     if (!m_settings->hasSavedAccount(accountUserId)) {
         Q_EMIT errorReported(tr("That account is not signed in on this device."));
         return true;
@@ -12081,6 +12076,10 @@ bool AppController::openUnifiedInboxEntry(const QString &accountUserId,
         || (accountUserId == m_settings->activeAccountUserId()
             && !m_accountSwitching && m_client->isLoggedIn()
             && accountUserId == m_client->currentUserId()))
+        return false;
+    const bool gone = m_liveRemovals.contains(accountUserId)
+        || (m_accountActivity && m_accountActivity->isRemoved(accountUserId));
+    if (gone && m_settings->hasSavedAccount(accountUserId))
         return false;
     qCInfo(lcApp) << "unified inbox open for another account acct="
                   << matrix::app_data::safeUserSlug(accountUserId);
