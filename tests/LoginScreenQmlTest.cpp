@@ -202,7 +202,7 @@ class FakeApp : public QObject
 public:
     explicit FakeApp(AuthManager *auth) : m_auth(auth) {}
     QObject *authObject() const { return m_auth; }
-    QObject *networkRouteObject() const { return &networkRoute; }
+    QObject *networkRouteObject() { return &networkRoute; }
     QObject *settingsObject() { return &settings; }
     QObject *accountsObject() const { return nullptr; }
     QString backendName() const { return QStringLiteral("rust"); }
