@@ -1511,7 +1511,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+10357"/>
+        <location filename="../src/app/AppController.cpp" line="+10377"/>
         <source>Room invitation</source>
         <translation>دعوة إلى غرفة</translation>
     </message>
@@ -1638,7 +1638,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>مكالمة واردة</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-7797"/>
+        <location filename="../src/app/AppController.cpp" line="-7817"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>أُلغي تسجيل الخروج لأن الحساب تغيّر. لم يُعَد ضبط أي شيء.</translation>
     </message>
@@ -1690,13 +1690,13 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     <message>
         <location line="+1"/>
         <location line="+44"/>
-        <location line="+6255"/>
+        <location line="+6275"/>
         <location line="+1178"/>
         <source>Not connected</source>
         <translation>غير متصل</translation>
     </message>
     <message>
-        <location line="-7474"/>
+        <location line="-7494"/>
         <source>Connecting…</source>
         <translation>جارٍ الاتصال…</translation>
     </message>
@@ -1767,27 +1767,27 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4819"/>
+        <location line="+4839"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>تعذّر على Lightning قراءة الملف المحدد.</translation>
     </message>
     <message>
-        <location line="-4825"/>
+        <location line="-4845"/>
         <location line="+23"/>
-        <location line="+4817"/>
+        <location line="+4837"/>
         <source>A room-key import is already in progress.</source>
         <translation>هناك استيراد لمفاتيح الغرف قيد التنفيذ بالفعل.</translation>
     </message>
     <message>
-        <location line="-4837"/>
-        <location line="+4838"/>
+        <location line="-4857"/>
+        <location line="+4858"/>
         <location line="+1181"/>
         <source>Not signed in.</source>
         <translation>لم تسجّل الدخول.</translation>
     </message>
     <message>
-        <location line="-6014"/>
+        <location line="-6034"/>
         <source>Room-key import failed.</source>
         <translation>فشل استيراد مفاتيح الغرف.</translation>
     </message>
@@ -1852,7 +1852,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1302"/>
+        <location line="+1322"/>
         <source>The image is too large — %1×%1 at most.</source>
         <translation>الصورة كبيرة جدًا — الحد الأقصى %1×%1.</translation>
     </message>
@@ -1872,7 +1872,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>استخدم تواريخ حقيقية بصيغة YYYY-MM-DD، على ألا يكون «من» بعد «إلى».</translation>
     </message>
     <message>
-        <location line="-7062"/>
+        <location line="-7082"/>
         <location line="+3307"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
@@ -1974,7 +1974,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2134"/>
+        <location line="+2154"/>
         <location line="+41"/>
         <location line="+201"/>
         <source>This build has no Rust SDK backend.</source>
@@ -2178,8 +2178,8 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>الأسماء الظاهرة محدودة بـ %1 محرفًا.</translation>
     </message>
     <message>
-        <location line="-5832"/>
-        <location line="+5990"/>
+        <location line="-5852"/>
+        <location line="+6010"/>
         <location line="+919"/>
         <source>That account is not signed in on this device.</source>
         <translation>هذا الحساب غير مسجّل الدخول على هذا الجهاز.</translation>
@@ -6207,7 +6207,12 @@ EXIF orientation: %4</source>
         <translation>%1، أولوية منخفضة</translation>
     </message>
     <message>
-        <location line="+92"/>
+        <location line="+13"/>
+        <source>Shortcut: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+90"/>
         <source>%1 · Low priority</source>
         <translation>%1 · أولوية منخفضة</translation>
     </message>
@@ -14895,7 +14900,42 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MainScreen</name>
     <message>
-        <location filename="../qml/MainScreen.qml" line="+732"/>
+        <location filename="../qml/MainScreen.qml" line="+590"/>
+        <source>You are no longer a member of %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Remove shortcut</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Remove the keyboard shortcut for %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+35"/>
+        <source>Assign keyboard shortcut</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Press a key combination for %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Press a key or combination…</source>
+        <translation type="unfinished">اضغط على مفتاح أو تركيبة…</translation>
+    </message>
+    <message>
+        <location line="+56"/>
+        <source>Remove keyboard shortcut</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+173"/>
         <source>Resize room list</source>
         <translation>تغيير حجم قائمة الغرف</translation>
     </message>
@@ -23435,6 +23475,16 @@ Signing out and signing in again is the only fix.</source>
         <translation>نسخ رابط الغرفة</translation>
     </message>
     <message>
+        <location line="+20"/>
+        <source>Assign keyboard shortcut…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Remove keyboard shortcut</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+8"/>
         <source>Leave room</source>
         <translation>مغادرة الغرفة</translation>
@@ -24383,7 +24433,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1، مكتومة</translation>
     </message>
     <message>
-        <location line="+67"/>
+        <location line="+61"/>
+        <source>Shortcut: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+19"/>
         <source>Yesterday</source>
         <translation>أمس</translation>
     </message>
@@ -26417,7 +26472,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>RoomListCompactRow</name>
     <message>
-        <location filename="../qml/RoomListCompactRow.qml" line="+42"/>
+        <location filename="../qml/RoomListCompactRow.qml" line="+31"/>
+        <source>Shortcut: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+21"/>
         <source>%1, muted</source>
         <translation>%1، مكتومة</translation>
     </message>
@@ -35926,17 +35986,17 @@ Note: importing keys does not verify this session.</source>
         <location line="+33"/>
         <location line="+45"/>
         <location line="+31"/>
-        <location line="+48"/>
+        <location line="+50"/>
         <source>Settings are not available.</source>
         <translation>الإعدادات غير متاحة.</translation>
     </message>
     <message>
-        <location line="-45"/>
+        <location line="-47"/>
         <source>Choose a file to save to.</source>
         <translation>اختر ملفًا للحفظ فيه.</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+34"/>
         <location line="+3"/>
         <source>Could not write that file.</source>
         <translation>تعذّرت كتابة ذلك الملف.</translation>
@@ -35952,8 +36012,8 @@ Note: importing keys does not verify this session.</source>
         <translation>اختر ملفًا أولًا.</translation>
     </message>
     <message>
-        <location line="-185"/>
-        <location line="+234"/>
+        <location line="-187"/>
+        <location line="+236"/>
         <source>Could not apply %1. Nothing was changed.</source>
         <translation>تعذّر تطبيق %1. لم يتغيّر شيء.</translation>
     </message>
@@ -36656,22 +36716,22 @@ Note: importing keys does not verify this session.</source>
 <context>
     <name>ShortcutRegistry</name>
     <message>
-        <location filename="../src/app/ShortcutRegistry.cpp" line="+490"/>
+        <location filename="../src/app/ShortcutRegistry.cpp" line="+503"/>
         <source>Dialogs</source>
         <translation>مربعات الحوار</translation>
     </message>
     <message>
-        <location line="+686"/>
+        <location line="+716"/>
         <source>Use a single key combination for dialog navigation.</source>
         <translation>استخدم تركيبة مفاتيح واحدة للتنقل في مربعات الحوار.</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+27"/>
         <source>Use Ctrl, Alt or Super. Dialog shortcuts must leave ordinary typing and navigation keys available.</source>
         <translation>استخدم Ctrl أو Alt أو Super. يجب أن تترك اختصارات الحوار الكتابة العادية ومفاتيح التنقل متاحة.</translation>
     </message>
     <message>
-        <location line="-403"/>
+        <location line="-437"/>
         <source>Focus the message box</source>
         <translation>التركيز على مربع الرسالة</translation>
     </message>
@@ -36716,12 +36776,12 @@ Note: importing keys does not verify this session.</source>
         <translation>إغلاق شريط البحث أو معلومات الغرفة أو خيط أو الإعدادات</translation>
     </message>
     <message>
-        <location line="+333"/>
+        <location line="+363"/>
         <source>Use a single key combination for message selection.</source>
         <translation>استخدم تركيبة مفاتيح واحدة لتحديد الرسائل.</translation>
     </message>
     <message>
-        <location line="+233"/>
+        <location line="+325"/>
         <source>While the timeline has focus this runs instead of “%1”.</source>
         <translation>عندما يكون التركيز على الخط الزمني، يُنفَّذ هذا بدلًا من «%1».</translation>
     </message>
@@ -36731,7 +36791,7 @@ Note: importing keys does not verify this session.</source>
         <translation>عندما يكون التركيز على الخط الزمني، يُنفَّذ «%1» بدلًا من ذلك.</translation>
     </message>
     <message>
-        <location line="-934"/>
+        <location line="-1056"/>
         <source>Application</source>
         <translation>التطبيق</translation>
     </message>
@@ -37333,7 +37393,22 @@ Note: importing keys does not verify this session.</source>
         <translation>مسرع النسخ بقائمة الرسائل</translation>
     </message>
     <message>
-        <location line="+526"/>
+        <location line="+25"/>
+        <source>Rooms</source>
+        <translation type="unfinished">الغرف</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Open %1</source>
+        <translation type="unfinished">فتح %1</translation>
+    </message>
+    <message>
+        <location line="+337"/>
+        <source>Use Ctrl, Alt or Super for a room shortcut, so it cannot fire while you are typing or moving through the lists.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+284"/>
         <source>Moves backward through the current list, grid, menu, or Settings sections.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -37374,7 +37449,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>عندما تكون قائمة رسالة مفتوحة، يشغّل %1 «%2» بدلًا من ذلك.</translation>
     </message>
     <message>
-        <location line="-613"/>
+        <location line="-735"/>
         <source>the screenshot-demo controls</source>
         <translation>ضوابط العرض التوضيحي للشاشة</translation>
     </message>
@@ -37399,13 +37474,14 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>القفز إلى أحدث رسالة</translation>
     </message>
     <message>
-        <location line="+299"/>
-        <location line="+103"/>
+        <location line="+321"/>
+        <location line="+115"/>
+        <location line="+64"/>
         <source>Unknown action.</source>
         <translation>عمل غير معروف.</translation>
     </message>
     <message>
-        <location line="-99"/>
+        <location line="-167"/>
         <source>That is not a key combination Lightning can store.</source>
         <translation>هذه ليست مجموعة مفاتيح يمكن لـ Lightning تخزينها.</translation>
     </message>
@@ -37415,7 +37491,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>استخدم تركيبة مفاتيح واحدة لقائمة الرسالة.</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+15"/>
         <source>Use Ctrl, Alt or Super, or PgUp, PgDn or an F-key. Any other bare key is a character you type in the message box.</source>
         <translation>استخدم Ctrl أو Alt أو Super، أو PgUp أو PgDn أو مفتاح F. أي مفتاح مجرد آخر هو حرف تكتبه في مربع الرسالة.</translation>
     </message>
@@ -37450,7 +37526,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>%1 مستخدم بالفعل لـ &quot;%2&quot;. هناك اختصاران على مفتاح واحد لا يؤديان إلى إطلاق Qt لأي منهما.</translation>
     </message>
     <message>
-        <location line="+110"/>
+        <location line="+198"/>
         <source>Also used for %1 — neither will work.</source>
         <translation>يستخدم أيضًا لـ %1 — ولن يعمل أي منهما.</translation>
     </message>
@@ -37500,7 +37576,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>حين %1، يُستخدم %2 لـ %3 بدلًا من ذلك.</translation>
     </message>
     <message>
-        <location line="-965"/>
+        <location line="-1087"/>
         <source>Settings navigation</source>
         <translation>التنقل في الإعدادات</translation>
     </message>
@@ -37525,17 +37601,17 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>الانتقال إلى القسم الفرعي التالي في الإعدادات</translation>
     </message>
     <message>
-        <location line="+555"/>
+        <location line="+585"/>
         <source>Use a single key combination for Settings navigation.</source>
         <translation>استخدم تركيبة مفاتيح واحدة للتنقل في الإعدادات.</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+27"/>
         <source>Use Ctrl, Alt or Super. Settings page actions also accept Tab or Shift+Tab.</source>
         <translation>استخدم Ctrl أو Alt أو Super. تقبل إجراءات صفحات الإعدادات أيضاً Tab أو Shift+Tab.</translation>
     </message>
     <message>
-        <location line="+175"/>
+        <location line="+263"/>
         <source>Only in Settings. Overrides shared navigation; Tab bindings replace normal focus traversal.</source>
         <translation>فقط في الإعدادات. يتجاوز التنقل المشترك؛ تحل تعيينات Tab محل التنقل العادي للتركيز.</translation>
     </message>
@@ -37545,7 +37621,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>في الإعدادات، يُنفَّذ «%1» بدلاً من ذلك.</translation>
     </message>
     <message>
-        <location line="-784"/>
+        <location line="-906"/>
         <source>Scroll Settings up half a page</source>
         <translation>تمرير الإعدادات نصف صفحة إلى الأعلى</translation>
     </message>
@@ -37555,7 +37631,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>تمرير الإعدادات نصف صفحة إلى الأسفل</translation>
     </message>
     <message>
-        <location line="+560"/>
+        <location line="+594"/>
         <source>%1 moves focus, navigates or edits text, so it cannot be a shortcut on its own.</source>
         <translation>%1 ينقل التركيز أو يتنقّل أو يحرّر النص، لذلك لا يمكن أن يكون اختصارًا بمفرده.</translation>
     </message>
@@ -43930,12 +44006,12 @@ Proposed audience
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-520"/>
         <location filename="../qml/TimelinePane.qml" line="+322"/>
-        <location line="+5803"/>
+        <location line="+5825"/>
         <source>Space</source>
         <translation>فضاء</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-5802"/>
+        <location filename="../qml/TimelinePane.qml" line="-5824"/>
         <source>Home</source>
         <translation>الرئيسية</translation>
     </message>
@@ -43975,12 +44051,12 @@ Proposed audience
     </message>
     <message>
         <location line="+20"/>
-        <location line="+332"/>
+        <location line="+354"/>
         <source>Show thread replies</source>
         <translation>إظهار ردود الخيوط</translation>
     </message>
     <message>
-        <location line="-331"/>
+        <location line="-353"/>
         <source>Hide thread replies</source>
         <translation>إخفاء ردود الخيوط</translation>
     </message>
@@ -44037,12 +44113,12 @@ Proposed audience
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4203"/>
+        <location line="+4225"/>
         <source>Room information</source>
         <translation>معلومات الغرفة</translation>
     </message>
     <message>
-        <location line="-4192"/>
+        <location line="-4214"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>المزيد من إجراءات الغرفة</translation>
@@ -44055,6 +44131,16 @@ Proposed audience
     <message>
         <location line="+7"/>
         <source>Reader mode</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Assign keyboard shortcut…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Remove keyboard shortcut</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -44709,8 +44795,8 @@ Proposed audience
     </message>
     <message>
         <location line="+299"/>
-        <location filename="../qml/TimelinePane.qml" line="-7195"/>
-        <location line="+7372"/>
+        <location filename="../qml/TimelinePane.qml" line="-7217"/>
+        <location line="+7394"/>
         <source>Room</source>
         <translation>غرفة</translation>
     </message>
@@ -44789,13 +44875,13 @@ Proposed audience
         <translation>إلغاء</translation>
     </message>
     <message>
-        <location line="-6402"/>
+        <location line="-6424"/>
         <location line="+65"/>
         <source>View profile</source>
         <translation>عرض الملف الشخصي</translation>
     </message>
     <message>
-        <location line="+5622"/>
+        <location line="+5644"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>الصور (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>

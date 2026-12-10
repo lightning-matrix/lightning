@@ -21,7 +21,17 @@ ItemDelegate {
     property bool hasUnread: false
     property bool muted: false
     property int threadUnreadKind: 0
-    readonly property string tooltipText: label
+    readonly property string tooltipText: {
+        var text = label
+        if (typeof app !== "undefined" && app && app.shortcuts
+                && root.rowId.length > 0) {
+            app.shortcuts.bindingRevision
+            var seq = app.shortcuts.sequenceForRoom(root.rowId)
+            if (seq !== "")
+                text += "\n" + qsTr("Shortcut: %1").arg(app.shortcuts.displayText(seq))
+        }
+        return text
+    }
     signal contextMenuRequested()
 
     width: ListView.view ? ListView.view.width : 64

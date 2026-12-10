@@ -1479,7 +1479,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
     <name>AppController</name>
     <message>
         <location filename="../qml/LoginScreen.qml" line="+433"/>
-        <location filename="../src/app/AppController.cpp" line="+9204"/>
+        <location filename="../src/app/AppController.cpp" line="+9224"/>
         <location line="+25"/>
         <location line="+739"/>
         <location line="+478"/>
@@ -1487,7 +1487,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Lightning nie może teraz odczytać zapisanych logowań tego urządzenia — systemowy pęk kluczy jest zablokowany lub niedostępny. Odblokuj go i spróbuj ponownie.</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-9351"/>
+        <location filename="../src/app/AppController.cpp" line="-9371"/>
         <location line="+3307"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
@@ -1560,13 +1560,13 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
     <message>
         <location line="+1"/>
         <location line="+44"/>
-        <location line="+6255"/>
+        <location line="+6275"/>
         <location line="+1178"/>
         <source>Not connected</source>
         <translation>Brak połączenia</translation>
     </message>
     <message>
-        <location line="-7474"/>
+        <location line="-7494"/>
         <source>Connecting…</source>
         <translation>Łączenie…</translation>
     </message>
@@ -1632,27 +1632,27 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4819"/>
+        <location line="+4839"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning nie może odczytać wybranego pliku.</translation>
     </message>
     <message>
-        <location line="-4825"/>
+        <location line="-4845"/>
         <location line="+23"/>
-        <location line="+4817"/>
+        <location line="+4837"/>
         <source>A room-key import is already in progress.</source>
         <translation>Import kluczy pokojów już trwa.</translation>
     </message>
     <message>
-        <location line="-4837"/>
-        <location line="+4838"/>
+        <location line="-4857"/>
+        <location line="+4858"/>
         <location line="+1181"/>
         <source>Not signed in.</source>
         <translation>Nie zalogowano.</translation>
     </message>
     <message>
-        <location line="-6017"/>
+        <location line="-6037"/>
         <source>The room-key import stopped because the account changed.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1728,7 +1728,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2134"/>
+        <location line="+2154"/>
         <location line="+41"/>
         <location line="+201"/>
         <source>This build has no Rust SDK backend.</source>
@@ -1957,14 +1957,14 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Zaproszenie do pokoju</translation>
     </message>
     <message>
-        <location line="-5940"/>
-        <location line="+5990"/>
+        <location line="-5960"/>
+        <location line="+6010"/>
         <location line="+919"/>
         <source>That account is not signed in on this device.</source>
         <translation>To konto nie jest zalogowane na tym urządzeniu.</translation>
     </message>
     <message>
-        <location line="-6923"/>
+        <location line="-6943"/>
         <source>That notification&apos;s account is not available, so nothing was sent. Open that account and try again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2024,7 +2024,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4409"/>
+        <location line="+4429"/>
         <source>That account&apos;s sign-in has expired. Sign in to it again.</source>
         <translation>Logowanie tego konta wygasło. Zaloguj się do niego ponownie.</translation>
     </message>
@@ -6112,7 +6112,12 @@ Orientacja EXIF: %4</translation>
         <translation>%1, niski priorytet</translation>
     </message>
     <message>
-        <location line="+92"/>
+        <location line="+13"/>
+        <source>Shortcut: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+90"/>
         <source>%1 · Low priority</source>
         <translation>%1 · Niski priorytet</translation>
     </message>
@@ -14734,7 +14739,42 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
 <context>
     <name>MainScreen</name>
     <message>
-        <location filename="../qml/MainScreen.qml" line="+732"/>
+        <location filename="../qml/MainScreen.qml" line="+590"/>
+        <source>You are no longer a member of %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Remove shortcut</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Remove the keyboard shortcut for %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+35"/>
+        <source>Assign keyboard shortcut</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Press a key combination for %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Press a key or combination…</source>
+        <translation type="unfinished">Naciśnij klawisz lub kombinację…</translation>
+    </message>
+    <message>
+        <location line="+56"/>
+        <source>Remove keyboard shortcut</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+173"/>
         <source>Resize room list</source>
         <translation>Zmień rozmiar listy pokojów</translation>
     </message>
@@ -23154,6 +23194,16 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Kopiuj link do pokoju</translation>
     </message>
     <message>
+        <location line="+20"/>
+        <source>Assign keyboard shortcut…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Remove keyboard shortcut</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+8"/>
         <source>Leave room</source>
         <translation>Opuść pokój</translation>
@@ -24078,7 +24128,12 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>%1, wyciszony</translation>
     </message>
     <message>
-        <location line="+67"/>
+        <location line="+61"/>
+        <source>Shortcut: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+19"/>
         <source>Yesterday</source>
         <translation>Wczoraj</translation>
     </message>
@@ -26088,7 +26143,12 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
 <context>
     <name>RoomListCompactRow</name>
     <message>
-        <location filename="../qml/RoomListCompactRow.qml" line="+42"/>
+        <location filename="../qml/RoomListCompactRow.qml" line="+31"/>
+        <source>Shortcut: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+21"/>
         <source>%1, muted</source>
         <translation>%1, wyciszony</translation>
     </message>
@@ -35483,23 +35543,23 @@ Uwaga: import kluczy nie weryfikuje tej sesji.</translation>
         <location line="+33"/>
         <location line="+45"/>
         <location line="+31"/>
-        <location line="+48"/>
+        <location line="+50"/>
         <source>Settings are not available.</source>
         <translation>Ustawienia są niedostępne.</translation>
     </message>
     <message>
-        <location line="-61"/>
-        <location line="+234"/>
+        <location line="-63"/>
+        <location line="+236"/>
         <source>Could not apply %1. Nothing was changed.</source>
         <translation>Nie udało się zastosować %1. Nic nie zmieniono.</translation>
     </message>
     <message>
-        <location line="-218"/>
+        <location line="-220"/>
         <source>Choose a file to save to.</source>
         <translation>Wybierz plik do zapisu.</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+34"/>
         <location line="+3"/>
         <source>Could not write that file.</source>
         <translation>Nie udało się zapisać tego pliku.</translation>
@@ -36213,7 +36273,7 @@ Uwaga: import kluczy nie weryfikuje tej sesji.</translation>
 <context>
     <name>ShortcutRegistry</name>
     <message>
-        <location filename="../src/app/ShortcutRegistry.cpp" line="+481"/>
+        <location filename="../src/app/ShortcutRegistry.cpp" line="+494"/>
         <source>Application</source>
         <translation>Aplikacja</translation>
     </message>
@@ -36925,13 +36985,24 @@ Uwaga: import kluczy nie weryfikuje tej sesji.</translation>
         <translation>przechodzenie do najnowszej wiadomości</translation>
     </message>
     <message>
-        <location line="+299"/>
-        <location line="+103"/>
+        <location line="+19"/>
+        <source>Rooms</source>
+        <translation type="unfinished">Pokoje</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Open %1</source>
+        <translation type="unfinished">Otwórz %1</translation>
+    </message>
+    <message>
+        <location line="+300"/>
+        <location line="+115"/>
+        <location line="+64"/>
         <source>Unknown action.</source>
         <translation>Nieznana akcja.</translation>
     </message>
     <message>
-        <location line="-99"/>
+        <location line="-167"/>
         <source>That is not a key combination Lightning can store.</source>
         <translation>To nie jest kombinacja klawiszy, którą Lightning może zapisać.</translation>
     </message>
@@ -36956,7 +37027,12 @@ Uwaga: import kluczy nie weryfikuje tej sesji.</translation>
         <translation>Użyj pojedynczej kombinacji klawiszy do menu wiadomości.</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+2"/>
+        <source>Use Ctrl, Alt or Super for a room shortcut, so it cannot fire while you are typing or moving through the lists.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>%1 moves focus, navigates or edits text, so it cannot be a shortcut on its own.</source>
         <translation>%1 przenosi fokus, nawiguje lub edytuje tekst, więc nie może być samodzielnym skrótem.</translation>
     </message>
@@ -37006,7 +37082,7 @@ Uwaga: import kluczy nie weryfikuje tej sesji.</translation>
         <translation>%1 jest już używany do „%2”. Dwa skróty na jednym klawiszu sprawiają, że Qt nie wywołuje żadnego z nich.</translation>
     </message>
     <message>
-        <location line="+110"/>
+        <location line="+198"/>
         <source>Also used for %1 — neither will work.</source>
         <translation>Używany też do: %1 — żaden nie zadziała.</translation>
     </message>
@@ -43298,7 +43374,7 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+21"/>
-        <location filename="../qml/TimelinePane.qml" line="+7754"/>
+        <location filename="../qml/TimelinePane.qml" line="+7776"/>
         <source>Remove</source>
         <translation>Usuń</translation>
     </message>
@@ -43342,8 +43418,8 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+29"/>
-        <location filename="../qml/TimelinePane.qml" line="-6295"/>
-        <location line="+5803"/>
+        <location filename="../qml/TimelinePane.qml" line="-6317"/>
+        <location line="+5825"/>
         <source>Space</source>
         <translation>Przestrzeń</translation>
     </message>
@@ -43359,8 +43435,8 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+142"/>
-        <location filename="../qml/TimelinePane.qml" line="-6703"/>
-        <location line="+7372"/>
+        <location filename="../qml/TimelinePane.qml" line="-6725"/>
+        <location line="+7394"/>
         <source>Room</source>
         <translation>Pokój</translation>
     </message>
@@ -43417,7 +43493,7 @@ Proponowani odbiorcy
         <translation>Wybierz %1</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-6908"/>
+        <location filename="../qml/TimelinePane.qml" line="-6930"/>
         <source>Seen by 1 person</source>
         <translation>Widziane przez 1 osobę</translation>
     </message>
@@ -43482,12 +43558,12 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+20"/>
-        <location line="+332"/>
+        <location line="+354"/>
         <source>Show thread replies</source>
         <translation>Pokaż odpowiedzi w wątkach</translation>
     </message>
     <message>
-        <location line="-331"/>
+        <location line="-353"/>
         <source>Hide thread replies</source>
         <translation>Ukryj odpowiedzi w wątkach</translation>
     </message>
@@ -43544,12 +43620,12 @@ Proponowani odbiorcy
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4203"/>
+        <location line="+4225"/>
         <source>Room information</source>
         <translation>Informacje o pokoju</translation>
     </message>
     <message>
-        <location line="-4192"/>
+        <location line="-4214"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Więcej działań w pokoju</translation>
@@ -43565,7 +43641,7 @@ Proponowani odbiorcy
         <translation>Tryb czytania</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+53"/>
         <source>Chat background…</source>
         <translation>Tło czatu…</translation>
     </message>
@@ -43666,7 +43742,17 @@ Proponowani odbiorcy
         <translation>Odrzuć</translation>
     </message>
     <message>
-        <location line="-529"/>
+        <location line="-586"/>
+        <source>Assign keyboard shortcut…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Remove keyboard shortcut</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+43"/>
         <source>Close pane</source>
         <translation type="unfinished"></translation>
     </message>

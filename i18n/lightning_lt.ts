@@ -1478,7 +1478,7 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+10357"/>
+        <location filename="../src/app/AppController.cpp" line="+10377"/>
         <source>Room invitation</source>
         <translation>Kvietimas į kambarį</translation>
     </message>
@@ -1602,7 +1602,7 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
         <translation>Įeinantis skambutis</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-7797"/>
+        <location filename="../src/app/AppController.cpp" line="-7817"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>Atsijungimas atšauktas, nes paskyra pasikeitė. Nieko iš naujo nenustatyta.</translation>
     </message>
@@ -1654,13 +1654,13 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
     <message>
         <location line="+1"/>
         <location line="+44"/>
-        <location line="+6255"/>
+        <location line="+6275"/>
         <location line="+1178"/>
         <source>Not connected</source>
         <translation>Neprisijungęs</translation>
     </message>
     <message>
-        <location line="-7474"/>
+        <location line="-7494"/>
         <source>Connecting…</source>
         <translation>Jungiamasi…</translation>
     </message>
@@ -1731,27 +1731,27 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4819"/>
+        <location line="+4839"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning nepavyko nuskaityti pasirinkto failo.</translation>
     </message>
     <message>
-        <location line="-4825"/>
+        <location line="-4845"/>
         <location line="+23"/>
-        <location line="+4817"/>
+        <location line="+4837"/>
         <source>A room-key import is already in progress.</source>
         <translation>Jau vyksta kambario rakto importavimas.</translation>
     </message>
     <message>
-        <location line="-4837"/>
-        <location line="+4838"/>
+        <location line="-4857"/>
+        <location line="+4858"/>
         <location line="+1181"/>
         <source>Not signed in.</source>
         <translation>Neprisijungęs.</translation>
     </message>
     <message>
-        <location line="-6014"/>
+        <location line="-6034"/>
         <source>Room-key import failed.</source>
         <translation>Nepavyko importuoti kambario rakto.</translation>
     </message>
@@ -1816,7 +1816,7 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1302"/>
+        <location line="+1322"/>
         <source>The image is too large — %1×%1 at most.</source>
         <translation>Paveikslėlis per didelis – daugiausia %1×%1.</translation>
     </message>
@@ -1836,7 +1836,7 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
         <translation>Naudokite tikras datas formatu YYYY-MM-DD, kai „Nuo“ nėra vėlesnė už „Iki“.</translation>
     </message>
     <message>
-        <location line="-7062"/>
+        <location line="-7082"/>
         <location line="+3307"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
@@ -1938,7 +1938,7 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2134"/>
+        <location line="+2154"/>
         <location line="+41"/>
         <location line="+201"/>
         <source>This build has no Rust SDK backend.</source>
@@ -2142,8 +2142,8 @@ Jūsų šifravimo raktai, prisijungimas ir serveryje esančios žinutės nebus p
         <translation>Rodomi pavadinimai apriboti iki %1 simbolių.</translation>
     </message>
     <message>
-        <location line="-5832"/>
-        <location line="+5990"/>
+        <location line="-5852"/>
+        <location line="+6010"/>
         <location line="+919"/>
         <source>That account is not signed in on this device.</source>
         <translation>Prie tos paskyros šiame įrenginyje neprisijungta.</translation>
@@ -6108,7 +6108,12 @@ EXIF orientacija: %4</translation>
         <translation>%1, žemas prioritetas</translation>
     </message>
     <message>
-        <location line="+92"/>
+        <location line="+13"/>
+        <source>Shortcut: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+90"/>
         <source>%1 · Low priority</source>
         <translation>%1 · Žemas prioritetas</translation>
     </message>
@@ -14730,7 +14735,42 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
 <context>
     <name>MainScreen</name>
     <message>
-        <location filename="../qml/MainScreen.qml" line="+732"/>
+        <location filename="../qml/MainScreen.qml" line="+590"/>
+        <source>You are no longer a member of %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Remove shortcut</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Remove the keyboard shortcut for %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+35"/>
+        <source>Assign keyboard shortcut</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Press a key combination for %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Press a key or combination…</source>
+        <translation type="unfinished">Paspauskite klavišą arba derinį…</translation>
+    </message>
+    <message>
+        <location line="+56"/>
+        <source>Remove keyboard shortcut</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+173"/>
         <source>Resize room list</source>
         <translation>Keisti kambarių sąrašo dydį</translation>
     </message>
@@ -23150,6 +23190,16 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Nukopijuokite kambario nuorodą</translation>
     </message>
     <message>
+        <location line="+20"/>
+        <source>Assign keyboard shortcut…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Remove keyboard shortcut</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+8"/>
         <source>Leave room</source>
         <translation>Palikite kambarį</translation>
@@ -24074,7 +24124,12 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>%1, nutildytas</translation>
     </message>
     <message>
-        <location line="+67"/>
+        <location line="+61"/>
+        <source>Shortcut: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+19"/>
         <source>Yesterday</source>
         <translation>vakar</translation>
     </message>
@@ -26084,7 +26139,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>RoomListCompactRow</name>
     <message>
-        <location filename="../qml/RoomListCompactRow.qml" line="+42"/>
+        <location filename="../qml/RoomListCompactRow.qml" line="+31"/>
+        <source>Shortcut: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+21"/>
         <source>%1, muted</source>
         <translation>%1, nutildytas</translation>
     </message>
@@ -35479,17 +35539,17 @@ Pastaba: importavus raktus šis seansas nepatvirtinamas.</translation>
         <location line="+33"/>
         <location line="+45"/>
         <location line="+31"/>
-        <location line="+48"/>
+        <location line="+50"/>
         <source>Settings are not available.</source>
         <translation>Nustatymai nepasiekiami.</translation>
     </message>
     <message>
-        <location line="-45"/>
+        <location line="-47"/>
         <source>Choose a file to save to.</source>
         <translation>Pasirinkite failą, į kurį įrašyti.</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+34"/>
         <location line="+3"/>
         <source>Could not write that file.</source>
         <translation>Nepavyko įrašyti to failo.</translation>
@@ -35505,8 +35565,8 @@ Pastaba: importavus raktus šis seansas nepatvirtinamas.</translation>
         <translation>Pirmiausia pasirinkite failą.</translation>
     </message>
     <message>
-        <location line="-185"/>
-        <location line="+234"/>
+        <location line="-187"/>
+        <location line="+236"/>
         <source>Could not apply %1. Nothing was changed.</source>
         <translation>Nepavyko pritaikyti: %1. Niekas nepakeista.</translation>
     </message>
@@ -36209,22 +36269,22 @@ Pastaba: importavus raktus šis seansas nepatvirtinamas.</translation>
 <context>
     <name>ShortcutRegistry</name>
     <message>
-        <location filename="../src/app/ShortcutRegistry.cpp" line="+490"/>
+        <location filename="../src/app/ShortcutRegistry.cpp" line="+503"/>
         <source>Dialogs</source>
         <translation>Dialogai</translation>
     </message>
     <message>
-        <location line="+686"/>
+        <location line="+716"/>
         <source>Use a single key combination for dialog navigation.</source>
         <translation>Naršymui dialoguose naudokite vieną klavišų derinį.</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+27"/>
         <source>Use Ctrl, Alt or Super. Dialog shortcuts must leave ordinary typing and navigation keys available.</source>
         <translation>Naudokite Ctrl, Alt arba Super. Dialogų spartieji klavišai turi netrukdyti įprastam rašymui ir naršymo klavišams.</translation>
     </message>
     <message>
-        <location line="-403"/>
+        <location line="-437"/>
         <source>Focus the message box</source>
         <translation>Fokusuoti žinutės laukelį</translation>
     </message>
@@ -36269,12 +36329,12 @@ Pastaba: importavus raktus šis seansas nepatvirtinamas.</translation>
         <translation>radinių juostos, kambario informacijos, gijos ar nustatymų uždarymas</translation>
     </message>
     <message>
-        <location line="+333"/>
+        <location line="+363"/>
         <source>Use a single key combination for message selection.</source>
         <translation>Žinučių pasirinkimui naudokite vieną klavišų kombinaciją.</translation>
     </message>
     <message>
-        <location line="+233"/>
+        <location line="+325"/>
         <source>While the timeline has focus this runs instead of “%1”.</source>
         <translation>Kol fokusas yra laiko juostoje, vietoj „%1“ vykdoma tai.</translation>
     </message>
@@ -36284,7 +36344,7 @@ Pastaba: importavus raktus šis seansas nepatvirtinamas.</translation>
         <translation>Kol fokusas yra laiko juostoje, vietoj to vykdoma „%1“.</translation>
     </message>
     <message>
-        <location line="-934"/>
+        <location line="-1056"/>
         <source>Application</source>
         <translation>Taikymas</translation>
     </message>
@@ -36886,7 +36946,22 @@ Pastaba: importavus raktus šis seansas nepatvirtinamas.</translation>
         <translation>žinučių meniu Kopijavimo spartintuvas</translation>
     </message>
     <message>
-        <location line="+526"/>
+        <location line="+25"/>
+        <source>Rooms</source>
+        <translation type="unfinished">Kambariai</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Open %1</source>
+        <translation type="unfinished">Atidaryti %1</translation>
+    </message>
+    <message>
+        <location line="+337"/>
+        <source>Use Ctrl, Alt or Super for a room shortcut, so it cannot fire while you are typing or moving through the lists.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+284"/>
         <source>Moves backward through the current list, grid, menu, or Settings sections.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -36927,7 +37002,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Kol žinutės meniu atidarytas, %1 vietoj to vykdo „%2“.</translation>
     </message>
     <message>
-        <location line="-613"/>
+        <location line="-735"/>
         <source>the screenshot-demo controls</source>
         <translation>ekrano kopijos demonstracinės versijos valdikliai</translation>
     </message>
@@ -36952,13 +37027,14 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>pereina prie naujausios žinutės</translation>
     </message>
     <message>
-        <location line="+299"/>
-        <location line="+103"/>
+        <location line="+321"/>
+        <location line="+115"/>
+        <location line="+64"/>
         <source>Unknown action.</source>
         <translation>Nežinomas veiksmas.</translation>
     </message>
     <message>
-        <location line="-99"/>
+        <location line="-167"/>
         <source>That is not a key combination Lightning can store.</source>
         <translation>Tai nėra klavišų kombinacija, kurią Lightning gali saugoti.</translation>
     </message>
@@ -36968,7 +37044,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Žinutės meniu naudokite vieną klavišų derinį.</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+15"/>
         <source>Use Ctrl, Alt or Super, or PgUp, PgDn or an F-key. Any other bare key is a character you type in the message box.</source>
         <translation>Naudokite Ctrl, Alt arba Super, arba PgUp, PgDn ar F klavišą. Bet koks kitas pavienis klavišas yra simbolis, kurį įvedate žinutės lauke.</translation>
     </message>
@@ -37003,7 +37079,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>%1 jau naudojamas „%2“. Du vieno klavišo spartieji klavišai neleidžia Qt suaktyvinti nė vieno iš jų.</translation>
     </message>
     <message>
-        <location line="+110"/>
+        <location line="+198"/>
         <source>Also used for %1 — neither will work.</source>
         <translation>Taip pat naudojamas %1 – nei vienas neveiks.</translation>
     </message>
@@ -37053,7 +37129,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Kai %1, %2 naudojamas veiksmui „%3“.</translation>
     </message>
     <message>
-        <location line="-965"/>
+        <location line="-1087"/>
         <source>Settings navigation</source>
         <translation>Naršymas nustatymuose</translation>
     </message>
@@ -37078,17 +37154,17 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Pereiti į kitą nustatymų poskyrį</translation>
     </message>
     <message>
-        <location line="+555"/>
+        <location line="+585"/>
         <source>Use a single key combination for Settings navigation.</source>
         <translation>Naršymui nustatymuose naudokite vieną klavišų derinį.</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+27"/>
         <source>Use Ctrl, Alt or Super. Settings page actions also accept Tab or Shift+Tab.</source>
         <translation>Naudokite Ctrl, Alt arba Super. Nustatymų puslapių veiksmams taip pat tinka Tab arba Shift+Tab.</translation>
     </message>
     <message>
-        <location line="+175"/>
+        <location line="+263"/>
         <source>Only in Settings. Overrides shared navigation; Tab bindings replace normal focus traversal.</source>
         <translation>Tik nustatymuose. Pakeičia bendrą naršymą; Tab priskyrimai pakeičia įprastą židinio perkėlimą.</translation>
     </message>
@@ -37098,7 +37174,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Nustatymuose vietoj to vykdoma „%1“.</translation>
     </message>
     <message>
-        <location line="-784"/>
+        <location line="-906"/>
         <source>Scroll Settings up half a page</source>
         <translation>Slinkti nustatymus puse puslapio aukštyn</translation>
     </message>
@@ -37108,7 +37184,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Slinkti nustatymus puse puslapio žemyn</translation>
     </message>
     <message>
-        <location line="+560"/>
+        <location line="+594"/>
         <source>%1 moves focus, navigates or edits text, so it cannot be a shortcut on its own.</source>
         <translation>%1 perkelia židinį, naršo arba redaguoja tekstą, todėl vienas negali būti spartusis klavišas.</translation>
     </message>
@@ -43300,12 +43376,12 @@ Siūloma auditorija
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-520"/>
         <location filename="../qml/TimelinePane.qml" line="+322"/>
-        <location line="+5803"/>
+        <location line="+5825"/>
         <source>Space</source>
         <translation>Erdvė</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-5802"/>
+        <location filename="../qml/TimelinePane.qml" line="-5824"/>
         <source>Home</source>
         <translation>Pradžia</translation>
     </message>
@@ -43345,12 +43421,12 @@ Siūloma auditorija
     </message>
     <message>
         <location line="+20"/>
-        <location line="+332"/>
+        <location line="+354"/>
         <source>Show thread replies</source>
         <translation>Rodyti gijų atsakymus</translation>
     </message>
     <message>
-        <location line="-331"/>
+        <location line="-353"/>
         <source>Hide thread replies</source>
         <translation>Slėpti gijų atsakymus</translation>
     </message>
@@ -43407,12 +43483,12 @@ Siūloma auditorija
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4203"/>
+        <location line="+4225"/>
         <source>Room information</source>
         <translation>Informacija apie kambarį</translation>
     </message>
     <message>
-        <location line="-4192"/>
+        <location line="-4214"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Daugiau kambario veiksmų</translation>
@@ -43425,6 +43501,16 @@ Siūloma auditorija
     <message>
         <location line="+7"/>
         <source>Reader mode</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Assign keyboard shortcut…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Remove keyboard shortcut</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -44064,8 +44150,8 @@ Siūloma auditorija
     </message>
     <message>
         <location line="+299"/>
-        <location filename="../qml/TimelinePane.qml" line="-7195"/>
-        <location line="+7372"/>
+        <location filename="../qml/TimelinePane.qml" line="-7217"/>
+        <location line="+7394"/>
         <source>Room</source>
         <translation>Kambarys</translation>
     </message>
@@ -44135,13 +44221,13 @@ Siūloma auditorija
         <translation>Atšaukti</translation>
     </message>
     <message>
-        <location line="-6402"/>
+        <location line="-6424"/>
         <location line="+65"/>
         <source>View profile</source>
         <translation>Peržiūrėti profilį</translation>
     </message>
     <message>
-        <location line="+5622"/>
+        <location line="+5644"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>Paveikslėliai (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>

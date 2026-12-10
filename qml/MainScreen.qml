@@ -572,6 +572,160 @@ Item {
         enabled: (!app.appLock.locked) && (app.loggedIn && app.currentRoomId !== "")
         onActivated: app.roomList.markRoomUnread(app.currentRoomId)
     }
+    Repeater {
+        objectName: "roomShortcutActivator"
+        model: app.shortcuts ? app.shortcuts.roomShortcuts : []
+        delegate: Shortcut {
+            required property var modelData
+            objectName: "roomShortcut_" + modelData.roomId
+            sequences: {
+                var _rev = app.shortcuts.bindingRevision
+                return modelData.sequence !== "" ? [modelData.sequence] : []
+            }
+            enabled: (!app.appLock.locked) && (app.loggedIn && !app.accountSwitching)
+            onActivated: {
+                if (!app.openRoomByShortcut(modelData.roomId)) {
+                    shellRoot.roomShortcutGoneRoomId = modelData.roomId
+                    roomShortcutGoneToast.show(
+                        qsTr("You are no longer a member of %1.").arg(modelData.name),
+                        qsTr("Remove shortcut"),
+                        qsTr("Remove the keyboard shortcut for %1").arg(modelData.name))
+                }
+            }
+        }
+    }
+    property string roomShortcutGoneRoomId: ""
+    ThemeToast {
+        id: roomShortcutGoneToast
+        objectName: "roomShortcutGoneToast"
+        parent: Overlay.overlay
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: AppTheme.spacing16
+        z: 1000
+        onActionTriggered: {
+            if (shellRoot.roomShortcutGoneRoomId.length > 0)
+                app.shortcuts.removeRoomShortcut(shellRoot.roomShortcutGoneRoomId)
+            shellRoot.roomShortcutGoneRoomId = ""
+        }
+    }
+    AppDialog {
+        id: roomShortcutCaptureDialog
+        objectName: "roomShortcutCaptureDialog"
+        parent: Overlay.overlay
+        width: Math.min(440, parent ? parent.width - AppTheme.spacing24 * 2 : 440)
+        standardButtons: Dialog.Cancel
+        property string targetRoomId: ""
+        property string targetRoomName: ""
+        property string captureError: ""
+        function openForRoom(roomId, name) {
+            roomShortcutCaptureDialog.targetRoomId = roomId || ""
+            roomShortcutCaptureDialog.targetRoomName = name || ""
+            roomShortcutCaptureDialog.captureError = ""
+            open()
+        }
+        title: qsTr("Assign keyboard shortcut")
+        onOpened: roomShortcutCaptureSink.forceActiveFocus()
+        onClosed: roomShortcutCaptureDialog.captureError = ""
+        contentItem: ColumnLayout {
+            spacing: AppTheme.spacing12
+            Label {
+                objectName: "roomShortcutCaptureRoom"
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                text: qsTr("Press a key combination for %1")
+                      .arg(roomShortcutCaptureDialog.targetRoomName.length > 0
+                           ? roomShortcutCaptureDialog.targetRoomName
+                           : roomShortcutCaptureDialog.targetRoomId)
+                color: AppTheme.stormText
+                font.pixelSize: AppTheme.textBody
+            }
+            Rectangle {
+                objectName: "roomShortcutCaptureChip"
+                Layout.preferredWidth: Math.max(220, roomShortcutCaptureChipLabel.implicitWidth
+                                                  + AppTheme.spacing12 * 2)
+                Layout.preferredHeight: 28
+                radius: AppTheme.radiusControl
+                color: AppTheme.stormPanel
+                border.width: 2
+                border.color: AppTheme.bolt
+                Label {
+                    id: roomShortcutCaptureChipLabel
+                    objectName: "roomShortcutCaptureChipLabel"
+                    anchors.centerIn: parent
+                    text: qsTr("Press a key or combination…")
+                    color: AppTheme.stormTextSecondary
+                    font.pixelSize: AppTheme.textMeta
+                    font.family: AppTheme.monoFont
+                }
+            }
+            Item {
+                id: roomShortcutCaptureSink
+                objectName: "roomShortcutCaptureSink"
+                width: 0
+                height: 0
+                Keys.onShortcutOverride: (event) => {
+                    event.accepted = true
+                }
+                Keys.onPressed: (event) => {
+                    if (event.isAutoRepeat)
+                        return
+                    event.accepted = true
+                    if (event.key === Qt.Key_Escape) {
+                        roomShortcutCaptureDialog.close()
+                        return
+                    }
+                    var seq = app.shortcuts.sequenceFromKeyEvent(event.key,
+                                                                 event.modifiers)
+                    if (seq === "")
+                        return
+                    var err = app.shortcuts.setRoomShortcut(
+                                  roomShortcutCaptureDialog.targetRoomId,
+                                  roomShortcutCaptureDialog.targetRoomName, seq)
+                    if (err !== "") {
+                        roomShortcutCaptureDialog.captureError = err
+                        return
+                    }
+                    roomShortcutCaptureDialog.captureError = ""
+                    roomShortcutCaptureDialog.close()
+                }
+            }
+            Label {
+                objectName: "roomShortcutCaptureError"
+                Layout.fillWidth: true
+                visible: roomShortcutCaptureDialog.captureError !== ""
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                text: roomShortcutCaptureDialog.captureError
+                color: AppTheme.stormDanger
+                font.pixelSize: AppTheme.textMeta
+            }
+            AppButton {
+                objectName: "roomShortcutCaptureRemove"
+                visible: {
+                    app.shortcuts.bindingRevision
+                    return app.shortcuts.sequenceForRoom(
+                               roomShortcutCaptureDialog.targetRoomId) !== ""
+                }
+                storm: true
+                size: "sm"
+                text: qsTr("Remove keyboard shortcut")
+                onClicked: {
+                    app.shortcuts.removeRoomShortcut(roomShortcutCaptureDialog.targetRoomId)
+                    roomShortcutCaptureDialog.close()
+                }
+            }
+        }
+    }
+    Connections {
+        target: app
+        function onRoomShortcutCaptureRequested(roomId, roomName) {
+            Qt.callLater(function () {
+                roomShortcutCaptureDialog.openForRoom(roomId, roomName)
+            })
+        }
+    }
     MessageSearchDialog {
         id: messageSearchDialog
         parent: Overlay.overlay

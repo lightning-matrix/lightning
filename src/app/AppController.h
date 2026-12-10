@@ -927,6 +927,10 @@ public Q_SLOTS:
     bool showMain();
     void showSettings();
     void openRoom(const QString &roomId);
+    // Opens a room bound to a user shortcut; false when no longer joined.
+    Q_INVOKABLE bool openRoomByShortcut(const QString &roomId);
+    Q_INVOKABLE void requestRoomShortcutCapture(const QString &roomId,
+                                                const QString &roomName);
     void openMatrixLink(const QString &link) { Q_EMIT matrixLinkRequested(link); }
     // From argv or a second launch: held until a signed-in MainScreen takes it.
     void queueExternalMatrixLink(const QString &link)
@@ -1209,6 +1213,8 @@ Q_SIGNALS:
     void animationsSuspendedChanged();
     void errorReported(const QString &message);
     void noticeReported(const QString &message);
+    void roomShortcutCaptureRequested(const QString &roomId,
+                                      const QString &roomName);
     void callStartRefused(const QString &message);
     void matrixLinkRequested(const QString &link);
     void externalMatrixLinkQueued();

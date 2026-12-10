@@ -1880,6 +1880,28 @@ Rectangle {
                             onTriggered: root.openReaderMode()
                         }
                         AppMenuItem {
+                            objectName: "overflowAssignRoomShortcut"
+                            visible: pane.roomId.length > 0
+                            enabled: visible
+                            iconName: "keyboard"
+                            text: qsTr("Assign keyboard shortcut…")
+                            onTriggered: app.requestRoomShortcutCapture(
+                                             pane.roomId,
+                                             root.currentRoom.name || "")
+                        }
+                        AppMenuItem {
+                            objectName: "overflowRemoveRoomShortcut"
+                            visible: {
+                                app.shortcuts.bindingRevision
+                                return pane.roomId.length > 0
+                                       && app.shortcuts.sequenceForRoom(pane.roomId) !== ""
+                            }
+                            enabled: visible
+                            iconName: "key"
+                            text: qsTr("Remove keyboard shortcut")
+                            onTriggered: app.shortcuts.removeRoomShortcut(pane.roomId)
+                        }
+                        AppMenuItem {
                             objectName: "overflowRoomInfo"
                             visible: roomInfoButton.folded
                             iconName: "info"

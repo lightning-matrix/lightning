@@ -106,9 +106,20 @@ ItemDelegate {
         return base;
     }
 
-    ToolTip.text: root.channelName
+    readonly property string roomShortcutSequence: {
+        if (typeof app === "undefined" || !app || !app.shortcuts)
+            return ""
+        app.shortcuts.bindingRevision
+        return root.roomId.length > 0
+               ? app.shortcuts.sequenceForRoom(root.roomId) : ""
+    }
+    ToolTip.text: root.roomShortcutSequence !== ""
+                  ? root.channelName + "\n"
+                    + qsTr("Shortcut: %1").arg(app.shortcuts.displayText(root.roomShortcutSequence))
+                  : root.channelName
     ToolTip.visible: root.hovered && !root.contextMenuOpen
-                     && nameLoader.item !== null && nameLoader.item.truncated
+                     && ((nameLoader.item !== null && nameLoader.item.truncated)
+                         || root.roomShortcutSequence !== "")
     ToolTip.delay: 600
 
     background: Rectangle {

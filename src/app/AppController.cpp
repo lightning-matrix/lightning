@@ -6936,10 +6936,30 @@ void AppController::dismissStatusError()
     clearStatusError(false);
 }
 
+bool AppController::openRoomByShortcut(const QString &roomId)
+{
+    if (roomId.isEmpty() || !m_client)
+        return false;
+    const RoomInfo info = m_client->roomInfo(roomId);
+    if (info.id.isEmpty() || info.membership != RoomInfo::Joined)
+        return false;
+    openRoom(roomId);
+    return true;
+}
+
+void AppController::requestRoomShortcutCapture(const QString &roomId,
+                                               const QString &roomName)
+{
+    if (!roomId.isEmpty())
+        Q_EMIT roomShortcutCaptureRequested(roomId, roomName);
+}
+
 void AppController::closeCurrentRoomNoLongerIn(const QString &roomId)
 {
     if (roomId.isEmpty())
         return;
+    if (m_shortcuts)
+        m_shortcuts->removeRoomShortcut(roomId);
     if (m_voicePlayback && m_voicePlayback->active()
         && m_voicePlayback->roomId() == roomId)
         m_voicePlayback->stop();
