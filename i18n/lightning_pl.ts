@@ -9594,19 +9594,19 @@ Rozmiar: %3</translation>
 <context>
     <name>DiscoverJoinDialog</name>
     <message>
-        <location filename="../qml/DiscoverJoinDialog.qml" line="+138"/>
+        <location filename="../qml/DiscoverJoinDialog.qml" line="+165"/>
         <source>Public</source>
         <translation>Publiczny</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+393"/>
+        <location line="+396"/>
         <location line="+274"/>
         <source>Ask to join</source>
         <translation>Poproś o dołączenie</translation>
     </message>
     <message>
-        <location line="-666"/>
+        <location line="-669"/>
         <source>Restricted</source>
         <translation>Ograniczony</translation>
     </message>
@@ -9616,7 +9616,7 @@ Rozmiar: %3</translation>
         <translation>Tylko na zaproszenie</translation>
     </message>
     <message>
-        <location line="+101"/>
+        <location line="+104"/>
         <source>Discover rooms</source>
         <translation>Odkrywaj pokoje</translation>
     </message>
@@ -9907,22 +9907,22 @@ Rozmiar: %3</translation>
 <context>
     <name>DownloadsController</name>
     <message>
-        <location filename="../src/app/DownloadsController.cpp" line="+428"/>
+        <location filename="../src/app/DownloadsController.cpp" line="+430"/>
         <source>Interrupted when Lightning closed. Retrying starts the download from the beginning.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+91"/>
+        <location line="+101"/>
         <source>Save file</source>
         <translation>Zapisz plik</translation>
     </message>
     <message>
-        <location line="+74"/>
+        <location line="+81"/>
         <source>Lightning can&apos;t save outside its sandbox here. Install xdg-desktop-portal, or allow Lightning to access your Downloads folder.</source>
         <translation>Lightning nie może tutaj zapisywać poza swoją piaskownicą. Zainstaluj xdg-desktop-portal lub zezwól aplikacji Lightning na dostęp do folderu Pobrane.</translation>
     </message>
     <message>
-        <location line="+232"/>
+        <location line="+233"/>
         <source>Choose a downloads folder</source>
         <translation>Wybierz folder pobierania</translation>
     </message>
@@ -10397,7 +10397,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../src/models/TimelineModel.cpp" line="+3598"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+3631"/>
         <source>Voice message</source>
         <translation>Wiadomość głosowa</translation>
     </message>
@@ -10408,11 +10408,13 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+2"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+6"/>
         <source>Poll</source>
         <translation>Ankieta</translation>
     </message>
     <message>
         <location line="+2"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+1"/>
         <source>Poll: %1</source>
         <translation>Ankieta: %1</translation>
     </message>
@@ -12450,12 +12452,12 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
 <context>
     <name>ImageViewerOverlay</name>
     <message>
-        <location filename="../qml/ImageViewerOverlay.qml" line="+49"/>
+        <location filename="../qml/ImageViewerOverlay.qml" line="+51"/>
         <source>Copied</source>
         <translation>Skopiowano</translation>
     </message>
     <message>
-        <location line="+377"/>
+        <location line="+381"/>
         <source>Copy image</source>
         <translation>Kopiuj obraz</translation>
     </message>
@@ -12518,7 +12520,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+6209"/>
+        <location filename="../qml/MessageDelegate.qml" line="+6197"/>
         <source>Image %1 of %2</source>
         <translation>Obraz %1 z %2</translation>
     </message>
@@ -14783,18 +14785,18 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Serwer multimediów jest nieosiągalny. Spróbuj ponownie za kilka minut.</translation>
     </message>
     <message>
-        <location line="+93"/>
-        <location line="+10"/>
+        <location line="+105"/>
+        <location line="+12"/>
         <source>No destination selected.</source>
         <translation>Nie wybrano miejsca docelowego.</translation>
     </message>
     <message>
-        <location line="+87"/>
+        <location line="+88"/>
         <source>Download cancelled.</source>
         <translation>Anulowano pobieranie.</translation>
     </message>
     <message>
-        <location line="+284"/>
+        <location line="+301"/>
         <source>Saved.</source>
         <translation>Zapisano.</translation>
     </message>
@@ -16530,7 +16532,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-5913"/>
+        <location filename="../qml/MessageDelegate.qml" line="-5901"/>
         <source>sending…</source>
         <translation>wysyłanie…</translation>
     </message>
@@ -16541,13 +16543,13 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+2701"/>
+        <location line="+2706"/>
         <source>(edited)</source>
         <translation>(edytowano)</translation>
     </message>
     <message>
-        <location line="-2699"/>
-        <location line="+3567"/>
+        <location line="-2704"/>
+        <location line="+3572"/>
         <source>in thread</source>
         <translation>w wątku</translation>
     </message>
@@ -16576,14 +16578,14 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <location line="-687"/>
         <location line="+57"/>
         <location line="+627"/>
-        <location line="+5108"/>
-        <location line="+1066"/>
+        <location line="+5091"/>
+        <location line="+1069"/>
         <location line="+93"/>
         <source>Video</source>
         <translation>Wideo</translation>
     </message>
     <message>
-        <location line="-6949"/>
+        <location line="-6935"/>
         <source>Voice message</source>
         <translation>Wiadomość głosowa</translation>
     </message>
@@ -16596,32 +16598,32 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     <message>
         <location line="-680"/>
         <location line="+678"/>
-        <location line="+4217"/>
+        <location line="+4200"/>
         <location line="+468"/>
-        <location line="+799"/>
+        <location line="+801"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-6162"/>
+        <location line="-6147"/>
         <location line="+53"/>
         <location line="+624"/>
-        <location line="+5110"/>
+        <location line="+5093"/>
         <source>Image</source>
         <translation>Obraz</translation>
     </message>
     <message>
-        <location line="-5786"/>
+        <location line="-5769"/>
         <location line="+680"/>
-        <location line="+5211"/>
-        <location line="+1270"/>
+        <location line="+5195"/>
+        <location line="+1272"/>
         <location line="+2"/>
         <location line="+29"/>
         <source>File</source>
         <translation>Plik</translation>
     </message>
     <message>
-        <location line="-7191"/>
+        <location line="-7177"/>
         <source>Attachment</source>
         <translation>Załącznik</translation>
     </message>
@@ -16734,13 +16736,13 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     <message>
         <location line="+91"/>
         <location line="+1026"/>
-        <location line="+1384"/>
-        <location line="+1588"/>
+        <location line="+1389"/>
+        <location line="+1566"/>
         <source>Reply</source>
         <translation>Odpowiedz</translation>
     </message>
     <message>
-        <location line="-3985"/>
+        <location line="-3968"/>
         <source>Original message removed</source>
         <translation>Oryginalna wiadomość usunięta</translation>
     </message>
@@ -16866,20 +16868,20 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+14"/>
-        <location line="+2863"/>
-        <location line="+1314"/>
+        <location line="+2846"/>
+        <location line="+1317"/>
         <location line="+1282"/>
         <source>Retry</source>
         <translation>Ponów</translation>
     </message>
     <message>
-        <location line="-5442"/>
-        <location line="+1460"/>
+        <location line="-5428"/>
+        <location line="+1465"/>
         <source>Cancel</source>
         <translation>Anuluj</translation>
     </message>
     <message>
-        <location line="-1455"/>
+        <location line="-1460"/>
         <source>Cancel sending this message</source>
         <translation>Anuluj wysyłanie tej wiadomości</translation>
     </message>
@@ -16908,77 +16910,77 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     <message>
         <location line="-1243"/>
         <location line="+1245"/>
-        <location line="+934"/>
+        <location line="+940"/>
         <source>Delete</source>
         <translation>Usuń</translation>
     </message>
     <message>
-        <location line="-1991"/>
-        <location line="+1803"/>
+        <location line="-1997"/>
+        <location line="+1809"/>
         <source>Hide image</source>
         <translation>Ukryj obraz</translation>
     </message>
     <message>
-        <location line="-1803"/>
-        <location line="+1803"/>
+        <location line="-1809"/>
+        <location line="+1809"/>
         <source>Hidden image limit reached</source>
         <translation>Osiągnięto limit ukrytych obrazów</translation>
     </message>
     <message>
-        <location line="-1799"/>
+        <location line="-1805"/>
         <source>Hide</source>
         <translation>Ukryj</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+2988"/>
+        <location line="+2971"/>
         <source>React to message</source>
         <translation>Zareaguj na wiadomość</translation>
     </message>
     <message>
-        <location line="-2984"/>
-        <location line="+2985"/>
+        <location line="-2967"/>
+        <location line="+2968"/>
         <source>React</source>
         <translation>Zareaguj</translation>
     </message>
     <message>
-        <location line="-2962"/>
-        <location line="+2975"/>
+        <location line="-2945"/>
+        <location line="+2958"/>
         <source>Reply to message</source>
         <translation>Odpowiedz na wiadomość</translation>
     </message>
     <message>
-        <location line="-2950"/>
+        <location line="-2933"/>
         <location line="+4"/>
-        <location line="+1372"/>
+        <location line="+1377"/>
         <source>Reply in thread</source>
         <translation>Odpowiedz w wątku</translation>
     </message>
     <message>
-        <location line="-1355"/>
+        <location line="-1360"/>
         <source>Edit message</source>
         <translation>Edytuj wiadomość</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1424"/>
+        <location line="+1429"/>
         <source>Edit</source>
         <translation>Edytuj</translation>
     </message>
     <message>
-        <location line="-1403"/>
-        <location line="+2917"/>
+        <location line="-1408"/>
+        <location line="+2900"/>
         <source>More message actions</source>
         <translation>Więcej działań na wiadomości</translation>
     </message>
     <message>
-        <location line="-2913"/>
-        <location line="+2914"/>
+        <location line="-2896"/>
+        <location line="+2897"/>
         <source>More</source>
         <translation>Więcej</translation>
     </message>
     <message numerus="yes">
-        <location line="-2783"/>
+        <location line="-2766"/>
         <source>%1 and %n other(s)</source>
         <translation>
             <numerusform>%1 i %n inna osoba</numerusform>
@@ -17014,18 +17016,18 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+69"/>
-        <location line="+4869"/>
+        <location line="+4855"/>
         <source>Replies (%1)</source>
         <translation>Odpowiedzi (%1)</translation>
     </message>
     <message>
-        <location line="-4857"/>
-        <location line="+957"/>
+        <location line="-4843"/>
+        <location line="+962"/>
         <source>View replies</source>
         <translation>Pokaż odpowiedzi</translation>
     </message>
     <message>
-        <location line="-877"/>
+        <location line="-882"/>
         <source>thread (%1)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17075,7 +17077,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Usuń</translation>
     </message>
     <message>
-        <location line="+153"/>
+        <location line="+158"/>
         <source>Reason (optional)</source>
         <translation>Powód (opcjonalnie)</translation>
     </message>
@@ -17229,18 +17231,18 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Zapisz jako…</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+25"/>
         <source>Show image</source>
         <translation>Pokaż obraz</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+743"/>
+        <location line="+720"/>
         <source>Show link preview</source>
         <translation>Pokaż podgląd linku</translation>
     </message>
     <message>
-        <location line="-733"/>
+        <location line="-710"/>
         <source>Copy image</source>
         <translation>Kopiuj obraz</translation>
     </message>
@@ -17322,22 +17324,22 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Zgłoś wiadomość</translation>
     </message>
     <message>
-        <location line="+87"/>
+        <location line="+83"/>
         <source>Message details</source>
         <translation>Szczegóły wiadomości</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+4"/>
         <source>Sender</source>
         <translation>Nadawca</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+0"/>
         <source>Sender ID</source>
         <translation>Identyfikator nadawcy</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+0"/>
         <source>Timestamp</source>
         <translation>Znacznik czasu</translation>
     </message>
@@ -17347,12 +17349,12 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Identyfikator pokoju</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+0"/>
         <source>Event ID</source>
         <translation>Identyfikator zdarzenia</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+0"/>
         <source>Type</source>
         <translation>Typ</translation>
     </message>
@@ -17362,12 +17364,12 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Dostarczenie</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+0"/>
         <source>Encryption</source>
         <translation>Szyfrowanie</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+0"/>
         <source>Decryption</source>
         <translation>Odszyfrowanie</translation>
     </message>
@@ -17377,7 +17379,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Edytowano</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="+12"/>
         <location line="+1"/>
         <source>Yes</source>
         <translation>Tak</translation>
@@ -17389,17 +17391,17 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Nie</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="-13"/>
         <source>Redacted</source>
         <translation>Usunięto treść</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+0"/>
         <source>Reply target</source>
         <translation>Cel odpowiedzi</translation>
     </message>
     <message>
-        <location line="+187"/>
+        <location line="+181"/>
         <source>Open link in browser</source>
         <translation>Otwórz link w przeglądarce</translation>
     </message>
@@ -17496,21 +17498,21 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Podgląd niedostępny</translation>
     </message>
     <message>
-        <location line="+644"/>
-        <location line="+1049"/>
+        <location line="+645"/>
+        <location line="+1051"/>
         <location line="+306"/>
         <source>Download %1</source>
         <translation>Pobierz %1</translation>
     </message>
     <message>
-        <location line="-1354"/>
-        <location line="+1355"/>
+        <location line="-1356"/>
+        <location line="+1357"/>
         <source>file</source>
         <translation>plik</translation>
     </message>
     <message>
-        <location line="-1354"/>
-        <location line="+1049"/>
+        <location line="-1356"/>
+        <location line="+1051"/>
         <location line="+309"/>
         <source>Download</source>
         <translation>Pobierz</translation>
@@ -24065,7 +24067,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Wczoraj</translation>
     </message>
     <message>
-        <location line="+300"/>
+        <location line="+301"/>
         <source>%1 invited you to a Space</source>
         <translation>%1 zaprasza Cię do przestrzeni</translation>
     </message>
@@ -25868,7 +25870,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
 <context>
     <name>RoomListAttentionLocator</name>
     <message>
-        <location filename="../qml/RoomListAttentionLocator.qml" line="+92"/>
+        <location filename="../qml/RoomListAttentionLocator.qml" line="+97"/>
         <source>Mention below</source>
         <translation>Wzmianka niżej</translation>
     </message>
@@ -25912,12 +25914,12 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
     </message>
     <message>
         <location line="+1"/>
-        <location line="+241"/>
+        <location line="+243"/>
         <source>Favourites</source>
         <translation>Ulubione</translation>
     </message>
     <message>
-        <location line="-240"/>
+        <location line="-242"/>
         <source>Archived</source>
         <translation>Zarchiwizowane</translation>
     </message>
@@ -25947,7 +25949,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+120"/>
+        <location line="+122"/>
         <source>In a call</source>
         <translation>W połączeniu</translation>
     </message>
@@ -25962,7 +25964,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         <translation>Niski priorytet</translation>
     </message>
     <message>
-        <location line="+115"/>
+        <location line="+116"/>
         <source>Sign in to see rooms</source>
         <translation>Zaloguj się, aby zobaczyć pokoje</translation>
     </message>
@@ -27344,7 +27346,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
 <context>
     <name>SaveNaming</name>
     <message>
-        <location filename="../src/app/SaveNaming.cpp" line="+442"/>
+        <location filename="../src/app/SaveNaming.cpp" line="+483"/>
         <source>%1 file (*.%2)</source>
         <translation>Plik %1 (*.%2)</translation>
     </message>
@@ -36518,7 +36520,7 @@ Uwaga: import kluczy nie weryfikuje tej sesji.</translation>
         <translation>Kopiuj tekst zaznaczonej wiadomości</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+6"/>
         <source>Copy the selected message&apos;s link</source>
         <translation>Kopiuj link do zaznaczonej wiadomości</translation>
     </message>
@@ -36533,12 +36535,12 @@ Uwaga: import kluczy nie weryfikuje tej sesji.</translation>
         <translation>Rozszerz zaznaczenie na nowszą wiadomość</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="-9"/>
         <source>Copy the selected messages with sender and time</source>
         <translation>Kopiuj zaznaczone wiadomości z nadawcą i godziną</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+12"/>
         <source>View the selected message&apos;s source</source>
         <translation>Pokaż źródło zaznaczonej wiadomości</translation>
     </message>
@@ -43001,7 +43003,7 @@ Proponowani odbiorcy
 <context>
     <name>TimelineModel</name>
     <message>
-        <location filename="../src/models/TimelineModel.cpp" line="-2059"/>
+        <location filename="../src/models/TimelineModel.cpp" line="-2099"/>
         <source>%1 changed their display name from “%2” to “%3” and changed their avatar.</source>
         <translation>%1 zmienił(a) nazwę wyświetlaną z „%2” na „%3” i zmienił(a) awatar.</translation>
     </message>
@@ -43051,7 +43053,7 @@ Proponowani odbiorcy
         <translation>%1 rozpoczął(-ęła) połączenie.</translation>
     </message>
     <message>
-        <location line="+1653"/>
+        <location line="+1665"/>
         <source>%1 is typing…</source>
         <translation>%1 pisze…</translation>
     </message>
@@ -43066,9 +43068,64 @@ Proponowani odbiorcy
         <translation>Osoby piszące: %1…</translation>
     </message>
     <message>
-        <location line="+261"/>
+        <location line="+267"/>
         <source>hidden spoiler</source>
         <translation>ukryty spoiler</translation>
+    </message>
+    <message>
+        <location line="+543"/>
+        <source>Unknown message</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Local echo</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Sending</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Failed</source>
+        <translation type="unfinished">Niepowodzenie</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Sent</source>
+        <translation type="unfinished">Wysłano</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Not encrypted</source>
+        <translation type="unfinished">Nieszyfrowane</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Not applicable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Encrypted</source>
+        <translation type="unfinished">Zaszyfrowane</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Unable to decrypt</source>
+        <translation type="unfinished">Nie można odszyfrować</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Decrypted</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Pending</source>
+        <translation type="unfinished">Oczekujące</translation>
     </message>
 </context>
 <context>
@@ -43089,7 +43146,7 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+21"/>
-        <location filename="../qml/TimelinePane.qml" line="+7698"/>
+        <location filename="../qml/TimelinePane.qml" line="+7713"/>
         <source>Remove</source>
         <translation>Usuń</translation>
     </message>
@@ -43133,8 +43190,8 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+29"/>
-        <location filename="../qml/TimelinePane.qml" line="-6262"/>
-        <location line="+5770"/>
+        <location filename="../qml/TimelinePane.qml" line="-6266"/>
+        <location line="+5774"/>
         <source>Space</source>
         <translation>Przestrzeń</translation>
     </message>
@@ -43150,8 +43207,8 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+142"/>
-        <location filename="../qml/TimelinePane.qml" line="-6670"/>
-        <location line="+7339"/>
+        <location filename="../qml/TimelinePane.qml" line="-6674"/>
+        <location line="+7343"/>
         <source>Room</source>
         <translation>Pokój</translation>
     </message>
@@ -43208,7 +43265,7 @@ Proponowani odbiorcy
         <translation>Wybierz %1</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-6875"/>
+        <location filename="../qml/TimelinePane.qml" line="-6879"/>
         <source>Seen by 1 person</source>
         <translation>Widziane przez 1 osobę</translation>
     </message>
@@ -43335,12 +43392,12 @@ Proponowani odbiorcy
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4196"/>
+        <location line="+4198"/>
         <source>Room information</source>
         <translation>Informacje o pokoju</translation>
     </message>
     <message>
-        <location line="-4185"/>
+        <location line="-4187"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Więcej działań w pokoju</translation>
@@ -43608,7 +43665,7 @@ Proponowani odbiorcy
         <translation>Nie udało się ukończyć wyszukiwania.</translation>
     </message>
     <message>
-        <location line="+2925"/>
+        <location line="+2927"/>
         <location line="+27"/>
         <location line="+466"/>
         <source>Loading older messages…</source>
@@ -43691,14 +43748,14 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+81"/>
-        <location line="+214"/>
-        <location line="+1287"/>
+        <location line="+215"/>
+        <location line="+1288"/>
         <location line="+77"/>
         <source>Cancel</source>
         <translation>Anuluj</translation>
     </message>
     <message numerus="yes">
-        <location line="-1380"/>
+        <location line="-1381"/>
         <source>%n message(s) selected</source>
         <translation>
             <numerusform>Zaznaczono %n wiadomość</numerusform>
@@ -43722,7 +43779,7 @@ Proponowani odbiorcy
         <translation>Przekaż…</translation>
     </message>
     <message>
-        <location line="+467"/>
+        <location line="+468"/>
         <source>Room added — waiting for the server to confirm.</source>
         <translation>Dodano pokój — oczekiwanie na potwierdzenie serwera.</translation>
     </message>
@@ -45742,7 +45799,7 @@ Proponowani odbiorcy
 <context>
     <name>WorkspacePanes</name>
     <message>
-        <location filename="../qml/WorkspacePanes.qml" line="+169"/>
+        <location filename="../qml/WorkspacePanes.qml" line="+171"/>
         <source>Resize panes</source>
         <translation type="unfinished"></translation>
     </message>

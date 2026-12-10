@@ -447,6 +447,11 @@ Item {
     readonly property string actionKey: (model.itemId && model.itemId.length > 0)
                                         ? model.itemId
                                         : (model.eventId || "")
+    readonly property string mediaMsgtype:
+        model.isImage === true || model.isSticker === true ? "image"
+        : model.isVideo === true ? "video"
+        : model.isAudio === true ? "audio"
+        : model.isFile === true ? "file" : ""
     readonly property bool mediaHideable:
         (model.isImage === true || model.isSticker === true)
         && model.redacted !== true
@@ -4362,19 +4367,24 @@ Item {
         root.timelineView.dragSelection.copy(app.settings.clockTimeFormat)
         return true
     }
-    function copyMessageText() {
-        if (root.copyDragSelection())
-            return
-        if (root.copyableText)
-            root.copyToClipboard(
-                root.timelineModel.copyTextForEvent(root.menuEventId))
+    // The keyboard range leaves out rows with no copy text, so the selected end
+    // itself may be missing from it while the rest of the range still copies.
+    function messageIdsForCopy(fromKeyboard) {
+        return root.inMessageRange
+               || (fromKeyboard === true && root.messageRangeIds.length > 0)
+               ? root.messageRangeIds : [root.menuEventId]
     }
-    function copyMessages() {
+    function copyMessageText(fromKeyboard) {
         if (root.copyDragSelection())
             return
-        var ids = root.inMessageRange ? root.messageRangeIds : [root.menuEventId]
+        root.copyToClipboard(root.timelineModel.bodyTextForMessages(
+            root.messageIdsForCopy(fromKeyboard)))
+    }
+    function copyMessages(fromKeyboard) {
+        if (root.copyDragSelection())
+            return
         root.copyToClipboard(root.timelineModel.plainTextForMessages(
-            ids, app.settings.clockTimeFormat))
+            root.messageIdsForCopy(fromKeyboard), app.settings.clockTimeFormat))
     }
     function copyMessageLink() {
         if (root.menuEventId !== "")
@@ -4448,9 +4458,9 @@ Item {
             else
                 deleteThisMessage()
             return true
-        case "timeline.copyMessageText": copyMessageText(); return true
+        case "timeline.copyMessageText": copyMessageText(true); return true
         case "timeline.copyMessageLink": copyMessageLink(); return true
-        case "timeline.copyMessages": copyMessages(); return true
+        case "timeline.copyMessages": copyMessages(true); return true
         case "timeline.viewMessageSource":
             if (root.timelineModel.requestEventSource)
                 openEventSource(root.menuEventId)
@@ -5079,7 +5089,8 @@ Item {
                         root.timelineView.saveMedia(
                             model.mediaKey || "",
                             model.mediaFilename || "",
-                            model.mediaMimetype || "", true)
+                            model.mediaMimetype || "", true,
+                            root.mediaMsgtype)
                 }
             }
             AppMenuItem {
@@ -5343,55 +5354,32 @@ Item {
     property var detailsDialogItem: null
     Component {
         id: detailsDialogComponent
-        AppDialog {
+        MessageDetailsDialog {
                 id: messageDetailsDialog
-                objectName: "messageDetailsDialog"
+                title: qsTr("Message details")
                 parent: Overlay.overlay
                 anchors.centerIn: parent
-                modal: true
-                title: qsTr("Message details")
-                standardButtons: Dialog.Ok
-                storm: false
-                property var details: ({})
-                width: Math.min(520, parent ? parent.width - 32 : 520)
-                contentItem: ColumnLayout {
-                    spacing: AppTheme.spacingS
-                    Repeater {
-                        model: [
-                            [qsTr("Sender"), messageDetailsDialog.details.senderName || ""],
-                            [qsTr("Sender ID"), messageDetailsDialog.details.senderId || ""],
-                            [qsTr("Timestamp"), messageDetailsDialog.details.timestamp || ""],
-                            [qsTr("Room ID"), messageDetailsDialog.details.roomId || ""],
-                            [qsTr("Event ID"), messageDetailsDialog.details.eventId || ""],
-                            [qsTr("Type"), messageDetailsDialog.details.eventType || ""],
-                            [qsTr("Delivery"), messageDetailsDialog.details.delivery || ""],
-                            [qsTr("Encryption"), messageDetailsDialog.details.encryption || ""],
-                            [qsTr("Decryption"), messageDetailsDialog.details.decryption || ""],
-                            [qsTr("Edited"), messageDetailsDialog.details.edited ? qsTr("Yes") : qsTr("No")],
-                            [qsTr("Redacted"), messageDetailsDialog.details.redacted ? qsTr("Yes") : qsTr("No")],
-                            [qsTr("Reply target"), messageDetailsDialog.details.replyTargetId || ""]
-                        ]
-                        RowLayout {
-                            visible: modelData[1] !== ""
-                            Layout.fillWidth: true
-                            Label {
-                                font.pixelSize: AppTheme.textBody
-                                text: modelData[0]
-                                color: AppTheme.textMuted
-                                Layout.preferredWidth: 110
-                            }
-                            Label {
-                                font.pixelSize: AppTheme.textBody
-                                text: modelData[1]
-                                color: AppTheme.text
-                                wrapMode: Text.WrapAnywhere
-                                textFormat: Text.PlainText
-                                Layout.fillWidth: true
-                            }
-                        }
-                    }
-                }
-            }
+                labels: [
+                    qsTr("Sender"), qsTr("Sender ID"), qsTr("Timestamp"),
+                    qsTr("Room ID"), qsTr("Event ID"), qsTr("Type"),
+                    qsTr("Delivery"), qsTr("Encryption"), qsTr("Decryption"),
+                    qsTr("Edited"), qsTr("Redacted"), qsTr("Reply target")
+                ]
+                values: [
+                    messageDetailsDialog.details.senderName || "",
+                    messageDetailsDialog.details.senderId || "",
+                    messageDetailsDialog.details.timestamp || "",
+                    messageDetailsDialog.details.roomId || "",
+                    messageDetailsDialog.details.eventId || "",
+                    messageDetailsDialog.details.eventType || "",
+                    messageDetailsDialog.details.delivery || "",
+                    messageDetailsDialog.details.encryption || "",
+                    messageDetailsDialog.details.decryption || "",
+                    messageDetailsDialog.details.edited ? qsTr("Yes") : qsTr("No"),
+                    messageDetailsDialog.details.redacted ? qsTr("Yes") : qsTr("No"),
+                    messageDetailsDialog.details.replyTargetId || ""
+                ]
+        }
     }
 
     Connections {
@@ -6481,7 +6469,8 @@ Item {
                                             galleryTile.key,
                                             galleryTile.modelData.filename || "",
                                             galleryTile.modelData.mimetype || "",
-                                            false)
+                                            false,
+                                            galleryTile.modelData.kind || "")
                                     }
                                 }
                             }
@@ -6546,7 +6535,8 @@ Item {
                                     galleryFile.modelData.mediaKey,
                                     galleryFile.modelData.filename || "",
                                     galleryFile.modelData.mimetype || "",
-                                    false)
+                                    false,
+                                    galleryFile.modelData.kind || "")
                             }
                         }
                     }
@@ -6896,7 +6886,8 @@ Item {
                         root.timelineView.saveMedia(model.mediaKey || "",
                                                     model.mediaFilename || "",
                                                     model.mediaMimetype
-                                                    || "image/svg+xml", true)
+                                                    || "image/svg+xml", true,
+                                                    "m.image")
                     return
                 }
                 if (root.timelineView && root.timelineView.openImage)
@@ -7455,7 +7446,7 @@ Item {
                     root.timelineView.saveMedia(model.mediaKey || "",
                                                  model.mediaFilename || "",
                                                  model.mediaMimetype || "",
-                                                 false)
+                                                 false, root.mediaMsgtype)
             }
 
             readonly property bool showPlaceholder:
@@ -7708,7 +7699,7 @@ Item {
                     root.timelineView.saveMedia(model.mediaKey || "",
                                                  model.mediaFilename || "",
                                                  model.mediaMimetype || "",
-                                                 false)
+                                                 false, root.mediaMsgtype)
             }
             onOpenExternalRequested: {
                 if (model.mediaUrl && model.mediaUrl.toString().length > 0)
@@ -7905,7 +7896,7 @@ Item {
                             root.timelineView.saveMedia(model.mediaKey || "",
                                                          model.mediaFilename || "",
                                                          model.mediaMimetype || "",
-                                                         false)
+                                                         false, root.mediaMsgtype)
                     }
                 }
                 Loader {

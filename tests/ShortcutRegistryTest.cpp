@@ -344,6 +344,18 @@ private Q_SLOTS:
         QVERIFY(registry.editorActionForKey(Qt::Key_B, Qt::NoModifier).isEmpty());
     }
 
+    void timelineCopyFormatsAreAdjacentInSettings()
+    {
+        SettingsManager settings;
+        ShortcutRegistry registry(&settings);
+        QStringList ids;
+        for (int row = 0; row < registry.rowCount(); ++row)
+            ids.append(registry.data(registry.index(row), ShortcutRegistry::IdRole).toString());
+        const int bodies = ids.indexOf(QStringLiteral("timeline.copyMessageText"));
+        QVERIFY(bodies >= 0);
+        QCOMPARE(ids.value(bodies + 1), QStringLiteral("timeline.copyMessages"));
+    }
+
     void noSelectionDefaultTakesAKeyAnotherContextHolds()
     {
         SettingsManager settings;
