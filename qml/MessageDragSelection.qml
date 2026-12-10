@@ -69,6 +69,41 @@ Item {
         refresh()
     }
 
+    // Over a block's header or scrollbar no text item contains the point; the
+    // drag still ends in a text item on the side it is heading into.
+    function nearestDragTextTarget(row, point, fromPoint) {
+        if (!row || typeof row.dragTextItems !== "function")
+            return null
+        var items = row.dragTextItems()
+        if (items.length < 2)
+            return null
+        function top(item) {
+            return item.mapToItem(null, 0, 0).y
+        }
+        function bottom(item) {
+            return item.mapToItem(null, 0, item.height).y
+        }
+        if (point.y < top(items[0]))
+            return { item: items[0], pos: 0 }
+        var last = items[items.length - 1]
+        if (point.y > bottom(last))
+            return { item: last, pos: last.length }
+        for (var i = 0; i < items.length; ++i) {
+            var lower = bottom(items[i])
+            if (point.y <= lower) {
+                var local = items[i].mapFromItem(null, point.x, point.y)
+                return { item: items[i],
+                         pos: items[i].positionAt(local.x, local.y) }
+            }
+            if (i + 1 < items.length && point.y < top(items[i + 1])) {
+                var down = !fromPoint || point.y > fromPoint.y
+                return down ? { item: items[i + 1], pos: items[i + 1].length }
+                            : { item: items[i], pos: 0 }
+            }
+        }
+        return null
+    }
+
     function refresh() {
         var origin = model.rowForStableId(originStable)
         var hit = rowAt(lastPoint)
@@ -85,15 +120,27 @@ Item {
             ? originText.mapToItem(null, originRect.x, originRect.y + originRect.height / 2)
             : null
         if (hit.row === origin) {
-            var target = hit.item && hit.item.dragTextItemAt
+            var target = null
+            var targetPos = 0
+            var direct = hit.item && hit.item.dragTextItemAt
                        ? hit.item.dragTextItemAt(lastPoint) : null
+            if (direct) {
+                target = direct
+                var targetLocal = target.mapFromItem(null, lastPoint.x, lastPoint.y)
+                targetPos = target.positionAt(targetLocal.x, targetLocal.y)
+            } else {
+                var snapped = nearestDragTextTarget(hit.item, lastPoint,
+                                                    originScene)
+                if (snapped) {
+                    target = snapped.item
+                    targetPos = snapped.pos
+                }
+            }
             for (var k = 0; k < touched.length; ++k)
                 if (live(touched[k]) && touched[k] !== originItem)
                     touched[k].applyDragSelection("none", null, null)
             if (target && target !== originText && originItem
                     && typeof originItem.applyDragTextRange === "function") {
-                var targetLocal = target.mapFromItem(null, lastPoint.x, lastPoint.y)
-                var targetPos = target.positionAt(targetLocal.x, targetLocal.y)
                 originItem.applyDragTextRange(originText, originPos, target,
                                               targetPos)
                 touched = [originItem]

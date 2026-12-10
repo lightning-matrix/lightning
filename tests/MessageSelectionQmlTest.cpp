@@ -2112,6 +2112,85 @@ ApplicationWindow {
         QTest::keyClick(m_window, Qt::Key_Escape);
     }
 
+    void aDragPastTheEndOfACodeBlockCopiesTheCode_data()
+    {
+        QTest::addColumn<QString>("endAt");
+        QTest::newRow("header") << QStringLiteral("header");
+        QTest::newRow("belowLastLine") << QStringLiteral("belowLastLine");
+    }
+
+    void aDragPastTheEndOfACodeBlockCopiesTheCode()
+    {
+        QFETCH(QString, endAt);
+        openJoinedRoom();
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString room = m_controller->currentRoomId();
+        TimelineEvent message;
+        message.eventId = QStringLiteral("$drag-one-code-end:lightning.example");
+        message.sender = QStringLiteral("@peer:example.org");
+        message.timestamp = QDateTime::currentDateTimeUtc().addSecs(-1);
+        message.body = QStringLiteral("Before the code\nint x = 1;");
+        message.formattedBody = QStringLiteral(
+            "<p>Before the code</p>"
+            "<pre><code class=\"language-cpp\">int x = 1;</code></pre>");
+        mock->resetTimelineForTest(room, {message}, 0);
+        auto *view = item("timelineListView");
+        QVERIFY(view);
+        QTRY_VERIFY(view->property("presentationReady").toBool());
+
+        QQuickItem *codeText = nullptr;
+        QQuickItem *block = nullptr;
+        QQuickItem *before = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+            codeText = item("codeBlockText");
+            const QList<QQuickItem *> prose = itemsNamed(
+                QStringLiteral("messageSegmentText"));
+            if (!codeText || !codeText->isVisible() || codeText->height() <= 4
+                    || prose.size() != 1 || prose.first()->height() <= 4)
+                return false;
+            before = prose.first();
+            block = codeText->parentItem();
+            while (block && !block->property("horizontalOverflow").isValid())
+                block = block->parentItem();
+            return block != nullptr;
+        })(), 5000);
+
+        const QPoint press = scenePoint(before, 10, before->height() / 2);
+        QPoint end;
+        if (endAt == QStringLiteral("header")) {
+            const qreal padding = block->property("framePadding").toReal();
+            end = block->mapToScene(
+                QPointF(block->width() / 2, padding + 12)).toPoint();
+        } else {
+            end = codeText->mapToScene(
+                QPointF(20, codeText->height() + 2)).toPoint();
+        }
+        QTest::mousePress(m_window, Qt::LeftButton, {}, press);
+        for (int step = 1; step <= 8; ++step)
+            QTest::mouseMove(m_window, press + (end - press) * step / 8);
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, end);
+
+        auto *selection = item("timelineDragSelection");
+        QVERIFY(selection);
+        QTRY_VERIFY_WITH_TIMEOUT(selection->property("active").toBool(), 3000);
+        QVERIFY2(!codeText->property("selectedText").toString().isEmpty(),
+                 "the code block was not highlighted as part of the selection");
+
+        QGuiApplication::clipboard()->clear();
+        QTest::keyClick(m_window, Qt::Key_C, Qt::ControlModifier);
+        QTRY_VERIFY(!QGuiApplication::clipboard()->text().isEmpty());
+        const QString copied = QGuiApplication::clipboard()->text();
+        const int proseAt = copied.indexOf(QStringLiteral("the code"));
+        const int codeAt = copied.indexOf(QStringLiteral("int x = 1;"));
+        QVERIFY2(proseAt >= 0, qPrintable(copied));
+        QVERIFY2(codeAt >= 0, qPrintable(copied));
+        QVERIFY2(proseAt < codeAt, qPrintable(copied));
+        QVERIFY2(copied.contains(QStringLiteral("```cpp\nint x = 1;\n```")),
+                 qPrintable(copied));
+        QTest::keyClick(m_window, Qt::Key_Escape);
+    }
+
     void aSelectedCodeBlockCopiesVerbatimAndFenced()
     {
         openJoinedRoom();
