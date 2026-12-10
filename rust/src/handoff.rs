@@ -2001,14 +2001,14 @@ mod tests {
             for client in [&src, &tgt] {
                 client.update_tracked_users_for_testing([&*user]).await;
             }
-            src.encryption()
-                .bootstrap_cross_signing(None)
-                .await
-                .expect("bootstrap the owner identity");
             for client in [&src, &tgt] {
                 server.mock_sync().ok_and_run(client, |_| {}).await;
             }
-            for client in [&tgt, &src, &tgt, &src] {
+            tgt.encryption()
+                .bootstrap_cross_signing(None)
+                .await
+                .expect("bootstrap the owner identity");
+            for client in [&src, &tgt, &src, &tgt] {
                 server
                     .mock_sync()
                     .ok_and_run(client, |builder| {
@@ -2016,14 +2016,14 @@ mod tests {
                     })
                     .await;
             }
-            let _ = src.encryption().request_user_identity(user).await;
-            let tgt_device = src
+            let _ = tgt.encryption().request_user_identity(user).await;
+            let src_device = tgt
                 .encryption()
-                .get_device(user, device_id!("TARGET"))
+                .get_device(user, device_id!("SOURCE"))
                 .await
                 .expect("store")
-                .expect("target device known to the source");
-            tgt_device.verify().await.expect("sign the target device");
+                .expect("source device known to the target");
+            src_device.verify().await.expect("sign the source device");
             for client in [&tgt, &src] {
                 server
                     .mock_sync()
@@ -2033,6 +2033,7 @@ mod tests {
                     .await;
             }
             let _ = tgt.encryption().request_user_identity(user).await;
+            let _ = src.encryption().request_user_identity(user).await;
             let (_, src_own, src_peer) =
                 cross_signed_devices(&src, user.as_str(), "SOURCE", "TARGET")
                     .await
