@@ -214,7 +214,8 @@ Rectangle {
             var seq = app.shortcuts.sequenceFor("thread.resetComposerTarget")
             return seq === "" ? [] : [seq]
         }
-        enabled: root.isFocusedPane && app.currentScreen === 1 && app.loggedIn
+        enabled: !app.appLock.locked && root.isFocusedPane
+                 && app.currentScreen === 1 && app.loggedIn
                  && !app.accountSwitching && !root.focusInOverlay
                  && messageComposer.visible && messageComposer.threadTargetAvailable
                  && pane.composer.sendThreadRootId !== ""
