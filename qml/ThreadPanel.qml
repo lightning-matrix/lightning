@@ -2972,7 +2972,8 @@ Rectangle {
                                                 && panel.vimInsertEscape(event, threadRichInput))
                                                || panel.vimNormalEscape(event)) {
                                     } else if (event.key === Qt.Key_Escape
-                                               && !panel.vimEnabled) {
+                                               && (!panel.vimEnabled
+                                                   || panel.vimNormal)) {
                                         if (pane.thread.inReply)
                                             pane.thread.cancelReply()
                                         else
@@ -3297,7 +3298,8 @@ Rectangle {
                                             && panel.vimInsertEscape(event, threadComposerInput))
                                            || panel.vimNormalEscape(event)) {
                                 } else if (event.key === Qt.Key_Escape
-                                           && !panel.vimEnabled) {
+                                           && (!panel.vimEnabled
+                                               || panel.vimNormal)) {
                                     if (pane.thread.inReply)
                                         pane.thread.cancelReply()
                                     else
