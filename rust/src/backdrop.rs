@@ -823,7 +823,7 @@ mod tests {
                     "version": 1,
                     "url": "mxc://example.org/new"
                 })))
-                .mount(&server)
+                .mount(server.server())
                 .await;
             *bridge.client.lock().expect("client slot") = Some(client);
             fetch_room_background(&bridge, 1, room.to_string()).expect("fetch accepted");
@@ -855,7 +855,7 @@ mod tests {
                     "errcode": "M_NOT_FOUND",
                     "error": "Not found"
                 })))
-                .mount(&server)
+                .mount(server.server())
                 .await;
             *bridge.client.lock().expect("client slot") = Some(client);
             fetch_room_background(&bridge, 2, room.to_string()).expect("fetch accepted");
