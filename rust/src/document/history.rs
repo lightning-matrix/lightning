@@ -2097,6 +2097,7 @@ mod tests {
             .mock_once()
             .mount()
             .await;
+        room.client().event_cache().subscribe().unwrap();
         let root_id = EventId::parse(ROOT_ID).unwrap();
         room.load_or_fetch_event(&root_id, None).await.unwrap();
         server
@@ -2130,6 +2131,7 @@ mod tests {
             .mock_once()
             .mount()
             .await;
+        room.client().event_cache().subscribe().unwrap();
         let root_id = EventId::parse(ROOT_ID).unwrap();
         room.load_or_fetch_event(&root_id, None).await.unwrap();
         server.mock_room_relations().error500().mount().await;
