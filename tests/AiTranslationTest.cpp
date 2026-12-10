@@ -544,7 +544,7 @@ private Q_SLOTS:
         modelTwo->reloadFromBackend();
 
         PreparerContext ctx = context();
-        ctx.modelFor = [this, modelTwo = modelTwo.get()](
+        ctx.modelFor = [this, modelTwo = modelTwo.get(), roomTwo](
                            const QString &roomId,
                            const QString &) -> TimelineModel * {
             if (roomId == m_room)
