@@ -97,6 +97,15 @@ private slots:
                                     QStringLiteral("unused"));
         QVERIFY(loggedIn.wait(4000));
         QTRY_VERIFY(m_controller->roomList()->rowCount() > 0);
+        // The mock backend saves no session, and room shortcuts are per
+        // saved account, so give the logged-in account its record.
+        QVERIFY(m_controller->settings()->saveSession(
+            QStringLiteral("https://lightning.example"),
+            QStringLiteral("@alex:lightning.example"),
+            QStringLiteral("MOCKDEV"), QStringLiteral("mock-token-fixture")));
+        QCOMPARE(m_controller->settings()->activeAccountUserId(),
+                 QStringLiteral("@alex:lightning.example"));
+        m_controller->shortcuts()->reload();
         m_engine = new QQmlEngine;
         m_engine->rootContext()->setContextProperty(QStringLiteral("app"), m_controller);
         QQmlComponent scene(m_engine);
@@ -154,8 +163,9 @@ ApplicationWindow {
 
         m_controller->requestRoomShortcutCapture(rooms.at(0).first,
                                                  rooms.at(0).second);
-        QQuickItem *dialog = item("roomShortcutCaptureDialog");
-        QTRY_VERIFY(dialog);
+        auto *dialog = m_window->findChild<QObject *>(
+            QStringLiteral("roomShortcutCaptureDialog"));
+        QVERIFY(dialog);
         QTRY_VERIFY(dialog->property("opened").toBool());
 
         QTest::keyClick(m_window, Qt::Key_F5);
@@ -201,8 +211,11 @@ ApplicationWindow {
 
         QTest::keyClick(m_window, Qt::Key_4, Qt::ControlModifier | Qt::AltModifier);
 
-        QQuickItem *toast = item("roomShortcutGoneToast");
-        QTRY_VERIFY(toast);
+        auto *toastObj = m_window->findChild<QObject *>(
+            QStringLiteral("roomShortcutGoneToast"));
+        QVERIFY(toastObj);
+        auto *toast = qobject_cast<QQuickItem *>(toastObj);
+        QVERIFY(toast);
         QTRY_VERIFY(toast->property("visible").toBool());
         QCOMPARE(m_controller->currentRoomId(), rooms.at(0).first);
         QCOMPARE(registry->sequenceForRoom(ghost), QStringLiteral("Ctrl+Alt+4"));
