@@ -711,7 +711,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>ActivityCenterPanel</name>
     <message>
-        <location filename="../qml/ActivityCenterPanel.qml" line="+240"/>
+        <location filename="../qml/ActivityCenterPanel.qml" line="+272"/>
         <source>custom emoji</source>
         <translation>कस्टम इमोजी</translation>
     </message>
@@ -772,12 +772,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+47"/>
-        <location line="+380"/>
+        <location line="+405"/>
         <source>Activity</source>
         <translation>गतिविधि</translation>
     </message>
     <message numerus="yes">
-        <location line="-370"/>
+        <location line="-394"/>
         <source>%n new</source>
         <translation>
             <numerusform>%n नया</numerusform>
@@ -785,12 +785,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         </translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>Mark all seen</source>
         <translation>सभी को देखा हुआ चिह्नित करें</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>Activity options</source>
         <translation>गतिविधि विकल्प</translation>
     </message>
@@ -857,14 +857,24 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+3"/>
-        <location line="+35"/>
+        <location line="+50"/>
         <source>To do</source>
         <translation>करने योग्य</translation>
     </message>
     <message>
-        <location line="-34"/>
+        <location line="-49"/>
         <source>Messages you marked as needing a reply or waiting</source>
         <translation>वे संदेश जिन्हें आपने जवाब ज़रूरी या जवाब की प्रतीक्षा के रूप में चिह्नित किया है</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Unsent</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Messages and files that have not reached the server yet</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+2"/>
@@ -882,7 +892,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>कीवर्ड</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+38"/>
         <source>Unread</source>
         <translation>अपठित</translation>
     </message>
@@ -898,12 +908,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+1"/>
-        <location line="+540"/>
+        <location line="+547"/>
         <source>Following</source>
         <translation>निम्नलिखित</translation>
     </message>
     <message>
-        <location line="-538"/>
+        <location line="-545"/>
         <source>Threads you marked, saved or set a reminder in</source>
         <translation>वे थ्रेड जिनमें आपने कुछ चिह्नित किया, सहेजा या रिमाइंडर सेट किया</translation>
     </message>
@@ -918,7 +928,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>इस खाते की गतिविधि में मिले थ्रेड। पुराने या असंबंधित थ्रेड शायद न दिखें। म्यूट किए गए रूम छिपे रहते हैं। इस सूची को खोलने से थ्रेड पढ़े हुए चिह्नित नहीं होते।</translation>
     </message>
     <message>
-        <location line="+89"/>
+        <location line="+91"/>
         <source>Unseen only</source>
         <translation>केवल अनदेखी</translation>
     </message>
@@ -933,7 +943,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>केवल अनदेखी गतिविधि दिखाएँ</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Favourites only</source>
         <translation>केवल पसंदीदा</translation>
     </message>
@@ -948,12 +958,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>केवल पसंदीदा रूम की गतिविधि दिखाएँ</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+33"/>
         <source>Older activity is not available from this server.</source>
         <translation>इस सर्वर से पुरानी गतिविधि उपलब्ध नहीं है।</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+19"/>
         <source>Nothing to do. Mark a message as needing a reply from its menu and it stays here until you mark it done.</source>
         <translation>करने को कुछ नहीं। किसी संदेश को उसके मेनू से जवाब ज़रूरी के रूप में चिह्नित करें, और वह तब तक यहाँ रहेगा जब तक आप उसे पूरा चिह्नित नहीं करते।</translation>
     </message>
@@ -1033,7 +1043,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>अभी यहाँ कुछ नहीं है। आपके मेंशन, उत्तर और प्रतिक्रियाएँ आते ही यहाँ दिखेंगी।</translation>
     </message>
     <message>
-        <location line="+333"/>
+        <location line="+334"/>
         <source>Needs reply</source>
         <translation>जवाब ज़रूरी</translation>
     </message>
@@ -1053,12 +1063,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>रिमाइंडर: %1</translation>
     </message>
     <message>
-        <location line="-488"/>
+        <location line="-493"/>
         <source>Search loaded activity</source>
         <translation>लोड की गई गतिविधि खोजें</translation>
     </message>
     <message>
-        <location line="+374"/>
+        <location line="+379"/>
         <source>Threads activity</source>
         <translation>थ्रेड्स गतिविधि</translation>
     </message>
@@ -1106,12 +1116,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>उल्लेख करें</translation>
     </message>
     <message>
-        <location line="-759"/>
+        <location line="-784"/>
         <source>encrypted message</source>
         <translation>एन्क्रिप्टेड संदेश</translation>
     </message>
     <message>
-        <location line="+246"/>
+        <location line="+265"/>
         <source>Keywords are managed in Settings, under Notifications.</source>
         <translation>कीवर्ड सेटिंग्स में, सूचनाएँ के अंतर्गत प्रबंधित होते हैं।</translation>
     </message>
@@ -1121,12 +1131,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>कीवर्ड सेटिंग्स खोलें</translation>
     </message>
     <message>
-        <location line="+170"/>
+        <location line="+175"/>
         <source>No keywords are set. Add some in Settings, under Notifications.</source>
         <translation>कोई कीवर्ड सेट नहीं है। सेटिंग्स में, सूचनाएँ के अंतर्गत जोड़ें।</translation>
     </message>
     <message>
-        <location line="+193"/>
+        <location line="+194"/>
         <location line="+86"/>
         <location line="+34"/>
         <source>Encrypted message</source>
@@ -2194,7 +2204,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>इस खाते के संदेश पाते रहने के लिए इसमें दोबारा साइन इन करें।</translation>
     </message>
     <message>
-        <location filename="../qml/LoginScreen.qml" line="+434"/>
+        <location filename="../qml/LoginScreen.qml" line="+433"/>
         <location filename="../src/app/AppController.cpp" line="-2869"/>
         <location line="+25"/>
         <location line="+739"/>
@@ -3097,7 +3107,7 @@ EXIF ओरिएंटेशन: %4</translation>
 <context>
     <name>AuthManager</name>
     <message>
-        <location filename="../src/auth/AuthManager.cpp" line="+410"/>
+        <location filename="../src/auth/AuthManager.cpp" line="+407"/>
         <source>This build cannot perform browser sign-in.</source>
         <translation>यह बिल्ड ब्राउज़र से साइन इन नहीं कर सकता।</translation>
     </message>
@@ -3107,7 +3117,7 @@ EXIF ओरिएंटेशन: %4</translation>
         <translation>यह सर्वर Lightning से खाते नहीं बनाता।</translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="+56"/>
         <source>The server has not answered the cancelled sign-in yet. Try again in a moment.</source>
         <translation>सर्वर ने रद्द किए गए साइन-इन का अभी जवाब नहीं दिया है। थोड़ी देर बाद फिर कोशिश करें।</translation>
     </message>
@@ -14003,12 +14013,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+18"/>
-        <location line="+1189"/>
+        <location line="+1147"/>
         <source>Open %1</source>
         <translation>%1 खोलें</translation>
     </message>
     <message>
-        <location line="-1074"/>
+        <location line="-1032"/>
         <source>Fix this account</source>
         <translation>इस खाते को ठीक करें</translation>
     </message>
@@ -14019,12 +14029,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+430"/>
+        <location line="+388"/>
         <source>Sign in</source>
         <translation>साइन इन करें</translation>
     </message>
     <message>
-        <location line="-418"/>
+        <location line="-376"/>
         <source>Mock backend — any credentials work</source>
         <translation>मॉक बैकएंड — कोई भी क्रेडेंशियल चलेंगे</translation>
     </message>
@@ -14034,7 +14044,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>अपने Matrix खाते से साइन इन करें</translation>
     </message>
     <message>
-        <location line="+342"/>
+        <location line="+300"/>
         <location line="+9"/>
         <source>Password</source>
         <translation>पासवर्ड</translation>
@@ -14118,7 +14128,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>या</translation>
     </message>
     <message>
-        <location line="-457"/>
+        <location line="-415"/>
         <location line="+25"/>
         <source>Server</source>
         <extracomment>Label above the field for the Matrix server the account is on, e.g. matrix.org.</extracomment>
@@ -14172,7 +14182,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>इस सर्वर पर साइन-इन का कोई ऐसा तरीक़ा नहीं है जिसे Lightning समर्थित करता हो।</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+2"/>
         <source>Can&apos;t reach this server. Check the address.</source>
         <translation>इस सर्वर तक पहुँचा नहीं जा सकता। पता जाँचें।</translation>
     </message>
@@ -14182,9 +14192,9 @@ Signing out and signing in again is the only fix.</source>
         <translation>आपका खाता जहाँ है, जैसे matrix.org</translation>
     </message>
     <message>
-        <location line="-267"/>
-        <location line="+288"/>
-        <location line="+797"/>
+        <location line="-254"/>
+        <location line="+271"/>
+        <location line="+772"/>
         <location line="+9"/>
         <source>Try again</source>
         <translation>फिर कोशिश करें</translation>
@@ -14283,7 +14293,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>खाता बनाएँ</translation>
     </message>
     <message>
-        <location line="-754"/>
+        <location line="-712"/>
         <source>Lightning found data on this computer for an account it doesn&apos;t list, for example from a sign-in that didn&apos;t finish. Sign in to that account to use it again. Nothing has been deleted.</source>
         <translation>Lightning को इस कंप्यूटर पर ऐसे खाते का डेटा मिला जो उसकी सूची में नहीं है, जैसे किसी अधूरे साइन इन से। उसे दोबारा उपयोग करने के लिए उस खाते में साइन इन करें। कुछ भी नहीं हटाया गया है।</translation>
     </message>
@@ -14293,37 +14303,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Lightning अपनी सहेजी हुई सेटिंग नहीं पढ़ सका, इसलिए इस कंप्यूटर के खाते सूची में नहीं दिख सकते। उनका डेटा मिटाया नहीं गया है।</translation>
     </message>
     <message>
-        <location line="+301"/>
-        <source>Can&apos;t reach the proxy. Check that the proxy is running and its address and port are right.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>The proxy refused its user name or password.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>This sign-in&apos;s proxy can&apos;t be used, so Lightning did not connect directly.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Can&apos;t reach the server through the proxy. Check the server address.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+39"/>
-        <source>Network / proxy</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Network and proxy settings for this sign-in</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+48"/>
+        <location line="+357"/>
         <source>Sign in with password</source>
         <translation>पासवर्ड से साइन इन करें</translation>
     </message>
@@ -15895,17 +15875,17 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+17"/>
         <location line="+30"/>
-        <location line="+99"/>
+        <location line="+103"/>
         <source>The voice message could not be sent.</source>
         <translation>वॉइस संदेश भेजा नहीं जा सका।</translation>
     </message>
     <message>
-        <location line="-122"/>
+        <location line="-126"/>
         <source>The voice message is larger than the server&apos;s upload limit (%1).</source>
         <translation>वॉइस संदेश सर्वर की अपलोड सीमा (%1) से बड़ा है।</translation>
     </message>
     <message>
-        <location line="+149"/>
+        <location line="+153"/>
         <location line="+89"/>
         <source>Upload failed. Retry or remove.</source>
         <translation>अपलोड विफल। फिर कोशिश करें या हटाएं।</translation>
@@ -18387,7 +18367,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>NetworkRouteSettings</name>
     <message>
-        <location filename="../qml/NetworkRouteSettings.qml" line="+58"/>
+        <location filename="../qml/NetworkRouteSettings.qml" line="+42"/>
         <source>Enter the proxy&apos;s host name or IP address.</source>
         <translation>प्रॉक्सी का होस्ट नाम या IP पता दर्ज करें।</translation>
     </message>
@@ -18428,11 +18408,6 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+6"/>
-        <source>Connection for this sign-in</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
         <location line="+19"/>
         <source>Connection for this account</source>
         <translation>इस खाते का कनेक्शन</translation>
@@ -18499,24 +18474,14 @@ Signing out and signing in again is the only fix.</source>
         <translation>सहेजें</translation>
     </message>
     <message>
-        <location line="+15"/>
-        <source>Saved. The next sign-in attempt uses it.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+14"/>
         <source>Saved. It applies the next time this account connects.</source>
         <translation>सहेजा गया। यह अगली बार यह खाता कनेक्ट होने पर लागू होगा।</translation>
     </message>
     <message>
-        <location line="+14"/>
-        <source>With a proxy, checking the server, signing in, and the first sync go through it. If the sign-in succeeds, this becomes the new account&apos;s proxy; if it is cancelled or fails, it stays here for the next attempt. A sign-in page opened in your browser uses the browser&apos;s own network settings, not this proxy. If the proxy can&apos;t be reached, Lightning says so instead of connecting directly. The proxy password is kept in the system keyring, on this device only.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>With a proxy, everything this account sends to its homeserver goes through it: sync, encryption keys, media, and signing this account in again. A brand-new account uses the proxy picked on the sign-in screen, and a sign-in page opened in your browser uses the browser&apos;s own network settings. If the proxy can&apos;t be reached, or its password can&apos;t be read from the keyring, the account stays offline instead of connecting directly. Link previews then come from your homeserver only, links&apos; videos and large images aren&apos;t loaded, calls aren&apos;t available, and the account doesn&apos;t run in the background. GIF search and update checks use the system&apos;s network settings. Kept on this device only.</source>
-        <translation type="unfinished"></translation>
+        <location line="+13"/>
+        <source>With a proxy, everything this account sends to its homeserver goes through it: sync, encryption keys, media, and signing this account in again. A brand-new account&apos;s first sign-in connects directly, and a sign-in page opened in your browser uses the browser&apos;s own network settings. If the proxy can&apos;t be reached, or its password can&apos;t be read from the keyring, the account stays offline instead of connecting directly. Link previews then come from your homeserver only, links&apos; videos and large images aren&apos;t loaded, calls aren&apos;t available, and the account doesn&apos;t run in the background. GIF search and update checks use the system&apos;s network settings. Kept on this device only.</source>
+        <translation>प्रॉक्सी के साथ, यह खाता अपने होमसर्वर को जो कुछ भेजता है वह उसी से होकर जाता है: सिंक, एन्क्रिप्शन कुंजियाँ, मीडिया और इस खाते में दोबारा साइन इन। बिल्कुल नए खाते का पहला साइन-इन सीधे कनेक्ट होता है, और आपके ब्राउज़र में खुला साइन-इन पेज ब्राउज़र की अपनी नेटवर्क सेटिंग्स का उपयोग करता है। अगर प्रॉक्सी तक नहीं पहुँचा जा सके, या उसका पासवर्ड कीरिंग से पढ़ा न जा सके, तो खाता सीधे कनेक्ट होने के बजाय ऑफ़लाइन रहता है। तब लिंक प्रीव्यू केवल आपके होमसर्वर से आते हैं, लिंक के वीडियो और बड़ी छवियाँ लोड नहीं होतीं, कॉल उपलब्ध नहीं होते, और खाता बैकग्राउंड में नहीं चलता। GIF खोज और अपडेट जाँच सिस्टम की नेटवर्क सेटिंग्स का उपयोग करती हैं। केवल इसी डिवाइस पर रखा जाता है।</translation>
     </message>
 </context>
 <context>
@@ -19960,6 +19925,110 @@ Signing out and signing in again is the only fix.</source>
         <location line="+15"/>
         <source>Finishing sign-in</source>
         <translation>साइन-इन पूरा हो रहा है</translation>
+    </message>
+</context>
+<context>
+    <name>OutboxList</name>
+    <message>
+        <location filename="../qml/OutboxList.qml" line="+38"/>
+        <source>Uploading %1%</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <location line="+6"/>
+        <source>Retrying from the start</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-5"/>
+        <source>Queued (kept across restarts)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Queued for this session only</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Sending</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Uploaded, waiting for the server to accept the message</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Waiting to retry (about %1 s)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Waiting to retry</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Needs attention</source>
+        <translation type="unfinished">ध्यान देने की ज़रूरत</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Cancelling</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Sent</source>
+        <translation type="unfinished">भेजा गया</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Outcome unknown</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>This message cannot be retried.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>This message can no longer be cancelled.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+36"/>
+        <source>Unsent messages</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>The send queue cannot be read right now. Showing the last known items.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Some rooms could not be read, so this list may be incomplete.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+109"/>
+        <source>Open conversation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Retry</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Cancel</source>
+        <translation type="unfinished">रद्द करें</translation>
     </message>
 </context>
 <context>
@@ -26933,32 +27002,32 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+42"/>
-        <location line="+1134"/>
+        <location line="+1124"/>
         <source>Failed to create Rust SDK backend handle.</source>
         <translation>Rust SDK बैकएंड हैंडल नहीं बनाया जा सका।</translation>
     </message>
     <message>
-        <location line="-242"/>
-        <location line="+1007"/>
+        <location line="-240"/>
+        <location line="+997"/>
         <source>This account&apos;s local storage name collides with a different account already saved on this device. Remove that account first if you want to sign in with this one.</source>
         <translation>इस खाते की स्थानीय स्टोरेज का नाम इस डिवाइस पर पहले से सहेजे गए किसी दूसरे खाते से टकरा रहा है। इसी खाते से साइन इन करना है तो पहले वह खाता हटाएँ।</translation>
     </message>
     <message>
-        <location line="+262"/>
+        <location line="+252"/>
         <source>An unusable local store for this account could not be moved aside. Check filesystem permissions and try again.</source>
         <translation>इस खाते के अनुपयोगी स्थानीय स्टोर को अलग नहीं किया जा सका। फ़ाइल सिस्टम की अनुमतियाँ जाँचें और फिर कोशिश करें।</translation>
     </message>
     <message>
-        <location line="-1102"/>
+        <location line="-1084"/>
         <location line="+149"/>
         <location line="+152"/>
-        <location line="+954"/>
+        <location line="+936"/>
         <location line="+84"/>
         <source>Rust SDK backend could not be initialized.</source>
         <translation>Rust SDK बैकएंड शुरू नहीं किया जा सका।</translation>
     </message>
     <message>
-        <location line="-1198"/>
+        <location line="-1180"/>
         <location line="+153"/>
         <source>A homeserver is required.</source>
         <translation>होमसर्वर ज़रूरी है।</translation>
@@ -26972,13 +27041,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="-135"/>
         <location line="+154"/>
-        <location line="+159"/>
-        <location line="+45"/>
+        <location line="+154"/>
+        <location line="+42"/>
         <source>The sign-in could not be completed.</source>
         <translation>साइन-इन पूरा नहीं हो सका।</translation>
     </message>
     <message>
-        <location line="-345"/>
+        <location line="-337"/>
         <location line="+38"/>
         <location line="+116"/>
         <location line="+41"/>
@@ -27002,27 +27071,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>साइन-इन प्रतिक्रिया अधूरी थी. कृपया पुन: प्रयास करें।</translation>
     </message>
     <message>
-        <location filename="../src/matrix/LoginFailureText.h" line="+33"/>
-        <source>Can&apos;t reach the proxy. Check that the proxy is running and that its address and port are right, then try again.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>The proxy refused its user name or password. Check the proxy&apos;s sign-in details, then try again.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>Can&apos;t reach the server through the proxy. The proxy answered, but the server didn&apos;t. Check the server address, then try again.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>This sign-in&apos;s proxy can&apos;t be used — its password couldn&apos;t be read, or its settings are invalid — so Lightning did not connect directly. Check the proxy settings, then try again.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+20"/>
+        <location filename="../src/matrix/LoginFailureText.h" line="+31"/>
         <source>Wrong username or password.</source>
         <translation>गलत यूज़रनेम या पासवर्ड।</translation>
     </message>
@@ -27052,7 +27101,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>सर्वर तक पहुँचा नहीं जा सकता। अपना कनेक्शन जाँचें और फिर कोशिश करें।</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+6"/>
         <source>Can&apos;t reach a Matrix server at that address. Check the address and your connection, and try again.</source>
         <translation>उस पते पर कोई Matrix सर्वर नहीं मिल रहा। पता और अपना कनेक्शन जाँचें, फिर दोबारा कोशिश करें।</translation>
     </message>
@@ -27067,7 +27116,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>साइन-इन विफल रहा। अपना विवरण और सर्वर का पता जाँचें, फिर दोबारा कोशिश करें।</translation>
     </message>
     <message>
-        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="-602"/>
+        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="-600"/>
         <source>Enter a server, for example matrix.org.</source>
         <translation>कोई सर्वर दर्ज करें, उदाहरण के लिए matrix.org।</translation>
     </message>
@@ -27077,7 +27126,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>यह सर्वर का पता नहीं है। matrix.org जैसा कोई पता दर्ज करें।</translation>
     </message>
     <message>
-        <location line="+1030"/>
+        <location line="+1020"/>
         <source>This sign-in belongs to another copy of Lightning on this computer. Sign in again.</source>
         <translation>यह साइन-इन इस कंप्यूटर पर Lightning की किसी दूसरी कॉपी का है। फिर से साइन इन करें।</translation>
     </message>
@@ -27102,7 +27151,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>इस डिवाइस पर सहेजा गया एक अन्य खाता, जिसका नाम बड़े-छोटे अक्षरों के अंतर के साथ वही है, इस खाते का स्टोरेज इस्तेमाल करता है। यदि आप इसी से साइन इन करना चाहते हैं तो पहले उस खाते को हटाएँ।</translation>
     </message>
     <message>
-        <location line="+74"/>
+        <location line="+72"/>
         <source>You signed in, but Lightning could not open this account&apos;s storage on this device. Nothing was saved here.</source>
         <translation>आप साइन इन हो गए, लेकिन Lightning इस डिवाइस पर इस खाते का स्टोरेज नहीं खोल सका। यहाँ कुछ भी सहेजा नहीं गया।</translation>
     </message>
@@ -27112,7 +27161,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>आप साइन इन हो गए, लेकिन Lightning इस डिवाइस पर यह खाता सहेज नहीं सका, इसलिए उसने इसे नहीं खोला।</translation>
     </message>
     <message>
-        <location line="+118"/>
+        <location line="+110"/>
         <source>You signed in, but your system keyring is locked or did not accept the sign-in, so Lightning did not keep it. Unlock the keyring and sign in again. The server now lists an unused session from this attempt; you can sign it out under Sessions.</source>
         <translation>आपने साइन इन किया, लेकिन आपकी सिस्टम कीरिंग लॉक है या उसने साइन-इन स्वीकार नहीं किया, इसलिए Lightning ने उसे नहीं रखा। कीरिंग अनलॉक करें और दोबारा साइन इन करें। इस प्रयास से बना एक अप्रयुक्त सेशन अब सर्वर की सूची में है; आप सेशन अनुभाग से इसे साइन आउट कर सकते हैं।</translation>
     </message>
@@ -27158,7 +27207,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+196"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6117"/>
+        <location line="+6113"/>
         <location line="+69"/>
         <location line="+13"/>
         <location line="+48"/>
@@ -27168,15 +27217,15 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>साइन इन नहीं हैं।</translation>
     </message>
     <message>
-        <location line="-6529"/>
+        <location line="-6525"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6336"/>
+        <location line="+6332"/>
         <source>Unknown room: %1</source>
         <translation>अज्ञात रूम: %1</translation>
     </message>
     <message>
-        <location line="-6531"/>
+        <location line="-6527"/>
         <location line="+57"/>
         <location line="+142"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
@@ -27184,13 +27233,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+877"/>
-        <location line="+3778"/>
+        <location line="+3774"/>
         <location line="+97"/>
         <source>The sticker could not be sent.</source>
         <translation>स्टीकर नहीं भेजा जा सका.</translation>
     </message>
     <message>
-        <location line="-2170"/>
+        <location line="-2166"/>
         <source>Lightning cannot send that yet.</source>
         <translation>Lightning अभी वह भेज नहीं सकता।</translation>
     </message>
@@ -27205,7 +27254,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>स्थानीय Lightning सेशन रीसेट कर दिया गया। आप दोबारा साइन इन कर सकते हैं।</translation>
     </message>
     <message>
-        <location line="+917"/>
+        <location line="+924"/>
         <source>%1 is already on this device, so this sign-in was not kept and the saved account was not changed. Switch to it from the account menu, or sign in with the full Matrix ID %1. The server now lists an unused session from this attempt; you can sign it out under Sessions.</source>
         <translation>%1 इस डिवाइस पर पहले से मौजूद है, इसलिए यह साइन इन सहेजा नहीं गया और सहेजे गए खाते में कोई बदलाव नहीं हुआ। खाता मेन्यू से उस खाते पर जाएँ या पूरी Matrix ID %1 से साइन इन करें। इस प्रयास से बना एक अप्रयुक्त सेशन अब सर्वर की सूची में है; आप सेशन अनुभाग से इसे साइन आउट कर सकते हैं।</translation>
     </message>
@@ -27215,7 +27264,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>सर्वर ने आपको %1 के रूप में साइन इन कराया, लेकिन इस डिवाइस पर इस साइन इन के लिए तय जगह में दूसरे खाते का डेटा रखा है। इसलिए यह साइन इन सहेजा नहीं गया और किसी भी सहेजे गए खाते में बदलाव नहीं हुआ। पूरी Matrix ID %1 से साइन इन करें। इस प्रयास से बना एक अप्रयुक्त सेशन अब सर्वर की सूची में है; %1 से साइन इन करने के बाद आप सेशन अनुभाग से इसे साइन आउट कर सकते हैं।</translation>
     </message>
     <message>
-        <location line="+92"/>
+        <location line="+85"/>
         <source>Rust SDK login response did not include a user id.</source>
         <translation>Rust SDK के लॉगिन जवाब में यूज़र आईडी नहीं थी।</translation>
     </message>
@@ -27230,7 +27279,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>इसी डिवाइस के रूप में दोबारा साइन इन करना काम नहीं आया। इस डिवाइस पर कुछ नहीं बदला। फिर कोशिश करें, या नीचे इस खाते को हटाएँ।</translation>
     </message>
     <message>
-        <location line="+171"/>
+        <location line="+167"/>
         <source>Matrix session is no longer authorized.</source>
         <translation>Matrix सेशन अब अधिकृत नहीं है।</translation>
     </message>
@@ -27282,7 +27331,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>पोल की कार्रवाई पूरी नहीं हो सकी।</translation>
     </message>
     <message>
-        <location line="-8031"/>
+        <location line="-7999"/>
         <source>This account&apos;s data is still in use by a background session. Wait a moment and try again.</source>
         <translation>इस खाते का डेटा अभी किसी बैकग्राउंड सेशन में उपयोग में है। थोड़ी देर रुककर दोबारा कोशिश करें।</translation>
     </message>
@@ -27297,7 +27346,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>इस खाते का नेटवर्क रूट लागू नहीं किया जा सका, इसलिए Lightning इसे सीधे कनेक्ट नहीं करेगा। सेटिंग्स में प्रॉक्सी जाँचें।</translation>
     </message>
     <message>
-        <location line="+760"/>
+        <location line="+752"/>
         <source>Enter your username.</source>
         <translation>अपना यूज़रनेम दर्ज करें।</translation>
     </message>
@@ -27312,7 +27361,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>अपना पासवर्ड दर्ज करें।</translation>
     </message>
     <message>
-        <location line="+6987"/>
+        <location line="+6963"/>
         <source>Message could not be sent. You can retry from the message&apos;s Retry action.</source>
         <translation>संदेश भेजा नहीं जा सका। आप संदेश के “फिर कोशिश करें” विकल्प से दोबारा भेज सकते हैं।</translation>
     </message>

@@ -711,7 +711,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
 <context>
     <name>ActivityCenterPanel</name>
     <message>
-        <location filename="../qml/ActivityCenterPanel.qml" line="+240"/>
+        <location filename="../qml/ActivityCenterPanel.qml" line="+272"/>
         <source>custom emoji</source>
         <translation>emoji personalizado</translation>
     </message>
@@ -772,12 +772,12 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
     </message>
     <message>
         <location line="+47"/>
-        <location line="+380"/>
+        <location line="+405"/>
         <source>Activity</source>
         <translation>Atividade</translation>
     </message>
     <message numerus="yes">
-        <location line="-370"/>
+        <location line="-394"/>
         <source>%n new</source>
         <translation>
             <numerusform>%n nova</numerusform>
@@ -785,12 +785,12 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         </translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>Mark all seen</source>
         <translation>Marcar tudo como visto</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>Activity options</source>
         <translation>Opções de atividade</translation>
     </message>
@@ -857,14 +857,24 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
     </message>
     <message>
         <location line="+3"/>
-        <location line="+35"/>
+        <location line="+50"/>
         <source>To do</source>
         <translation>Por fazer</translation>
     </message>
     <message>
-        <location line="-34"/>
+        <location line="-49"/>
         <source>Messages you marked as needing a reply or waiting</source>
         <translation>Mensagens que marcou como a precisar de resposta ou em espera</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Unsent</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Messages and files that have not reached the server yet</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+2"/>
@@ -882,7 +892,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>Palavras-chave</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+38"/>
         <source>Unread</source>
         <translation>Não lido</translation>
     </message>
@@ -898,12 +908,12 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
     </message>
     <message>
         <location line="+1"/>
-        <location line="+540"/>
+        <location line="+547"/>
         <source>Following</source>
         <translation>Seguindo</translation>
     </message>
     <message>
-        <location line="-538"/>
+        <location line="-545"/>
         <source>Threads you marked, saved or set a reminder in</source>
         <translation>Tópicos em que marcou, guardou ou definiu um lembrete</translation>
     </message>
@@ -918,7 +928,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>Tópicos encontrados por meio de atividades nesta conta. Tópicos mais antigos e não relacionados podem estar faltando. As salas silenciadas ficam ocultas. Abrir esta lista não marca os tópicos como lidos.</translation>
     </message>
     <message>
-        <location line="+89"/>
+        <location line="+91"/>
         <source>Unseen only</source>
         <translation>Só não vistas</translation>
     </message>
@@ -933,7 +943,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>Mostrar apenas atividade não vista</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Favourites only</source>
         <translation>Só favoritos</translation>
     </message>
@@ -948,12 +958,12 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>Mostrar apenas atividade de salas favoritas</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+33"/>
         <source>Older activity is not available from this server.</source>
         <translation>A atividade anterior não está disponível neste servidor.</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+19"/>
         <source>Nothing to do. Mark a message as needing a reply from its menu and it stays here until you mark it done.</source>
         <translation>Nada por fazer. Marque uma mensagem como a precisar de resposta a partir do respetivo menu e ela fica aqui até a marcar como concluída.</translation>
     </message>
@@ -1033,7 +1043,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>Ainda não há nada aqui. As menções, respostas e reações a si aparecerão à medida que chegarem.</translation>
     </message>
     <message>
-        <location line="+333"/>
+        <location line="+334"/>
         <source>Needs reply</source>
         <translation>Precisa de resposta</translation>
     </message>
@@ -1053,12 +1063,12 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>Lembrete: %1</translation>
     </message>
     <message>
-        <location line="-488"/>
+        <location line="-493"/>
         <source>Search loaded activity</source>
         <translation>Pesquisar atividade carregada</translation>
     </message>
     <message>
-        <location line="+374"/>
+        <location line="+379"/>
         <source>Threads activity</source>
         <translation>Atividade de tópicos</translation>
     </message>
@@ -1106,12 +1116,12 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>Menção</translation>
     </message>
     <message>
-        <location line="-759"/>
+        <location line="-784"/>
         <source>encrypted message</source>
         <translation>mensagem encriptada</translation>
     </message>
     <message>
-        <location line="+246"/>
+        <location line="+265"/>
         <source>Keywords are managed in Settings, under Notifications.</source>
         <translation>As palavras-chave são geridas nas Definições, em Notificações.</translation>
     </message>
@@ -1121,12 +1131,12 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>Abrir as definições de palavras-chave</translation>
     </message>
     <message>
-        <location line="+170"/>
+        <location line="+175"/>
         <source>No keywords are set. Add some in Settings, under Notifications.</source>
         <translation>Não há palavras-chave definidas. Adicione algumas nas Definições, em Notificações.</translation>
     </message>
     <message>
-        <location line="+193"/>
+        <location line="+194"/>
         <location line="+86"/>
         <location line="+34"/>
         <source>Encrypted message</source>
@@ -2194,7 +2204,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>Inicie sessão novamente nesta conta para continuar a receber as suas mensagens.</translation>
     </message>
     <message>
-        <location filename="../qml/LoginScreen.qml" line="+434"/>
+        <location filename="../qml/LoginScreen.qml" line="+433"/>
         <location filename="../src/app/AppController.cpp" line="-2869"/>
         <location line="+25"/>
         <location line="+739"/>
@@ -3097,7 +3107,7 @@ Orientação EXIF: %4</translation>
 <context>
     <name>AuthManager</name>
     <message>
-        <location filename="../src/auth/AuthManager.cpp" line="+410"/>
+        <location filename="../src/auth/AuthManager.cpp" line="+407"/>
         <source>This build cannot perform browser sign-in.</source>
         <translation>Esta compilação não consegue efetuar o início de sessão pelo navegador.</translation>
     </message>
@@ -3107,7 +3117,7 @@ Orientação EXIF: %4</translation>
         <translation>Este servidor não cria contas a partir do Lightning.</translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="+56"/>
         <source>The server has not answered the cancelled sign-in yet. Try again in a moment.</source>
         <translation>O servidor ainda não respondeu ao início de sessão cancelado. Tente novamente dentro de instantes.</translation>
     </message>
@@ -14003,12 +14013,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+18"/>
-        <location line="+1189"/>
+        <location line="+1147"/>
         <source>Open %1</source>
         <translation>Abrir %1</translation>
     </message>
     <message>
-        <location line="-1074"/>
+        <location line="-1032"/>
         <source>Fix this account</source>
         <translation>Corrigir esta conta</translation>
     </message>
@@ -14019,12 +14029,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+430"/>
+        <location line="+388"/>
         <source>Sign in</source>
         <translation>Iniciar sessão</translation>
     </message>
     <message>
-        <location line="-418"/>
+        <location line="-376"/>
         <source>Mock backend — any credentials work</source>
         <translation>Backend simulado — quaisquer credenciais funcionam</translation>
     </message>
@@ -14034,7 +14044,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Inicie sessão com a sua conta Matrix</translation>
     </message>
     <message>
-        <location line="+342"/>
+        <location line="+300"/>
         <location line="+9"/>
         <source>Password</source>
         <translation>Palavra-passe</translation>
@@ -14118,7 +14128,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Ou</translation>
     </message>
     <message>
-        <location line="-457"/>
+        <location line="-415"/>
         <location line="+25"/>
         <source>Server</source>
         <extracomment>Label above the field for the Matrix server the account is on, e.g. matrix.org.</extracomment>
@@ -14172,7 +14182,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Este servidor não tem um método de início de sessão suportado pelo Lightning.</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+2"/>
         <source>Can&apos;t reach this server. Check the address.</source>
         <translation>Não é possível contactar este servidor. Verifique o endereço.</translation>
     </message>
@@ -14182,9 +14192,9 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Onde está a sua conta, como matrix.org</translation>
     </message>
     <message>
-        <location line="-267"/>
-        <location line="+288"/>
-        <location line="+797"/>
+        <location line="-254"/>
+        <location line="+271"/>
+        <location line="+772"/>
         <location line="+9"/>
         <source>Try again</source>
         <translation>Tentar novamente</translation>
@@ -14283,7 +14293,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Criar conta</translation>
     </message>
     <message>
-        <location line="-754"/>
+        <location line="-712"/>
         <source>Lightning found data on this computer for an account it doesn&apos;t list, for example from a sign-in that didn&apos;t finish. Sign in to that account to use it again. Nothing has been deleted.</source>
         <translation>O Lightning encontrou neste computador dados de uma conta que não consta da lista, por exemplo de um início de sessão que não foi concluído. Inicie sessão nessa conta para voltar a utilizá-la. Nada foi eliminado.</translation>
     </message>
@@ -14293,37 +14303,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>O Lightning não conseguiu ler as suas definições guardadas, por isso as contas neste computador podem não estar listadas. Os respetivos dados não foram eliminados.</translation>
     </message>
     <message>
-        <location line="+301"/>
-        <source>Can&apos;t reach the proxy. Check that the proxy is running and its address and port are right.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>The proxy refused its user name or password.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>This sign-in&apos;s proxy can&apos;t be used, so Lightning did not connect directly.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Can&apos;t reach the server through the proxy. Check the server address.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+39"/>
-        <source>Network / proxy</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Network and proxy settings for this sign-in</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+48"/>
+        <location line="+357"/>
         <source>Sign in with password</source>
         <translation>Iniciar sessão com palavra-passe</translation>
     </message>
@@ -15895,17 +15875,17 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     <message>
         <location line="+17"/>
         <location line="+30"/>
-        <location line="+99"/>
+        <location line="+103"/>
         <source>The voice message could not be sent.</source>
         <translation>Não foi possível enviar a mensagem de voz.</translation>
     </message>
     <message>
-        <location line="-122"/>
+        <location line="-126"/>
         <source>The voice message is larger than the server&apos;s upload limit (%1).</source>
         <translation>A mensagem de voz excede o limite de envio do servidor (%1).</translation>
     </message>
     <message>
-        <location line="+149"/>
+        <location line="+153"/>
         <location line="+89"/>
         <source>Upload failed. Retry or remove.</source>
         <translation>O envio falhou. Tente novamente ou remova.</translation>
@@ -18387,7 +18367,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>NetworkRouteSettings</name>
     <message>
-        <location filename="../qml/NetworkRouteSettings.qml" line="+58"/>
+        <location filename="../qml/NetworkRouteSettings.qml" line="+42"/>
         <source>Enter the proxy&apos;s host name or IP address.</source>
         <translation>Introduza o nome do anfitrião ou o endereço IP do proxy.</translation>
     </message>
@@ -18428,11 +18408,6 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+6"/>
-        <source>Connection for this sign-in</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
         <location line="+19"/>
         <source>Connection for this account</source>
         <translation>Ligação desta conta</translation>
@@ -18499,24 +18474,14 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Guardar</translation>
     </message>
     <message>
-        <location line="+15"/>
-        <source>Saved. The next sign-in attempt uses it.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+14"/>
         <source>Saved. It applies the next time this account connects.</source>
         <translation>Guardado. Aplica-se na próxima vez que esta conta se ligar.</translation>
     </message>
     <message>
-        <location line="+14"/>
-        <source>With a proxy, checking the server, signing in, and the first sync go through it. If the sign-in succeeds, this becomes the new account&apos;s proxy; if it is cancelled or fails, it stays here for the next attempt. A sign-in page opened in your browser uses the browser&apos;s own network settings, not this proxy. If the proxy can&apos;t be reached, Lightning says so instead of connecting directly. The proxy password is kept in the system keyring, on this device only.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>With a proxy, everything this account sends to its homeserver goes through it: sync, encryption keys, media, and signing this account in again. A brand-new account uses the proxy picked on the sign-in screen, and a sign-in page opened in your browser uses the browser&apos;s own network settings. If the proxy can&apos;t be reached, or its password can&apos;t be read from the keyring, the account stays offline instead of connecting directly. Link previews then come from your homeserver only, links&apos; videos and large images aren&apos;t loaded, calls aren&apos;t available, and the account doesn&apos;t run in the background. GIF search and update checks use the system&apos;s network settings. Kept on this device only.</source>
-        <translation type="unfinished"></translation>
+        <location line="+13"/>
+        <source>With a proxy, everything this account sends to its homeserver goes through it: sync, encryption keys, media, and signing this account in again. A brand-new account&apos;s first sign-in connects directly, and a sign-in page opened in your browser uses the browser&apos;s own network settings. If the proxy can&apos;t be reached, or its password can&apos;t be read from the keyring, the account stays offline instead of connecting directly. Link previews then come from your homeserver only, links&apos; videos and large images aren&apos;t loaded, calls aren&apos;t available, and the account doesn&apos;t run in the background. GIF search and update checks use the system&apos;s network settings. Kept on this device only.</source>
+        <translation>Com um proxy, tudo o que esta conta envia ao seu servidor passa por ele: sincronização, chaves de encriptação, multimédia e voltar a iniciar sessão nesta conta. O primeiro início de sessão de uma conta nova liga-se diretamente, e uma página de início de sessão aberta no seu navegador usa as definições de rede do próprio navegador. Se o proxy não puder ser alcançado, ou a sua palavra-passe não puder ser lida do porta-chaves, a conta fica offline em vez de se ligar diretamente. As pré-visualizações de ligações passam então a vir apenas do seu servidor, os vídeos e imagens grandes das ligações não são carregados, as chamadas não estão disponíveis e a conta não funciona em segundo plano. A pesquisa de GIF e a verificação de atualizações usam as definições de rede do sistema. Guardado apenas neste dispositivo.</translation>
     </message>
 </context>
 <context>
@@ -19960,6 +19925,110 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <location line="+15"/>
         <source>Finishing sign-in</source>
         <translation>A concluir o início de sessão</translation>
+    </message>
+</context>
+<context>
+    <name>OutboxList</name>
+    <message>
+        <location filename="../qml/OutboxList.qml" line="+38"/>
+        <source>Uploading %1%</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <location line="+6"/>
+        <source>Retrying from the start</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-5"/>
+        <source>Queued (kept across restarts)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Queued for this session only</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Sending</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Uploaded, waiting for the server to accept the message</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Waiting to retry (about %1 s)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Waiting to retry</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Needs attention</source>
+        <translation type="unfinished">Precisa de atenção</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Cancelling</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Sent</source>
+        <translation type="unfinished">Enviada</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Outcome unknown</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>This message cannot be retried.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>This message can no longer be cancelled.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+36"/>
+        <source>Unsent messages</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>The send queue cannot be read right now. Showing the last known items.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Some rooms could not be read, so this list may be incomplete.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+109"/>
+        <source>Open conversation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Retry</source>
+        <translation type="unfinished">Tentar novamente</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Cancel</source>
+        <translation type="unfinished">Cancelar</translation>
     </message>
 </context>
 <context>
@@ -26933,32 +27002,32 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
     </message>
     <message>
         <location line="+42"/>
-        <location line="+1134"/>
+        <location line="+1124"/>
         <source>Failed to create Rust SDK backend handle.</source>
         <translation>Falha ao criar o identificador do backend Rust SDK.</translation>
     </message>
     <message>
-        <location line="-242"/>
-        <location line="+1007"/>
+        <location line="-240"/>
+        <location line="+997"/>
         <source>This account&apos;s local storage name collides with a different account already saved on this device. Remove that account first if you want to sign in with this one.</source>
         <translation>O nome de armazenamento local desta conta colide com o de outra conta já guardada neste dispositivo. Remova essa conta primeiro se quiser iniciar sessão com esta.</translation>
     </message>
     <message>
-        <location line="+262"/>
+        <location line="+252"/>
         <source>An unusable local store for this account could not be moved aside. Check filesystem permissions and try again.</source>
         <translation>Não foi possível pôr de lado um armazenamento local inutilizável desta conta. Verifique as permissões do sistema de ficheiros e tente novamente.</translation>
     </message>
     <message>
-        <location line="-1102"/>
+        <location line="-1084"/>
         <location line="+149"/>
         <location line="+152"/>
-        <location line="+954"/>
+        <location line="+936"/>
         <location line="+84"/>
         <source>Rust SDK backend could not be initialized.</source>
         <translation>Não foi possível inicializar o backend Rust SDK.</translation>
     </message>
     <message>
-        <location line="-1198"/>
+        <location line="-1180"/>
         <location line="+153"/>
         <source>A homeserver is required.</source>
         <translation>É necessário um servidor.</translation>
@@ -26972,13 +27041,13 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
     <message>
         <location line="-135"/>
         <location line="+154"/>
-        <location line="+159"/>
-        <location line="+45"/>
+        <location line="+154"/>
+        <location line="+42"/>
         <source>The sign-in could not be completed.</source>
         <translation>Não foi possível concluir o início de sessão.</translation>
     </message>
     <message>
-        <location line="-345"/>
+        <location line="-337"/>
         <location line="+38"/>
         <location line="+116"/>
         <location line="+41"/>
@@ -27002,27 +27071,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation>A resposta de login estava incompleta. Por favor, tente novamente.</translation>
     </message>
     <message>
-        <location filename="../src/matrix/LoginFailureText.h" line="+33"/>
-        <source>Can&apos;t reach the proxy. Check that the proxy is running and that its address and port are right, then try again.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>The proxy refused its user name or password. Check the proxy&apos;s sign-in details, then try again.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>Can&apos;t reach the server through the proxy. The proxy answered, but the server didn&apos;t. Check the server address, then try again.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>This sign-in&apos;s proxy can&apos;t be used — its password couldn&apos;t be read, or its settings are invalid — so Lightning did not connect directly. Check the proxy settings, then try again.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+20"/>
+        <location filename="../src/matrix/LoginFailureText.h" line="+31"/>
         <source>Wrong username or password.</source>
         <translation>Nome de utilizador ou palavra-passe errados.</translation>
     </message>
@@ -27052,7 +27101,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation>Não é possível contactar o servidor. Verifique a sua ligação e tente novamente.</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+6"/>
         <source>Can&apos;t reach a Matrix server at that address. Check the address and your connection, and try again.</source>
         <translation>Não é possível contactar um servidor Matrix nesse endereço. Verifique o endereço e a sua ligação e tente novamente.</translation>
     </message>
@@ -27067,7 +27116,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation>Falha ao iniciar sessão. Verifique os seus dados e o endereço do servidor e tente novamente.</translation>
     </message>
     <message>
-        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="-602"/>
+        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="-600"/>
         <source>Enter a server, for example matrix.org.</source>
         <translation>Introduza um servidor, por exemplo matrix.org.</translation>
     </message>
@@ -27077,7 +27126,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation>Isso não é um endereço de servidor. Introduza um como matrix.org.</translation>
     </message>
     <message>
-        <location line="+1030"/>
+        <location line="+1020"/>
         <source>This sign-in belongs to another copy of Lightning on this computer. Sign in again.</source>
         <translation>Esta sessão pertence a outra cópia do Lightning neste computador. Inicie sessão novamente.</translation>
     </message>
@@ -27102,7 +27151,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation>Outra conta guardada neste dispositivo, com o mesmo nome em maiúsculas e minúsculas diferentes, usa o armazenamento desta conta. Remova primeiro essa conta se quiser iniciar sessão com esta.</translation>
     </message>
     <message>
-        <location line="+74"/>
+        <location line="+72"/>
         <source>You signed in, but Lightning could not open this account&apos;s storage on this device. Nothing was saved here.</source>
         <translation>Iniciou sessão, mas o Lightning não conseguiu abrir o armazenamento desta conta neste dispositivo. Nada foi guardado aqui.</translation>
     </message>
@@ -27112,7 +27161,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation>Iniciou sessão, mas o Lightning não conseguiu guardar esta conta neste dispositivo, por isso não a abriu.</translation>
     </message>
     <message>
-        <location line="+118"/>
+        <location line="+110"/>
         <source>You signed in, but your system keyring is locked or did not accept the sign-in, so Lightning did not keep it. Unlock the keyring and sign in again. The server now lists an unused session from this attempt; you can sign it out under Sessions.</source>
         <translation>Iniciou sessão, mas o porta-chaves do sistema está bloqueado ou não aceitou o início de sessão, por isso o Lightning não o guardou. Desbloqueie o porta-chaves e volte a iniciar sessão. O servidor lista agora uma sessão não utilizada desta tentativa; pode terminá-la em Sessões.</translation>
     </message>
@@ -27158,7 +27207,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <location line="+196"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6117"/>
+        <location line="+6113"/>
         <location line="+69"/>
         <location line="+13"/>
         <location line="+48"/>
@@ -27168,15 +27217,15 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation>Sessão não iniciada.</translation>
     </message>
     <message>
-        <location line="-6529"/>
+        <location line="-6525"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6336"/>
+        <location line="+6332"/>
         <source>Unknown room: %1</source>
         <translation>Sala desconhecida: %1</translation>
     </message>
     <message>
-        <location line="-6531"/>
+        <location line="-6527"/>
         <location line="+57"/>
         <location line="+142"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
@@ -27184,13 +27233,13 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
     </message>
     <message>
         <location line="+877"/>
-        <location line="+3778"/>
+        <location line="+3774"/>
         <location line="+97"/>
         <source>The sticker could not be sent.</source>
         <translation>Não foi possível enviar o adesivo.</translation>
     </message>
     <message>
-        <location line="-2170"/>
+        <location line="-2166"/>
         <source>Lightning cannot send that yet.</source>
         <translation>O Lightning ainda não consegue enviar isso.</translation>
     </message>
@@ -27205,7 +27254,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation>Sessão local do Lightning reposta. Pode iniciar sessão novamente.</translation>
     </message>
     <message>
-        <location line="+917"/>
+        <location line="+924"/>
         <source>%1 is already on this device, so this sign-in was not kept and the saved account was not changed. Switch to it from the account menu, or sign in with the full Matrix ID %1. The server now lists an unused session from this attempt; you can sign it out under Sessions.</source>
         <translation>%1 já está neste dispositivo, pelo que este início de sessão não foi guardado e a conta guardada não foi alterada. Mude para essa conta no menu de contas ou inicie sessão com o ID Matrix completo %1. O servidor apresenta agora uma sessão não utilizada resultante desta tentativa; pode terminá-la em Sessões.</translation>
     </message>
@@ -27215,7 +27264,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation>O servidor iniciou a sua sessão como %1, mas este dispositivo guarda os dados de outra conta no local destinado a este início de sessão. Por isso, este não foi guardado e nenhuma conta guardada foi alterada. Inicie sessão com o ID Matrix completo %1. O servidor apresenta agora uma sessão não utilizada resultante desta tentativa; pode terminá-la em Sessões depois de iniciar sessão com %1.</translation>
     </message>
     <message>
-        <location line="+92"/>
+        <location line="+85"/>
         <source>Rust SDK login response did not include a user id.</source>
         <translation>A resposta de início de sessão do Rust SDK não incluía um ID de utilizador.</translation>
     </message>
@@ -27230,7 +27279,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation>Voltar a iniciar sessão como este dispositivo não funcionou. Nada neste dispositivo foi alterado. Tente novamente, ou remova esta conta abaixo.</translation>
     </message>
     <message>
-        <location line="+171"/>
+        <location line="+167"/>
         <source>Matrix session is no longer authorized.</source>
         <translation>A sessão Matrix já não está autorizada.</translation>
     </message>
@@ -27282,7 +27331,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation>Não foi possível concluir a ação da sondagem.</translation>
     </message>
     <message>
-        <location line="-8031"/>
+        <location line="-7999"/>
         <source>This account&apos;s data is still in use by a background session. Wait a moment and try again.</source>
         <translation>Os dados desta conta ainda estão em uso por uma sessão em segundo plano. Aguarde um momento e tente novamente.</translation>
     </message>
@@ -27297,7 +27346,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation>Não foi possível aplicar a rota de rede desta conta, por isso o Lightning não a vai ligar diretamente. Verifique o proxy nas Definições.</translation>
     </message>
     <message>
-        <location line="+760"/>
+        <location line="+752"/>
         <source>Enter your username.</source>
         <translation>Introduza o seu nome de utilizador.</translation>
     </message>
@@ -27312,7 +27361,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation>Introduza a sua palavra-passe.</translation>
     </message>
     <message>
-        <location line="+6987"/>
+        <location line="+6963"/>
         <source>Message could not be sent. You can retry from the message&apos;s Retry action.</source>
         <translation>Não foi possível enviar a mensagem. Pode tentar de novo a partir da ação Tentar novamente da mensagem.</translation>
     </message>
