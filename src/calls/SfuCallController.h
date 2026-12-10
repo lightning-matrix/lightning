@@ -482,7 +482,7 @@ public:
     /// SFU join lands the release is held pending and applies at join.
     bool releaseHandoffTargetFence(quint64 token, bool priorMicrophone,
                                    bool priorCamera,
-                                   bool cameraPermitted = true);
+                                   bool cameraPermitted = false);
     /// Stop local target publishing without ending the join.
     bool stopHandoffTargetPublishing(quint64 token);
     /// The target join is over: ordinary publishing continues.
@@ -641,6 +641,7 @@ public:
         m_cameraCid = cid;
         m_cameraOn = !cid.isEmpty();
     }
+    void setScreenCidForTest(const QString &cid) { m_screenCid = cid; }
     void setCameraRouteForTest(bool viaPortal, bool portalReportedCamera,
                                bool deviceNodeVisible)
     {
@@ -869,6 +870,9 @@ private:
                   bool targetMicrophone = false, bool targetCamera = false);
     void stopLocalPublishingForHandoff();
     void applyHandoffTargetRelease(const HandoffIntentState &intent);
+    HandoffIntentState effectiveHandoffTargetIntent(bool priorMicrophone,
+                                                    bool priorCamera,
+                                                    bool cameraPermitted) const;
     void clearHandoffTargetJoin();
     ReconnectPhase m_reconnectPhase = ReconnectPhase::None;
     int m_reconnectAttempts = 0;
@@ -902,6 +906,9 @@ private:
     quint64 m_handoffTargetSerial = 0;
     HandoffIntentState m_targetLocalIntent;
     HandoffIntentState m_targetPendingIntent;
+    bool m_targetPendingPriorMicrophone = false;
+    bool m_targetPendingPriorCamera = false;
+    bool m_targetPendingCameraPermitted = false;
     bool m_targetReleasePending = false;
     bool m_targetTransportReady = false;
     std::function<quint64()> m_handoffQuiesceHookForTest;

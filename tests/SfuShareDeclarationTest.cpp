@@ -51,6 +51,60 @@ public:
     QStringList cameras;
 };
 
+class JoinHandoffClient : public MockMatrixClient
+{
+public:
+    using MockMatrixClient::MockMatrixClient;
+
+    bool supportsSfu() const override { return true; }
+    bool supportsMatrixRtc() const override { return true; }
+    quint64 rtcTransports(const QString &) override
+    {
+        return lastTransportsOp = ++ops;
+    }
+    quint64 rtcPublishMembership(const QString &roomId, const QString &,
+                                 const QString &intent, bool, bool,
+                                 const QString &) override
+    {
+        publishes.append(roomId + QLatin1Char('|') + intent);
+        return lastPublishOp = ++ops;
+    }
+    quint64 rtcRetractMembership(const QString &, const QString &) override
+    {
+        ++retractions;
+        return ++ops;
+    }
+    quint64 sfuConnectMany(const QStringList &urls,
+                           const QString &) override
+    {
+        connects.append(urls);
+        return ++ops;
+    }
+    void sfuAddTrackFor(quint64, int, const QString &cid, const QString &name,
+                        int, int, int, bool, bool) override
+    {
+        adds.append(name + QLatin1Char(':') + cid);
+    }
+    void answerTransports(const QStringList &urls)
+    {
+        Q_EMIT rtcTransportsReceived(lastTransportsOp, true, QString(), urls,
+                                     QString());
+    }
+    void answerPublish()
+    {
+        Q_EMIT rtcMembershipPublished(lastPublishOp, true, QString(),
+                                      QStringLiteral("$event"),
+                                      QStringLiteral("delay-1"), QString());
+    }
+    quint64 ops = 100;
+    quint64 lastTransportsOp = 0;
+    quint64 lastPublishOp = 0;
+    QStringList publishes;
+    QList<QStringList> connects;
+    QStringList adds;
+    int retractions = 0;
+};
+
 class ReconnectingDeclaringClient : public DeclaringClient
 {
 public:
@@ -2646,6 +2700,65 @@ private slots:
         QCOMPARE(client.cameras.size(), 3);
         QVERIFY(call.cameraOn());
         QVERIFY2(failure.isEmpty(), qPrintable(failure));
+    }
+
+    void aHandoffTargetJoinFencesUntilReady()
+    {
+        JoinHandoffClient client;
+        RtcController rtc;
+        SfuCallController call;
+        SfuMediaEngine engine;
+        engine.setTestSourceMode(true);
+        const QString room = QStringLiteral("!handoff-join:x");
+        rtc.setClient(&client);
+        rtc.setMediaEncryptionAvailable(true);
+        rtc.setMediaAvailable(true);
+        rtc.setRoomEncrypted(room, false);
+        call.setClient(&client);
+        call.setRtcController(&rtc);
+        call.setMediaEngine(&engine);
+
+        rtc.discover(room);
+        client.answerTransports(
+            QStringList{QStringLiteral("https://sfu.example.org")});
+        QVERIFY2(rtc.joinBlockReason(room).isEmpty(),
+                 qPrintable(rtc.joinBlockReason(room)));
+
+        QVERIFY(call.joinForHandoff(room, true, true));
+        QVERIFY(call.handoffTargetFenceHeld());
+        const quint64 token = call.handoffTargetToken();
+        QVERIFY(token != 0);
+        QVERIFY(call.microphoneMuted());
+        QVERIFY(!call.cameraOn());
+        QCOMPARE(client.publishes.size(), 1);
+
+        client.answerPublish();
+        QCOMPARE(call.state(), SfuCallController::State::Authorizing);
+        QCOMPARE(client.connects.size(), 1);
+        QVERIFY(client.adds.isEmpty());
+
+        Q_EMIT client.sfuJoined(QStringLiteral("@me:x:DEV"), {}, {},
+                                QByteArray());
+        QVERIFY(call.handoffTargetFenceHeld());
+        QVERIFY2(client.adds.isEmpty(),
+                 "a track was declared while the target fence was held");
+
+        QVERIFY(call.releaseHandoffTargetFence(token, true, true, true));
+        QVERIFY(!call.handoffTargetFenceHeld());
+        QVERIFY(!call.microphoneMuted());
+        QVERIFY(call.cameraOn());
+        const auto hasAdd = [&client](const QString &name) {
+            for (const QString &add : client.adds) {
+                if (add.startsWith(name + QLatin1Char(':')))
+                    return true;
+            }
+            return false;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(hasAdd(QStringLiteral("microphone")), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(hasAdd(QStringLiteral("camera")), 10000);
+
+        call.leave();
+        engine.stop();
     }
 
     void receiveRingTraceCountsRingsAndAliases()
