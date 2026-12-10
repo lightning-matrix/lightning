@@ -931,7 +931,7 @@ QString AttachmentQueueModel::convertedDirectory()
     return m_convertedDir->path();
 }
 
-void AttachmentQueueModel::startSvgConversion(const Entry &entry)
+void AttachmentQueueModel::startSvgConversion(int row)
 {
     startSvgConversion(m_entries.at(row));
 }

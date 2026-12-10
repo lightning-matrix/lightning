@@ -4,6 +4,7 @@
 // source pin, and an explicit Leave clears the sink.
 
 #include "media/MediaPlaybackController.h"
+#include "media/MediaBridge.h"
 #include "media/SharedPlaybackController.h"
 #include "media/SharedPlaybackPlayer.h"
 
@@ -85,27 +86,17 @@ struct Harness {
     quint64 joinGeneration = 0;
 };
 
-class FakeMediaBridge : public QObject
-{
-    Q_OBJECT
-public:
-    using QObject::QObject;
-signals:
-    void eventMediaInvalidated(const QString &roomId, const QString &eventId);
-    void saveFinished(bool ok, const QString &message, const QString &mediaKey);
-};
-
 class FakeApp : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QObject *mediaBridge READ mediaBridge CONSTANT)
 public:
-    explicit FakeApp(QObject *parent = nullptr) : QObject(parent) {}
-    QObject *mediaBridge() const { return &m_bridge; }
-    QObject *bridgeObject() { return &m_bridge; }
+    explicit FakeApp(QObject *bridge, QObject *parent = nullptr)
+        : QObject(parent), m_bridge(bridge) {}
+    QObject *mediaBridge() const { return m_bridge; }
 
 private:
-    mutable FakeMediaBridge m_bridge;
+    QObject *m_bridge = nullptr;
 };
 
 struct Scene {
@@ -252,7 +243,8 @@ private Q_SLOTS:
         Harness h(m_wav);
         QVERIFY(h.joinAndLoad());
         QTRY_VERIFY(h.player.player());
-        FakeApp app;
+        MediaBridge bridge;
+        FakeApp app(&bridge);
         Scene scene;
         QVERIFY2(makeScene(h.player, scene, &app), "the shared video scene did not load");
         QVERIFY(scene.warnings.isEmpty());
@@ -262,16 +254,10 @@ private Q_SLOTS:
             scene.root.get(), "setOverlayMediaKey",
             Q_ARG(QVariant, QVariant(QStringLiteral("$video:example.org")))));
 
-        QVERIFY(QMetaObject::invokeMethod(
-            app.bridgeObject(), "eventMediaInvalidated", Qt::DirectConnection,
-            Q_ARG(QString, ROOM),
-            Q_ARG(QString, QStringLiteral("$other:example.org"))));
+        bridge.invalidateEvent(ROOM, QStringLiteral("$other:example.org"));
         QVERIFY(callBool(scene.overlay, "overlayOpened"));
 
-        QVERIFY(QMetaObject::invokeMethod(
-            app.bridgeObject(), "eventMediaInvalidated", Qt::DirectConnection,
-            Q_ARG(QString, ROOM),
-            Q_ARG(QString, QStringLiteral("$video:example.org"))));
+        bridge.invalidateEvent(ROOM, QStringLiteral("$video:example.org"));
         QTRY_VERIFY(!callBool(scene.overlay, "overlayOpened"));
     }
 
