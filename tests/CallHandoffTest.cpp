@@ -84,7 +84,7 @@ struct Harness {
         maxPublishers = publishers();
     }
 
-    HandoffSourceConfig makeSourceConfig() const
+    HandoffSourceConfig makeSourceConfig()
     {
         HandoffSourceConfig config;
         config.accountGeneration = accountGeneration;
@@ -98,14 +98,14 @@ struct Harness {
         config.isTrusted = [this](const QString &device) {
             return trusted.contains(device);
         };
-        config.tombstones = const_cast<HandoffTombstones *>(&tombstones);
+        config.tombstones = &tombstones;
         config.newSourceEpoch = [this] {
             return hex32(static_cast<qulonglong>(++epochCounter));
         };
         return config;
     }
 
-    HandoffTargetConfig makeTargetConfig() const
+    HandoffTargetConfig makeTargetConfig()
     {
         HandoffTargetConfig config;
         config.accountGeneration = accountGeneration;
@@ -118,7 +118,7 @@ struct Harness {
         config.isTrusted = [this](const QString &device) {
             return trusted.contains(device);
         };
-        config.tombstones = const_cast<HandoffTombstones *>(&tombstones);
+        config.tombstones = &tombstones;
         config.newHandoffId = [this] {
             return hex32(static_cast<qulonglong>(++idCounter));
         };
