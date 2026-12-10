@@ -128,6 +128,63 @@ if(BUILD_TESTING)
     endforeach()
 endif()
 
+# Bergamot is only available from the pinned Linux x86_64 prefix. AUTO builds
+# the translation runtime when the prefix is present; ON makes its absence a
+# configuration error.
+set(LIGHTNING_AI_BERGAMOT "AUTO" CACHE STRING
+    "Build the Bergamot translation runtime: AUTO, ON or OFF")
+set_property(CACHE LIGHTNING_AI_BERGAMOT PROPERTY STRINGS AUTO ON OFF)
+string(TOUPPER "${LIGHTNING_AI_BERGAMOT}" _lightning_ai_bergamot_mode)
+if(NOT _lightning_ai_bergamot_mode MATCHES "^(AUTO|ON|OFF)$")
+    message(FATAL_ERROR
+        "LIGHTNING_AI_BERGAMOT must be AUTO, ON or OFF (got '${LIGHTNING_AI_BERGAMOT}')")
+endif()
+set(LIGHTNING_AI_BERGAMOT_AVAILABLE OFF)
+
+if(NOT _lightning_ai_bergamot_mode STREQUAL "OFF"
+        AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    if(_lightning_ai_bergamot_mode STREQUAL "ON")
+        message(FATAL_ERROR
+            "LIGHTNING_AI_BERGAMOT=ON requires a Linux x86_64 target")
+    endif()
+    message(STATUS "Bergamot supports Linux x86_64 only; the runtime is not built")
+elseif(NOT _lightning_ai_bergamot_mode STREQUAL "OFF"
+        AND NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+    if(_lightning_ai_bergamot_mode STREQUAL "ON")
+        message(FATAL_ERROR
+            "LIGHTNING_AI_BERGAMOT=ON requires a Linux x86_64 target")
+    endif()
+    message(STATUS "Bergamot supports Linux x86_64 only; the runtime is not built")
+elseif(NOT _lightning_ai_bergamot_mode STREQUAL "OFF")
+    list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+    if(NOT Bergamot_ROOT AND DEFINED ENV{LIGHTNING_BERGAMOT_PREFIX})
+        set(Bergamot_ROOT "$ENV{LIGHTNING_BERGAMOT_PREFIX}")
+    endif()
+    find_package(Bergamot MODULE QUIET)
+
+    if(Bergamot_FOUND)
+        set(LIGHTNING_AI_BERGAMOT_AVAILABLE ON)
+        lightning_add_ai_runtime(NAME bergamot
+            SOURCES
+                "${CMAKE_CURRENT_SOURCE_DIR}/src/ai/runtimes/bergamot/main.cpp"
+                "${CMAKE_CURRENT_SOURCE_DIR}/src/ai/runtimes/bergamot/BergamotEngine.cpp"
+                "${CMAKE_CURRENT_SOURCE_DIR}/src/ai/runtimes/bergamot/BergamotBackend.cpp"
+            LIBS Bergamot::bergamot)
+        # FindBergamot exposes the archive and headers only; Marian's public
+        # headers depend on the definitions its own build used.
+        target_compile_definitions(lightning-ai-bergamot PRIVATE
+            USE_INTGEMM=1
+            COMPILE_CPU=1
+            BLAS_FOUND=1
+            USE_SENTENCEPIECE)
+    elseif(_lightning_ai_bergamot_mode STREQUAL "ON")
+        message(FATAL_ERROR
+            "LIGHTNING_AI_BERGAMOT=ON but the Bergamot prefix was not found")
+    else()
+        message(STATUS "Bergamot not found; building without the translation runtime")
+    endif()
+endif()
+
 set(LIGHTNING_AI_TESSERACT "AUTO" CACHE STRING
     "Build the Tesseract OCR runtime: AUTO (when found), ON (required) or OFF")
 set_property(CACHE LIGHTNING_AI_TESSERACT PROPERTY STRINGS AUTO ON OFF)

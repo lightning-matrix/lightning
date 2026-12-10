@@ -34,6 +34,9 @@ Popup {
     property bool completedCopyOk: true
     property string completedCopyMessage: ""
     property bool saveNoticeIsCopy: false
+    property string ocrCopyFeedback: ""
+    property string ocrRoomId: ""
+    property bool currentMediaHidden: false
 
     function dropPendingCopy() {
         pendingCopyRequestId = 0
@@ -64,6 +67,46 @@ Popup {
         if (requestId !== 0 && completedCopyRequestId === requestId)
             showCopyResult(requestId, completedCopyOk, completedCopyMessage)
     }
+    function dropOcrFeedback() {
+        ocrCopyFeedback = ""
+        ocrCopyTimer.stop()
+    }
+    function refreshCurrentMediaHidden() {
+        if (typeof app === "undefined" || !app || !app.mediaVisibility) {
+            currentMediaHidden = false
+            return
+        }
+        currentMediaHidden = mediaVisibilityKey.length > 0
+                              && app.mediaVisibility.isHidden(mediaVisibilityKey)
+    }
+    function extractText() {
+        if (!ocrActionAvailable || !currentImageReady)
+            return
+        var eventId = currentEventId
+        var roomId = ocrRoomId
+        var source = currentImageSource
+        if (eventId.length === 0 || roomId.length === 0
+                || source !== loadedImageSource)
+            return
+        ocrCopyFeedback = ""
+        ai.runForEvent("ocr", roomId, eventId, ({ revealed: true }))
+    }
+    function copyOcrText() {
+        if (!currentOcrDone || !ocrActionAvailable)
+            return
+        var text = currentOcrState.text || ""
+        if (text.length === 0)
+            return
+        var helper = Qt.createQmlObject(
+                    "import QtQuick; TextEdit { visible: false; textFormat: TextEdit.PlainText }",
+                    viewer)
+        helper.text = text
+        helper.selectAll()
+        helper.copy()
+        helper.destroy()
+        ocrCopyFeedback = qsTr("Copied")
+        ocrCopyTimer.restart()
+    }
     objectName: "imageViewerOverlay"
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -78,6 +121,14 @@ Popup {
 
     property var entries: []
     property int currentIndex: -1
+    // openFor() fetches only a window around the clicked picture; the strip
+    // and navigation extend it when the user reaches an edge.
+    property bool windowed: false
+    property int windowFirst: 0
+    property int windowLast: -1
+    property int windowTotal: 0
+    readonly property int windowRadius: 40
+    readonly property int totalEntries: windowed ? windowTotal : entries.length
     // A Media-tab entry carries its sender's id: re-read the name when the
     // room's members arrive after the viewer opened.
     readonly property string currentSender: {
@@ -92,6 +143,31 @@ Popup {
     readonly property var current:
         (currentIndex >= 0 && currentIndex < entries.length)
         ? entries[currentIndex] : null
+    readonly property int currentOrdinal:
+        (current !== null && current.imageIndex !== undefined)
+        ? current.imageIndex : currentIndex
+
+    readonly property string currentEventId:
+        current !== null ? (current.eventId || "") : ""
+    // The URL or bridge path the viewer is displaying; metadata alone is not
+    // proof that this source reached the screen.
+    readonly property string currentImageSource:
+        current === null ? ""
+        : (animatedSource.length > 0 && animateGifs ? animatedSource
+           : usesBridge ? bridgeSource
+           : String(current.httpUrl || ""))
+    readonly property string loadedImageSource: {
+        if (animatedImage.visible && animatedImage.status === Image.Ready)
+            return animatedImage.source.toString()
+        if (staticImage.visible && staticImage.status === Image.Ready)
+            return staticImage.source.toString()
+        return ""
+    }
+    readonly property string mediaVisibilityKey:
+        current === null ? ""
+        : ((current.mediaKey || "").length > 0
+           ? current.mediaKey : currentEventId)
+    onMediaVisibilityKeyChanged: refreshCurrentMediaHidden()
 
     property real zoom: 1.0
     readonly property real minZoom: 0.1
@@ -121,6 +197,10 @@ Popup {
         currentMxc.length > 0 ? ("mxc:0:" + currentMxc)
         : current !== null ? ("full:" + current.mediaKey) : ""
     property string bridgeSource: ""
+    // The row's thumbnail, shown until the full image is ready.
+    property string placeholderSource: ""
+    readonly property bool showingPlaceholder:
+        usesBridge && bridgeSource === "" && placeholderSource !== ""
     property string animatedSource: ""
     property bool bridgeFailed: false
     // Over the decode budget: never handed to the Image, so Download is what remains.
@@ -135,6 +215,58 @@ Popup {
     // Don't play (MotionPolicy), Reduce motion and Play on hover included.
     readonly property bool animateGifs: MotionPolicy.allowed
     readonly property bool solidBackground: app.settings.imageViewerBlackBackground
+    // Opt-in measurement on the same switch as the timeline scroll trace.
+    readonly property bool traceOn: {
+        var p = viewer.pane
+        return !!p && p.timelineScroll !== undefined && !!p.timelineScroll
+               && p.timelineScroll.scrollTraceEnabled
+    }
+    property double traceStartMs: 0
+    property bool tracePlaceholderShown: false
+    property bool traceFullShown: false
+    function traceMark(phase, details) {
+        if (!traceOn)
+            return
+        console.log("image-viewer-phase phase=" + phase
+                    + " elapsed_ms=" + (Date.now() - traceStartMs)
+                    + (details ? (" " + details) : ""))
+    }
+
+    readonly property var ai: (typeof app !== "undefined" && app) ? app.ai : null
+    readonly property int aiRevision: ai !== null ? ai.revision : -1
+    readonly property bool collapseEmbedsSetting:
+        typeof app !== "undefined" && app && app.settings
+        && app.settings.collapseEmbeds === true
+    readonly property bool currentSpoilerCovered: coveredSpoiler(current)
+    // A source is actionable only after the viewer rendered THIS entry, not
+    // merely because the entry carries media metadata.
+    readonly property bool currentImageReady:
+        opened && loadedImageSource.length > 0
+        && loadedImageSource === currentImageSource
+        && !bridgeFailed && !tooLarge
+    // Read aiRevision so a capability/model or result change re-evaluates it.
+    readonly property bool ocrActionAvailable:
+        ai !== null && aiRevision >= 0
+        && currentEventId.length > 0
+        && !currentSpoilerCovered
+        && !currentMediaHidden
+        && !collapseEmbedsSetting
+        && currentImageReady
+        && ocrRoomId.length > 0 && pane && pane.roomId === ocrRoomId
+        && ai.canRun("ocr", ocrRoomId, currentEventId)
+    readonly property var currentOcrState: {
+        var revision = aiRevision
+        if (revision < 0 || currentEventId.length === 0)
+            return ({ state: "none", text: "" })
+        return ai.result(currentEventId, "ocr")
+    }
+    readonly property bool currentOcrDone:
+        currentOcrState.state === "done"
+        && (currentOcrState.text || "").length > 0
+    readonly property string ocrNoticeText:
+        ocrCopyFeedback.length > 0 ? ocrCopyFeedback
+        : (currentOcrDone && ocrActionAvailable
+           ? qsTr("Text extracted — shown under the message") : "")
 
     function coveredSpoiler(entry) {
         return !!entry && entry.spoiler === true
@@ -155,15 +287,165 @@ Popup {
         }
         if (at < 0)
             return
+        windowed = false
+        windowFirst = 0
+        windowLast = shown.length - 1
+        windowTotal = shown.length
+        ocrRoomId = pane ? pane.roomId : ""
         entries = shown
         currentIndex = at
         viewer.dropPendingCopy()
+        viewer.dropOcrFeedback()
+        viewer.refreshCurrentMediaHidden()
         resetView()
         open()
         loadCurrent()
     }
 
+    function applyImageWindow(win) {
+        windowFirst = win.first
+        windowLast = win.last
+        windowTotal = win.total
+        var shown = []
+        for (var i = 0; i < win.entries.length; ++i) {
+            if (coveredSpoiler(win.entries[i]))
+                continue
+            shown.push(win.entries[i])
+        }
+        entries = shown
+    }
+    function loadImageWindow(index) {
+        if (!pane || !pane.timeline)
+            return false
+        var win = pane.timeline.imageWindow(index, windowRadius)
+        if (!win || !win.entries)
+            return false
+        applyImageWindow(win)
+        return true
+    }
+    // Opening locates the clicked image and builds its window in one pass.
+    function loadImageWindowFor(mediaKey, httpUrl) {
+        if (!pane || !pane.timeline)
+            return -1
+        var win = pane.timeline.imageWindowFor(mediaKey, httpUrl, windowRadius)
+        if (!win || win.index === undefined || win.index < 0)
+            return -1
+        applyImageWindow(win)
+        return win.index
+    }
+    function localForGlobal(globalIndex) {
+        for (var i = 0; i < entries.length; ++i) {
+            if (entries[i].imageIndex === globalIndex)
+                return i
+        }
+        return -1
+    }
+    // The next covered-spoiler-free image index in `direction`, extending the
+    // window when the walk leaves it.
+    function nextShownGlobal(from, direction, wrap) {
+        var g = from
+        for (var guard = 0; guard < windowTotal; ++guard) {
+            g += direction
+            if (g < 0) {
+                if (!wrap)
+                    return -1
+                g = windowTotal - 1
+            } else if (g >= windowTotal) {
+                if (!wrap)
+                    return -1
+                g = 0
+            }
+            if (localForGlobal(g) >= 0)
+                return g
+            if (g < windowFirst || g > windowLast) {
+                if (!loadImageWindow(g))
+                    return -1
+                if (localForGlobal(g) >= 0)
+                    return g
+            }
+        }
+        return -1
+    }
+    function showGlobal(globalIndex) {
+        if (globalIndex < 0 || globalIndex >= windowTotal)
+            return
+        var local = localForGlobal(globalIndex)
+        if (local < 0) {
+            if (!loadImageWindow(globalIndex))
+                return
+            local = localForGlobal(globalIndex)
+            if (local < 0)
+                return
+        }
+        if (current !== null && current.imageIndex === globalIndex)
+            return
+        currentIndex = local
+        viewer.dropPendingCopy()
+        viewer.dropOcrFeedback()
+        viewer.refreshCurrentMediaHidden()
+        resetView()
+        loadCurrent()
+    }
+    function step(delta) {
+        if (entries.length === 0)
+            return
+        if (!windowed) {
+            showAt(currentIndex + delta)
+            return
+        }
+        var start = entries[currentIndex] ? entries[currentIndex].imageIndex : -1
+        if (start < 0)
+            return
+        var g = start
+        var direction = delta < 0 ? -1 : 1
+        for (var i = 0; i < Math.abs(delta); ++i) {
+            var next = nextShownGlobal(g, direction, true)
+            if (next < 0)
+                break
+            g = next
+        }
+        showGlobal(g)
+    }
+    // Page keys clamp at the ends; only next/previous wrap.
+    function stepClamped(delta) {
+        if (entries.length === 0)
+            return
+        if (!windowed) {
+            showAt(Math.max(0, Math.min(entries.length - 1, currentIndex + delta)))
+            return
+        }
+        var g = entries[currentIndex] ? entries[currentIndex].imageIndex : -1
+        if (g < 0)
+            return
+        var direction = delta < 0 ? -1 : 1
+        for (var i = 0; i < Math.abs(delta); ++i) {
+            var next = nextShownGlobal(g, direction, false)
+            if (next < 0)
+                break
+            g = next
+        }
+        showGlobal(g)
+    }
+    function goToBoundary(start) {
+        if (!windowed) {
+            showAt(start ? 0 : entries.length - 1)
+            return
+        }
+        if (windowTotal === 0)
+            return
+        var g = start ? 0 : windowTotal - 1
+        if (!loadImageWindow(g))
+            return
+        if (localForGlobal(g) < 0)
+            g = nextShownGlobal(g, start ? 1 : -1, false)
+        if (g >= 0)
+            showGlobal(g)
+    }
+
     function openFor(mediaKey, httpUrl) {
+        traceStartMs = Date.now()
+        viewer.tracePlaceholderShown = false
+        viewer.traceFullShown = false
         if (mediaKey.indexOf("link:") === 0) {
             var entry = app.linkPreviews.viewerEntry(mediaKey)
             if (!entry || !entry.url)
@@ -187,20 +469,14 @@ Popup {
             }], 0)
             return
         }
-        var list = pane.timeline.imageEntries()
-        var found = -1
-        for (var i = 0; i < list.length; ++i) {
-            if ((mediaKey.length > 0 && list[i].mediaKey === mediaKey)
-                    || (mediaKey.length === 0 && httpUrl
-                        && list[i].httpUrl.toString() === httpUrl.toString())) {
-                found = i
-                break
-            }
-        }
-        if (found === -1) {
+        if (!pane || !pane.timeline)
+            return
+        var found = loadImageWindowFor(mediaKey,
+                                       httpUrl ? httpUrl.toString() : "")
+        if (found < 0) {
             if (mediaKey.length === 0 && !httpUrl)
                 return
-            list = [{
+            openAt([{
                 "row": -1,
                 "mediaKey": mediaKey,
                 "filename": "",
@@ -214,10 +490,24 @@ Popup {
                 "isVisual": true,
                 "thumbAvailable": false,
                 "size": 0
-            }]
-            found = 0
+            }], 0)
+            return
         }
-        openAt(list, found)
+        var at = localForGlobal(found)
+        if (at < 0)
+            return
+        viewer.windowed = true
+        ocrRoomId = pane.roomId
+        currentIndex = at
+        viewer.traceMark("entries-ready",
+                         "entries=" + entries.length + " total=" + windowTotal)
+        viewer.dropPendingCopy()
+        viewer.dropOcrFeedback()
+        viewer.refreshCurrentMediaHidden()
+        resetView()
+        open()
+        loadCurrent()
+        viewer.traceMark("opened")
     }
 
     function openArtwork(source, title) {
@@ -270,8 +560,11 @@ Popup {
         naturalWidth = 0
         naturalHeight = 0
         bridgeSource = ""
+        placeholderSource = ""
         animatedSource = ""
         bridgeFailed = false
+        tracePlaceholderShown = false
+        traceFullShown = false
     }
 
     function loadCurrent() {
@@ -284,6 +577,7 @@ Popup {
         }
         if (maybeAnimated && animateGifs)
             animatedSource = app.mediaBridge.animatedSource(current.mediaKey)
+        placeholderSource = app.mediaBridge.mediaSource(current.mediaKey, "thumb")
         bridgeSource = app.mediaBridge.mediaSource(current.mediaKey, "full")
     }
 
@@ -292,10 +586,16 @@ Popup {
             return
         var n = entries.length
         index = ((index % n) + n) % n
+        if (windowed) {
+            showGlobal(entries[index].imageIndex)
+            return
+        }
         if (index === currentIndex)
             return
         currentIndex = index
         viewer.dropPendingCopy()
+        viewer.dropOcrFeedback()
+        viewer.refreshCurrentMediaHidden()
         resetView()
         loadCurrent()
     }
@@ -303,22 +603,22 @@ Popup {
     function pageStep() {
         return Math.max(1, Math.floor(thumbStrip.width / thumbStrip.cell))
     }
-    function showClamped(index) {
-        if (entries.length === 0)
-            return
-        showAt(Math.max(0, Math.min(entries.length - 1, index)))
-    }
 
     function fitImage(w, h) {
         if (w <= 0 || h <= 0) return
         naturalWidth = w
         naturalHeight = h
+        fitBase(w, h, false)
+    }
+    function fitBase(w, h, upscale) {
         var availW = viewer.width - 32
         var footer = toolbar.height + AppTheme.spacing16 + AppTheme.spacing8
-                     + (viewer.entries.length > 1
+                     + (viewer.totalEntries > 1
                         ? thumbStrip.height + AppTheme.spacing12 : 0)
         var availH = Math.max(120, viewer.height - 2 * Math.max(60, footer))
-        var scale = Math.min(1.0, Math.min(availW / w, availH / h))
+        var scale = Math.min(availW / w, availH / h)
+        if (!upscale)
+            scale = Math.min(1.0, scale)
         baseWidth = w * scale
         baseHeight = h * scale
     }
@@ -379,10 +679,15 @@ Popup {
 
     onOpened: {
         viewer.dropPendingCopy()
+        viewer.dropOcrFeedback()
+        viewer.refreshCurrentMediaHidden()
         if (viewer.usesBridge && viewer.bridgeSource === "")
             viewer.loadCurrent()
     }
-    onClosed: viewer.dropPendingCopy()
+    onClosed: {
+        viewer.dropPendingCopy()
+        viewer.dropOcrFeedback()
+    }
 
     Connections {
         target: app.mediaBridge
@@ -390,6 +695,11 @@ Popup {
         function onMediaCached(cacheKey) {
             if (cacheKey === viewer.bridgeCacheKey)
                 viewer.bridgeSource = app.mediaBridge.cachedSource(cacheKey)
+            else if (viewer.placeholderSource === "" && viewer.current !== null
+                     && viewer.current.mediaKey.length > 0
+                     && cacheKey.endsWith(":" + viewer.current.mediaKey))
+                viewer.placeholderSource =
+                    app.mediaBridge.mediaSource(viewer.current.mediaKey, "thumb")
         }
         function onAnimatedMediaReady(cacheKey) {
             if (cacheKey === viewer.bridgeCacheKey && viewer.current !== null)
@@ -423,6 +733,14 @@ Popup {
         }
     }
 
+    Connections {
+        target: (typeof app !== "undefined" && app) ? app.mediaVisibility : null
+        function onHiddenChanged(key, hidden) {
+            if (key === viewer.mediaVisibilityKey)
+                viewer.currentMediaHidden = hidden
+        }
+    }
+
     AppMenu {
         id: viewerMenu
         objectName: "imageViewerContextMenu"
@@ -439,6 +757,13 @@ Popup {
             text: qsTr("Save image as…")
             enabled: viewer.actionKey.length > 0 && app.mediaBridge.supported
             onTriggered: viewer.saveCurrent(true)
+        }
+        AppMenuItem {
+            objectName: "viewerExtractText"
+            iconName: "description"
+            text: qsTr("Extract text")
+            visible: viewer.ocrActionAvailable
+            onTriggered: viewer.extractText()
         }
         AppMenuItem {
             objectName: "viewerOpenLinkInBrowser"
@@ -462,14 +787,14 @@ Popup {
 
     contentItem: FocusScope {
         focus: true
-        Keys.onLeftPressed: viewer.showAt(viewer.currentIndex - 1)
-        Keys.onRightPressed: viewer.showAt(viewer.currentIndex + 1)
+        Keys.onLeftPressed: viewer.step(-1)
+        Keys.onRightPressed: viewer.step(1)
         Keys.onPressed: (event) => {
             if (event.key === Qt.Key_Down || event.key === Qt.Key_Space) {
-                viewer.showAt(viewer.currentIndex + 1)
+                viewer.step(1)
                 event.accepted = true
             } else if (event.key === Qt.Key_Up) {
-                viewer.showAt(viewer.currentIndex - 1)
+                viewer.step(-1)
                 event.accepted = true
             } else if (event.key === Qt.Key_Plus || event.key === Qt.Key_Equal) {
                 viewer.zoomStep(1.2)
@@ -488,16 +813,16 @@ Popup {
                 viewer.copyCurrent()
                 event.accepted = true
             } else if (event.key === Qt.Key_Home) {
-                viewer.showAt(0)
+                viewer.goToBoundary(true)
                 event.accepted = true
             } else if (event.key === Qt.Key_End) {
-                viewer.showAt(viewer.entries.length - 1)
+                viewer.goToBoundary(false)
                 event.accepted = true
             } else if (event.key === Qt.Key_PageDown) {
-                viewer.showClamped(viewer.currentIndex + viewer.pageStep())
+                viewer.stepClamped(viewer.pageStep())
                 event.accepted = true
             } else if (event.key === Qt.Key_PageUp) {
-                viewer.showClamped(viewer.currentIndex - viewer.pageStep())
+                viewer.stepClamped(-viewer.pageStep())
                 event.accepted = true
             } else if (event.key === Qt.Key_Menu
                        || (event.key === Qt.Key_F10
@@ -597,13 +922,30 @@ Popup {
                         asynchronous: true
                         cache: false
                         source: visible && !viewer.tooLarge
-                                ? (viewer.usesBridge ? viewer.bridgeSource
-                                                     : (viewer.current !== null
-                                                        ? viewer.current.httpUrl : ""))
+                                ? (viewer.usesBridge
+                                   ? (viewer.bridgeSource !== ""
+                                      ? viewer.bridgeSource : viewer.placeholderSource)
+                                   : (viewer.current !== null
+                                      ? viewer.current.httpUrl : ""))
                                 : ""
                         onStatusChanged: {
-                            if (status === Image.Ready && viewer.baseWidth === 0)
-                                viewer.fitImage(implicitWidth, implicitHeight)
+                            if (status !== Image.Ready)
+                                return
+                            if (viewer.showingPlaceholder) {
+                                if (!viewer.tracePlaceholderShown) {
+                                    viewer.tracePlaceholderShown = true
+                                    viewer.traceMark("first-frame-thumbnail")
+                                }
+                                if (viewer.baseWidth === 0)
+                                    viewer.fitBase(implicitWidth, implicitHeight, true)
+                            } else {
+                                if (!viewer.traceFullShown) {
+                                    viewer.traceFullShown = true
+                                    viewer.traceMark("full-image")
+                                }
+                                if (viewer.naturalWidth === 0)
+                                    viewer.fitImage(implicitWidth, implicitHeight)
+                            }
                         }
                     }
                     AnimatedImage {
@@ -691,7 +1033,8 @@ Popup {
                 readonly property bool running:
                     viewer.opened && !viewer.bridgeFailed
                     && ((viewer.usesBridge && viewer.bridgeSource === ""
-                         && viewer.animatedSource === "")
+                         && viewer.animatedSource === ""
+                         && !viewer.showingPlaceholder)
                         || staticImage.status === Image.Loading
                         || animatedImage.status === Image.Loading)
                 property bool delayElapsed: false
@@ -771,7 +1114,7 @@ Popup {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.leftMargin: AppTheme.spacing12
-                visible: viewer.entries.length > 1 && chrome.shown
+                visible: viewer.totalEntries > 1 && chrome.shown
                 iconName: "chevron_left"
                 iconSize: 26
                 implicitWidth: 40; implicitHeight: 40
@@ -781,14 +1124,14 @@ Popup {
                     color: AppTheme.scrimBackdrop
                 }
                 Accessible.name: qsTr("Previous image")
-                onClicked: viewer.showAt(viewer.currentIndex - 1)
+                onClicked: viewer.step(-1)
             }
             IconButton {
                 objectName: "viewerNextButton"
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.rightMargin: AppTheme.spacing12
-                visible: viewer.entries.length > 1 && chrome.shown
+                visible: viewer.totalEntries > 1 && chrome.shown
                 iconName: "chevron_right"
                 iconSize: 26
                 implicitWidth: 40; implicitHeight: 40
@@ -798,7 +1141,7 @@ Popup {
                     color: AppTheme.scrimBackdrop
                 }
                 Accessible.name: qsTr("Next image")
-                onClicked: viewer.showAt(viewer.currentIndex + 1)
+                onClicked: viewer.step(1)
             }
         }
 
@@ -881,7 +1224,7 @@ Popup {
             }
             snapMode: ListView.SnapToItem
             visible: opacity > 0
-            opacity: (viewer.entries.length > 1 && chrome.shown) ? 1.0 : 0.0
+            opacity: (viewer.totalEntries > 1 && chrome.shown) ? 1.0 : 0.0
             Behavior on opacity {
                 enabled: !AppTheme.reducedMotion
                 NumberAnimation { duration: 180 }
@@ -952,6 +1295,10 @@ Popup {
                 width: 48
                 height: 48
                 readonly property bool isCurrent: index === viewer.currentIndex
+                readonly property int ordinal:
+                    modelData.imageIndex !== undefined ? modelData.imageIndex
+                                                       : index
+                readonly property int total: viewer.totalEntries
 
                 Image {
                     id: thumbImage
@@ -1012,9 +1359,9 @@ Popup {
                 Accessible.role: Accessible.Button
                 Accessible.name: thumbItem.isCurrent
                     ? qsTr("Image %1 of %2, shown")
-                          .arg(thumbItem.index + 1).arg(viewer.entries.length)
+                          .arg(thumbItem.ordinal + 1).arg(thumbItem.total)
                     : qsTr("Image %1 of %2")
-                          .arg(thumbItem.index + 1).arg(viewer.entries.length)
+                          .arg(thumbItem.ordinal + 1).arg(thumbItem.total)
                 Accessible.onPressAction: viewer.showAt(thumbItem.index)
             }
         }
@@ -1201,10 +1548,33 @@ Popup {
             anchors.bottom: parent.bottom
             anchors.margins: AppTheme.spacing8
             visible: opacity > 0
-            opacity: chrome.shown || saveNotice.text.length > 0 ? 1.0 : 0.0
+            opacity: chrome.shown || saveNotice.text.length > 0
+                     || viewer.ocrNoticeText.length > 0 ? 1.0 : 0.0
             Behavior on opacity {
                 enabled: !AppTheme.reducedMotion
                 NumberAnimation { duration: 180 }
+            }
+            RowLayout {
+                spacing: AppTheme.spacing8
+                visible: viewer.ocrNoticeText.length > 0
+                Label {
+                    id: ocrNotice
+                    objectName: "imageViewerOcrNotice"
+                    text: viewer.ocrNoticeText
+                    color: AppTheme.scrimInkMuted
+                    font.pixelSize: AppTheme.textMeta
+                    Timer {
+                        id: ocrCopyTimer
+                        interval: 4000
+                        onTriggered: viewer.ocrCopyFeedback = ""
+                    }
+                }
+                AppButton {
+                    objectName: "viewerCopyText"
+                    visible: viewer.currentOcrDone && viewer.ocrActionAvailable
+                    text: qsTr("Copy text")
+                    onClicked: viewer.copyOcrText()
+                }
             }
             Label {
                 id: saveNotice
@@ -1221,9 +1591,9 @@ Popup {
             }
             Item { Layout.fillWidth: true }
             Label {
-                visible: viewer.entries.length > 1
-                text: qsTr("%1 of %2").arg(viewer.currentIndex + 1)
-                                      .arg(viewer.entries.length)
+                visible: viewer.totalEntries > 1
+                text: qsTr("%1 of %2").arg(viewer.currentOrdinal + 1)
+                                      .arg(viewer.totalEntries)
                 color: AppTheme.scrimInkMuted
                 font.pixelSize: AppTheme.textMeta
             }
