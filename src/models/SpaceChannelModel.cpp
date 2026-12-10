@@ -777,10 +777,10 @@ int SpaceChannelModel::rowForRoom(const QString &roomId) const
 }
 
 int SpaceChannelModel::appendGroup(QVector<Row> &rows, Row header,
-                                   QVector<Row> rooms)
+                                   QVector<Row> rooms, bool headerless)
 {
     const bool searching = !m_searchQuery.trimmed().isEmpty();
-    const bool collapsed = !searching && isCollapsed(header.id);
+    const bool collapsed = !headerless && !searching && isCollapsed(header.id);
     const bool keepImportant = collapsed && keepImportantRoomsVisible();
 
     QVector<Row> kept;
@@ -812,7 +812,7 @@ int SpaceChannelModel::appendGroup(QVector<Row> &rows, Row header,
                              room.favourite)) {
             continue;
         }
-        room.depth = 1;
+        room.depth = headerless ? 0 : 1;
         kept.append(room);
         const bool retained = keepImportant
             && (room.id == m_hold.openRoomId() || room.id == m_callRoomId
@@ -836,7 +836,8 @@ int SpaceChannelModel::appendGroup(QVector<Row> &rows, Row header,
             hiddenUnread > 0 ? hiddenUnread : (anyHiddenUnread ? 1 : 0);
         header.hiddenHighlight = hiddenHighlight;
     }
-    rows.append(header);
+    if (!headerless)
+        rows.append(header);
     rows.append(collapsed ? visible : kept);
     return kept.size();
 }
@@ -1048,7 +1049,8 @@ int SpaceChannelModel::buildSpace(QVector<Row> &rows,
             });
         }
         sortSpaceChannels(children);
-        shown += appendGroup(rows, header, children);
+        shown += appendGroup(rows, header, children,
+                             spaceId == m_scopeSpaceId);
     }
     shown += appendSpacePeople(rows, byId);
     return shown;
