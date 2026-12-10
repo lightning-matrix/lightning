@@ -1479,21 +1479,21 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
     <name>AppController</name>
     <message>
         <location filename="../qml/LoginScreen.qml" line="+433"/>
-        <location filename="../src/app/AppController.cpp" line="+9200"/>
+        <location filename="../src/app/AppController.cpp" line="+9236"/>
         <location line="+25"/>
-        <location line="+739"/>
+        <location line="+743"/>
         <location line="+478"/>
         <source>Lightning can&apos;t read this device&apos;s saved sign-ins right now — the system keyring is locked or unavailable. Unlock it and try again.</source>
         <translation>Lightning nie może teraz odczytać zapisanych logowań tego urządzenia — systemowy pęk kluczy jest zablokowany lub niedostępny. Odblokuj go i spróbuj ponownie.</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-9347"/>
-        <location line="+3307"/>
+        <location filename="../src/app/AppController.cpp" line="-9382"/>
+        <location line="+3313"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-3306"/>
+        <location line="-3312"/>
         <source>This is a test notification. If you can read it, desktop notifications work.</source>
         <translation>To jest powiadomienie testowe. Jeśli je widzisz, powiadomienia na pulpicie działają.</translation>
     </message>
@@ -1518,7 +1518,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Nieodebrane połączenie</translation>
     </message>
     <message>
-        <location line="+771"/>
+        <location line="+777"/>
         <source>The room was created, but adding it to the Space failed.</source>
         <translation>Pokój został utworzony, ale nie udało się dodać go do przestrzeni.</translation>
     </message>
@@ -1560,13 +1560,13 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
     <message>
         <location line="+1"/>
         <location line="+44"/>
-        <location line="+6251"/>
+        <location line="+6280"/>
         <location line="+1178"/>
         <source>Not connected</source>
         <translation>Brak połączenia</translation>
     </message>
     <message>
-        <location line="-7470"/>
+        <location line="-7499"/>
         <source>Connecting…</source>
         <translation>Łączenie…</translation>
     </message>
@@ -1632,27 +1632,27 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4815"/>
+        <location line="+4840"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning nie może odczytać wybranego pliku.</translation>
     </message>
     <message>
-        <location line="-4821"/>
+        <location line="-4846"/>
         <location line="+23"/>
-        <location line="+4813"/>
+        <location line="+4838"/>
         <source>A room-key import is already in progress.</source>
         <translation>Import kluczy pokojów już trwa.</translation>
     </message>
     <message>
-        <location line="-4833"/>
-        <location line="+4834"/>
-        <location line="+1181"/>
+        <location line="-4858"/>
+        <location line="+4859"/>
+        <location line="+1185"/>
         <source>Not signed in.</source>
         <translation>Nie zalogowano.</translation>
     </message>
     <message>
-        <location line="-6013"/>
+        <location line="-6042"/>
         <source>The room-key import stopped because the account changed.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1662,7 +1662,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Import kluczy pokojów nie powiódł się.</translation>
     </message>
     <message>
-        <location line="+2069"/>
+        <location line="+2094"/>
         <source>Calls aren&apos;t available while this account uses a proxy.</source>
         <translation>Połączenia są niedostępne, gdy to konto korzysta z proxy.</translation>
     </message>
@@ -1918,7 +1918,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Opisy profilu</translation>
     </message>
     <message>
-        <location line="+555"/>
+        <location line="+559"/>
         <location line="+1157"/>
         <location line="+896"/>
         <location line="+20"/>
@@ -1957,14 +1957,14 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Zaproszenie do pokoju</translation>
     </message>
     <message>
-        <location line="-5936"/>
-        <location line="+5986"/>
+        <location line="-5965"/>
+        <location line="+6015"/>
         <location line="+919"/>
         <source>That account is not signed in on this device.</source>
         <translation>To konto nie jest zalogowane na tym urządzeniu.</translation>
     </message>
     <message>
-        <location line="-6919"/>
+        <location line="-6948"/>
         <source>That notification&apos;s account is not available, so nothing was sent. Open that account and try again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1974,7 +1974,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1576"/>
+        <location line="+1601"/>
         <source>No answer.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2024,7 +2024,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4409"/>
+        <location line="+4413"/>
         <source>That account&apos;s sign-in has expired. Sign in to it again.</source>
         <translation>Logowanie tego konta wygasło. Zaloguj się do niego ponownie.</translation>
     </message>
@@ -2626,7 +2626,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
 <context>
     <name>AttachmentQueueModel</name>
     <message>
-        <location filename="../src/models/AttachmentQueueModel.cpp" line="+96"/>
+        <location filename="../src/models/AttachmentQueueModel.cpp" line="+107"/>
         <source>The file is larger than the server&apos;s upload limit (%1).</source>
         <translation>Plik przekracza limit przesyłania na serwerze (%1).</translation>
     </message>
@@ -2665,18 +2665,18 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <location line="+23"/>
         <location line="+21"/>
         <location line="+48"/>
-        <location line="+913"/>
+        <location line="+942"/>
         <source>This attachment could not be prepared for sending. Retry or remove it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-889"/>
-        <location line="+711"/>
+        <location line="-918"/>
+        <location line="+740"/>
         <source>The attachment is no longer available.</source>
         <translation>Załącznik nie jest już dostępny.</translation>
     </message>
     <message>
-        <location line="-707"/>
+        <location line="-736"/>
         <source>The attachment is already being sent.</source>
         <translation>Załącznik jest już wysyłany.</translation>
     </message>
@@ -2701,7 +2701,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Ta nazwa jest zastrzeżona w niektórych systemach; wybierz inną.</translation>
     </message>
     <message>
-        <location line="+293"/>
+        <location line="+322"/>
         <source>The converted picture couldn&apos;t be saved.</source>
         <translation>Nie udało się zapisać przekonwertowanego obrazu.</translation>
     </message>
@@ -2788,12 +2788,12 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+339"/>
+        <location line="+375"/>
         <source>The folder review is no longer available. Choose the folder again.</source>
         <translation>Przegląd folderu nie jest już dostępny. Wybierz folder ponownie.</translation>
     </message>
     <message>
-        <location line="+83"/>
+        <location line="+112"/>
         <source>Inspection requires a readable photo of 16 MiB or less.</source>
         <translation>Sprawdzenie wymaga czytelnego zdjęcia o rozmiarze najwyżej 16 MiB.</translation>
     </message>
@@ -12525,7 +12525,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+6275"/>
+        <location filename="../qml/MessageDelegate.qml" line="+6281"/>
         <source>Image %1 of %2</source>
         <translation>Obraz %1 z %2</translation>
     </message>
@@ -13404,17 +13404,27 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+27"/>
         <source>Installed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+3"/>
+        <source>Waiting for resources</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Downloading</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+3"/>
+        <source>Paused · restart required</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Failed</source>
         <translation type="unfinished">Niepowodzenie</translation>
     </message>
@@ -13464,7 +13474,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+20"/>
         <source>Download</source>
         <translation type="unfinished">Pobierz</translation>
     </message>
@@ -14774,7 +14784,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
 <context>
     <name>MediaBridge</name>
     <message>
-        <location filename="../src/media/MediaBridge.cpp" line="+1554"/>
+        <location filename="../src/media/MediaBridge.cpp" line="+1563"/>
         <location line="+715"/>
         <source>The file could not be downloaded.</source>
         <translation>Nie udało się pobrać pliku.</translation>
@@ -16537,7 +16547,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-5944"/>
+        <location filename="../qml/MessageDelegate.qml" line="-5950"/>
         <source>sending…</source>
         <translation>wysyłanie…</translation>
     </message>
@@ -16548,13 +16558,13 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+2765"/>
+        <location line="+2771"/>
         <source>(edited)</source>
         <translation>(edytowano)</translation>
     </message>
     <message>
-        <location line="-2763"/>
-        <location line="+1943"/>
+        <location line="-2769"/>
+        <location line="+1949"/>
         <source>in thread</source>
         <translation>w wątku</translation>
     </message>
@@ -45984,7 +45994,7 @@ Proponowani odbiorcy
 <context>
     <name>lightning::ai::AiController</name>
     <message>
-        <location filename="../src/ai/AiController.cpp" line="+348"/>
+        <location filename="../src/ai/AiController.cpp" line="+597"/>
         <source>Off. Turn on Local AI and this capability in Settings › Labs.</source>
         <translation type="unfinished"></translation>
     </message>

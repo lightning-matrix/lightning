@@ -44,7 +44,8 @@ use matrix_sdk::{
             },
             AnyMessageLikeEventContent, Mentions,
         },
-        EventId, OwnedEventId, OwnedTransactionId, OwnedUserId, RoomId, UserId,
+        EventId, OwnedEventId, OwnedTransactionId, OwnedUserId, RoomId,
+        TransactionId, UserId,
     },
     Client,
 };
@@ -12517,6 +12518,7 @@ mod attachment_handoff_tests {
         let _ = client;
     }
 }
+
 
 /// Plain thread message through the thread-focused send path; answered by
 /// `acked_send_result`.
