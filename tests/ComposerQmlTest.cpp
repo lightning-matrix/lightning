@@ -1464,6 +1464,11 @@ private slots:
         QTest::qWait(30);
         QCOMPARE(editorText(rich, QStringLiteral("rich")),
                  QStringLiteral("@room "));
+        auto *richDoc =
+            rich->property("textDocument").value<QQuickTextDocument *>();
+        QVERIFY(richDoc && richDoc->textDocument());
+        QVERIFY(!richDoc->textDocument()->toHtml().contains(
+            QStringLiteral("matrix.to")));
 
         auto *mock = m_controller->findChild<MockMatrixClient *>();
         QVERIFY(mock);

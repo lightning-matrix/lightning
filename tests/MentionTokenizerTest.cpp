@@ -100,11 +100,14 @@ private slots:
                      QStringList{ QStringLiteral("@room") });
         }
 
+        // ":example.org" makes it a user id, never the room mention.
+        QVERIFY(!expand(QStringLiteral("@room:example.org"), {})
+                     .userIds.contains(QStringLiteral("@room")));
+
         const QStringList rejected{
             QStringLiteral("x@room"),
             QStringLiteral("@roomba"),
             QStringLiteral("@room.example"),
-            QStringLiteral("@room:example.org"),
             QStringLiteral("`@room`"),
             QStringLiteral("```\n@room\n```"),
             QStringLiteral("[@room](https://example.org/x)"),

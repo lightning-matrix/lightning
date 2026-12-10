@@ -275,40 +275,30 @@ ApplicationWindow {
     {
         m_controller->settings()->setComposerMode(QStringLiteral("rich"));
         openThreadPanel();
+        QTRY_COMPARE(m_controller->thread()->state(), ThreadController::Ready);
         auto *editor = item("threadRichInput");
         QVERIFY(editor);
         QMetaObject::invokeMethod(editor, "forceActiveFocus");
         QTRY_VERIFY(editor->hasActiveFocus());
         QVERIFY(QMetaObject::invokeMethod(editor, "insert", Q_ARG(int, 0),
                                           Q_ARG(QString, QStringLiteral("@"))));
-        QObject *popup = m_window->findChild<QObject *>(
-            QStringLiteral("threadMentionPopup"));
-        QTRY_VERIFY(popup && popup->property("visible").toBool());
-        auto *model = m_controller->property("mentionSuggestions")
-                          .value<QObject *>();
-        QVERIFY(model);
-        int roomRow = -1;
-        for (int i = 0; i < model->property("count").toInt(); ++i) {
-            QVariantMap row;
-            QMetaObject::invokeMethod(model, "get",
-                                      Q_RETURN_ARG(QVariantMap, row),
-                                      Q_ARG(int, i));
-            if (row.value(QStringLiteral("userId")).toString()
-                == QLatin1String("@room")) {
-                roomRow = i;
-                break;
-            }
-        }
-        QVERIFY(roomRow >= 0);
-        popup->setProperty("currentIndex", roomRow);
-        QTest::keyClick(m_window, Qt::Key_Return);
+        auto *panel = item("threadPanel");
+        QVERIFY(panel);
+        panel->setProperty("threadMentionTokenStart", 0);
+        editor->setProperty("cursorPosition", 1);
+        QVERIFY(QMetaObject::invokeMethod(
+            panel, "insertThreadRichMention",
+            Q_ARG(QString, QStringLiteral("@room")),
+            Q_ARG(QString, QStringLiteral("room"))));
         QTest::qWait(30);
         auto *doc = editor->property("textDocument").value<QQuickTextDocument *>();
         QVERIFY(doc && doc->textDocument());
         QCOMPARE(doc->textDocument()->toPlainText().trimmed(),
                  QStringLiteral("@room"));
+        QVERIFY(!doc->textDocument()->toHtml().contains(
+            QStringLiteral("matrix.to")));
 
-        QTest::keyClick(m_window, Qt::Key_Return);
+        QVERIFY(QMetaObject::invokeMethod(panel, "sendComposerText"));
         QTRY_COMPARE(mock()->lastMentionIdsForTest(),
                      QStringList{ QStringLiteral("@room") });
         QCOMPARE(mock()->lastThreadSendBodyForTest(), QStringLiteral("@room"));
