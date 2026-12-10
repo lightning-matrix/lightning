@@ -133,6 +133,8 @@ pub mod document;
 // The credential-free document helper compiles document/mod.rs without this.
 #[path = "document/events.rs"]
 pub mod document_events;
+#[path = "document/send.rs"]
+pub mod document_send;
 mod stickers;
 mod uia;
 mod warm_rooms;
@@ -9508,14 +9510,13 @@ fn product_document_change_content(
     doc_uuid: &str,
     actor_nonce: &str,
     changes: &[String],
-) -> serde_json::Value {
-    json!({
-        "v": 1,
-        "doc_uuid": doc_uuid,
-        "actor_nonce": actor_nonce,
-        "changes": changes,
-        "m.relates_to": product_event_relation(root_event_id),
-    })
+) -> Result<serde_json::Value, String> {
+    let root = crate::document_send::ServerRoot::parse(root_event_id)
+        .map_err(|refusal| format!("document root refused: {}", refusal.label()))?;
+    let changes = crate::document_send::decode_changes(changes)
+        .map_err(|refusal| format!("document changes refused: {}", refusal.label()))?;
+    crate::document_send::encoded_change_content(&root, doc_uuid, actor_nonce, &changes)
+        .map_err(|refusal| format!("document changes refused: {}", refusal.label()))
 }
 
 fn product_document_version_content(
@@ -9592,14 +9593,24 @@ fn send_typed_product_event(
     transaction_id: Option<String>,
     op_id: u64,
 ) -> Result<(), String> {
-    crate::productevents::plan(
+    let mode = crate::productevents::plan(
         event_type,
         &room_id,
         crate::productevents::RoomFacts { joined: true },
         &content,
         transaction_id.as_deref(),
     )
-    .map_err(|refusal| format!("product event refused: {}", refusal.label()))?;
+    .map_err(|refusal| format!("product event refused: {}", refusal.label()))?
+    .mode;
+    if mode == crate::productevents::SendMode::DurableQueue {
+        return crate::document_send::send_durable(
+            bridge,
+            event_type.to_owned(),
+            room_id,
+            content,
+            op_id,
+        );
+    }
     rooms::send_product_event(
         bridge,
         event_type.to_owned(),
@@ -9659,7 +9670,7 @@ pub unsafe extern "C" fn mx_rust_send_document_changes(
             &unsafe { cstr_arg(doc_uuid) }?,
             &unsafe { cstr_arg(actor_nonce) }?,
             &unsafe { cstr_list_arg(changes) }?,
-        );
+        )?;
         send_typed_product_event(
             bridge,
             "org.lightning.document.change",
@@ -34256,7 +34267,8 @@ mod product_event_ffi_tests {
             HEX32,
             HEX32,
             &["AAAA".to_owned()],
-        );
+        )
+        .expect("document changes");
         assert_eq!(changes["m.relates_to"]["event_id"], ROOT);
         assert!(plan("org.lightning.document.change", ROOM, joined(), &changes, None).is_ok());
 
@@ -34303,9 +34315,16 @@ mod product_event_ffi_tests {
         );
 
         let many = vec!["AAAA".to_owned(); 9];
-        let changes = product_document_change_content(ROOT, HEX32, HEX32, &many);
+        assert!(product_document_change_content(ROOT, HEX32, HEX32, &many).is_err());
+        let raw = json!({
+            "v": 1,
+            "doc_uuid": HEX32,
+            "actor_nonce": HEX32,
+            "changes": many,
+            "m.relates_to": product_event_relation(ROOT),
+        });
         assert_eq!(
-            plan("org.lightning.document.change", ROOM, joined(), &changes, None),
+            plan("org.lightning.document.change", ROOM, joined(), &raw, None),
             Err(Refusal::InvalidContent)
         );
 
