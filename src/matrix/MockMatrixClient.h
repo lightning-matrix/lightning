@@ -173,7 +173,8 @@ public:
     void sendSticker(const QString &roomId, const QString &rootId,
                      const QString &url, const QString &body,
                      const QString &mimetype, quint64 width,
-                     quint64 height, quint64 size) override;
+                     quint64 height, quint64 size,
+                     const QString &replyToEventId) override;
     quint64 sendThreadVoiceMessage(const QString &roomId,
                                    const QString &rootEventId,
                                    const QString &localPath,

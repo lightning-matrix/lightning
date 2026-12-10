@@ -907,9 +907,10 @@ quint64 MockMatrixClient::sendVoiceMessage(const QString &roomId,
 void MockMatrixClient::sendSticker(const QString &roomId, const QString &rootId,
                                    const QString &url, const QString &body,
                                    const QString &mimetype, quint64 width,
-                                   quint64 height, quint64 size)
+                                   quint64 height, quint64 size,
+                                   const QString &replyToEventId)
 {
-    Q_UNUSED(width); Q_UNUSED(height); Q_UNUSED(size);
+    Q_UNUSED(width); Q_UNUSED(height); Q_UNUSED(size); Q_UNUSED(replyToEventId);
     if (!m_timelines.contains(roomId))
         return;
     TimelineEvent ev;
