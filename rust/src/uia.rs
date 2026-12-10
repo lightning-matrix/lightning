@@ -2223,42 +2223,37 @@ mod cross_signing_server_tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    #[test]
-    fn recovery_interruption_retired_during_drive_enqueues_no_failed_result() {
+    #[tokio::test]
+    async fn recovery_interruption_retired_during_drive_enqueues_no_failed_result() {
+        let server = MatrixMockServer::new().await;
+        let client = server.client_builder().logged_in_with_oauth().build().await;
+        server.mock_upload_keys().ok().mount().await;
+        server
+            .mock_upload_cross_signing_keys()
+            .uiaa_stable_oauth("oauth_session", None)
+            .mount()
+            .await;
+
         let dir = test_store("retired-during-drive");
-        let bridge = RustClient::new(dir.clone()).expect("bridge");
-        let server = bridge.runtime.block_on(async {
-            let server = MatrixMockServer::new().await;
-            server
-                .mock_upload_cross_signing_keys()
-                .uiaa_stable_oauth("oauth_session", None)
-                .mount()
-                .await;
-            server
-        });
-        let client = bridge.runtime.block_on(async {
-            server.client_builder().logged_in_with_oauth().build().await
-        });
-        *bridge.client.lock().unwrap() = Some(client.clone());
         let mut job = job_with(CrossSigningKind::Setup);
         job.store_path = dir.clone();
-        let lifecycle = bridge.timelines.lifecycle();
-        let events = Arc::clone(&bridge.events);
-        let timelines = Arc::clone(&bridge.timelines);
-        let pending = Arc::clone(&bridge.uia_pending);
-        let handle = bridge.runtime.spawn(run_cross_signing_pass(
+        let events: crate::EventQueueRef =
+            Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new()));
+        let timelines = Arc::new(crate::timeline::TimelineRegistry::new(Arc::clone(&events)));
+        let lifecycle = timelines.lifecycle();
+        let pending = Arc::new(std::sync::Mutex::new(None));
+        let handle = tokio::spawn(run_cross_signing_pass(
             client,
             job,
             None,
             97,
             lifecycle,
-            events,
+            Arc::clone(&events),
             Arc::clone(&timelines),
             pending,
         ));
-        let seen = |bridge: &RustClient| -> Vec<serde_json::Value> {
-            bridge
-                .events
+        let seen = |events: &crate::EventQueueRef| -> Vec<serde_json::Value> {
+            events
                 .lock()
                 .unwrap()
                 .iter()
@@ -2266,43 +2261,33 @@ mod cross_signing_server_tests {
                 .filter(|value| value["op_id"] == 97)
                 .collect()
         };
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-        while std::time::Instant::now() < deadline {
-            let events = seen(&bridge);
-            if events.iter().any(|value| value["type"] == "cross_signing_approval")
-                || events
-                    .iter()
-                    .any(|value| value["type"] != "cross_signing_approval")
-            {
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(20);
+        while tokio::time::Instant::now() < deadline {
+            let found = seen(&events);
+            if !found.is_empty() {
                 break;
             }
-            std::thread::sleep(std::time::Duration::from_millis(20));
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
-        let events = seen(&bridge);
+        let found = seen(&events);
         assert!(
-            events.iter().any(|value| value["type"] == "cross_signing_approval"),
-            "the drive must reach the approval wait: {events:?}"
+            found.iter().any(|value| value["type"] == "cross_signing_approval"),
+            "the drive must reach the approval wait: {found:?}"
         );
         let record = attempt_record(&dir);
         assert_eq!(record["action"], "enable");
         assert_eq!(record["phase"], "mutation_started");
         timelines.advance_lifecycle();
-        bridge.runtime.block_on(async move {
-            let _ = handle.await;
-        });
-        let results: Vec<serde_json::Value> = bridge
-            .events
-            .lock()
-            .unwrap()
-            .iter()
-            .filter_map(|event| serde_json::from_str::<serde_json::Value>(event).ok())
-            .filter(|value| value["type"] == "backup_action_result" && value["op_id"] == 97)
+        let _ = handle.await;
+        let results: Vec<serde_json::Value> = seen(&events)
+            .into_iter()
+            .filter(|value| value["type"] == "backup_action_result")
             .collect();
         assert!(
             results.is_empty(),
             "a retired account receives no failed result: {results:?}"
         );
-        bridge.runtime.block_on(async move { drop(server) });
+        drop(server);
         let _ = std::fs::remove_dir_all(dir);
     }
 }
