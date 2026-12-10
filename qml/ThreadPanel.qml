@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import MatrixClient
 import "ComposerBehavior.js" as ComposerBehavior
 import "VimEditing.js" as VimEditing
+import "LinkMenuLogic.js" as LinkLogic
 
 Rectangle {
     id: panel
@@ -119,7 +120,7 @@ Rectangle {
     }
     property var openImage: function(mediaKey, httpUrl) {}
     property var openArtwork: function(source, title) {}
-    property var saveMedia: function(mediaKey, filename, mime, ask) {}
+    property var saveMedia: function(mediaKey, filename, mime, ask, msgtype) {}
 
     property var rootData: ({})
     function refreshRoot() { rootData = pane.thread.rootInfo() }
@@ -173,6 +174,7 @@ Rectangle {
     readonly property bool rootHasHiddenSpoiler:
         /spoiler:toggle[^>]*><span[^>]*;color:/.test(rootBodyHtml)
     signal openInRoomRequested(string eventId)
+    signal forwardRangeRequested(var ids)
     function openRootLink(link) {
         if (link === "spoiler:toggle") {
             pane.thread.model.toggleSpoilers(rootData.eventId || "")
@@ -406,6 +408,21 @@ Rectangle {
         target: pane.thread
         function onNavigationTargetLocated(row) {
             replyList.positionAtNavigationRow(row)
+            if (replyList.replySelectionTarget !== ""
+                    && replyList.replySelectionTarget === pane.thread.model.eventIdAt(row)) {
+                replyList.replySelectionTarget = ""
+                replyList.rangeAnchorEventId = ""
+                replyList.selectedEventId = pane.thread.model.eventIdAt(row)
+                replyList.takeSelectionFocus()
+            }
+        }
+        function onStateChanged() {
+            if (pane.thread.state !== ThreadController.Ready)
+                replyList.replySelectionTarget = ""
+        }
+        function onNavigationChanged() {
+            if (pane.thread.navigationMessage !== "")
+                replyList.replySelectionTarget = ""
         }
     }
     Component.onCompleted: {
@@ -1194,6 +1211,27 @@ Rectangle {
                         onLinkActivated: function(link) {
                             panel.openRootLink(link)
                         }
+                        TapHandler {
+                            acceptedButtons: Qt.RightButton
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                            onTapped: (eventPoint) => {
+                                var pos = eventPoint.position
+                                var link = rootBody.linkAt(pos.x, pos.y)
+                                if (LinkLogic.target(link) === "")
+                                    return
+                                rootLinkMenu.link = link
+                                rootLinkMenu.linkText = LinkLogic.textAt(
+                                    rootBody, pos.x, pos.y)
+                                var p = rootBody.mapToItem(
+                                    Overlay.overlay, pos.x, pos.y)
+                                rootLinkMenu.popup(Overlay.overlay, p.x, p.y)
+                            }
+                        }
+                        MessageLinkMenu {
+                            id: rootLinkMenu
+                            onOpenRequested: (link) => panel.openRootLink(link)
+                            onCopyRequested: (text) => panel.copyInlineCode(text)
+                        }
                         QuoteBars {
                             id: rootQuotes
                             document: rootBody.textDocument
@@ -1498,7 +1536,10 @@ Rectangle {
                 }
                 property string navigationHighlightEventId:
                     pane.thread.navigationHighlightEventId
-                property var navigateToEvent: function(eventId) {
+                property string replySelectionTarget: ""
+                property var navigateToEvent: function(eventId, selectTarget) {
+                    replySelectionTarget = selectTarget === true && eventId !== pane.thread.rootEventId
+                        ? eventId : ""
                     pane.thread.navigateToEvent(eventId || "")
                 }
                 property bool landedSinceRestore: false
@@ -1619,6 +1660,7 @@ Rectangle {
                 property string rangeAnchorEventId: ""
                 property bool extendingRange: false
                 onSelectedEventIdChanged: {
+                    replySelectionTarget = ""
                     if (!extendingRange)
                         rangeAnchorEventId = ""
                 }
@@ -1768,12 +1810,19 @@ Rectangle {
                         pane.thread.beginReply(selectedEventId)
                         panel.focusComposer()
                         break
+                    case "timeline.forwardMessage":
+                    case "timeline.jumpToRepliedMessage":
+                    case "timeline.showReplies":
                     case "timeline.deleteMessage":
                     case "timeline.saveMessage":
                     case "timeline.reactToMessage":
                     case "timeline.copyMessageText":
                     case "timeline.copyMessageLink":
                     case "timeline.copyMessages":
+                        if (action === "timeline.forwardMessage" && messageRangeIds.length > 1) {
+                            panel.forwardRangeRequested(messageRangeIds)
+                            break
+                        }
                         var selected = rowForEvent(selectedEventId)
                         var rowItem = selected >= 0 ? itemAtIndex(selected) : null
                         if (rowItem && rowItem.runSelectionAction)
@@ -2444,7 +2493,9 @@ Rectangle {
                                         Layout.maximumWidth: 120
                                     }
                                     Label {
-                                        text: model.state === "failed"
+                                        text: model.state === "unresolved"
+                                              ? model.error
+                                              : model.state === "failed"
                                               ? (model.error || qsTr("Failed"))
                                               : (model.state === "dispatching"
                                                  ? qsTr("Sending…")
@@ -2460,7 +2511,8 @@ Rectangle {
                                         Layout.maximumWidth: 120
                                         HoverHandler { id: threadChipErrorHover }
                                         ToolTip.text: text
-                                        ToolTip.visible: model.state === "failed"
+                                        ToolTip.visible: (model.state === "failed"
+                                                          || model.state === "unresolved")
                                                          && threadChipErrorHover.hovered
                                         ToolTip.delay: 300
                                     }
@@ -2468,6 +2520,7 @@ Rectangle {
                                 IconButton {
                                     visible: model.state !== "dispatching"
                                              && model.state !== "sent"
+                                             && model.state !== "unresolved"
                                     implicitWidth: 20; implicitHeight: 20
                                     radius: AppTheme.radiusSm
                                     iconName: "edit_square"
@@ -2483,6 +2536,7 @@ Rectangle {
                                 IconButton {
                                     visible: model.isImage && model.state !== "dispatching"
                                              && model.state !== "sent"
+                                             && model.state !== "unresolved"
                                              && model.previewSource
                                              && (model.mime || "") !== "image/svg+xml"
                                     implicitWidth: 20; implicitHeight: 20
@@ -2497,6 +2551,7 @@ Rectangle {
                                     visible: model.spoilerAllowed === true
                                              && model.state !== "dispatching"
                                              && model.state !== "sent"
+                                             && model.state !== "unresolved"
                                     implicitWidth: 20; implicitHeight: 20
                                     radius: AppTheme.radiusSm
                                     iconName: "visibility_off"
@@ -2723,8 +2778,10 @@ Rectangle {
                                     active: panel.vimEnabled
                                     sourceComponent: IdleCaret { block: panel.vimNormal; field: threadRichInput }
                                 }
+                                Keys.forwardTo: [threadEmojiPopup.dialogKeyTarget]
                                 Keys.onShortcutOverride: (event) => {
-                                    if (VimEditing.shortcutOverride(panel.vimNormal, event))
+                                    if (VimEditing.shortcutOverride(panel.vimNormal, event)
+                                            || threadEmojiPopup.claimsShortcut(event))
                                         event.accepted = true
                                     if (event.key === Qt.Key_Escape
                                             && event.modifiers === Qt.NoModifier
@@ -2817,10 +2874,10 @@ Rectangle {
                                         panel.sendComposerText()
                                         event.accepted = true
                                     } else if (event.key === Qt.Key_Escape) {
-                                        if (pane.thread.inReply)
-                                            pane.thread.cancelReply()
-                                        else if (panel.vimEnabled && !panel.vimNormal)
+                                        if (panel.vimEnabled && !panel.vimNormal)
                                             VimEditing.enterNormal(pane.composer.threadVim, threadRichInput)
+                                        else if (pane.thread.inReply)
+                                            pane.thread.cancelReply()
                                         else
                                             panel.closeRequested()
                                         event.accepted = true
@@ -3026,8 +3083,10 @@ Rectangle {
                             // Accept ShortcutOverride only for keys this box
                             // handles, so the key arrives here as a plain
                             // press; Ctrl+K and Ctrl+Q still reach the window.
+                            Keys.forwardTo: [threadEmojiPopup.dialogKeyTarget]
                             Keys.onShortcutOverride: (event) => {
-                                if (VimEditing.shortcutOverride(panel.vimNormal, event))
+                                if (VimEditing.shortcutOverride(panel.vimNormal, event)
+                                        || threadEmojiPopup.claimsShortcut(event))
                                     event.accepted = true
                                 if (event.key === Qt.Key_Escape
                                         && event.modifiers === Qt.NoModifier
@@ -3133,10 +3192,10 @@ Rectangle {
                                     panel.sendComposerText()
                                     event.accepted = true
                                 } else if (event.key === Qt.Key_Escape) {
-                                    if (pane.thread.inReply)
-                                        pane.thread.cancelReply()
-                                    else if (panel.vimEnabled && !panel.vimNormal)
+                                    if (panel.vimEnabled && !panel.vimNormal)
                                         VimEditing.enterNormal(pane.composer.threadVim, threadComposerInput)
+                                    else if (pane.thread.inReply)
+                                        pane.thread.cancelReply()
                                     else
                                         panel.closeRequested()
                                     event.accepted = true
@@ -3638,6 +3697,12 @@ Rectangle {
     EmojiCompletionPopup {
         id: threadEmojiPopup
         objectName: "threadEmojiCompletionPopup"
+        shortcutEditor: panel.activeThreadEditor()
+        sharedShortcutsEnabled: !panel.vimNormal && !threadMentionPopup.visible
+        onDismissRequested: {
+            panel.threadEmojiPopupDismissed = true
+            threadEmojiPopup.close()
+        }
         onChosen: (entry) => panel.acceptThreadEmoji(entry)
     }
     function applyThreadEmojiEdit(editor, edit) {
@@ -4247,7 +4312,8 @@ Rectangle {
     function onThreadStickerPicked(image) {
         if (panel.threadPostBlocked) return
         app.stickers.sendToThread(pane.thread.roomId, pane.thread.rootEventId,
-                                  image)
+                                  image, pane.thread.replyToEventId)
+        pane.thread.cancelReply()
     }
 
     function applyThreadFormat(format) {

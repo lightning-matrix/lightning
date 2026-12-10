@@ -3116,6 +3116,67 @@ Item {
                 != nullptr);
     }
 
+    void theUnidentifiedWarningShowsWithoutOutboundEncryption()
+    {
+        AppController controller(AppController::MockBackend);
+        QSignalSpy loginSpy(controller.auth(), &AuthManager::loginSucceeded);
+        controller.auth()->login(QStringLiteral("https://mock.local"),
+                                 QStringLiteral("alice"),
+                                 QStringLiteral("unused"));
+        QVERIFY(loginSpy.wait(3000));
+
+        SfuCallController *call = controller.groupCall();
+        QVERIFY(call);
+        QVERIFY(QMetaObject::invokeMethod(
+            call, "setMediaEncryptedForTest", Qt::DirectConnection,
+            Q_ARG(bool, false)));
+        QVERIFY(QMetaObject::invokeMethod(
+            call, "setMediaBlockGenerationForTest", Qt::DirectConnection,
+            Q_ARG(quint64, 1)));
+        QVERIFY(QMetaObject::invokeMethod(
+            call, "setMediaProbeSequenceForTest", Qt::DirectConnection,
+            Q_ARG(quint64, 0)));
+        call->setMembershipForTest(QStringLiteral("!warning:mock.local"),
+                                   QString());
+        call->setCallStateForTest(SfuCallController::State::Connected);
+        QVERIFY(QMetaObject::invokeMethod(
+            call, "ingestRemoteMediaBlockedForTest", Qt::DirectConnection,
+            Q_ARG(QString, QStringLiteral("PA_unknown")),
+            Q_ARG(QString, QStringLiteral("no_key")),
+            Q_ARG(quint64, 1), Q_ARG(QString, QString()),
+            Q_ARG(quint64, 1)));
+        QVERIFY(!call->mediaEncrypted());
+        int unidentified = -1;
+        QVERIFY(QMetaObject::invokeMethod(
+            call, "unidentifiedMediaBlockCount", Qt::DirectConnection,
+            Q_RETURN_ARG(int, unidentified)));
+        QCOMPARE(unidentified, 1);
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QSignalSpy createdSpy(&engine,
+                              &QQmlApplicationEngine::objectCreated);
+        engine.loadFromModule(QStringLiteral("MatrixClient"),
+                              QStringLiteral("CallStage"));
+        if (createdSpy.isEmpty())
+            QVERIFY(createdSpy.wait(5000));
+        auto *root = qobject_cast<QQuickItem *>(
+            createdSpy.at(0).at(0).value<QObject *>());
+        QVERIFY2(root != nullptr, "CallStage must instantiate");
+        auto *warning = root->findChild<QObject *>(
+            QStringLiteral("callStageUnidentifiedMediaBlock"));
+        QVERIFY2(warning != nullptr, "the unidentified warning is gone");
+        QVERIFY2(warning->property("visible").toBool(),
+                 "a positive unidentified count with outbound encryption off "
+                 "must still show the receive warning");
+        auto *lock = root->findChild<QObject *>(
+            QStringLiteral("callStageEncryptionBadge"));
+        QVERIFY(lock != nullptr);
+        QVERIFY2(!lock->property("visible").toBool(),
+                 "the encryption lock claimed encryption while outbound "
+                 "media was not encrypted");
+    }
+
     void theControlDockStaysInsideTheStageAtEveryWidth()
     {
         AppController controller(AppController::MockBackend);
@@ -6598,6 +6659,7 @@ Item {
         int selectionRows = 0;
         int dialogRows = 0;
         int settingsRows = 0;
+        int repliesRows = 0;
         const QStringList dialogFiles = {
             QStringLiteral("ActivityCenterPanel.qml"),
             QStringLiteral("QuickSwitcher.qml"),
@@ -6619,12 +6681,26 @@ Item {
             }
             if (context == ShortcutRegistry::DialogContext) {
                 ++dialogRows;
-                for (const QString &file : dialogFiles) {
+                // Activity and the quick switcher deliberately ignore Submit.
+                const QStringList files = id == QStringLiteral("dialog.submit")
+                    ? QStringList{QStringLiteral("ForwardRoomPickerKeys.qml"),
+                                  QStringLiteral("MessageDelegate.qml")}
+                    : dialogFiles;
+                for (const QString &file : files) {
                     const QString source = code(read(dir.filePath(file)));
                     if (!source.contains(QStringLiteral("dialogActionForKey("))
-                        || !source.contains(QStringLiteral("action === \"%1\"").arg(id)))
+                        || (!source.contains(QStringLiteral("action === \"%1\"").arg(id))
+                            && !source.contains(QStringLiteral("case \"%1\":").arg(id))))
                         unwired.append(id + QStringLiteral(" in ") + file);
                 }
+                continue;
+            }
+            if (context == ShortcutRegistry::RepliesPopupContext) {
+                ++repliesRows;
+                const QString source = code(read(dir.filePath(QStringLiteral("MessageDelegate.qml"))));
+                if (!source.contains(QStringLiteral("repliesPopupActionForKey("))
+                    || !source.contains(QStringLiteral("action === \"%1\"").arg(id)))
+                    unwired.append(id);
                 continue;
             }
             if (context == ShortcutRegistry::MessageSelectionContext) {
@@ -6643,8 +6719,9 @@ Item {
                 unwired.append(id);
         }
         QVERIFY2(timelineRows >= 4, "no TimelineContext rows were checked");
-        QCOMPARE(dialogRows, 3);
+        QCOMPARE(dialogRows, 6);
         QCOMPARE(settingsRows, 6);
+        QCOMPARE(repliesRows, 3);
         const QString settingsSource = code(read(dir.filePath(QStringLiteral("SettingsScreen.qml"))));
         QVERIFY(settingsSource.contains(QStringLiteral("installSettingsNavigation(root)")));
         for (const QString &id : {QStringLiteral("dialog.previousItem"),
@@ -7217,6 +7294,189 @@ Item {
         QVERIFY(badge("plainCamera") == nullptr);
     }
 
+    void onlyTheAffectedTileWarnsAboutBlockedMedia()
+    {
+        AppController controller(AppController::MockBackend);
+        QSignalSpy loginSpy(controller.auth(), &AuthManager::loginSucceeded);
+        controller.auth()->login(QStringLiteral("https://mock.local"),
+                                 QStringLiteral("alice"),
+                                 QStringLiteral("unused"));
+        QVERIFY(loginSpy.wait(3000));
+
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QQuickWindow window;
+        window.resize(500, 260);
+        QQmlComponent component(&engine);
+        component.setData(QByteArrayLiteral(R"(
+import QtQuick
+import MatrixClient
+Item {
+    width: 500
+    height: 260
+    CallParticipantTile {
+        objectName: "blockedTile"
+        width: 160; height: 100
+        identity: "PA_blocked"
+        displayName: "Blocked"
+        mediaBlockReason: "missing_key"
+    }
+    CallParticipantTile {
+        objectName: "cleanTile"
+        x: 180; width: 160; height: 100
+        identity: "PA_clean"
+        displayName: "Clean"
+    }
+    CallParticipantTile {
+        objectName: "trustTile"
+        y: 120; width: 160; height: 100
+        identity: "PA_trust"
+        displayName: "Untrusted"
+        mediaBlockReason: "device_trust_refused"
+    }
+}
+)"), QUrl(QStringLiteral("qrc:/callmediablocktest.qml")));
+        QVERIFY2(component.errors().isEmpty(),
+                 qPrintable(component.errorString()));
+        std::unique_ptr<QObject> owner(component.create());
+        auto *outer = qobject_cast<QQuickItem *>(owner.get());
+        QVERIFY2(outer != nullptr, "the fixture must instantiate");
+        outer->setParentItem(window.contentItem());
+        window.show();
+        settle();
+
+        auto *blocked = outer->findChild<QQuickItem *>(
+            QStringLiteral("blockedTile"));
+        auto *clean = outer->findChild<QQuickItem *>(
+            QStringLiteral("cleanTile"));
+        QVERIFY(blocked && clean);
+        auto *badge = blocked->findChild<QQuickItem *>(
+            QStringLiteral("callTileMediaBlocked"));
+        QVERIFY2(badge != nullptr,
+                 "the affected participant's tile has no media warning");
+        const QString tooltip = badge->property("tooltip").toString();
+        QVERIFY2(tooltip.contains(QStringLiteral("call key hasn't reached")),
+                 qPrintable(tooltip));
+        QVERIFY2(clean->findChild<QQuickItem *>(
+                     QStringLiteral("callTileMediaBlocked")) == nullptr,
+                 "a peer whose media is fine showed a media warning");
+        auto *trust = outer->findChild<QQuickItem *>(
+            QStringLiteral("trustTile"));
+        QVERIFY(trust);
+        auto *trustBadge = trust->findChild<QQuickItem *>(
+            QStringLiteral("callTileMediaBlocked"));
+        QVERIFY2(trustBadge != nullptr,
+                 "the trust-refusal reason never reached the tile");
+        QVERIFY2(trustBadge->property("tooltip").toString().contains(
+                     QStringLiteral("isn't trusted")),
+                 qPrintable(trustBadge->property("tooltip").toString()));
+    }
+
+    void theSdkTrustRefusalReachesOnlyTheAffectedTile()
+    {
+        AppController controller(AppController::MockBackend);
+        QSignalSpy loginSpy(controller.auth(), &AuthManager::loginSucceeded);
+        controller.auth()->login(QStringLiteral("https://mock.local"),
+                                 QStringLiteral("alice"),
+                                 QStringLiteral("unused"));
+        QVERIFY(loginSpy.wait(3000));
+
+        SfuCallController *call = controller.groupCall();
+        QVERIFY(call);
+        call->setMembershipForTest(QStringLiteral("!trust:example.org"),
+                                   QString());
+        const auto audioTrack = [](const QString &sid) {
+            QVariantMap track;
+            track.insert(QStringLiteral("source"), QStringLiteral("microphone"));
+            track.insert(QStringLiteral("kind"), QStringLiteral("audio"));
+            track.insert(QStringLiteral("sid"), sid);
+            track.insert(QStringLiteral("muted"), false);
+            return track;
+        };
+        QVariantMap alice;
+        alice.insert(QStringLiteral("identity"),
+                     QStringLiteral("@alice:example.org:ALICEDEV"));
+        alice.insert(QStringLiteral("sid"), QStringLiteral("PA_ALICE"));
+        alice.insert(QStringLiteral("tracks"),
+                     QVariantList{audioTrack(QStringLiteral("TR_alice"))});
+        QVariantMap bob;
+        bob.insert(QStringLiteral("identity"),
+                   QStringLiteral("@bob:example.org:BOBDEV"));
+        bob.insert(QStringLiteral("sid"), QStringLiteral("PA_BOB"));
+        bob.insert(QStringLiteral("tracks"),
+                   QVariantList{audioTrack(QStringLiteral("TR_bob"))});
+        call->ingestParticipantsForTest({alice, bob});
+        call->setCallStateForTest(SfuCallController::State::Connected);
+        QVERIFY(QMetaObject::invokeMethod(
+            call, "setMediaBlockGenerationForTest", Qt::DirectConnection,
+            Q_ARG(quint64, 7)));
+        QVERIFY(QMetaObject::invokeMethod(
+            call, "setSfuGenerationForTest", Qt::DirectConnection,
+            Q_ARG(quint64, 7)));
+
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        Q_EMIT mock->rtcMediaKeyTrustRefused(
+            QStringLiteral("!trust:example.org"), 7,
+            QStringLiteral("@alice:example.org"), QStringLiteral("ALICEDEV"));
+
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QQuickWindow window;
+        window.resize(500, 260);
+        QQmlComponent component(&engine);
+        component.setData(QByteArrayLiteral(R"(
+import QtQuick
+import MatrixClient
+Item {
+    width: 500
+    height: 260
+    CallParticipantTile {
+        objectName: "aliceTile"
+        width: 160; height: 100
+        identity: "@alice:example.org:ALICEDEV"
+        displayName: "Alice"
+        property bool callBlocked: app.groupCall.remoteMediaBlocked
+        mediaBlockReason: callBlocked
+            ? app.groupCall.mediaBlockReasonFor(identity) : ""
+    }
+    CallParticipantTile {
+        objectName: "bobTile"
+        x: 180; width: 160; height: 100
+        identity: "@bob:example.org:BOBDEV"
+        displayName: "Bob"
+        property bool callBlocked: app.groupCall.remoteMediaBlocked
+        mediaBlockReason: callBlocked
+            ? app.groupCall.mediaBlockReasonFor(identity) : ""
+    }
+}
+)"), QUrl(QStringLiteral("qrc:/calltrustrefusaltest.qml")));
+        QVERIFY2(component.errors().isEmpty(),
+                 qPrintable(component.errorString()));
+        std::unique_ptr<QObject> owner(component.create());
+        auto *outer = qobject_cast<QQuickItem *>(owner.get());
+        QVERIFY2(outer != nullptr, "the fixture must instantiate");
+        outer->setParentItem(window.contentItem());
+        window.show();
+        settle();
+
+        auto *aliceTile =
+            outer->findChild<QQuickItem *>(QStringLiteral("aliceTile"));
+        auto *bobTile =
+            outer->findChild<QQuickItem *>(QStringLiteral("bobTile"));
+        QVERIFY(aliceTile && bobTile);
+        auto *aliceBadge = aliceTile->findChild<QQuickItem *>(
+            QStringLiteral("callTileMediaBlocked"));
+        QVERIFY2(aliceBadge != nullptr,
+                 "the affected participant's tile has no media warning");
+        QVERIFY2(aliceBadge->property("tooltip").toString().contains(
+                     QStringLiteral("isn't trusted")),
+                 qPrintable(aliceBadge->property("tooltip").toString()));
+        QVERIFY2(bobTile->findChild<QQuickItem *>(
+                     QStringLiteral("callTileMediaBlocked")) == nullptr,
+                 "a peer whose key was not refused showed a warning");
+    }
+
     void aMissingDecoderIsSaidDifferentlyFromAnUnsupportedShape()
     {
         StubApp stub;
@@ -7669,23 +7929,43 @@ Item {
                  "the idle flag outlives the state it belongs to");
     }
 
-    void theEncryptionBadgeStopsReassuringWhenMediaIsBeingDropped()
+    void aGenericToDeviceDiscardDoesNotClaimMediaIsBlocked()
+    {
+        const QString source = read(QStringLiteral(SRC_DIR "/matrix/RustSdkMatrixClient.cpp"));
+        const int begin = source.indexOf(QStringLiteral("if (type == QLatin1String(\"rtc_key_discarded\"))"));
+        QVERIFY(begin >= 0);
+        const int end = source.indexOf(QStringLiteral("if (type.startsWith(QLatin1String(\"sfu_\")))"), begin);
+        QVERIFY(end > begin);
+        const QString body = source.mid(begin, end - begin);
+        const int warning = body.indexOf(QStringLiteral("qCWarning(lcRust)"));
+        QVERIFY(warning >= 0);
+        const QString diagnostic = body.mid(warning);
+        QVERIFY(diagnostic.contains(QStringLiteral("to-device event discarded")));
+        QVERIFY(!diagnostic.contains(QStringLiteral("<< sender")));
+        QVERIFY(!diagnostic.contains(QStringLiteral("audio and video will be dropped")));
+    }
+
+    void theUnidentifiedWarningIsIndependentOfOutboundEncryption()
     {
         const QString norm = normalized(read(QStringLiteral(QML_DIR "/CallStage.qml")));
         QVERIFY(!norm.isEmpty());
-        const int lock = norm.indexOf(QStringLiteral("app.groupCall.mediaEncrypted"));
-        QVERIFY2(lock >= 0, "the encryption badge is gone entirely");
-        const QString block = norm.mid(lock, 900);
-        QVERIFY2(block.contains(QStringLiteral(
-                     "name: app.groupCall.remoteMediaBlocked ? \"warning\" : \"lock\"")),
-                 "the badge's ICON does not depend on remoteMediaBlocked, so "
-                 "it still shows a reassuring lock over a participant whose "
-                 "every frame is being dropped");
-        QVERIFY2(block.contains(QStringLiteral(
-                     "color: app.groupCall.remoteMediaBlocked ? AppTheme.warning "
-                     ": AppTheme.success")),
-                 "the badge's COLOUR does not depend on remoteMediaBlocked, "
-                 "so the blocked state is still drawn in the success colour");
+        QVERIFY2(norm.contains(QStringLiteral(
+                     "objectName: \"callStageUnidentifiedMediaBlock\"")),
+                 "the unidentified receive warning is gone");
+        QVERIFY2(norm.contains(QStringLiteral(
+                     "active: root.hasUnidentifiedMediaBlock")),
+                 "the receive warning is not driven by the unidentified count");
+        QVERIFY2(norm.contains(QStringLiteral("unidentifiedMediaBlockNotice")),
+                 "the warning does not name the finite unidentified reason");
+        QVERIFY2(norm.contains(QStringLiteral(
+                     "objectName: \"callStageEncryptionBadge\"")),
+                 "the encryption badge is gone");
+        QVERIFY2(norm.contains(QStringLiteral(
+                     "active: app.groupCall.mediaEncrypted")),
+                 "the lock is no longer conditional on outbound encryption");
+        QVERIFY2(norm.contains(QStringLiteral(
+                     "This call is end-to-end encrypted.")),
+                 "the lock lost its encryption claim");
     }
 
     void everyJoinBlockTokenHasWordingOnEverySurface()

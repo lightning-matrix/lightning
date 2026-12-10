@@ -953,12 +953,15 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   THE MODEL by `TimelineModel::plainTextForMessages`, the same formatter as
   the Shift+J/K / Shift+C keyboard range: a `Name — time` line at the start
   and whenever the sender or the day changes (the date is added unless it is
-  today), then each message's text. An end copies only its selected part when
-  that part is a prefix/suffix of the model text; otherwise (a pill or inline
-  image painted differently) it copies the whole message. Media without a
-  caption, state and virtual rows are left out. A new left press in the view,
-  Escape, or a room/thread change clears it; a click outside the view does
-  not. Disabled while forwarding or bulk-deleting. Live GUI NOT TESTED.
+  today), then each message's text. Without a drag, keyboard Ctrl+C copies
+  just the bodies in timeline order with a blank line between messages;
+  both keyboard formats also work on a single selected message. An end of
+  a drag copies only its selected part when that part is a prefix/suffix of
+  the model text; otherwise (a pill or inline image painted differently) it
+  copies the whole message. Media without a caption, state and virtual rows
+  are left out. A new left press in the view, Escape, or a room/thread change
+  clears it; a click outside the view does not. Disabled while forwarding or
+  bulk-deleting. Live GUI NOT TESTED.
 
 ### Threads
 
@@ -2806,9 +2809,9 @@ rich editor in the room composer and in the thread panel; the thread panel has
 its own mode and register (`app.composer.threadVim`), and there a final Esc in
 Normal mode still closes the panel. The setting is exported and synced.
 
-- **Esc order.** Insert: open completion popup, then reply/edit/thread cancel,
-  then Normal. Normal: a pending count/operator, then reply/edit/thread cancel,
-  then the key leaves the composer as it did before.
+- **Esc order.** Insert: open completion popup, then Normal. Normal: a pending
+  count/operator, then reply/edit/thread cancel, then the key leaves the
+  composer as it did before.
 - **Normal never types.** The editor is `readOnly` there, which also disables
   the input method; unbound printable keys are swallowed, chords other than
   Ctrl+R pass to the app, and formatting shortcuts do nothing. Completion
@@ -4234,13 +4237,20 @@ live, and the server answers presence. Research and design: vault note
   page, R reply; Ctrl+Shift+Space selects the latest (through the timeline's
   jump-to-latest bookkeeping) and Ctrl+Shift+W resumes the selection.
   Ctrl+L focuses the composer and ends the selection (same-visit Resume is
-  still available). Bare keys can shadow no
+  still available); a Vim Normal-mode composer keeps that mode. Bare keys can
+  shadow no
   global or composer binding; Tab, F6, Return, arrows, Backspace, Escape and
   Space are refused for these actions. Full text and rationale:
   `docs/message-keyboard-navigation.md`.
 - **Disable cursor blinking** (Settings > Appearance): `ui/disableCursorBlink`,
   device-global, export-only (never synced), applied through
   `QStyleHints::setCursorFlashTime(0)`.
+- **Always show scrollbars** (Settings > Appearance > Motion and time):
+  `ui/alwaysShowScrollbars`, off by default, per account on this device and
+  export-only (never synced), like smooth scrolling. Read through `AppTheme.alwaysShowScrollbars`
+  by `AppScrollBar`: the handle stays visible at hover width whenever the view
+  overflows, instead of fading out; `thin` bars stay thin, and a view whose
+  content fits still shows nothing.
 - NOT TESTED: a screen reader announcing the selection. The selection is a
   drawn outline on a timeline that keeps keyboard focus, so assistive
   technology is not told which message is selected (open item).
@@ -4369,6 +4379,19 @@ live, and the server answers presence. Research and design: vault note
   label only. Positions clamp to the clip duration, the store is bounded (200
   total, 50 per event), a redacted or deleted clip forgets its bookmarks, and
   sign-out deletes the file.
+
+### Extracting text from an image (Local AI OCR, 2026-12-01)
+
+- The image viewer offers Extract text only after it has rendered the image
+  it is showing, addressed by that entry's source identity, event id and the
+  current room. A covered spoiler, hidden media, collapsed embed or a source
+  that has not loaded refuses the action; the request passes `revealed: true`
+  only because the viewer itself shows the revealed image.
+- The result is the generic Local AI block under that event. The viewer shows
+  where it went and can copy the text; it keeps no second OCR cache, and the
+  source image and its message are unchanged.
+- OCR text is transient plain text: it never enters the local search index or
+  logs, and Copy/Discard act on the in-memory result only.
 
 ## Performance budgets
 

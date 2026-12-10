@@ -333,7 +333,8 @@ public:
 
 private Q_SLOTS:
     void onAttachmentQueueFinished(quint64 opId, const QString &roomId,
-                                   bool ok, const QString &category);
+                                   bool ok, const QString &category,
+                                   bool accepted, const QString &transactionId);
 
 private:
     void onEventRedacted(const QString &roomId, const QString &eventId);
@@ -367,7 +368,7 @@ private:
     void pumpParked(const QString &key);
     void parkAttachments();
     void unparkAttachments();
-    bool finishParkedAttachment(quint64 opId, bool ok);
+    bool finishParkedAttachment(quint64 opId, bool settled);
     bool takeTextAsCaption(const QString &body, const QStringList &mentionIds);
     QString emptyEditError() const;
 
