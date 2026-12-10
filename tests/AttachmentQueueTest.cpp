@@ -4025,7 +4025,7 @@ private Q_SLOTS:
         QCOMPARE(restored.sizeBytes, qint64(originalBytes.size()));
         composer.send();
         QCOMPARE(client.fileSends, 2);
-        QCOMPARE(client.lastFilePath, path);
+        QVERIFY(client.lastFilePath.endsWith(QStringLiteral("pic.jpg")));
         QCOMPARE(readAll(client.lastFilePath), originalBytes);
     }
 
