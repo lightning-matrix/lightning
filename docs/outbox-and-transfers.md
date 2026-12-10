@@ -274,9 +274,21 @@ sets health to `unavailable`. An active row that leaves the queue without a
 terminal update becomes `unknown`.
 
 Only `LocalEchoContent::Event` rows are projected; redactions and reactions are
-not outbox messages. The SDK global broadcast carries no `MediaUpload`
-progress (that event is per-room only), so `progress` is null and a queued
-request stays `queued` until an error or `sent` update arrives.
+not outbox messages. The SDK global broadcast carries no `MediaUpload` progress
+(that event is per-room only), so the projection also forwards each room's own
+send-queue channel for progress. Progress is bytes for the current attempt,
+never acceptance: a retry or an SDK-internal restart begins again at zero, and
+the row then carries `progress_restarted`. Store inventories have no live
+attempt counters: preserve the last projected progress and recoverable error
+until the SDK reports a new phase, failure or retry. Reconcile per-room
+progress subscriptions after a global broadcast lag. Once both uploads finish
+the SDK replaces the local echo with the real MXC source and queues the event;
+that state is `uploaded` (media stored, event not accepted), not `sent`. A
+`CancelledLocalEvent` can mean a dependent redaction was queued for an
+in-flight send, so it does not settle an outbox cancel. Keep `cancelling`
+until the action outcome or confirmed acceptance. Confirmed removals are
+remembered in the bounded terminal history to reject stale inventories and
+initial echoes; late progress or `sent` callbacks cannot re-add a removed row.
 
 ### FFI
 
@@ -321,24 +333,34 @@ redaction.
         "size": 4096,
         "filename": "display name only, no directory"
       } | null,
-      "state": "queued" | "sending" | "waiting_retry" | "action_needed" |
-               "cancelling" | "sent" | "unknown",
+      "state": "queued" | "sending" | "uploaded" | "waiting_retry" |
+               "action_needed" | "cancelling" | "sent" | "unknown",
       "progress": { "current": 0, "total": 0 } | null,
+      "progress_restarted": false,
       "retryable": false,
       "cancelable": true,
       "error_category": "network" | "rate_limited" | "forbidden" | "invalid" |
                         "not_found" | "unrecognized" | "unsupported_media" |
                         "media_unavailable" | "unverified_devices" |
                         "verification_required" | "server_refused" |
-                        "action_needed" | null
+                        "action_needed" | null,
+      "retry_after_ms": 0 | null
     }
   ]
 }
 ```
 
 `op_id` echoes the caller's id (0 for unsolicited live updates). `revision`
-strictly increases for each emitted state change. `retry` adds
-`"category": "retried" | "too_late" | "not_found" | "unknown"`; `cancel` adds
+strictly increases for each emitted state change. `uploaded` means the media
+bytes are stored and the event is waiting for the server's `SentEvent`;
+`progress_restarted` means the current upload attempt restarted at byte zero.
+The SDK's `SendError` carries the recoverable flag and, when the homeserver
+sends a `LimitExceeded` error, a `RetryAfter` delay or date. The projection
+converts it with `rate_limit_facts` / `retry_after_to_ms` into
+`retry_after_ms`, and clears the field on the next progress, retry, replace,
+cancel or send update. No other retry-after time is projected.
+`retry` adds `"category": "retried" | "too_late" | "not_found" | "unknown"`;
+`cancel` adds
 `"category": "removed" | "too_late" | "not_found" | "unknown"`. After a
 `removed` cancel the row is gone; after `too_late` it is `sent`; after
 `unknown` it is `unknown`.
