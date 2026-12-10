@@ -213,7 +213,7 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS
     Widgets
     # Inline video/audio playback.
     Multimedia
-    # Off-thread audio preparation for local transcription.
+    # Off-GUI audio and image preparation for local AI.
     Concurrent
 )
 # Qt SVG library to rasterise SVGs the user picks to upload. Linking it makes the
@@ -1302,6 +1302,8 @@ if(LIGHTNING_ENABLE_LOCAL_AI)
         src/ai/DictationController.cpp
         src/ai/AiPreparers.h
         src/ai/AiPreparers.cpp
+        src/ai/OcrPreparer.h
+        src/ai/OcrPreparer.cpp
         src/ai/AudioPcm.h
         src/ai/AudioPcm.cpp
         src/ai/TranscriptionPreparer.h
@@ -2356,6 +2358,14 @@ if(BUILD_TESTING)
             PRIVATE lightning-app-testlib Qt6::Test)
         add_test(NAME ai-controller COMMAND ai-controller-test)
         set_tests_properties(ai-controller PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-ocr-test tests/AiOcrTest.cpp)
+        target_include_directories(ai-ocr-test PRIVATE src tests)
+        target_link_libraries(ai-ocr-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-ocr COMMAND ai-ocr-test)
+        set_tests_properties(ai-ocr PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
         qt_add_executable(ai-audio-pcm-test tests/AudioPcmTest.cpp)
