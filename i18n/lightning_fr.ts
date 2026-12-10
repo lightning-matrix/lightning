@@ -1467,7 +1467,7 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+10356"/>
+        <location filename="../src/app/AppController.cpp" line="+10357"/>
         <source>Room invitation</source>
         <translation>Invitation au salon</translation>
     </message>
@@ -1590,7 +1590,7 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation>Appel entrant</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-7796"/>
+        <location filename="../src/app/AppController.cpp" line="-7797"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>La déconnexion a été annulée car le compte a changé. Rien n&apos;a été réinitialisé.</translation>
     </message>
@@ -1642,13 +1642,13 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
     <message>
         <location line="+1"/>
         <location line="+44"/>
-        <location line="+6254"/>
+        <location line="+6255"/>
         <location line="+1178"/>
         <source>Not connected</source>
         <translation>Non connecté</translation>
     </message>
     <message>
-        <location line="-7473"/>
+        <location line="-7474"/>
         <source>Connecting…</source>
         <translation>Connexion…</translation>
     </message>
@@ -1719,27 +1719,27 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4818"/>
+        <location line="+4819"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning n&apos;a pas pu lire le fichier sélectionné.</translation>
     </message>
     <message>
-        <location line="-4824"/>
+        <location line="-4825"/>
         <location line="+23"/>
-        <location line="+4816"/>
+        <location line="+4817"/>
         <source>A room-key import is already in progress.</source>
         <translation>Un import de clés de salon est déjà en cours.</translation>
     </message>
     <message>
-        <location line="-4836"/>
-        <location line="+4837"/>
+        <location line="-4837"/>
+        <location line="+4838"/>
         <location line="+1181"/>
         <source>Not signed in.</source>
         <translation>Non connecté.</translation>
     </message>
     <message>
-        <location line="-6013"/>
+        <location line="-6014"/>
         <source>Room-key import failed.</source>
         <translation>L&apos;import des clés de salon a échoué.</translation>
     </message>
@@ -1754,7 +1754,7 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1579"/>
+        <location line="+1580"/>
         <source>No answer.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1824,7 +1824,7 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation>Utilisez des dates réelles au format YYYY-MM-DD, avec « Du » pas après « Au ».</translation>
     </message>
     <message>
-        <location line="-7061"/>
+        <location line="-7062"/>
         <location line="+3307"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
@@ -1860,7 +1860,7 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2075"/>
+        <location line="+2076"/>
         <source>Calls aren&apos;t available while this account uses a proxy.</source>
         <translation>Les appels ne sont pas disponibles tant que ce compte utilise un proxy.</translation>
     </message>
@@ -2130,8 +2130,8 @@ Elle ne touche ni à vos clés de chiffrement, ni à votre connexion, ni aux mes
         <translation>Les noms affichés sont limités à %1 caractères.</translation>
     </message>
     <message>
-        <location line="-5831"/>
-        <location line="+5989"/>
+        <location line="-5832"/>
+        <location line="+5990"/>
         <location line="+919"/>
         <source>That account is not signed in on this device.</source>
         <translation>Ce compte n&apos;est pas connecté sur cet appareil.</translation>
@@ -14731,7 +14731,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
 <context>
     <name>MediaBridge</name>
     <message>
-        <location filename="../src/media/MediaBridge.cpp" line="+1554"/>
+        <location filename="../src/media/MediaBridge.cpp" line="+1566"/>
         <location line="+715"/>
         <source>The file could not be downloaded.</source>
         <translation>Le fichier n&apos;a pas pu être téléchargé.</translation>
@@ -14753,7 +14753,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Aucune destination sélectionnée.</translation>
     </message>
     <message>
-        <location line="+88"/>
+        <location line="+90"/>
         <source>Download cancelled.</source>
         <translation>Téléchargement annulé.</translation>
     </message>

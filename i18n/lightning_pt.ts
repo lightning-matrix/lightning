@@ -1467,7 +1467,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+10356"/>
+        <location filename="../src/app/AppController.cpp" line="+10357"/>
         <source>Room invitation</source>
         <translation>Convite para a sala</translation>
     </message>
@@ -1590,7 +1590,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>Chamada recebida</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-7796"/>
+        <location filename="../src/app/AppController.cpp" line="-7797"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>O fim da sessão foi cancelado porque a conta mudou. Nada foi reposto.</translation>
     </message>
@@ -1642,13 +1642,13 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
     <message>
         <location line="+1"/>
         <location line="+44"/>
-        <location line="+6254"/>
+        <location line="+6255"/>
         <location line="+1178"/>
         <source>Not connected</source>
         <translation>Sem ligação</translation>
     </message>
     <message>
-        <location line="-7473"/>
+        <location line="-7474"/>
         <source>Connecting…</source>
         <translation>A ligar…</translation>
     </message>
@@ -1719,27 +1719,27 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4818"/>
+        <location line="+4819"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>O Lightning não conseguiu ler o ficheiro selecionado.</translation>
     </message>
     <message>
-        <location line="-4824"/>
+        <location line="-4825"/>
         <location line="+23"/>
-        <location line="+4816"/>
+        <location line="+4817"/>
         <source>A room-key import is already in progress.</source>
         <translation>Já está em curso uma importação de chaves de sala.</translation>
     </message>
     <message>
-        <location line="-4836"/>
-        <location line="+4837"/>
+        <location line="-4837"/>
+        <location line="+4838"/>
         <location line="+1181"/>
         <source>Not signed in.</source>
         <translation>Sessão não iniciada.</translation>
     </message>
     <message>
-        <location line="-6013"/>
+        <location line="-6014"/>
         <source>Room-key import failed.</source>
         <translation>A importação de chaves de sala falhou.</translation>
     </message>
@@ -1754,7 +1754,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1579"/>
+        <location line="+1580"/>
         <source>No answer.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1824,7 +1824,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>Use datas reais no formato YYYY-MM-DD, com «De» não posterior a «Até».</translation>
     </message>
     <message>
-        <location line="-7061"/>
+        <location line="-7062"/>
         <location line="+3307"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
@@ -1860,7 +1860,7 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2075"/>
+        <location line="+2076"/>
         <source>Calls aren&apos;t available while this account uses a proxy.</source>
         <translation>As chamadas não estão disponíveis enquanto esta conta usa um proxy.</translation>
     </message>
@@ -2130,8 +2130,8 @@ Não toca nas suas chaves de encriptação, na sua sessão nem em qualquer mensa
         <translation>Os nomes de exibição estão limitados a %1 caracteres.</translation>
     </message>
     <message>
-        <location line="-5831"/>
-        <location line="+5989"/>
+        <location line="-5832"/>
+        <location line="+5990"/>
         <location line="+919"/>
         <source>That account is not signed in on this device.</source>
         <translation>Essa conta não tem sessão iniciada neste dispositivo.</translation>
@@ -14731,7 +14731,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>MediaBridge</name>
     <message>
-        <location filename="../src/media/MediaBridge.cpp" line="+1554"/>
+        <location filename="../src/media/MediaBridge.cpp" line="+1566"/>
         <location line="+715"/>
         <source>The file could not be downloaded.</source>
         <translation>Não foi possível transferir o ficheiro.</translation>
@@ -14753,7 +14753,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Nenhum destino selecionado.</translation>
     </message>
     <message>
-        <location line="+88"/>
+        <location line="+90"/>
         <source>Download cancelled.</source>
         <translation>Transferência cancelada.</translation>
     </message>
