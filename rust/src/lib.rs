@@ -19462,12 +19462,12 @@ mod cross_signing_outcome_tests {
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use std::sync::Mutex;
 
-    static ENV_LOCK: Mutex<()> = Mutex::new(());
+    pub(crate) static ENV_LOCK: Mutex<()> = Mutex::new(());
 
-    struct PhaseEnv;
+    pub(crate) struct PhaseEnv;
 
     impl PhaseEnv {
-        fn set(op_id: u64, phase: &str) -> Self {
+        pub(crate) fn set(op_id: u64, phase: &str) -> Self {
             std::env::set_var(
                 "LIGHTNING_TEST_CROSS_SIGNING_PHASE",
                 format!("{op_id}:{phase}"),
@@ -19678,6 +19678,36 @@ mod cross_signing_outcome_tests {
         );
         unsafe { super::mx_rust_free_cstring(reply) };
         assert_panicked_once(&fixture, op_id, lifecycle);
+    }
+
+    #[test]
+    fn the_backup_action_wrapper_reports_a_correlated_spawn_failure() {
+        let fixture = fixture();
+        let op_id = 2112;
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _pool = fixture.bridge.room_action_tasks.lock().expect("fresh pool");
+            panic!("poison the room-action pool for the test");
+        }));
+        let lifecycle = fixture.bridge.timelines.lifecycle();
+        let ptr = &fixture.bridge as *const RustClient as *mut std::ffi::c_void;
+        let action = CString::new("enable").expect("action");
+        let reply = unsafe { super::mx_rust_backup_action(ptr, action.as_ptr(), op_id) };
+        assert!(!reply.is_null(), "backup dispatch response");
+        assert_eq!(
+            unsafe { CStr::from_ptr(reply) }.to_str().expect("response text"),
+            "",
+            "the asynchronous backup action was accepted"
+        );
+        unsafe { super::mx_rust_free_cstring(reply) };
+        assert_panicked_once(&fixture, op_id, lifecycle);
+        assert!(
+            !fixture
+                .bridge
+                .store_path
+                .join("recovery-setup-pending")
+                .exists(),
+            "a backup action that never spawned must not start a mutation"
+        );
     }
 
     #[test]

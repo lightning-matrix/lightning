@@ -1405,9 +1405,14 @@ pub(crate) fn start_cross_signing(
 pub(crate) fn abandon_on_teardown(
     slot: &std::sync::Mutex<Option<UiaPending>>,
 ) -> Option<Arc<CrossSigningResetHandle>> {
-    let pending = slot.lock().ok().and_then(|mut guard| guard.take())?;
-    if let Some(UiaOperation::CrossSigning(job)) = &pending.op {
-        let _ = job.cancel.request();
+    let mut pending = slot.lock().ok().and_then(|mut guard| guard.take())?;
+    match pending.op.as_mut() {
+        Some(UiaOperation::CrossSigning(job)) => {
+            let _ = job.cancel.request();
+            detach_cross_signing(job);
+        }
+        Some(UiaOperation::DeleteDevices(job)) => detach_delete(job),
+        None => {}
     }
     pending.cancel.as_ref().and_then(CancelToken::request)
 }
@@ -2331,6 +2336,137 @@ mod cross_signing_server_tests {
     }
 
     #[tokio::test]
+    async fn a_done_result_from_a_superseded_attempt_never_delivers_typed() {
+        let _serial = crate::cross_signing_outcome_tests::ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let op_id = 9102;
+        let dir = test_store("superseded-done");
+        let bridge = RustClient::new(dir.clone()).expect("bridge");
+        let (server, client) = {
+            let server = MatrixMockServer::new().await;
+            let client = server.client_builder().build().await;
+            (server, client)
+        };
+        let key = crate::opoutcome::OperationKey::new(
+            bridge.bridge_id,
+            bridge.timelines.lifecycle(),
+            op_id,
+        );
+        let guard = crate::admit_correlated_key(
+            &bridge,
+            crate::opoutcome::Family::Identity,
+            key,
+        )
+        .expect("admitted");
+        let lifecycle = guard.key().lifecycle;
+
+        let store = test_store("superseded-done-store");
+        let mut first =
+            SetupMarker::begin(&store, SetupAction::Enable, RecoveryFacts::unknown())
+                .unwrap();
+        first.mutation_started().unwrap();
+        let other_store = test_store("superseding-done-store");
+        let second =
+            SetupMarker::begin(&other_store, SetupAction::ResetKey, RecoveryFacts::unknown())
+                .unwrap();
+        let second_attempt = second.attempt();
+        std::fs::rename(other_store.join(ATTEMPT_FILE), store.join(ATTEMPT_FILE)).unwrap();
+
+        let mut job = job_with(CrossSigningKind::Setup);
+        job.store_path = store.clone();
+        job.attempt = Some(first);
+        job.guard = Some(guard);
+        job.settle_queue = Some(Arc::clone(&bridge.command_events));
+        *bridge.uia_pending.lock().unwrap() = Some(UiaPending {
+            uia_id: op_id,
+            session: None,
+            op: None,
+            cancel: Some(CancelToken::default()),
+        });
+        let _env = crate::cross_signing_outcome_tests::PhaseEnv::set(op_id, "done");
+        run_cross_signing_pass(
+            client,
+            job,
+            None,
+            op_id,
+            lifecycle,
+            Arc::clone(&bridge.events),
+            Arc::clone(&bridge.timelines),
+            Arc::clone(&bridge.uia_pending),
+        )
+        .await;
+        drop(_env);
+
+        let typed: Vec<serde_json::Value> = bridge
+            .events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .filter(|value| {
+                value["type"] == "backup_action_result"
+                    && value["op_id"].as_u64() == Some(op_id)
+            })
+            .collect();
+        assert!(
+            typed.is_empty(),
+            "a superseded attempt must not deliver a typed result: {typed:?}"
+        );
+        let terminals: Vec<serde_json::Value> = bridge
+            .command_events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .filter(|value| {
+                value["type"] == "op_outcome" && value["op_id"].as_u64() == Some(op_id)
+            })
+            .collect();
+        assert_eq!(terminals.len(), 1, "exactly one exceptional terminal: {terminals:?}");
+        assert_eq!(terminals[0]["family"], "identity");
+        assert_eq!(terminals[0]["outcome"], "failed");
+        assert_eq!(terminals[0]["category"], "unavailable");
+        assert_eq!(terminals[0]["lifecycle"].as_u64(), Some(lifecycle));
+        assert!(bridge.uia_pending.lock().unwrap().is_none());
+        match crate::recovery::read_marker(&store) {
+            crate::recovery::MarkerState::Recorded(record) => {
+                assert_eq!(record.attempt, second_attempt, "the newer attempt stays");
+                assert_eq!(record.action, SetupAction::ResetKey);
+                assert_eq!(record.phase, SetupPhase::Prepared);
+            }
+            other => panic!("expected the newer record, got {other:?}"),
+        }
+        assert_eq!(bridge.completions.reserved(), 1);
+        let crate::LaneLookup::Lane(delivery) =
+            crate::terminal_delivery(&bridge.command_events)
+        else {
+            panic!("command lane missing")
+        };
+        assert_eq!(delivery.lock().unwrap().reserved(), 0);
+        assert!(delivery.lock().unwrap().is_undelivered(op_id));
+        let raw = {
+            let mut events = bridge.command_events.lock().unwrap();
+            let index = events
+                .iter()
+                .position(|raw| {
+                    serde_json::from_str::<serde_json::Value>(raw)
+                        .is_ok_and(|value| value["op_id"].as_u64() == Some(op_id))
+                })
+                .expect("exceptional terminal");
+            events.remove(index).expect("exceptional terminal")
+        };
+        bridge.consume_command_terminal(&raw);
+        assert_eq!(bridge.completions.reserved(), 0);
+        assert!(!delivery.lock().unwrap().is_undelivered(op_id));
+        drop(second);
+        drop(server);
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&store);
+        let _ = std::fs::remove_dir_all(&other_store);
+    }
+
+    #[tokio::test]
     async fn a_lifecycle_retired_during_the_lookup_stays_unsettled() {
         let store = test_store("held-retired-lifecycle");
         let mut attempt =
@@ -2470,5 +2606,106 @@ mod cross_signing_server_tests {
     #[test]
     fn a_cancel_followup_that_cannot_spawn_releases_the_slot() {
         refused_followup_releases_slot(true);
+    }
+
+    fn park_admitted_cross_signing(bridge: &RustClient, op_id: u64) -> u64 {
+        let dir = bridge.store_path.clone();
+        let key = crate::opoutcome::OperationKey::new(
+            bridge.bridge_id,
+            bridge.timelines.lifecycle(),
+            op_id,
+        );
+        let guard = crate::admit_correlated_key(
+            bridge,
+            crate::opoutcome::Family::Identity,
+            key,
+        )
+        .expect("admitted");
+        let lifecycle = guard.key().lifecycle;
+        let mut job = job_with(CrossSigningKind::Setup);
+        job.store_path = dir;
+        job.guard = Some(guard);
+        job.settle_queue = Some(Arc::clone(&bridge.command_events));
+        *bridge.uia_pending.lock().unwrap() = Some(UiaPending {
+            uia_id: op_id,
+            session: Some("test-session".to_owned()),
+            op: Some(UiaOperation::CrossSigning(job)),
+            cancel: Some(CancelToken::default()),
+        });
+        lifecycle
+    }
+
+    #[test]
+    fn cancelling_a_parked_job_without_a_client_settles_once() {
+        let op_id = 9103;
+        let dir = test_store("cancel-no-client");
+        let bridge = RustClient::new(dir.clone()).expect("bridge");
+        assert!(bridge.client.lock().unwrap().is_none());
+        let lifecycle = park_admitted_cross_signing(&bridge, op_id);
+        assert_eq!(bridge.completions.reserved(), 1);
+
+        uia_cancel(&bridge, op_id);
+
+        assert!(bridge.uia_pending.lock().unwrap().is_none());
+        let terminals: Vec<serde_json::Value> = bridge
+            .command_events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .filter(|value| {
+                value["type"] == "op_outcome" && value["op_id"].as_u64() == Some(op_id)
+            })
+            .collect();
+        assert_eq!(terminals.len(), 1, "exactly one terminal: {terminals:?}");
+        assert_eq!(terminals[0]["family"], "identity");
+        assert_eq!(terminals[0]["outcome"], "failed");
+        assert_eq!(terminals[0]["category"], "unavailable");
+        assert_eq!(terminals[0]["lifecycle"].as_u64(), Some(lifecycle));
+        assert!(bridge.events.lock().unwrap().iter().all(|raw| {
+            let value: serde_json::Value = serde_json::from_str(raw).unwrap();
+            value["type"] != "backup_action_result"
+                || value["op_id"].as_u64() != Some(op_id)
+        }));
+        let crate::LaneLookup::Lane(delivery) =
+            crate::terminal_delivery(&bridge.command_events)
+        else {
+            panic!("command lane missing")
+        };
+        assert_eq!(delivery.lock().unwrap().reserved(), 0);
+        assert!(delivery.lock().unwrap().is_undelivered(op_id));
+        let raw = bridge.command_events.lock().unwrap().pop_front().unwrap();
+        bridge.consume_command_terminal(&raw);
+        assert_eq!(bridge.completions.reserved(), 0);
+        assert!(!delivery.lock().unwrap().is_undelivered(op_id));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn abandoning_a_parked_job_releases_its_reservation_without_a_terminal() {
+        let op_id = 9104;
+        let dir = test_store("abandon-parked");
+        let bridge = RustClient::new(dir.clone()).expect("bridge");
+        let _lifecycle = park_admitted_cross_signing(&bridge, op_id);
+        assert_eq!(bridge.completions.reserved(), 1);
+
+        bridge.abandon_uia();
+
+        assert!(bridge.uia_pending.lock().unwrap().is_none());
+        assert_eq!(bridge.completions.reserved(), 0);
+        let crate::LaneLookup::Lane(delivery) =
+            crate::terminal_delivery(&bridge.command_events)
+        else {
+            panic!("command lane missing")
+        };
+        assert_eq!(delivery.lock().unwrap().reserved(), 0);
+        assert_eq!(delivery.lock().unwrap().undelivered(), 0);
+        assert!(bridge.command_events.lock().unwrap().is_empty());
+        assert!(bridge.events.lock().unwrap().iter().all(|raw| {
+            let value: serde_json::Value = serde_json::from_str(raw).unwrap();
+            value["type"] != "backup_action_result"
+                || value["op_id"].as_u64() != Some(op_id)
+        }));
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

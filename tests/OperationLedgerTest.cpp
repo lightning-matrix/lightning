@@ -2612,6 +2612,29 @@ private Q_SLOTS:
         QCOMPARE(finished.count(), 1);
     }
 
+    void backupGenericFailureReachesItsConsumerWithTheStartedAction()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QSignalSpy finished(&client, &MatrixClient::backupActionFinished);
+        QCOMPARE(client.admitOperationForTest(
+                     81, matrix::operations::Family::Identity,
+                     QStringLiteral("enable")),
+                 81ull);
+        deliver(client, genericOutcome(81, QStringLiteral("identity"),
+                                       QStringLiteral("failed"),
+                                       QStringLiteral("unavailable")));
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(finished.at(0).at(0).toULongLong(), 81ull);
+        QCOMPARE(finished.at(0).at(1).toString(), QStringLiteral("enable"));
+        QCOMPARE(finished.at(0).at(2).toBool(), false);
+        QCOMPARE(finished.at(0).at(4).toString(), QStringLiteral("unavailable"));
+
+        deliver(client, typedResult(QStringLiteral("backup_action_result"), 81, true));
+        QCOMPARE(finished.count(), 1);
+    }
+
     void crossSigningTypedTerminalSettlesOnce()
     {
         SettingsManager settings;
