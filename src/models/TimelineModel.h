@@ -9,6 +9,7 @@
 #include <QDate>
 #include <QHash>
 #include <QList>
+#include <QPair>
 #include <QSet>
 #include <QStringList>
 #include <QVariantList>
@@ -381,6 +382,14 @@ public:
 
     Q_INVOKABLE QVariantList imageEntries() const;
     Q_INVOKABLE QVariantList mediaEntries() const;
+    // The viewer opens around one item, not over every image in the room.
+    Q_INVOKABLE int imageIndexFor(const QString &mediaKey,
+                                  const QString &httpUrl) const;
+    Q_INVOKABLE QVariantMap imageWindow(int index, int radius) const;
+    // Opening: find the clicked image and build only its window in one walk.
+    Q_INVOKABLE QVariantMap imageWindowFor(const QString &mediaKey,
+                                           const QString &httpUrl,
+                                           int radius) const;
 
     Q_INVOKABLE void setMentionStyle(const QString &accentColor,
                                      const QString &softColor,
@@ -543,6 +552,13 @@ private:
                               const TimelineEvent &after) const;
     QUrl mediaHttp(const QString &mxc) const;
     QUrl mediaThumbHttp(const QString &mxc, int w, int h) const;
+    void appendMediaEntryMaps(const TimelineEvent &event, int raw,
+                              bool imagesOnly, QVariantList &out) const;
+    QList<QPair<int, int>> imageRefs(const QString &mediaKey,
+                                     const QString &httpUrl,
+                                     int *found) const;
+    QVariantMap buildImageWindow(const QList<QPair<int, int>> &refs,
+                                 int index, int radius) const;
 
     MatrixClient *m_client = nullptr;
     QString m_roomId;

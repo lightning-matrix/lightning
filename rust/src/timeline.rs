@@ -11,7 +11,7 @@ use std::{
     collections::{HashMap, HashSet, VecDeque},
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
-        Arc, Mutex,
+        Arc, Mutex, RwLock,
     },
 };
 
@@ -67,10 +67,40 @@ use serde_json::json;
 
 use crate::enqueue;
 
+// A blocking filesystem read may survive cancellation of its Tokio future.
+// Closing this per-handle gate waits for such reads and excludes queued readers.
+#[derive(Clone, Default)]
+struct AttachmentReads(Arc<RwLock<bool>>);
+
+impl AttachmentReads {
+    fn with_open<T>(&self, read: impl FnOnce() -> T) -> Option<T> {
+        let closed = self.0.read().unwrap_or_else(|e| e.into_inner());
+        if *closed {
+            return None;
+        }
+        let result = read();
+        drop(closed);
+        Some(result)
+    }
+
+    async fn read(&self, path: std::path::PathBuf) -> Option<Vec<u8>> {
+        let reads = self.clone();
+        tokio::task::spawn_blocking(move || {
+            reads.with_open(|| std::fs::read(path).ok()).flatten()
+        })
+        .await
+        .ok()
+        .flatten()
+    }
+
+    fn close(&self) {
+        *self.0.write().unwrap_or_else(|e| e.into_inner()) = true;
+    }
+}
+
 /// What an outgoing attachment send starts from. The SDK derives a File
-/// source's name from the path, so an edited outgoing name is carried by
-/// reading the file inside the send task and using the SDK's Data source —
-/// which reads File sources in full anyway, so this adds no memory.
+/// source's name from the path unless an explicit outgoing name was supplied.
+/// Resolve both file forms under the retirement gate before giving the SDK data.
 pub(crate) enum OutgoingSource {
     Plain(AttachmentSource),
     FileNamed {
@@ -86,15 +116,17 @@ impl From<AttachmentSource> for OutgoingSource {
 }
 
 impl OutgoingSource {
-    /// None when a named file could not be read; the send reports failed.
-    async fn resolve(self) -> Option<AttachmentSource> {
-        match self {
-            Self::Plain(source) => Some(source),
-            Self::FileNamed { path, filename } => tokio::fs::read(&path)
-                .await
-                .ok()
-                .map(|bytes| AttachmentSource::Data { bytes, filename }),
-        }
+    async fn resolve(self, reads: &AttachmentReads) -> Option<AttachmentSource> {
+        let (path, filename) = match self {
+            Self::Plain(AttachmentSource::File(path)) => {
+                let filename = path.file_name()?.to_str()?.to_owned();
+                (path, filename)
+            }
+            Self::Plain(source) => return Some(source),
+            Self::FileNamed { path, filename } => (path, filename),
+        };
+        let bytes = reads.read(path).await?;
+        Some(AttachmentSource::Data { bytes, filename })
     }
 
     /// Resolves and sends on the timeline. Out of line so the callers' async
@@ -107,13 +139,14 @@ impl OutgoingSource {
     async fn send_on(
         self,
         timeline: &Timeline,
+        reads: &AttachmentReads,
         mime: mime::Mime,
         mut config: AttachmentConfig,
-    ) -> Option<matrix_sdk::ruma::OwnedTransactionId> {
-        let source = self.resolve().await?;
+    ) -> Option<OwnedTransactionId> {
+        let source = self.resolve(reads).await?;
         let transaction_id = config
             .txn_id
-            .get_or_insert_with(matrix_sdk::ruma::TransactionId::new)
+            .get_or_insert_with(TransactionId::new)
             .clone();
         unwedge_send_queue(timeline);
         timeline
@@ -422,27 +455,6 @@ pub(crate) enum MediaPrivacy {
     Unknown,
 }
 
-fn stored_media_uris(media: &StoredMedia) -> Vec<String> {
-    let mut out = Vec::new();
-    for source in [Some(&media.source), media.thumbnail.as_ref()].into_iter().flatten() {
-        let uri = match source {
-            MediaSource::Plain(uri) => uri,
-            MediaSource::Encrypted(file) => &file.url,
-        };
-        if !uri.as_str().is_empty() {
-            let text = uri.to_string();
-            if !out.contains(&text) {
-                out.push(text);
-            }
-        }
-    }
-    out
-}
-
-fn is_local_media_uri(uri: &str) -> bool {
-    uri.starts_with("mxc://send-queue.localhost/")
-}
-
 struct MediaRegistry {
     entries: HashMap<String, (StoredMedia, u64)>,
     order: VecDeque<(u64, String)>,
@@ -694,12 +706,10 @@ pub struct TimelineRegistry {
     lifecycle_commit: Mutex<()>,
     media_sources: Mutex<MediaRegistry>,
     encrypted_room_media: Mutex<EncryptedRoomMedia>,
-    // URIs whose media key was released but whose store deletion failed; the
-    // next release retries them.
-    pending_media_evictions: Mutex<Vec<String>>,
     export_media: Mutex<HashMap<String, (StoredMedia, bool)>>,
     reaction_inflight: Mutex<std::collections::HashSet<String>>,
     send_lanes: Mutex<HashMap<String, SendLane>>,
+    attachment_reads: AttachmentReads,
     send_lane_seq: AtomicU64,
     backup_download_attempts: Mutex<BackupAttemptBook>,
     start_checks: Mutex<std::collections::HashSet<(u64, String)>>,
@@ -771,10 +781,10 @@ impl TimelineRegistry {
             lifecycle_commit: Mutex::new(()),
             media_sources: Mutex::new(MediaRegistry::with_cap(MEDIA_SOURCE_CAP)),
             encrypted_room_media: Mutex::new(EncryptedRoomMedia::default()),
-            pending_media_evictions: Mutex::new(Vec::new()),
             export_media: Mutex::new(HashMap::new()),
             reaction_inflight: Mutex::new(std::collections::HashSet::new()),
             send_lanes: Mutex::new(HashMap::new()),
+            attachment_reads: AttachmentReads::default(),
             send_lane_seq: AtomicU64::new(0),
             backup_download_attempts: Mutex::new(BackupAttemptBook {
                 epoch: 0,
@@ -1177,82 +1187,6 @@ impl TimelineRegistry {
         }
     }
 
-    /// Drops every media key an event owns: its own key, gallery items and
-    /// edited-file keys all start with the event id. Returns the unreferenced
-    /// on-disk URIs the SDK store may evict; a URI another key still points at
-    /// (for example a second event sharing one MXC) is kept.
-    pub(crate) fn take_event_media(&self, event_id: &str) -> (usize, Vec<String>) {
-        if event_id.is_empty() {
-            return (0, Vec::new());
-        }
-        let owned = |key: &str| {
-            key == event_id
-                || key.strip_prefix(event_id).is_some_and(|rest| rest.starts_with('#'))
-        };
-        let mut retry = self
-            .pending_media_evictions
-            .lock()
-            .map(|mut pending| std::mem::take(&mut *pending))
-            .unwrap_or_default();
-        let keys;
-        {
-            let Ok(mut sources) = self.media_sources.lock() else {
-                return (0, retry);
-            };
-            let removed_keys: Vec<String> = sources
-                .entries
-                .keys()
-                .filter(|key| owned(key))
-                .cloned()
-                .collect();
-            let mut removed = Vec::with_capacity(removed_keys.len());
-            for key in removed_keys {
-                if let Some((media, _)) = sources.entries.remove(&key) {
-                    removed.push(media);
-                }
-            }
-            keys = removed.len();
-            for media in &removed {
-                for uri in stored_media_uris(media) {
-                    if retry.contains(&uri) || is_local_media_uri(&uri) {
-                        continue;
-                    }
-                    let shared = sources
-                        .entries
-                        .values()
-                        .any(|(media, _)| stored_media_uris(media).contains(&uri));
-                    if !shared && !retry.contains(&uri) {
-                        retry.push(uri);
-                    }
-                }
-            }
-        }
-        if let Ok(mut marks) = self.encrypted_room_media.lock() {
-            marks.pending.retain(|key, _| !owned(key));
-            marks.private.retain(|key| !owned(key));
-            marks.public.retain(|key| !owned(key));
-        }
-        (keys, retry)
-    }
-
-    /// Puts failed store deletions back for the next release to retry.
-    pub(crate) fn retry_media_eviction(&self, uris: Vec<String>) {
-        if uris.is_empty() {
-            return;
-        }
-        if let Ok(mut pending) = self.pending_media_evictions.lock() {
-            for uri in uris {
-                if !pending.contains(&uri) {
-                    pending.push(uri);
-                }
-            }
-            if pending.len() > MEDIA_SOURCE_CAP {
-                let drop = pending.len() - MEDIA_SOURCE_CAP;
-                pending.drain(..drop);
-            }
-        }
-    }
-
     pub fn media_source(
         &self,
         key: &str,
@@ -1318,9 +1252,6 @@ impl TimelineRegistry {
         }
         if let Ok(mut guard) = self.encrypted_room_media.lock() {
             *guard = EncryptedRoomMedia::default();
-        }
-        if let Ok(mut guard) = self.pending_media_evictions.lock() {
-            guard.clear();
         }
     }
 
@@ -2891,6 +2822,14 @@ impl TimelineRegistry {
         }
     }
 
+    pub(crate) async fn read_attachment_path(&self, path: std::path::PathBuf) -> Option<Vec<u8>> {
+        self.attachment_reads.read(path).await
+    }
+
+    pub(crate) fn stop_attachment_reads(&self) {
+        self.attachment_reads.close();
+    }
+
     pub fn shutdown(&self, runtime: &tokio::runtime::Runtime) {
         self.clear_send_lanes();
         {
@@ -2990,6 +2929,9 @@ impl TimelineRegistry {
                 "state": "loading",
             }),
         );
+        let trace = crate::pagewalk::pagination_trace_enabled().then(|| {
+            crate::pagewalk::PageTrace { events: Arc::clone(&events), room_gen }
+        });
         runtime.spawn(async move {
             let walk = crate::pagewalk::walk_backwards(
                 &timeline,
@@ -2997,6 +2939,7 @@ impl TimelineRegistry {
                 crate::pagewalk::FILTERED_RUN_WALK,
                 || registry.view_current(&room_id, room_gen, lifecycle),
                 &registry.start_check_claim(&room_id, lifecycle),
+                trace.as_ref(),
             )
             .await;
             let walked_pages = walk.as_ref().map(|walk| walk.outcome.pages).unwrap_or(0);
@@ -3111,12 +3054,16 @@ impl TimelineRegistry {
         let lane = send_lane_key(&room_id, "");
         self.spawn_ordered(runtime, lane, async move {
             let config = attachment_config(info, thumbnail, caption, in_reply_to);
-            let transaction = source.send_on(&timeline, mime, config).await;
+            let accepted = source
+                .send_on(&timeline, &registry.attachment_reads, mime, config)
+                .await;
             if !registry.lifecycle_current(lifecycle) {
                 return;
             }
-            let accepted = transaction.is_some();
-            let transaction_id = transaction.map(|id| id.to_string()).unwrap_or_default();
+            let was_accepted = accepted.is_some();
+            let transaction_id = accepted
+                .map(|txn| txn.to_string())
+                .unwrap_or_default();
             enqueue(
                 &events,
                 json!({
@@ -3125,10 +3072,10 @@ impl TimelineRegistry {
                     "room_id": room_id,
                     "room_generation": room_gen,
                     "lifecycle": lifecycle,
-                    "ok": accepted,
-                    "accepted": accepted,
+                    "ok": was_accepted,
+                    "accepted": was_accepted,
                     "transaction_id": transaction_id,
-                    "category": if accepted { "" } else { "rejected" },
+                    "category": if was_accepted { "" } else { "rejected" },
                 }),
             );
         });
@@ -3284,13 +3231,12 @@ impl TimelineRegistry {
                     enqueue(&events, result);
                 }
             };
-            let prepared = tokio::time::timeout(
-                crate::spoiler::upload_timeout(upload_bytes),
-                crate::spoiler::prepare_spoiler(&client, &room, request),
+            let prepared = crate::spoiler::prepare_spoiler(
+                &client, &room, request, &registry, upload_bytes,
             )
             .await;
             let content = match prepared {
-                Ok(Ok(content)) if registry.lifecycle_current(lifecycle) => content,
+                Ok(content) if registry.lifecycle_current(lifecycle) => content,
                 _ => {
                     report(false, None);
                     return;
@@ -3364,7 +3310,9 @@ impl TimelineRegistry {
             };
             let transaction = if let Some(timeline) = timeline {
                 let config = attachment_config(info, thumbnail, caption, in_reply_to);
-                source.send_on(&timeline, mime, config).await
+                source
+                    .send_on(&timeline, &registry.attachment_reads, mime, config)
+                    .await
             } else {
                 None
             };
@@ -5054,6 +5002,12 @@ async fn open_context_task(
         Arc::new(Mutex::new(HashSet::new()));
     fetch_missing_reply_details(&timeline, items.iter(), &reply_details_fetched);
 
+    recover_keys_for_utds(
+        &registry, &client, &room_id, &timeline,
+        utd_sessions_in(items.iter()), RecoveryScope::Context(context_gen),
+        lifecycle,
+    );
+
     let mut snapshot: Vec<serde_json::Value> =
         items.iter().map(|item| item_to_json(item, &room_id, &own_user, &registry)).collect();
     annotate_room_gone_rows(&room, &mut snapshot).await;
@@ -5076,6 +5030,11 @@ async fn open_context_task(
         for diff in diffs {
             let changed = diff_items(&diff);
             fetch_missing_reply_details(&timeline, changed.iter(), &reply_details_fetched);
+            recover_keys_for_utds(
+                &registry, &client, &room_id, &timeline,
+                utd_sessions_in(changed.iter()), RecoveryScope::Context(context_gen),
+                lifecycle,
+            );
             let base = json!({
                 "type": "context_diff",
                 "room_id": room_id,
@@ -8770,6 +8729,7 @@ fn classify_backup_error(err: &matrix_sdk::Error) -> BackupOutcome {
 pub(crate) enum RecoveryScope {
     Room(u64),
     Thread { root_event_id: String, generation: u64 },
+    Context(u64),
 }
 
 fn recover_keys_for_utds(
@@ -8790,9 +8750,9 @@ fn recover_keys_for_utds(
     let timeline = Arc::clone(timeline);
     let room_id = room_id.to_owned();
     tokio::spawn(async move {
-        // Room and thread timelines have separate generations; answering to the
-        // wrong one lets a late callback mutate the next timeline. The caller
-        // names which.
+        // Room, thread and context timelines have separate generations; answering
+        // to the wrong one lets a late callback mutate the next timeline. The
+        // caller names which.
         let current = |registry: &Arc<TimelineRegistry>| match &scope {
             RecoveryScope::Room(generation) => {
                 registry.view_current(&room_id, *generation, lifecycle)
@@ -8801,6 +8761,9 @@ fn recover_keys_for_utds(
                 registry.thread_view_current(
                     &room_id, root_event_id, *generation, lifecycle,
                 )
+            }
+            RecoveryScope::Context(generation) => {
+                registry.context_current(*generation, lifecycle)
             }
         };
         let fresh = |registry: &Arc<TimelineRegistry>| {
@@ -11621,65 +11584,6 @@ mod gallery_tests {
         assert!(registry.contains("k0") && registry.contains("k3"));
     }
 
-    fn media_at(mxc: &str) -> StoredMedia {
-        StoredMedia {
-            source: MediaSource::Plain(mxc.into()),
-            thumbnail: None,
-            filename: "x".to_owned(),
-            mimetype: None,
-            declared_size: None,
-        }
-    }
-
-    #[test]
-    fn releasing_an_event_keeps_a_uri_another_event_still_uses() {
-        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
-        registry.remember_media("!media:localhost", "$a".to_owned(), media_at("mxc://sable.example/shared"));
-        registry.remember_media("!media:localhost", "$b".to_owned(), media_at("mxc://sable.example/shared"));
-        let (keys, uris) = registry.take_event_media("$a");
-        assert_eq!(keys, 1);
-        assert!(uris.is_empty(), "a URI another event points at must stay: {uris:?}");
-        assert!(registry.media_source("$a", false).is_none());
-        assert!(registry.media_source("$b", false).is_some());
-    }
-
-    #[test]
-    fn releasing_an_event_offers_an_unreferenced_uri_once() {
-        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
-        registry.remember_media("!media:localhost", "$a".to_owned(), media_at("mxc://sable.example/one"));
-        registry.remember_media("!media:localhost", "$a#item1".to_owned(), media_at("mxc://sable.example/one"));
-        registry.remember_media("!media:localhost", "$a#item2".to_owned(), media_at("mxc://sable.example/two"));
-        let (keys, uris) = registry.take_event_media("$a");
-        assert_eq!(keys, 3);
-        assert_eq!(uris.len(), 2, "{uris:?}");
-        assert!(!registry.media_source("$a#item1", false).is_some());
-    }
-
-    #[test]
-    fn releasing_an_event_never_offers_an_unsent_local_uri() {
-        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
-        registry.remember_media(
-            "!media:localhost",
-            "$a".to_owned(),
-            media_at("mxc://send-queue.localhost/txn1"),
-        );
-        let (keys, uris) = registry.take_event_media("$a");
-        assert_eq!(keys, 1);
-        assert!(uris.is_empty(), "an unsent attachment must not be evicted");
-    }
-
-    #[test]
-    fn a_failed_eviction_is_retried_on_the_next_release() {
-        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
-        registry.remember_media("!media:localhost", "$a".to_owned(), media_at("mxc://sable.example/one"));
-        let (_, uris) = registry.take_event_media("$a");
-        assert_eq!(uris, vec!["mxc://sable.example/one".to_owned()]);
-        registry.retry_media_eviction(uris);
-        let (keys, retried) = registry.take_event_media("$unrelated");
-        assert_eq!(keys, 0);
-        assert_eq!(retried, vec!["mxc://sable.example/one".to_owned()]);
-    }
-
     #[test]
     fn a_captioned_image_keeps_caption_and_name_apart() {
         let wire = content(json!({
@@ -12619,6 +12523,7 @@ mod attachment_handoff_tests {
     }
 }
 
+
 /// Plain thread message through the thread-focused send path; answered by
 /// `acked_send_result`.
 #[no_mangle]
@@ -12909,5 +12814,379 @@ mod hidden_event_tests {
             "no_key"
         );
         assert_eq!(super::utd_category(&EncryptedMessage::Unknown), "no_key");
+    }
+}
+
+#[cfg(test)]
+mod context_utd_tests {
+    use super::TimelineRegistry;
+    use crate::EventQueueRef;
+    use matrix_sdk::deserialized_responses::TimelineEvent;
+    use matrix_sdk::ruma::api::client::sync::sync_events::v5;
+    use matrix_sdk::ruma::events::AnySyncTimelineEvent;
+    use matrix_sdk::ruma::serde::Raw;
+    use matrix_sdk::ruma::RoomId;
+    use matrix_sdk::test_utils::mocks::{MatrixMockServer, RoomContextResponseTemplate};
+    use matrix_sdk::Client;
+    use matrix_sdk_base::crypto::store::types::BackupDecryptionKey;
+    use matrix_sdk_base::RequestedRequiredStates;
+    use serde_json::{json, Value};
+    use std::collections::VecDeque;
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    const ROOM: &str = "!context:localhost";
+
+    fn encrypted(event_id: &str, session: &str, ts: u64) -> Value {
+        json!({
+            "event_id": event_id,
+            "origin_server_ts": ts,
+            "sender": "@them:localhost",
+            "type": "m.room.encrypted",
+            "content": {
+                "algorithm": "m.megolm.v1.aes-sha2",
+                "ciphertext": "AwgAEpABhetEzzZzyYrxtEVUtlJnZtJcURBlQUQJ9irVeklCTs06LwgTMQj61PMUS4Vy\
+                               YOX+PD67+hhU40/8olOww+Ud0m2afjMjC3wFX+4fFfSkoWPVHEmRVucfcdSF1RSB4EmK\
+                               PIP4eo1X6x8kCIMewBvxl2sI9j4VNvDvAN7M3zkLJfFLOFHbBviI4FN7hSFHFeM739Zg\
+                               iwxEs3hIkUXEiAfrobzaMEM/zY7SDrTdyffZndgJo7CZOVhoV6vuaOhmAy4X2t4UnbuV\
+                               JGJjKfV57NAhp8W+9oT7ugwO",
+                "device_id": "KIUVQQSDTM",
+                "sender_key": "LvryVyoCjdONdBCi2vvoSbI34yTOx7YrCFACUEKoXnc",
+                "session_id": session
+            }
+        })
+    }
+
+    fn parsed(value: &Value) -> Raw<AnySyncTimelineEvent> {
+        Raw::from_json_string(value.to_string()).unwrap()
+    }
+
+    async fn test_client(server: &MatrixMockServer) -> Client {
+        let client = server
+            .client_builder()
+            .on_builder(|builder| {
+                let mut settings = crate::encryption_settings();
+                settings.backup_download_strategy =
+                    matrix_sdk::encryption::BackupDownloadStrategy::Manual;
+                builder.with_encryption_settings(settings)
+            })
+            .build()
+            .await;
+        client.encryption().wait_for_e2ee_initialization_tasks().await;
+        client.event_cache().subscribe().expect("event cache");
+        client
+    }
+
+    async fn sync_room(client: &Client, events: &[Value]) {
+        let mut response = v5::Response::new("pos-1".to_owned());
+        let mut entry = v5::response::Room::default();
+        entry.required_state = vec![Raw::from_json_string(
+            json!({
+                "type": "m.room.encryption", "state_key": "",
+                "event_id": "$encryption", "origin_server_ts": 1_698_579_035_000u64,
+                "sender": "@them:localhost",
+                "content": { "algorithm": "m.megolm.v1.aes-sha2" }
+            })
+            .to_string(),
+        )
+        .unwrap()];
+        entry.timeline = events.iter().map(parsed).collect();
+        response.rooms.insert(
+            RoomId::parse(ROOM).unwrap(),
+            entry,
+        );
+        client
+            .process_sliding_sync_test_helper(&response, &RequestedRequiredStates::default())
+            .await
+            .expect("sync processed");
+    }
+
+    async fn mount_context(server: &MatrixMockServer, event: &Value) {
+        let event = TimelineEvent::from_plaintext(parsed(event));
+        server
+            .mock_room_event_context()
+            .match_event_id()
+            .ok(RoomContextResponseTemplate::new(event))
+            .mount()
+            .await;
+    }
+
+    async fn enable_backup(client: &Client) {
+        let machine = client.olm_machine_for_testing().await;
+        let backup = machine.as_ref().expect("olm machine").backup_machine();
+        let key = BackupDecryptionKey::new();
+        let public = key.megolm_v1_public_key();
+        public.set_version("1".to_owned());
+        backup
+            .save_decryption_key(Some(key), Some("1".to_owned()))
+            .await
+            .expect("backup key stored");
+        backup.enable_backup_v1(public).await.expect("backup enabled");
+    }
+
+    fn queue() -> EventQueueRef {
+        Arc::new(Mutex::new(VecDeque::new()))
+    }
+
+    fn bootstrap_states(events: &EventQueueRef) -> Vec<String> {
+        let guard = events.lock().unwrap();
+        guard
+            .iter()
+            .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
+            .filter(|value| {
+                value["type"] == "crypto_bootstrap"
+                    && value["kind"] == "auto_key_recovery"
+            })
+            .filter_map(|value| value["state"].as_str().map(str::to_owned))
+            .collect()
+    }
+
+    async fn wait_for_state(events: &EventQueueRef, wanted: &str) -> Vec<String> {
+        let deadline = Instant::now() + Duration::from_secs(12);
+        loop {
+            let states = bootstrap_states(events);
+            if states.iter().any(|state| state == wanted) {
+                return states;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "no auto_key_recovery {wanted}; saw {states:?}"
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+
+    async fn session_requests(server: &MatrixMockServer) -> Vec<String> {
+        server
+            .server()
+            .received_requests()
+            .await
+            .unwrap_or_default()
+            .iter()
+            .filter(|request| request.method.as_str() == "GET")
+            .filter_map(|request| request.url.path().rsplit('/').next().map(str::to_owned))
+            .filter(|last| last.starts_with("s-"))
+            .collect()
+    }
+
+    async fn wait_for_session(server: &MatrixMockServer, session: &str) -> Vec<String> {
+        let deadline = Instant::now() + Duration::from_secs(12);
+        loop {
+            let sessions = session_requests(server).await;
+            if sessions.iter().any(|seen| seen == session) {
+                return sessions;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "{session} was never fetched; saw {sessions:?}"
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+
+    fn runtime() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .expect("runtime")
+    }
+
+    #[test]
+    fn the_context_recovery_gate_checks_the_context_generation() {
+        let source = include_str!("timeline.rs");
+        let recovery = source
+            .split("fn recover_keys_for_utds(")
+            .nth(1)
+            .expect("recover_keys_for_utds is gone");
+        let arm = concat!("RecoveryScope::Context(", "generation) =>");
+        let current = concat!("registry.context_current(", "*generation, lifecycle)");
+        assert!(
+            recovery.contains(arm) && recovery.contains(current),
+            "a context recovery pass is not gated on its context generation"
+        );
+        let context = source
+            .split("async fn open_context_task(")
+            .nth(1)
+            .expect("open_context_task is gone");
+        let call = concat!("RecoveryScope::Context(", "context_gen)");
+        assert_eq!(
+            context.matches(call).count(),
+            2,
+            "the context view must recover its first page and later diffs"
+        );
+    }
+
+    #[test]
+    fn a_context_view_recovers_its_undecryptable_rows() {
+        let runtime = runtime();
+        runtime.block_on(async {
+            let server = MatrixMockServer::new().await;
+            let client = test_client(&server).await;
+            let event = encrypted("$ctx-a:localhost", "s-a", 1_700_000_000_000);
+            sync_room(&client, std::slice::from_ref(&event)).await;
+            mount_context(&server, &event).await;
+
+            let events = queue();
+            let registry = Arc::new(TimelineRegistry::new(events.clone()));
+            registry.open_context(
+                &runtime,
+                client.clone(),
+                ROOM.to_owned(),
+                "$ctx-a:localhost".to_owned(),
+            );
+
+            let states = wait_for_state(&events, "skipped_no_backup_key").await;
+            assert_eq!(
+                states
+                    .iter()
+                    .filter(|state| state.as_str() == "skipped_no_backup_key")
+                    .count(),
+                1
+            );
+        });
+    }
+
+    #[test]
+    fn a_context_view_waits_for_the_recovery_grace_before_fetching() {
+        let runtime = runtime();
+        runtime.block_on(async {
+            let server = MatrixMockServer::new().await;
+            let client = test_client(&server).await;
+            enable_backup(&client).await;
+            let event = encrypted("$ctx-a:localhost", "s-a", 1_700_000_000_000);
+            sync_room(&client, std::slice::from_ref(&event)).await;
+            mount_context(&server, &event).await;
+
+            let events = queue();
+            let registry = Arc::new(TimelineRegistry::new(events.clone()));
+            registry.open_context(
+                &runtime,
+                client.clone(),
+                ROOM.to_owned(),
+                "$ctx-a:localhost".to_owned(),
+            );
+
+            tokio::time::sleep(Duration::from_millis(600)).await;
+            assert!(
+                bootstrap_states(&events).is_empty(),
+                "the fallback ran inside the grace period"
+            );
+            assert!(
+                session_requests(&server).await.is_empty(),
+                "a session was fetched inside the grace period"
+            );
+
+            wait_for_state(&events, "started").await;
+            wait_for_session(&server, "s-a").await;
+        });
+    }
+
+    #[test]
+    fn closing_a_context_drops_its_pending_pass_and_the_next_one_runs() {
+        let runtime = runtime();
+        runtime.block_on(async {
+            let server = MatrixMockServer::new().await;
+            let client = test_client(&server).await;
+            enable_backup(&client).await;
+            let first = encrypted("$ctx-a:localhost", "s-a", 1_700_000_000_000);
+            let second = encrypted("$ctx-b:localhost", "s-b", 1_700_000_001_000);
+            sync_room(&client, &[first.clone(), second.clone()]).await;
+            mount_context(&server, &first).await;
+            mount_context(&server, &second).await;
+
+            let events = queue();
+            let registry = Arc::new(TimelineRegistry::new(events.clone()));
+            registry.open_context(
+                &runtime,
+                client.clone(),
+                ROOM.to_owned(),
+                "$ctx-a:localhost".to_owned(),
+            );
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            registry.close_context();
+            registry.open_context(
+                &runtime,
+                client.clone(),
+                ROOM.to_owned(),
+                "$ctx-b:localhost".to_owned(),
+            );
+
+            wait_for_state(&events, "started").await;
+            let fetched = wait_for_session(&server, "s-b").await;
+            assert!(
+                !fetched.iter().any(|session| session == "s-a"),
+                "a closed context fetched its key: {fetched:?}"
+            );
+        });
+    }
+
+    #[test]
+    fn a_recovery_pass_marks_at_most_32_of_33_sessions() {
+        let runtime = runtime();
+        runtime.block_on(async {
+            let server = MatrixMockServer::new().await;
+            let client = test_client(&server).await;
+            enable_backup(&client).await;
+            sync_room(&client, &[]).await;
+
+            let queue = queue();
+            let registry = Arc::new(TimelineRegistry::new(queue));
+            registry
+                .open_room_view(&runtime, client.clone(), ROOM.to_owned())
+                .expect("room view opened");
+
+            let deadline = Instant::now() + Duration::from_secs(12);
+            let (room_gen, timeline) = loop {
+                let view = {
+                    let guard = registry.views.lock().unwrap();
+                    guard.get(ROOM).and_then(|view| {
+                        view.timeline
+                            .clone()
+                            .map(|timeline| (view.room_gen, timeline))
+                    })
+                };
+                if let Some(view) = view {
+                    break view;
+                }
+                assert!(Instant::now() < deadline, "the room view never became ready");
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            };
+            let lifecycle = registry.lifecycle();
+            let sessions: Vec<String> = (0..33).map(|i| format!("s-{i:02}")).collect();
+            super::recover_keys_for_utds(
+                &registry,
+                &client,
+                ROOM,
+                &timeline,
+                sessions,
+                super::RecoveryScope::Room(room_gen),
+                lifecycle,
+            );
+
+            let deadline = Instant::now() + Duration::from_secs(2);
+            loop {
+                let marked = {
+                    let guard = registry.backup_download_attempts.lock().unwrap();
+                    guard
+                        .marks
+                        .keys()
+                        .filter(|key| {
+                            key.rsplit('\u{1f}')
+                                .next()
+                                .is_some_and(|session| session.starts_with("s-"))
+                        })
+                        .count()
+                };
+                if marked >= 32 || Instant::now() >= deadline {
+                    assert_eq!(
+                        marked, 32,
+                        "one pass marked {marked} sessions, expected 32"
+                    );
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        });
     }
 }

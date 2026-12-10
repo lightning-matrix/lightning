@@ -23,6 +23,9 @@ struct PreparerContext
     std::function<TimelineModel *(const QString &roomId, const QString &eventId)> modelFor;
     std::function<TimelineModel *(const SourceScope &source,
                                   const QString &eventId)> modelForSource;
+    // Media the user hid in MediaVisibilityStore, keyed by the row's
+    // visibility key (its media key, else its event id).
+    std::function<bool(const QString &)> isMediaHidden;
     AiController *ai = nullptr;
 };
 
