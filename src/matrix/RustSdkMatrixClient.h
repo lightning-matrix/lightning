@@ -1412,7 +1412,7 @@ private:
     bool threadViewEventCurrent(const QString &timelineId,
                                 quint64 generation) const;
     enum class ViewAdmit { Refused, AlreadyOpen, Added };
-    ViewAdmit admitRoomView(const QString &roomId);
+    void addRoomView(const QString &roomId);
     void retireRoomView(const QString &roomId);
     ViewAdmit admitThreadView(const QString &roomId, const QString &rootEventId);
     void retireThreadView(const QString &roomId, const QString &rootEventId);
@@ -1517,6 +1517,7 @@ private:
     QHash<QString, QList<TimelineEvent>> m_timelines;
     matrix::notification_producer::BoundedIdMap m_forwardedEditIds{512};
     matrix::notification_producer::BoundedIdMap m_undecryptableSeen{4096};
+    matrix::notification_producer::BoundedIdMap m_fetchedUtds{4096};
     matrix::notification_producer::BoundedIdMap m_highlightsNotified{1024};
     matrix::notification_producer::HighlightGapTracker m_highlightGaps;
     QTimer m_highlightGapTimer;
@@ -1551,6 +1552,10 @@ private:
     QHash<QString, quint64> m_viewGenerationHighWater;
     QList<QString> m_viewGenerationOrder;
     QHash<QString, matrix::rust_timeline::TimelineGenerationTracker> m_timelineTrackers;
+    // Panes sharing one room view; the Rust view closes with the last one.
+    QHash<QString, int> m_roomViewRefs;
+    // Identity-warning (lifecycle, generation) of each open room view.
+    QHash<QString, QPair<quint64, quint64>> m_identityWarningsBindings;
     quint64 m_staleDiffGeneration = 0;
     int m_staleDiffCount = 0;
     static constexpr int kMaxRecentRedactions = 512;

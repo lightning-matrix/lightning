@@ -842,6 +842,12 @@ Item {
     }
     EmojiCompletionPopup {
         id: emojiPopup
+        shortcutEditor: root.activeInput()
+        sharedShortcutsEnabled: !root.vimNormal && !commandPopup.visible && !mentionPopup.visible
+        onDismissRequested: {
+            root.emojiPopupDismissed = true
+            emojiPopup.close()
+        }
         onChosen: (entry) => {
             var editor = root.activeInput()
             var pos = entry.kind === "unicode"
@@ -2772,10 +2778,11 @@ Item {
                                 richAutocorrect.cursorMoved()
                                 richSpellTimer.restart()
                             }
+                            Keys.forwardTo: [emojiPopup.dialogKeyTarget]
                             Keys.onReturnPressed: (event) => root._richReturn(event)
                             Keys.onEnterPressed: (event) => root._richReturn(event)
                             Keys.onShortcutOverride: (event) => {
-                                if (root._vimOverride(event)) {
+                                if (root._vimOverride(event) || emojiPopup.claimsShortcut(event)) {
                                     event.accepted = true
                                     return
                                 }
@@ -3045,10 +3052,11 @@ Item {
                             spellTimer.restart()
                         }
                         onWidthChanged: spellTimer.restart()
+                        Keys.forwardTo: [emojiPopup.dialogKeyTarget]
                         Keys.onReturnPressed: (event) => root._plainReturn(event)
                         Keys.onEnterPressed: (event) => root._plainReturn(event)
                         Keys.onShortcutOverride: (event) => {
-                            if (root._vimOverride(event)) {
+                            if (root._vimOverride(event) || emojiPopup.claimsShortcut(event)) {
                                 event.accepted = true
                                 return
                             }

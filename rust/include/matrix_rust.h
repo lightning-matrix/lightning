@@ -721,6 +721,11 @@ char *mx_rust_timeline_close(void *client);
  * sanitized category. */
 char *mx_rust_timeline_view_open(void *client, const char *room_id);
 char *mx_rust_timeline_view_close(void *client, const char *room_id);
+/* "<lifecycle>:<generation>" for the room's open identity-warning
+ * subscription, or an error string when there is none. Read it immediately
+ * after timeline_open/view_open so warning events can be bound to this exact
+ * subscription before its first snapshot. */
+char *mx_rust_identity_warning_binding(void *client, const char *room_id);
 /* Pin or withdraw the identity the user reviewed. Both re-fetch the user's
  * identity immediately before acting and compare its public master-key
  * fingerprint with `expected_fingerprint`; a mismatch refuses with category
