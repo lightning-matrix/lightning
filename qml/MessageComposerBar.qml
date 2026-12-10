@@ -1399,10 +1399,16 @@ Item {
     function onStickerPicked(image) {
         root.mediaSendRequested()
         var threadRoot = pane.composer.sendThreadRootId || ""
-        if (threadRoot.length > 0)
-            app.stickers.sendToThread(pane.roomId, threadRoot, image)
-        else
-            app.stickers.sendToRoom(pane.roomId, image)
+        if (threadRoot.length > 0) {
+            var replyTo = pane.composer.replyingToEventId === threadRoot
+                    ? "" : pane.composer.replyingToEventId
+            app.stickers.sendToThread(pane.roomId, threadRoot, image,
+                                      replyTo)
+        } else {
+            app.stickers.sendToRoom(pane.roomId, image,
+                                    pane.composer.replyingToEventId)
+        }
+        pane.composer.clearReplyTarget()
     }
 
     function onGifPicked(result) {

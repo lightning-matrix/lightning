@@ -4326,7 +4326,8 @@ Rectangle {
     function onThreadStickerPicked(image) {
         if (panel.threadPostBlocked) return
         app.stickers.sendToThread(pane.thread.roomId, pane.thread.rootEventId,
-                                  image)
+                                  image, pane.thread.replyToEventId)
+        pane.thread.cancelReply()
     }
 
     function applyThreadFormat(format) {
