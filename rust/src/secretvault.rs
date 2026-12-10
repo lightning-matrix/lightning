@@ -905,15 +905,18 @@ mod tests {
         }
     }
 
+    fn store_key(kind: StoreKind) -> [u8; 32] {
+        let mut key = [0u8; 32];
+        key[0] = kind as u8;
+        key[31] = 0xa5;
+        key
+    }
+
     fn store_keys() -> BTreeMap<StoreKind, VaultStoreKey> {
-        let mut stores = BTreeMap::new();
-        for (index, kind) in StoreKind::ALL.into_iter().enumerate() {
-            let mut key = [0u8; 32];
-            key[0] = index as u8;
-            key[31] = 0xa5;
-            stores.insert(kind, VaultStoreKey::from_key(kind, key));
-        }
-        stores
+        StoreKind::ALL
+            .into_iter()
+            .map(|kind| (kind, VaultStoreKey::from_key(kind, store_key(kind))))
+            .collect()
     }
 
     fn document(account: &VaultAccount, provider: &str) -> VaultDocument {
@@ -959,7 +962,7 @@ mod tests {
     }
 
     fn state_record(key_id: &str, key: &str) -> String {
-        format!("\"stateStoreKey\":{{\"key_id\":\"{key_id}\",\"key\":\"{key}\"}}")
+        format!("\"stateStoreKey\":{{\"key\":\"{key}\",\"key_id\":\"{key_id}\"}}")
     }
 
     #[test]
@@ -1058,7 +1061,7 @@ mod tests {
     fn duplicate_and_unknown_critical_fields_are_refused() {
         let account = account("acct-duplicates", PROVIDER);
         let base = serialized_json(&account, PROVIDER);
-        let state = VaultStoreKey::from_key(StoreKind::State, [0u8; 32]);
+        let state = VaultStoreKey::from_key(StoreKind::State, store_key(StoreKind::State));
         let record = state_record(&state.key_id, &encode_key_hex(&state.key));
 
         let duplicate_root = base.replacen(
@@ -1119,7 +1122,7 @@ mod tests {
     fn invalid_store_key_lengths_and_fingerprints_are_refused() {
         let account = account("acct-keys", PROVIDER);
         let base = serialized_json(&account, PROVIDER);
-        let state = VaultStoreKey::from_key(StoreKind::State, [0u8; 32]);
+        let state = VaultStoreKey::from_key(StoreKind::State, store_key(StoreKind::State));
         let original = state_record(&state.key_id, &encode_key_hex(&state.key));
         let key_id = "00".repeat(16);
 
@@ -1140,18 +1143,18 @@ mod tests {
             "unexpected {err:?}"
         );
 
-        let crypto = VaultStoreKey::from_key(StoreKind::Crypto, [1u8; 32]);
+        let crypto = VaultStoreKey::from_key(StoreKind::Crypto, store_key(StoreKind::Crypto));
         let crypto_record = format!(
-            "\"cryptoStoreKey\":{{\"key_id\":\"{}\",\"key\":\"{}\"}}",
-            crypto.key_id,
-            encode_key_hex(&crypto.key)
+            "\"cryptoStoreKey\":{{\"key\":\"{}\",\"key_id\":\"{}\"}}",
+            encode_key_hex(&crypto.key),
+            crypto.key_id
         );
         let wrong_kind = base.replacen(
             crypto_record.as_str(),
             format!(
-                "\"cryptoStoreKey\":{{\"key_id\":\"{}\",\"key\":\"{}\"}}",
-                state.key_id,
-                encode_key_hex(&state.key)
+                "\"cryptoStoreKey\":{{\"key\":\"{}\",\"key_id\":\"{}\"}}",
+                encode_key_hex(&state.key),
+                state.key_id
             )
             .as_str(),
             1,
