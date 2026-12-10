@@ -5033,35 +5033,55 @@ EXIF 方向：%4</translation>
 <context>
     <name>CallParticipantTile</name>
     <message>
-        <location filename="../qml/CallParticipantTile.qml" line="+96"/>
+        <location filename="../qml/CallParticipantTile.qml" line="+97"/>
         <source>You</source>
         <translation>你</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+8"/>
+        <source>Audio or video from %1 is blocked: their call key hasn&apos;t reached this device.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Audio or video from %1 can&apos;t be decrypted with the key this device has.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Audio or video from %1 is blocked because their device isn&apos;t trusted for this call.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Audio or video from %1 can&apos;t be decrypted and is being dropped.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+31"/>
         <source>Participant</source>
         <translation>参加者</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+321"/>
+        <location line="+333"/>
         <source>Microphone muted</source>
         <translation>麦克风静音</translation>
     </message>
     <message>
-        <location line="-319"/>
-        <location line="+217"/>
+        <location line="-331"/>
+        <location line="+229"/>
         <source>Sharing their screen</source>
         <translation>共享他们的屏幕</translation>
     </message>
     <message>
-        <location line="-215"/>
-        <location line="+206"/>
+        <location line="-227"/>
+        <location line="+218"/>
         <source>Hand raised</source>
         <translation>举手</translation>
     </message>
     <message>
-        <location line="-204"/>
+        <location line="-216"/>
         <source>Reacted with %1</source>
         <translation>已用 %1 作出表情回应</translation>
     </message>
@@ -5072,7 +5092,7 @@ EXIF 方向：%4</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+191"/>
+        <location line="+203"/>
         <source>Poor connection</source>
         <translation>连接不良</translation>
     </message>
@@ -5082,7 +5102,7 @@ EXIF 方向：%4</translation>
         <translation>摄像头已关闭</translation>
     </message>
     <message>
-        <location line="-312"/>
+        <location line="-340"/>
         <source>Can&apos;t play this video: %1 isn&apos;t supported by this build</source>
         <translation>无法播放此视频：此版本不支持 %1</translation>
     </message>
@@ -5092,7 +5112,7 @@ EXIF 方向：%4</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+441"/>
+        <location line="+469"/>
         <location line="+97"/>
         <source>Volume for %1</source>
         <translation>%1 的数量</translation>
@@ -5649,7 +5669,7 @@ EXIF 方向：%4</translation>
 <context>
     <name>CallStage</name>
     <message>
-        <location filename="../qml/CallStage.qml" line="+351"/>
+        <location filename="../qml/CallStage.qml" line="+374"/>
         <source>Nobody to show here yet</source>
         <translation>还没有人可以在这里展示</translation>
     </message>
@@ -5684,12 +5704,27 @@ EXIF 方向：%4</translation>
         <translation>正在重新连接...</translation>
     </message>
     <message>
-        <location line="+17"/>
-        <source>This call is encrypted, but media from someone here cannot be decrypted and is being dropped. You will not hear or see them.</source>
-        <translation>此通话已加密，但来自此处某人的媒体无法解密，已被丢弃。你将无法听到或看到他们。</translation>
+        <location line="-367"/>
+        <source>Media from an unidentified participant is being dropped because their call key hasn&apos;t reached this device.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Media from an unidentified participant can&apos;t be decrypted with the key this device has.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+4"/>
+        <source>Media from an unidentified participant is blocked because their device isn&apos;t trusted for this call.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Media from an unidentified participant can&apos;t be decrypted and is being dropped.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+385"/>
         <source>This call is end-to-end encrypted.</source>
         <translation>此通话已端到端加密。</translation>
     </message>
@@ -5735,18 +5770,18 @@ EXIF 方向：%4</translation>
     </message>
     <message>
         <location line="+116"/>
-        <location line="+327"/>
+        <location line="+329"/>
         <source>Hide Stream Info</source>
         <translation>隐藏串流信息</translation>
     </message>
     <message>
-        <location line="-327"/>
-        <location line="+327"/>
+        <location line="-329"/>
+        <location line="+329"/>
         <source>Show Stream Info</source>
         <translation>显示串流信息</translation>
     </message>
     <message>
-        <location line="-317"/>
+        <location line="-319"/>
         <source>Full screen</source>
         <translation>全屏</translation>
     </message>
@@ -5756,7 +5791,7 @@ EXIF 方向：%4</translation>
         <translation>返回网格</translation>
     </message>
     <message>
-        <location line="+158"/>
+        <location line="+160"/>
         <source>Playing full screen</source>
         <translation>全屏播放</translation>
     </message>
@@ -35216,7 +35251,7 @@ Note: importing keys does not verify this session.</source>
 <context>
     <name>SfuCallController</name>
     <message>
-        <location filename="../src/calls/SfuCallController.cpp" line="+667"/>
+        <location filename="../src/calls/SfuCallController.cpp" line="+696"/>
         <location line="+446"/>
         <location line="+188"/>
         <source>Screen sharing isn&apos;t available on this desktop.</source>
@@ -35285,12 +35320,12 @@ Note: importing keys does not verify this session.</source>
         <translation>摄像头权限被拒绝。请检查桌面的摄像头隐私设置，然后重新打开摄像头。</translation>
     </message>
     <message>
-        <location line="+411"/>
+        <location line="+415"/>
         <source>Calling isn&apos;t available on this homeserver.</source>
         <translation>此家庭服务器上无法进行呼叫。</translation>
     </message>
     <message>
-        <location line="-499"/>
+        <location line="-503"/>
         <source>Too many attempts. Try again in a moment.</source>
         <translation>尝试次数太多。稍后再试一次。</translation>
     </message>
@@ -35406,13 +35441,13 @@ Note: importing keys does not verify this session.</source>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+456"/>
+        <location line="+460"/>
         <location line="+370"/>
         <source>Couldn&apos;t connect to the call.</source>
         <translation>无法接通通话。</translation>
     </message>
     <message>
-        <location line="-824"/>
+        <location line="-828"/>
         <source>The calling service is having trouble.</source>
         <translation>呼叫服务出现问题。</translation>
     </message>
@@ -35535,17 +35570,17 @@ Note: importing keys does not verify this session.</source>
         <translation>呼叫尚未准备好。</translation>
     </message>
     <message>
-        <location line="+664"/>
+        <location line="+668"/>
         <source>You can share your screen once the call has reconnected.</source>
         <translation>通话重新连接后，你即可共享屏幕。</translation>
     </message>
     <message>
-        <location line="+925"/>
+        <location line="+905"/>
         <source>Call audio stopped: this computer&apos;s sound output disconnected. It resumes when an output is available again; if it does not, leave and rejoin the call.</source>
         <translation>通话声音已停止：此电脑的声音输出已断开。当有可用输出时将恢复；如果没有恢复，请离开并重新加入通话。</translation>
     </message>
     <message>
-        <location line="+2922"/>
+        <location line="+3282"/>
         <source>Screen-share sound is off: this package lacks the audio capture plugins it needs.</source>
         <translation>屏幕共享声音已关闭：此软件包缺少所需的音频捕获插件。</translation>
     </message>
@@ -35620,8 +35655,8 @@ Note: importing keys does not verify this session.</source>
         <translation>通话已被拒绝。</translation>
     </message>
     <message>
-        <location line="+511"/>
-        <location line="+127"/>
+        <location line="+543"/>
+        <location line="+134"/>
         <location line="+5"/>
         <location line="+7"/>
         <location line="+5"/>
@@ -35631,12 +35666,12 @@ Note: importing keys does not verify this session.</source>
         <translation>你</translation>
     </message>
     <message>
-        <location line="-158"/>
+        <location line="-165"/>
         <source>Participant</source>
         <translation>参与者</translation>
     </message>
     <message>
-        <location line="+128"/>
+        <location line="+135"/>
         <source>Your microphone is muted, so no one can hear you.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -35724,12 +35759,13 @@ Note: importing keys does not verify this session.</source>
         <location line="+2"/>
         <location line="+7"/>
         <location line="+6"/>
+        <location line="+7"/>
         <location line="+11"/>
         <source>Copy diagnostics</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-23"/>
+        <location line="-30"/>
         <source>This is a key distribution problem, not a device or network problem.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -35740,6 +35776,16 @@ Note: importing keys does not verify this session.</source>
     </message>
     <message>
         <location line="+6"/>
+        <source>%1&apos;s device isn&apos;t verified, so this device refused their call media.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Verify their device, or ask them to sign in on a verified device.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Video from %1 can&apos;t be played because this build can&apos;t decode %2.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -35789,12 +35835,12 @@ Note: importing keys does not verify this session.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5835"/>
+        <location line="-6225"/>
         <source>This room is encrypted, and encrypted calls aren&apos;t available yet on this build.</source>
         <translation>该房间已加密，并且在此版本中尚不支持加密呼叫。</translation>
     </message>
     <message>
-        <location line="+217"/>
+        <location line="+221"/>
         <source>Couldn&apos;t announce you in the call.</source>
         <translation>无法在通话中通知您。</translation>
     </message>
