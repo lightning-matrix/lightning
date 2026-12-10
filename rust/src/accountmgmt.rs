@@ -347,7 +347,7 @@ fn list_emails(bridge: &RustClient, op_id: u64) -> Result<(), String> {
                     .iter()
                     .filter(|entry| matches!(entry.medium, Medium::Email))
                     .map(|entry| {
-                        json!({ "address": entry.address, "validated": entry.validated_at.is_some() })
+                        json!({ "address": entry.address, "validated": u64::from(entry.validated_at.get()) > 0 })
                     })
                     .collect();
                 json!({

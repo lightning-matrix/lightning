@@ -227,7 +227,7 @@ private Q_SLOTS:
         QCOMPARE(AccountManagementController::localEmailProblem(kEmail),
                  QString());
         QCOMPARE(AccountManagementController::localEmailProblem(
-                     QStringLiteral("  " + kEmail + " ")),
+                     QStringLiteral("  ") + kEmail + QStringLiteral(" ")),
                  QString());
 
         FakeClient client;
