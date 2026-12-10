@@ -20419,7 +20419,7 @@ mod tests {
     }
 
     #[test]
-    fn a_latest_event_fallback_clears_when_no_event_is_cached() {
+    fn a_latest_event_receipt_fallback_clears_when_no_event_is_cached() {
         let target = super::EventId::parse("$2:x").unwrap();
         assert!(super::receipt_clears_row(&target, None, Some(&target), false));
         let other = super::EventId::parse("$3:x").unwrap();
@@ -20427,7 +20427,7 @@ mod tests {
     }
 
     #[test]
-    fn a_fetched_newest_clears_only_when_mark_read_fetched_it() {
+    fn a_fetched_newest_receipt_clears_only_when_mark_read_fetched_it() {
         let target = super::EventId::parse("$2:x").unwrap();
         assert!(super::receipt_clears_row(&target, None, None, true));
         assert!(!super::receipt_clears_row(&target, None, None, false));
