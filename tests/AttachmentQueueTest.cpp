@@ -663,6 +663,30 @@ QByteArray animatedWebp()
     return bytes;
 }
 
+// A PNG carrying an acTL chunk before its IDAT: a two-frame APNG whose
+// still-image bytes stay decodable, so only the animation marker differs.
+QByteArray animatedPng()
+{
+    QByteArray png = tinyPng();
+    QByteArray body("acTL", 4);
+    const quint32 frames = 2;
+    const quint32 plays = 0;
+    for (int shift = 24; shift >= 0; shift -= 8)
+        body.append(char((frames >> shift) & 0xFF));
+    for (int shift = 24; shift >= 0; shift -= 8)
+        body.append(char((plays >> shift) & 0xFF));
+    QByteArray chunk;
+    const quint32 length = quint32(body.size() - 4);
+    for (int shift = 24; shift >= 0; shift -= 8)
+        chunk.append(char((length >> shift) & 0xFF));
+    chunk += body;
+    const quint32 crc = pngCrc(body);
+    for (int shift = 24; shift >= 0; shift -= 8)
+        chunk.append(char((crc >> shift) & 0xFF));
+    png.insert(33, chunk);
+    return png;
+}
+
 QByteArray largeAnimatedGif()
 {
     const int edge = 1100;
@@ -2113,6 +2137,97 @@ private Q_SLOTS:
                                                true, QStringLiteral("txn-destroyed-composer"));
         QVERIFY(!QFileInfo::exists(artifact));
         QVERIFY(!QFileInfo::exists(client.deferredPath));
+    }
+
+    // A size-variant rendition is captured as its own retained artifact, so a
+    // deferred reader still gets the counted rendition bytes after the
+    // composer that adopted it is gone.
+    void aVariantSendSurvivesComposerDestructionWithTheCountedRendition()
+    {
+        FakeClient client;
+        client.deferredRead = true;
+        client.capturePathBytes = true;
+        const QString room = QStringLiteral("!room:example.org");
+        QTemporaryDir dir;
+        const QString path = writeFile(dir, QStringLiteral("photo.jpg"),
+                                       gradientJpeg(1200, 800, 95));
+        QString renditionArtifact;
+        QByteArray renditionBytes;
+        {
+            MessageComposer composer;
+            composer.setClient(&client);
+            composer.setRoomId(room);
+            composer.setImageMetadataMode(QStringLiteral("keep"));
+            composer.addAttachment(QUrl::fromLocalFile(path));
+            auto *queue = composer.attachments();
+            const QVariantMap applied = applySizeVariantForTest(
+                queue, 0, QStringLiteral("balanced"));
+            settlePool();
+            QVERIFY2(applied.value(QStringLiteral("error")).toString().isEmpty(),
+                     qPrintable(applied.value(QStringLiteral("error")).toString()));
+            const auto &entry = queue->entries().first();
+            QVERIFY(entry.converted);
+            QVERIFY(entry.localPath != path);
+            renditionBytes = readAll(entry.localPath);
+            QVERIFY(!renditionBytes.isEmpty());
+            renditionArtifact = entry.artifactPath;
+            QVERIFY2(!renditionArtifact.isEmpty(),
+                     "the rendition has no retained artifact of its own");
+            QCOMPARE(readAll(renditionArtifact), renditionBytes);
+            composer.send();
+            QCOMPARE(client.fileSends, 1);
+            QCOMPARE(client.deferredPath, renditionArtifact);
+        }
+        QVERIFY(QFileInfo::exists(renditionArtifact));
+        QVERIFY(client.readDeferred());
+        QCOMPARE(client.payload(), renditionBytes);
+        Q_EMIT client.attachmentQueueFinished(client.lastOpId, room, true, {},
+                                               true, QStringLiteral("txn-variant"));
+        QVERIFY(!QFileInfo::exists(renditionArtifact));
+    }
+
+    // The same retention for a plain image edit: the edited rendition's
+    // artifact is what a deferred reader receives after destruction.
+    void anEditedSendSurvivesComposerDestructionWithTheEditedBytes()
+    {
+        FakeClient client;
+        client.deferredRead = true;
+        client.capturePathBytes = true;
+        const QString room = QStringLiteral("!room:example.org");
+        QTemporaryDir dir;
+        const QString path = writeFile(dir, QStringLiteral("wide.jpg"),
+                                       gradientJpeg(1200, 400, 95));
+        QString editedArtifact;
+        QByteArray editedBytes;
+        {
+            MessageComposer composer;
+            composer.setClient(&client);
+            composer.setRoomId(room);
+            composer.setImageMetadataMode(QStringLiteral("keep"));
+            composer.addAttachment(QUrl::fromLocalFile(path));
+            auto *queue = composer.attachments();
+            const QVariantMap preview = queue->renderImageEdit(
+                0, 0.5, 0.0, 1.0, 1.0, 0, false, {});
+            QVERIFY(preview.contains(QStringLiteral("url")));
+            QVERIFY(queue->commitImageEdit(0));
+            const auto &entry = queue->entries().first();
+            QVERIFY(entry.converted);
+            editedBytes = readAll(entry.localPath);
+            QVERIFY(!editedBytes.isEmpty());
+            editedArtifact = entry.artifactPath;
+            QVERIFY2(!editedArtifact.isEmpty(),
+                     "the edited rendition has no retained artifact");
+            QCOMPARE(readAll(editedArtifact), editedBytes);
+            composer.send();
+            QCOMPARE(client.fileSends, 1);
+            QCOMPARE(client.deferredPath, editedArtifact);
+        }
+        QVERIFY(QFileInfo::exists(editedArtifact));
+        QVERIFY(client.readDeferred());
+        QCOMPARE(client.payload(), editedBytes);
+        Q_EMIT client.attachmentQueueFinished(client.lastOpId, room, true, {},
+                                               true, QStringLiteral("txn-edited"));
+        QVERIFY(!QFileInfo::exists(editedArtifact));
     }
 
     void independentClientsWithSameGenerationRetireIndependently()
@@ -4353,6 +4468,57 @@ private Q_SLOTS:
         QVERIFY(!applied.value(QStringLiteral("error")).toString().isEmpty());
         QCOMPARE(queue->entries().first().localPath, path);
         QCOMPARE(queue->entries().first().converted, false);
+    }
+
+    void anAnimatedPngHasNoSizeVariants()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        QTemporaryDir dir;
+        const QByteArray apng = animatedPng();
+        const QString path = writeFile(dir, QStringLiteral("loop.png"), apng);
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        auto *queue = composer.attachments();
+        QCOMPARE(queue->rowCount(), 1);
+        QCOMPARE(queue->entries().first().mime, QStringLiteral("image/png"));
+
+        QVariantMap counts;
+        QVERIFY(QMetaObject::invokeMethod(queue, "sizeVariants",
+                                          Q_RETURN_ARG(QVariantMap, counts),
+                                          Q_ARG(int, 0)));
+        QCOMPARE(counts.value(QStringLiteral("available")).toBool(), false);
+        QCOMPARE(counts.value(QStringLiteral("error")).toString(),
+                 QStringLiteral("Animated images are sent at their original size."));
+
+        const QVariantMap applied =
+            applySizeVariantForTest(queue, 0, QStringLiteral("balanced"));
+        QVERIFY2(!applied.value(QStringLiteral("error")).toString().isEmpty(),
+                 "an animated PNG was turned into a flattened size choice");
+        QCOMPARE(queue->entries().first().localPath, path);
+        QCOMPARE(queue->entries().first().converted, false);
+        QCOMPARE(readAll(path), apng);
+
+        // Control: a static PNG still gets variants.
+        QImage stillImage(1200, 800, QImage::Format_RGB32);
+        for (int y = 0; y < stillImage.height(); ++y)
+            for (int x = 0; x < stillImage.width(); ++x)
+                stillImage.setPixel(x, y, qRgb(x * 7 % 256, y * 11 % 256, 128));
+        QByteArray stillBytes;
+        {
+            QBuffer buffer(&stillBytes);
+            QVERIFY(buffer.open(QIODevice::WriteOnly));
+            QVERIFY(stillImage.save(&buffer, "PNG"));
+        }
+        const QString still = writeFile(dir, QStringLiteral("still.png"),
+                                        stillBytes);
+        composer.addAttachment(QUrl::fromLocalFile(still));
+        QCOMPARE(queue->rowCount(), 2);
+        QVERIFY(QMetaObject::invokeMethod(queue, "sizeVariants",
+                                          Q_RETURN_ARG(QVariantMap, counts),
+                                          Q_ARG(int, 1)));
+        QCOMPARE(counts.value(QStringLiteral("available")).toBool(), true);
     }
 
     // The stored EXIF orientation decides what the user reviewed; counts and the

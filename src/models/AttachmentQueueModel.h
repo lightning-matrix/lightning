@@ -100,6 +100,11 @@ public:
         // The source changed while its snapshot was being captured, so the
         // snapshot may hold bytes the user never reviewed.
         bool sourceChangedBeforeCapture = false;
+        // The pre-variant snapshot, kept alive so Original can restore it.
+        QString preVariantArtifactId;
+        quint64 preVariantArtifactRevision = 0;
+        QString preVariantArtifactPath;
+        bool preVariantSourceChangedBeforeCapture = false;
         QString posterTag;
         QByteArray poster;
         int posterWidth = 0;

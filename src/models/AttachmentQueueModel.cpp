@@ -509,10 +509,6 @@ QString AttachmentQueueModel::preparedSourcePath(const Entry &entry) const
 {
     if (entry.localPath.isEmpty())
         return {};
-    // An owned rendition (edit, conversion, size choice) is authoritative:
-    // the admission snapshot still describes the pre-rendition bytes.
-    if (entry.converted)
-        return entry.localPath;
     return entry.artifactPath.isEmpty() ? entry.localPath : entry.artifactPath;
 }
 
@@ -607,6 +603,9 @@ void AttachmentQueueModel::startArtifactCapture(int row)
         entry.artifactRevision = 1;
         entry.artifactPath = m_artifacts->pathFor(id, 1);
         entry.artifactPending = false;
+        if (!entry.localPath.isEmpty() && !entry.converted)
+            entry.sourceChangedBeforeCapture =
+                sourceFileChanged(entry, entry.localPath);
         if (entry.mime.isEmpty())
             classifyFromArtifact(entry);
         updateEntry(row);
@@ -1185,6 +1184,9 @@ void AttachmentQueueModel::releaseStaged(const Entry &entry)
         m_stagedImages->remove(entry.stagedToken);
     if (m_artifacts && !entry.artifactId.isEmpty())
         m_artifacts->release(entry.artifactId);
+    if (m_artifacts && !entry.preVariantArtifactId.isEmpty()
+        && entry.preVariantArtifactId != entry.artifactId)
+        m_artifacts->release(entry.preVariantArtifactId);
     if (entry.converted)
         removeOwnedRendition(entry.localPath);
     if (entry.keptOriginal && entry.preVariantConverted
@@ -1582,6 +1584,13 @@ bool AttachmentQueueModel::commitImageEdit(int row)
     // The edit is the new reviewed baseline; the pre-variant rendition and the
     // counts taken from it no longer describe what would be sent.
     if (entry.keptOriginal) {
+        if (m_artifacts && !entry.preVariantArtifactId.isEmpty()
+            && entry.preVariantArtifactId != entry.artifactId)
+            m_artifacts->release(entry.preVariantArtifactId);
+        entry.preVariantArtifactId.clear();
+        entry.preVariantArtifactRevision = 0;
+        entry.preVariantArtifactPath.clear();
+        entry.preVariantSourceChangedBeforeCapture = false;
         if (entry.preVariantConverted
             && entry.preVariantPath != entry.editPreviewPath)
             removeOwnedRendition(entry.preVariantPath);
@@ -1677,6 +1686,47 @@ struct VariantSource {
     bool animated = false;
 };
 
+// An APNG declares itself with acTL before the first IDAT; flattening it
+// would silently drop every frame after the first.
+bool pngApngHasAnimation(const QString &path, const QByteArray &bytes)
+{
+    const auto chunkIs = [](const QByteArray &chunk,
+                            const char *type) {
+        return chunk.size() == 4 && chunk.at(0) == type[0]
+            && chunk.at(1) == type[1] && chunk.at(2) == type[2]
+            && chunk.at(3) == type[3];
+    };
+    const auto scan = [](QIODevice *device) {
+        if (device->read(8).size() != 8)
+            return false;
+        for (int chunk = 0; chunk < 64; ++chunk) {
+            const QByteArray header = device->read(8);
+            if (header.size() != 8)
+                return false;
+            const quint32 length =
+                (quint32(quint8(header.at(0))) << 24)
+                | (quint32(quint8(header.at(1))) << 16)
+                | (quint32(quint8(header.at(2))) << 8)
+                | quint32(quint8(header.at(3)));
+            const QByteArray type = header.mid(4, 4);
+            if (chunkIs(type, "acTL"))
+                return true;
+            if (chunkIs(type, "IDAT"))
+                return false;
+            if (!device->seek(device->pos() + length + 4))
+                return false;
+        }
+        return false;
+    };
+    if (!path.isEmpty()) {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) && scan(&file);
+    }
+    QBuffer buffer;
+    buffer.setData(bytes);
+    return buffer.open(QIODevice::ReadOnly) && scan(&buffer);
+}
+
 VariantSource variantSourceImage(const QString &path, const QByteArray &bytes)
 {
     QByteArray input = bytes;
@@ -1716,6 +1766,9 @@ VariantSource variantSourceImage(const QString &path, const QByteArray &bytes)
     if (format != "png" && format != "jpeg" && format != "jpg"
         && format != "webp" && format != "bmp" && format != "gif")
         return {};
+    if (format == "png"
+        && (reader.imageCount() > 1 || pngApngHasAnimation(path, bytes)))
+        return {QImage(), true};
     reader.setAutoTransform(true);
     const QSize source = reader.size();
     if (!source.isValid() || source.isEmpty() || source.width() > 8192
@@ -2194,8 +2247,14 @@ void AttachmentQueueModel::adoptVariantRendition(Entry &entry,
     entry.reviewedData.clear();
     entry.reviewedFolder.reset();
     entry.reviewedPath.clear();
+    const bool hadKeptOriginal = entry.keptOriginal;
     if (!entry.keptOriginal) {
         entry.keptOriginal = true;
+        entry.preVariantArtifactId = entry.artifactId;
+        entry.preVariantArtifactRevision = entry.artifactRevision;
+        entry.preVariantArtifactPath = entry.artifactPath;
+        entry.preVariantSourceChangedBeforeCapture =
+            entry.sourceChangedBeforeCapture;
         entry.preVariantPath = entry.localPath;
         entry.preVariantConverted = entry.converted;
         entry.originalFileName = entry.fileName;
@@ -2219,6 +2278,29 @@ void AttachmentQueueModel::adoptVariantRendition(Entry &entry,
     entry.state = QStringLiteral("queued");
     entry.error.clear();
     entry.retryable = true;
+    // The rendition gets its own retained snapshot, so dispatch survives
+    // composer destruction like any reviewed bytes; the kept original's
+    // snapshot stays alive for a later restore.
+    {
+        QString category;
+        const QString previousId = entry.artifactId;
+        const QString id = m_artifacts->beginFromFileNow(
+            path, entry.mime, entry.fileName, &category);
+        if (hadKeptOriginal && !previousId.isEmpty()
+            && previousId != entry.preVariantArtifactId)
+            m_artifacts->release(previousId);
+        if (!id.isEmpty()) {
+            entry.artifactId = id;
+            entry.artifactRevision = 1;
+            entry.artifactPath = m_artifacts->pathFor(id, 1);
+            entry.sourceChangedBeforeCapture = false;
+        } else {
+            entry.artifactId.clear();
+            entry.artifactRevision = 0;
+            entry.artifactPath.clear();
+        }
+        entry.artifactPending = false;
+    }
     // A send already requested keeps going; a size choice must not cancel it.
 }
 
@@ -2245,6 +2327,19 @@ bool AttachmentQueueModel::restorePreVariant(Entry &entry)
     entry.sizeBytes = entry.originalSizeBytes;
     entry.width = entry.originalWidth;
     entry.height = entry.originalHeight;
+    if (m_artifacts && !entry.artifactId.isEmpty()
+        && entry.artifactId != entry.preVariantArtifactId)
+        m_artifacts->release(entry.artifactId);
+    entry.artifactId = entry.preVariantArtifactId;
+    entry.artifactRevision = entry.preVariantArtifactRevision;
+    entry.artifactPath = entry.preVariantArtifactPath;
+    entry.sourceChangedBeforeCapture =
+        entry.preVariantSourceChangedBeforeCapture;
+    entry.preVariantArtifactId.clear();
+    entry.preVariantArtifactRevision = 0;
+    entry.preVariantArtifactPath.clear();
+    entry.preVariantSourceChangedBeforeCapture = false;
+    entry.artifactPending = false;
     entry.keptOriginal = false;
     entry.preVariantPath.clear();
     entry.preVariantConverted = false;

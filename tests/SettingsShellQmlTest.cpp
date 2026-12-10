@@ -3612,17 +3612,54 @@ private slots:
     }
 
     // The hidden-images card lists the stored keys with a per-image Show
-    // action, so a full list can be pruned without loading any thumbnails.
+    // action, so a full list can be pruned without loading any thumbnails:
+    // activating one delegate's Show unhides only that key.
     void theHiddenImagesCardListsKeysWithAShowAction()
     {
-        QFile file(QStringLiteral(QML_DIR) + QStringLiteral("/SettingsScreen.qml"));
-        QVERIFY2(file.open(QIODevice::ReadOnly | QIODevice::Text),
-                 "SettingsScreen.qml is not readable");
-        const QString source = QString::fromUtf8(file.readAll());
-        QVERIFY2(source.contains(QStringLiteral("app.mediaVisibility.hiddenKeys")),
-                 "the hidden-images card does not list the stored keys");
-        QVERIFY2(source.contains(QStringLiteral("app.mediaVisibility.show(")),
-                 "the hidden-images card offers no per-image Show action");
+        auto *store = m_controller->mediaVisibility();
+        QVERIFY(store);
+        store->clear();
+        const QString first = QStringLiteral("mxc://hidden-card.test/first");
+        const QString second = QStringLiteral("mxc://hidden-card.test/second");
+        store->hide(first);
+        store->hide(second);
+        QVERIFY(store->isHidden(first));
+        QVERIFY(store->isHidden(second));
+
+        openSection(QStringLiteral("privacy"));
+        auto *list = item("hiddenMediaList");
+        QVERIFY(list);
+        QTRY_VERIFY_WITH_TIMEOUT(list->property("visible").toBool(), 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(list->property("count").toInt(), 2, 3000);
+
+        QQuickItem *showFirst = nullptr;
+        const auto buttons = list->findChildren<QQuickItem *>();
+        for (QQuickItem *candidate : buttons) {
+            if (candidate->property("text").toString()
+                != QStringLiteral("Show"))
+                continue;
+            QQuickItem *delegate = candidate->parentItem();
+            while (delegate && delegate->parentItem() != list)
+                delegate = delegate->parentItem();
+            if (!delegate)
+                continue;
+            for (QQuickItem *sibling : delegate->childItems()) {
+                if (sibling->property("text").toString() == first)
+                    showFirst = candidate;
+            }
+        }
+        QVERIFY2(showFirst, "no Show button was found for the first key");
+        clickItem(showFirst);
+        QTRY_VERIFY_WITH_TIMEOUT(!store->isHidden(first), 3000);
+        QVERIFY2(store->isHidden(second),
+                 "Show unhid a key other than the one it was pressed for");
+        QTRY_COMPARE_WITH_TIMEOUT(list->property("count").toInt(), 1, 3000);
+
+        store->show(second);
+        m_controller->showSettingsSection(QStringLiteral("appearance"));
+        QCoreApplication::processEvents();
+        m_controller->showMain();
+        QCoreApplication::processEvents();
     }
 
     // Every wrapping paragraph in SettingsScreen.qml sets body leading. A
