@@ -2231,8 +2231,8 @@ Rectangle {
             id: identityWarningBanner
             objectName: "identityWarningBanner"
             readonly property int warningCount:
-                app.currentRoomId.length > 0
-                ? app.identityChanges.warningCount(app.currentRoomId) : 0
+                root.pane && root.pane.roomId.length > 0
+                ? app.identityChanges.warningCount(root.pane.roomId) : 0
             Layout.fillWidth: true
             Layout.leftMargin: AppTheme.spacing16
             Layout.rightMargin: AppTheme.spacing16
@@ -2280,7 +2280,7 @@ Rectangle {
                     text: qsTr("Review")
                     kind: "secondary"
                     onClicked: identityReviewDialog.openFor(
-                                   app.currentRoomId, "")
+                                   root.pane.roomId, "")
                     Accessible.role: Accessible.Button
                     Accessible.name: qsTr("Review identity warnings")
                     Accessible.description: qsTr("Opens the list of members whose identity changed.")

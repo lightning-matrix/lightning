@@ -401,13 +401,15 @@ private slots:
         QVERIFY(timeline.open(QIODevice::ReadOnly | QIODevice::Text));
         const QString timelineText = QString::fromUtf8(timeline.readAll());
         QVERIFY(timelineText.contains(
-            QStringLiteral("app.identityChanges.warningCount(app.currentRoomId)")));
+            QStringLiteral("app.identityChanges.warningCount(root.pane.roomId)")));
 
         QFile panel(QStringLiteral(LIGHTNING_SOURCE_DIR "/qml/RoomInfoPanel.qml"));
         QVERIFY(panel.open(QIODevice::ReadOnly | QIODevice::Text));
         const QString panelText = QString::fromUtf8(panel.readAll());
         QVERIFY(panelText.contains(
             QStringLiteral("app.identityChanges.warningKind(")));
+        QVERIFY(panelText.contains(
+            QStringLiteral("app.roomInfo.roomId,")));
         QFile dialogFile(QStringLiteral(LIGHTNING_SOURCE_DIR
                                         "/qml/IdentityReviewDialog.qml"));
         QVERIFY(dialogFile.open(QIODevice::ReadOnly | QIODevice::Text));

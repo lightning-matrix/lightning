@@ -2104,9 +2104,9 @@ Rectangle {
                                 StatusChip {
                                     objectName: "memberIdentityWarningChip"
                                     readonly property string warningKind:
-                                        app.currentRoomId.length > 0
+                                        app.roomInfo.roomId.length > 0
                                         ? app.identityChanges.warningKind(
-                                              app.currentRoomId,
+                                              app.roomInfo.roomId,
                                               member.userId || "")
                                         : ""
                                     visible: warningKind.length > 0
@@ -2119,7 +2119,7 @@ Rectangle {
                                         onTapped: {
                                             if (root.identityReview)
                                                 root.identityReview.openFor(
-                                                    app.currentRoomId,
+                                                    app.roomInfo.roomId,
                                                     member.userId)
                                         }
                                     }
