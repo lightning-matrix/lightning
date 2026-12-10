@@ -121,8 +121,11 @@ private Q_SLOTS:
         QObject *root = loaded.root;
         QCOMPARE(root->property("mode").toString(), QStringLiteral("form"));
 
-        QTRY_VERIFY_WITH_TIMEOUT(
-            named(root, QStringLiteral("removeEmailButton")).size() == 2, 5000);
+        const bool buttonsReady = QTest::qWaitFor(
+            [&root] {
+                return named(root, QStringLiteral("removeEmailButton")).size() == 2;
+            },
+            5000);
         {
             QStringList names;
             for (auto *item : root->findChildren<QQuickItem *>()) {
@@ -132,7 +135,7 @@ private Q_SLOTS:
             }
             auto *repeater = root->findChild<QObject *>(
                 QStringLiteral("emailRepeater"));
-            QVERIFY2(named(root, QStringLiteral("removeEmailButton")).size() == 2,
+            QVERIFY2(buttonsReady,
                      qPrintable(QStringLiteral("repeater=%1 count=%2 names=%3")
                                     .arg(repeater != nullptr
                                              ? QStringLiteral("found")
