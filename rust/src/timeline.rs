@@ -11565,11 +11565,11 @@ mod gallery_tests {
         assert_eq!(registry.release_event_media("$a").unwrap(), 0);
         for key in ["$a", "$a#item1", "$a#edit:$edit"] {
             assert!(registry.media_source(key, false).is_none());
-            assert!(!registry.encrypted_room_media.lock().unwrap().pending.contains_key(key));
+            assert!(!registry.encrypted_room_media.lock().unwrap().private.contains(key));
         }
         for key in ["$ab", "$b"] {
             assert!(registry.media_source(key, false).is_some());
-            assert!(registry.encrypted_room_media.lock().unwrap().pending.contains_key(key));
+            assert!(registry.encrypted_room_media.lock().unwrap().private.contains(key));
         }
     }
 

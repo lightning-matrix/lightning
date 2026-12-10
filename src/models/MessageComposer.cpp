@@ -1005,10 +1005,26 @@ QString MessageComposer::sendThreadRootId() const
 void MessageComposer::onAttachmentQueueFinished(quint64 opId,
                                                 const QString &roomId,
                                                 bool ok,
-                                                const QString &category)
+                                                const QString &category,
+                                                bool accepted,
+                                                const QString &transactionId)
 {
     Q_UNUSED(category);
     m_imagePrep.finished(opId);
+    m_attachments->finishOp(opId);
+    if (accepted && !transactionId.isEmpty()) {
+        for (auto &entry : m_attachments->entries()) {
+            if (entry.opId == opId)
+                entry.sdkTransactionId = transactionId;
+        }
+        for (auto it = m_parkedAttachments.begin();
+             it != m_parkedAttachments.end(); ++it) {
+            for (auto &entry : it.value()) {
+                if (entry.opId == opId)
+                    entry.sdkTransactionId = transactionId;
+            }
+        }
+    }
     if (const auto voiceIt = m_voiceOps.constFind(opId);
         voiceIt != m_voiceOps.constEnd()) {
         const VoiceOp op = voiceIt.value();
