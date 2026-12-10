@@ -73,6 +73,57 @@ private slots:
             QStringLiteral("cleanup=cleanupPending")));
     }
 
+    void reconcileFlagsParse()
+    {
+        int cross = -2;
+        int enabled = -2;
+        int exists = -2;
+        QVERIFY(RestoreRehearsalReport::parseReconcileFlags(
+            QStringLiteral("recovery_reconcile:partly_applied:1:0:1"),
+            &cross, &enabled, &exists));
+        QCOMPARE(cross, 1);
+        QCOMPARE(enabled, 0);
+        QCOMPARE(exists, 1);
+        QVERIFY(RestoreRehearsalReport::parseReconcileFlags(
+            QStringLiteral("recovery_reconcile:no_change:?:?:?"),
+            &cross, &enabled, &exists));
+        QCOMPARE(cross, -1);
+        QCOMPARE(enabled, -1);
+        QCOMPARE(exists, -1);
+        QVERIFY(!RestoreRehearsalReport::parseReconcileFlags(
+            QStringLiteral("ok"), &cross, &enabled, &exists));
+        QVERIFY(!RestoreRehearsalReport::parseReconcileFlags(
+            QStringLiteral("recovery_reconcile:reconciled:1"),
+            &cross, &enabled, &exists));
+    }
+
+    void okNoBackupClassification()
+    {
+        QVERIFY(RestoreRehearsalReport::classifyRecoveryOutcome(
+                    QStringLiteral("ok_no_backup"), true, false, true, true)
+                == RestoreRehearsalReport::Failure::PartialSecretRecovery);
+        QVERIFY(RestoreRehearsalReport::classifyRecoveryOutcome(
+                    QStringLiteral("ok_no_backup"), true, false, true, false)
+                == RestoreRehearsalReport::Failure::MissingBackup);
+        QVERIFY(RestoreRehearsalReport::classifyRecoveryOutcome(
+                    QStringLiteral("ok"), true, true, true, true)
+                == RestoreRehearsalReport::Failure::None);
+    }
+
+    void failedAfterImportIsPartial()
+    {
+        QVERIFY(RestoreRehearsalReport::classifyRecoveryOutcome(
+                    QStringLiteral("failed"), true, false, false, false)
+                == RestoreRehearsalReport::Failure::PartialSecretRecovery);
+        QVERIFY(RestoreRehearsalReport::classifyRecoveryOutcome(
+                    QStringLiteral("failed"), false, false, false, false)
+                == RestoreRehearsalReport::Failure::Unknown);
+        QVERIFY(RestoreRehearsalReport::classifyRecoveryOutcome(
+                    QStringLiteral("nothing_restored"), false, false, true,
+                    false)
+                == RestoreRehearsalReport::Failure::MissingBackup);
+    }
+
     void completeCleanupNeedsEveryStep()
     {
         RestoreRehearsalReport report;

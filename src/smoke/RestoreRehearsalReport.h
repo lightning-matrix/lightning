@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <QStringList>
 
 // Sanitised result contract for the disposable fresh-device restore
 // rehearsal. Inputs are observations only; no room content, key material,
@@ -44,6 +45,49 @@ public:
         m_cleanupRootRemoved = rootRemoved;
     }
     void setFailure(Failure failure) { m_failure = failure; }
+
+    // recovery_reconcile:<verdict>:<cross>:<backupEnabled>:<backupExists>; each flag 1, 0 or -1 (?).
+    static bool parseReconcileFlags(const QString &state, int *crossSigned,
+                                    int *backupEnabled, int *backupExists)
+    {
+        const QStringList parts = state.split(QLatin1Char(':'));
+        if (parts.size() != 5
+            || parts.at(0) != QStringLiteral("recovery_reconcile")) {
+            return false;
+        }
+        const auto flag = [](const QString &part) {
+            if (part == QLatin1String("1")) return 1;
+            if (part == QLatin1String("0")) return 0;
+            return -1;
+        };
+        *crossSigned = flag(parts.at(2));
+        *backupEnabled = flag(parts.at(3));
+        *backupExists = flag(parts.at(4));
+        return true;
+    }
+
+    static Failure classifyRecoveryOutcome(const QString &terminalState,
+                                           bool identityImported,
+                                           bool backupUsable,
+                                           bool backupExistsKnown,
+                                           bool backupExists)
+    {
+        if (terminalState == QLatin1String("ok"))
+            return Failure::None;
+        if (terminalState == QLatin1String("ok_no_backup")) {
+            return backupExistsKnown && !backupExists
+                ? Failure::MissingBackup
+                : Failure::PartialSecretRecovery;
+        }
+        if (identityImported && !backupUsable)
+            return Failure::PartialSecretRecovery;
+        if (backupExistsKnown && !backupExists
+            && (terminalState == QLatin1String("failed")
+                || terminalState == QLatin1String("nothing_restored"))) {
+            return Failure::MissingBackup;
+        }
+        return Failure::Unknown;
+    }
 
     // A restore is exercised only when the fixture was unreadable first and
     // the selected historical markers decrypted afterwards. A partial secret
