@@ -6846,6 +6846,10 @@ Item {
                 }
             }
 
+            // Decoded bytes over the preview budget never load; Open still saves them.
+            readonly property bool tooLargeToPreview: !bridgeFailed
+                && img.status === Image.Error && bridgeSource.length > 0
+                && app.mediaBridge.cachedImageTooLarge(bridgeSource)
             readonly property string resolvedSource:
                 usesBridge ? bridgeSource
                            : root.isSvgImage ? ""
@@ -7116,7 +7120,9 @@ Item {
                          ? qsTr("Media server unreachable — retrying in %1 min")
                                .arg(Math.max(1, Math.ceil(imageBox.retrySeconds / 60)))
                          : qsTr("Image failed to load — click to retry"))
-                      : qsTr("Image unavailable")
+                      : imageBox.tooLargeToPreview
+                        ? qsTr("Image too large to preview — open it to view or save")
+                        : qsTr("Image unavailable")
                 color: AppTheme.textMuted
                 font.pixelSize: AppTheme.textMeta
                 visible: !root.mediaHidden
