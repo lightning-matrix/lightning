@@ -5622,6 +5622,81 @@ false);
         QCoreApplication::processEvents();
     }
 
+    // Nheko compact used a fixed 48px strip while the identity column is two
+    // scaled labels; at the top of the text-size slider the topic was cut in
+    // half by the band's clip. The band now follows the two line boxes.
+    void theCompactHeaderFitsTheTopicInsideItsBandAtEveryTextScale()
+    {
+        AppController controller(AppController::MockBackend);
+        QQmlApplicationEngine engine;
+        QQuickWindow window;
+        QQuickItem *timeline = nullptr;
+        QQuickItem *root = paneWithEvents(controller, engine, window,
+                                          QStringLiteral("!general:example.org"),
+                                          {}, 0, 700, &timeline);
+        QVERIFY(root);
+        controller.settings()->setLayoutPreset(1);
+        QVariantMap room;
+        room.insert(QStringLiteral("name"), QStringLiteral("Minecraft"));
+        room.insert(QStringLiteral("topic"),
+                    QStringLiteral("Cutefunny minecraft server, all welcome"));
+        root->setProperty("currentRoom", room);
+
+        auto *band = root->findChild<QQuickItem *>(QStringLiteral("roomHeaderBand"));
+        auto *identity = root->findChild<QQuickItem *>(
+            QStringLiteral("roomHeaderIdentity"));
+        QVERIFY(band);
+        QVERIFY(identity);
+        const QString topicText = room.value(QStringLiteral("topic")).toString();
+        // Located by its text: the old tree has no objectName to find it by,
+        // and this case has to measure that tree, not skip it.
+        const auto findTopic = [&]() -> QQuickItem * {
+            for (QQuickItem *child : identity->childItems())
+                if (child->property("text").toString() == topicText)
+                    return child;
+            return nullptr;
+        };
+        QTRY_VERIFY2(findTopic() != nullptr, "the room header has no topic label");
+        QQuickItem *topic = findTopic();
+        QVERIFY(topic);
+        QQmlExpression compact(qmlContext(root), root,
+                               QStringLiteral("AppTheme.compactDensity"));
+        QTRY_VERIFY2(compact.evaluate().toBool(),
+                     "the Nheko compact layout did not take");
+        QTRY_VERIFY(topic->isVisible());
+
+        const auto topicFits = [&](double scale) -> QString {
+            QQmlExpression set(qmlContext(root), root,
+                               QStringLiteral("AppTheme.textScale = %1").arg(scale));
+            set.evaluate();
+            QTest::qWait(60);
+            QCoreApplication::processEvents();
+            const QPointF top = topic->mapToItem(band, QPointF(0, 0));
+            const qreal bottom = top.y() + topic->height();
+            if (topic->height() + 0.5 < topic->implicitHeight())
+                return QStringLiteral(
+                    "at textScale %1 the %2px topic label was squeezed to %3px")
+                    .arg(scale).arg(topic->implicitHeight())
+                    .arg(topic->height());
+            if (top.y() < -0.5 || bottom > band->height() + 0.5)
+                return QStringLiteral(
+                    "at textScale %1 the topic label needs %2px and occupies "
+                    "%3..%4px inside a %5px header band")
+                    .arg(scale).arg(topic->implicitHeight())
+                    .arg(top.y()).arg(bottom).arg(band->height());
+            return {};
+        };
+
+        for (const double scale : { 1.0, 1.5 }) {
+            const QString failure = topicFits(scale);
+            QVERIFY2(failure.isEmpty(), qPrintable(failure));
+        }
+        QQmlExpression reset(qmlContext(root), root,
+                             QStringLiteral("AppTheme.textScale = 1.0"));
+        reset.evaluate();
+        controller.settings()->setLayoutPreset(0);
+    }
+
     void aDmHeaderAvatarCarriesThePeersPresenceDot()
     {
         AppController controller(AppController::MockBackend);
