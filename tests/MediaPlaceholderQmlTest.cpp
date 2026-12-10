@@ -1456,8 +1456,15 @@ QtObject {
                                      QStringLiteral("mediaCaptionBody"))
                      .toBool(),
                  "probe sanity: the segmented fixture body is not a caption");
-        auto *segmentBody = segmented.root->findChild<QQuickItem *>(
-            QStringLiteral("messageSegmentText"));
+        QQuickItem *segmentBody = nullptr;
+        for (int i = 0; i < 50 && !(segmentBody && segmentBody->isVisible());
+             ++i) {
+            segmentBody = segmented.root->findChild<QQuickItem *>(
+                QStringLiteral("messageSegmentText"));
+            if (segmentBody && segmentBody->isVisible())
+                break;
+            QTest::qWait(20);
+        }
         QVERIFY(segmentBody != nullptr && segmentBody->isVisible());
 
         setScale(ordinary);
