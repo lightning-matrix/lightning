@@ -64,6 +64,38 @@ Window {
     }
 }
 )QML";
+
+QObject *cardInPopup(QObject *popup, QObject *window, const QString &userId)
+{
+    QQuickItem *list = nullptr;
+    if (auto *content = qvariant_cast<QQuickItem *>(
+            popup->property("contentItem")))
+        list = content->findChild<QQuickItem *>(
+            QStringLiteral("identityCardList"));
+    if (!list) {
+        const auto lists = window->findChildren<QQuickItem *>(
+            QStringLiteral("identityCardList"));
+        for (QQuickItem *candidate : lists) {
+            if (candidate->isVisible()) {
+                list = candidate;
+                break;
+            }
+        }
+    }
+    if (!list)
+        return nullptr;
+    const int count = list->property("count").toInt();
+    for (int i = 0; i < count; ++i) {
+        QQuickItem *item = nullptr;
+        QMetaObject::invokeMethod(list, "itemAtIndex",
+                                  Q_RETURN_ARG(QQuickItem *, item),
+                                  Q_ARG(int, i));
+        if (item && item->objectName()
+                        == QStringLiteral("identityCard_") + userId)
+            return item;
+    }
+    return nullptr;
+}
 }
 
 class RailHiddenActionsTest : public QObject
@@ -197,6 +229,9 @@ private slots:
 
     void onlyTheLayoutHostAnswersALinkAccountChoice()
     {
+        QSettings config;
+        config.setValue(QStringLiteral("labs/concurrentAccounts"), false);
+        config.sync();
         AppController app(AppController::MockBackend, false,
                           labstest::inMemoryKeyring());
         labstest::saveAccountsAndSignInAlice(app);
@@ -264,9 +299,10 @@ private slots:
         QVERIFY(app.property("matrixLinkAccountChoicePending").toBool());
         QCOMPARE(links.count(), 0);
 
-        QObject *card = chooser->findChild<QObject *>(
-            QStringLiteral("identityCard_") + labstest::kBob);
-        QTRY_VERIFY(card);
+        QMetaObject::invokeMethod(chooser, "refreshLabsRows");
+        QObject *card = nullptr;
+        QTRY_VERIFY((card = cardInPopup(chooser, root.get(),
+                                        labstest::kBob)) != nullptr);
         QVERIFY(QMetaObject::invokeMethod(card, "activated"));
         QTRY_COMPARE_WITH_TIMEOUT(links.count(), 1, 20000);
         QCOMPARE(links.first().at(0).toString(), link);
