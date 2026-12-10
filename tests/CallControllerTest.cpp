@@ -1814,7 +1814,9 @@ private Q_SLOTS:
         rtc.refresh(room);
         const quint64 sessionOp = client.lastSessionOp;
         call.setMembershipForTest(room, QString());
-        call.setCallStateForTest(SfuCallController::State::Connected);
+        // Keep the call active but not Connected while the membership arrives;
+        // a Connected session would compare an empty focus plan and reconnect.
+        call.setCallStateForTest(SfuCallController::State::Authorizing);
         call.setOwnIdentityForTest(QStringLiteral("@me:example.org:MEDEV"));
         call.ingestParticipantsForTest(
             { sfuParticipant(hash, QStringLiteral("PA_ALICE"), {}) });
@@ -1832,6 +1834,7 @@ private Q_SLOTS:
         client.answerSession(sessionOp, session);
         QCOMPARE(mediaBlockReason(call, hash),
                  QStringLiteral("device_trust_refused"));
+        call.setCallStateForTest(SfuCallController::State::Connected);
         QVERIFY(blocked.count() > 0);
         QVERIFY(participants.count() > 0);
     }
