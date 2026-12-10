@@ -9911,7 +9911,7 @@ Größe: %3</translation>
 <context>
     <name>DownloadsController</name>
     <message>
-        <location filename="../src/app/DownloadsController.cpp" line="+430"/>
+        <location filename="../src/app/DownloadsController.cpp" line="+435"/>
         <source>Interrupted when Lightning closed. Retrying starts the download from the beginning.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9921,12 +9921,12 @@ Größe: %3</translation>
         <translation>Datei speichern</translation>
     </message>
     <message>
-        <location line="+81"/>
+        <location line="+86"/>
         <source>Lightning can&apos;t save outside its sandbox here. Install xdg-desktop-portal, or allow Lightning to access your Downloads folder.</source>
         <translation>Lightning kann hier nicht außerhalb seiner Sandbox speichern. Installiere xdg-desktop-portal oder erlaube Lightning den Zugriff auf deinen Downloads-Ordner.</translation>
     </message>
     <message>
-        <location line="+233"/>
+        <location line="+254"/>
         <source>Choose a downloads folder</source>
         <translation>Downloads-Ordner auswählen</translation>
     </message>
@@ -43244,7 +43244,7 @@ Vorgeschlagene Zielgruppe
     </message>
     <message>
         <location line="+21"/>
-        <location filename="../qml/TimelinePane.qml" line="+7754"/>
+        <location filename="../qml/TimelinePane.qml" line="+7773"/>
         <source>Remove</source>
         <translation>Entfernen</translation>
     </message>
@@ -43288,8 +43288,8 @@ Vorgeschlagene Zielgruppe
     </message>
     <message>
         <location line="+29"/>
-        <location filename="../qml/TimelinePane.qml" line="-6295"/>
-        <location line="+5803"/>
+        <location filename="../qml/TimelinePane.qml" line="-6314"/>
+        <location line="+5822"/>
         <source>Space</source>
         <translation>Space</translation>
     </message>
@@ -43313,8 +43313,8 @@ Vorgeschlagene Zielgruppe
     </message>
     <message>
         <location filename="../qml/SpaceLobby.qml" line="+142"/>
-        <location filename="../qml/TimelinePane.qml" line="-6728"/>
-        <location line="+7372"/>
+        <location filename="../qml/TimelinePane.qml" line="-6747"/>
+        <location line="+7391"/>
         <source>Room</source>
         <translation>Raum</translation>
     </message>
@@ -43368,7 +43368,7 @@ Vorgeschlagene Zielgruppe
         <translation>%1 auswählen</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-6908"/>
+        <location filename="../qml/TimelinePane.qml" line="-6927"/>
         <source>Seen by 1 person</source>
         <translation>Von 1 Person gesehen</translation>
     </message>
@@ -43494,12 +43494,12 @@ Vorgeschlagene Zielgruppe
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4203"/>
+        <location line="+4222"/>
         <source>Room information</source>
         <translation>Rauminformationen</translation>
     </message>
     <message>
-        <location line="-4192"/>
+        <location line="-4211"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Weitere Raumaktionen</translation>
@@ -43751,8 +43751,13 @@ Vorgeschlagene Zielgruppe
         <translation>Die Suche konnte nicht abgeschlossen werden.</translation>
     </message>
     <message>
-        <location line="+2927"/>
-        <location line="+28"/>
+        <location line="+2943"/>
+        <source>Downloading files…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+30"/>
         <location line="+470"/>
         <source>Loading older messages…</source>
         <translation>Ältere Nachrichten werden geladen …</translation>
@@ -44160,7 +44165,7 @@ Vorgeschlagene Zielgruppe
         <translation>Dateien zum Anhängen hier ablegen</translation>
     </message>
     <message>
-        <location line="-5719"/>
+        <location line="-5738"/>
         <source>Join space</source>
         <translation>Space beitreten</translation>
     </message>

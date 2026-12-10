@@ -9911,7 +9911,7 @@ Size: %3</source>
 <context>
     <name>DownloadsController</name>
     <message>
-        <location filename="../src/app/DownloadsController.cpp" line="+430"/>
+        <location filename="../src/app/DownloadsController.cpp" line="+435"/>
         <source>Interrupted when Lightning closed. Retrying starts the download from the beginning.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9921,12 +9921,12 @@ Size: %3</source>
         <translation>फ़ाइल सहेजें</translation>
     </message>
     <message>
-        <location line="+81"/>
+        <location line="+86"/>
         <source>Lightning can&apos;t save outside its sandbox here. Install xdg-desktop-portal, or allow Lightning to access your Downloads folder.</source>
         <translation>Lightning यहाँ अपने सैंडबॉक्स के बाहर नहीं सहेज सकता। xdg-desktop-portal इंस्टॉल करें, या Lightning को अपने डाउनलोड फ़ोल्डर तक पहुँचने दें।</translation>
     </message>
     <message>
-        <location line="+233"/>
+        <location line="+254"/>
         <source>Choose a downloads folder</source>
         <translation>डाउनलोड फ़ोल्डर चुनें</translation>
     </message>
@@ -43250,12 +43250,12 @@ Proposed audience
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-520"/>
         <location filename="../qml/TimelinePane.qml" line="+322"/>
-        <location line="+5803"/>
+        <location line="+5822"/>
         <source>Space</source>
         <translation>स्पेस</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-5802"/>
+        <location filename="../qml/TimelinePane.qml" line="-5821"/>
         <source>Home</source>
         <translation>होम</translation>
     </message>
@@ -43357,12 +43357,12 @@ Proposed audience
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4203"/>
+        <location line="+4222"/>
         <source>Room information</source>
         <translation>कक्ष जानकारी</translation>
     </message>
     <message>
-        <location line="-4192"/>
+        <location line="-4211"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>रूम की और कार्रवाइयाँ</translation>
@@ -43614,8 +43614,13 @@ Proposed audience
         <translation>खोज पूरी नहीं हो सकी।</translation>
     </message>
     <message>
-        <location line="+2927"/>
-        <location line="+28"/>
+        <location line="+2943"/>
+        <source>Downloading files…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+30"/>
         <location line="+470"/>
         <source>Loading older messages…</source>
         <translation>पुराने संदेश लोड हो रहे हैं…</translation>
@@ -44009,8 +44014,8 @@ Proposed audience
     </message>
     <message>
         <location line="+299"/>
-        <location filename="../qml/TimelinePane.qml" line="-7195"/>
-        <location line="+7372"/>
+        <location filename="../qml/TimelinePane.qml" line="-7214"/>
+        <location line="+7391"/>
         <source>Room</source>
         <translation>कक्ष</translation>
     </message>
@@ -44077,13 +44082,13 @@ Proposed audience
         <translation>रद्द करें</translation>
     </message>
     <message>
-        <location line="-6402"/>
+        <location line="-6421"/>
         <location line="+65"/>
         <source>View profile</source>
         <translation>प्रोफ़ाइल देखें</translation>
     </message>
     <message>
-        <location line="+5622"/>
+        <location line="+5641"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>तस्वीरें (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
@@ -44160,7 +44165,7 @@ Proposed audience
         <translation>संलग्न करने के लिए फ़ाइलें छोड़ें</translation>
     </message>
     <message>
-        <location line="-5719"/>
+        <location line="-5738"/>
         <source>Join space</source>
         <translation>स्पेस में शामिल हों</translation>
     </message>

@@ -5681,7 +5681,9 @@ Rectangle {
                 // status chip, centred where they are, moves below them.
                 anchors.topMargin: {
                     if (pane.pagination.presentationState
-                            === PaginationController.Loading)
+                            === PaginationController.Loading
+                            || (app.downloads
+                                && app.downloads.hasActiveDownloads))
                         return 0
                     const pill = jumpToFirstUnreadButton.visible
                                ? jumpToFirstUnreadButton
@@ -5694,24 +5696,41 @@ Rectangle {
                 z: 15
                 clip: true
                 height: pane.pagination.presentationState
-                        === PaginationController.Hidden ? 0 : 32
+                        === PaginationController.Hidden
+                        ? ((app.downloads
+                            && app.downloads.hasActiveDownloads) ? 3 : 0)
+                        : 32
                 visible: pane.roomId !== ""
-                         && pane.pagination.presentationState
-                            !== PaginationController.Hidden
+                         && (pane.pagination.presentationState
+                             !== PaginationController.Hidden
+                             || (app.downloads
+                                 && app.downloads.hasActiveDownloads))
                 AppProgressBar {
                     objectName: "paginationLoadingBar"
                     visible: pane.pagination.presentationState
                              === PaginationController.Loading
-                    indeterminate: visible
+                             || (app.downloads
+                                 && app.downloads.hasActiveDownloads)
+                    indeterminate: !(app.downloads
+                                     && app.downloads.hasActiveDownloads
+                                     && app.downloads.downloadProgress > 0)
+                    value: app.downloads ? app.downloads.downloadProgress : 0
                     anchors.top: parent.top
                     anchors.left: parent.left
                     anchors.right: parent.right
                     implicitHeight: 3
                     height: 3
-                    Accessible.name: qsTr("Loading older messages…")
+                    Accessible.name: pane.pagination.presentationState
+                                     !== PaginationController.Loading
+                                     && app.downloads
+                                     && app.downloads.hasActiveDownloads
+                                     ? qsTr("Downloading files…")
+                                     : qsTr("Loading older messages…")
                 }
                 Rectangle {
                     visible: pane.pagination.presentationState
+                             !== PaginationController.Hidden
+                             && pane.pagination.presentationState
                              !== PaginationController.Loading
                     anchors.centerIn: parent
                     height: 26

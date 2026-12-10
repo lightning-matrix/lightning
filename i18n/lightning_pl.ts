@@ -9957,7 +9957,7 @@ Rozmiar: %3</translation>
 <context>
     <name>DownloadsController</name>
     <message>
-        <location filename="../src/app/DownloadsController.cpp" line="+430"/>
+        <location filename="../src/app/DownloadsController.cpp" line="+435"/>
         <source>Interrupted when Lightning closed. Retrying starts the download from the beginning.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9967,12 +9967,12 @@ Rozmiar: %3</translation>
         <translation>Zapisz plik</translation>
     </message>
     <message>
-        <location line="+81"/>
+        <location line="+86"/>
         <source>Lightning can&apos;t save outside its sandbox here. Install xdg-desktop-portal, or allow Lightning to access your Downloads folder.</source>
         <translation>Lightning nie może tutaj zapisywać poza swoją piaskownicą. Zainstaluj xdg-desktop-portal lub zezwól aplikacji Lightning na dostęp do folderu Pobrane.</translation>
     </message>
     <message>
-        <location line="+233"/>
+        <location line="+254"/>
         <source>Choose a downloads folder</source>
         <translation>Wybierz folder pobierania</translation>
     </message>
@@ -43458,7 +43458,7 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+21"/>
-        <location filename="../qml/TimelinePane.qml" line="+7754"/>
+        <location filename="../qml/TimelinePane.qml" line="+7773"/>
         <source>Remove</source>
         <translation>Usuń</translation>
     </message>
@@ -43502,8 +43502,8 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+29"/>
-        <location filename="../qml/TimelinePane.qml" line="-6295"/>
-        <location line="+5803"/>
+        <location filename="../qml/TimelinePane.qml" line="-6314"/>
+        <location line="+5822"/>
         <source>Space</source>
         <translation>Przestrzeń</translation>
     </message>
@@ -43519,8 +43519,8 @@ Proponowani odbiorcy
     </message>
     <message>
         <location line="+142"/>
-        <location filename="../qml/TimelinePane.qml" line="-6703"/>
-        <location line="+7372"/>
+        <location filename="../qml/TimelinePane.qml" line="-6722"/>
+        <location line="+7391"/>
         <source>Room</source>
         <translation>Pokój</translation>
     </message>
@@ -43577,7 +43577,7 @@ Proponowani odbiorcy
         <translation>Wybierz %1</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-6908"/>
+        <location filename="../qml/TimelinePane.qml" line="-6927"/>
         <source>Seen by 1 person</source>
         <translation>Widziane przez 1 osobę</translation>
     </message>
@@ -43704,12 +43704,12 @@ Proponowani odbiorcy
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4203"/>
+        <location line="+4222"/>
         <source>Room information</source>
         <translation>Informacje o pokoju</translation>
     </message>
     <message>
-        <location line="-4192"/>
+        <location line="-4211"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Więcej działań w pokoju</translation>
@@ -43977,8 +43977,13 @@ Proponowani odbiorcy
         <translation>Nie udało się ukończyć wyszukiwania.</translation>
     </message>
     <message>
-        <location line="+2927"/>
-        <location line="+28"/>
+        <location line="+2943"/>
+        <source>Downloading files…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+30"/>
         <location line="+470"/>
         <source>Loading older messages…</source>
         <translation>Wczytywanie starszych wiadomości…</translation>

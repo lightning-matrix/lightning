@@ -25,6 +25,11 @@ class DownloadsController : public QObject
     Q_PROPERTY(QString folderDisplay READ folderDisplay
                    NOTIFY configurationChanged)
     Q_PROPERTY(bool customFolder READ customFolder NOTIFY configurationChanged)
+    // Settled over started in the current batch; the fetch is whole-body, so no byte fraction exists.
+    Q_PROPERTY(bool hasActiveDownloads READ hasActiveDownloads
+                   NOTIFY downloadProgressChanged)
+    Q_PROPERTY(qreal downloadProgress READ downloadProgress
+                   NOTIFY downloadProgressChanged)
 
 public:
     struct Sandbox
@@ -60,6 +65,8 @@ public:
     void setDefaultFolderProvider(std::function<QString()> provider);
 
     QVariantList items() const;
+    bool hasActiveDownloads() const;
+    qreal downloadProgress() const;
     bool asksWhereToSave() const;
     bool sandboxRequiresAsking() const { return m_sandboxBlocks; }
     QString folderDisplay() const;
@@ -93,6 +100,7 @@ public:
 
 Q_SIGNALS:
     void itemsChanged();
+    void downloadProgressChanged();
     void configurationChanged();
 
 private:
@@ -145,6 +153,8 @@ private:
     Sandbox m_sandbox;
     bool m_sandboxBlocks = false;
     QList<Item> m_items;
+    int m_batchStarted = 0;
+    int m_batchSettled = 0;
     QString m_accountKey;
     quint64 m_sessionGeneration = 0;
     bool m_restored = false;
