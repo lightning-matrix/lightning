@@ -1284,6 +1284,14 @@ if(HAVE_LIGHTNING_WEBRTC)
         ${LIGHTNING_NOISE_SOURCES})
 endif()
 
+# Windows document helper guard: compiled into the shipped binary on Windows
+# so the job-object implementation is checked by the cross-package build.
+if(WIN32)
+    list(APPEND APP_SOURCES
+        src/app/DocumentWorkerLimitsWindows.h
+        src/app/DocumentWorkerLimitsWindows.cpp)
+endif()
+
 if(LIGHTNING_ENABLE_LOCAL_AI)
     list(APPEND APP_SOURCES
         src/ai/AiTypes.h
@@ -2611,6 +2619,25 @@ if(BUILD_TESTING)
             "-DHELPER_GENERATED=${_document_worker_generated}"
             "-DPROTOCOL_SOURCE_INDEX=${_document_worker_protocol_source_index}"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/DocumentWorkerLayoutTest.cmake")
+
+    # Windows platform guard: a helper that exceeds the 256 MiB process-memory
+    # ceiling, its CPU budget or its handshake deadline must be terminated and
+    # reaped, and refusal must happen before any payload is sent.
+    add_executable(document-worker-windows-budget-fixture
+        tests/DocumentWorkerWindowsBudgetFixture.cpp)
+    qt_add_executable(document-worker-windows-limits-test
+        tests/DocumentWorkerWindowsLimitsTest.cpp
+        src/app/DocumentWorkerLimitsWindows.cpp)
+    target_include_directories(document-worker-windows-limits-test PRIVATE src)
+    target_compile_definitions(document-worker-windows-limits-test PRIVATE
+        LIGHTNING_DOCUMENT_WORKER_PROTOCOL_VERSION=${LIGHTNING_DOCUMENT_WORKER_PROTOCOL_VERSION}
+        DOCUMENT_WORKER_WINDOWS_FIXTURE="$<TARGET_FILE:document-worker-windows-budget-fixture>")
+    target_link_libraries(document-worker-windows-limits-test
+        PRIVATE Qt6::Core Qt6::Test)
+    add_dependencies(document-worker-windows-limits-test
+        document-worker-windows-budget-fixture)
+    add_test(NAME document-worker-windows-limits
+        COMMAND document-worker-windows-limits-test)
 
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         # Linux platform guard: the helper runs under RLIMIT_AS/RLIMIT_CPU
