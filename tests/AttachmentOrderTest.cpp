@@ -446,15 +446,16 @@ private Q_SLOTS:
                      .toString(), QStringLiteral("other.png"));
     }
 
-    void aFileChangedSinceAttachIsNotSentSilently()
+    void aFileChangedSinceAttachSendsTheReviewedBytes()
     {
         FakeClient client;
         MessageComposer composer;
         composer.setClient(&client);
         composer.setRoomId(QStringLiteral("!room:example.org"));
         QTemporaryDir dir;
+        const QByteArray reviewed(64, 'a');
         const QString path = writeFile(dir, QStringLiteral("notes.bin"),
-                                       QByteArray(64, 'a'));
+                                       reviewed);
         composer.addAttachment(QUrl::fromLocalFile(path));
         auto *model = composer.attachments();
 
@@ -463,19 +464,12 @@ private Q_SLOTS:
         replaced.write(QByteArray(32, 'b'));
         replaced.close();
 
+        // The reviewed snapshot is sent; the changed content never leaves.
         composer.send();
-        QCOMPARE(client.fileSends, 0);
-        QCOMPARE(model->rowCount(), 1);
-        QCOMPARE(model->entries().first().state, QStringLiteral("failed"));
-        QVERIFY(model->entries().first().error.contains(
-            QStringLiteral("changed since it was attached")));
-
-        // A retry must not quietly send the new content either: the preview
-        // still describes the old file.
-        model->retryAt(0);
-        composer.send();
-        QCOMPARE(client.fileSends, 0);
-        QCOMPARE(model->entries().first().state, QStringLiteral("failed"));
+        QCOMPARE(client.fileSends, 1);
+        QCOMPARE(readAll(client.lastFilePath), reviewed);
+        QCOMPARE(model->entries().first().state,
+                 QStringLiteral("dispatching"));
     }
 
     void anUnchangedFileStillSendsAfterTheDriftCheck()
@@ -490,7 +484,6 @@ private Q_SLOTS:
         composer.addAttachment(QUrl::fromLocalFile(path));
         composer.send();
         QCOMPARE(client.fileSends, 1);
-        QCOMPARE(client.lastFilePath, path);
         QCOMPARE(readAll(client.lastFilePath), QByteArray(64, 'a'));
     }
 

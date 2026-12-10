@@ -1872,7 +1872,7 @@ private Q_SLOTS:
 
     // A file replaced after the tray admitted it must not be uploaded under
     // the preview the user reviewed.
-    void aThreadAttachmentChangedSinceAttachIsNotUploaded()
+    void aThreadAttachmentChangedSinceAttachUploadsTheReviewedBytes()
     {
         MockMatrixClient client;
         QVERIFY(login(client));
@@ -1893,6 +1893,13 @@ private Q_SLOTS:
         }
         controller.addAttachment(QUrl::fromLocalFile(path));
         QCOMPARE(controller.attachments()->rowCount(), 1);
+        QByteArray reviewedBytes;
+        {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            reviewedBytes = file.readAll();
+        }
+        QVERIFY(!reviewedBytes.isEmpty());
 
         {
             QFile file(path);
@@ -1900,14 +1907,10 @@ private Q_SLOTS:
             QVERIFY(QImage(32, 32, QImage::Format_RGB32).save(&file, "PNG"));
         }
 
+        // The snapshot taken at admission uploads; the replacement does not.
         controller.sendText(QString{});
-        QCOMPARE(client.threadAttachmentCallsForTest(), 0);
-        QCOMPARE(controller.attachments()->rowCount(), 1);
-        const auto &entry = controller.attachments()->entries().first();
-        QCOMPARE(entry.state, QStringLiteral("failed"));
-        QVERIFY2(entry.error.contains(QStringLiteral("changed since it was "
-                                                     "attached")),
-                 qPrintable(entry.error));
+        QCOMPARE(client.threadAttachmentCallsForTest(), 1);
+        QCOMPARE(client.lastThreadAttachmentBytesForTest(), reviewedBytes);
     }
 
     void anUnchangedThreadAttachmentStillUploads()

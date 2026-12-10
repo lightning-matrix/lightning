@@ -637,6 +637,9 @@ void AttachmentQueueModel::onArtifactReady(const QString &id, quint64 revision,
     entry->artifactPending = false;
     entry->artifactRevision = revision;
     entry->artifactPath = m_artifacts->pathFor(id, revision);
+    if (!entry->localPath.isEmpty() && !entry->converted)
+        entry->sourceChangedBeforeCapture =
+            sourceFileChanged(*entry, entry->localPath);
     entry->sizeBytes = byteLength;
     if (entry->mime.isEmpty())
         classifyFromArtifact(*entry);
@@ -818,6 +821,10 @@ bool AttachmentQueueModel::sourceChangedSinceAttach(const Entry &entry) const
 {
     if (entry.converted || entry.localPath.isEmpty())
         return false;
+    // An owned snapshot captured at admission is what will be sent; only a
+    // change that landed during its capture can have polluted it.
+    if (!entry.artifactPath.isEmpty())
+        return entry.sourceChangedBeforeCapture;
     return sourceFileChanged(entry, entry.localPath);
 }
 

@@ -27,7 +27,7 @@ Dialog {
     property var openerTarget: null
     property bool openerCaptured: false
     property string openedRoomId: ""
-    property string openedAccountId: 
+    property string openedAccountId: ""
 
     function openFor(snapshot) {
         openerPane = pane
@@ -88,7 +88,7 @@ Dialog {
             }
             if (!prepared.ready)
                 return
-            root.scheduleError = 
+            root.scheduleError = ""
             message.media = prepared.media
             if (prepared.captioned)
                 message.body = ""

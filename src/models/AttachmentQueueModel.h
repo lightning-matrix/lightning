@@ -97,6 +97,9 @@ public:
         // replacement with the same size and mtime is still caught.
         quint64 sourceDevice = 0;
         quint64 sourceInode = 0;
+        // The source changed while its snapshot was being captured, so the
+        // snapshot may hold bytes the user never reviewed.
+        bool sourceChangedBeforeCapture = false;
         QString posterTag;
         QByteArray poster;
         int posterWidth = 0;

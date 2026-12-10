@@ -3994,9 +3994,10 @@ private Q_SLOTS:
         QCOMPARE(QFileInfo(sent.localPath).size(), renditionBytes);
         QCOMPARE(readAll(path), originalBytes);
 
+        const QByteArray renditionData = readAll(sent.localPath);
         composer.send();
         QCOMPARE(client.fileSends, 1);
-        QCOMPARE(client.lastFilePath, sent.localPath);
+        QCOMPARE(readAll(client.lastFilePath), renditionData);
         QCOMPARE(readAll(client.lastFilePath).size(), int(renditionBytes));
         Q_EMIT client.attachmentQueueFinished(
             client.lastOpId, QStringLiteral("!room:example.org"), true, {});
@@ -4080,7 +4081,7 @@ private Q_SLOTS:
         const QString rendition = queue->entries().first().localPath;
         composer.send();
         QCOMPARE(client.fileSends, 1);
-        QCOMPARE(client.lastFilePath, rendition);
+        QCOMPARE(readAll(client.lastFilePath), readAll(rendition));
         QImage uploaded;
         QVERIFY(uploaded.loadFromData(readAll(client.lastFilePath)));
         QCOMPARE(uploaded.size(), QSize(600, 400));
@@ -4184,7 +4185,7 @@ private Q_SLOTS:
         const QString rendition = queue->entries().first().localPath;
         composer.send();
         QCOMPARE(client.fileSends, 1);
-        QCOMPARE(client.lastFilePath, rendition);
+        QCOMPARE(readAll(client.lastFilePath), readAll(rendition));
         QCOMPARE(readAll(client.lastFilePath).size(), int(balancedBytes));
     }
 
@@ -4428,7 +4429,7 @@ private Q_SLOTS:
         QCOMPARE(queue->entries().first().converted, false);
     }
 
-    void aSameStatReplacementIsNotSent()
+    void aSameStatReplacementSendsTheReviewedBytes()
     {
         FakeClient client;
         MessageComposer composer;
@@ -4443,19 +4444,22 @@ private Q_SLOTS:
         auto *queue = composer.attachments();
         QVERIFY(replaceWithSameStatFile(dir, path, second));
 
+        // The snapshot taken at admission is sent, never the replacement.
         composer.send();
-        QCOMPARE(client.fileSends, 0);
-        QCOMPARE(queue->entries().first().state, QStringLiteral("failed"));
-        QVERIFY(queue->entries().first().error.contains(
-            QStringLiteral("changed since it was attached")));
+        QCOMPARE(client.fileSends, 1);
+        QCOMPARE(readAll(client.lastFilePath), first);
+        QCOMPARE(queue->entries().first().state,
+                 QStringLiteral("dispatching"));
+        Q_EMIT client.attachmentQueueFinished(
+            client.lastOpId, QStringLiteral("!room:example.org"), true, {});
 
         // Control: an untouched file still uploads.
         const QString clean = writeFile(dir, QStringLiteral("clean.jpg"),
                                         gradientJpeg(640, 480, 95));
         composer.addAttachment(QUrl::fromLocalFile(clean));
         composer.send();
-        QCOMPARE(client.fileSends, 1);
-        QCOMPARE(client.lastFilePath, clean);
+        QCOMPARE(client.fileSends, 2);
+        QCOMPARE(readAll(client.lastFilePath), readAll(clean));
     }
 
     // A size choice is a change of what will be sent, not a reason to drop a
@@ -4493,7 +4497,7 @@ private Q_SLOTS:
         Q_EMIT client.attachmentQueueFinished(
             client.lastOpId, QStringLiteral("!room:example.org"), true, {});
         QCOMPARE(client.fileSends, 2);
-        QCOMPARE(client.lastFilePath, rendition);
+        QCOMPARE(readAll(client.lastFilePath), readAll(rendition));
     }
 
     // The menu must keep referring to the attachment it was opened for, even
@@ -4658,7 +4662,7 @@ private Q_SLOTS:
         const QString rendition = entry.localPath;
         QVERIFY2(rendition != second,
                  "the original was uploaded instead of the chosen copy");
-        QCOMPARE(client.lastFilePath, rendition);
+        QCOMPARE(readAll(client.lastFilePath), readAll(rendition));
         QCOMPARE(readAll(rendition).size(), int(entry.sizeBytes));
         QVERIFY(entry.sizeBytes < QFileInfo(second).size());
     }
@@ -4738,7 +4742,7 @@ private Q_SLOTS:
             QVERIFY2(original.value(QStringLiteral("error")).toString().isEmpty(),
                      qPrintable(original.value(QStringLiteral("error")).toString()));
             QCOMPARE(client.fileSends, 1);
-            QCOMPARE(client.lastFilePath, big);
+            QCOMPARE(readAll(client.lastFilePath), readAll(big));
             QVERIFY(queue->entries().at(0).sendRequested);
             QCOMPARE(queue->entries().at(0).state,
                      QStringLiteral("dispatching"));
@@ -4756,7 +4760,7 @@ private Q_SLOTS:
         // Later queued sends progress once the first upload lands.
         Q_EMIT client.attachmentQueueFinished(client.lastOpId, room, true, {});
         QTRY_COMPARE_WITH_TIMEOUT(client.fileSends, 2, 30000);
-        QCOMPARE(client.lastFilePath, small);
+        QCOMPARE(readAll(client.lastFilePath), readAll(small));
     }
 
     // Same size and mtime with a new identity: ordinary send and queued
@@ -4820,7 +4824,7 @@ private Q_SLOTS:
         composer.addAttachment(QUrl::fromLocalFile(clean));
         composer.send();
         QCOMPARE(client.fileSends, 1);
-        QCOMPARE(client.lastFilePath, clean);
+        QCOMPARE(readAll(client.lastFilePath), readAll(clean));
     }
 
     // A highly compressible photo can be under the byte threshold and still

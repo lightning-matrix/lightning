@@ -2615,9 +2615,9 @@ private slots:
         m_controller->setCurrentRoomId(previousRoom);
     }
 
-    // A stale attachment refuses the whole schedule before any side effect;
-    // re-attaching the intended file lets a retry schedule everything.
-    void sendLaterRefusesAStaleAttachmentAndRetriesAfterReattach()
+    // A source changed after admission does not block the schedule: the
+    // reviewed snapshot taken at admission is what gets scheduled.
+    void sendLaterSchedulesTheReviewedBytesWhenASourceChangedAfterAttach()
     {
         const QString previousRoom = m_controller->currentRoomId();
         m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
@@ -2660,26 +2660,10 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(bar, "openSendLater"));
         QTRY_VERIFY(dialog->property("visible").toBool());
         QVERIFY(QMetaObject::invokeMethod(dialog, "submit"));
-
-        QVERIFY2(dialog->property("visible").toBool(),
-                 "a stale attachment closed the schedule dialog");
-        QVERIFY2(dialog->property("scheduleError").toString()
-                     .contains(QStringLiteral("changed")),
-                 qPrintable(dialog->property("scheduleError").toString()));
-        QCOMPARE(composer->text(), QStringLiteral("later text"));
-        QCOMPARE(queue->rowCount(), 2);
-        QCOMPARE(roomPending(), 0);
-
-        // Replace the stale file and attach the current version, then retry.
-        queue->removeAt(1);
-        const QString fresh = writeFile(dir, QStringLiteral("stale.txt"),
-                                        QByteArrayLiteral("intended"));
-        QVERIFY(!fresh.isEmpty());
-        composer->addAttachment(QUrl::fromLocalFile(fresh));
-        QTRY_COMPARE(queue->rowCount(), 2);
-        QVERIFY(QMetaObject::invokeMethod(dialog, "submit"));
-        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTRY_VERIFY2(!dialog->property("visible").toBool(),
+                     qPrintable(dialog->property("scheduleError").toString()));
         QTRY_VERIFY(!composer->hasAttachments());
+        QCOMPARE(roomPending(), 2);
 
         QStringList names;
         QStringList ids;
