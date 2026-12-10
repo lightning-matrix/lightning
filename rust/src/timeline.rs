@@ -4935,6 +4935,12 @@ async fn open_context_task(
         Arc::new(Mutex::new(HashSet::new()));
     fetch_missing_reply_details(&timeline, items.iter(), &reply_details_fetched);
 
+    recover_keys_for_utds(
+        &registry, &client, &room_id, &timeline,
+        utd_sessions_in(items.iter()), RecoveryScope::Context(context_gen),
+        lifecycle,
+    );
+
     let mut snapshot: Vec<serde_json::Value> =
         items.iter().map(|item| item_to_json(item, &room_id, &own_user, &registry)).collect();
     annotate_room_gone_rows(&room, &mut snapshot).await;
@@ -4957,6 +4963,11 @@ async fn open_context_task(
         for diff in diffs {
             let changed = diff_items(&diff);
             fetch_missing_reply_details(&timeline, changed.iter(), &reply_details_fetched);
+            recover_keys_for_utds(
+                &registry, &client, &room_id, &timeline,
+                utd_sessions_in(changed.iter()), RecoveryScope::Context(context_gen),
+                lifecycle,
+            );
             let base = json!({
                 "type": "context_diff",
                 "room_id": room_id,
@@ -8651,6 +8662,7 @@ fn classify_backup_error(err: &matrix_sdk::Error) -> BackupOutcome {
 pub(crate) enum RecoveryScope {
     Room(u64),
     Thread { root_event_id: String, generation: u64 },
+    Context(u64),
 }
 
 fn recover_keys_for_utds(
@@ -8671,9 +8683,9 @@ fn recover_keys_for_utds(
     let timeline = Arc::clone(timeline);
     let room_id = room_id.to_owned();
     tokio::spawn(async move {
-        // Room and thread timelines have separate generations; answering to the
-        // wrong one lets a late callback mutate the next timeline. The caller
-        // names which.
+        // Room, thread and context timelines have separate generations; answering
+        // to the wrong one lets a late callback mutate the next timeline. The
+        // caller names which.
         let current = |registry: &Arc<TimelineRegistry>| match &scope {
             RecoveryScope::Room(generation) => {
                 registry.view_current(&room_id, *generation, lifecycle)
@@ -8682,6 +8694,9 @@ fn recover_keys_for_utds(
                 registry.thread_view_current(
                     &room_id, root_event_id, *generation, lifecycle,
                 )
+            }
+            RecoveryScope::Context(generation) => {
+                registry.context_current(*generation, lifecycle)
             }
         };
         let fresh = |registry: &Arc<TimelineRegistry>| {
@@ -12731,5 +12746,379 @@ mod hidden_event_tests {
             "no_key"
         );
         assert_eq!(super::utd_category(&EncryptedMessage::Unknown), "no_key");
+    }
+}
+
+#[cfg(test)]
+mod context_utd_tests {
+    use super::TimelineRegistry;
+    use crate::EventQueueRef;
+    use matrix_sdk::deserialized_responses::TimelineEvent;
+    use matrix_sdk::ruma::api::client::sync::sync_events::v5;
+    use matrix_sdk::ruma::events::AnySyncTimelineEvent;
+    use matrix_sdk::ruma::serde::Raw;
+    use matrix_sdk::ruma::RoomId;
+    use matrix_sdk::test_utils::mocks::{MatrixMockServer, RoomContextResponseTemplate};
+    use matrix_sdk::Client;
+    use matrix_sdk_base::crypto::store::types::BackupDecryptionKey;
+    use matrix_sdk_base::RequestedRequiredStates;
+    use serde_json::{json, Value};
+    use std::collections::VecDeque;
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    const ROOM: &str = "!context:localhost";
+
+    fn encrypted(event_id: &str, session: &str, ts: u64) -> Value {
+        json!({
+            "event_id": event_id,
+            "origin_server_ts": ts,
+            "sender": "@them:localhost",
+            "type": "m.room.encrypted",
+            "content": {
+                "algorithm": "m.megolm.v1.aes-sha2",
+                "ciphertext": "AwgAEpABhetEzzZzyYrxtEVUtlJnZtJcURBlQUQJ9irVeklCTs06LwgTMQj61PMUS4Vy\
+                               YOX+PD67+hhU40/8olOww+Ud0m2afjMjC3wFX+4fFfSkoWPVHEmRVucfcdSF1RSB4EmK\
+                               PIP4eo1X6x8kCIMewBvxl2sI9j4VNvDvAN7M3zkLJfFLOFHbBviI4FN7hSFHFeM739Zg\
+                               iwxEs3hIkUXEiAfrobzaMEM/zY7SDrTdyffZndgJo7CZOVhoV6vuaOhmAy4X2t4UnbuV\
+                               JGJjKfV57NAhp8W+9oT7ugwO",
+                "device_id": "KIUVQQSDTM",
+                "sender_key": "LvryVyoCjdONdBCi2vvoSbI34yTOx7YrCFACUEKoXnc",
+                "session_id": session
+            }
+        })
+    }
+
+    fn parsed(value: &Value) -> Raw<AnySyncTimelineEvent> {
+        Raw::from_json_string(value.to_string()).unwrap()
+    }
+
+    async fn test_client(server: &MatrixMockServer) -> Client {
+        let client = server
+            .client_builder()
+            .on_builder(|builder| {
+                let mut settings = crate::encryption_settings();
+                settings.backup_download_strategy =
+                    matrix_sdk::encryption::BackupDownloadStrategy::Manual;
+                builder.with_encryption_settings(settings)
+            })
+            .build()
+            .await;
+        client.encryption().wait_for_e2ee_initialization_tasks().await;
+        client.event_cache().subscribe().expect("event cache");
+        client
+    }
+
+    async fn sync_room(client: &Client, events: &[Value]) {
+        let mut response = v5::Response::new("pos-1".to_owned());
+        let mut entry = v5::response::Room::default();
+        entry.required_state = vec![Raw::from_json_string(
+            json!({
+                "type": "m.room.encryption", "state_key": "",
+                "event_id": "$encryption", "origin_server_ts": 1_698_579_035_000u64,
+                "sender": "@them:localhost",
+                "content": { "algorithm": "m.megolm.v1.aes-sha2" }
+            })
+            .to_string(),
+        )
+        .unwrap()];
+        entry.timeline = events.iter().map(parsed).collect();
+        response.rooms.insert(
+            RoomId::parse(ROOM).unwrap(),
+            entry,
+        );
+        client
+            .process_sliding_sync_test_helper(&response, &RequestedRequiredStates::default())
+            .await
+            .expect("sync processed");
+    }
+
+    async fn mount_context(server: &MatrixMockServer, event: &Value) {
+        let event = TimelineEvent::from_plaintext(parsed(event));
+        server
+            .mock_room_event_context()
+            .match_event_id()
+            .ok(RoomContextResponseTemplate::new(event))
+            .mount()
+            .await;
+    }
+
+    async fn enable_backup(client: &Client) {
+        let machine = client.olm_machine_for_testing().await;
+        let backup = machine.as_ref().expect("olm machine").backup_machine();
+        let key = BackupDecryptionKey::new();
+        let public = key.megolm_v1_public_key();
+        public.set_version("1".to_owned());
+        backup
+            .save_decryption_key(Some(key), Some("1".to_owned()))
+            .await
+            .expect("backup key stored");
+        backup.enable_backup_v1(public).await.expect("backup enabled");
+    }
+
+    fn queue() -> EventQueueRef {
+        Arc::new(Mutex::new(VecDeque::new()))
+    }
+
+    fn bootstrap_states(events: &EventQueueRef) -> Vec<String> {
+        let guard = events.lock().unwrap();
+        guard
+            .iter()
+            .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
+            .filter(|value| {
+                value["type"] == "crypto_bootstrap"
+                    && value["kind"] == "auto_key_recovery"
+            })
+            .filter_map(|value| value["state"].as_str().map(str::to_owned))
+            .collect()
+    }
+
+    async fn wait_for_state(events: &EventQueueRef, wanted: &str) -> Vec<String> {
+        let deadline = Instant::now() + Duration::from_secs(12);
+        loop {
+            let states = bootstrap_states(events);
+            if states.iter().any(|state| state == wanted) {
+                return states;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "no auto_key_recovery {wanted}; saw {states:?}"
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+
+    async fn session_requests(server: &MatrixMockServer) -> Vec<String> {
+        server
+            .server()
+            .received_requests()
+            .await
+            .unwrap_or_default()
+            .iter()
+            .filter(|request| request.method.as_str() == "GET")
+            .filter_map(|request| request.url.path().rsplit('/').next().map(str::to_owned))
+            .filter(|last| last.starts_with("s-"))
+            .collect()
+    }
+
+    async fn wait_for_session(server: &MatrixMockServer, session: &str) -> Vec<String> {
+        let deadline = Instant::now() + Duration::from_secs(12);
+        loop {
+            let sessions = session_requests(server).await;
+            if sessions.iter().any(|seen| seen == session) {
+                return sessions;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "{session} was never fetched; saw {sessions:?}"
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+
+    fn runtime() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .expect("runtime")
+    }
+
+    #[test]
+    fn the_context_recovery_gate_checks_the_context_generation() {
+        let source = include_str!("timeline.rs");
+        let recovery = source
+            .split("fn recover_keys_for_utds(")
+            .nth(1)
+            .expect("recover_keys_for_utds is gone");
+        let arm = concat!("RecoveryScope::Context(", "generation) =>");
+        let current = concat!("registry.context_current(", "*generation, lifecycle)");
+        assert!(
+            recovery.contains(arm) && recovery.contains(current),
+            "a context recovery pass is not gated on its context generation"
+        );
+        let context = source
+            .split("async fn open_context_task(")
+            .nth(1)
+            .expect("open_context_task is gone");
+        let call = concat!("RecoveryScope::Context(", "context_gen)");
+        assert_eq!(
+            context.matches(call).count(),
+            2,
+            "the context view must recover its first page and later diffs"
+        );
+    }
+
+    #[test]
+    fn a_context_view_recovers_its_undecryptable_rows() {
+        let runtime = runtime();
+        runtime.block_on(async {
+            let server = MatrixMockServer::new().await;
+            let client = test_client(&server).await;
+            let event = encrypted("$ctx-a:localhost", "s-a", 1_700_000_000_000);
+            sync_room(&client, std::slice::from_ref(&event)).await;
+            mount_context(&server, &event).await;
+
+            let events = queue();
+            let registry = Arc::new(TimelineRegistry::new(events.clone()));
+            registry.open_context(
+                &runtime,
+                client.clone(),
+                ROOM.to_owned(),
+                "$ctx-a:localhost".to_owned(),
+            );
+
+            let states = wait_for_state(&events, "skipped_no_backup_key").await;
+            assert_eq!(
+                states
+                    .iter()
+                    .filter(|state| state.as_str() == "skipped_no_backup_key")
+                    .count(),
+                1
+            );
+        });
+    }
+
+    #[test]
+    fn a_context_view_waits_for_the_recovery_grace_before_fetching() {
+        let runtime = runtime();
+        runtime.block_on(async {
+            let server = MatrixMockServer::new().await;
+            let client = test_client(&server).await;
+            enable_backup(&client).await;
+            let event = encrypted("$ctx-a:localhost", "s-a", 1_700_000_000_000);
+            sync_room(&client, std::slice::from_ref(&event)).await;
+            mount_context(&server, &event).await;
+
+            let events = queue();
+            let registry = Arc::new(TimelineRegistry::new(events.clone()));
+            registry.open_context(
+                &runtime,
+                client.clone(),
+                ROOM.to_owned(),
+                "$ctx-a:localhost".to_owned(),
+            );
+
+            tokio::time::sleep(Duration::from_millis(600)).await;
+            assert!(
+                bootstrap_states(&events).is_empty(),
+                "the fallback ran inside the grace period"
+            );
+            assert!(
+                session_requests(&server).await.is_empty(),
+                "a session was fetched inside the grace period"
+            );
+
+            wait_for_state(&events, "started").await;
+            wait_for_session(&server, "s-a").await;
+        });
+    }
+
+    #[test]
+    fn closing_a_context_drops_its_pending_pass_and_the_next_one_runs() {
+        let runtime = runtime();
+        runtime.block_on(async {
+            let server = MatrixMockServer::new().await;
+            let client = test_client(&server).await;
+            enable_backup(&client).await;
+            let first = encrypted("$ctx-a:localhost", "s-a", 1_700_000_000_000);
+            let second = encrypted("$ctx-b:localhost", "s-b", 1_700_000_001_000);
+            sync_room(&client, &[first.clone(), second.clone()]).await;
+            mount_context(&server, &first).await;
+            mount_context(&server, &second).await;
+
+            let events = queue();
+            let registry = Arc::new(TimelineRegistry::new(events.clone()));
+            registry.open_context(
+                &runtime,
+                client.clone(),
+                ROOM.to_owned(),
+                "$ctx-a:localhost".to_owned(),
+            );
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            registry.close_context();
+            registry.open_context(
+                &runtime,
+                client.clone(),
+                ROOM.to_owned(),
+                "$ctx-b:localhost".to_owned(),
+            );
+
+            wait_for_state(&events, "started").await;
+            let fetched = wait_for_session(&server, "s-b").await;
+            assert!(
+                !fetched.iter().any(|session| session == "s-a"),
+                "a closed context fetched its key: {fetched:?}"
+            );
+        });
+    }
+
+    #[test]
+    fn a_recovery_pass_marks_at_most_32_of_33_sessions() {
+        let runtime = runtime();
+        runtime.block_on(async {
+            let server = MatrixMockServer::new().await;
+            let client = test_client(&server).await;
+            enable_backup(&client).await;
+            sync_room(&client, &[]).await;
+
+            let queue = queue();
+            let registry = Arc::new(TimelineRegistry::new(queue));
+            registry
+                .open_room_view(&runtime, client.clone(), ROOM.to_owned())
+                .expect("room view opened");
+
+            let deadline = Instant::now() + Duration::from_secs(12);
+            let (room_gen, timeline) = loop {
+                let view = {
+                    let guard = registry.views.lock().unwrap();
+                    guard.get(ROOM).and_then(|view| {
+                        view.timeline
+                            .clone()
+                            .map(|timeline| (view.room_gen, timeline))
+                    })
+                };
+                if let Some(view) = view {
+                    break view;
+                }
+                assert!(Instant::now() < deadline, "the room view never became ready");
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            };
+            let lifecycle = registry.lifecycle();
+            let sessions: Vec<String> = (0..33).map(|i| format!("s-{i:02}")).collect();
+            super::recover_keys_for_utds(
+                &registry,
+                &client,
+                ROOM,
+                &timeline,
+                sessions,
+                super::RecoveryScope::Room(room_gen),
+                lifecycle,
+            );
+
+            let deadline = Instant::now() + Duration::from_secs(2);
+            loop {
+                let marked = {
+                    let guard = registry.backup_download_attempts.lock().unwrap();
+                    guard
+                        .marks
+                        .keys()
+                        .filter(|key| {
+                            key.rsplit('\u{1f}')
+                                .next()
+                                .is_some_and(|session| session.starts_with("s-"))
+                        })
+                        .count()
+                };
+                if marked >= 32 || Instant::now() >= deadline {
+                    assert_eq!(
+                        marked, 32,
+                        "one pass marked {marked} sessions, expected 32"
+                    );
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        });
     }
 }
