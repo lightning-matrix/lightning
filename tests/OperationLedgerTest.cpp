@@ -2589,17 +2589,20 @@ private Q_SLOTS:
         QSignalSpy finished(&client, &MatrixClient::backupActionFinished);
         QCOMPARE(client.admitOperationForTest(
                      71, matrix::operations::Family::Identity,
-                     QStringLiteral("backup_action")),
+                     QStringLiteral("enable")),
                  71ull);
         QJsonObject succeeded =
             typedResult(QStringLiteral("backup_action_result"), 71, true);
         succeeded.insert(QStringLiteral("action"), QStringLiteral("enable"));
         succeeded.insert(QStringLiteral("recovery_key"), QString());
+        succeeded.insert(QStringLiteral("key_id"), QStringLiteral("public-key-id"));
         deliver(client, succeeded);
         QCOMPARE(finished.count(), 1);
         QCOMPARE(finished.at(0).at(0).toULongLong(), 71ull);
         QCOMPARE(finished.at(0).at(1).toString(), QStringLiteral("enable"));
         QCOMPARE(finished.at(0).at(2).toBool(), true);
+        QCOMPARE(finished.at(0).at(5).toString(),
+                 QStringLiteral("public-key-id"));
 
         QJsonObject failed =
             typedResult(QStringLiteral("backup_action_result"), 71, false);
@@ -2617,7 +2620,7 @@ private Q_SLOTS:
         QSignalSpy finished(&client, &MatrixClient::backupActionFinished);
         QCOMPARE(client.admitOperationForTest(
                      72, matrix::operations::Family::Identity,
-                     QStringLiteral("cross_signing")),
+                     QStringLiteral("reset_cross_signing")),
                  72ull);
         QJsonObject cancelled =
             typedResult(QStringLiteral("backup_action_result"), 72, false);
@@ -2644,12 +2647,14 @@ private Q_SLOTS:
         QSignalSpy finished(&client, &MatrixClient::backupActionFinished);
         QCOMPARE(client.admitOperationForTest(
                      73, matrix::operations::Family::Identity,
-                     QStringLiteral("cross_signing")),
+                     QStringLiteral("setup_cross_signing")),
                  73ull);
         deliver(client, genericOutcome(73, QStringLiteral("identity"),
                                        QStringLiteral("panicked")));
         QCOMPARE(finished.count(), 1);
         QCOMPARE(finished.at(0).at(0).toULongLong(), 73ull);
+        QCOMPARE(finished.at(0).at(1).toString(),
+                 QStringLiteral("setup_cross_signing"));
         QCOMPARE(finished.at(0).at(2).toBool(), false);
         QCOMPARE(finished.at(0).at(4).toString(), QStringLiteral("panicked"));
 
@@ -2740,6 +2745,63 @@ private Q_SLOTS:
         deliver(client, typedResult(QStringLiteral("device_renamed"), 76, true));
         QCOMPARE(renamed.count(), 0);
         QCOMPARE(client.operationDiagnosticsForTest().stale, 1ull);
+    }
+
+    void deviceDeleteTypedTerminalSettlesOnce()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QSignalSpy finished(&client, &MatrixClient::deviceDeleteFinished);
+        QCOMPARE(client.admitOperationForTest(
+                     77, matrix::operations::Family::Identity,
+                     QStringLiteral("device_delete")),
+                 77ull);
+        QJsonObject failed =
+            typedResult(QStringLiteral("device_delete_result"), 77, false);
+        failed.insert(QStringLiteral("category"), QStringLiteral("network"));
+        deliver(client, failed);
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(finished.at(0).at(0).toULongLong(), 77ull);
+        QCOMPARE(finished.at(0).at(1).toBool(), false);
+        QCOMPARE(finished.at(0).at(2).toString(), QStringLiteral("network"));
+
+        deliver(client, typedResult(QStringLiteral("device_delete_result"), 77, true));
+        QCOMPARE(finished.count(), 1);
+    }
+
+    void deviceDeleteSuccessUsesTheExistingSignal()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QSignalSpy finished(&client, &MatrixClient::deviceDeleteFinished);
+        QCOMPARE(client.admitOperationForTest(
+                     79, matrix::operations::Family::Identity,
+                     QStringLiteral("device_delete")),
+                 79ull);
+        deliver(client, typedResult(QStringLiteral("device_delete_result"), 79, true));
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(finished.at(0).at(0).toULongLong(), 79ull);
+        QCOMPARE(finished.at(0).at(1).toBool(), true);
+    }
+
+    void deviceDeleteGenericFailureReachesItsConsumer()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QSignalSpy finished(&client, &MatrixClient::deviceDeleteFinished);
+        QCOMPARE(client.admitOperationForTest(
+                     78, matrix::operations::Family::Identity,
+                     QStringLiteral("device_delete")),
+                 78ull);
+        deliver(client, genericOutcome(78, QStringLiteral("identity"),
+                                       QStringLiteral("panicked")));
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(finished.at(0).at(0).toULongLong(), 78ull);
+        QCOMPARE(finished.at(0).at(1).toBool(), false);
+        QCOMPARE(finished.at(0).at(2).toString(), QStringLiteral("panicked"));
     }
 #endif
 };

@@ -7177,37 +7177,33 @@ pub unsafe extern "C" fn mx_rust_rename_device(
         let bridge = unsafe { bridge(ptr)? };
         let device_id = unsafe { cstr_arg(device_id) }?;
         let display_name = unsafe { cstr_arg(display_name) }?;
+        if device_id.is_empty() {
+            return Err("device id is required".to_owned());
+        }
         let Some(client) = bridge.client.lock().ok().and_then(|g| g.clone()) else {
             return Err("Rust SDK session is not logged in.".to_owned());
         };
-        let events = Arc::clone(&bridge.events);
-        let lifecycle = bridge.timelines.lifecycle();
-        let timelines = Arc::clone(&bridge.timelines);
-        bridge.spawn_reported_action("rename_device", async move {
-            use matrix_sdk::ruma::api::client::device::update_device;
-            use matrix_sdk::ruma::OwnedDeviceId;
-            let id: OwnedDeviceId = device_id.clone().into();
-            let mut request = update_device::v3::Request::new(id);
-            request.display_name = Some(display_name);
-            let result = client.send(request).await;
-            if !timelines.lifecycle_current(lifecycle) {
-                return;
-            }
-            enqueue(
-                &events,
+        if !bridge.spawn_correlated_action(
+            opoutcome::Family::Identity,
+            op_id,
+            async move {
+                use matrix_sdk::ruma::api::client::device::update_device;
+                use matrix_sdk::ruma::OwnedDeviceId;
+                let id: OwnedDeviceId = device_id.clone().into();
+                let mut request = update_device::v3::Request::new(id);
+                request.display_name = Some(display_name);
+                let result = client.send(request).await;
                 match result {
-                    Ok(_) => json!({
-                        "type": "device_renamed", "op_id": op_id,
-                        "lifecycle": lifecycle, "ok": true,
-                    }),
+                    Ok(_) => json!({"type": "device_renamed", "ok": true}),
                     Err(err) => json!({
-                        "type": "device_renamed", "op_id": op_id,
-                        "lifecycle": lifecycle, "ok": false,
+                        "type": "device_renamed", "ok": false,
                         "category": rooms::classify_room_error(&err.to_string()),
                     }),
-                },
-            );
-        });
+                }
+            },
+        ) {
+            return Err("the operation queue is busy".to_owned());
+        }
         Ok(String::new())
     })
 }
@@ -7233,7 +7229,6 @@ pub unsafe extern "C" fn mx_rust_backup_action(
         let Some(client) = bridge.client.lock().ok().and_then(|g| g.clone()) else {
             return Err("Rust SDK session is not logged in.".to_owned());
         };
-        let events = Arc::clone(&bridge.events);
         let lifecycle = bridge.timelines.lifecycle();
         let timelines = Arc::clone(&bridge.timelines);
         let store_path = bridge.store_path.clone();
@@ -7242,109 +7237,98 @@ pub unsafe extern "C" fn mx_rust_backup_action(
             "reset_key" => Some(recovery::SetupAction::ResetKey),
             _ => None,
         };
-        bridge.spawn_reported_action("backup_action", async move {
-            let marker = match marker_action {
-                Some(kind) => {
-                    match prepare_recovery_marker(
-                        &store_path,
-                        kind,
-                        lifecycle,
-                        &timelines,
-                        collect_recovery_facts(&client),
-                    )
-                    .await
-                    {
-                        MarkerStart::Started(marker) => Some(marker),
-                        MarkerStart::Refused => {
-                            if timelines.lifecycle_current(lifecycle) {
-                                enqueue(
-                                    &events,
-                                    json!({
-                                        "type": "backup_action_result", "op_id": op_id,
-                                        "lifecycle": lifecycle, "action": action,
-                                        "ok": false, "category": "local_storage",
-                                    }),
-                                );
+        if !bridge.spawn_correlated_action(
+            opoutcome::Family::Identity,
+            op_id,
+            async move {
+                let marker = match marker_action {
+                    Some(kind) => {
+                        match prepare_recovery_marker(
+                            &store_path,
+                            kind,
+                            lifecycle,
+                            &timelines,
+                            collect_recovery_facts(&client),
+                        )
+                        .await
+                        {
+                            MarkerStart::Started(marker) => Some(marker),
+                            MarkerStart::Refused => {
+                                return json!({
+                                    "type": "backup_action_result", "action": action,
+                                    "ok": false, "category": "local_storage",
+                                });
                             }
-                            return;
+                            MarkerStart::Stale => {
+                                return json!({
+                                    "type": "backup_action_result", "action": action,
+                                    "ok": false, "category": "unavailable",
+                                });
+                            }
                         }
-                        MarkerStart::Stale => return,
                     }
-                }
-                None => None,
-            };
-            let encryption = client.encryption();
-            let recovery = encryption.recovery();
-            let backups = encryption.backups();
-            let mut before_change = false;
-            let result: Result<Option<String>, String> = match action.as_str() {
-                "enable" => match recovery.enable().await {
-                    Ok(key) => Ok(Some(key)),
-                    Err(err) => {
-                        before_change = crate::recovery::setup_failed_before_change(&err);
-                        Err(err.to_string())
+                    None => None,
+                };
+                let encryption = client.encryption();
+                let recovery = encryption.recovery();
+                let backups = encryption.backups();
+                let mut before_change = false;
+                let result: Result<Option<String>, String> = match action.as_str() {
+                    "enable" => match recovery.enable().await {
+                        Ok(key) => Ok(Some(key)),
+                        Err(err) => {
+                            before_change = crate::recovery::setup_failed_before_change(&err);
+                            Err(err.to_string())
+                        }
+                    },
+                    "create_backup" => recovery
+                        .enable_backup()
+                        .await
+                        .map(|_| None)
+                        .map_err(|e| e.to_string()),
+                    "reset_key" => recovery
+                        .reset_key()
+                        .await
+                        .map(Some)
+                        .map_err(|e| e.to_string()),
+                    "disable_and_delete" => backups
+                        .disable_and_delete()
+                        .await
+                        .map(|_| None)
+                        .map_err(|e| e.to_string()),
+                    "disable_recovery" => recovery
+                        .disable()
+                        .await
+                        .map(|_| None)
+                        .map_err(|e| e.to_string()),
+                    _ => Err("unknown backup action".to_owned()),
+                };
+                let mut post_key_id = match &result {
+                    Ok(Some(key)) => recovery::verified_ssss_key_id(&client, key).await,
+                    _ => None,
+                };
+                if let Some(mut marker) = marker {
+                    if matches!(&result, Ok(Some(_)))
+                        && marker.result_known(post_key_id.clone()).is_err()
+                    {
+                        post_key_id = None;
                     }
-                },
-                "create_backup" => recovery
-                    .enable_backup()
-                    .await
-                    .map(|_| None)
-                    .map_err(|e| e.to_string()),
-                "reset_key" => recovery
-                    .reset_key()
-                    .await
-                    .map(Some)
-                    .map_err(|e| e.to_string()),
-                "disable_and_delete" => backups
-                    .disable_and_delete()
-                    .await
-                    .map(|_| None)
-                    .map_err(|e| e.to_string()),
-                "disable_recovery" => recovery
-                    .disable()
-                    .await
-                    .map(|_| None)
-                    .map_err(|e| e.to_string()),
-                _ => Err("unknown backup action".to_owned()),
-            };
-            if !timelines.lifecycle_current(lifecycle) {
-                return;
-            }
-            let mut post_key_id = match &result {
-                Ok(Some(key)) => recovery::verified_ssss_key_id(&client, key).await,
-                _ => None,
-            };
-            if !timelines.lifecycle_current(lifecycle) {
-                return;
-            }
-            if let Some(mut marker) = marker {
-                if matches!(&result, Ok(Some(_)))
-                    && marker.result_known(post_key_id.clone()).is_err()
-                {
-                    post_key_id = None;
+                    marker.finish_on(before_change);
                 }
-                marker.finish_on(before_change);
-            }
-            match result {
-                Ok(key) => enqueue(
-                    &events,
-                    json!({
-                        "type": "backup_action_result", "op_id": op_id,
-                        "lifecycle": lifecycle, "action": action, "ok": true,
-                        "recovery_key": key.unwrap_or_default(),
-                        "key_id": post_key_id,
+                match result {
+                    Ok(key) => json!({
+                        "type": "backup_action_result", "action": action, "ok": true,
+                        "recovery_key": key.unwrap_or_default(), "key_id": post_key_id,
                     }),
-                ),
-                Err(message) => enqueue(
-                    &events,
-                    json!({
-                        "type": "backup_action_result", "op_id": op_id,
-                        "lifecycle": lifecycle, "action": action, "ok": false,
+                    Err(message) => json!({
+                        "type": "backup_action_result", "action": action, "ok": false,
                         "category": rooms::classify_room_error(&message),
                     }),
-                ),
-            }
-        });
+                }
+            },
+        ) {
+            return Err("the operation queue is busy".to_owned());
+        }
         Ok(String::new())
     })
 }
@@ -19151,6 +19135,89 @@ mod cross_signing_outcome_tests {
         fixture.bridge.consume_command_terminal(&raw);
         assert_eq!(fixture.bridge.completions.reserved(), 0);
         assert!(!delivery.lock().expect("lane").is_undelivered(op_id));
+    }
+
+    #[test]
+    fn a_correlated_identity_action_emits_one_typed_result() {
+        let fixture = fixture();
+        let op_id = 2110;
+        let lifecycle = fixture.bridge.timelines.lifecycle();
+        assert!(fixture.bridge.spawn_correlated_action(
+            opoutcome::Family::Identity,
+            op_id,
+            async { json!({"type":"device_renamed","ok":true}) },
+        ));
+        let seen = wait_until(|| {
+            fixture
+                .bridge
+                .command_events
+                .lock()
+                .expect("command events")
+                .iter()
+                .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+                .filter(|value| {
+                    value["type"] == "device_renamed"
+                        && value["op_id"].as_u64() == Some(op_id)
+                })
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0]["lifecycle"].as_u64(), Some(lifecycle));
+        assert_eq!(
+            terminals(&fixture.bridge, op_id).len(),
+            0,
+            "a typed result must not be followed by a generic outcome"
+        );
+        let raw = {
+            let mut events = fixture
+                .bridge
+                .command_events
+                .lock()
+                .expect("command events");
+            let index = events
+                .iter()
+                .position(|raw| {
+                    serde_json::from_str::<serde_json::Value>(raw)
+                        .is_ok_and(|value| {
+                            value["type"] == "device_renamed"
+                                && value["op_id"].as_u64() == Some(op_id)
+                        })
+                })
+                .expect("typed result");
+            events.remove(index).expect("typed result")
+        };
+        fixture.bridge.consume_command_terminal(&raw);
+        assert_eq!(fixture.bridge.completions.reserved(), 0);
+    }
+
+    #[test]
+    fn the_rename_device_wrapper_reports_a_correlated_spawn_failure() {
+        let fixture = fixture();
+        let op_id = 2111;
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _pool = fixture.bridge.room_action_tasks.lock().expect("fresh pool");
+            panic!("poison the room-action pool for the test");
+        }));
+        let lifecycle = fixture.bridge.timelines.lifecycle();
+        let ptr = &fixture.bridge as *const RustClient as *mut std::ffi::c_void;
+        let device_id = CString::new("DEVICE").expect("device id");
+        let display_name = CString::new("New name").expect("display name");
+        let reply = unsafe {
+            super::mx_rust_rename_device(
+                ptr,
+                device_id.as_ptr(),
+                display_name.as_ptr(),
+                op_id,
+            )
+        };
+        assert!(!reply.is_null(), "rename dispatch response");
+        assert_eq!(
+            unsafe { CStr::from_ptr(reply) }.to_str().expect("response text"),
+            "",
+            "the asynchronous rename was accepted"
+        );
+        unsafe { super::mx_rust_free_cstring(reply) };
+        assert_panicked_once(&fixture, op_id, lifecycle);
     }
 
     #[test]

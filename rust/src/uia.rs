@@ -26,8 +26,15 @@ use crate::recovery::{
 use crate::{enqueue, RustClient};
 
 pub(crate) enum UiaOperation {
-    DeleteDevices(Vec<OwnedDeviceId>),
+    DeleteDevices(DeleteDevicesJob),
     CrossSigning(CrossSigningJob),
+}
+
+pub(crate) struct DeleteDevicesJob {
+    ids: Vec<OwnedDeviceId>,
+    lifecycle: u64,
+    guard: Option<crate::opoutcome::CompletionGuard>,
+    settle_queue: Option<crate::EventQueueRef>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -147,6 +154,45 @@ fn settle_typed(job: &mut CrossSigningJob) {
     guard.finish_typed();
     if let Some(queue) = job.settle_queue.take() {
         crate::release_reserved_terminal(&queue, op_id);
+    }
+}
+
+fn detach_cross_signing(job: &mut CrossSigningJob) {
+    let Some(guard) = job.guard.take() else { return };
+    let op_id = guard.key().op_id;
+    guard.detach();
+    if let Some(queue) = job.settle_queue.take() {
+        crate::release_reserved_terminal(&queue, op_id);
+    }
+}
+
+fn settle_delete_typed(job: &mut DeleteDevicesJob) {
+    let Some(guard) = job.guard.take() else { return };
+    let op_id = guard.key().op_id;
+    guard.finish_typed();
+    if let Some(queue) = job.settle_queue.take() {
+        crate::release_reserved_terminal(&queue, op_id);
+    }
+}
+
+fn detach_delete(job: &mut DeleteDevicesJob) {
+    let Some(guard) = job.guard.take() else { return };
+    let op_id = guard.key().op_id;
+    guard.detach();
+    if let Some(queue) = job.settle_queue.take() {
+        crate::release_reserved_terminal(&queue, op_id);
+    }
+}
+
+fn settle_delete_failure(job: &mut DeleteDevicesJob) {
+    use crate::opoutcome::{Category, Family, Settlement, Terminal};
+    let Some(guard) = job.guard.take() else { return };
+    let key = guard.key();
+    let terminal = Terminal::Failed(Category::Unavailable);
+    if guard.finish(terminal) == Settlement::Won {
+        if let Some(queue) = job.settle_queue.take() {
+            crate::report_terminal(&queue, key, Family::Identity, terminal);
+        }
     }
 }
 
@@ -362,56 +408,95 @@ pub(crate) fn delete_devices(
     if ids.is_empty() {
         return Err("no devices given".to_owned());
     }
-    if bridge
-        .uia_pending
-        .lock()
-        .ok()
-        .map(|guard| guard.is_some())
-        .unwrap_or(false)
+    let pending_slot = Arc::clone(&bridge.uia_pending);
     {
-        return Err("another operation is awaiting authentication".to_owned());
+        let mut pending = pending_slot
+            .lock()
+            .map_err(|_| "internal state unavailable".to_owned())?;
+        if pending.is_some() {
+            return Err("another operation is awaiting authentication".to_owned());
+        }
+        *pending = Some(UiaPending {
+            uia_id: op_id,
+            session: None,
+            op: None,
+            cancel: None,
+        });
     }
+    let reservation = SlotGuard {
+        slot: Arc::clone(&pending_slot),
+        uia_id: op_id,
+    };
+    let lifecycle = bridge.timelines.lifecycle();
+    let key = crate::opoutcome::OperationKey::new(bridge.bridge_id, lifecycle, op_id);
+    let guard = match crate::admit_correlated_key(
+        bridge,
+        crate::opoutcome::Family::Identity,
+        key,
+    ) {
+        Ok(guard) => guard,
+        Err(err) => return Err(err),
+    };
+    let mut job = DeleteDevicesJob {
+        ids,
+        lifecycle,
+        guard: Some(guard.clone()),
+        settle_queue: Some(Arc::clone(&bridge.command_events)),
+    };
     let events = Arc::clone(&bridge.events);
     let timelines = Arc::clone(&bridge.timelines);
-    let pending_slot = Arc::clone(&bridge.uia_pending);
-    let lifecycle = timelines.lifecycle();
-    bridge.spawn_room_action(async move {
-        let result = client.delete_devices(&ids, None).await;
-        if !timelines.lifecycle_current(lifecycle) {
-            return;
-        }
-        match result {
-            Ok(_) => {
-                enqueue(&events, json!({
-                    "type": "device_delete_result",
-                    "op_id": op_id,
-                    "lifecycle": lifecycle,
-                    "ok": true,
-                }));
+    let pending_slot_for_task = Arc::clone(&pending_slot);
+    bridge.spawn_admitted_action(
+        crate::opoutcome::Family::Identity,
+        guard,
+        async move {
+            let _reservation = reservation;
+            let result = client.delete_devices(&job.ids, None).await;
+            if !timelines.lifecycle_current(lifecycle) {
+                detach_delete(&mut job);
+                return;
             }
-            Err(err) => {
-                if let Some(info) = err.as_uiaa_response() {
-                    if let Ok(mut guard) = pending_slot.lock() {
-                        *guard = Some(UiaPending {
-                            uia_id: op_id,
-                            session: info.session.clone(),
-                            op: Some(UiaOperation::DeleteDevices(ids)),
-                            cancel: None,
-                        });
-                    }
-                    enqueue_challenge(&events, op_id, lifecycle, info, false);
-                } else {
+            match result {
+                Ok(_) => {
                     enqueue(&events, json!({
                         "type": "device_delete_result",
                         "op_id": op_id,
                         "lifecycle": lifecycle,
-                        "ok": false,
-                        "category": classify_room_error(&err.to_string()),
+                        "ok": true,
                     }));
+                    settle_delete_typed(&mut job);
+                }
+                Err(err) => {
+                    if let Some(info) = err.as_uiaa_response() {
+                        match pending_slot_for_task.lock() {
+                            Ok(mut pending) => {
+                                *pending = Some(UiaPending {
+                                    uia_id: op_id,
+                                    session: info.session.clone(),
+                                    op: Some(UiaOperation::DeleteDevices(job)),
+                                    cancel: None,
+                                });
+                            }
+                            Err(_) => {
+                                settle_delete_failure(&mut job);
+                                return;
+                            }
+                        }
+                        enqueue_challenge(&events, op_id, lifecycle, info, false);
+                    } else {
+                        enqueue(&events, json!({
+                            "type": "device_delete_result",
+                            "op_id": op_id,
+                            "lifecycle": lifecycle,
+                            "ok": false,
+                            "category": classify_room_error(&err.to_string()),
+                        }));
+                        settle_delete_typed(&mut job);
+                    }
                 }
             }
-        }
-    });
+        },
+    );
     Ok(())
 }
 
@@ -420,14 +505,19 @@ pub(crate) fn uia_submit_password(
     uia_id: u64,
     mut password: String,
 ) -> Result<(), String> {
-    let client = require_client(bridge)?;
+    let client = match require_client(bridge) {
+        Ok(client) => client,
+        Err(err) => {
+            scrub_string(&mut password);
+            return Err(err);
+        }
+    };
     let Some(own_user) = client.user_id().map(ToOwned::to_owned) else {
         scrub_string(&mut password);
         return Err("no authenticated user".to_owned());
     };
     // Take the parked op only if the reply matches, so a stale reply cannot
-    // consume a newer challenge. A cross-signing job keeps the slot (RUNNING)
-    // while its retry is in flight; device deletion frees it as before.
+    // consume a newer challenge.
     let pending = {
         let mut guard = bridge
             .uia_pending
@@ -440,9 +530,6 @@ pub(crate) fn uia_submit_password(
             }
             _ => None,
         };
-        if matches!(taken, Some((UiaOperation::DeleteDevices(_), _))) {
-            guard.take();
-        }
         taken
     };
     let Some((op, session)) = pending else {
@@ -488,11 +575,20 @@ pub(crate) fn uia_submit_password(
                 None => bridge.spawn_room_action(phase),
             }
         }
-        UiaOperation::DeleteDevices(ids) => {
-            bridge.spawn_room_action(async move {
-                let auth_data = AuthData::Password(auth);
-                let result = client.delete_devices(&ids, Some(auth_data)).await;
+        UiaOperation::DeleteDevices(mut job) => {
+            let guard = job.guard.clone();
+            let lifecycle = job.lifecycle;
+            let reservation = SlotGuard { slot: Arc::clone(&pending_slot), uia_id };
+            let phase = async move {
+                let _reservation = reservation;
                 if !timelines.lifecycle_current(lifecycle) {
+                    detach_delete(&mut job);
+                    return;
+                }
+                let auth_data = AuthData::Password(auth);
+                let result = client.delete_devices(&job.ids, Some(auth_data)).await;
+                if !timelines.lifecycle_current(lifecycle) {
+                    detach_delete(&mut job);
                     return;
                 }
                 match result {
@@ -503,16 +599,23 @@ pub(crate) fn uia_submit_password(
                             "lifecycle": lifecycle,
                             "ok": true,
                         }));
+                        settle_delete_typed(&mut job);
                     }
                     Err(err) => {
                         if let Some(info) = err.as_uiaa_response() {
-                            if let Ok(mut guard) = pending_slot.lock() {
-                                *guard = Some(UiaPending {
+                            match pending_slot.lock() {
+                                Ok(mut pending) => {
+                                    *pending = Some(UiaPending {
                                     uia_id,
                                     session: info.session.clone(),
-                                    op: Some(UiaOperation::DeleteDevices(ids)),
+                                    op: Some(UiaOperation::DeleteDevices(job)),
                                     cancel: None,
-                                });
+                                    });
+                                }
+                                Err(_) => {
+                                    settle_delete_failure(&mut job);
+                                    return;
+                                }
                             }
                             enqueue_challenge(&events, uia_id, lifecycle, info, true);
                         } else {
@@ -523,10 +626,16 @@ pub(crate) fn uia_submit_password(
                                 "ok": false,
                                 "category": classify_room_error(&err.to_string()),
                             }));
+                            settle_delete_typed(&mut job);
                         }
                     }
                 }
-            });
+            };
+            if let Some(guard) = guard {
+                bridge.spawn_admitted_action(crate::opoutcome::Family::Identity, guard, phase);
+            } else {
+                bridge.spawn_room_action(phase);
+            }
         }
     }
     Ok(())
@@ -534,6 +643,7 @@ pub(crate) fn uia_submit_password(
 
 pub(crate) fn uia_cancel(bridge: &RustClient, uia_id: u64) {
     let mut parked_job = None;
+    let mut delete_job = None;
     let mut polling_handle = None;
     if let Ok(mut guard) = bridge.uia_pending.lock() {
         let parked = match guard.as_mut() {
@@ -548,8 +658,9 @@ pub(crate) fn uia_cancel(bridge: &RustClient, uia_id: u64) {
             _ => None,
         };
         match parked {
-            Some(UiaOperation::DeleteDevices(_)) => {
+            Some(UiaOperation::DeleteDevices(job)) => {
                 guard.take();
+                delete_job = Some(job);
             }
             Some(UiaOperation::CrossSigning(job)) => parked_job = Some(job),
             None => {}
@@ -560,18 +671,42 @@ pub(crate) fn uia_cancel(bridge: &RustClient, uia_id: u64) {
             handle.cancel().await;
         });
     }
+    if let Some(mut job) = delete_job {
+        let lifecycle = job.lifecycle;
+        if bridge.timelines.lifecycle_current(lifecycle) {
+            enqueue(&bridge.events, json!({
+                "type": "device_delete_result",
+                "op_id": uia_id,
+                "lifecycle": lifecycle,
+                "ok": false,
+                "category": "cancelled",
+            }));
+            settle_delete_typed(&mut job);
+        } else {
+            detach_delete(&mut job);
+        }
+        return;
+    }
     let Some(mut job) = parked_job else {
         return;
     };
+    let guard = job.guard.clone();
+    let lifecycle = guard.as_ref().map(|guard| guard.key().lifecycle);
     let Ok(client) = require_client(bridge) else {
+        if lifecycle.is_some_and(|generation| {
+            bridge.timelines.lifecycle_current(generation)
+        }) {
+            settle_failure(&mut job);
+        } else {
+            detach_cross_signing(&mut job);
+        }
         release_slot(&bridge.uia_pending, uia_id);
         return;
     };
-    let guard = job.guard.clone();
     let events = Arc::clone(&bridge.events);
     let timelines = Arc::clone(&bridge.timelines);
     let pending_slot = Arc::clone(&bridge.uia_pending);
-    let lifecycle = timelines.lifecycle();
+    let lifecycle = lifecycle.unwrap_or_else(|| timelines.lifecycle());
     let reservation = SlotGuard { slot: Arc::clone(&pending_slot), uia_id };
     let phase = async move {
         let _slot = reservation;
@@ -1122,7 +1257,7 @@ pub(crate) async fn run_cross_signing_pass(
         drive = Drive::Cancelled;
     }
     if !timelines.lifecycle_current(lifecycle) {
-        settle_typed(&mut job);
+        detach_cross_signing(&mut job);
         return;
     }
     let key_id = match &drive {
@@ -1130,7 +1265,7 @@ pub(crate) async fn run_cross_signing_pass(
         _ => None,
     };
     if !timelines.lifecycle_current(lifecycle) {
-        settle_typed(&mut job);
+        detach_cross_signing(&mut job);
         return;
     }
     let post_key_id = key_id.clone();
@@ -1852,7 +1987,12 @@ mod cross_signing_server_tests {
         *slot.lock().unwrap() = Some(UiaPending {
             uia_id: 9,
             session: None,
-            op: Some(UiaOperation::DeleteDevices(Vec::new())),
+            op: Some(UiaOperation::DeleteDevices(DeleteDevicesJob {
+                ids: Vec::new(),
+                lifecycle: 0,
+                guard: None,
+                settle_queue: None,
+            })),
             cancel: Some(cancel.clone()),
         });
         release_slot(&slot, 9);

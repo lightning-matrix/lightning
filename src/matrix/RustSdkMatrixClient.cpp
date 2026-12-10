@@ -6734,6 +6734,7 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
         { "own_display_name_result", matrix::operations::Family::Identity, "display_name" },
         { "own_avatar_result", matrix::operations::Family::Identity, "avatar" },
         { "device_renamed", matrix::operations::Family::Identity, "device_rename" },
+        { "device_delete_result", matrix::operations::Family::Identity, "device_delete" },
         { "backup_action_result", matrix::operations::Family::Identity, "" },
         { "room_widgets", matrix::operations::Family::RoomWidgets, "widget_read" },
         { "room_widget_written", matrix::operations::Family::RoomWidgets, "widget_write" },
@@ -6827,14 +6828,7 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
         return true;
     QString kind = QString::fromLatin1(wired->kind);
     if (type == QLatin1String("backup_action_result")) {
-        const QString action = event.value(QStringLiteral("action")).toString();
-        if (action == QLatin1String("ack_recovery_key"))
-            kind = QStringLiteral("ack_recovery_key");
-        else if (action == QLatin1String("setup_cross_signing")
-                 || action == QLatin1String("reset_cross_signing"))
-            kind = QStringLiteral("cross_signing");
-        else
-            kind = QStringLiteral("backup_action");
+        kind = event.value(QStringLiteral("action")).toString();
     }
     QString subject = kind.startsWith(QLatin1String("space_child"))
         ? event.value(QStringLiteral("space_id")).toString() : roomId;
@@ -6868,11 +6862,15 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
         if (type == QLatin1String("device_renamed")) {
             Q_EMIT deviceRenamed(publicOpId, ok,
                                  event.value(QStringLiteral("category")).toString());
+        } else if (type == QLatin1String("device_delete_result")) {
+            Q_EMIT deviceDeleteFinished(
+                publicOpId, ok, event.value(QStringLiteral("category")).toString());
         } else if (type == QLatin1String("backup_action_result")) {
             Q_EMIT backupActionFinished(
                 publicOpId, event.value(QStringLiteral("action")).toString(), ok,
                 event.value(QStringLiteral("recovery_key")).toString(),
-                event.value(QStringLiteral("category")).toString());
+                event.value(QStringLiteral("category")).toString(),
+                event.value(QStringLiteral("key_id")).toString());
         } else {
             emitIdentityOperationTerminal(
                 settled.context.kind, publicOpId, ok,
@@ -10077,13 +10075,20 @@ void RustSdkMatrixClient::emitIdentityOperationTerminal(const QString &kind, qui
         Q_EMIT ownAvatarChanged(opId, ok, error);
     else if (kind == QLatin1String("device_rename"))
         Q_EMIT deviceRenamed(opId, ok, error);
+    else if (kind == QLatin1String("device_delete"))
+        Q_EMIT deviceDeleteFinished(opId, ok, error);
     else if (kind == QLatin1String("ack_recovery_key"))
         Q_EMIT backupActionFinished(opId, QStringLiteral("ack_recovery_key"), ok,
                                     QString(), error);
-    else if (kind == QLatin1String("backup_action")
-             || kind == QLatin1String("cross_signing"))
-        Q_EMIT backupActionFinished(opId, QString(), ok, QString(), error);
-    else
+    else if (kind == QLatin1String("enable")
+             || kind == QLatin1String("create_backup")
+             || kind == QLatin1String("reset_key")
+             || kind == QLatin1String("disable_and_delete")
+             || kind == QLatin1String("disable_recovery")
+             || kind == QLatin1String("setup_cross_signing")
+             || kind == QLatin1String("reset_cross_signing"))
+        Q_EMIT backupActionFinished(opId, kind, ok, QString(), error);
+    else if (kind == QLatin1String("display_name"))
         Q_EMIT ownDisplayNameChanged(opId, ok, error);
 }
 
@@ -11591,7 +11596,7 @@ quint64 RustSdkMatrixClient::backupAction(const QString &action)
     const quint64 opId = nextOpId();
     if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
                            matrix::operations::Family::Identity,
-                           { QStringLiteral("backup_action"), QString() })
+                           { action, QString() })
         != matrix::operations::Admission::Accepted)
         return 0;
     const QByteArray value = action.toUtf8();
@@ -11635,7 +11640,7 @@ quint64 RustSdkMatrixClient::crossSigningAction(const QString &action,
     const quint64 opId = nextOpId();
     if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
                            matrix::operations::Family::Identity,
-                           { QStringLiteral("cross_signing"), QString() })
+                           { action, QString() })
         != matrix::operations::Admission::Accepted)
         return 0;
     const QByteArray value = action.toUtf8();
@@ -12633,10 +12638,20 @@ quint64 RustSdkMatrixClient::deleteDevices(const QStringList &deviceIds)
     if (!m_rustHandle || deviceIds.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Identity,
+                           { QStringLiteral("device_delete"), QString() })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray ids = deviceIds.join(QLatin1Char('\n')).toUtf8();
     const QString result = takeRustString(
         mx_rust_delete_devices(m_rustHandle, ids.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 bool RustSdkMatrixClient::uiaSubmitPassword(quint64 uiaId,
