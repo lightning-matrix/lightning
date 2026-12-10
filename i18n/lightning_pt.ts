@@ -14715,7 +14715,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>MediaBridge</name>
     <message>
-        <location filename="../src/media/MediaBridge.cpp" line="+1548"/>
+        <location filename="../src/media/MediaBridge.cpp" line="+1562"/>
         <location line="+715"/>
         <source>The file could not be downloaded.</source>
         <translation>Não foi possível transferir o ficheiro.</translation>
@@ -16620,13 +16620,13 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     <message>
         <location line="+14"/>
         <location line="+2830"/>
-        <location line="+1317"/>
+        <location line="+1323"/>
         <location line="+1282"/>
         <source>Retry</source>
         <translation>Tentar novamente</translation>
     </message>
     <message>
-        <location line="-5412"/>
+        <location line="-5418"/>
         <location line="+1435"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
@@ -16816,12 +16816,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+238"/>
-        <location line="+4843"/>
+        <location line="+4849"/>
         <source>Replies (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4831"/>
+        <location line="-4837"/>
         <location line="+946"/>
         <source>View replies</source>
         <translation type="unfinished"></translation>
@@ -17053,7 +17053,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>O seu servidor carrega-o — nunca direto</translation>
     </message>
     <message>
-        <location line="+1122"/>
+        <location line="+1126"/>
         <source>Remove from the GIF picker</source>
         <translation>Remover do seletor de GIF</translation>
     </message>
@@ -17063,7 +17063,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Guardar no seletor de GIF</translation>
     </message>
     <message>
-        <location line="+69"/>
+        <location line="+70"/>
+        <source>Image too large to preview — open it to view or save</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Image unavailable</source>
         <translation>Imagem indisponível</translation>
     </message>
@@ -17174,7 +17179,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Nenhuma posição recebida ainda.</translation>
     </message>
     <message>
-        <location line="-4672"/>
+        <location line="-4678"/>
         <location line="+1413"/>
         <source>Edit</source>
         <translation>Editar</translation>
@@ -17216,12 +17221,12 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <location line="+678"/>
         <location line="+4243"/>
         <location line="+468"/>
-        <location line="+801"/>
+        <location line="+805"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-6190"/>
+        <location line="-6194"/>
         <location line="+53"/>
         <location line="+624"/>
         <location line="+5136"/>
@@ -17526,20 +17531,20 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+645"/>
-        <location line="+1051"/>
+        <location line="+1057"/>
         <location line="+306"/>
         <source>Download %1</source>
         <translation>Transferir %1</translation>
     </message>
     <message>
-        <location line="-1355"/>
-        <location line="+1051"/>
+        <location line="-1361"/>
+        <location line="+1057"/>
         <location line="+309"/>
         <source>Download</source>
         <translation>Transferir</translation>
     </message>
     <message>
-        <location line="-889"/>
+        <location line="-891"/>
         <source>Media server unreachable — retrying in %1 min</source>
         <translation>Servidor de multimédia inacessível — a tentar novamente em %1 min</translation>
     </message>
@@ -17549,17 +17554,17 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>A imagem não carregou — clique para tentar novamente</translation>
     </message>
     <message>
-        <location line="+164"/>
+        <location line="+166"/>
         <location line="+24"/>
         <source>Sticker failed to load — click to retry</source>
         <translation>O autocolante não carregou — clique para tentar novamente</translation>
     </message>
     <message>
-        <location line="-6608"/>
+        <location line="-6614"/>
         <location line="+57"/>
         <location line="+627"/>
         <location line="+5134"/>
-        <location line="+1069"/>
+        <location line="+1075"/>
         <location line="+93"/>
         <source>Video</source>
         <translation>Vídeo</translation>
@@ -17571,10 +17576,10 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>vídeo</translation>
     </message>
     <message>
-        <location line="-6991"/>
+        <location line="-6997"/>
         <location line="+680"/>
         <location line="+5238"/>
-        <location line="+1272"/>
+        <location line="+1278"/>
         <location line="+2"/>
         <location line="+29"/>
         <source>File</source>
@@ -17601,8 +17606,8 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Falha ao guardar</translation>
     </message>
     <message>
-        <location line="-1299"/>
-        <location line="+1357"/>
+        <location line="-1305"/>
+        <location line="+1363"/>
         <source>file</source>
         <translation>ficheiro</translation>
     </message>
