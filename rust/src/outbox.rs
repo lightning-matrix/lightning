@@ -457,7 +457,7 @@ impl Outbox {
                 let key = (update.room_id.clone(), (*transaction_id).clone());
                 match state.rows.get_mut(&key) {
                     // abort() also emits this when it queues a dependent redaction.
-                    // Only cancel_unsent's outcome can settle our cancellation.
+                    // Only the cancel action's outcome can settle our cancellation.
                     Some(row) if !row.state.terminal() && row.state != State::Cancelling => {
                         row.state = State::Unknown;
                         row.progress = None;
