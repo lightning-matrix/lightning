@@ -6154,7 +6154,7 @@ EXIF-Ausrichtung: %4</translation>
 <context>
     <name>ChatBackgroundEditor</name>
     <message>
-        <location filename="../qml/ChatBackgroundEditor.qml" line="+175"/>
+        <location filename="../qml/ChatBackgroundEditor.qml" line="+184"/>
         <source>That file is not a picture Lightning can use (PNG, JPEG, WebP, GIF or BMP).</source>
         <translation>Diese Datei ist kein Bild, das Lightning verwenden kann (PNG, JPEG, WebP, GIF oder BMP).</translation>
     </message>
@@ -6295,12 +6295,12 @@ EXIF-Ausrichtung: %4</translation>
     </message>
     <message>
         <location line="+35"/>
-        <location line="+419"/>
+        <location line="+432"/>
         <source>Choose a background picture</source>
         <translation>Hintergrundbild auswählen</translation>
     </message>
     <message>
-        <location line="-418"/>
+        <location line="-431"/>
         <source>Background preview</source>
         <translation>Hintergrundvorschau</translation>
     </message>
@@ -6348,6 +6348,11 @@ EXIF-Ausrichtung: %4</translation>
         <location line="+16"/>
         <source>A newer version of Lightning set this background, so it is not shown here.</source>
         <translation>Eine neuere Version von Lightning hat diesen Hintergrund festgelegt, daher wird er hier nicht angezeigt.</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>This picture comes from a parent Space. Choose a new picture to set one here.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+21"/>
@@ -10185,7 +10190,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
 <context>
     <name>EventPreview</name>
     <message>
-        <location filename="../src/matrix/PreviewToken.h" line="+236"/>
+        <location filename="../src/matrix/PreviewToken.h" line="+239"/>
         <source>Unable to decrypt</source>
         <translation>Entschlüsselung nicht möglich</translation>
     </message>
@@ -10231,7 +10236,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Bild</translation>
     </message>
     <message>
-        <location line="-162"/>
+        <location line="-165"/>
         <source>%1 created the room.</source>
         <translation>%1 hat den Raum erstellt.</translation>
     </message>
@@ -10367,6 +10372,11 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+2"/>
+        <source>%1 removed the sticker pack.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>%1 updated the sticker pack %2.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10395,7 +10405,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         </translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+69"/>
         <source>File</source>
         <translation>Datei</translation>
     </message>
@@ -10411,7 +10421,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../src/models/TimelineModel.cpp" line="+3662"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+3664"/>
         <source>Voice message</source>
         <translation>Sprachnachricht</translation>
     </message>
@@ -12398,7 +12408,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Animation beibehalten</translation>
     </message>
     <message>
-        <location filename="../qml/ChatBackgroundEditor.qml" line="-369"/>
+        <location filename="../qml/ChatBackgroundEditor.qml" line="-382"/>
         <location filename="../qml/ImageCropDialog.qml" line="-7"/>
         <location line="+24"/>
         <source>This animation can&apos;t be kept (it is too large or unreadable), so a still frame will be used.</source>
@@ -23096,7 +23106,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
 <context>
     <name>RoomActivityDelegate</name>
     <message>
-        <location filename="../qml/RoomActivityDelegate.qml" line="+112"/>
+        <location filename="../qml/RoomActivityDelegate.qml" line="+109"/>
         <source>Today</source>
         <translation>Heute</translation>
     </message>
@@ -23153,7 +23163,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>%1 · Berechtigungen oder Sicherheit geändert</translation>
     </message>
     <message>
-        <location line="+148"/>
+        <location line="+163"/>
         <source>Room update</source>
         <translation type="unfinished"></translation>
     </message>

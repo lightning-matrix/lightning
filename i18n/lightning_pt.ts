@@ -6154,7 +6154,7 @@ Orientação EXIF: %4</translation>
 <context>
     <name>ChatBackgroundEditor</name>
     <message>
-        <location filename="../qml/ChatBackgroundEditor.qml" line="+175"/>
+        <location filename="../qml/ChatBackgroundEditor.qml" line="+184"/>
         <source>That file is not a picture Lightning can use (PNG, JPEG, WebP, GIF or BMP).</source>
         <translation>Esse ficheiro não é uma imagem que o Lightning consiga usar (PNG, JPEG, WebP, GIF ou BMP).</translation>
     </message>
@@ -6334,7 +6334,7 @@ Orientação EXIF: %4</translation>
         <translation>Uma versão mais recente do Lightning definiu este fundo, por isso não é mostrado aqui.</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+34"/>
         <source>Everyone here sees the room&apos;s picture. You chose your own picture for this room under &quot;Only me&quot;, so on this account you see yours instead.</source>
         <translation>Todos aqui veem a imagem da sala. Escolheu a sua própria imagem para esta sala em «Só eu», por isso nesta conta vê a sua.</translation>
     </message>
@@ -6374,7 +6374,7 @@ Orientação EXIF: %4</translation>
         <translation>Aplicar</translation>
     </message>
     <message>
-        <location line="-165"/>
+        <location line="-178"/>
         <source>Animated. It plays when Animated images is set to Play automatically and motion is not reduced.</source>
         <translation>Animado. É reproduzido quando as imagens animadas estão definidas como reprodução automática e o movimento não está reduzido.</translation>
     </message>
@@ -6384,7 +6384,12 @@ Orientação EXIF: %4</translation>
         <translation>Clique para escolher uma imagem</translation>
     </message>
     <message>
-        <location line="+136"/>
+        <location line="+57"/>
+        <source>This picture comes from a parent Space. Choose a new picture to set one here.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+92"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
@@ -6479,8 +6484,8 @@ Orientação EXIF: %4</translation>
         <translation>A converter o SVG para imagem…</translation>
     </message>
     <message>
-        <location line="-400"/>
-        <location line="+419"/>
+        <location line="-413"/>
+        <location line="+432"/>
         <source>Choose a background picture</source>
         <translation>Escolha uma imagem de fundo</translation>
     </message>
@@ -10185,7 +10190,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>EventPreview</name>
     <message>
-        <location filename="../src/matrix/PreviewToken.h" line="+236"/>
+        <location filename="../src/matrix/PreviewToken.h" line="+239"/>
         <source>Unable to decrypt</source>
         <translation>Não é possível desencriptar</translation>
     </message>
@@ -10231,7 +10236,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Imagem</translation>
     </message>
     <message>
-        <location line="-162"/>
+        <location line="-165"/>
         <source>%1 created the room.</source>
         <translation>%1 criou a sala.</translation>
     </message>
@@ -10367,6 +10372,11 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+2"/>
+        <source>%1 removed the sticker pack.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>%1 updated the sticker pack %2.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10395,7 +10405,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         </translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+69"/>
         <source>File</source>
         <translation>Ficheiro</translation>
     </message>
@@ -10411,7 +10421,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../src/models/TimelineModel.cpp" line="+3662"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+3664"/>
         <source>Voice message</source>
         <translation>Mensagem de voz</translation>
     </message>
@@ -12398,7 +12408,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Manter animação</translation>
     </message>
     <message>
-        <location filename="../qml/ChatBackgroundEditor.qml" line="-369"/>
+        <location filename="../qml/ChatBackgroundEditor.qml" line="-382"/>
         <location filename="../qml/ImageCropDialog.qml" line="-7"/>
         <location line="+24"/>
         <source>This animation can&apos;t be kept (it is too large or unreadable), so a still frame will be used.</source>
@@ -23096,7 +23106,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
 <context>
     <name>RoomActivityDelegate</name>
     <message>
-        <location filename="../qml/RoomActivityDelegate.qml" line="+112"/>
+        <location filename="../qml/RoomActivityDelegate.qml" line="+109"/>
         <source>Today</source>
         <translation>Hoje</translation>
     </message>
@@ -23153,7 +23163,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>%1 · permissões ou segurança alteradas</translation>
     </message>
     <message>
-        <location line="+148"/>
+        <location line="+163"/>
         <source>Room update</source>
         <translation type="unfinished"></translation>
     </message>

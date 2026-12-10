@@ -6191,7 +6191,7 @@ Orientacja EXIF: %4</translation>
 <context>
     <name>ChatBackgroundEditor</name>
     <message>
-        <location filename="../qml/ChatBackgroundEditor.qml" line="+175"/>
+        <location filename="../qml/ChatBackgroundEditor.qml" line="+184"/>
         <source>That file is not a picture Lightning can use (PNG, JPEG, WebP, GIF or BMP).</source>
         <translation>Ten plik nie jest obrazem, którego Lightning może użyć (PNG, JPEG, WebP, GIF lub BMP).</translation>
     </message>
@@ -6332,12 +6332,12 @@ Orientacja EXIF: %4</translation>
     </message>
     <message>
         <location line="+35"/>
-        <location line="+419"/>
+        <location line="+432"/>
         <source>Choose a background picture</source>
         <translation>Wybierz obraz tła</translation>
     </message>
     <message>
-        <location line="-418"/>
+        <location line="-431"/>
         <source>Background preview</source>
         <translation>Podgląd tła</translation>
     </message>
@@ -6385,6 +6385,11 @@ Orientacja EXIF: %4</translation>
         <location line="+16"/>
         <source>A newer version of Lightning set this background, so it is not shown here.</source>
         <translation>To tło ustawiła nowsza wersja Lightning, więc nie jest tu wyświetlane.</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>This picture comes from a parent Space. Choose a new picture to set one here.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+21"/>
@@ -10367,6 +10372,11 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+2"/>
+        <source>%1 removed the sticker pack.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>%1 updated the sticker pack %2.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10398,7 +10408,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         </translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="+59"/>
         <source>Message removed</source>
         <translation>Wiadomość usunięta</translation>
     </message>
@@ -10444,7 +10454,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../src/models/TimelineModel.cpp" line="+3662"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+3664"/>
         <source>Voice message</source>
         <translation>Wiadomość głosowa</translation>
     </message>
@@ -12454,7 +12464,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Zachowaj animację</translation>
     </message>
     <message>
-        <location filename="../qml/ChatBackgroundEditor.qml" line="-369"/>
+        <location filename="../qml/ChatBackgroundEditor.qml" line="-382"/>
         <location filename="../qml/ImageCropDialog.qml" line="-7"/>
         <location line="+24"/>
         <source>This animation can&apos;t be kept (it is too large or unreadable), so a still frame will be used.</source>
@@ -23198,7 +23208,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
 <context>
     <name>RoomActivityDelegate</name>
     <message>
-        <location filename="../qml/RoomActivityDelegate.qml" line="+112"/>
+        <location filename="../qml/RoomActivityDelegate.qml" line="+109"/>
         <source>Today</source>
         <translation>Dzisiaj</translation>
     </message>
@@ -23258,7 +23268,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>%1 · zmieniono uprawnienia lub zabezpieczenia</translation>
     </message>
     <message>
-        <location line="+148"/>
+        <location line="+163"/>
         <source>Room update</source>
         <translation type="unfinished"></translation>
     </message>

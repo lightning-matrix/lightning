@@ -168,6 +168,9 @@ private:
         bool canSet = false;
         bool unsupported = false;
         bool known = false;
+        // A successful read found no state event; `known` alone cannot say
+        // whether that was an empty scope or a failed read.
+        bool confirmedAbsent = false;
         bool mine = false;
     };
     struct Prepared {
@@ -186,6 +189,7 @@ private:
     void handleReceived(quint64 opId, const QString &roomId,
                         const QVariantMap &content, bool canSet,
                         bool unsupportedVersion);
+    void handleAbsent(quint64 opId, const QString &roomId, bool canSet);
     void handleSet(quint64 opId, const QString &roomId, bool ok,
                    const QVariantMap &content, const QString &category);
     void handleChanged(const QString &scopeId);

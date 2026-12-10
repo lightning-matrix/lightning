@@ -1243,10 +1243,12 @@ QVariantList TimelineModel::stateGroupEntriesFrom(int leaderRow) const
                 ++i;
                 continue;
             }
+            const bool pack =
+                e.stateKind == QLatin1String("im.ponies.room_emotes")
+                || e.stateKind == QLatin1String("m.room.image_pack");
             const bool collapsible =
                 e.stateKind == QLatin1String("org.lightning_matrix.room.background")
-                || e.stateKind == QLatin1String("im.ponies.room_emotes")
-                || e.stateKind == QLatin1String("m.room.image_pack");
+                || (pack && !e.stateTarget.isEmpty());
             const QString description = visibleBodyFor(e);
             if (collapsible && collapseAt >= 0
                 && collapseKind == e.stateKind

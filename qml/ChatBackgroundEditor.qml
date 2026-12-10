@@ -57,6 +57,16 @@ ColumnLayout {
            : (audience !== "" ? audience
               : (canShare ? "shared"
                  : (!personalPicture && sharedPicture ? "shared" : "personal"))))
+    readonly property bool readOnlyShared: {
+        if (!editor.available || editor.effectiveAudience !== "shared"
+                || editor.hasPrepared)
+            return false
+        var _dep = app.backdrops.revision
+        if (editor.scopeId !== "" && app.backdrops.sharedUnsupported(editor.scopeId))
+            return true
+        return !!(editor.sharedResolved
+                  && editor.sharedResolved.source === "space")
+    }
     readonly property string personalKey: scopeKind === "default" ? "" : scopeId
 
     readonly property var current: {
@@ -115,10 +125,9 @@ ColumnLayout {
     function requestScopes() {
         if (!editor.sharedPossible)
             return
-        if (editor.scopeKind === "room")
-            app.backdrops.requestRoom(editor.scopeId)
-        else
-            app.backdrops.refreshScope(editor.scopeId)
+        // requestRoom() also walks the Space chain; refreshScope() is
+        // one scope and cannot see a parent Space's picture.
+        app.backdrops.requestRoom(editor.scopeId)
     }
     onScopeIdChanged: {
         editor.actedHere = false
@@ -504,6 +513,19 @@ ColumnLayout {
         text: qsTr("A newer version of Lightning set this background, so it "
                    + "is not shown here.")
     }
+    Label {
+        objectName: "chatBackgroundInheritedHint"
+        Layout.fillWidth: true
+        visible: editor.readOnlyShared && !editor.hasPrepared
+                 && editor.sharedResolved
+                 && editor.sharedResolved.source === "space"
+        wrapMode: Text.WordWrap
+        textFormat: Text.PlainText
+        color: editor.mutedInk
+        font.pixelSize: AppTheme.textMeta
+        text: qsTr("This picture comes from a parent Space. Choose a new "
+                   + "picture to set one here.")
+    }
     ColumnLayout {
         objectName: "chatBackgroundOwnOverride"
         Layout.fillWidth: true
@@ -580,7 +602,7 @@ ColumnLayout {
             storm: editor.storm
             size: "sm"
             visible: editor.pending
-            enabled: editor.editable
+            enabled: editor.editable && !editor.readOnlyShared
             onClicked: {
                 editor.actedHere = true
                 if (editor.effectiveAudience === "shared")
@@ -621,7 +643,7 @@ ColumnLayout {
             storm: editor.storm
             size: "sm"
             visible: editor.hasCurrent && !editor.hasPrepared && !editor.dirty
-            enabled: editor.editable
+            enabled: editor.editable && !editor.readOnlyShared
             onClicked: {
                 editor.actedHere = true
                 if (editor.effectiveAudience === "shared")
@@ -635,7 +657,7 @@ ColumnLayout {
     ColumnLayout {
         Layout.fillWidth: true
         visible: editor.hasPrepared || editor.hasCurrent
-        enabled: editor.editable
+        enabled: editor.editable && !editor.readOnlyShared
         spacing: 2
 
         ToneRow {

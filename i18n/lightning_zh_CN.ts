@@ -6121,7 +6121,7 @@ EXIF 方向：%4</translation>
 <context>
     <name>ChatBackgroundEditor</name>
     <message>
-        <location filename="../qml/ChatBackgroundEditor.qml" line="+175"/>
+        <location filename="../qml/ChatBackgroundEditor.qml" line="+184"/>
         <source>That file is not a picture Lightning can use (PNG, JPEG, WebP, GIF or BMP).</source>
         <translation>该文件不是 Lightning 可以使用的图片（支持 PNG、JPEG、WebP、GIF 或 BMP）。</translation>
     </message>
@@ -6301,7 +6301,7 @@ EXIF 方向：%4</translation>
         <translation>较新版本的 Lightning 设置了此背景，因此不在此处显示。</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+34"/>
         <source>Everyone here sees the room&apos;s picture. You chose your own picture for this room under &quot;Only me&quot;, so on this account you see yours instead.</source>
         <translation>此处所有人看到的是房间的图片。你在“仅自己”下为此房间选择了自己的图片，因此在此账号上你看到的是你自己的图片。</translation>
     </message>
@@ -6341,7 +6341,7 @@ EXIF 方向：%4</translation>
         <translation>应用</translation>
     </message>
     <message>
-        <location line="-165"/>
+        <location line="-178"/>
         <source>Animated. It plays when Animated images is set to Play automatically and motion is not reduced.</source>
         <translation>动画。当“动画图片”设为自动播放且未开启减少动效时才会播放。</translation>
     </message>
@@ -6351,7 +6351,12 @@ EXIF 方向：%4</translation>
         <translation>点击选择图片</translation>
     </message>
     <message>
-        <location line="+136"/>
+        <location line="+57"/>
+        <source>This picture comes from a parent Space. Choose a new picture to set one here.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+92"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
@@ -6446,8 +6451,8 @@ EXIF 方向：%4</translation>
         <translation>正在将 SVG 转换为图片…</translation>
     </message>
     <message>
-        <location line="-400"/>
-        <location line="+419"/>
+        <location line="-413"/>
+        <location line="+432"/>
         <source>Choose a background picture</source>
         <translation>选择背景图片</translation>
     </message>
@@ -10143,7 +10148,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>EventPreview</name>
     <message>
-        <location filename="../src/matrix/PreviewToken.h" line="+236"/>
+        <location filename="../src/matrix/PreviewToken.h" line="+239"/>
         <source>Unable to decrypt</source>
         <translation>无法解密</translation>
     </message>
@@ -10187,7 +10192,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>图片</translation>
     </message>
     <message>
-        <location line="-162"/>
+        <location line="-165"/>
         <source>%1 created the room.</source>
         <translation>%1 创建了房间。</translation>
     </message>
@@ -10323,6 +10328,11 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+2"/>
+        <source>%1 removed the sticker pack.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>%1 updated the sticker pack %2.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10348,7 +10358,7 @@ Signing out and signing in again is the only fix.</source>
         </translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+69"/>
         <source>File</source>
         <translation>文件</translation>
     </message>
@@ -10364,7 +10374,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../src/models/TimelineModel.cpp" line="+3662"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+3664"/>
         <source>Voice message</source>
         <translation>语音消息</translation>
     </message>
@@ -12346,7 +12356,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>保留动画</translation>
     </message>
     <message>
-        <location filename="../qml/ChatBackgroundEditor.qml" line="-369"/>
+        <location filename="../qml/ChatBackgroundEditor.qml" line="-382"/>
         <location filename="../qml/ImageCropDialog.qml" line="-7"/>
         <location line="+24"/>
         <source>This animation can&apos;t be kept (it is too large or unreadable), so a still frame will be used.</source>
@@ -22998,7 +23008,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>RoomActivityDelegate</name>
     <message>
-        <location filename="../qml/RoomActivityDelegate.qml" line="+112"/>
+        <location filename="../qml/RoomActivityDelegate.qml" line="+109"/>
         <source>Today</source>
         <translation>今天</translation>
     </message>
@@ -23052,7 +23062,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1 · 权限或安全性已更改</translation>
     </message>
     <message>
-        <location line="+148"/>
+        <location line="+163"/>
         <source>Room update</source>
         <translation type="unfinished"></translation>
     </message>

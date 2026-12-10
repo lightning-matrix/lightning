@@ -1895,6 +1895,8 @@ Q_SIGNALS:
     void roomBackgroundReceived(quint64 opId, const QString &roomId,
                                 const QVariantMap &content, bool canSet,
                                 bool unsupportedVersion);
+    // A successful read confirmed the scope has no background event.
+    void roomBackgroundAbsent(quint64 opId, const QString &roomId, bool canSet);
     void roomBackgroundSet(quint64 opId, const QString &roomId, bool ok,
                            const QVariantMap &content,
                            const QString &category);

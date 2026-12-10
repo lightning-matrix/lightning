@@ -273,6 +273,15 @@ fn sender_of(event: &Value) -> String {
         .to_owned()
 }
 
+/// A content-only answer carries no sender; keep the sender from stored state.
+fn keep_stored_sender(response: String, stored: &str) -> String {
+    if response.is_empty() {
+        stored.to_owned()
+    } else {
+        response
+    }
+}
+
 pub(crate) fn fetch_room_background(
     bridge: &RustClient,
     op_id: u64,
@@ -309,26 +318,38 @@ pub(crate) fn fetch_room_background(
                     .map(|v| (parse_content(&v), sender_of(&v)))
             });
         let room_key = room.room_id().to_string();
-        let (parsed, sender) = if stored.is_none()
+        let (parsed, sender, absent) = if stored.is_none()
             && crate::optprobe::state_known_absent(&client, &room_key, ROOM_BACKGROUND_EVENT)
         {
-            (Parsed::None, String::new())
+            (Parsed::None, String::new(), true)
         } else {
             crate::optprobe::state_pace(&client).await;
             match client.send(request).with_request_config(config).await {
                 Ok(response) => {
                     crate::optprobe::state_forget(&client, &room_key, ROOM_BACKGROUND_EVENT);
+                    let stored_sender = stored
+                        .as_ref()
+                        .map(|(_, sender)| sender.as_str())
+                        .unwrap_or_default();
                     serde_json::from_str::<Value>(response.event_or_content.get())
-                        .map(|v| (parse_content(&v), sender_of(&v)))
-                        .unwrap_or((Parsed::None, String::new()))
+                        .map(|v| {
+                            (
+                                parse_content(&v),
+                                keep_stored_sender(sender_of(&v), stored_sender),
+                                false,
+                            )
+                        })
+                        .unwrap_or((Parsed::None, String::new(), false))
                 }
                 Err(err) => {
                     let text = err.to_string().to_ascii_lowercase();
                     if text.contains("m_not_found") || text.contains("404") {
                         crate::optprobe::state_mark_absent(&client, &room_key, ROOM_BACKGROUND_EVENT);
-                        (Parsed::None, String::new())
+                        (Parsed::None, String::new(), true)
                     } else {
-                        stored.unwrap_or((Parsed::None, String::new()))
+                        stored
+                            .map(|(parsed, sender)| (parsed, sender, false))
+                            .unwrap_or((Parsed::None, String::new(), false))
                     }
                 }
             }
@@ -359,6 +380,7 @@ pub(crate) fn fetch_room_background(
                 "can_set": can_set,
                 "unsupported_version": newer_version > 0,
                 "schema_version": newer_version,
+                "absent": absent,
             }),
         );
     });
@@ -617,6 +639,18 @@ mod tests {
             "content": {"url": "mxc://example.org/abc"},
         });
         assert_eq!(sender_of(&unsigned), "");
+    }
+
+    #[test]
+    fn a_content_only_response_keeps_the_stored_sender() {
+        assert_eq!(
+            keep_stored_sender(String::new(), "@me:example.org"),
+            "@me:example.org"
+        );
+        assert_eq!(
+            keep_stored_sender("@new:example.org".to_owned(), "@old:example.org"),
+            "@new:example.org"
+        );
     }
 
     #[test]

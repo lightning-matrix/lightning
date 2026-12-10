@@ -686,6 +686,62 @@ private Q_SLOTS:
         QCOMPARE(sourceOf(otherBackdrops), QStringLiteral("none"));
     }
 
+    void aClearWithoutAReadableOwnRecordSendsNothing()
+    {
+        FakeBackdropClient client;
+        client.roomList = { room(kRoom) };
+        ChatBackdropController unread;
+        unread.setClient(&client);
+        unread.clearShared(kRoom);
+        QVERIFY2(client.writes.isEmpty(), "an unloaded scope was cleared");
+
+        unread.requestRoom(kRoom);
+        Q_EMIT client.roomBackgroundReceived(client.opFor(kRoom), kRoom,
+                                             QVariantMap(), true, false);
+        unread.clearShared(kRoom);
+        QVERIFY2(client.writes.isEmpty(),
+                 "a failed or unknown read was treated as a readable own record");
+
+        unread.refreshScope(kRoom);
+        Q_EMIT client.roomBackgroundReceived(client.opFor(kRoom), kRoom,
+                                             shared(QStringLiteral("mxc://e.org/new")),
+                                             true, true);
+        QVERIFY(unread.sharedUnsupported(kRoom));
+        unread.clearShared(kRoom);
+        QVERIFY2(client.writes.isEmpty(),
+                 "an unsupported own record was cleared");
+    }
+
+    void aConfirmedAbsentReadAllowsTheClear()
+    {
+        FakeBackdropClient client;
+        client.roomList = { room(kRoom) };
+        ChatBackdropController backdrops;
+        backdrops.setClient(&client);
+        backdrops.requestRoom(kRoom);
+        Q_EMIT client.roomBackgroundAbsent(client.opFor(kRoom), kRoom, true);
+        backdrops.clearShared(kRoom);
+        QCOMPARE(client.writes.size(), 1);
+        QVERIFY(!client.lastContent.contains(QStringLiteral("url")));
+    }
+
+    void aPresentationOnlyApplyNeverCopiesAnInheritedSpacePicture()
+    {
+        FakeBackdropClient client;
+        client.roomList = { room(kRoom), room(kSpace, true, { kRoom }) };
+        ChatBackdropController backdrops;
+        backdrops.setClient(&client);
+        backdrops.requestRoom(kRoom);
+        Q_EMIT client.roomBackgroundReceived(client.opFor(kSpace), kSpace,
+                                             shared(QStringLiteral("mxc://e.org/space")),
+                                             false, false);
+        Q_EMIT client.roomBackgroundReceived(client.opFor(kRoom), kRoom,
+                                             QVariantMap(), true, false);
+        backdrops.setShared(kRoom, QVariantMap{ { QStringLiteral("dim"), 0.5 } });
+        QVERIFY2(client.writes.isEmpty(),
+                 "an inherited Space picture was copied into a room override");
+    }
+
     void sharedWritesReuseThePictureAndClearSendsNothing()
     {
         FakeBackdropClient client;

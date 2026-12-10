@@ -338,6 +338,149 @@ ApplicationWindow {
         backdrops->setClient(nullptr);
     }
 
+    void aChildSpacePreviewsItsParentsSharedPicture()
+    {
+        const QString parent = QStringLiteral("!parentspace:mock.local");
+        const QString child = QStringLiteral("!childspace:mock.local");
+        AppController controller(AppController::MockBackend);
+        QVERIFY(login(controller));
+        auto *backdrops = qobject_cast<ChatBackdropController *>(
+            controller.backdrops());
+        QVERIFY(backdrops);
+        RoomInfo parentRoom = joinedRoom(parent);
+        parentRoom.isSpace = true;
+        parentRoom.childRoomIds = { child };
+        RoomInfo childRoom = joinedRoom(child);
+        childRoom.isSpace = true;
+        FakeBackdropClient client;
+        client.roomList = { parentRoom, childRoom };
+        backdrops->setClient(&client);
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QQmlComponent component(&engine);
+        component.setData(QByteArrayLiteral(R"(
+import QtQuick
+import QtQuick.Controls
+import MatrixClient
+
+ApplicationWindow {
+    width: 520
+    height: 900
+    visible: true
+    property alias editor: e
+    ChatBackgroundEditor {
+        id: e
+        width: 480
+        scopeKind: "space"
+        scopeId: "!childspace:mock.local"
+        showTitle: false
+    }
+}
+)"), QUrl(QStringLiteral("qrc:/cbk-space-editor.qml")));
+        QVERIFY2(component.errors().isEmpty(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> owner(component.create());
+        auto *win = qobject_cast<QQuickWindow *>(owner.get());
+        QVERIFY(win);
+        QVERIFY(QTest::qWaitForWindowExposed(win));
+        auto *editor = owner->property("editor").value<QQuickItem *>();
+        QVERIFY(editor);
+        QTRY_VERIFY(client.opFor(parent) != 0);
+        answerShared(client, parent, QStringLiteral("@other:mock.local"), false,
+                     QStringLiteral("mxc://example.org/parent-space"));
+        QTRY_COMPARE(editor->property("previewSpec").toMap()
+                         .value(QStringLiteral("kind")).toString(),
+                     QStringLiteral("mxc"));
+        QCOMPARE(editor->property("previewSpec").toMap()
+                     .value(QStringLiteral("mxc")).toString(),
+                 QStringLiteral("mxc://example.org/parent-space"));
+        backdrops->setClient(nullptr);
+    }
+
+    void anInheritedSpacePictureIsReadOnlyUntilANewPictureIsPicked()
+    {
+        const QString space = QStringLiteral("!readonly-space:mock.local");
+        const QString child = QStringLiteral("!readonly-child:mock.local");
+        AppController controller(AppController::MockBackend);
+        QVERIFY(login(controller));
+        auto *backdrops = qobject_cast<ChatBackdropController *>(
+            controller.backdrops());
+        QVERIFY(backdrops);
+        RoomInfo parent = joinedRoom(space);
+        parent.isSpace = true;
+        parent.childRoomIds = { child };
+        FakeBackdropClient client;
+        client.roomList = { parent, joinedRoom(child) };
+        backdrops->setClient(&client);
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QQmlComponent component(&engine);
+        component.setData(QByteArrayLiteral(R"(
+import QtQuick
+import QtQuick.Controls
+import MatrixClient
+
+ApplicationWindow {
+    width: 520
+    height: 900
+    visible: true
+    property alias editor: e
+    ChatBackgroundEditor {
+        id: e
+        width: 480
+        scopeKind: "room"
+        scopeId: "!readonly-child:mock.local"
+        showTitle: false
+    }
+}
+)"), QUrl(QStringLiteral("qrc:/cbk-readonly.qml")));
+        QVERIFY2(component.errors().isEmpty(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> owner(component.create());
+        auto *win = qobject_cast<QQuickWindow *>(owner.get());
+        QVERIFY(win);
+        QVERIFY(QTest::qWaitForWindowExposed(win));
+        auto *editor = owner->property("editor").value<QQuickItem *>();
+        QVERIFY(editor);
+        QTRY_VERIFY(client.opFor(space) != 0 && client.opFor(child) != 0);
+        Q_EMIT client.roomBackgroundReceived(
+            client.opFor(child), child, QVariantMap(), true, false);
+        answerShared(client, space, QStringLiteral("@other:mock.local"), false,
+                     QStringLiteral("mxc://example.org/inherited"));
+        QTRY_COMPARE(editor->property("previewSpec").toMap()
+                         .value(QStringLiteral("mxc")).toString(),
+                     QStringLiteral("mxc://example.org/inherited"));
+        QVERIFY2(editor->property("readOnlyShared").toBool(),
+                 "an inherited Space picture must be read-only");
+
+        QList<QQuickItem *> sliders;
+        collectSliders(editor, sliders);
+        QVERIFY(sliders.size() >= 3);
+        for (QQuickItem *slider : sliders)
+            QVERIFY2(!slider->isEnabled(), "a read-only picture kept its sliders");
+
+        editor->setProperty("dirty", true);
+        auto *apply = findItem(editor, QStringLiteral("chatBackgroundApply"));
+        QVERIFY(apply);
+        QTRY_VERIFY(apply->isVisible());
+        QVERIFY2(!apply->isEnabled(), "Apply stayed actionable for an inherited picture");
+        QVERIFY(QMetaObject::invokeMethod(apply, "clicked"));
+        QTest::qWait(50);
+        QVERIFY2(client.writes.isEmpty(),
+                 "Apply copied an inherited picture into a room override");
+
+        editor->setProperty("dirty", false);
+        auto *remove = findItem(editor, QStringLiteral("chatBackgroundRemove"));
+        QVERIFY(remove);
+        QTRY_VERIFY(remove->isVisible());
+        QVERIFY2(!remove->isEnabled(), "Remove stayed actionable for an inherited picture");
+        QVERIFY(QMetaObject::invokeMethod(remove, "clicked"));
+        QTest::qWait(50);
+        QVERIFY2(client.writes.isEmpty(),
+                 "Remove wrote an empty shared record for an inherited picture");
+        backdrops->setClient(nullptr);
+    }
+
     void aSharedBackgroundThisAccountSetStaysVisibleWithHideOn()
     {
         const QString own = QStringLiteral("!own:mock.local");

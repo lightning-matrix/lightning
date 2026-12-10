@@ -128,6 +128,8 @@ inline QString stateSentence(QStringView sentence, QString actor, QString target
         return t(QT_TRANSLATE_NOOP("EventPreview", "%1 changed the room background.")).arg(actor);
     if (sentence == QLatin1String("room_background_removed"))
         return t(QT_TRANSLATE_NOOP("EventPreview", "%1 removed the room background.")).arg(actor);
+    if (sentence == QLatin1String("sticker_pack_removed"))
+        return t(QT_TRANSLATE_NOOP("EventPreview", "%1 removed the sticker pack.")).arg(actor);
     if (sentence == QLatin1String("sticker_pack_updated"))
         return t(QT_TRANSLATE_NOOP("EventPreview", "%1 updated the sticker pack %2."))
             .arg(actor, target);
@@ -194,6 +196,7 @@ inline const QSet<QString> &stateSentenceNames()
         QStringLiteral("room_background_changed"),
         QStringLiteral("room_background_removed"),
         QStringLiteral("sticker_pack_updated"),
+        QStringLiteral("sticker_pack_removed"),
         QStringLiteral("space_parent_removed"), QStringLiteral("policy_rule_removed"),
         QStringLiteral("member_joined"), QStringLiteral("member_left"),
         QStringLiteral("member_invited"), QStringLiteral("invitation_accepted"),

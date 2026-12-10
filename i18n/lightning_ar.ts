@@ -6286,7 +6286,7 @@ EXIF orientation: %4</source>
 <context>
     <name>ChatBackgroundEditor</name>
     <message>
-        <location filename="../qml/ChatBackgroundEditor.qml" line="+175"/>
+        <location filename="../qml/ChatBackgroundEditor.qml" line="+184"/>
         <source>That file is not a picture Lightning can use (PNG, JPEG, WebP, GIF or BMP).</source>
         <translation>هذا الملف ليس صورة يمكن لـ Lightning استخدامها (PNG أو JPEG أو WebP أو GIF أو BMP).</translation>
     </message>
@@ -6466,7 +6466,7 @@ EXIF orientation: %4</source>
         <translation>عيّن إصدار أحدث من Lightning هذه الخلفية، لذا لا تُعرض هنا.</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+34"/>
         <source>Everyone here sees the room&apos;s picture. You chose your own picture for this room under &quot;Only me&quot;, so on this account you see yours instead.</source>
         <translation>يرى كل من هنا صورة الغرفة. وقد اخترتَ صورتك الخاصة لهذه الغرفة ضمن «أنا فقط»، لذا ترى صورتك أنت في هذا الحساب.</translation>
     </message>
@@ -6506,7 +6506,7 @@ EXIF orientation: %4</source>
         <translation>تطبيق</translation>
     </message>
     <message>
-        <location line="-165"/>
+        <location line="-178"/>
         <source>Animated. It plays when Animated images is set to Play automatically and motion is not reduced.</source>
         <translation>متحركة. تعمل عندما يكون خيار «الصور المتحركة» على «تشغيل تلقائي» ولا تكون الحركة مخفّضة.</translation>
     </message>
@@ -6516,7 +6516,12 @@ EXIF orientation: %4</source>
         <translation>انقر لاختيار صورة</translation>
     </message>
     <message>
-        <location line="+136"/>
+        <location line="+57"/>
+        <source>This picture comes from a parent Space. Choose a new picture to set one here.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+92"/>
         <source>Cancel</source>
         <translation>إلغاء</translation>
     </message>
@@ -6611,8 +6616,8 @@ EXIF orientation: %4</source>
         <translation>جارٍ تحويل SVG إلى صورة…</translation>
     </message>
     <message>
-        <location line="-400"/>
-        <location line="+419"/>
+        <location line="-413"/>
+        <location line="+432"/>
         <source>Choose a background picture</source>
         <translation>اختيار صورة خلفية</translation>
     </message>
@@ -10353,7 +10358,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>EventPreview</name>
     <message>
-        <location filename="../src/matrix/PreviewToken.h" line="+236"/>
+        <location filename="../src/matrix/PreviewToken.h" line="+239"/>
         <source>Unable to decrypt</source>
         <translation>تعذّر فك التعمية</translation>
     </message>
@@ -10407,7 +10412,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>صورة</translation>
     </message>
     <message>
-        <location line="-162"/>
+        <location line="-165"/>
         <source>%1 created the room.</source>
         <translation>أنشأ %1 الغرفة.</translation>
     </message>
@@ -10543,6 +10548,11 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+2"/>
+        <source>%1 removed the sticker pack.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>%1 updated the sticker pack %2.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10583,7 +10593,7 @@ Signing out and signing in again is the only fix.</source>
         </translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+69"/>
         <source>File</source>
         <translation>ملف</translation>
     </message>
@@ -10599,7 +10609,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../src/models/TimelineModel.cpp" line="+3662"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+3664"/>
         <source>Voice message</source>
         <translation>رسالة صوتية</translation>
     </message>
@@ -12606,7 +12616,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>الاحتفاظ بالحركة</translation>
     </message>
     <message>
-        <location filename="../qml/ChatBackgroundEditor.qml" line="-369"/>
+        <location filename="../qml/ChatBackgroundEditor.qml" line="-382"/>
         <location filename="../qml/ImageCropDialog.qml" line="-7"/>
         <location line="+24"/>
         <source>This animation can&apos;t be kept (it is too large or unreadable), so a still frame will be used.</source>
@@ -23488,7 +23498,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>RoomActivityDelegate</name>
     <message>
-        <location filename="../qml/RoomActivityDelegate.qml" line="+112"/>
+        <location filename="../qml/RoomActivityDelegate.qml" line="+109"/>
         <source>Today</source>
         <translation>اليوم</translation>
     </message>
@@ -23557,7 +23567,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1 · تم تغيير الأذونات أو الأمان</translation>
     </message>
     <message>
-        <location line="+148"/>
+        <location line="+163"/>
         <source>Room update</source>
         <translation type="unfinished"></translation>
     </message>

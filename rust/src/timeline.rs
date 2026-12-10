@@ -6690,6 +6690,7 @@ fn state_sentence_english(sentence: &str, actor: &str, target: &str) -> String {
         "sticker_pack_updated" => {
             format!("{actor} updated the sticker pack {target}.")
         }
+        "sticker_pack_removed" => format!("{actor} removed the sticker pack."),
         "space_parent_removed" => format!("{actor} removed this room from a space."),
         "policy_rule_removed" => format!("{actor} removed a moderation rule."),
         "member_joined" => format!("{target} joined the room."),
@@ -7205,10 +7206,12 @@ fn event_item_to_json(
                 } else if kind == crate::stickers::ROOM_EMOTES
                     || kind == crate::stickers::STABLE_ROOM_PACK
                 {
-                    (
-                        "sticker_pack_updated",
-                        crate::stickers::pack_state_name(&content),
-                    )
+                    let name = crate::stickers::pack_state_name(&content);
+                    if name.is_empty() {
+                        ("sticker_pack_removed", String::new())
+                    } else {
+                        ("sticker_pack_updated", name)
+                    }
                 } else {
                     (state_sentence(&kind), String::new())
                 };
@@ -10084,6 +10087,10 @@ mod tests {
             state_sentence_english("sticker_pack_updated", "@a:b.c", "Cats"),
             "@a:b.c updated the sticker pack Cats."
         );
+        assert_eq!(
+            state_sentence_english("sticker_pack_removed", "@a:b.c", ""),
+            "@a:b.c removed the sticker pack."
+        );
     }
 
     #[test]
@@ -12821,6 +12828,25 @@ mod hidden_event_tests {
             "redacts": id, "content": { "redacts": id } });
         event["unsigned"] = unsigned;
         event
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_nameless_pack_removal_does_not_end_in_an_empty_pack_name() {
+        let mut pack = wire(
+            "$pack:hidden.example",
+            "im.ponies.room_emotes",
+            json!({}),
+        );
+        pack["state_key"] = json!("");
+        let (_timeline, rows) = live_timeline_of(vec![pack], true).await;
+        let row = rows
+            .iter()
+            .find(|(id, _)| id == "$pack:hidden.example")
+            .map(|(_, row)| row.clone())
+            .unwrap_or_else(|| panic!("the pack removal has no row: {rows:?}"));
+        assert_eq!(row["state_sentence"], "sticker_pack_removed");
+        assert_eq!(row["body"], "@bob:hidden.example removed the sticker pack.");
+        assert!(!row["body"].as_str().unwrap_or_default().contains("sticker pack ."));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

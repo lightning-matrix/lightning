@@ -151,6 +151,7 @@ private Q_SLOTS:
     void lightningCustomStateUsesItsOwnWords();
     void consecutiveIdenticalCustomUpdatesCollapseIntoOneRow();
     void aDifferentUserOrPackBreaksTheCustomRun();
+    void removedStickerPacksWithoutNamesDoNotMergeAndNameNoEmptyPack();
     void dateDividerBetweenActivityDaysMergesTheRun();
     void multiDayActivityRunMergesIntoOneGroup();
     void aDayWhoseActivityPrecedesAMessageKeepsItsDivider();
@@ -460,6 +461,33 @@ void StateActivityGroupingTest::aDifferentUserOrPackBreaksTheCustomRun()
     QCOMPARE(entries.at(4).toMap().value(QStringLiteral("description")).toString(),
              iso(QStringLiteral("Alice")) + QStringLiteral(" updated the sticker pack ")
                  + iso(QStringLiteral("Dogs")) + QStringLiteral("."));
+}
+
+void StateActivityGroupingTest::removedStickerPacksWithoutNamesDoNotMergeAndNameNoEmptyPack()
+{
+    m_client->mirror = {
+        makeCustomState(QStringLiteral("$pack0"),
+                        QStringLiteral("im.ponies.room_emotes"),
+                        QStringLiteral("sticker_pack_removed")),
+        makeCustomState(QStringLiteral("$pack1"),
+                        QStringLiteral("im.ponies.room_emotes"),
+                        QStringLiteral("sticker_pack_removed")),
+    };
+    m_model->setRoomId(kRoom);
+
+    const QVariantList entries =
+        m_model->data(m_model->index(0), TimelineModel::StateGroupEntriesRole)
+            .toList();
+    QCOMPARE(entries.size(), 2);
+    const QString expected = iso(QStringLiteral("Alice"))
+                             + QStringLiteral(" removed the sticker pack.");
+    for (const QVariant &entry : entries) {
+        const QVariantMap row = entry.toMap();
+        QCOMPARE(row.value(QStringLiteral("count")).toInt(), 1);
+        QCOMPARE(row.value(QStringLiteral("description")).toString(), expected);
+        QVERIFY(!row.value(QStringLiteral("description")).toString()
+                     .endsWith(QStringLiteral("sticker pack .")));
+    }
 }
 
 void StateActivityGroupingTest::dateDividerBetweenActivityDaysMergesTheRun()

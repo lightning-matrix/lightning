@@ -6154,7 +6154,7 @@ EXIF ওরিয়েন্টেশন: %4</translation>
 <context>
     <name>ChatBackgroundEditor</name>
     <message>
-        <location filename="../qml/ChatBackgroundEditor.qml" line="+175"/>
+        <location filename="../qml/ChatBackgroundEditor.qml" line="+184"/>
         <source>That file is not a picture Lightning can use (PNG, JPEG, WebP, GIF or BMP).</source>
         <translation>ফাইলটি Lightning ব্যবহার করতে পারে এমন ছবি নয় (PNG, JPEG, WebP, GIF বা BMP)।</translation>
     </message>
@@ -6334,7 +6334,7 @@ EXIF ওরিয়েন্টেশন: %4</translation>
         <translation>Lightning-এর নতুন সংস্করণ এই ব্যাকগ্রাউন্ড ঠিক করেছে, তাই এখানে দেখানো হচ্ছে না।</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+34"/>
         <source>Everyone here sees the room&apos;s picture. You chose your own picture for this room under &quot;Only me&quot;, so on this account you see yours instead.</source>
         <translation>এখানকার সবাই রুমের ছবিটি দেখে। আপনি &quot;শুধু আমি&quot;-তে এই রুমের জন্য নিজের ছবি বেছেছেন, তাই এই অ্যাকাউন্টে আপনারটি দেখছেন।</translation>
     </message>
@@ -6374,7 +6374,7 @@ EXIF ওরিয়েন্টেশন: %4</translation>
         <translation>প্রয়োগ করুন</translation>
     </message>
     <message>
-        <location line="-165"/>
+        <location line="-178"/>
         <source>Animated. It plays when Animated images is set to Play automatically and motion is not reduced.</source>
         <translation>অ্যানিমেটেড। “অ্যানিমেটেড ছবি” স্বয়ংক্রিয়ভাবে চালানোর ওপর সেট থাকলে এবং গতি কমানো না থাকলে এটি চলে।</translation>
     </message>
@@ -6384,7 +6384,12 @@ EXIF ওরিয়েন্টেশন: %4</translation>
         <translation>ছবি বেছে নিতে ক্লিক করুন</translation>
     </message>
     <message>
-        <location line="+136"/>
+        <location line="+57"/>
+        <source>This picture comes from a parent Space. Choose a new picture to set one here.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+92"/>
         <source>Cancel</source>
         <translation>বাতিল</translation>
     </message>
@@ -6479,8 +6484,8 @@ EXIF ওরিয়েন্টেশন: %4</translation>
         <translation>SVG ছবিতে রূপান্তর করা হচ্ছে…</translation>
     </message>
     <message>
-        <location line="-400"/>
-        <location line="+419"/>
+        <location line="-413"/>
+        <location line="+432"/>
         <source>Choose a background picture</source>
         <translation>ব্যাকগ্রাউন্ডের ছবি বেছে নিন</translation>
     </message>
@@ -10185,7 +10190,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>EventPreview</name>
     <message>
-        <location filename="../src/matrix/PreviewToken.h" line="+236"/>
+        <location filename="../src/matrix/PreviewToken.h" line="+239"/>
         <source>Unable to decrypt</source>
         <translation>ডিক্রিপ্ট করা যায়নি</translation>
     </message>
@@ -10231,7 +10236,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>ছবি</translation>
     </message>
     <message>
-        <location line="-162"/>
+        <location line="-165"/>
         <source>%1 created the room.</source>
         <translation>%1 রুমটি তৈরি করেছেন।</translation>
     </message>
@@ -10367,6 +10372,11 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+2"/>
+        <source>%1 removed the sticker pack.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>%1 updated the sticker pack %2.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10395,7 +10405,7 @@ Signing out and signing in again is the only fix.</source>
         </translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+69"/>
         <source>File</source>
         <translation>ফাইল</translation>
     </message>
@@ -10411,7 +10421,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../src/models/TimelineModel.cpp" line="+3662"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+3664"/>
         <source>Voice message</source>
         <translation>ভয়েস বার্তা</translation>
     </message>
@@ -12398,7 +12408,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>অ্যানিমেশন রাখুন</translation>
     </message>
     <message>
-        <location filename="../qml/ChatBackgroundEditor.qml" line="-369"/>
+        <location filename="../qml/ChatBackgroundEditor.qml" line="-382"/>
         <location filename="../qml/ImageCropDialog.qml" line="-7"/>
         <location line="+24"/>
         <source>This animation can&apos;t be kept (it is too large or unreadable), so a still frame will be used.</source>
@@ -23096,7 +23106,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>RoomActivityDelegate</name>
     <message>
-        <location filename="../qml/RoomActivityDelegate.qml" line="+112"/>
+        <location filename="../qml/RoomActivityDelegate.qml" line="+109"/>
         <source>Today</source>
         <translation>আজ</translation>
     </message>
@@ -23153,7 +23163,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1 · অনুমতি বা নিরাপত্তা পরিবর্তিত হয়েছে</translation>
     </message>
     <message>
-        <location line="+148"/>
+        <location line="+163"/>
         <source>Room update</source>
         <translation type="unfinished"></translation>
     </message>
