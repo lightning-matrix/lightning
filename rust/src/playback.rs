@@ -1542,6 +1542,72 @@ mod tests {
     }
 
     #[test]
+    fn buffered_heartbeats_from_a_dead_controller_never_renew_the_lease() {
+        let mut r = reducer(ALICE);
+        winner_control(&mut r, 5, BOB, MID_ID);
+        r.arm_follow();
+        let nonce = hex32(70);
+        request_nonce(&mut r, &nonce, 0);
+        let accepted = sample_json(5, MID_ID, 1, 1_000, true, Some(reply(&nonce, ALICE)));
+        assert!(
+            r.ingest(live(&accepted, BOB, "$accepted:localhost"), 100)
+                .unwrap()
+                .renewed_lease
+        );
+        let deadline = r.lease_deadline_ms().unwrap();
+
+        for seq in 2..=4 {
+            let beat = sample_json(5, MID_ID, seq, 1_000 + seq, true, None);
+            let event_id = format!("$beat-{seq}:localhost");
+            let ingest = r.ingest(live(&beat, BOB, &event_id), 100 + seq).unwrap();
+            assert!(!ingest.renewed_lease);
+            assert_eq!(r.lease_deadline_ms(), Some(deadline));
+            assert!(r.state().lease_live);
+        }
+
+        r.tick(deadline);
+        assert!(!r.state().lease_live);
+        assert!(!r.state().follow_armed);
+        let late = sample_json(5, MID_ID, 500, 9_000, true, None);
+        r.ingest(live(&late, BOB, "$late:localhost"), deadline + 1)
+            .unwrap();
+        assert!(!r.state().lease_live);
+        assert!(!r.state().playing);
+    }
+
+    #[test]
+    fn late_decryption_needs_current_consent_and_a_matching_live_reply() {
+        let mut r = reducer(ALICE);
+        winner_control(&mut r, 5, BOB, MID_ID);
+        let guessed = sample_json(5, MID_ID, 1, 1_000, true, Some(reply(&hex32(80), ALICE)));
+        let ingest = r
+            .ingest(history(&guessed, BOB, "$unarmed:localhost"), 100)
+            .unwrap();
+        assert!(!ingest.renewed_lease);
+        assert!(!r.state().lease_live);
+        assert!(!r.state().playing);
+
+        r.arm_follow();
+        let nonce = hex32(81);
+        request_nonce(&mut r, &nonce, 0);
+        let late = sample_json(5, MID_ID, 2, 2_000, true, Some(reply(&nonce, ALICE)));
+        let ingest = r
+            .ingest(history(&late, BOB, "$late:localhost"), 100)
+            .unwrap();
+        assert!(!ingest.renewed_lease);
+        assert!(!r.state().lease_live);
+        assert!(!r.state().playing);
+
+        let fresh = sample_json(5, MID_ID, 3, 2_000, true, Some(reply(&nonce, ALICE)));
+        let ingest = r
+            .ingest(live(&fresh, BOB, "$fresh:localhost"), 200)
+            .unwrap();
+        assert!(ingest.renewed_lease);
+        assert!(r.state().lease_live);
+        assert!(r.state().playing);
+    }
+
+    #[test]
     fn a_matching_reply_renews_the_lease_with_account_and_stamp_binding() {
         let mut r = reducer(ALICE);
         winner_control(&mut r, 5, BOB, MID_ID);
