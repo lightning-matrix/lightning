@@ -44,7 +44,8 @@ use matrix_sdk::{
             },
             AnyMessageLikeEventContent, Mentions,
         },
-        EventId, OwnedEventId, OwnedUserId, RoomId, UserId,
+        EventId, OwnedEventId, OwnedTransactionId, OwnedUserId, RoomId,
+        TransactionId, UserId,
     },
     Client,
 };
@@ -100,6 +101,9 @@ impl OutgoingSource {
     /// blocks hold one named future instead of two inlined ones — a generator
     /// layout with both inlined overflowed rustc's depth limit. Unwedges here,
     /// immediately before the queue-backed send.
+    ///
+    /// Returns the queue's transaction id only once it has accepted the
+    /// payload; the caller releases its own copy on that, not on delivery.
     async fn send_on(
         self,
         timeline: &Timeline,
@@ -418,6 +422,27 @@ pub(crate) enum MediaPrivacy {
     Unknown,
 }
 
+fn stored_media_uris(media: &StoredMedia) -> Vec<String> {
+    let mut out = Vec::new();
+    for source in [Some(&media.source), media.thumbnail.as_ref()].into_iter().flatten() {
+        let uri = match source {
+            MediaSource::Plain(uri) => uri,
+            MediaSource::Encrypted(file) => &file.url,
+        };
+        if !uri.as_str().is_empty() {
+            let text = uri.to_string();
+            if !out.contains(&text) {
+                out.push(text);
+            }
+        }
+    }
+    out
+}
+
+fn is_local_media_uri(uri: &str) -> bool {
+    uri.starts_with("mxc://send-queue.localhost/")
+}
+
 struct MediaRegistry {
     entries: HashMap<String, (StoredMedia, u64)>,
     order: VecDeque<(u64, String)>,
@@ -669,6 +694,9 @@ pub struct TimelineRegistry {
     lifecycle_commit: Mutex<()>,
     media_sources: Mutex<MediaRegistry>,
     encrypted_room_media: Mutex<EncryptedRoomMedia>,
+    // URIs whose media key was released but whose store deletion failed; the
+    // next release retries them.
+    pending_media_evictions: Mutex<Vec<String>>,
     export_media: Mutex<HashMap<String, (StoredMedia, bool)>>,
     reaction_inflight: Mutex<std::collections::HashSet<String>>,
     send_lanes: Mutex<HashMap<String, SendLane>>,
@@ -743,6 +771,7 @@ impl TimelineRegistry {
             lifecycle_commit: Mutex::new(()),
             media_sources: Mutex::new(MediaRegistry::with_cap(MEDIA_SOURCE_CAP)),
             encrypted_room_media: Mutex::new(EncryptedRoomMedia::default()),
+            pending_media_evictions: Mutex::new(Vec::new()),
             export_media: Mutex::new(HashMap::new()),
             reaction_inflight: Mutex::new(std::collections::HashSet::new()),
             send_lanes: Mutex::new(HashMap::new()),
@@ -1148,6 +1177,81 @@ impl TimelineRegistry {
         }
     }
 
+    /// Drops every media key an event owns: its own key, gallery items and
+    /// edited-file keys all start with the event id. Returns the unreferenced
+    /// on-disk URIs the SDK store may evict; a URI another key still points at
+    /// (for example a second event sharing one MXC) is kept.
+    pub(crate) fn take_event_media(&self, event_id: &str) -> (usize, Vec<String>) {
+        if event_id.is_empty() {
+            return (0, Vec::new());
+        }
+        let owned = |key: &str| {
+            key == event_id
+                || key.strip_prefix(event_id).is_some_and(|rest| rest.starts_with('#'))
+        };
+        let mut retry = self
+            .pending_media_evictions
+            .lock()
+            .map(|mut pending| std::mem::take(&mut *pending))
+            .unwrap_or_default();
+        let keys;
+        {
+            let Ok(mut sources) = self.media_sources.lock() else {
+                return (0, retry);
+            };
+            let removed_keys: Vec<String> = sources
+                .entries
+                .keys()
+                .filter(|key| owned(key))
+                .cloned()
+                .collect();
+            let mut removed = Vec::with_capacity(removed_keys.len());
+            for key in removed_keys {
+                if let Some((media, _)) = sources.entries.remove(&key) {
+                    removed.push(media);
+                }
+            }
+            keys = removed.len();
+            for media in &removed {
+                for uri in stored_media_uris(media) {
+                    if retry.contains(&uri) || is_local_media_uri(&uri) {
+                        continue;
+                    }
+                    let shared = sources
+                        .entries
+                        .values()
+                        .any(|(media, _)| stored_media_uris(media).contains(&uri));
+                    if !shared && !retry.contains(&uri) {
+                        retry.push(uri);
+                    }
+                }
+            }
+        }
+        if let Ok(mut marks) = self.encrypted_room_media.lock() {
+            marks.keys.retain(|key| !owned(key));
+            marks.unpinned.retain(|key| !owned(key));
+        }
+        (keys, retry)
+    }
+
+    /// Puts failed store deletions back for the next release to retry.
+    pub(crate) fn retry_media_eviction(&self, uris: Vec<String>) {
+        if uris.is_empty() {
+            return;
+        }
+        if let Ok(mut pending) = self.pending_media_evictions.lock() {
+            for uri in uris {
+                if !pending.contains(&uri) {
+                    pending.push(uri);
+                }
+            }
+            if pending.len() > MEDIA_SOURCE_CAP {
+                let drop = pending.len() - MEDIA_SOURCE_CAP;
+                pending.drain(..drop);
+            }
+        }
+    }
+
     pub fn media_source(
         &self,
         key: &str,
@@ -1213,6 +1317,9 @@ impl TimelineRegistry {
         }
         if let Ok(mut guard) = self.encrypted_room_media.lock() {
             *guard = EncryptedRoomMedia::default();
+        }
+        if let Ok(mut guard) = self.pending_media_evictions.lock() {
+            guard.clear();
         }
     }
 
@@ -3067,6 +3174,10 @@ impl TimelineRegistry {
             if !registry.lifecycle_current(lifecycle) {
                 return;
             }
+            let was_accepted = accepted.is_some();
+            let transaction_id = accepted
+                .map(|txn| txn.to_string())
+                .unwrap_or_default();
             enqueue(
                 &events,
                 json!({
@@ -3154,7 +3265,7 @@ impl TimelineRegistry {
                 let registry = Arc::clone(&registry);
                 let room_id = room_id.clone();
                 let root = root.clone();
-                move |sent: bool| {
+                move |accepted: bool, transaction_id: Option<OwnedTransactionId>| {
                     if !registry.lifecycle_current(lifecycle) {
                         return;
                     }
@@ -3163,8 +3274,12 @@ impl TimelineRegistry {
                         "op_id": op_id,
                         "room_id": room_id,
                         "lifecycle": lifecycle,
-                        "ok": sent,
-                        "category": if sent { "" } else { "rejected" },
+                        "ok": accepted,
+                        "accepted": accepted,
+                        "transaction_id": transaction_id
+                            .map(|txn| txn.to_string())
+                            .unwrap_or_default(),
+                        "category": if accepted { "" } else { "rejected" },
                     });
                     if !root.is_empty() {
                         result["thread_root_id"] = root.into();
@@ -3180,7 +3295,7 @@ impl TimelineRegistry {
             let content = match prepared {
                 Ok(Ok(content)) if registry.lifecycle_current(lifecycle) => content,
                 _ => {
-                    report(false);
+                    report(false, None);
                     return;
                 }
             };
@@ -3192,14 +3307,21 @@ impl TimelineRegistry {
                 } else {
                     bounded(watch_thread_send(&client, &room_id)).await.flatten()
                 };
-                let sent = lane_registry.lifecycle_current(lifecycle)
-                    && crate::spoiler::queue_spoiler(&room, content).await.is_ok();
-                if sent && !root.is_empty() {
+                let (accepted, transaction_id) =
+                    if lane_registry.lifecycle_current(lifecycle) {
+                        match crate::spoiler::queue_spoiler(&room, content).await {
+                            Ok(transaction_id) => (true, transaction_id),
+                            Err(_) => (false, None),
+                        }
+                    } else {
+                        (false, None)
+                    };
+                if accepted && !root.is_empty() {
                     lane_registry.subscribe_after_thread_send(
                         client.clone(), &room_id, &root, watcher, lifecycle,
                     );
                 }
-                report(sent);
+                report(accepted, transaction_id);
             });
         });
         Ok(())
@@ -11502,6 +11624,64 @@ mod gallery_tests {
         assert!(registry.contains("k0") && registry.contains("k3"));
     }
 
+    fn media_at(mxc: &str) -> StoredMedia {
+        StoredMedia {
+            source: MediaSource::Plain(mxc.into()),
+            thumbnail: None,
+            filename: "x".to_owned(),
+            mimetype: None,
+            declared_size: None,
+        }
+    }
+
+    #[test]
+    fn releasing_an_event_keeps_a_uri_another_event_still_uses() {
+        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+        registry.remember_media("$a".to_owned(), media_at("mxc://sable.example/shared"));
+        registry.remember_media("$b".to_owned(), media_at("mxc://sable.example/shared"));
+        let (keys, uris) = registry.take_event_media("$a");
+        assert_eq!(keys, 1);
+        assert!(uris.is_empty(), "a URI another event points at must stay: {uris:?}");
+        assert!(registry.media_source("$a", false).is_none());
+        assert!(registry.media_source("$b", false).is_some());
+    }
+
+    #[test]
+    fn releasing_an_event_offers_an_unreferenced_uri_once() {
+        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+        registry.remember_media("$a".to_owned(), media_at("mxc://sable.example/one"));
+        registry.remember_media("$a#item1".to_owned(), media_at("mxc://sable.example/one"));
+        registry.remember_media("$a#item2".to_owned(), media_at("mxc://sable.example/two"));
+        let (keys, uris) = registry.take_event_media("$a");
+        assert_eq!(keys, 3);
+        assert_eq!(uris.len(), 2, "{uris:?}");
+        assert!(!registry.media_source("$a#item1", false).is_some());
+    }
+
+    #[test]
+    fn releasing_an_event_never_offers_an_unsent_local_uri() {
+        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+        registry.remember_media(
+            "$a".to_owned(),
+            media_at("mxc://send-queue.localhost/txn1"),
+        );
+        let (keys, uris) = registry.take_event_media("$a");
+        assert_eq!(keys, 1);
+        assert!(uris.is_empty(), "an unsent attachment must not be evicted");
+    }
+
+    #[test]
+    fn a_failed_eviction_is_retried_on_the_next_release() {
+        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+        registry.remember_media("$a".to_owned(), media_at("mxc://sable.example/one"));
+        let (_, uris) = registry.take_event_media("$a");
+        assert_eq!(uris, vec!["mxc://sable.example/one".to_owned()]);
+        registry.retry_media_eviction(uris);
+        let (keys, retried) = registry.take_event_media("$unrelated");
+        assert_eq!(keys, 0);
+        assert_eq!(retried, vec!["mxc://sable.example/one".to_owned()]);
+    }
+
     #[test]
     fn a_captioned_image_keeps_caption_and_name_apart() {
         let wire = content(json!({
@@ -12430,6 +12610,114 @@ mod attachment_handoff_tests {
             .expect("the attachment must produce a local echo and a result")
         });
         assert_eq!(reported.len(), 1);
+        let result = &reported[0];
+        assert_eq!(result["op_id"], 9);
+        assert_eq!(result["accepted"], true);
+        assert_eq!(result["ok"], true);
+        assert_eq!(result["transaction_id"], echoed);
+        assert_eq!(result["category"], "");
+        registry.shutdown(&runtime);
+        let _ = client;
+    }
+}
+
+#[cfg(test)]
+mod attachment_handoff_tests {
+    use super::{ActiveTimeline, TimelineRegistry};
+    use matrix_sdk::ruma::room_id;
+    use matrix_sdk::test_utils::mocks::MatrixMockServer;
+    use matrix_sdk_ui::timeline::{AttachmentSource, TimelineBuilder};
+    use serde_json::Value;
+    use std::collections::VecDeque;
+    use std::sync::atomic::AtomicBool;
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    const ROOM: &str = "!attach:localhost";
+
+    fn results(events: &Mutex<VecDeque<String>>, kind: &str) -> Vec<Value> {
+        events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|e| serde_json::from_str::<Value>(e).ok())
+            .filter(|e| e["type"] == kind)
+            .collect()
+    }
+
+    #[test]
+    fn attachment_send_result_carries_the_local_echo_transaction_id() {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let (_server, client, room, timeline) = runtime.block_on(async {
+            let server = MatrixMockServer::new().await;
+            let client = server.client_builder().build().await;
+            client.event_cache().subscribe().unwrap();
+            let room = server
+                .sync_joined_room(&client, room_id!("!attach:localhost"))
+                .await;
+            server.mock_room_state_encryption().plain().mount().await;
+            room.latest_encryption_state().await.unwrap();
+            let timeline = TimelineBuilder::new(&room)
+                .build()
+                .await
+                .expect("timeline");
+            (server, client, room, Arc::new(timeline))
+        });
+        let events = Arc::new(Mutex::new(VecDeque::new()));
+        let registry = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
+        *registry.active.lock().unwrap() = Some(ActiveTimeline {
+            room_id: ROOM.to_owned(),
+            room_gen: 0,
+            timeline: Some(timeline),
+            task: None,
+            pagination_busy: Arc::new(AtomicBool::new(false)),
+            reached_start: Arc::new(AtomicBool::new(false)),
+        });
+        let (_, mut updates) =
+            runtime.block_on(room.send_queue().subscribe()).unwrap();
+        registry
+            .send_attachment(
+                &runtime,
+                ROOM.to_owned(),
+                AttachmentSource::Data {
+                    bytes: b"reviewed bytes".to_vec(),
+                    filename: "note.txt".to_owned(),
+                },
+                "text/plain".to_owned(),
+                None,
+                None,
+                None,
+                None,
+                9,
+            )
+            .expect("a live timeline takes the attachment");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut echo_txn = None;
+        loop {
+            if echo_txn.is_none() {
+                if let Ok(Ok(update)) = runtime.block_on(async {
+                    tokio::time::timeout(Duration::from_millis(20), updates.recv()).await
+                }) {
+                    if let matrix_sdk::send_queue::RoomSendQueueUpdate::NewLocalEvent(echo) = update {
+                        echo_txn = Some(echo.transaction_id.to_string());
+                    }
+                }
+            }
+            if echo_txn.is_some() && !results(&events, "attachment_send_result").is_empty() {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the attachment send was never answered"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let echoed = echo_txn.expect("the queue emitted no local echo");
+        let reported = results(&events, "attachment_send_result");
         let result = &reported[0];
         assert_eq!(result["op_id"], 9);
         assert_eq!(result["accepted"], true);

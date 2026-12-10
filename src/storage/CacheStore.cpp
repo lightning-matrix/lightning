@@ -464,7 +464,8 @@ void CacheStore::updateEvent(const TimelineEvent &e)
         "   media_filename=excluded.media_filename, media_size=excluded.media_size,"
         "   media_width=excluded.media_width, media_height=excluded.media_height,"
         "   media_thumb=excluded.media_thumb, reactions=excluded.reactions,"
-        "   thread_root_id=excluded.thread_root_id"));
+        "   thread_root_id=excluded.thread_root_id "
+        "WHERE events.redacted = 0"));
     q.bindValue(QStringLiteral(":id"),      e.eventId);
     q.bindValue(QStringLiteral(":room"),    e.roomId);
     q.bindValue(QStringLiteral(":sender"),  e.sender);
@@ -472,20 +473,24 @@ void CacheStore::updateEvent(const TimelineEvent &e)
                 e.timestamp.isValid() ? e.timestamp.toMSecsSinceEpoch() : 0);
     q.bindValue(QStringLiteral(":type"),    static_cast<int>(e.type));
     q.bindValue(QStringLiteral(":status"),  static_cast<int>(e.status));
-    q.bindValue(QStringLiteral(":body"),    e.body);
-    q.bindValue(QStringLiteral(":edited"),  e.edited ? 1 : 0);
-    q.bindValue(QStringLiteral(":redacted"),e.redacted ? 1 : 0);
-    q.bindValue(QStringLiteral(":reply"),   e.replyToEventId);
-    q.bindValue(QStringLiteral(":replyS"),  e.replyToSender);
-    q.bindValue(QStringLiteral(":replyP"),  e.replyToPreview);
-    q.bindValue(QStringLiteral(":mxc"),     e.mediaMxcUrl);
-    q.bindValue(QStringLiteral(":mime"),    e.mediaMimetype);
-    q.bindValue(QStringLiteral(":fname"),   e.mediaFilename);
-    q.bindValue(QStringLiteral(":size"),    e.mediaSize);
-    q.bindValue(QStringLiteral(":w"),       e.mediaWidth);
-    q.bindValue(QStringLiteral(":h"),       e.mediaHeight);
-    q.bindValue(QStringLiteral(":thumb"),   e.mediaThumbnailMxcUrl);
-    q.bindValue(QStringLiteral(":react"),   encodeReactions(e.reactions));
+    const auto content = [&e](const QString &text) {
+        return e.redacted ? QString() : text;
+    };
+    q.bindValue(QStringLiteral(":body"),     content(e.body));
+    q.bindValue(QStringLiteral(":edited"),   !e.redacted && e.edited ? 1 : 0);
+    q.bindValue(QStringLiteral(":redacted"), e.redacted ? 1 : 0);
+    q.bindValue(QStringLiteral(":reply"),    content(e.replyToEventId));
+    q.bindValue(QStringLiteral(":replyS"),   content(e.replyToSender));
+    q.bindValue(QStringLiteral(":replyP"),   content(e.replyToPreview));
+    q.bindValue(QStringLiteral(":mxc"),      content(e.mediaMxcUrl));
+    q.bindValue(QStringLiteral(":mime"),     content(e.mediaMimetype));
+    q.bindValue(QStringLiteral(":fname"),    content(e.mediaFilename));
+    q.bindValue(QStringLiteral(":size"),     e.redacted ? 0 : e.mediaSize);
+    q.bindValue(QStringLiteral(":w"),        e.redacted ? 0 : e.mediaWidth);
+    q.bindValue(QStringLiteral(":h"),        e.redacted ? 0 : e.mediaHeight);
+    q.bindValue(QStringLiteral(":thumb"),    content(e.mediaThumbnailMxcUrl));
+    q.bindValue(QStringLiteral(":react"),
+                e.redacted ? QByteArrayLiteral("[]") : encodeReactions(e.reactions));
     q.bindValue(QStringLiteral(":thread"),  textNonNull(e.threadRootId));
     if (!q.exec())
         qCWarning(lcCache) << "updateEvent" << q.lastError().text();
@@ -494,11 +499,20 @@ void CacheStore::updateEvent(const TimelineEvent &e)
 void CacheStore::markEventRedacted(const QString &eventId)
 {
     if (!isOpen() || eventId.isEmpty()) return;
+    // The tombstone keeps the row, but nothing a redacted event carried may
+    // survive: reply previews name another user's message and media fields
+    // describe the removed attachment.
     QSqlQuery q(database());
     q.prepare(QStringLiteral(
-        "UPDATE events SET redacted=1, body='' WHERE event_id=:id"));
+        "UPDATE events SET redacted=1, body='', edited=0,"
+        "   reply_to='', reply_sender='', reply_preview='',"
+        "   media_mxc=NULL, media_mimetype=NULL, media_filename=NULL,"
+        "   media_size=0, media_width=0, media_height=0, media_thumb=NULL,"
+        "   reactions='[]'"
+        " WHERE event_id=:id"));
     q.bindValue(QStringLiteral(":id"), eventId);
-    q.exec();
+    if (!q.exec())
+        qCWarning(lcCache) << "event cache scrub failed";
 }
 
 void CacheStore::deleteEvent(const QString &eventId)

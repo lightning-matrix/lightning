@@ -2963,6 +2963,10 @@ true, ringSeconds, acceptOffered,
             m_resourcePolicy->mediaMaxConcurrent(),
             m_resourcePolicy->mediaMaxHeavyConcurrent(),
             m_resourcePolicy->prefetchAllowed());
+        const auto permits = m_resourcePolicy->workPermits();
+        m_mediaBridge->setWorkPermits(permits);
+        m_composer->attachments()->setWorkPermits(permits);
+        m_thread->attachments()->setWorkPermits(permits);
     };
     connect(m_resourcePolicy.get(), &lightning::ResourcePolicy::changed,
             this, applyResourcePolicy);
@@ -3008,6 +3012,10 @@ true, ringSeconds, acceptOffered,
     // was open, and a clip whose event was already redacted when its room is
     // reopened. A redaction in a room that is open in neither timeline is
     // caught when that room is next opened.
+    // Only this event's media keys are released; another event sharing the
+    // same MXC keeps its own.
+    connect(m_client.get(), &MatrixClient::eventRedacted,
+            m_mediaBridge.get(), &MediaBridge::invalidateEvent);
     connect(m_client.get(), &MatrixClient::eventRedacted, this,
             [this](const QString &roomId, const QString &eventId) {
         m_voicePlayback->handleRedaction(roomId, eventId);

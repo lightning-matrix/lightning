@@ -8042,7 +8042,8 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
     }
 
     if (type == QLatin1String("timeline_event")) {
-        handleTimelineEvent(event);
+        if (m_lifecycle.acceptsActive(eventGeneration))
+            handleTimelineEvent(event);
         return;
     }
     if (type == QLatin1String("rejected_edit_highlight")) {
@@ -8064,7 +8065,7 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
         return;
     }
     if (type == QLatin1String("event_decrypted")) {
-        handleEventDecrypted(event);
+        handleEventDecrypted(event, eventGeneration);
         return;
     }
     if (type == QLatin1String("outbox_update")) {
@@ -8073,7 +8074,7 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
     }
 
     if (type == QLatin1String("timeline_reset")) {
-        handleTimelineReset(event);
+        handleTimelineReset(guardRedactedTimelineReplay(event));
         return;
     }
     if (type == QLatin1String("timeline_diff")) {
@@ -8083,14 +8084,14 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
                 static_cast<qint64>(
                     event.value(QStringLiteral("trace_sdk_ms")).toDouble()));
             synctrace::noteBridge(traceId);
-            handleTimelineDiff(event, eventGeneration);
+            handleTimelineDiff(guardRedactedTimelineReplay(event), eventGeneration);
             synctrace::noteModel(traceId);
             QMetaObject::invokeMethod(this, [traceId] {
                 synctrace::noteUi(traceId);
             }, Qt::QueuedConnection);
             return;
         }
-        handleTimelineDiff(event, eventGeneration);
+        handleTimelineDiff(guardRedactedTimelineReplay(event), eventGeneration);
         return;
     }
     if (type == QLatin1String("timeline_pagination")) {
@@ -8098,11 +8099,11 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
         return;
     }
     if (type == QLatin1String("thread_reset")) {
-        handleThreadReset(event);
+        handleThreadReset(guardRedactedTimelineReplay(event));
         return;
     }
     if (type == QLatin1String("thread_diff")) {
-        handleThreadDiff(event, eventGeneration);
+        handleThreadDiff(guardRedactedTimelineReplay(event), eventGeneration);
         return;
     }
     if (type == QLatin1String("thread_pagination")) {
@@ -8118,11 +8119,11 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
         return;
     }
     if (type == QLatin1String("context_reset")) {
-        handleContextReset(event);
+        handleContextReset(guardRedactedTimelineReplay(event));
         return;
     }
     if (type == QLatin1String("context_diff")) {
-        handleContextDiff(event);
+        handleContextDiff(guardRedactedTimelineReplay(event));
         return;
     }
     if (type == QLatin1String("context_pagination")) {
@@ -8973,6 +8974,9 @@ void RustSdkMatrixClient::handleTimelineEvent(const QJsonObject &event)
     const QString eventId = timelineEvent.eventId;
     if (roomId.isEmpty() || eventId.isEmpty())
         return;
+    if (wasEventRedacted(roomId, eventId)
+        || wasEventRedacted(roomId, timelineEvent.replacesEventId))
+        return;
     const bool isEdit = timelineEvent.isEdit;
 
     // History fetched for a skipped highlight: Activity, and a newer preview
@@ -9113,6 +9117,9 @@ void RustSdkMatrixClient::emitDecryptedOnce(const QString &roomId,
     bool wasBacklog = false;
     if (roomId.isEmpty() || !m_undecryptableSeen.take(event.eventId, &wasBacklog))
         return;
+    if (wasEventRedacted(roomId, event.eventId)
+        || wasEventRedacted(roomId, event.replacesEventId))
+        return;
     event.roomId = roomId;
     event.backlog = event.backlog || wasBacklog;
     noteNotifiedEvent(roomId, event);
@@ -9123,12 +9130,17 @@ void RustSdkMatrixClient::emitDecryptedOnce(const QString &roomId,
     Q_EMIT eventDecrypted(roomId, event);
 }
 
-void RustSdkMatrixClient::handleEventDecrypted(const QJsonObject &event)
+void RustSdkMatrixClient::handleEventDecrypted(const QJsonObject &event,
+                                               quint64 accountGeneration)
 {
+    if (!m_lifecycle.acceptsActive(accountGeneration))
+        return;
     const QString roomId = event.value(QStringLiteral("room_id")).toString();
     TimelineEvent decrypted = matrix::rust_timeline::syncEventFromPayload(
         event.value(QStringLiteral("event")).toObject(), roomId);
-    if (roomId.isEmpty() || decrypted.eventId.isEmpty() || decrypted.undecryptable)
+    if (roomId.isEmpty() || decrypted.eventId.isEmpty() || decrypted.undecryptable
+        || wasEventRedacted(roomId, decrypted.eventId)
+        || wasEventRedacted(roomId, decrypted.replacesEventId))
         return;
     decrypted.senderDisplayName = displayNameFor(roomId, decrypted.sender);
 
@@ -9161,9 +9173,11 @@ bool RustSdkMatrixClient::emitRedactionSignal(quint64 accountGeneration,
         m_redactionGeneration = accountGeneration;
         m_recentRedactions.clear();
         m_recentRedactionsOrder.clear();
+        m_redactedEvents.clear();
     }
     const QString key = QString::number(accountGeneration) + QChar(0x1f)
         + roomId + QChar(0x1f) + eventId;
+    m_redactedEvents.insert(roomId + QChar(0x1f) + eventId, false);
     if (m_recentRedactions.contains(key))
         return false;
     m_recentRedactions.insert(key);
@@ -9173,12 +9187,70 @@ bool RustSdkMatrixClient::emitRedactionSignal(quint64 accountGeneration,
     return true;
 }
 
+bool RustSdkMatrixClient::wasEventRedacted(const QString &roomId,
+                                           const QString &eventId) const
+{
+    return !eventId.isEmpty() && m_redactionGeneration == m_lifecycle.activeGeneration()
+        && m_redactedEvents.contains(roomId + QChar(0x1f) + eventId);
+}
+
+QJsonObject RustSdkMatrixClient::guardRedactedTimelineReplay(QJsonObject event) const
+{
+    if (m_redactedEvents.size() == 0)
+        return event;
+    const QString roomId = event.value(QStringLiteral("room_id")).toString();
+    const auto scrub = [this, &roomId](const QJsonObject &item) -> QJsonObject {
+        if (!wasEventRedacted(roomId, item.value(QStringLiteral("event_id")).toString())
+            || item.value(QStringLiteral("redacted")).toBool()) {
+            const QString replyId = item.value(QStringLiteral("reply_to_event_id")).toString();
+            if (!wasEventRedacted(roomId, replyId))
+                return {};
+            QJsonObject reply = item;
+            reply.remove(QStringLiteral("reply_to_preview"));
+            reply.remove(QStringLiteral("reply_to_media_key"));
+            reply.remove(QStringLiteral("reply_to_count"));
+            reply.insert(QStringLiteral("reply_to_kind"), QStringLiteral("redacted"));
+            return reply;
+        }
+        QJsonObject redacted;
+        for (const char *name : {"kind", "item_id", "event_id", "sender",
+                                 "sender_display_name", "sender_avatar_url",
+                                 "timestamp_ms", "is_encrypted", "thread_root_id",
+                                 "is_thread_root", "thread_reply_count"}) {
+            const QString key = QLatin1String(name);
+            if (item.contains(key))
+                redacted.insert(key, item.value(key));
+        }
+        redacted.insert(QStringLiteral("msgtype"), QStringLiteral("redacted"));
+        redacted.insert(QStringLiteral("redacted"), true);
+        return redacted;
+    };
+
+    const QString itemKey = QStringLiteral("item");
+    if (const auto item = scrub(event.value(itemKey).toObject()); !item.isEmpty())
+        event.insert(itemKey, item);
+    const QString itemsKey = QStringLiteral("items");
+    auto items = event.value(itemsKey).toArray();
+    bool changed = false;
+    for (qsizetype i = 0; i < items.size(); ++i) {
+        const auto item = scrub(items.at(i).toObject());
+        if (!item.isEmpty()) {
+            items.replace(i, item);
+            changed = true;
+        }
+    }
+    if (changed)
+        event.insert(itemsKey, items);
+    return event;
+}
+
 void RustSdkMatrixClient::clearRecentRedactions()
 {
     m_redactionGeneration = 0;
     m_recentRedactions.clear();
     m_recentRedactionsOrder.clear();
     m_pendingScheduledRedactions.clear();
+    m_redactedEvents.clear();
 }
 
 void RustSdkMatrixClient::handleEventRedacted(const QJsonObject &event,
@@ -9186,7 +9258,8 @@ void RustSdkMatrixClient::handleEventRedacted(const QJsonObject &event,
 {
     const QString roomId = event.value(QStringLiteral("room_id")).toString();
     const QString redacts = event.value(QStringLiteral("redacts")).toString();
-    if (roomId.isEmpty() || redacts.isEmpty())
+    if (roomId.isEmpty() || redacts.isEmpty()
+        || !m_lifecycle.acceptsActive(accountGeneration))
         return;
     // A signing-out session must not touch the next account's state.
     if (!m_lifecycle.acceptsActive(accountGeneration))
@@ -11428,6 +11501,30 @@ quint64 RustSdkMatrixClient::deepenSearchIndex(const QString &roomId)
         m_rustHandle, room.constData(),
         static_cast<unsigned long long>(opId)));
     return error.isEmpty() ? opId : 0;
+}
+
+MediaEvictionReport RustSdkMatrixClient::evictEventMedia(
+    const QString &roomId, const QString &eventId)
+{
+    MediaEvictionReport report;
+    if (!m_rustHandle || eventId.isEmpty())
+        return report;
+    const QByteArray room = roomId.toUtf8();
+    const QByteArray id = eventId.toUtf8();
+    const QString result = takeRustString(mx_rust_forget_event_media(
+        m_rustHandle, room.constData(), id.constData()));
+    if (result.isEmpty())
+        return report;
+    if (!result.startsWith(QLatin1Char('{'))) {
+        qCWarning(lcRust) << "event media eviction rejected";
+        report.failures = 1;
+        return report;
+    }
+    const QJsonObject out = QJsonDocument::fromJson(result.toUtf8()).object();
+    report.keys = out.value(QStringLiteral("keys")).toInt();
+    report.blobs = out.value(QStringLiteral("removed")).toInt();
+    report.failures = out.value(QStringLiteral("failed")).toInt();
+    return report;
 }
 
 void RustSdkMatrixClient::forgetIndexedEvent(const QString &eventId)
@@ -16509,7 +16606,9 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
         Q_EMIT attachmentQueueFinished(
             opId(), event.value(QStringLiteral("room_id")).toString(),
             event.value(QStringLiteral("ok")).toBool(),
-            event.value(QStringLiteral("category")).toString());
+            event.value(QStringLiteral("category")).toString(),
+            event.value(QStringLiteral("accepted")).toBool(),
+            event.value(QStringLiteral("transaction_id")).toString());
         return true;
     }
 

@@ -411,6 +411,49 @@ Popup {
         }
     }
 
+    // Not gated on usesBridge: an event may be redacted while its row is
+    // listed but its bytes are still arriving.
+    Connections {
+        target: app.mediaBridge
+        function onEventMediaInvalidated(roomId, eventId) {
+            if (!viewer.opened || eventId.length === 0)
+                return
+            var kept = []
+            var removedBefore = 0
+            var currentRemoved = false
+            for (var i = 0; i < viewer.entries.length; ++i) {
+                var entry = viewer.entries[i]
+                var key = entry.mediaKey || ""
+                var owned = (entry.eventId || "") === eventId
+                    || key === eventId
+                    || (key.length > eventId.length
+                        && key.indexOf(eventId + "#") === 0)
+                if (owned) {
+                    if (i < viewer.currentIndex)
+                        ++removedBefore
+                    if (i === viewer.currentIndex)
+                        currentRemoved = true
+                    continue
+                }
+                kept.push(entry)
+            }
+            if (kept.length === viewer.entries.length)
+                return
+            if (kept.length === 0) {
+                viewer.close()
+                return
+            }
+            var index = viewer.currentIndex - removedBefore
+            if (currentRemoved)
+                index = Math.min(index, kept.length - 1)
+            viewer.entries = kept
+            viewer.currentIndex = Math.max(0, index)
+            viewer.dropPendingCopy()
+            viewer.resetView()
+            viewer.loadCurrent()
+        }
+    }
+
     Connections {
         target: app
         function onCopyImageFinished(ok, message, requestId) {

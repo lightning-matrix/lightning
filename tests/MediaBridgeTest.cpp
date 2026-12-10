@@ -89,6 +89,14 @@ public:
         return op;
     }
     void cancelMediaFetch(quint64 opId) override { cancels.append(opId); }
+    struct Eviction { QString roomId; QString eventId; };
+    QList<Eviction> evictions;
+    MediaEvictionReport evictEventMedia(const QString &roomId,
+                                        const QString &eventId) override
+    {
+        evictions.append({ roomId, eventId });
+        return { 1, 1, 0 };
+    }
 
     void succeed(quint64 opId, const QByteArray &bytes,
                  const QString &mime = QStringLiteral("image/png"))
@@ -4792,6 +4800,85 @@ true),
         QCOMPARE(existing, MediaBridge::kAnimatedHardCapEntries);
         QVERIFY(!QFile::exists(paths.first()));
         QVERIFY(QFile::exists(paths.last()));
+    }
+
+    void invalidateEventDropsOnlyThatEventsMedia()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        const QString first = QStringLiteral("$first");
+        const QString second = QStringLiteral("$second");
+        const QString gallery = first + QStringLiteral("#item1");
+        QCOMPARE(bridge.mediaSource(first, QStringLiteral("full")), QString());
+        QCOMPARE(bridge.mediaSource(second, QStringLiteral("full")), QString());
+        QCOMPARE(bridge.mediaSource(gallery, QStringLiteral("full")), QString());
+        QCOMPARE(client.fetches.size(), 3);
+        for (const auto &fetch : std::as_const(client.fetches))
+            client.succeed(fetch.opId, pngBytes());
+        QVERIFY(!bridge.cachedSource(QStringLiteral("full:") + first).isEmpty());
+        QVERIFY(!bridge.cachedSource(QStringLiteral("full:") + gallery).isEmpty());
+        QVERIFY(!bridge.cachedSource(QStringLiteral("full:") + second).isEmpty());
+
+        bridge.invalidateEvent(QStringLiteral("!room:mock"), first);
+
+        QVERIFY(bridge.cachedSource(QStringLiteral("full:") + first).isEmpty());
+        QVERIFY(bridge.cachedSource(QStringLiteral("full:") + gallery).isEmpty());
+        QVERIFY(!bridge.cachedSource(QStringLiteral("full:") + second).isEmpty());
+        QCOMPARE(client.evictions.size(), 1);
+        QCOMPARE(client.evictions.first().eventId, first);
+        QCOMPARE(client.evictions.first().roomId, QStringLiteral("!room:mock"));
+    }
+
+    void invalidateEventSuppressesAStaleCompletion()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        const QString key = QStringLiteral("$stale");
+        const QString cacheKey = QStringLiteral("full:") + key;
+        QCOMPARE(bridge.mediaSource(key, QStringLiteral("full")), QString());
+        QCOMPARE(client.fetches.size(), 1);
+        const quint64 oldOp = client.fetches.first().opId;
+        QSignalSpy cached(&bridge, &MediaBridge::mediaCached);
+
+        bridge.invalidateEvent(QStringLiteral("!room:mock"), key);
+        QVERIFY(client.cancels.contains(oldOp));
+
+        client.succeed(oldOp, pngBytes());
+        QCOMPARE(cached.count(), 0);
+        QVERIFY(bridge.cachedSource(cacheKey).isEmpty());
+        QVERIFY(bridge.cachedBytes(cacheKey).isEmpty());
+
+        QCOMPARE(bridge.mediaSource(key, QStringLiteral("full")), QString());
+        QCOMPARE(client.fetches.size(), 2);
+        const quint64 newOp = client.fetches.last().opId;
+        client.succeed(newOp, pngBytes());
+        QVERIFY(!bridge.cachedSource(cacheKey).isEmpty());
+    }
+
+    void invalidateEventLeavesAnUnsentStagedAnimation()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        const QString prefix = QStringLiteral("image://lightning-staged/");
+        bridge.setStagedBytesProvider(
+            [](const QString &) { return makeGif(64, 64, 2); });
+        const QString url =
+            bridge.stagedAnimationSource(prefix + QStringLiteral("1"));
+        QVERIFY(url.startsWith(QStringLiteral("file://")));
+        const QString path = QUrl(url).toLocalFile();
+        QVERIFY(QFileInfo::exists(path));
+
+        const QString key = QStringLiteral("$live");
+        QCOMPARE(bridge.mediaSource(key, QStringLiteral("full")), QString());
+        client.succeed(client.fetches.last().opId, pngBytes());
+        bridge.invalidateEvent(QStringLiteral("!room:mock"), key);
+
+        QVERIFY2(QFileInfo::exists(path),
+                 "an unsent staged attachment was removed");
+        QCOMPARE(bridge.stagedAnimationSource(prefix + QStringLiteral("1")), url);
     }
 
     void onlyTheBridgesOwnFilesCanBeHeld()
