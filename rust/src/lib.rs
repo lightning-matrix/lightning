@@ -130,6 +130,9 @@ mod search;
 mod sso;
 mod stablepoll;
 pub mod document;
+// The credential-free document helper compiles document/mod.rs without this.
+#[path = "document/events.rs"]
+pub mod document_events;
 mod stickers;
 mod uia;
 mod warm_rooms;
@@ -206,6 +209,7 @@ struct RustClient {
     media_history: Arc<Mutex<HashMap<String, mediahistory::Cursor>>>,
     session_file: Arc<Mutex<Option<PathBuf>>>,
     client: Arc<Mutex<Option<Client>>>,
+    document_events: document_events::DocumentEvents<document_events::WorkerSink>,
     events: Arc<Mutex<VecDeque<String>>>,
     sync_task: Mutex<Option<SyncTask>>,
     sync_mode: Arc<Mutex<SyncMode>>,
@@ -340,6 +344,7 @@ impl RustClient {
             media_history: Arc::new(Mutex::new(HashMap::new())),
             session_file: Arc::new(Mutex::new(None)),
             client: Arc::new(Mutex::new(None)),
+            document_events: Default::default(),
             events: Arc::clone(&events),
             sync_task: Mutex::new(None),
             sync_mode: Arc::new(Mutex::new(SyncMode::Stopped)),
@@ -527,9 +532,26 @@ impl RustClient {
         missed
     }
 
+    pub(crate) fn open_document_events(
+        &self,
+        room_id: &RoomId,
+        root_id: OwnedEventId,
+        generation: u64,
+        actor_nonce: String,
+        worker: document::worker::DocumentWorker,
+    ) -> Option<document_events::DocumentInput<document_events::WorkerSink>> {
+        let client = self.client.lock().ok()?;
+        let room = client.as_ref()?.get_room(room_id)?;
+        let sink = document_events::WorkerSink::new(worker, &room, actor_nonce);
+        let input = self.document_events.activate(&room, root_id, generation, sink);
+        input.attach(self.runtime.spawn(input.clone().watch_room(room)).abort_handle());
+        Some(input)
+    }
+
     fn shutdown_managed_tasks(&self)
         -> (bool, bool, usize, usize, u64, u64, u64) {
         let total = std::time::Instant::now();
+        self.document_events.clear();
         self.token_ledger.stop_waiting();
         // Stop the indexer first and close its connection: an open SQLite handle
         // in the store directory makes the deletion fail on Windows.
@@ -1683,6 +1705,7 @@ pub unsafe extern "C" fn mx_rust_login(
         let store_path = bridge.store_path.clone();
         let session_file = Arc::clone(&bridge.session_file);
         let client_slot = Arc::clone(&bridge.client);
+        let document_events = bridge.document_events.clone();
         let token_task = Arc::clone(&bridge.token_task);
         let token_sink = bridge.token_sink();
         let events = Arc::clone(&bridge.events);
@@ -1754,6 +1777,7 @@ pub unsafe extern "C" fn mx_rust_login(
                                     }
                                 }
                                 if let Ok(mut guard) = client_slot.lock() {
+                                    document_events.clear();
                                     *guard = Some(client.clone());
                                 }
                                 outbox::start(
@@ -1830,6 +1854,7 @@ pub unsafe extern "C" fn mx_rust_restore_from_file(
 
         let store_path = bridge.store_path.clone();
         let client_slot = Arc::clone(&bridge.client);
+        let document_events = bridge.document_events.clone();
         let events = Arc::clone(&bridge.events);
         let active_request = Arc::clone(&bridge.active_request);
         let active_sas = Arc::clone(&bridge.active_sas);
@@ -1912,6 +1937,7 @@ pub unsafe extern "C" fn mx_rust_restore_from_file(
                             );
                         }
                         if let Ok(mut guard) = client_slot.lock() {
+                            document_events.clear();
                             *guard = Some(client.clone());
                         }
                         outbox::start(
@@ -1970,6 +1996,7 @@ pub unsafe extern "C" fn mx_rust_restore(
 
         let store_path = bridge.store_path.clone();
         let client_slot = Arc::clone(&bridge.client);
+        let document_events = bridge.document_events.clone();
         let events = Arc::clone(&bridge.events);
         let active_request = Arc::clone(&bridge.active_request);
         let sync_notify = Arc::clone(&bridge.sync_notify);
@@ -2028,6 +2055,7 @@ pub unsafe extern "C" fn mx_rust_restore(
                             }
                         }
                         if let Ok(mut guard) = client_slot.lock() {
+                            document_events.clear();
                             *guard = Some(client.clone());
                         }
                         if !background_restore {
@@ -2081,7 +2109,10 @@ pub unsafe extern "C" fn mx_rust_logout(ptr: *mut c_void) {
         // its connections through `spawn_blocking`, which panics outside a
         // runtime (and aborts the process when it happens during cleanup).
         // The logout thread drops it inside its runtime instead.
-        let client = bridge.client.lock().ok().and_then(|mut guard| guard.take());
+        let client = bridge.client.lock().ok().and_then(|mut guard| {
+            bridge.document_events.clear();
+            guard.take()
+        });
         let events = Arc::clone(&bridge.events);
         if let Some(user) = client.as_ref().and_then(|client| client.user_id()) {
             roomaction::forget_archived_account(user);
