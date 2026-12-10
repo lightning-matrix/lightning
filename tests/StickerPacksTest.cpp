@@ -1197,12 +1197,12 @@ private Q_SLOTS:
                  QStringLiteral("/tmp/cat.png"));
         QCOMPARE(uploads.at(0).toObject().value(QStringLiteral("shortcode"))
                      .toString(),
-                 QStringLiteral("cat"));
+                 QStringLiteral("cat-2"));
         QCOMPARE(uploads.at(0).toObject().value(QStringLiteral("body")).toString(),
                  QStringLiteral("cat"));
         QCOMPARE(uploads.at(1).toObject().value(QStringLiteral("shortcode"))
                      .toString(),
-                 QStringLiteral("cat-2"));
+                 QStringLiteral("cat-3"));
 
         Q_EMIT client.stickerPackEditFinished(client.lastRoomSaveOp, true,
                                               QString(), QString());
