@@ -393,14 +393,16 @@ void AiController::drainModelAdmissions()
 {
     if (!m_policy || m_retiring || m_accountId.isEmpty())
         return;
-    const bool held = m_policy->holds() != 0;
+    const bool mustPause = (m_policy->holds()
+                            & (ResourcePolicy::HoldCall
+                               | ResourcePolicy::HoldLowResource)) != 0;
     const QStringList ids = m_modelAdmissions.keys();
     for (const QString &id : ids) {
         auto it = m_modelAdmissions.find(id);
         if (it == m_modelAdmissions.end())
             continue;
         if (it->state == QLatin1String("downloading")) {
-            if (held)
+            if (mustPause)
                 pauseModelDownload(id);
             continue;
         }
@@ -1010,8 +1012,13 @@ quint64 AiController::startForEvent(const QString &paneId,
     if (scope.isValid())
         Q_EMIT operationStarted(scope, eventId);
 
-    const QString admissionAccount = m_accountId.isEmpty() && scope.isValid()
+    const QString admissionAccount = m_accountId.isEmpty() && !m_policy
+            && scope.isValid()
         ? scope.accountId : m_accountId;
+    if (m_policy && admissionAccount.isEmpty()) {
+        finishWithError(key, ErrorCode::SourceUnavailable);
+        return pending.attempt;
+    }
     PrepareDescriptor descriptor;
     descriptor.key = key;
     descriptor.accountId = admissionAccount;
@@ -1570,9 +1577,8 @@ void AiController::submitRequest(const QString &key, JobRequest request,
 
     if (request.source.accountId.isEmpty())
         request.source.accountId = m_accountId;
-    if ((!m_accountId.isEmpty() && request.source.accountId != m_accountId)
-        || (request.source.sessionGeneration != 0
-            && request.source.sessionGeneration != generation)
+    if ((request.source.sessionGeneration != 0
+         && request.source.sessionGeneration != generation)
         || request.origin == WorkOrigin::ModelDownload) {
         fail(ErrorCode::SourceUnavailable);
         return;
@@ -1629,6 +1635,10 @@ void AiController::submitRequest(const QString &key, JobRequest request,
                 request.source.roomId = scoped->scope.roomId;
                 request.source.threadRootId = scoped->scope.threadRootId;
                 request.source.paneId = scoped->scope.paneId;
+            }
+            if (!m_accountId.isEmpty() && request.source.accountId != m_accountId) {
+                fail(ErrorCode::SourceUnavailable);
+                return;
             }
             if (request.source.eventIds.isEmpty()) {
                 const auto pending = m_pending.constFind(key);
@@ -2128,6 +2138,14 @@ quint64 AiController::submitInternal(JobRequest request,
         || !m_settings->enabled()
         || !m_settings->capabilityEnabled(request.capability))
         return 0;
+    if (request.capability == Capability::Dictation) {
+        if (request.origin == WorkOrigin::CallCaptions
+            || request.origin == WorkOrigin::ModelDownload)
+            return 0;
+        request.origin = WorkOrigin::Dictation;
+    } else if (request.origin == WorkOrigin::CallCaptions) {
+        return 0;
+    }
     m_jobRequested = true;
     refreshRegistry();
 
@@ -2423,10 +2441,15 @@ void AiController::clearAll()
     m_descriptors.clear();
     const QStringList models = m_modelAdmissions.keys();
     for (const QString &id : models) {
+        auto it = m_modelAdmissions.find(id);
+        if (it != m_modelAdmissions.end()) {
+            it->state = QStringLiteral("paused");
+            it->reason = QStringLiteral("account_changed");
+            it->requiresRetry = true;
+        }
         m_models->cancelDownload(id);
         releaseModelAdmission(id);
     }
-    m_modelAdmissions.clear();
     m_modelProgress.clear();
     m_pending.clear();
     m_jobKeys.clear();

@@ -68,6 +68,7 @@ public:
     }
     void shutdown() override {}
     QString loadedModel() const override { return m_loadedModel; }
+    bool isRunning() const override { return running; }
 
     void finish(quint64 jobId, ErrorCode error = ErrorCode::None)
     {
@@ -112,6 +113,7 @@ public:
     bool loadOk = true;
     QString loadError;
     bool emitOnCancel = false;
+    bool running = false;
 
 private:
     QString m_loadedModel;
@@ -228,6 +230,7 @@ private Q_SLOTS:
     void loadTimeoutClearsLoadingAndRetries();
     void reloadsAfterTheProcessExits();
     void reloadsWhenTheRuntimeNoLongerHasTheModel();
+    void exitedWhileStoppingClearsTheLoadedModel();
     void switchingModelReloads();
     void lateSuccessAfterInvalidationIsFenced();
     void latePartialAndSuccessAfterCancelAreFenced();
@@ -565,6 +568,39 @@ void AiJobManagerTest::reloadsAfterTheProcessExits()
     manager.submit(makeRequest(Capability::Transcription));
     QCOMPARE(factory.runtime.loadCalls, 2);
     QCOMPARE(factory.runtime.runs.size(), 2);
+}
+
+void AiJobManagerTest::exitedWhileStoppingClearsTheLoadedModel()
+{
+    AiFakeFactory factory;
+    AiJobManager manager(&factory, resolved);
+    manager.setCapabilityEnabled(Capability::Transcription, true);
+    QSignalSpy finished(&manager, &AiJobManager::jobFinished);
+
+    const quint64 first = manager.submit(makeRequest(Capability::Transcription));
+    QCOMPARE(factory.runtime.runs.size(), 1);
+    factory.runtime.finish(first);
+    QCOMPARE(finished.count(), 1);
+    factory.runtime.autoLoad = false;
+
+    factory.runtime.running = true;
+    factory.runtime.simulateExit();
+    const int loadsBeforeReplacement = factory.runtime.loadCalls;
+    const int runsBeforeReplacement = factory.runtime.runs.size();
+    const quint64 second = manager.submit(makeRequest(Capability::Transcription));
+    QCOMPARE(factory.runtime.loadCalls, loadsBeforeReplacement + 1);
+    QCOMPARE(factory.runtime.runs.size(), runsBeforeReplacement);
+    factory.runtime.completeLastLoad();
+    QCOMPARE(factory.runtime.runs.size(), runsBeforeReplacement + 1);
+    QCOMPARE(factory.runtime.runs.last().first, second);
+
+    factory.runtime.running = false;
+    factory.runtime.simulateExit();
+    const int loadsBeforeRespawn = factory.runtime.loadCalls;
+    const quint64 third = manager.submit(makeRequest(Capability::Transcription));
+    QCOMPARE(factory.runtime.loadCalls, loadsBeforeRespawn + 1);
+    factory.runtime.completeLastLoad();
+    QCOMPARE(factory.runtime.runs.last().first, third);
 }
 
 void AiJobManagerTest::reloadsWhenTheRuntimeNoLongerHasTheModel()

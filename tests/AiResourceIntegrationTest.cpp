@@ -386,7 +386,8 @@ private:
         return storeRoot() + QStringLiteral("/mock/mock-model/") + name;
     }
 
-    void writeModel()
+    void writeModel(const QList<Capability> &capabilities = {
+                        Capability::Transcription })
     {
         const QString dir = storeRoot() + QStringLiteral("/mock/mock-model");
         QVERIFY(QDir().mkpath(dir));
@@ -400,8 +401,12 @@ private:
             { QStringLiteral("format"), QStringLiteral("mock") },
             { QStringLiteral("displayName"), QStringLiteral("Mock model") },
             { QStringLiteral("size"), 9 },
-            { QStringLiteral("capabilities"),
-              QJsonArray{ QStringLiteral("transcription") } },
+            { QStringLiteral("capabilities"), [&capabilities] {
+                  QJsonArray values;
+                  for (Capability capability : capabilities)
+                      values.append(capabilityId(capability));
+                  return values;
+              }() },
             { QStringLiteral("languages"), QJsonArray{ QStringLiteral("en") } },
             { QStringLiteral("files"),
               QJsonArray{ QJsonObject{
@@ -1526,10 +1531,11 @@ private Q_SLOTS:
         QVERIFY(!m_policy->aiHeavySlotBusy());
     }
 
-    void queuedSuccessorReloadsAfterTerminalThenExit()
+    void queuedSuccessorFailsWhenItsRuntimeExits()
     {
         AiJobManager manager(&m_factory, resolved, m_policy.get());
         manager.setCapabilityEnabled(Capability::Transcription, true);
+        QSignalSpy finished(&manager, &AiJobManager::jobFinished);
         const quint64 first = manager.submit(request(
             Capability::Transcription, WorkOrigin::UserMessage,
             QStringLiteral("!r:example.org"), QStringLiteral("$first"), 1));
@@ -1539,10 +1545,25 @@ private Q_SLOTS:
         QCOMPARE(m_factory.runtime.runs.size(), 1);
         m_factory.runtime.finish(first, ErrorCode::RuntimeCrashed);
         m_factory.runtime.emitExited();
+        QTRY_COMPARE(finished.count(), 2);
+        bool sawSecond = false;
+        for (int i = 0; i < finished.count(); ++i) {
+            const JobResult result = finished.at(i).at(0).value<JobResult>();
+            if (result.jobId == second) {
+                sawSecond = true;
+                QCOMPARE(result.error, ErrorCode::RuntimeCrashed);
+            }
+        }
+        QVERIFY(sawSecond);
+        QCOMPARE(m_factory.runtime.runs.size(), 1);
+        QVERIFY(!m_policy->aiHeavySlotBusy());
+
+        const quint64 third = manager.submit(request(
+            Capability::Transcription, WorkOrigin::UserMessage,
+            QStringLiteral("!r:example.org"), QStringLiteral("$third"), 1));
+        QTRY_COMPARE(m_factory.runtime.loads.size(), 2);
         QTRY_COMPARE(m_factory.runtime.runs.size(), 2);
-        QCOMPARE(m_factory.runtime.loads.size(), 2);
-        QCOMPARE(m_factory.runtime.runs.last().first, second);
-        QCOMPARE(m_policy->aiHeavyJobId(), second);
+        QCOMPARE(m_factory.runtime.runs.last().first, third);
     }
 
     void cancelledReplacementLoadInvalidatesThePreviousModel()
@@ -1662,6 +1683,287 @@ private Q_SLOTS:
                                QStringLiteral("$c"), 1));
         QTRY_COMPARE(firstRuntime.runs.size(), 2);
         QCOMPARE(firstRuntime.loads.size(), 1);
+    }
+
+    void dictationIgnoresInteractionHold()
+    {
+        writeModel({Capability::Dictation});
+        makeController();
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(QStringLiteral("dictation"), true);
+        m_controller->setAccount(QStringLiteral("@a:example.org"));
+        m_controller->selectModel(QStringLiteral("dictation"),
+                                  QStringLiteral("mock-model"));
+        m_policy->setInteracting(true);
+
+        JobRequest dictation;
+        dictation.capability = Capability::Dictation;
+        dictation.source.accountId = QStringLiteral("@a:example.org");
+        dictation.source.roomId = QStringLiteral("!r:example.org");
+        dictation.source.eventIds = { QStringLiteral("$dictation") };
+        dictation.payload = QByteArray(kMiB, '\0');
+        dictation.payloadInfo.insert(QStringLiteral("kind"), QStringLiteral("pcm16"));
+        dictation.payloadInfo.insert(QStringLiteral("sampleRate"), 16000);
+        dictation.params.insert(QStringLiteral("modelIds"),
+                                QJsonArray{ QStringLiteral("mock-model") });
+        const quint64 id = m_controller->submit(dictation);
+        QVERIFY(id != 0);
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
+        QCOMPARE(int(m_factory.runtime.runs.first().second.origin),
+                 int(WorkOrigin::Dictation));
+        QVERIFY(!m_controller->submitResult(id));
+    }
+
+    void userMessageDoesNotPreemptRunningDictation()
+    {
+        writeModel({Capability::Dictation, Capability::Transcription});
+        makeController();
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(QStringLiteral("dictation"), true);
+        m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        m_controller->setAccount(QStringLiteral("@a:example.org"));
+        m_controller->selectModel(QStringLiteral("dictation"),
+                                  QStringLiteral("mock-model"));
+        m_controller->selectModel(QStringLiteral("transcription"),
+                                  QStringLiteral("mock-model"));
+        m_controller->registerPreparer(
+            Capability::Transcription,
+            std::make_unique<StubPreparer>(Capability::Transcription));
+
+        JobRequest dictation;
+        dictation.capability = Capability::Dictation;
+        dictation.source.accountId = QStringLiteral("@a:example.org");
+        dictation.source.roomId = QStringLiteral("!r:example.org");
+        dictation.source.eventIds = { QStringLiteral("$dictation") };
+        dictation.payload = QByteArray(kMiB, '\0');
+        dictation.payloadInfo.insert(QStringLiteral("kind"), QStringLiteral("pcm16"));
+        dictation.params.insert(QStringLiteral("modelIds"),
+                                QJsonArray{ QStringLiteral("mock-model") });
+        QVERIFY(m_controller->submit(dictation) != 0);
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
+
+        m_controller->runForEvent(QStringLiteral("transcription"),
+                                  QStringLiteral("!r:example.org"),
+                                  QStringLiteral("$user"));
+        QTest::qWait(60);
+        QVERIFY(m_factory.runtime.cancels.isEmpty());
+        QCOMPARE(m_factory.runtime.runs.size(), 1);
+        QCOMPARE(int(m_factory.runtime.runs.first().second.origin),
+                 int(WorkOrigin::Dictation));
+    }
+
+    void queuedDictationDispatchedBeforeQueuedUserMessage()
+    {
+        writeModel({Capability::Dictation, Capability::Transcription});
+        makeController();
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(QStringLiteral("dictation"), true);
+        m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        m_controller->setAccount(QStringLiteral("@a:example.org"));
+        m_controller->selectModel(QStringLiteral("dictation"),
+                                  QStringLiteral("mock-model"));
+        m_controller->selectModel(QStringLiteral("transcription"),
+                                  QStringLiteral("mock-model"));
+
+        const auto payload = [](const QString &event) {
+            JobRequest job;
+            job.source.accountId = QStringLiteral("@a:example.org");
+            job.source.roomId = QStringLiteral("!r:example.org");
+            job.source.eventIds = { event };
+            job.payload = QByteArray(kMiB, '\0');
+            job.payloadInfo.insert(QStringLiteral("kind"), QStringLiteral("pcm16"));
+            job.params.insert(QStringLiteral("modelIds"),
+                              QJsonArray{ QStringLiteral("mock-model") });
+            return job;
+        };
+        JobRequest holder = payload(QStringLiteral("$holder"));
+        holder.capability = Capability::Transcription;
+        holder.origin = WorkOrigin::UserMessage;
+        QVERIFY(m_controller->submit(holder) != 0);
+        QCOMPARE(m_factory.runtime.runs.size(), 1);
+
+        JobRequest user = payload(QStringLiteral("$user"));
+        user.capability = Capability::Transcription;
+        user.origin = WorkOrigin::UserMessage;
+        QVERIFY(m_controller->submit(user) != 0);
+        JobRequest dictation = payload(QStringLiteral("$dictation"));
+        dictation.capability = Capability::Dictation;
+        QVERIFY(m_controller->submit(dictation) != 0);
+        QCOMPARE(m_factory.runtime.runs.size(), 1);
+
+        m_factory.runtime.finish(m_factory.runtime.runs.first().first);
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 2);
+        QCOMPARE(int(m_factory.runtime.runs.at(1).second.capability),
+                 int(Capability::Dictation));
+        QCOMPARE(int(m_factory.runtime.runs.at(1).second.origin),
+                 int(WorkOrigin::Dictation));
+    }
+
+    void dictationDuringCallIsRefused()
+    {
+        writeModel({Capability::Dictation});
+        makeController();
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(QStringLiteral("dictation"), true);
+        m_controller->setAccount(QStringLiteral("@a:example.org"));
+        m_controller->selectModel(QStringLiteral("dictation"),
+                                  QStringLiteral("mock-model"));
+        m_policy->setCallActive(true);
+
+        JobRequest dictation;
+        dictation.capability = Capability::Dictation;
+        dictation.source.accountId = QStringLiteral("@a:example.org");
+        dictation.source.roomId = QStringLiteral("!r:example.org");
+        dictation.source.eventIds = { QStringLiteral("$dictation") };
+        dictation.payload = QByteArray(kMiB, '\0');
+        dictation.payloadInfo.insert(QStringLiteral("kind"), QStringLiteral("pcm16"));
+        dictation.params.insert(QStringLiteral("modelIds"),
+                                QJsonArray{ QStringLiteral("mock-model") });
+        const quint64 id = m_controller->submit(dictation);
+        QVERIFY(id != 0);
+        QTRY_VERIFY(m_controller->submitResult(id).has_value());
+        QCOMPARE(m_controller->submitResult(id)->error, ErrorCode::CallActive);
+        QCOMPARE(m_factory.runtime.runs.size(), 0);
+    }
+
+    void secondUserRequestQueuesBehindRunningOne()
+    {
+        writeModel();
+        makeController();
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        m_controller->setAccount(QStringLiteral("@a:example.org"));
+        m_controller->selectModel(QStringLiteral("transcription"),
+                                  QStringLiteral("mock-model"));
+
+        const auto submit = [this](const QString &event) {
+            JobRequest job = request(Capability::Transcription,
+                                     WorkOrigin::UserMessage,
+                                     QStringLiteral("!r:example.org"), event, 1);
+            job.source.sessionGeneration = 0;
+            job.params.insert(QStringLiteral("modelIds"),
+                              QJsonArray{ QStringLiteral("mock-model") });
+            return m_controller->submit(std::move(job));
+        };
+        const quint64 first = submit(QStringLiteral("$first"));
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
+        const quint64 second = submit(QStringLiteral("$second"));
+        QVERIFY(second != 0);
+        QVERIFY(!m_controller->submitResult(second));
+        QCOMPARE(m_factory.runtime.runs.size(), 1);
+        QVERIFY(m_factory.runtime.cancels.isEmpty());
+
+        m_factory.runtime.finish(m_factory.runtime.runs.first().first);
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 2);
+        QCOMPARE(m_factory.runtime.runs.at(1).first, second);
+        QCOMPARE(m_factory.runtime.runs.at(1).second.origin,
+                 WorkOrigin::UserMessage);
+        QCOMPARE(first, m_factory.runtime.runs.first().first);
+    }
+
+    void staleDescriptorReleasesItsReservedBytes()
+    {
+        writeModel();
+        makeController();
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        m_controller->setAccount(QStringLiteral("@old:example.org"));
+        m_controller->selectModel(QStringLiteral("transcription"),
+                                  QStringLiteral("mock-model"));
+        auto preparer = std::make_unique<DelayedPreparer>(
+            Capability::Transcription);
+        auto *held = preparer.get();
+        m_controller->registerPreparer(Capability::Transcription,
+                                       std::move(preparer));
+        m_controller->runForEvent(QStringLiteral("transcription"),
+                                  QStringLiteral("!r:example.org"),
+                                  QStringLiteral("$stale"));
+        QTRY_COMPARE(held->prepares, 1);
+        QCOMPARE(m_controller->preparedBytesHeldForTest(),
+                 ResourcePolicy::kAiPreparedByteBudget);
+        const quint64 oldAdmission = m_policy->aiHeavyJobId();
+
+        m_controller->setAccount(QStringLiteral("@new:example.org"));
+        held->resolve(QStringLiteral("@old:example.org"));
+        QTRY_COMPARE(m_controller->preparedBytesHeldForTest(), qint64(0));
+        QCOMPARE(m_factory.runtime.runs.size(), 0);
+        QCOMPARE(m_controller->result(QStringLiteral("$stale"),
+                                      QStringLiteral("transcription"))
+                     .value(QStringLiteral("state")).toString(),
+                 QStringLiteral("none"));
+        QVERIFY(!m_policy->releaseAiWork(oldAdmission,
+                                         QStringLiteral("@old:example.org"), 2, 0));
+    }
+
+    void interactionHoldDoesNotPauseActiveTransfer()
+    {
+        writeModel();
+        makeController();
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        m_controller->setAccount(QStringLiteral("@a:example.org"));
+        m_controller->modelManager()->setOfflineBytesForTest(
+            QStringLiteral("mock-model"), QByteArrayLiteral("MOCKMODEL"));
+        m_controller->modelManager()->setOfflinePausedForTest(true);
+        m_controller->downloadModel(QStringLiteral("mock-model"));
+        QTRY_VERIFY(m_controller->modelManager()->isDownloading(
+            QStringLiteral("mock-model")));
+
+        m_policy->setInteracting(true);
+        QTest::qWait(60);
+        QVERIFY(m_controller->modelManager()->isDownloading(
+            QStringLiteral("mock-model")));
+        QCOMPARE(m_controller->modelAdmissionState(QStringLiteral("mock-model")),
+                 QStringLiteral("downloading"));
+    }
+
+    void accountRetirementKeepsPausedTransferRow()
+    {
+        writeModel();
+        makeController();
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        m_controller->setAccount(QStringLiteral("@a:example.org"));
+        m_controller->modelManager()->setOfflineBytesForTest(
+            QStringLiteral("mock-model"), QByteArrayLiteral("MOCKMODEL"));
+        m_controller->modelManager()->setOfflinePausedForTest(true);
+        m_controller->downloadModel(QStringLiteral("mock-model"));
+        QTRY_VERIFY(m_controller->modelManager()->isDownloading(
+            QStringLiteral("mock-model")));
+
+        m_controller->setAccount({});
+        QCOMPARE(m_controller->modelAdmissionState(QStringLiteral("mock-model")),
+                 QStringLiteral("paused"));
+        const QVariantMap row = m_controller->models(QStringLiteral("transcription"))
+                                    .first().toMap();
+        QCOMPARE(row.value(QStringLiteral("downloadState")).toString(),
+                 QStringLiteral("paused"));
+        QVERIFY(row.value(QStringLiteral("downloadRequiresRetry")).toBool());
+    }
+
+    void cancelledTransferKeepsInstalledModel()
+    {
+        writeModel();
+        makeController();
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
+        m_controller->setAccount(QStringLiteral("@a:example.org"));
+        m_controller->selectModel(QStringLiteral("transcription"),
+                                  QStringLiteral("mock-model"));
+        m_controller->modelManager()->setOfflineBytesForTest(
+            QStringLiteral("mock-model"), QByteArrayLiteral("MOCKMODEL"));
+        m_controller->modelManager()->setOfflinePausedForTest(true);
+        m_controller->downloadModel(QStringLiteral("mock-model"));
+        QTRY_VERIFY(m_controller->modelManager()->isDownloading(
+            QStringLiteral("mock-model")));
+        m_controller->modelManager()->writePartialForTest(
+            QStringLiteral("mock-model"), QByteArrayLiteral("part"));
+
+        m_controller->cancelModelDownload(QStringLiteral("mock-model"));
+        QVERIFY(!m_controller->modelManager()->isDownloading(
+            QStringLiteral("mock-model")));
+        QVERIFY(!QFile::exists(modelPath(QStringLiteral("mock-model.bin.part"))));
+        QVERIFY(QFile::exists(modelPath()));
     }
 
     void masterOffKeepsRuntimeAndProbeCountsZero()

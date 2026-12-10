@@ -33,14 +33,14 @@
 #include "app/ApplicationBadge.h"
 #include "app/SessionDiagnostics.h"
 #include "app/SettingsManager.h"
-#include "app/ScratchpadController.h"
-#include "app/ClipboardWriteNotifier.h"
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
 #include "ai/AiController.h"
 #include "ai/DictationController.h"
 #include "ai/AiPreparers.h"
 #include "ai/TranscriptionPreparer.h"
 #endif
+#include "app/ScratchpadController.h"
+#include "app/ClipboardWriteNotifier.h"
 #include "auth/AccountManager.h"
 #include "auth/AuthManager.h"
 #include "crypto/CryptoManager.h"
@@ -5396,8 +5396,18 @@ bool modelContainsEvent(TimelineModel *model, const QString &eventId)
 void AppController::updateAiAdmission()
 {
     if (m_ai) {
-        m_ai->setAdmissionBlocked(m_accountSwitching
-            || (m_appLock && m_appLock->locked()) || !m_client || !m_client->isLoggedIn());
+        const bool blocked = m_accountSwitching
+            || (m_appLock && m_appLock->locked()) || !m_client
+            || !m_client->isLoggedIn();
+        m_ai->setAdmissionBlocked(blocked);
+        if (!blocked && m_ai->accountId().isEmpty()) {
+            QString account = m_settings ? m_settings->activeAccountUserId()
+                                         : QString();
+            if (account.isEmpty())
+                account = m_client->currentUserId();
+            if (!account.isEmpty())
+                m_ai->setAccount(account);
+        }
     }
 }
 
@@ -5584,8 +5594,14 @@ QObject *AppController::ai()
     if (!m_ai) {
         m_ai = std::make_unique<lightning::ai::AiController>(
             this, nullptr, m_resourcePolicy.get());
-        if (m_settings && loggedIn() && (!m_appLock || !m_appLock->locked()))
-            m_ai->setAccount(m_settings->activeAccountUserId());
+        if (loggedIn() && (!m_appLock || !m_appLock->locked())) {
+            QString account = m_settings ? m_settings->activeAccountUserId()
+                                         : QString();
+            if (account.isEmpty() && m_client)
+                account = m_client->currentUserId();
+            if (!account.isEmpty())
+                m_ai->setAccount(account);
+        }
         updateAiAdmission();
 
         lightning::ai::PreparerContext context;
