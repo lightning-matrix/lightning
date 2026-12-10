@@ -84,11 +84,40 @@ public:
     QString failKey;
     QString dropKey;
 
+    bool isSharedBetweenInstalls() const override { return m_shared; }
+    QString backendKind() const override { return m_backendKind; }
+    void setShared(bool shared) { m_shared = shared; }
+    void setBackendKind(const QString &kind) { m_backendKind = kind; }
+    void seedLegacy(const QString &userId, const QString &key,
+                    const QString &value)
+    {
+        m_legacy.insert(userId + QLatin1Char('/') + key, value);
+    }
+    bool hasLegacy(const QString &userId, const QString &key) const
+    {
+        return m_legacy.contains(userId + QLatin1Char('/') + key);
+    }
+    QString readLegacySecret(const QString &userId,
+                             const QString &key) const override
+    {
+        return m_legacy.value(userId + QLatin1Char('/') + key);
+    }
+    bool deleteLegacySecret(const QString &userId, const QString &key) override
+    {
+        legacyDeleted.append(key);
+        m_legacy.remove(userId + QLatin1Char('/') + key);
+        return true;
+    }
+    QStringList legacyDeleted;
+
 private:
     QHash<QString, QString> m_values;
+    QHash<QString, QString> m_legacy;
     QString m_error;
+    QString m_backendKind;
     bool m_failClear = false;
     bool m_failStore = false;
+    bool m_shared = false;
 };
 
 class SettingsSessionTest : public QObject
@@ -107,6 +136,8 @@ private Q_SLOTS:
     void clearsMetadataWhenTokenIsAlreadyMissing();
     void normalizedIdentityClearsLegacyKey();
     void reportsSecretCleanupFailureButClearsMetadata();
+    void clearingAnAccountRemovesEveryStoreKeyFromTheSharedLegacyCopy();
+    void aPendingSignOutJournalRecordsTheVaultAndCleanupInventory();
     void migratesInsecureSecretsGroupIntoSecureStore();
     void keepsPlaintextWhenSecureMigrationFails();
     void migratesEverySecretOfAnAccountWhoseIdContainsASlash();
@@ -469,6 +500,150 @@ void SettingsSessionTest::reportsSecretCleanupFailureButClearsMetadata()
     QVERIFY(!settings.clearSession());
     QVERIFY(settings.userId().isEmpty());
     QVERIFY(settings.deviceId().isEmpty());
+}
+
+void SettingsSessionTest::clearingAnAccountRemovesEveryStoreKeyFromTheSharedLegacyCopy()
+{
+    FakeSecretStore secrets;
+    secrets.setShared(true);
+    SettingsManager settings;
+    settings.setSecretStore(&secrets);
+    const QString alice = QStringLiteral("@alice:matrix.example");
+    const QString bob = QStringLiteral("@bob:matrix.example");
+    const QString token = QStringLiteral("alice-token-fixture");
+    settings.saveSession(QStringLiteral("https://matrix.example"), alice,
+                         QStringLiteral("ALICEDEVICE"), token);
+
+    const QStringList storeKeys{QStringLiteral("stateStoreKey"),
+                                QStringLiteral("eventCacheStoreKey"),
+                                QStringLiteral("cryptoStoreKey"),
+                                QStringLiteral("mediaStoreKey"),
+                                QStringLiteral("searchStoreKey")};
+    for (const QString &key : storeKeys) {
+        secrets.storeSecret(alice, key, QStringLiteral("alice-") + key);
+        secrets.storeSecret(bob, key, QStringLiteral("bob-") + key);
+    }
+    secrets.seedLegacy(alice, QStringLiteral("accessToken"), token);
+    secrets.seedLegacy(alice, QStringLiteral("refreshToken"),
+                       QStringLiteral("alice-refresh-old"));
+    secrets.seedLegacy(alice, QStringLiteral("stateStoreKey"),
+                       QStringLiteral("alice-stateStoreKey"));
+    secrets.seedLegacy(alice, QStringLiteral("cryptoStoreKey"),
+                       QStringLiteral("alice-cryptoStoreKey"));
+    secrets.seedLegacy(alice, QStringLiteral("mediaStoreKey"),
+                       QStringLiteral("alice-mediaStoreKey"));
+    secrets.seedLegacy(alice, QStringLiteral("eventCacheStoreKey"),
+                       QStringLiteral("another-installs-key"));
+    secrets.seedLegacy(bob, QStringLiteral("accessToken"),
+                       QStringLiteral("bob-token-fixture"));
+    secrets.seedLegacy(bob, QStringLiteral("stateStoreKey"),
+                       QStringLiteral("bob-stateStoreKey"));
+
+    QVERIFY(settings.clearSessionForAccount(alice));
+
+    QVERIFY(secrets.readSecret(alice, QStringLiteral("accessToken")).isEmpty());
+    for (const QString &key : storeKeys)
+        QVERIFY2(secrets.readSecret(alice, key).isEmpty(), qPrintable(key));
+    QVERIFY(!secrets.hasLegacy(alice, QStringLiteral("accessToken")));
+    QVERIFY(!secrets.hasLegacy(alice, QStringLiteral("refreshToken")));
+    QVERIFY(!secrets.hasLegacy(alice, QStringLiteral("stateStoreKey")));
+    QVERIFY(!secrets.hasLegacy(alice, QStringLiteral("cryptoStoreKey")));
+    QVERIFY(!secrets.hasLegacy(alice, QStringLiteral("mediaStoreKey")));
+    QVERIFY2(secrets.hasLegacy(alice, QStringLiteral("eventCacheStoreKey")),
+             "a differing legacy store key was deleted");
+    QVERIFY(secrets.legacyDeleted.contains(QStringLiteral("stateStoreKey")));
+    QVERIFY(secrets.legacyDeleted.contains(QStringLiteral("mediaStoreKey")));
+    QVERIFY(!secrets.legacyDeleted.contains(
+        QStringLiteral("eventCacheStoreKey")));
+
+    QCOMPARE(secrets.readSecret(bob, QStringLiteral("stateStoreKey")),
+             QStringLiteral("bob-stateStoreKey"));
+    QVERIFY(secrets.hasLegacy(bob, QStringLiteral("accessToken")));
+    QVERIFY(secrets.hasLegacy(bob, QStringLiteral("stateStoreKey")));
+    QVERIFY(settings.hasSavedAccount(bob));
+}
+
+void SettingsSessionTest::aPendingSignOutJournalRecordsTheVaultAndCleanupInventory()
+{
+    QTemporaryDir data;
+    QVERIFY(data.isValid());
+    const QByteArray oldData = qgetenv("XDG_DATA_HOME");
+    qputenv("XDG_DATA_HOME", data.path().toUtf8());
+    const auto restore = qScopeGuard([&] { qputenv("XDG_DATA_HOME", oldData); });
+
+    FakeSecretStore secrets;
+    secrets.setBackendKind(QStringLiteral("passphrase-vault"));
+    const QString hs = QStringLiteral("https://localhs.test");
+    const QString alice = QStringLiteral("@alice:localhs.test");
+    matrix::app_data::AccountIdentity identity;
+    {
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        settings.saveSession(hs, alice, QStringLiteral("DEV"),
+                             QStringLiteral("alice-token-fixture"));
+        QVERIFY(settings.resolveSavedIdentity(alice, &identity));
+        secrets.storeSecret(alice, QStringLiteral("stateStoreKey"),
+                            QStringLiteral("alice-state-key"));
+        secrets.storeSecret(alice, QStringLiteral("cryptoStoreKey"),
+                            QStringLiteral("alice-crypto-key"));
+        QVERIFY(QDir().mkpath(identity.rustStorePath
+                              + QStringLiteral("/generations/gen-0")));
+        QVERIFY(QDir().mkpath(identity.rustStorePath
+                              + QStringLiteral("/generations/gen-1")));
+        const auto writeFile = [](const QString &path) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly)
+                && file.write("fixture") >= 0;
+        };
+        QVERIFY(writeFile(matrix::app_data::storeProtectionMarkerPath(identity)));
+        QVERIFY(writeFile(matrix::app_data::searchIndexPath(identity)));
+        QVERIFY(writeFile(matrix::app_data::passphraseVaultPath(identity)));
+        {
+            QFile marker(matrix::app_data::storeProtectionMarkerPath(identity));
+            QVERIFY(marker.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            marker.write(R"({"account_record_id":"alice_localhs.test",)"
+                         R"("active_generation":"gen-1","layout_version":1,)"
+                         R"("stores":{"state":{"mode":"sdk-values-v1",)"
+                         R"("key_id":"00112233445566778899aabbccddeeff"},)"
+                         R"("event_cache":{"mode":"sdk-values-v1",)"
+                         R"("key_id":"00112233445566778899aabbccddeeff"},)"
+                         R"("crypto":{"mode":"sdk-values-v1",)"
+                         R"("key_id":"00112233445566778899aabbccddeeff"},)"
+                         R"("search":{"mode":"plain"}}})");
+            marker.close();
+        }
+        settings.recordPendingSignOut(identity, QString(), true);
+        settings.flushPendingWrites();
+    }
+
+    SettingsManager reopened;
+    reopened.setSecretStore(&secrets);
+    QCOMPARE(reopened.pendingSignOuts().size(), 1);
+    QCOMPARE(reopened.pendingSignOutVaultPath(alice),
+             matrix::app_data::passphraseVaultPath(identity));
+    const QStringList keys = reopened.pendingSignOutStoreKeys(alice);
+    QVERIFY(keys.contains(QStringLiteral("stateStoreKey")));
+    QVERIFY(keys.contains(QStringLiteral("eventCacheStoreKey")));
+    QVERIFY(keys.contains(QStringLiteral("cryptoStoreKey")));
+    const QStringList categories =
+        reopened.pendingSignOutCleanupCategories(alice);
+    QVERIFY(categories.contains(QStringLiteral("store")));
+    QVERIFY(categories.contains(QStringLiteral("marker")));
+    QVERIFY(categories.contains(QStringLiteral("search-index")));
+    QVERIFY(categories.contains(QStringLiteral("generation")));
+    QVERIFY(categories.contains(QStringLiteral("retired-generation")));
+    QVERIFY(categories.contains(QStringLiteral("vault")));
+
+    {
+        QSettings raw;
+        raw.setValue(QStringLiteral("pendingSignOut/") + identity.slug
+                         + QStringLiteral("/vaultPath"),
+                     matrix::app_data::primaryRoot()
+                         + QStringLiteral("/bob_localhs.test/account-vault.age"));
+        raw.sync();
+    }
+    QVERIFY2(reopened.pendingSignOuts().isEmpty(),
+             "a journal naming another account's vault was replayed");
 }
 
 void SettingsSessionTest::migratesInsecureSecretsGroupIntoSecureStore()

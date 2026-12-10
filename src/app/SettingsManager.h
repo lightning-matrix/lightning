@@ -1199,6 +1199,13 @@ public:
     QList<matrix::app_data::AccountIdentity> pendingSignOuts();
     QString pendingSignOutBackend(const QString &userId) const;
     bool pendingSignOutRemovesAccountRoot(const QString &userId) const;
+    // The recorded cleanup inventory of a pending removal: the passphrase
+    // vault file it names (empty unless the recorded backend is the
+    // passphrase vault), the store-key secret names to delete, and the
+    // artefact categories that existed when the removal was journalled.
+    QString pendingSignOutVaultPath(const QString &userId) const;
+    QStringList pendingSignOutStoreKeys(const QString &userId) const;
+    QStringList pendingSignOutCleanupCategories(const QString &userId) const;
     // The identity a confirmed lock reset must still clean up. Kept apart
     // from pendingSignOut because the Rust client may finish that record
     // before the lock has reconciled the outcome.
