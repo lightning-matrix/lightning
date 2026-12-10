@@ -122,6 +122,17 @@ class ThreadComposerVimQmlTest : public QObject
         };
     }
 
+    QString nonRootThreadEventId() const
+    {
+        auto *thread = m_controller->thread();
+        for (int row = 0; row < thread->model()->rowCount(); ++row) {
+            const QString id = thread->model()->eventIdAt(row);
+            if (!id.isEmpty() && id != thread->rootEventId())
+                return id;
+        }
+        return {};
+    }
+
     // Types ":lc_b" into the thread composer and accepts the popup row with `url`.
     void pickThreadEmoticon(const QString &url)
     {
@@ -372,6 +383,50 @@ ApplicationWindow {
                      .arg(doc->toPlainText())));
         QVERIFY2(doc->isRedoAvailable(),
                  "an undo left no redo: the direction write cleared the redo stack");
+    }
+
+    void escapeEntersNormalBeforeCancellingAReply()
+    {
+        m_controller->settings()->setVimComposer(true);
+        openThreadPanel();
+        auto *editor = item("threadComposerInput");
+        QVERIFY(editor);
+        editor->forceActiveFocus();
+        QTRY_VERIFY(editor->hasActiveFocus());
+        auto *thread = m_controller->thread();
+        const QString target = nonRootThreadEventId();
+        QVERIFY(!target.isEmpty());
+        thread->beginReply(target);
+        QTRY_VERIFY(thread->inReply());
+
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QVERIFY(vim()->normal());
+        QVERIFY(thread->inReply());
+        QVERIFY(thread->active());
+
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QVERIFY(!thread->inReply());
+        QVERIFY(thread->active());
+        QVERIFY(vim()->normal());
+    }
+
+    void withVimOffEscapeCancelsAReplyAtOnce()
+    {
+        openThreadPanel();
+        auto *editor = item("threadComposerInput");
+        QVERIFY(editor);
+        editor->forceActiveFocus();
+        QTRY_VERIFY(editor->hasActiveFocus());
+        auto *thread = m_controller->thread();
+        const QString target = nonRootThreadEventId();
+        QVERIFY(!target.isEmpty());
+        thread->beginReply(target);
+        QTRY_VERIFY(thread->inReply());
+
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QVERIFY(!thread->inReply());
+        QVERIFY(thread->active());
+        QVERIFY(!vim()->normal());
     }
 
     void withVimOffEscapeStillClosesThePanel()
