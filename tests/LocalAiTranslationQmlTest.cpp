@@ -250,18 +250,19 @@ QQuickItem *findItem(QQuickItem *root, const QString &name)
 
 int comboIndexOfValue(QQuickItem *combo, const QString &value)
 {
-    QQmlExpression expression(
-        qmlContext(combo), combo,
-        QStringLiteral("indexOfValue(\"%1\")").arg(value));
-    return expression.evaluate().toInt();
+    int index = -1;
+    const bool ok = QMetaObject::invokeMethod(
+        combo, "indexOfValue", Q_RETURN_ARG(int, index),
+        Q_ARG(QVariant, value));
+    return ok ? index : -1;
 }
 
 QString comboValueAt(QQuickItem *combo, int index)
 {
-    QQmlExpression expression(
-        qmlContext(combo), combo,
-        QStringLiteral("valueAt(%1)").arg(index));
-    return expression.evaluate().toString();
+    QVariant value;
+    const bool ok = QMetaObject::invokeMethod(
+        combo, "valueAt", Q_RETURN_ARG(QVariant, value), Q_ARG(int, index));
+    return ok ? value.toString() : QString();
 }
 
 bool comboOffers(QQuickItem *combo, const QString &value)
@@ -274,12 +275,16 @@ bool comboOffers(QQuickItem *combo, const QString &value)
     return false;
 }
 
-void activateCombo(QQuickItem *combo, const QString &value)
+bool activateCombo(QQuickItem *combo, const QString &value)
 {
     const int index = comboIndexOfValue(combo, value);
-    Q_ASSERT(index >= 0);
+    if (index < 0) {
+        qWarning() << "combo" << combo->objectName() << "count"
+                   << combo->property("count").toInt() << "has no value" << value;
+        return false;
+    }
     combo->setProperty("currentIndex", index);
-    Q_ASSERT(QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, index)));
+    return QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, index));
 }
 
 QQuickItem *itemAt(QObject *repeater, int index)
@@ -608,7 +613,7 @@ private Q_SLOTS:
 
         targetCombo->forceActiveFocus();
         QTRY_VERIFY(targetCombo->hasActiveFocus());
-        activateCombo(targetCombo, QStringLiteral("fr"));
+        QVERIFY(activateCombo(targetCombo, QStringLiteral("fr")));
 
         QCOMPARE(m_fakeAi->runCount, 1);
         QCOMPARE(m_fakeAi->lastPane, QStringLiteral("pane1"));
@@ -628,7 +633,7 @@ private Q_SLOTS:
         QVERIFY(targetCombo->hasActiveFocus());
 
         // de -> fr is reachable through the en pivot with these models.
-        activateCombo(sourceCombo, QStringLiteral("de"));
+        QVERIFY(activateCombo(sourceCombo, QStringLiteral("de")));
         QCOMPARE(m_fakeAi->lastParams.value(QStringLiteral("source")).toString(),
                  QStringLiteral("de"));
         const QString pivotedTarget =
@@ -702,12 +707,12 @@ private Q_SLOTS:
         QCOMPARE(comboValueAt(combo, 0), QString());
         QCOMPARE(combo->property("currentValue").toString(), QString());
 
-        activateCombo(combo, QStringLiteral("fr"));
+        QVERIFY(activateCombo(combo, QStringLiteral("fr")));
         QCOMPARE(m_fakeAi->m_target, QStringLiteral("fr"));
         QCOMPARE(combo->property("currentValue").toString(),
                  QStringLiteral("fr"));
 
-        activateCombo(combo, QString());
+        QVERIFY(activateCombo(combo, QString()));
         QCOMPARE(m_fakeAi->m_target, QString());
     }
 
@@ -757,7 +762,7 @@ private Q_SLOTS:
         QVERIFY(targetCombo);
         targetCombo->forceActiveFocus();
         QTRY_VERIFY(targetCombo->hasActiveFocus());
-        activateCombo(targetCombo, QStringLiteral("fr"));
+        QVERIFY(activateCombo(targetCombo, QStringLiteral("fr")));
 
         QTRY_COMPARE_WITH_TIMEOUT(realResult().value(QStringLiteral("text"))
                                        .toString(),
