@@ -1402,7 +1402,7 @@ void ShortcutRegistry::setRoomShortcutName(const QString &roomId,
     for (int i = 0; i < m_actions.size(); ++i) {
         if (m_actions.at(i).id == actionId) {
             m_actions[i].description = roomActionFor(roomId, roomName).description;
-            Q_EMIT dataChanged(index(i));
+            Q_EMIT dataChanged(index(i), index(i));
             break;
         }
     }
