@@ -585,6 +585,7 @@ static INJECTED_WRITE: std::sync::Mutex<Vec<(PathBuf, usize)>> =
 /// Test seam: fail the `nth` `write_json_atomic` call made for this store.
 #[cfg(test)]
 pub(crate) fn fail_write_number(store: &Path, nth: usize) {
+    assert!(nth >= 1, "fail_write_number needs a 1-based write index");
     INJECTED_WRITE.lock().unwrap().push((store.to_path_buf(), nth));
 }
 
@@ -622,8 +623,10 @@ fn take_injected_write_failure(parent: &Path) -> bool {
     guard[position].1 -= 1;
     if guard[position].1 == 0 {
         guard.remove(position);
+        true
+    } else {
+        false
     }
-    true
 }
 
 
@@ -2356,6 +2359,41 @@ mod tests {
             panic!("backup action {op_id} did not finish");
         }
 
+        fn wait_for_secret_storage_upload(
+            runtime: &Arc<tokio::runtime::Runtime>,
+            server: &MatrixMockServer,
+        ) {
+            let deadline = Instant::now() + Duration::from_secs(30);
+            while Instant::now() < deadline {
+                let requests = runtime
+                    .block_on(server.received_requests())
+                    .unwrap_or_default();
+                if requests.iter().any(|request| {
+                    request.method.as_str() == "PUT"
+                        && request.url.path().contains("/account_data/m.secret_storage.")
+                }) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            panic!("the secret-storage upload never started");
+        }
+
+        fn assert_no_result_for(handle: *mut c_void, op_id: u64, window: Duration) {
+            let deadline = Instant::now() + window;
+            while Instant::now() < deadline {
+                let text = take(unsafe { crate::mx_rust_poll_event(handle) });
+                if !text.is_empty() {
+                    let event: Value = serde_json::from_str(&text).unwrap();
+                    assert!(
+                        !(event["type"] == "backup_action_result" && event["op_id"] == op_id),
+                        "a retired account must not receive a result: {event}"
+                    );
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+
         fn key_event(id: &str) -> String {
             format!("m.secret_storage.key.{id}")
         }
@@ -2733,18 +2771,9 @@ mod tests {
                     crate::mx_rust_backup_action(test.handle, action.as_ptr(), 41)
                 });
                 assert!(started.is_empty(), "the reset must start");
-                let deadline = Instant::now() + Duration::from_secs(2);
-                while Instant::now() < deadline {
-                    let text = take(unsafe { crate::mx_rust_poll_event(test.handle) });
-                    if !text.is_empty() {
-                        let event: Value = serde_json::from_str(&text).unwrap();
-                        assert!(
-                            !(event["type"] == "backup_action_result" && event["op_id"] == 41),
-                            "a retired account must not receive a result: {event}"
-                        );
-                    }
-                    std::thread::sleep(Duration::from_millis(20));
-                }
+                let bridge = unsafe { crate::bridge(test.handle) }.expect("bridge");
+                wait_for_secret_storage_upload(&bridge.runtime, &server);
+                assert_no_result_for(test.handle, 41, Duration::from_secs(2));
                 let MarkerState::Recorded(record) = read_marker(&test.store) else {
                     panic!("the interrupted attempt must keep its marker");
                 };
@@ -2752,7 +2781,6 @@ mod tests {
                 assert_eq!(record.phase, SetupPhase::MutationStarted);
                 assert_eq!(record.post_key_id, None);
                 assert_eq!(acknowledged_key(&test.store), None);
-                let bridge = unsafe { crate::bridge(test.handle) }.expect("bridge");
                 let requests = bridge
                     .runtime
                     .block_on(server.received_requests())
@@ -2927,18 +2955,8 @@ mod tests {
             let started =
                 take(unsafe { crate::mx_rust_backup_action(test.handle, action.as_ptr(), 41) });
             assert!(started.is_empty());
-            let deadline = Instant::now() + Duration::from_secs(2);
-            while Instant::now() < deadline {
-                let text = take(unsafe { crate::mx_rust_poll_event(test.handle) });
-                if !text.is_empty() {
-                    let event: Value = serde_json::from_str(&text).unwrap();
-                    assert!(
-                        !(event["type"] == "backup_action_result" && event["op_id"] == 41),
-                        "a retired account must not receive a result: {event}"
-                    );
-                }
-                std::thread::sleep(Duration::from_millis(20));
-            }
+            wait_for_secret_storage_upload(&bridge.runtime, &server);
+            assert_no_result_for(test.handle, 41, Duration::from_secs(2));
             let MarkerState::Recorded(record) = read_marker(&test.store) else {
                 panic!("the interrupted attempt must keep its marker");
             };

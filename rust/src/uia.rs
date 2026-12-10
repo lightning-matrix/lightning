@@ -999,6 +999,33 @@ async fn cancelled_category(client: &Client, job: &CrossSigningJob) -> &'static 
     }
 }
 
+#[cfg(test)]
+static AFTER_LIFECYCLE_CHECK_HOOKS: std::sync::Mutex<
+    std::collections::HashMap<u64, Box<dyn FnOnce() + Send + Sync>>,
+> = std::sync::Mutex::new(std::collections::HashMap::new());
+
+#[cfg(test)]
+pub(crate) fn set_after_lifecycle_check_hook(
+    op_id: u64,
+    hook: impl FnOnce() + Send + Sync + 'static,
+) {
+    AFTER_LIFECYCLE_CHECK_HOOKS
+        .lock()
+        .unwrap()
+        .insert(op_id, Box::new(hook));
+}
+
+#[cfg(test)]
+fn after_lifecycle_check(op_id: u64) {
+    let hook = AFTER_LIFECYCLE_CHECK_HOOKS.lock().unwrap().remove(&op_id);
+    if let Some(hook) = hook {
+        hook();
+    }
+}
+
+#[cfg(not(test))]
+fn after_lifecycle_check(_op_id: u64) {}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn run_cross_signing_pass(
     client: Client,
@@ -1037,6 +1064,7 @@ pub(crate) async fn run_cross_signing_pass(
     if !timelines.lifecycle_current(lifecycle) {
         return;
     }
+    after_lifecycle_check(op_id);
     let post_key_id = key_id.clone();
     let action = job.action.clone();
     let result = move |ok: bool, key: Option<String>, category: &str| {
@@ -2242,6 +2270,10 @@ mod cross_signing_server_tests {
         let timelines = Arc::new(crate::timeline::TimelineRegistry::new(Arc::clone(&events)));
         let lifecycle = timelines.lifecycle();
         let pending = Arc::new(std::sync::Mutex::new(None));
+        let hook_timelines = Arc::clone(&timelines);
+        set_after_lifecycle_check_hook(97, move || {
+            hook_timelines.advance_lifecycle();
+        });
         let handle = tokio::spawn(run_cross_signing_pass(
             client,
             job,
@@ -2277,7 +2309,6 @@ mod cross_signing_server_tests {
         let record = attempt_record(&dir);
         assert_eq!(record["action"], "enable");
         assert_eq!(record["phase"], "mutation_started");
-        timelines.advance_lifecycle();
         let _ = handle.await;
         let results: Vec<serde_json::Value> = seen(&events)
             .into_iter()
