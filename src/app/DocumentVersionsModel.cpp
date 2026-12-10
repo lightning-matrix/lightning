@@ -1,7 +1,5 @@
 #include "app/DocumentVersionsModel.h"
 
-#include <utility>
-
 DocumentVersionsModel::DocumentVersionsModel(QObject *parent)
     : QAbstractListModel(parent)
 {
@@ -60,21 +58,6 @@ void DocumentVersionsModel::upsertVersion(const DocumentVersionEntry &entry)
         return;
     current = entry;
     Q_EMIT dataChanged(index(row), index(row));
-}
-
-void DocumentVersionsModel::setVersions(const QVector<DocumentVersionEntry> &entries)
-{
-    beginResetModel();
-    m_entries.clear();
-    m_index.clear();
-    for (const DocumentVersionEntry &entry : std::as_const(entries)) {
-        if (entry.eventId.isEmpty() || m_index.contains(entry.eventId)
-            || m_entries.size() >= kMaxVersions)
-            continue;
-        m_index.insert(entry.eventId, int(m_entries.size()));
-        m_entries.append(entry);
-    }
-    endResetModel();
 }
 
 void DocumentVersionsModel::clear()

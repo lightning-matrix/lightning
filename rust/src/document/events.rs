@@ -945,15 +945,15 @@ impl DocumentInput<WorkerSink> {
         })
         .flatten()
     }
-
-    pub(crate) fn named_versions(&self) -> Vec<NamedVersion> {
-        self.with_scope(|scope| scope.reducer.sink.versions.list().to_vec())
-            .unwrap_or_default()
-    }
 }
 
 impl DocumentEvents<WorkerSink> {
-    fn with_active<T>(&self, room_id: &str, root_id: &EventId, f: impl FnOnce(&mut WorkerSink) -> T) -> Option<T> {
+    fn with_active<T>(
+        &self,
+        room_id: &str,
+        root_id: &EventId,
+        f: impl FnOnce(&mut DocumentEventReducer<WorkerSink>) -> T,
+    ) -> Option<T> {
         let mut active = self.0.lock().ok()?;
         let scope = active.as_mut()?;
         if scope.identity.root_id.as_str() != root_id.as_str()
@@ -962,7 +962,7 @@ impl DocumentEvents<WorkerSink> {
         {
             return None;
         }
-        Some(f(&mut scope.reducer.sink))
+        Some(f(&mut scope.reducer))
     }
 
     pub(crate) fn named_versions_for(
@@ -970,8 +970,20 @@ impl DocumentEvents<WorkerSink> {
         room_id: &str,
         root_id: &EventId,
     ) -> Vec<NamedVersion> {
-        self.with_active(room_id, root_id, |sink| sink.versions.list().to_vec())
-            .unwrap_or_default()
+        self.with_active(room_id, root_id, |reducer| {
+            if reducer.require_open(root_id.as_str()).is_err() {
+                return Vec::new();
+            }
+            reducer
+                .sink
+                .versions
+                .list()
+                .iter()
+                .filter(|version| !reducer.redacted.contains(version.event_id.as_str()))
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default()
     }
 
     pub(crate) fn named_version_text(
@@ -980,17 +992,22 @@ impl DocumentEvents<WorkerSink> {
         root_id: &EventId,
         version_id: &EventId,
     ) -> Result<String, VersionRefusal> {
-        self.with_active(room_id, root_id, |sink| {
-            let heads = sink
-                .versions
-                .get(version_id.as_str())
-                .ok_or(VersionRefusal::UnknownVersion)?
-                .heads
-                .clone();
-            sink.worker()
-                .map_err(|_| VersionRefusal::Unavailable)?
-                .restore_text(&heads)
-                .map_err(|_| VersionRefusal::UnknownHead)
+        self.with_active(room_id, root_id, |reducer| {
+            reducer
+                .require_open(root_id.as_str())
+                .map_err(|_| VersionRefusal::Unavailable)?;
+            if reducer.redacted.contains(version_id.as_str()) {
+                return Err(VersionRefusal::UnknownVersion);
+            }
+            let sink = &mut reducer.sink;
+            let mut worker = sink.worker.take().ok_or(VersionRefusal::Unavailable)?;
+            let resolved = sink.versions.resolve_text(version_id.as_str(), &|heads| {
+                worker
+                    .restore_text(heads)
+                    .map_err(|_| VersionRefusal::UnknownHead)
+            });
+            sink.worker = Some(worker);
+            resolved
         })
         .ok_or(VersionRefusal::Unavailable)?
     }
@@ -2052,12 +2069,154 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn document_versions_snapshot_carries_sdk_provenance_and_honours_redaction() {
+        use matrix_sdk::test_utils::mocks::MatrixMockServer;
+
+        for encrypted in [false, true] {
+            let server = MatrixMockServer::new().await;
+            if encrypted {
+                server
+                    .mock_room_state_encryption()
+                    .encrypted()
+                    .mount()
+                    .await;
+            } else {
+                server.mock_room_state_encryption().plain().mount().await;
+            }
+            let client = server.client_builder().build().await;
+            let room_id = RoomId::parse(ROOM).unwrap();
+            let room = server.sync_joined_room(&client, &room_id).await;
+
+            let worker = crate::document::worker::in_memory(7);
+            let sink = WorkerSink::new(worker, &room, ROOT_NONCE.to_owned());
+            let scopes = DocumentEvents::default();
+            let root_id = EventId::parse(ROOT_ID).unwrap();
+            let input = scopes.activate(&room, root_id.clone(), 7, sink);
+            let (root, creator, init) = root_payload();
+            assert_eq!(
+                input.admit(
+                    &room,
+                    SdkSource::Live,
+                    &sdk_event(ROOT_ID, DOCUMENT, ALICE, &root, encrypted),
+                ),
+                Delivery::Accepted(Accepted::Root)
+            );
+
+            let author = derive_actor(ROOM, DOC_UUID, BOB, BOB_NONCE).unwrap();
+            let mut writer = DocumentEngine::open(&init, &creator, author).unwrap();
+            let first = writer.splice_utf16(0, 0, "hello").unwrap().unwrap();
+            let later = writer.splice_utf16(5, 0, " later").unwrap().unwrap();
+            let first_content = change_content(BOB_NONCE, DOC_UUID, ROOT_ID, &[first.bytes]);
+            assert_eq!(
+                input.admit(
+                    &room,
+                    SdkSource::Live,
+                    &sdk_event("$first:localhost", CHANGE, BOB, &first_content, encrypted),
+                ),
+                Delivery::Accepted(Accepted::Change(ApplyOutcome::Applied))
+            );
+            let heads = input
+                .with_scope(|scope| {
+                    scope
+                        .reducer
+                        .sink
+                        .worker()
+                        .ok()?
+                        .view_heads()
+                        .ok()
+                        .map(|view| view.heads)
+                })
+                .flatten()
+                .expect("version heads");
+            let version_id = "$version:localhost";
+            let version_event_id = EventId::parse(version_id).unwrap();
+            let version = version_content("Named", ROOT_ID, &heads);
+            const VERSION_TS: u64 = 1_700_000_000_123;
+            assert_eq!(
+                input.admit(
+                    &room,
+                    SdkSource::Live,
+                    &sdk_event_at(version_id, VERSION, BOB, &version, encrypted, VERSION_TS),
+                ),
+                Delivery::Accepted(Accepted::Version)
+            );
+
+            let snapshot = scopes.named_versions_for(ROOM, &root_id);
+            assert_eq!(snapshot.len(), 1);
+            assert_eq!(snapshot[0].event_id, version_id);
+            assert_eq!(snapshot[0].label, "Named");
+            assert_eq!(snapshot[0].sender, BOB);
+            assert_eq!(
+                snapshot[0].origin_server_ts_ms,
+                Some(i64::try_from(VERSION_TS).unwrap())
+            );
+            assert_eq!(snapshot[0].heads, heads);
+            assert_eq!(
+                scopes.named_version_text(ROOM, &root_id, &version_event_id),
+                Ok("hello".to_owned())
+            );
+            assert!(scopes
+                .named_versions_for("!other:localhost", &root_id)
+                .is_empty());
+            let foreign_root = EventId::parse("$foreign:localhost").unwrap();
+            assert!(scopes.named_versions_for(ROOM, &foreign_root).is_empty());
+            assert_eq!(
+                scopes.named_version_text("!other:localhost", &root_id, &version_event_id),
+                Err(VersionRefusal::Unavailable)
+            );
+            assert_eq!(
+                scopes.named_version_text(ROOM, &foreign_root, &version_event_id),
+                Err(VersionRefusal::Unavailable)
+            );
+
+            let later_content = change_content(BOB_NONCE, DOC_UUID, ROOT_ID, &[later.bytes]);
+            assert_eq!(
+                input.admit(
+                    &room,
+                    SdkSource::Live,
+                    &sdk_event("$later:localhost", CHANGE, BOB, &later_content, encrypted),
+                ),
+                Delivery::Accepted(Accepted::Change(ApplyOutcome::Applied))
+            );
+            assert_eq!(input.current_text().as_deref(), Some("hello later"));
+            assert_eq!(
+                scopes.named_version_text(ROOM, &root_id, &version_event_id),
+                Ok("hello".to_owned())
+            );
+
+            let redacted_type = if encrypted { "m.room.encrypted" } else { VERSION };
+            let redacted = sdk_redacted_event(version_id, redacted_type, BOB);
+            assert_eq!(
+                input.admit(&room, SdkSource::Live, &redacted),
+                Delivery::Accepted(Accepted::Redacted)
+            );
+            assert_eq!(
+                scopes.named_version_text(ROOM, &root_id, &version_event_id),
+                Err(VersionRefusal::UnknownVersion)
+            );
+            assert!(scopes.named_versions_for(ROOM, &root_id).is_empty());
+            assert_eq!(input.current_text().as_deref(), Some("hello later"));
+        }
+    }
+
     fn sdk_event(
         id: &str,
         ty: &str,
         sender: &str,
         content: &Value,
         encrypted: bool,
+    ) -> TimelineEvent {
+        sdk_event_at(id, ty, sender, content, encrypted, 1)
+    }
+
+    fn sdk_event_at(
+        id: &str,
+        ty: &str,
+        sender: &str,
+        content: &Value,
+        encrypted: bool,
+        origin_server_ts: u64,
     ) -> TimelineEvent {
         use matrix_sdk::{
             deserialized_responses::{
@@ -2067,7 +2226,7 @@ mod tests {
         };
         let raw = serde_json::value::to_raw_value(&json!({
             "event_id": id, "type": ty, "sender": sender, "room_id": ROOM,
-            "origin_server_ts": 1, "content": content,
+            "origin_server_ts": origin_server_ts, "content": content,
         }))
         .unwrap();
         if encrypted {

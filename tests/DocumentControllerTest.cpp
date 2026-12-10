@@ -131,9 +131,10 @@ public:
                              const QString &versionEventId,
                              QString *text, QString *category) override
     {
-        Q_UNUSED(roomId);
-        Q_UNUSED(documentEventId);
         ++versionTextCalls;
+        lastVersionTextRoom = roomId;
+        lastVersionTextRoot = documentEventId;
+        lastVersionTextId = versionEventId;
         if (onVersionText) {
             auto callback = onVersionText;
             onVersionText = nullptr;
@@ -173,6 +174,9 @@ public:
     int sendCalls = 0;
     int versionCalls = 0;
     int versionTextCalls = 0;
+    QString lastVersionTextRoom;
+    QString lastVersionTextRoot;
+    QString lastVersionTextId;
     quint64 versionOp = 0;
     QString lastVersionRoom;
     QString lastVersionRoot;
@@ -650,6 +654,9 @@ private Q_SLOTS:
         QCOMPARE(client.sendCalls, 0);
         QCOMPARE(client.versionCalls, 0);
         QCOMPARE(client.versionTextCalls, 1);
+        QCOMPARE(client.lastVersionTextRoom, kRoom);
+        QCOMPARE(client.lastVersionTextRoot, kRoot);
+        QCOMPARE(client.lastVersionTextId, QStringLiteral("$v1:example.org"));
 
         QVERIFY(controller.applyLocalEdit(7, 0, QStringLiteral("!")));
         QCOMPARE(controller.text(), QStringLiteral("current! text"));
@@ -659,6 +666,57 @@ private Q_SLOTS:
         QVERIFY(!controller.viewingVersion());
         QVERIFY(controller.versionText().isEmpty());
         QCOMPARE(controller.text(), QStringLiteral("current! text"));
+    }
+
+    void duplicateVersionEventRefreshesTimestampFromSnapshot()
+    {
+        FakeDocumentClient client;
+        DocumentController controller;
+        controller.setClient(&client);
+        QVERIFY(openWithHeads(controller, QStringLiteral("current"),
+                              { head64(QLatin1Char('a')) }));
+        const QVariantMap content = versionContent(
+            QStringLiteral("Old"), { head64(QLatin1Char('b')) });
+        client.emitVersion(kRoom, kRoot, QStringLiteral("$v1:example.org"),
+                           QStringLiteral("@bob:example.org"), content,
+                           controller.viewGeneration());
+        QCOMPARE(controller.versions()->entryFor(
+                     QStringLiteral("$v1:example.org"))
+                     ->timestampMs,
+                 qint64(-1));
+
+        client.versionSnapshot = QVariantList{ QVariantMap{
+            { QStringLiteral("event_id"), QStringLiteral("$v1:example.org") },
+            { QStringLiteral("label"), QStringLiteral("Old") },
+            { QStringLiteral("sender"), QStringLiteral("@bob:example.org") },
+            { QStringLiteral("origin_server_ts_ms"), qint64(1700000000123LL) },
+            { QStringLiteral("heads"), QStringList{ head64(QLatin1Char('b')) } },
+        } };
+        client.emitVersion(kRoom, kRoot, QStringLiteral("$v1:example.org"),
+                           QStringLiteral("@bob:example.org"), content,
+                           controller.viewGeneration());
+        QCOMPARE(controller.versions()->rowCount(), 1);
+        QCOMPARE(controller.versions()->entryFor(
+                     QStringLiteral("$v1:example.org"))
+                     ->timestampMs,
+                 qint64(1700000000123LL));
+
+        client.versionTexts.insert(QStringLiteral("$v1:example.org"),
+                                   QStringLiteral("old text"));
+        QVERIFY(controller.selectVersion(QStringLiteral("$v1:example.org")));
+        QCOMPARE(controller.versionTimestampMs(), qint64(1700000000123LL));
+
+        client.versionSnapshot = QVariantList{ QVariantMap{
+            { QStringLiteral("event_id"), QStringLiteral("$v1:example.org") },
+            { QStringLiteral("label"), QStringLiteral("Old") },
+            { QStringLiteral("sender"), QStringLiteral("@bob:example.org") },
+            { QStringLiteral("origin_server_ts_ms"), qint64(1700000000999LL) },
+            { QStringLiteral("heads"), QStringList{ head64(QLatin1Char('b')) } },
+        } };
+        controller.refreshVersions();
+        QVERIFY(controller.viewingVersion());
+        QCOMPARE(controller.versionTimestampMs(), qint64(1700000000999LL));
+        QCOMPARE(controller.versionText(), QStringLiteral("old text"));
     }
 
     void missingHistoryIsExplicitNotCurrentText()

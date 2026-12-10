@@ -364,7 +364,19 @@ void DocumentController::refreshVersions()
         if (entry.eventId.isEmpty() || entry.sender.isEmpty() || chars == 0
             || chars > 80 || !dedupHeads(&entry.heads))
             continue;
+        const QString eventId = entry.eventId;
+        const QString label = entry.label;
+        const QString sender = entry.sender;
+        const qint64 timestampMs = entry.timestampMs;
         m_versions->upsertVersion(entry);
+        if (!m_versionId.isEmpty() && eventId == m_versionId
+            && (label != m_versionLabel || sender != m_versionSender
+                || timestampMs != m_versionTimestampMs)) {
+            m_versionLabel = label;
+            m_versionSender = sender;
+            m_versionTimestampMs = timestampMs;
+            Q_EMIT versionChanged();
+        }
     }
 }
 
@@ -394,8 +406,10 @@ bool DocumentController::handleVersionEvent(const QString &roomId,
     const int chars = scalarCount(entry.label);
     if (chars == 0 || chars > 80 || !dedupHeads(&entry.heads))
         return false;
-    if (!m_versions->addVersion(entry))
+    if (!m_versions->addVersion(entry)) {
+        refreshVersions();
         return false;
+    }
     refreshVersions();
     return true;
 }

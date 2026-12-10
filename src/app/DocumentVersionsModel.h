@@ -49,13 +49,11 @@ public:
 
     bool addVersion(const DocumentVersionEntry &entry);
     void upsertVersion(const DocumentVersionEntry &entry);
-    void setVersions(const QVector<DocumentVersionEntry> &entries);
     void clear();
 
     int indexOfEventId(const QString &eventId) const;
     const DocumentVersionEntry *entryAt(int row) const;
     const DocumentVersionEntry *entryFor(const QString &eventId) const;
-    QVector<DocumentVersionEntry> entries() const { return m_entries; }
 
 private:
     QVector<DocumentVersionEntry> m_entries;
