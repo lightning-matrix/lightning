@@ -76,7 +76,7 @@ ConversationController::ConversationController(QObject *parent)
             }
             Q_EMIT inviteResultsChanged();
             Q_EMIT busyChanged();
-            Q_EMIT inviteBatchCompleted(ok, fail);
+            Q_EMIT inviteBatchCompleted(ok, fail, 0);
             return;
         }
         if (!m_pendingDmUser.isEmpty()) {
@@ -522,6 +522,8 @@ void ConversationController::onInviteBatchFinished(quint64 opId,
                                                    int okCount, int failCount)
 {
     Q_UNUSED(roomId);
+    Q_UNUSED(okCount);
+    Q_UNUSED(failCount);
     if (m_lateInviteOp != 0 && opId == m_lateInviteOp) {
         m_lateInviteOp = 0;
         return;
@@ -531,8 +533,28 @@ void ConversationController::onInviteBatchFinished(quint64 opId,
     m_opTimeout.stop();
     m_pendingOp = 0;
     m_inviteOp = 0;
+    // Count what the UI actually saw; a batch final without a per-user result
+    // means that invitation's server outcome is unknown, not a failure.
+    int ok = 0;
+    int fail = 0;
+    int unknown = 0;
+    for (QVariant &value : m_inviteResults) {
+        QVariantMap row = value.toMap();
+        const QString state = row.value(QStringLiteral("state")).toString();
+        if (state == QLatin1String("ok")) {
+            ++ok;
+        } else if (state == QLatin1String("failed")) {
+            ++fail;
+        } else {
+            row.insert(QStringLiteral("state"), QStringLiteral("unknown"));
+            row.insert(QStringLiteral("category"), QStringLiteral("unknown"));
+            value = row;
+            ++unknown;
+        }
+    }
+    Q_EMIT inviteResultsChanged();
     Q_EMIT busyChanged();
-    Q_EMIT inviteBatchCompleted(okCount, failCount);
+    Q_EMIT inviteBatchCompleted(ok, fail, unknown);
 }
 
 void ConversationController::onRoomEditFinished(quint64 opId,

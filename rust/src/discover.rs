@@ -16,7 +16,7 @@ use matrix_sdk_ui::spaces::SpaceRoomList;
 use serde_json::json;
 
 use crate::rooms::{classify_room_error, require_client};
-use crate::{enqueue, RustClient};
+use crate::{enqueue, enqueue_terminal_routed, opoutcome, RustClient};
 
 const PUBLIC_ROOMS_PAGE_CAP: u64 = 50;
 
@@ -324,9 +324,10 @@ pub(crate) fn join_room(
         .filter_map(|s| OwnedServerName::try_from(s.trim()).ok())
         .collect();
     let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    bridge.spawn_room_action(async move {
+    let action = async move {
         let result = tokio::time::timeout(
             DISCOVER_REQUEST_TIMEOUT,
             client.join_room_by_id_or_alias(&target, &servers),
@@ -345,7 +346,7 @@ pub(crate) fn join_room(
         }
         match result {
             Ok(Ok(room)) => {
-                enqueue(&events, json!({
+                enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "room_join_result",
                     "op_id": op_id,
                     "lifecycle": lifecycle,
@@ -358,7 +359,7 @@ pub(crate) fn join_room(
                     Ok(Err(err)) => classify_join_error(&err.to_string()),
                     _ => "network",
                 };
-                enqueue(&events, json!({
+                enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "room_join_result",
                     "op_id": op_id,
                     "lifecycle": lifecycle,
@@ -367,7 +368,11 @@ pub(crate) fn join_room(
                 }));
             }
         }
-    });
+    };
+    if !bridge.spawn_correlated_action_emitting(
+        opoutcome::Family::Rooms, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 

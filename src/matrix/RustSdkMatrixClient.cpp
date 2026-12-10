@@ -6877,6 +6877,11 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
         { "report_user_result", matrix::operations::Family::Rooms, "" },
         { "event_cache_cleared", matrix::operations::Family::Rooms, "" },
         { "media_cache_cleared", matrix::operations::Family::Media, "" },
+        { "dm_create_result", matrix::operations::Family::Rooms, "dm_create" },
+        { "room_create_result", matrix::operations::Family::Rooms, "room_create" },
+        { "room_invite_done", matrix::operations::Family::Rooms, "invite" },
+        { "room_leave_result", matrix::operations::Family::Rooms, "room_leave" },
+        { "room_join_result", matrix::operations::Family::Rooms, "room_join" },
     };
     // These results name no family: the same wire name carries link media,
     // attachment fetches and thumbnail reads.
@@ -6962,9 +6967,15 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
     const bool ok = event.value(QStringLiteral("ok")).toBool(true);
     const matrix::operations::Outcome outcome =
         ok ? matrix::operations::Outcome::Succeeded : matrix::operations::Outcome::Failed;
-    const matrix::operations::Settled settled =
-        m_operations.settle(static_cast<quint64>(opId), eventGeneration, wired->family,
-                            outcome, { kind, subject, {}, 0, 0, type });
+    const bool mutation_terminal = type == QLatin1String("dm_create_result")
+        || type == QLatin1String("room_create_result")
+        || type == QLatin1String("room_invite_done")
+        || type == QLatin1String("room_leave_result")
+        || type == QLatin1String("room_join_result");
+    const matrix::operations::Settled settled = mutation_terminal
+        ? m_operations.settleTyped(static_cast<quint64>(opId), eventGeneration, outcome)
+        : m_operations.settle(static_cast<quint64>(opId), eventGeneration, wired->family,
+                              outcome, { kind, subject, {}, 0, 0, type });
     if (settled.verdict != matrix::operations::Settlement::Won) {
         qCInfo(lcRust) << "rejected operation terminal"
                        << "type=" << type
@@ -7136,6 +7147,16 @@ void RustSdkMatrixClient::dispatchGenericOperationTerminal(
                    == QLatin1String("space_child_removed")) {
             Q_EMIT spaceChildRemoveFinished(opId, settled.context.roomId,
                                             settled.context.detail, ok);
+        } else if (settled.context.kind == QLatin1String("dm_create")) {
+            Q_EMIT dmCreateFinished(opId, ok, QString(), error);
+        } else if (settled.context.kind == QLatin1String("room_create")) {
+            Q_EMIT roomCreateFinished(opId, ok, QString(), error, QString());
+        } else if (settled.context.kind == QLatin1String("invite")) {
+            Q_EMIT inviteBatchFinished(opId, settled.context.roomId, -1, -1);
+        } else if (settled.context.kind == QLatin1String("room_leave")) {
+            Q_EMIT roomLeaveFinished(opId, settled.context.roomId, ok, error);
+        } else if (settled.context.kind == QLatin1String("room_join")) {
+            Q_EMIT roomJoinFinished(opId, ok, QString(), error);
         } else {
             qCInfo(lcRust) << "operation outcome has no family signal"
                            << "family=" << matrix::operations::familyLabel(settled.family);
@@ -7290,6 +7311,14 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
     if (type == QLatin1String("product_event")) {
         handleProductEvent(event, eventGeneration);
         return;
+    }
+    if (type == QLatin1String("room_invite_result")) {
+        const quint64 opId = static_cast<quint64>(
+            event.value(QStringLiteral("op_id")).toDouble(0));
+        if (!m_operations.isTracked(opId)) {
+            qCInfo(lcRust) << "dropped late invite progress";
+            return;
+        }
     }
     if (routeTypedOperationTerminal(type, event, eventGeneration))
         return;
@@ -10442,13 +10471,20 @@ quint64 RustSdkMatrixClient::createDirectChat(const QString &userId)
     if (!m_rustHandle || userId.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Rooms,
+                           { QStringLiteral("dm_create"), QString() })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray user = userId.toUtf8();
     const QString result =
         takeRustString(mx_rust_create_dm(m_rustHandle, user.constData(), opId));
     if (!result.isEmpty()) {
+        m_operations.refuse(opId);
         qCWarning(lcRust) << "create DM rejected";
         return 0;
     }
+    m_operations.accept(opId);
     return opId;
 }
 
@@ -10475,14 +10511,21 @@ quint64 RustSdkMatrixClient::createRoom(const QVariantMap &options)
                    QJsonArray::fromStringList(
                        options.value(QStringLiteral("invites")).toStringList()));
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Rooms,
+                           { QStringLiteral("room_create"), QString() })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray json =
         QJsonDocument(payload).toJson(QJsonDocument::Compact);
     const QString result = takeRustString(
         mx_rust_create_room(m_rustHandle, json.constData(), opId));
     if (!result.isEmpty()) {
+        m_operations.refuse(opId);
         qCWarning(lcRust) << "create room rejected";
         return 0;
     }
+    m_operations.accept(opId);
     return opId;
 }
 
@@ -10492,6 +10535,11 @@ quint64 RustSdkMatrixClient::inviteUsers(const QString &roomId,
     if (!m_rustHandle || roomId.isEmpty() || userIds.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Rooms,
+                           { QStringLiteral("invite"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray room = roomId.toUtf8();
     const QByteArray users =
         QJsonDocument(QJsonArray::fromStringList(userIds))
@@ -10499,9 +10547,11 @@ quint64 RustSdkMatrixClient::inviteUsers(const QString &roomId,
     const QString result = takeRustString(mx_rust_invite_users(
         m_rustHandle, room.constData(), users.constData(), opId));
     if (!result.isEmpty()) {
+        m_operations.refuse(opId);
         qCWarning(lcRust) << "invite command rejected";
         return 0;
     }
+    m_operations.accept(opId);
     return opId;
 }
 
@@ -10631,10 +10681,21 @@ quint64 RustSdkMatrixClient::leaveRoom(const QString &roomId)
     if (!m_rustHandle || roomId.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Rooms,
+                           { QStringLiteral("room_leave"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray room = roomId.toUtf8();
     const QString result = takeRustString(
         mx_rust_leave_room(m_rustHandle, room.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "leave room rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::kickUser(const QString &roomId,
@@ -11958,11 +12019,22 @@ quint64 RustSdkMatrixClient::joinRoomByIdOrAlias(const QString &target,
     if (!m_rustHandle || target.trimmed().isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Rooms,
+                           { QStringLiteral("room_join"), target })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray targetBytes = target.toUtf8();
     const QByteArray viaBytes = via.join(QLatin1Char('\n')).toUtf8();
     const QString result = takeRustString(mx_rust_join_room(
         m_rustHandle, targetBytes.constData(), viaBytes.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "join room rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::knockRoom(const QString &target,
