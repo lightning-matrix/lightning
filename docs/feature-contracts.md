@@ -1040,7 +1040,10 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
     ordinary rows of the room timeline in time order, so keyboard selection,
     double-click reply, `:shortcode` completion, search and every row action
     work on them without a second implementation. Each root and reply carries
-    a thread tag (`threadTag`, the root id's identity ink).
+    a thread tag (`threadTag`, the root id's identity ink) in a dedicated
+    trailing-edge rail, mirrored in RTL. The rail reserves width rather than
+    height and keeps the message, hover actions and receipts outside the tag.
+    The tag falls back to its icon when the label does not fit.
   * Two presentation filters on `TimelineModel`, zero-height like the
     room-activity filter (rows stay in the model, so selection, search and
     receipts keep their indexes): `threadFilterRootId` narrows to one thread
