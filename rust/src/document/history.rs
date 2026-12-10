@@ -229,6 +229,7 @@ pub(crate) async fn catch_up_with_limits<S: DocumentSink + Send + 'static>(
 ) -> Report {
     let root_id = input.identity.root_id.clone();
     let live = subscribe_live(room).await;
+    let _ = room.request_encryption_state().await;
     let loaded = tokio::time::timeout(
         limits.page_timeout,
         room.load_or_fetch_event(&root_id, None),
@@ -780,6 +781,7 @@ mod tests {
         let client = server.client_builder().build().await;
         let room_id = RoomId::parse(ROOM).unwrap();
         let room = server.sync_joined_room(&client, &room_id).await;
+        assert!(!room.latest_encryption_state().await.unwrap().is_encrypted());
         (server, room_id, room)
     }
 
@@ -1256,6 +1258,7 @@ mod tests {
                     ])
                     .next_batch("p2"),
             )
+            .mock_once()
             .mount()
             .await;
         server
@@ -1270,6 +1273,7 @@ mod tests {
                 BOB,
                 &change_content(BOB_NONCE, ROOT_ID, &changes[2]),
             )]))
+            .mock_once()
             .mount()
             .await;
 
