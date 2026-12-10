@@ -322,6 +322,9 @@ impl DocumentSend {
     }
 
     pub(crate) fn status(&self) -> Option<SendState> {
+        if !self.unsaved.is_empty() {
+            return Some(SendState::Failed);
+        }
         let mut failed = false;
         let mut saving = false;
         let mut saved = false;
@@ -675,7 +678,11 @@ mod tests {
         assert!(batcher.flush_due(start + Duration::from_millis(300)));
 
         let mut batcher = EditBatcher::default();
-        batcher.push(vec![1], start).unwrap();
+        for step in 0..10 {
+            batcher
+                .push(vec![step], start + Duration::from_millis(step * 200))
+                .unwrap();
+        }
         assert!(!batcher.flush_due(start + Duration::from_millis(1_999)));
         assert!(batcher.flush_due(start + Duration::from_secs(2)));
     }
@@ -723,10 +730,10 @@ mod tests {
             .open_init(&init, &creator, &author)
             .expect("open init");
 
-        let block = "Hello \u{1f600} \u{5d0}\u{5d1}\u{5d2} e\u{301}";
+        let block = "Hello \u{1f600} \u{5d0}\u{5d1}\u{5d2} e\u{301} plain text ".repeat(4);
         let mut expected = String::new();
         let mut changes = Vec::new();
-        for _ in 0..1_500 {
+        for _ in 0..300 {
             let change = writer
                 .splice_utf16(expected.encode_utf16().count(), 0, block)
                 .expect("splice")

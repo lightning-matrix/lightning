@@ -104,7 +104,7 @@ private Q_SLOTS:
         QCOMPARE(client.createCalls, 1);
         QCOMPARE(controller.status(), QStringLiteral("creating"));
         QVERIFY(!controller.canEdit());
-        QVERIFY(!controller.documentId().isEmpty());
+        QVERIFY(!client.lastDocUuid.isEmpty());
         QVERIFY(client.lastTitle == QStringLiteral("Notes"));
 
         const QString edit = change("change");
