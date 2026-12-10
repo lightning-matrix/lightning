@@ -7,6 +7,7 @@
 #include <QImage>
 #include <QMutex>
 #include <QObject>
+#include <QPointer>
 #include <QQueue>
 #include <QSet>
 #include <QSize>
@@ -140,6 +141,7 @@ public:
 
     Q_INVOKABLE void checkInflightTimeouts();
     void setInflightTimeoutMsForTest(qint64 ms) { m_inflightTimeoutMs = ms; }
+    void setSaveTimeoutMsForTest(qint64 ms) { m_saveTimeoutMs = ms; }
 
     Q_INVOKABLE QVariantMap healthSnapshot() const;
     int inflightCountForTest() const { return m_inflight.size(); }
@@ -182,6 +184,20 @@ public:
                   const QString &leaf);
     void saveInto(const QString &mediaKey, const QString &folder,
                   const QString &leaf, const SaveHints &hints);
+    // Reserve before admitting a save so a caller can bind its row even if
+    // admission fails synchronously. IDs are never reused across sessions.
+    quint64 reserveSaveId() { return m_nextSaveId++; }
+    void saveAsTracked(quint64 saveId, const QString &mediaKey,
+                       const QUrl &destination);
+    void saveAsTracked(quint64 saveId, const QString &mediaKey,
+                       const QUrl &destination, const SaveHints &hints);
+    void saveIntoTracked(quint64 saveId, const QString &mediaKey,
+                         const QString &folder, const QString &leaf);
+    void saveIntoTracked(quint64 saveId, const QString &mediaKey,
+                         const QString &folder, const QString &leaf,
+                         const SaveHints &hints);
+    bool isSaving(quint64 saveId) const;
+    void cancelSaveRequest(quint64 saveId);
     QVariantList activeSaves() const;
     QStringList savingKeys() const;
     Q_INVOKABLE void cancelSave(const QString &mediaKey);
@@ -227,6 +243,8 @@ Q_SIGNALS:
     void saveFinished(bool ok, const QString &message,
                       const QString &mediaKey);
     void saveCompleted(const QString &mediaKey, const QString &path);
+    void saveRequestFinished(quint64 saveId, bool ok, bool cancelled,
+                             const QString &message, const QString &path);
     void saveCancelled(const QString &mediaKey);
     void activeSavesChanged();
     void mediaBytesForStar(const QString &mediaKey, bool ok,
@@ -254,6 +272,7 @@ private:
         int kind = 0;
         int size = 0;
         bool saveRequest = false;
+        quint64 saveId = 0;
         QUrl saveDestination;
         SaveHints saveHints;
         bool starRequest = false;
@@ -297,15 +316,16 @@ public:
 private:
     static QString sanitizedFileName(const QString &name);
     void writeSaveFile(const QUrl &destination, const QByteArray &bytes,
-                       const QString &mediaKey, const SaveHints &hints = MediaSaveHints{},
+                       quint64 saveId,
+                       const SaveHints &hints = MediaSaveHints{},
                        const QString &hydratedName = {},
                        const QString &hydratedMime = {});
 public:
     enum class SaveWriteOutcome { Saved, FolderUnavailable, NotWritable, WriteFailed, Cancelled };
 private:
     void finishSaveWrite(quint64 serial, SaveWriteOutcome outcome, const QString &path);
-    void startSave(const QString &mediaKey, const QUrl &destination,
-                   const SaveHints &hints);
+    void startSave(quint64 saveId, const QString &mediaKey,
+                   const QUrl &destination, const SaveHints &hints = MediaSaveHints{});
     QString writeAnimatedFile(const QString &cacheKey, const QByteArray &bytes);
     QString writeMotionFile(const QString &cacheKey, const QByteArray &bytes,
                             qint64 maxPixels);
@@ -327,7 +347,8 @@ private:
     void warmMultimediaBackend();
     void onPosterReady(const QString &mediaKey, const QByteArray &jpeg);
 
-    MatrixClient *m_client = nullptr;
+    QPointer<MatrixClient> m_client;
+    quint64 m_clientGeneration = 0;
     LinkMediaResolver m_linkResolver;
     static constexpr quint64 kLocalOpIdBase = quint64(1) << 62;
     quint64 m_nextLocalOpId = kLocalOpIdBase;
@@ -444,23 +465,30 @@ private:
     QString m_playableNameSalt;
     PlayableFileWriter *m_playableWriter = nullptr;
     struct ActiveSave {
+        quint64 id = 0;
         QString mediaKey;
         QString fileName;
     };
     QList<ActiveSave> m_activeSaves;
     struct SaveWrite {
-        QString mediaKey;
+        quint64 saveId = 0;
         std::shared_ptr<std::atomic<bool>> cancelled;
     };
     // Writes running on the pool. Absent = cancelled or session cleared, and
     // the late result is dropped.
     QHash<quint64, SaveWrite> m_saveWrites;
+    QSet<quint64> m_cancelRequestedSaves;
+    quint64 m_nextSaveId = 1;
     quint64 m_nextSaveWrite = 1;
     std::function<void()> m_saveWriteHook;
     std::function<void()> m_savePublishHook;
     bool m_saveForceRenamePublish = false;
     bool m_savePublishUnavailable = false;
-    void removeActiveSave(const QString &mediaKey);
+    void finishSave(quint64 saveId, bool ok, const QString &message,
+                    const QString &path = {}, bool cancelled = false);
+    void cancelSaveRequests(const QList<quint64> &ids);
+    void settleSaveCancel(quint64 saveId);
+    void onOperationCancelled(quint64 opId);
 
     struct PendingPlayableWrite {
         quint64 serial = 0;

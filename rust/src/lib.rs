@@ -12,7 +12,7 @@ use std::{
     panic::{catch_unwind, AssertUnwindSafe},
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering},
         Arc, Mutex,
     },
 };
@@ -188,6 +188,16 @@ fn notify_recovery_nudge(slot: &RecoveryNudgeSlot, nudge: RecoveryNudge) -> bool
     false
 }
 
+/// One accepted media fetch or room export. The guard reserves the ledger and
+/// delivery slots; the cancel sender reaches a worker that is still running.
+struct MediaOperation {
+    key: opoutcome::OperationKey,
+    family: opoutcome::Family,
+    guard: Option<opoutcome::CompletionGuard>,
+    cancel: Option<tokio::sync::oneshot::Sender<()>>,
+    cancel_requested: bool,
+}
+
 struct RustClient {
     store_path: PathBuf,
     serial: u64,
@@ -285,9 +295,8 @@ struct RustClient {
     personal_background_results: bgsync::ParkedPictures,
     personal_switch_cache: bgsync::SwitchCache,
     pub(crate) media_fetch_aborts: Arc<Mutex<HashMap<u64, tokio::task::AbortHandle>>>,
-    // Admitted cleanup key for an abortable fetch; cancel settles it.
-    media_fetch_keys:
-        Arc<Mutex<HashMap<u64, (opoutcome::OperationKey, opoutcome::Family)>>>,
+    // Cancellation is cooperative: the worker owns cleanup and the one ack.
+    media_ops: Arc<Mutex<HashMap<u64, MediaOperation>>>,
     command_events: EventQueueRef,
     // Per-user invite results have their own bounded lane; they never compete
     // with terminal reservations or the command queue.
@@ -398,7 +407,7 @@ impl RustClient {
             personal_background_results: Arc::new(Mutex::new(HashMap::new())),
             personal_switch_cache: Arc::new(tokio::sync::Mutex::new(None)),
             media_fetch_aborts: Arc::new(Mutex::new(HashMap::new())),
-            media_fetch_keys: Arc::new(Mutex::new(HashMap::new())),
+            media_ops: Arc::new(Mutex::new(HashMap::new())),
             command_events,
             invite_outcomes: Arc::new(Mutex::new(InviteOutcomes::new(INVITE_OUTCOME_CAP))),
             #[cfg(test)]
@@ -632,6 +641,9 @@ impl RustClient {
                 handle.abort();
             }
         }
+        if let Ok(mut ops) = self.media_ops.lock() {
+            ops.clear();
+        }
 
         self.abandon_uia();
         let mut actions = self.room_action_tasks.lock().ok()
@@ -764,40 +776,222 @@ impl RustClient {
         }
     }
 
+    /// Reserves the ledger and delivery slots before a media fetch or export
+    /// has any effect. A refusal is the caller's synchronous error.
+    fn admit_media_operation(
+        &self,
+        op_id: u64,
+        family: opoutcome::Family,
+    ) -> Result<(), String> {
+        if op_id == 0 || !reserve_terminal_for_stream(
+            &self.command_events, op_id, family == opoutcome::Family::Export,
+        ) {
+            return Err("the bridge is busy".to_owned());
+        }
+        let key = opoutcome::OperationKey::new(
+            self.bridge_id,
+            self.timelines.lifecycle(),
+            op_id,
+        );
+        let guard = match self.completions.admit(key, family) {
+            opoutcome::Admission::Accepted(guard) => guard,
+            opoutcome::Admission::Refused(_) => {
+                abandon_terminal(&self.command_events, op_id);
+                return Err("the bridge is busy".to_owned());
+            }
+        };
+        let Ok(mut ops) = self.media_ops.lock() else {
+            abandon_terminal(&self.command_events, op_id);
+            let _ = guard.detach();
+            return Err("the bridge is busy".to_owned());
+        };
+        ops.insert(
+            op_id,
+            MediaOperation {
+                key,
+                family,
+                guard: Some(guard),
+                cancel: None,
+                cancel_requested: false,
+            },
+        );
+        Ok(())
+    }
+
+    /// Requests cancellation and lets the worker settle the one terminal after
+    /// it has released its payload. Returns false when the operation is gone.
+    fn cancel_media_operation(&self, op_id: u64) -> bool {
+        let entry = self.media_ops.lock().ok().and_then(|mut ops| {
+            let entry = ops.get_mut(&op_id)?;
+            entry.cancel_requested = true;
+            Some((entry.key, entry.cancel.take()))
+        });
+        let Some((key, cancel)) = entry else {
+            return false;
+        };
+        self.completions.request_cancel(&key);
+        if let Some(cancel) = cancel {
+            let _ = cancel.send(());
+        }
+        true
+    }
+
     fn spawn_media_fetch<F>(&self, op_id: u64, future: F)
     where
         F: std::future::Future<Output = ()> + Send + 'static,
     {
-        if let Ok(mut tasks) = self.room_action_tasks.lock() {
-            tasks.retain(|task| !task.is_finished());
-            let handle = self.runtime.spawn(future);
-            if let Ok(mut aborts) = self.media_fetch_aborts.lock() {
-                aborts.retain(|_, h| !h.is_finished());
-                aborts.insert(op_id, handle.abort_handle());
+        let (cancel, cancel_requested) = tokio::sync::oneshot::channel::<()>();
+        let admitted = self.media_ops.lock().ok().and_then(|mut ops| {
+            let entry = ops.get_mut(&op_id)?;
+            let guard = entry.guard.take()?;
+            if entry.cancel_requested {
+                let _ = cancel.send(());
+            } else {
+                entry.cancel = Some(cancel);
             }
-            tasks.push(handle);
-        }
-    }
-
-    fn try_spawn_room_action_media<F>(&self, op_id: u64, future: F) -> bool
-    where
-        F: std::future::Future<Output = ()> + Send + 'static,
-    {
+            Some((entry.key, entry.family, guard))
+        });
+        let Some(entry) = admitted else {
+            return;
+        };
+        let (key, family, guard) = entry;
+        let ops = Arc::clone(&self.media_ops);
+        let aborts = Arc::clone(&self.media_fetch_aborts);
+        let results = Arc::clone(&self.media_results);
+        let timelines = Arc::clone(&self.timelines);
+        let terminal = Arc::clone(&self.command_events);
         let Ok(mut tasks) = self.room_action_tasks.lock() else {
-            return false;
+            drop(future);
+            if let Ok(mut ops) = self.media_ops.lock() {
+                ops.remove(&op_id);
+            }
+            if let Ok(mut payloads) = self.media_results.lock() {
+                payloads.remove(&op_id);
+            }
+            if family == opoutcome::Family::Export {
+                self.timelines.release_export_media(&roomexport::handle_prefix(op_id));
+            }
+            if guard.finish(opoutcome::Terminal::Panicked)
+                == opoutcome::Settlement::Won
+            {
+                report_terminal(
+                    &self.command_events,
+                    key,
+                    family,
+                    opoutcome::Terminal::Panicked,
+                );
+            }
+            return;
         };
         tasks.retain(|task| !task.is_finished());
-        match catch_unwind(AssertUnwindSafe(|| self.runtime.spawn(future))) {
-            Ok(handle) => {
-                if let Ok(mut aborts) = self.media_fetch_aborts.lock() {
-                    aborts.retain(|_, h| !h.is_finished());
-                    aborts.insert(op_id, handle.abort_handle());
-                }
-                tasks.push(handle);
-                true
+        let spawn_guard = guard.clone();
+        let handle = catch_unwind(AssertUnwindSafe(|| self.runtime.spawn(async move {
+            let outcome = tokio::select! {
+                biased;
+                _ = cancel_requested => None,
+                result = CatchPanic::new(future) => Some(result),
+            };
+            if let Ok(mut aborts) = aborts.lock() {
+                aborts.remove(&op_id);
             }
-            Err(_) => false,
+            let cancel_requested = ops.lock().ok()
+                .and_then(|mut ops| ops.remove(&op_id))
+                .is_some_and(|entry| entry.cancel_requested);
+            if !timelines.lifecycle_current(key.lifecycle) {
+                if let Ok(mut results) = results.lock() {
+                    results.remove(&op_id);
+                }
+                if family == opoutcome::Family::Export {
+                    timelines.release_export_media(&roomexport::handle_prefix(op_id));
+                }
+                guard.detach();
+                abandon_terminal(&terminal, op_id);
+                return;
+            }
+            // A typed terminal may have been published while cancellation was requested.
+            let pending = match terminal_delivery(&terminal) {
+                LaneLookup::Lane(lane) => lane.lock().is_ok_and(|lane| lane.is_reserved(op_id)),
+                _ => false,
+            };
+            let outcome = if pending && cancel_requested && matches!(outcome, Some(Ok(()))) {
+                None
+            } else {
+                outcome
+            };
+            match outcome {
+                None if pending => {
+                    if let Ok(mut results) = results.lock() {
+                        results.remove(&op_id);
+                    }
+                    if family == opoutcome::Family::Export {
+                        timelines.release_export_media(&roomexport::handle_prefix(op_id));
+                    }
+                    if guard.finish_typed_as(opoutcome::Terminal::Cancelled)
+                        == opoutcome::Settlement::Won
+                    {
+                        enqueue_terminal(
+                            &terminal,
+                            &results,
+                            serde_json::json!({
+                                "type": "operation_cancelled",
+                                "op_id": op_id,
+                                "lifecycle": key.lifecycle,
+                                "family": family.label(),
+                            }),
+                        );
+                    }
+                }
+                Some(Ok(())) | Some(Err(())) | None if !pending => {
+                    if family == opoutcome::Family::Export && cancel_requested {
+                        timelines.release_export_media(&roomexport::handle_prefix(op_id));
+                    }
+                    guard.finish_typed();
+                    release_reserved_terminal(&terminal, key.op_id);
+                }
+                Some(Ok(())) | None => {
+                    guard.finish_typed();
+                    release_reserved_terminal(&terminal, key.op_id);
+                }
+                Some(Err(())) => {
+                    if let Ok(mut results) = results.lock() {
+                        results.remove(&op_id);
+                    }
+                    if family == opoutcome::Family::Export {
+                        timelines.release_export_media(&roomexport::handle_prefix(op_id));
+                    }
+                    if guard.finish(opoutcome::Terminal::Panicked)
+                        == opoutcome::Settlement::Won
+                    {
+                        report_terminal(
+                            &terminal,
+                            key,
+                            family,
+                            opoutcome::Terminal::Panicked,
+                        );
+                    }
+                }
+            }
+        })));
+        let Ok(handle) = handle else {
+            if let Ok(mut ops) = self.media_ops.lock() {
+                ops.remove(&op_id);
+            }
+            if let Ok(mut results) = self.media_results.lock() {
+                results.remove(&op_id);
+            }
+            if family == opoutcome::Family::Export {
+                self.timelines.release_export_media(&roomexport::handle_prefix(op_id));
+            }
+            if spawn_guard.finish(opoutcome::Terminal::Panicked) == opoutcome::Settlement::Won {
+                report_terminal(&self.command_events, key, family, opoutcome::Terminal::Panicked);
+            }
+            return;
+        };
+        if let Ok(mut aborts) = self.media_fetch_aborts.lock() {
+            aborts.retain(|_, h| !h.is_finished());
+            aborts.insert(op_id, handle.abort_handle());
         }
+        tasks.push(handle);
     }
 
     fn spawn_verification_task<F>(&self, future: F)
@@ -1008,32 +1202,10 @@ impl RustClient {
     where
         F: std::future::Future<Output = ()> + Send + 'static,
     {
-        let Some(mut action) = self.admit_correlated_action(family, op_id) else {
+        if self.admit_media_operation(op_id, family).is_err() {
             return false;
-        };
-        let key = action.guard.as_ref().expect("newly admitted").key();
-        if let Ok(mut keys) = self.media_fetch_keys.lock() {
-            keys.insert(op_id, (key, family));
         }
-        let keys = Arc::clone(&self.media_fetch_keys);
-        let results = Arc::clone(&self.media_results);
-        let spawned = self.try_spawn_room_action_media(op_id, async move {
-            if CatchPanic::new(future).await.is_ok() {
-                action.finish_emitted();
-            }
-            if let Ok(mut keys) = keys.lock() {
-                if keys.remove(&op_id).is_none() {
-                    if let Ok(mut results) = results.lock() {
-                        results.remove(&op_id);
-                    }
-                }
-            }
-        });
-        if !spawned {
-            if let Ok(mut keys) = self.media_fetch_keys.lock() {
-                keys.remove(&op_id);
-            }
-        }
+        self.spawn_media_fetch(op_id, future);
         true
     }
 
@@ -1079,6 +1251,10 @@ fn release_reserved_terminal(queue: &EventQueueRef, op_id: u64) {
             lane.release_reserved(op_id);
         }
     }
+    if let Some(pages) = terminal_page_stream(queue) {
+        pages.finish_stream(op_id);
+        pages.notify();
+    }
 }
 
 #[cfg(test)]
@@ -1114,6 +1290,12 @@ fn abandon_terminal_key(queue: &EventQueueRef, key: opoutcome::DeliveryKey) {
         if let Ok(mut lane) = lane.lock() {
             lane.abandon_key(key);
         }
+    }
+    if let Some(pages) = terminal_page_stream(queue) {
+        if let opoutcome::DeliveryKey::Request(op_id) = key {
+            pages.finish_stream(op_id);
+        }
+        pages.notify();
     }
 }
 
@@ -9219,8 +9401,7 @@ pub unsafe extern "C" fn mx_rust_link_media_fetch(
         let bridge = unsafe { bridge(ptr)? };
         let url = unsafe { cstr_arg(url) }?;
         let key = unsafe { cstr_arg(key) }?;
-        linkmedia::link_media_fetch(bridge, url, key, expect, timeout_class, op_id)
-            .map(|_| String::new())
+        linkmedia::link_media_fetch(bridge, url, key, expect, timeout_class, op_id).map(|_| String::new())
     })
 }
 
@@ -10832,6 +11013,7 @@ pub unsafe extern "C" fn mx_rust_room_export_start(
         let lifecycle = timelines.lifecycle();
         let encrypted_room = room.encryption_state().is_encrypted();
         let private_room = encrypted_room || room.encryption_state().is_unknown();
+        bridge.admit_media_operation(op_id, opoutcome::Family::Export)?;
         bridge.spawn_media_fetch(op_id, async move {
             let mut state = roomexport::WalkState::new(range);
             let mut names: HashMap<String, String> = HashMap::new();
@@ -10848,13 +11030,15 @@ pub unsafe extern "C" fn mx_rust_room_export_start(
                     Ok(messages) => messages,
                     Err(err) => {
                         if timelines.lifecycle_current(lifecycle) {
-                            enqueue_terminal(&terminal, &parked, json!({
+                            let _ = enqueue_export_final(&terminal, &parked, json!({
                                 "type": "room_export_failed",
                                 "op_id": op_id,
+                                "lifecycle": lifecycle,
                                 "room_id": room_id,
                                 "message": format_matrix_error(
                                     "could not read room history", err),
-                            }));
+                            }))
+                            .await;
                         }
                         return;
                     }
@@ -10901,9 +11085,10 @@ pub unsafe extern "C" fn mx_rust_room_export_start(
                     return;
                 }
                 let done = state.stop.is_some();
-                enqueue_terminal(&terminal, &parked, json!({
+                let event = json!({
                     "type": "room_export_page",
                     "op_id": op_id,
+                    "lifecycle": lifecycle,
                     "room_id": room_id,
                     "rows": rows,
                     "rows_total": state.rows,
@@ -10913,8 +11098,13 @@ pub unsafe extern "C" fn mx_rust_room_export_start(
                     "stop_reason": state.stop.map(|s| s.as_str()).unwrap_or(""),
                     "edits_unresolved": state.unresolved_edits,
                     "encrypted_room": encrypted_room,
-                }));
-                if done {
+                });
+                let accepted = if done {
+                    enqueue_export_final(&terminal, &parked, event).await
+                } else {
+                    enqueue_export_page(&terminal, &parked, event).await
+                };
+                if !accepted || done {
                     return;
                 }
             }
@@ -10929,17 +11119,9 @@ pub unsafe extern "C" fn mx_rust_room_export_cancel(ptr: *mut c_void, op_id: u64
         let Ok(bridge) = (unsafe { bridge(ptr) }) else {
             return;
         };
-        if let Some(handle) = bridge
-            .media_fetch_aborts
-            .lock()
-            .ok()
-            .and_then(|mut guard| guard.remove(&op_id))
-        {
-            handle.abort();
+        if !bridge.cancel_media_operation(op_id) {
+            bridge.timelines.release_export_media(&roomexport::handle_prefix(op_id));
         }
-        bridge
-            .timelines
-            .release_export_media(&roomexport::handle_prefix(op_id));
     }));
 }
 
@@ -13640,8 +13822,7 @@ pub unsafe extern "C" fn mx_rust_media_fetch(
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
         let key = unsafe { cstr_arg(key) }?;
-        rooms::media_fetch(bridge, key, kind, op_id, timeout_class)
-            .map(|_| String::new())
+        rooms::media_fetch(bridge, key, kind, op_id, timeout_class).map(|_| String::new())
     })
 }
 
@@ -13666,33 +13847,7 @@ pub unsafe extern "C" fn mx_rust_media_cancel(ptr: *mut c_void, op_id: u64) {
         let Ok(bridge) = (unsafe { bridge(ptr) }) else {
             return;
         };
-        let admitted = bridge
-            .media_fetch_keys
-            .lock()
-            .ok()
-            .and_then(|mut keys| keys.remove(&op_id));
-        // Settle before abort can drop the task's guard and claim a panic.
-        if let Some((key, family)) = admitted {
-            if bridge
-                .completions
-                .settle_event(key, family, opoutcome::Terminal::Cancelled)
-                == opoutcome::Settlement::Won
-            {
-                let _ = bridge.completions.take_terminal(&key);
-            }
-            release_reserved_terminal(&bridge.command_events, op_id);
-        }
-        if let Some(handle) = bridge
-            .media_fetch_aborts
-            .lock()
-            .ok()
-            .and_then(|mut guard| guard.remove(&op_id))
-        {
-            handle.abort();
-        }
-        if let Ok(mut guard) = bridge.media_results.lock() {
-            guard.remove(&op_id);
-        }
+        bridge.cancel_media_operation(op_id);
     }));
 }
 
@@ -18761,8 +18916,83 @@ impl Drop for InviteOutcomeLease {
 }
 
 type CommandLane = Arc<Mutex<opoutcome::Delivery>>;
-type LaneRegistry =
-    HashMap<usize, (std::sync::Weak<Mutex<VecDeque<String>>>, CommandLane)>;
+
+/// Non-final export pages that are accepted but not yet consumed. Bounding
+/// them separately keeps the terminal reservation and one queue slot free.
+pub(crate) const EXPORT_PAGE_WINDOW: usize = COMMAND_QUEUE_CAP / 2;
+
+pub(crate) struct PageStream {
+    streams: Mutex<HashSet<u64>>,
+    pending: Mutex<HashMap<u64, usize>>,
+    total: AtomicUsize,
+    changed: tokio::sync::Notify,
+}
+
+impl PageStream {
+    fn new() -> Self {
+        Self {
+            streams: Mutex::new(HashSet::new()),
+            pending: Mutex::new(HashMap::new()),
+            total: AtomicUsize::new(0),
+            changed: tokio::sync::Notify::new(),
+        }
+    }
+
+    fn try_acquire(&self, op_id: u64, terminal_slots: usize) -> bool {
+        let Ok(mut pending) = self.pending.lock() else {
+            return false;
+        };
+        let total = self.total.load(Ordering::SeqCst);
+        if total >= EXPORT_PAGE_WINDOW || total + terminal_slots >= COMMAND_QUEUE_CAP {
+            return false;
+        }
+        *pending.entry(op_id).or_insert(0) += 1;
+        self.total.fetch_add(1, Ordering::SeqCst);
+        true
+    }
+
+    fn release(&self, op_id: u64) {
+        let Ok(mut pending) = self.pending.lock() else {
+            return;
+        };
+        let Some(count) = pending.get_mut(&op_id) else {
+            return;
+        };
+        *count = count.saturating_sub(1);
+        if *count == 0 {
+            pending.remove(&op_id);
+        }
+        self.total.fetch_sub(1, Ordering::SeqCst);
+        drop(pending);
+        self.changed.notify_waiters();
+    }
+
+    fn is_protected(&self, op_id: u64) -> bool {
+        self.pending
+            .lock()
+            .map(|pending| pending.contains_key(&op_id))
+            .unwrap_or(false)
+    }
+
+    fn finish_stream(&self, op_id: u64) {
+        if let Ok(mut streams) = self.streams.lock() {
+            streams.remove(&op_id);
+        }
+    }
+
+    fn notify(&self) {
+        self.changed.notify_waiters();
+    }
+}
+
+type LaneRegistry = HashMap<
+    usize,
+    (
+        std::sync::Weak<Mutex<VecDeque<String>>>,
+        CommandLane,
+        Arc<PageStream>,
+    ),
+>;
 
 fn lane_registry() -> &'static Mutex<LaneRegistry> {
     static LANES: std::sync::OnceLock<Mutex<LaneRegistry>> = std::sync::OnceLock::new();
@@ -18774,10 +19004,14 @@ fn lane_registry() -> &'static Mutex<LaneRegistry> {
 pub(crate) fn register_terminal_delivery(queue: &EventQueueRef) -> CommandLane {
     let lane = Arc::new(Mutex::new(opoutcome::Delivery::new(COMMAND_QUEUE_CAP)));
     if let Ok(mut lanes) = lane_registry().lock() {
-        lanes.retain(|_, (queued, _)| queued.strong_count() > 0);
+        lanes.retain(|_, (queued, _, _)| queued.strong_count() > 0);
         lanes.insert(
             Arc::as_ptr(queue) as usize,
-            (Arc::downgrade(queue), Arc::clone(&lane)),
+            (
+                Arc::downgrade(queue),
+                Arc::clone(&lane),
+                Arc::new(PageStream::new()),
+            ),
         );
     }
     lane
@@ -18800,8 +19034,8 @@ fn terminal_delivery(queue: &EventQueueRef) -> LaneLookup {
         Ok(lanes) => lanes,
         Err(_) => return LaneLookup::Poisoned,
     };
-    lanes.retain(|_, (queued, _)| queued.strong_count() > 0);
-    let Some((queued, lane)) = lanes.get(&(Arc::as_ptr(queue) as usize)) else {
+    lanes.retain(|_, (queued, _, _)| queued.strong_count() > 0);
+    let Some((queued, lane, _)) = lanes.get(&(Arc::as_ptr(queue) as usize)) else {
         return LaneLookup::Missing;
     };
     if !queued.upgrade().is_some_and(|q| Arc::ptr_eq(&q, queue)) {
@@ -18810,17 +19044,51 @@ fn terminal_delivery(queue: &EventQueueRef) -> LaneLookup {
     LaneLookup::Lane(Arc::clone(lane))
 }
 
+fn terminal_page_stream(queue: &EventQueueRef) -> Option<Arc<PageStream>> {
+    let mut lanes = lane_registry().lock().ok()?;
+    lanes.retain(|_, (queued, _, _)| queued.strong_count() > 0);
+    let (queued, _, pages) = lanes.get(&(Arc::as_ptr(queue) as usize))?;
+    if !queued.upgrade().is_some_and(|q| Arc::ptr_eq(&q, queue)) {
+        return None;
+    }
+    Some(Arc::clone(pages))
+}
+
 /// Reserves one terminal slot before an operation has any side effect.
 /// Unregistered queues (bare test lanes) keep the legacy path.
 pub(crate) fn reserve_terminal(queue: &EventQueueRef, op_id: u64) -> bool {
-    reserve_terminal_key(queue, opoutcome::DeliveryKey::Request(op_id))
+    reserve_terminal_key_for_stream(queue, opoutcome::DeliveryKey::Request(op_id), false)
+}
+
+fn reserve_terminal_for_stream(queue: &EventQueueRef, op_id: u64, streaming: bool) -> bool {
+    reserve_terminal_key_for_stream(queue, opoutcome::DeliveryKey::Request(op_id), streaming)
 }
 
 fn reserve_terminal_key(queue: &EventQueueRef, key: opoutcome::DeliveryKey) -> bool {
+    reserve_terminal_key_for_stream(queue, key, false)
+}
+
+fn reserve_terminal_key_for_stream(queue: &EventQueueRef, key: opoutcome::DeliveryKey, streaming: bool) -> bool {
+    let pages = terminal_page_stream(queue);
     match terminal_delivery(queue) {
         LaneLookup::Lane(lane) => lane
             .lock()
-            .map(|mut lane| lane.reserve_key(key) == opoutcome::Reservation::Granted)
+            .map(|mut lane| {
+                let Some(pages) = pages.as_ref() else { return false };
+                let Ok(mut streams) = pages.streams.lock() else { return false };
+                let allowance = if streaming || !streams.is_empty() { 1 } else { 0 };
+                let used = pages.total.load(Ordering::SeqCst).max(allowance);
+                if used != 0 && used + lane.reserved() + lane.undelivered() >= COMMAND_QUEUE_CAP {
+                    return false;
+                }
+                let granted = lane.reserve_key(key) == opoutcome::Reservation::Granted;
+                if granted && streaming {
+                    if let opoutcome::DeliveryKey::Request(op_id) = key {
+                        streams.insert(op_id);
+                    }
+                }
+                granted
+            })
             .unwrap_or(false),
         LaneLookup::Missing => true,
         LaneLookup::Poisoned => false,
@@ -18873,15 +19141,15 @@ fn cleanup_owned_payload(
 fn evict_unreserved(
     queue: &mut VecDeque<String>,
     lane: Option<&Mutex<opoutcome::Delivery>>,
+    pages: Option<&PageStream>,
 ) -> Option<String> {
     let lane = lane.and_then(|lane| lane.lock().ok());
     let protected = |raw: &str| {
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(raw) else { return false };
         lane.as_ref().is_some_and(|lane| {
-            serde_json::from_str::<serde_json::Value>(raw)
-                .ok()
-                .and_then(|value| terminal_delivery_key(&value))
-                .is_some_and(|key| lane.is_undelivered_key(key))
-        })
+            terminal_delivery_key(&value).is_some_and(|key| lane.is_undelivered_key(key))
+        }) || (is_nonfinal_export_page(&value)
+            && event_op_id(&value).is_some_and(|op| pages.is_some_and(|pages| pages.is_protected(op))))
     };
     let index = (0..queue.len()).find(|index| !protected(&queue[*index]))?;
     queue.remove(index)
@@ -18935,11 +19203,10 @@ pub(crate) fn enqueue_terminal_routed_checked(
         LaneLookup::Poisoned => return false,
     };
     let key = terminal_delivery_key(&value);
+    let pages = terminal_page_stream(queue);
     if labs::active() && bgsession::refuses_command(queue) {
-        if let (Some(lane), Some(key)) = (&lane, key) {
-            if let Ok(mut lane) = lane.lock() {
-                lane.abandon_key(key);
-            }
+        if let Some(key) = key {
+            abandon_terminal_key(queue, key);
         }
         if let Some(op) = event_op_id(&value) {
             for map in [media, personal].into_iter().flatten() {
@@ -18951,10 +19218,8 @@ pub(crate) fn enqueue_terminal_routed_checked(
         return false;
     }
     let Ok(mut guard) = queue.lock() else {
-        if let (Some(lane), Some(key)) = (&lane, key) {
-            if let Ok(mut lane) = lane.lock() {
-                lane.abandon_key(key);
-            }
+        if let Some(key) = key {
+            abandon_terminal_key(queue, key);
         }
         cleanup_owned_payload(&value, media, personal);
         return false;
@@ -18977,7 +19242,7 @@ pub(crate) fn enqueue_terminal_routed_checked(
         }
     }
     while guard.len() >= COMMAND_QUEUE_CAP {
-        match evict_unreserved(&mut guard, lane.as_deref()) {
+        match evict_unreserved(&mut guard, lane.as_deref(), pages.as_deref()) {
             Some(dropped) => {
                 if let Ok(value) = serde_json::from_str(&dropped) {
                     discard_command_event(lane.as_deref(), &value, media, personal);
@@ -18991,6 +19256,16 @@ pub(crate) fn enqueue_terminal_routed_checked(
                             if let Some(key) = key {
                                 lane.abandon_key(key);
                             }
+                        }
+                    }
+                }
+                if holds_reservation {
+                    if let Some(key) = key {
+                        if let Some(pages) = &pages {
+                            if let opoutcome::DeliveryKey::Request(op) = key {
+                                pages.finish_stream(op);
+                            }
+                            pages.notify();
                         }
                     }
                 }
@@ -19024,6 +19299,116 @@ fn poll_terminal_event(queue: &EventQueueRef) -> Result<String, String> {
     Ok(event)
 }
 
+fn is_nonfinal_export_page(value: &serde_json::Value) -> bool {
+    value.get("type").and_then(|kind| kind.as_str()) == Some("room_export_page")
+        && value.get("done").and_then(|done| done.as_bool()) == Some(false)
+}
+
+/// A non-final export page: it owns a bounded window slot and a queue slot
+/// before it is accepted, so it can never be dropped or evicted as progress.
+pub(crate) async fn enqueue_export_page(
+    queue: &EventQueueRef,
+    parked: &Arc<Mutex<HashMap<u64, Vec<u8>>>>,
+    value: serde_json::Value,
+) -> bool {
+    let Some(pages) = terminal_page_stream(queue) else {
+        enqueue_terminal(queue, parked, value);
+        return true;
+    };
+    if labs::active() && bgsession::refuses_command(queue) {
+        return false;
+    }
+    let lane = match terminal_delivery(queue) {
+        LaneLookup::Lane(lane) => lane,
+        _ => return false,
+    };
+    let op = event_op_id(&value);
+    loop {
+        let notified = pages.changed.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        let pushed = match queue.lock() {
+            Ok(mut queue) if queue.len() < COMMAND_QUEUE_CAP => {
+                // Page and terminal admission share the lane lock and physical budget.
+                let Ok(lane) = lane.lock() else { return false };
+                let acquired = op.is_some_and(|op| {
+                    pages.try_acquire(op, lane.reserved() + lane.undelivered())
+                });
+                if acquired {
+                    queue.push_back(value.to_string());
+                }
+                acquired
+            }
+            Ok(_) => false,
+            Err(_) => return false,
+        };
+        if pushed {
+            return true;
+        }
+        notified.as_mut().await;
+    }
+}
+
+fn try_enqueue_export_final(
+    queue: &EventQueueRef,
+    parked: &Arc<Mutex<HashMap<u64, Vec<u8>>>>,
+    lane: &CommandLane,
+    value: &serde_json::Value,
+) -> bool {
+    let op = event_op_id(value);
+    if labs::active() && bgsession::refuses_command(queue) {
+        if let Some(op) = op {
+            abandon_terminal(queue, op);
+        }
+        if let Some(op) = op {
+            if let Ok(mut results) = parked.lock() {
+                results.remove(&op);
+            }
+        }
+        return true;
+    }
+    // Queue then lane matches eviction; a full queue must not settle the reservation.
+    let Ok(mut queue) = queue.lock() else { return false };
+    if queue.len() >= COMMAND_QUEUE_CAP {
+        return false;
+    }
+    if let Some(op) = op {
+        match lane.lock().map(|mut lane| lane.route_final(op)) {
+            Ok(opoutcome::Route::Duplicate | opoutcome::Route::Settled) => return true,
+            Ok(opoutcome::Route::Final | opoutcome::Route::Legacy) => {}
+            Err(_) => return false,
+        }
+    }
+    queue.push_back(value.to_string());
+    true
+}
+
+/// The one final export event waits for a physical queue slot instead of
+/// evicting an accepted page.
+pub(crate) async fn enqueue_export_final(
+    queue: &EventQueueRef,
+    parked: &Arc<Mutex<HashMap<u64, Vec<u8>>>>,
+    value: serde_json::Value,
+) -> bool {
+    let Some(pages) = terminal_page_stream(queue) else {
+        enqueue_terminal(queue, parked, value);
+        return true;
+    };
+    let lane = match terminal_delivery(queue) {
+        LaneLookup::Lane(lane) => lane,
+        _ => return false,
+    };
+    loop {
+        let notified = pages.changed.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        if try_enqueue_export_final(queue, parked, &lane, &value) {
+            return true;
+        }
+        notified.as_mut().await;
+    }
+}
+
 /// Releases the reserved slot once its final record leaves the command lane.
 pub(crate) fn release_consumed_terminal(
     queue: &EventQueueRef,
@@ -19032,17 +19417,30 @@ pub(crate) fn release_consumed_terminal(
     if event.is_empty() {
         return None;
     }
-    let LaneLookup::Lane(lane) = terminal_delivery(queue) else {
-        return None;
-    };
     let value = serde_json::from_str::<serde_json::Value>(event).ok()?;
     if value.get("type").and_then(|kind| kind.as_str()) == Some("room_invite_result") {
         return None;
     }
-    let key = terminal_delivery_key(&value)?;
-    if !lane.lock().ok()?.consumed_key(key) {
-        return None;
+    let pages = terminal_page_stream(queue);
+    if is_nonfinal_export_page(&value) {
+        if let (Some(pages), Some(op)) = (&pages, event_op_id(&value)) {
+            pages.release(op);
+        }
     }
+    let consumed = match (terminal_delivery(queue), terminal_delivery_key(&value)) {
+        (LaneLookup::Lane(lane), Some(key)) => {
+            let consumed = lane.lock().map(|mut lane| lane.consumed_key(key)).unwrap_or(false);
+            consumed.then_some(key)
+        }
+        _ => None,
+    };
+    if let Some(pages) = pages {
+        if let Some(opoutcome::DeliveryKey::Request(op)) = consumed {
+            pages.finish_stream(op);
+        }
+        pages.notify();
+    }
+    let key = consumed?;
     Some((key, value.get("lifecycle")?.as_u64()?))
 }
 
@@ -20896,6 +21294,224 @@ mod tests {
         releaser.join().expect("releaser");
     }
 
+    fn media_events(bridge: &super::RustClient, kind: &str) -> Vec<serde_json::Value> {
+        bridge
+            .command_events
+            .lock()
+            .expect("command events")
+            .iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .filter(|event| event["type"] == kind)
+            .collect()
+    }
+
+    fn wait_until(bridge: &super::RustClient, mut ready: impl FnMut() -> bool) {
+        for _ in 0..2_000 {
+            if ready() {
+                return;
+            }
+            bridge.runtime.block_on(async {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await
+            });
+        }
+        panic!("condition did not become ready");
+    }
+
+    #[test]
+    fn a_media_cancel_before_spawn_drops_the_future_before_acknowledgement() {
+        let bridge = test_bridge();
+        let op_id = 405;
+        let released = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = ReleaseFlag(std::sync::Arc::clone(&released));
+        let started = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let polled = std::sync::Arc::clone(&started);
+        assert!(bridge.admit_media_operation(op_id, super::opoutcome::Family::Media).is_ok());
+        assert!(bridge.cancel_media_operation(op_id));
+        assert!(bridge.cancel_media_operation(op_id));
+        assert!(media_events(&bridge, "operation_cancelled").is_empty());
+        bridge.spawn_media_fetch(op_id, async move {
+            let _flag = flag;
+            polled.store(true, std::sync::atomic::Ordering::SeqCst);
+            std::future::pending::<()>().await;
+        });
+        wait_until(&bridge, || !media_events(&bridge, "operation_cancelled").is_empty());
+        assert!(released.load(std::sync::atomic::Ordering::SeqCst));
+        assert!(!started.load(std::sync::atomic::Ordering::SeqCst));
+        assert_eq!(media_events(&bridge, "operation_cancelled").len(), 1);
+        assert_eq!(bridge.completions.reserved(), 0);
+        bridge.shutdown_managed_tasks();
+    }
+
+    #[test]
+    fn a_completed_export_releases_its_handles_when_the_consumer_finishes() {
+        let bridge = test_bridge();
+        let op_id = 407;
+        assert!(bridge.admit_media_operation(op_id, super::opoutcome::Family::Export).is_ok());
+        let handle = super::roomexport::media_handle(op_id, "$event");
+        let media = super::timeline::StoredMedia {
+            source: matrix_sdk::ruma::events::room::MediaSource::Plain(
+                matrix_sdk::ruma::OwnedMxcUri::from("mxc://example.org/staged")),
+            thumbnail: None,
+            filename: "staged.bin".to_owned(),
+            mimetype: None,
+            declared_size: None,
+        };
+        assert!(bridge.timelines.remember_export_media(handle.clone(), media, false));
+        bridge.spawn_media_fetch(op_id, async {});
+        wait_until(&bridge, || !bridge.media_ops.lock().expect("ops").contains_key(&op_id));
+        assert!(bridge.timelines.media_source(&handle, false).is_some());
+        unsafe {
+            super::mx_rust_room_export_cancel(
+                &bridge as *const super::RustClient as *mut std::ffi::c_void, op_id);
+        }
+        assert!(bridge.timelines.media_source(&handle, false).is_none());
+        assert!(media_events(&bridge, "operation_cancelled").is_empty());
+        bridge.shutdown_managed_tasks();
+    }
+
+    #[test]
+    fn a_cancelled_media_worker_releases_its_payload_before_one_ack() {
+        let bridge = test_bridge();
+        let op_id = 401;
+        let lifecycle = bridge.timelines.lifecycle();
+        assert!(bridge
+            .admit_media_operation(op_id, super::opoutcome::Family::Media)
+            .is_ok());
+        let key = super::opoutcome::OperationKey::new(
+            bridge.bridge_id, lifecycle, op_id,
+        );
+        let results = std::sync::Arc::clone(&bridge.media_results);
+        let parked = std::sync::Arc::clone(&results);
+        let (_release, hold) = tokio::sync::oneshot::channel::<()>();
+        bridge.spawn_media_fetch(op_id, async move {
+            if let Ok(mut guard) = parked.lock() {
+                guard.insert(op_id, vec![1, 2, 3]);
+            }
+            let _ = hold.await;
+        });
+        wait_until(&bridge, || {
+            results.lock().map(|guard| guard.contains_key(&op_id)).unwrap_or(false)
+        });
+        assert!(bridge.cancel_media_operation(op_id));
+        wait_until(&bridge, || !media_events(&bridge, "operation_cancelled").is_empty());
+        let ack = media_events(&bridge, "operation_cancelled");
+        assert_eq!(ack.len(), 1);
+        assert_eq!(ack[0]["op_id"].as_u64(), Some(op_id));
+        assert!(!results.lock().expect("payloads").contains_key(&op_id));
+        assert!(media_events(&bridge, "media_ready").is_empty());
+        assert!(media_events(&bridge, "media_failed").is_empty());
+        assert_eq!(
+            bridge.completions.state(&key),
+            None
+        );
+        assert_eq!(bridge.completions.reserved(), 0);
+        assert!(!bridge.cancel_media_operation(op_id), "a second cancel is a no-op");
+        bridge.runtime.block_on(async {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await
+        });
+        assert_eq!(media_events(&bridge, "operation_cancelled").len(), 1);
+        bridge.shutdown_managed_tasks();
+    }
+
+    #[test]
+    fn a_media_worker_that_finished_first_keeps_its_completion_not_a_cancel() {
+        let bridge = test_bridge();
+        let op_id = 402;
+        let lifecycle = bridge.timelines.lifecycle();
+        assert!(bridge
+            .admit_media_operation(op_id, super::opoutcome::Family::Media)
+            .is_ok());
+        let terminal = std::sync::Arc::clone(&bridge.command_events);
+        let results = std::sync::Arc::clone(&bridge.media_results);
+        let parked = std::sync::Arc::clone(&results);
+        bridge.spawn_media_fetch(op_id, async move {
+            if let Ok(mut guard) = parked.lock() {
+                guard.insert(op_id, vec![9]);
+            }
+            super::enqueue_terminal(&terminal, &parked, serde_json::json!({
+                "type": "media_ready",
+                "op_id": op_id,
+                "lifecycle": lifecycle,
+                "key": "$k:example.org",
+                "kind": 0u32,
+                "size": 1u64,
+                "mimetype": "application/octet-stream",
+                "filename": "",
+            }));
+        });
+        wait_until(&bridge, || !bridge.media_ops.lock().expect("ops").contains_key(&op_id));
+        assert_eq!(media_events(&bridge, "media_ready").len(), 1);
+        assert!(!bridge.cancel_media_operation(op_id));
+        bridge.runtime.block_on(async {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await
+        });
+        assert!(media_events(&bridge, "operation_cancelled").is_empty());
+        assert!(results.lock().expect("payloads").contains_key(&op_id));
+        bridge.shutdown_managed_tasks();
+    }
+
+    #[test]
+    fn a_cancelled_export_releases_its_staged_media_before_the_ack() {
+        let bridge = test_bridge();
+        let op_id = 403;
+        assert!(bridge
+            .admit_media_operation(op_id, super::opoutcome::Family::Export)
+            .is_ok());
+        let handle = super::roomexport::media_handle(op_id, "$event");
+        let media = super::timeline::StoredMedia {
+            source: matrix_sdk::ruma::events::room::MediaSource::Plain(
+                matrix_sdk::ruma::OwnedMxcUri::from("mxc://example.org/staged"),
+            ),
+            thumbnail: None,
+            filename: "staged.bin".to_owned(),
+            mimetype: None,
+            declared_size: None,
+        };
+        assert!(bridge
+            .timelines
+            .remember_export_media(handle.clone(), media, false));
+        let timelines = std::sync::Arc::clone(&bridge.timelines);
+        let staged = handle.clone();
+        let (_release, hold) = tokio::sync::oneshot::channel::<()>();
+        bridge.spawn_media_fetch(op_id, async move {
+            let _keep = staged;
+            let _ = hold.await;
+            timelines.release_export_media(&super::roomexport::handle_prefix(op_id));
+        });
+        assert!(bridge.cancel_media_operation(op_id));
+        wait_until(&bridge, || !media_events(&bridge, "operation_cancelled").is_empty());
+        assert!(
+            bridge.timelines.media_source(&handle, false).is_none(),
+            "the cancelled export left its staged media behind"
+        );
+        assert_eq!(media_events(&bridge, "operation_cancelled").len(), 1);
+        bridge.shutdown_managed_tasks();
+    }
+
+    #[test]
+    fn a_panicking_media_worker_settles_one_terminal_and_clears_its_payload() {
+        let bridge = test_bridge();
+        let op_id = 404;
+        assert!(bridge
+            .admit_media_operation(op_id, super::opoutcome::Family::Media)
+            .is_ok());
+        let results = std::sync::Arc::clone(&bridge.media_results);
+        let parked = std::sync::Arc::clone(&results);
+        bridge.spawn_media_fetch(op_id, async move {
+            if let Ok(mut guard) = parked.lock() {
+                guard.insert(op_id, vec![7]);
+            }
+            panic!("deliberate media worker panic");
+        });
+        wait_until(&bridge, || !correlated_terminals(&bridge).is_empty());
+        let terminals = correlated_terminals(&bridge);
+        assert_eq!(terminals.len(), 1);
+        assert_eq!(terminals[0]["outcome"].as_str(), Some("panicked"));
+        assert!(media_events(&bridge, "operation_cancelled").is_empty());
+        assert!(!results.lock().expect("payloads").contains_key(&op_id));
+        bridge.shutdown_managed_tasks();
+    }
+
     #[test]
     fn catch_panic_passes_a_future_that_does_not_panic_straight_through() {
         let rt = tokio::runtime::Builder::new_current_thread()
@@ -21603,6 +22219,307 @@ mod tests {
         }
         assert!(!super::reserve_terminal(&queue, 9_999));
         super::unregister_terminal_delivery(&queue);
+    }
+
+    #[test]
+    fn export_final_waiting_for_a_queue_slot_keeps_its_reservation() {
+        let bridge = test_bridge();
+        let queue = &bridge.command_events;
+        let parked = &bridge.media_results;
+        let super::LaneLookup::Lane(lane) = super::terminal_delivery(queue) else {
+            panic!("missing lane");
+        };
+        assert!(super::reserve_terminal(queue, 1));
+        for op in 1_000..1_000 + super::COMMAND_QUEUE_CAP as u64 {
+            super::enqueue_terminal(queue, parked, serde_json::json!({"op_id": op}));
+        }
+        let final_event = serde_json::json!({
+            "type": "room_export_page", "op_id": 1u64, "done": true,
+        });
+        assert!(!super::try_enqueue_export_final(queue, parked, &lane, &final_event));
+        assert_eq!(lane.lock().unwrap().reserved(), 1);
+        let event = queue.lock().unwrap().pop_front().unwrap();
+        super::release_consumed_terminal(queue, &event);
+        assert!(super::try_enqueue_export_final(queue, parked, &lane, &final_event));
+        assert_eq!(media_events(&bridge, "room_export_page").len(), 1);
+        assert_eq!(lane.lock().unwrap().undelivered(), 1);
+    }
+
+    #[test]
+    fn polling_an_export_page_preserves_the_queued_final() {
+        let bridge = test_bridge();
+        let queue = &bridge.command_events;
+        let parked = &bridge.media_results;
+        let super::LaneLookup::Lane(lane) = super::terminal_delivery(queue) else {
+            panic!("missing lane");
+        };
+        assert!(super::reserve_terminal(queue, 1));
+        bridge.runtime.block_on(async {
+            assert!(super::enqueue_export_page(queue, parked, serde_json::json!({
+                "type": "room_export_page", "op_id": 1u64, "done": false,
+            })).await);
+            assert!(super::enqueue_export_final(queue, parked, serde_json::json!({
+                "type": "room_export_page", "op_id": 1u64, "done": true,
+            })).await);
+        });
+        let page = queue.lock().unwrap().pop_front().unwrap();
+        super::release_consumed_terminal(queue, &page);
+        assert_eq!(lane.lock().unwrap().undelivered(), 1);
+        for op in 1_000..1_000 + super::COMMAND_QUEUE_CAP as u64 {
+            super::enqueue_terminal(queue, parked, serde_json::json!({"op_id": op}));
+        }
+        let finals = media_events(&bridge, "room_export_page");
+        assert_eq!(finals.len(), 1);
+        assert_eq!(finals[0]["done"].as_bool(), Some(true));
+    }
+
+    #[test]
+    fn export_pages_and_terminal_admission_share_physical_capacity() {
+        let bridge = test_bridge();
+        let queue = &bridge.command_events;
+        let parked = &bridge.media_results;
+        let cap = super::COMMAND_QUEUE_CAP as u64;
+        assert!(super::reserve_terminal(queue, 1));
+        bridge.runtime.block_on(async {
+            assert!(super::enqueue_export_page(queue, parked, serde_json::json!({
+                "type": "room_export_page", "op_id": 1u64, "done": false,
+            })).await);
+        });
+        for op in 2..cap {
+            assert!(super::reserve_terminal(queue, op));
+        }
+        assert!(!super::reserve_terminal(queue, cap));
+        for op in 2..cap {
+            super::enqueue_terminal(queue, parked, serde_json::json!({
+                "type": "media_ready", "op_id": op,
+            }));
+        }
+        bridge.runtime.block_on(async {
+            assert!(super::enqueue_export_final(queue, parked, serde_json::json!({
+                "type": "room_export_page", "op_id": 1u64, "done": true,
+            })).await);
+        });
+        assert_eq!(queue.lock().unwrap().len(), super::COMMAND_QUEUE_CAP);
+        let mut seen = std::collections::HashMap::<u64, usize>::new();
+        while let Some(event) = { queue.lock().unwrap().pop_front() } {
+            super::release_consumed_terminal(queue, &event);
+            let value: serde_json::Value = serde_json::from_str(&event).unwrap();
+            if !super::is_nonfinal_export_page(&value) {
+                *seen.entry(value["op_id"].as_u64().unwrap()).or_default() += 1;
+            }
+        }
+        assert_eq!(seen.len(), cap as usize - 1);
+        for op in 1..cap {
+            assert_eq!(seen.get(&op), Some(&1));
+        }
+    }
+
+    #[test]
+    fn export_page_waits_for_terminal_capacity_and_wakes_on_release() {
+        let bridge = test_bridge();
+        let queue = &bridge.command_events;
+        let parked = &bridge.media_results;
+        for op in 1..super::COMMAND_QUEUE_CAP as u64 {
+            assert!(super::reserve_terminal(queue, op));
+        }
+        bridge.runtime.block_on(async {
+            let page = serde_json::json!({
+                "type": "room_export_page", "op_id": 1u64, "done": false,
+            });
+            assert!(super::enqueue_export_page(queue, parked, page.clone()).await);
+            let pending = super::enqueue_export_page(queue, parked, page);
+            tokio::pin!(pending);
+            assert!(tokio::time::timeout(std::time::Duration::from_millis(10),
+                                       pending.as_mut()).await.is_err());
+            super::abandon_terminal(queue, 2);
+            assert!(tokio::time::timeout(std::time::Duration::from_secs(1),
+                                       pending.as_mut()).await.expect("page resumed"));
+        });
+        assert_eq!(queue.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn full_export_admission_progresses_from_an_empty_queue_without_cancellation() {
+        let bridge = test_bridge();
+        let mut admitted = Vec::new();
+        for op in 1..=super::COMMAND_QUEUE_CAP as u64 {
+            if bridge.admit_media_operation(op, super::opoutcome::Family::Export).is_err() {
+                break;
+            }
+            admitted.push(op);
+        }
+        assert_eq!(admitted.len(), super::COMMAND_QUEUE_CAP - 1);
+        assert!(bridge.command_events.lock().unwrap().is_empty());
+        assert!(!super::reserve_terminal(&bridge.command_events, 10_000));
+        for &op in &admitted {
+            let queue = std::sync::Arc::clone(&bridge.command_events);
+            let parked = std::sync::Arc::clone(&bridge.media_results);
+            bridge.spawn_media_fetch(op, async move {
+                assert!(super::enqueue_export_page(&queue, &parked, serde_json::json!({
+                    "type": "room_export_page", "op_id": op, "done": false,
+                })).await);
+                assert!(super::enqueue_export_final(&queue, &parked, serde_json::json!({
+                    "type": "room_export_page", "op_id": op, "done": true,
+                })).await);
+            });
+        }
+        let mut seen = std::collections::HashMap::<(u64, bool), usize>::new();
+        wait_until(&bridge, || {
+            loop {
+                let event = bridge.command_events.lock().unwrap().pop_front();
+                let Some(event) = event else { break };
+                super::release_consumed_terminal(&bridge.command_events, &event);
+                let value: serde_json::Value = serde_json::from_str(&event).unwrap();
+                assert_eq!(value["type"], "room_export_page");
+                let key = (value["op_id"].as_u64().unwrap(), value["done"].as_bool().unwrap());
+                *seen.entry(key).or_default() += 1;
+            }
+            seen.len() == admitted.len() * 2 && bridge.completions.reserved() == 0
+        });
+        for op in admitted {
+            assert_eq!(seen.get(&(op, false)), Some(&1));
+            assert_eq!(seen.get(&(op, true)), Some(&1));
+        }
+        for op in 10_000..10_000 + super::COMMAND_QUEUE_CAP as u64 {
+            assert!(super::reserve_terminal(&bridge.command_events, op));
+        }
+        bridge.shutdown_managed_tasks();
+    }
+
+    #[test]
+    fn export_pages_stay_bounded_and_are_delivered_once_before_one_final() {
+        use std::collections::{HashMap, VecDeque};
+        use std::sync::{Arc, Mutex};
+        let queue: super::EventQueueRef = Arc::new(Mutex::new(VecDeque::new()));
+        super::register_terminal_delivery(&queue);
+        let parked: Arc<Mutex<HashMap<u64, Vec<u8>>>> =
+            Arc::new(Mutex::new(HashMap::new()));
+        assert!(super::reserve_terminal(&queue, 1));
+        assert!(super::reserve_terminal(&queue, 2));
+        let pages = super::COMMAND_QUEUE_CAP + 64;
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let producer_queue = Arc::clone(&queue);
+        let (finished, mut finished_rx) = tokio::sync::oneshot::channel();
+        runtime.spawn(async move {
+            let parked = Arc::new(Mutex::new(HashMap::new()));
+            for n in 0..pages {
+                assert!(super::enqueue_export_page(
+                    &producer_queue,
+                    &parked,
+                    serde_json::json!({
+                        "type": "room_export_page", "op_id": 1u64,
+                        "done": false, "n": n,
+                    }),
+                )
+                .await);
+            }
+            assert!(super::enqueue_export_final(
+                &producer_queue,
+                &parked,
+                serde_json::json!({
+                    "type": "room_export_page", "op_id": 1u64,
+                    "done": true, "n": pages,
+                }),
+            )
+            .await);
+            let _ = finished.send(());
+        });
+        // A second op's final shares the lane while the producer is blocked.
+        super::enqueue_terminal(
+            &queue,
+            &parked,
+            serde_json::json!({ "type": "media_ready", "op_id": 2u64 }),
+        );
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        assert!(finished_rx.try_recv().is_err(), "the producer must wait");
+        assert!(
+            queue.lock().unwrap().len() <= super::COMMAND_QUEUE_CAP,
+            "the page backlog is bounded"
+        );
+        assert_eq!(
+            queue.lock().unwrap().len(),
+            super::EXPORT_PAGE_WINDOW + 1,
+            "pages are windowed and the second final kept its slot"
+        );
+
+        let mut rows = Vec::new();
+        let mut finals = 0;
+        let mut other_finals = 0;
+        loop {
+            let event = queue.lock().unwrap().pop_front();
+            match event {
+                Some(event) => {
+                    super::release_consumed_terminal(&queue, &event);
+                    let value: serde_json::Value = serde_json::from_str(&event).unwrap();
+                    if value["type"] == "room_export_page" {
+                        if value["done"].as_bool() == Some(true) {
+                            finals += 1;
+                        } else {
+                            rows.push(value["n"].as_u64().unwrap());
+                        }
+                    } else if value["type"] == "media_ready" {
+                        other_finals += 1;
+                    }
+                }
+                None => {
+                    if finished_rx.try_recv().is_ok() {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(2));
+                }
+            }
+        }
+        rows.sort_unstable();
+        assert_eq!(rows, (0..pages as u64).collect::<Vec<u64>>());
+        assert_eq!(finals, 1);
+        assert_eq!(other_finals, 1);
+        assert!(queue.lock().unwrap().is_empty());
+        super::unregister_terminal_delivery(&queue);
+    }
+
+    #[test]
+    fn a_cancelled_export_stops_a_producer_waiting_for_page_capacity() {
+        let bridge = test_bridge();
+        let op_id = 408;
+        assert!(bridge
+            .admit_media_operation(op_id, super::opoutcome::Family::Export)
+            .is_ok());
+        let queue = std::sync::Arc::clone(&bridge.command_events);
+        let parked = std::sync::Arc::clone(&bridge.media_results);
+        bridge.spawn_media_fetch(op_id, async move {
+            for n in 0..100_000u64 {
+                if !super::enqueue_export_page(
+                    &queue,
+                    &parked,
+                    serde_json::json!({
+                        "type": "room_export_page", "op_id": op_id,
+                        "done": false, "n": n,
+                    }),
+                )
+                .await
+                {
+                    return;
+                }
+            }
+        });
+        wait_until(&bridge, || {
+            bridge
+                .command_events
+                .lock()
+                .map(|queue| queue.len() >= super::EXPORT_PAGE_WINDOW)
+                .unwrap_or(false)
+        });
+        assert!(bridge.cancel_media_operation(op_id));
+        wait_until(&bridge, || !media_events(&bridge, "operation_cancelled").is_empty());
+        let ack = media_events(&bridge, "operation_cancelled");
+        assert_eq!(ack.len(), 1);
+        assert_eq!(ack[0]["op_id"].as_u64(), Some(op_id));
+        assert_eq!(bridge.completions.reserved(), 0);
+        bridge.shutdown_managed_tasks();
     }
 
     #[test]
@@ -26632,7 +27549,8 @@ mod media_family_outcome_tests {
                     value["op_id"].as_u64() == Some(op_id)
                         && matches!(value["type"].as_str(), Some(
                             "media_ready" | "media_failed" | "gif_response"
-                            | "gif_download_result" | "url_preview_result" | "op_outcome"))
+                            | "gif_download_result" | "url_preview_result" | "op_outcome"
+                            | "operation_cancelled"))
                 }).count();
                 assert_eq!(terminals, 1, "duplicate terminal for {what}: {observed:?}");
                 return (command, found);
@@ -26976,11 +27894,15 @@ mod media_family_outcome_tests {
             }));
         assert_eq!(delivery_reserved(bridge), 1);
         unsafe { super::mx_rust_media_cancel(handle, 9801) };
+        let (command, ack) = unsafe {
+            wait_any(handle, "media cancellation", |value| value["type"] == "operation_cancelled")
+        };
+        assert!(command);
+        assert_eq!(ack["op_id"], 9801);
         wait_settled(bridge, 9801, lifecycle);
-        std::thread::sleep(Duration::from_millis(100));
-        assert!(!ran.load(Ordering::SeqCst), "the aborted fetch kept running");
+        assert!(!ran.load(Ordering::SeqCst), "the cancelled fetch kept running");
         unsafe {
-            assert!(drain(handle, true).is_empty(), "a cancelled fetch queued a terminal");
+            assert!(drain(handle, true).is_empty(), "a second terminal was queued");
             finish(handle, dir);
         }
     }
@@ -27001,20 +27923,28 @@ mod media_family_outcome_tests {
             let (resume_tx, resume_rx) = std::sync::mpsc::channel::<()>();
             assert!(bridge.spawn_correlated_media_fetch(
                 "media_fetch", family, op_id, async move {
-                    start_rx.recv_timeout(Duration::from_secs(5)).expect("start");
-                    aborts.lock().expect("aborts").remove(&op_id);
-                    ready_tx.send(()).expect("ready");
-                    resume_rx.recv_timeout(Duration::from_secs(5)).expect("resume");
-                    results.lock().expect("media results").insert(op_id, vec![1, 2, 3]);
+                    tokio::task::block_in_place(|| {
+                        start_rx.recv_timeout(Duration::from_secs(5)).expect("start");
+                        aborts.lock().expect("aborts").remove(&op_id);
+                        ready_tx.send(()).expect("ready");
+                        resume_rx.recv_timeout(Duration::from_secs(5)).expect("resume");
+                        results.lock().expect("media results").insert(op_id, vec![1, 2, 3]);
+                    });
                 }));
             start_tx.send(()).expect("start worker");
             ready_rx.recv_timeout(Duration::from_secs(5)).expect("worker ready");
             unsafe { super::mx_rust_media_cancel(handle, op_id) };
+            assert!(unsafe { drain(handle, true) }.is_empty(),
+                "cancellation was published while the blocking owner still ran");
             resume_tx.send(()).expect("finish worker");
             join_actions(bridge);
             assert!(bridge.media_results.lock().expect("media results").is_empty(),
                     "cancelled worker retained its late payload");
-            assert!(bridge.media_fetch_keys.lock().expect("media keys").is_empty());
+            assert!(bridge.media_ops.lock().expect("media operations").is_empty());
+            let terminals = unsafe { drain(handle, true) };
+            assert_eq!(terminals.len(), 1);
+            assert_eq!(terminals[0]["type"], "operation_cancelled");
+            assert_eq!(terminals[0]["op_id"], op_id);
             wait_settled(bridge, op_id, lifecycle);
         }
         unsafe {
@@ -27025,7 +27955,7 @@ mod media_family_outcome_tests {
     }
 
     #[test]
-    fn cancelling_settles_before_abort_drops_the_completion_guard() {
+    fn cancelling_waits_for_worker_cleanup_before_settlement() {
         let (handle, dir) = bridge("ffi-media-cancel-order");
         let bridge = state(handle);
         let lifecycle = bridge.timelines.lifecycle();
@@ -27034,21 +27964,16 @@ mod media_family_outcome_tests {
             "media_fetch", opoutcome::Family::Media, 9802, async {
                 std::future::pending::<()>().await;
             }));
-        let task = bridge.room_action_tasks.lock().expect("tasks")
-            .pop().expect("media task");
         let results = bridge.media_results.lock().expect("media results");
-        let address = handle as usize;
-        let cancellation = std::thread::spawn(move || unsafe {
-            super::mx_rust_media_cancel(address as *mut c_void, 9802);
-        });
-        let joined = bridge.runtime.block_on(async {
-            tokio::time::timeout(Duration::from_secs(5), task).await
-        }).expect("cancel did not abort the task");
-        assert!(joined.expect_err("task must be aborted").is_cancelled());
-        let settled_before_cleanup = bridge.completions.state(&key).is_none();
+        unsafe { super::mx_rust_media_cancel(handle, 9802) };
+        assert_eq!(bridge.completions.state(&key), Some(opoutcome::State::CancelRequested));
+        assert!(unsafe { drain(handle, true) }.is_empty());
         drop(results);
-        cancellation.join().expect("cancel thread");
-        assert!(settled_before_cleanup, "abort claimed a panic before cancellation settled");
+        let (command, ack) = unsafe {
+            wait_any(handle, "media cancellation", |value| value["type"] == "operation_cancelled")
+        };
+        assert!(command);
+        assert_eq!(ack["op_id"], 9802);
         wait_settled(bridge, 9802, lifecycle);
         unsafe {
             assert!(drain(handle, true).is_empty());
@@ -27067,7 +27992,7 @@ mod media_family_outcome_tests {
         }));
         assert!(bridge.spawn_correlated_media_fetch(
             "media_fetch", opoutcome::Family::Media, 9803, async {}));
-        assert!(bridge.media_fetch_keys.lock().expect("media keys").is_empty());
+        assert!(bridge.media_ops.lock().expect("media operations").is_empty());
         unsafe {
             let terminals = drain(handle, true);
             assert_eq!(terminals.len(), 1);
@@ -27152,7 +28077,7 @@ mod media_family_outcome_tests {
             assert!(unsafe { drain(handle, false) }.is_empty());
             wait_settled(bridge, op_id, lifecycle);
         }
-        assert!(bridge.media_fetch_keys.lock().expect("media keys").is_empty());
+        assert!(bridge.media_ops.lock().expect("media operations").is_empty());
         unsafe { finish(handle, dir) };
     }
 
@@ -27685,11 +28610,15 @@ mod privacy_settings_outcome_tests {
             }));
         assert_eq!(delivery_reserved(bridge), 1);
         unsafe { super::mx_rust_media_cancel(handle, 12001) };
+        let (command, ack) = unsafe {
+            wait_any(handle, "thumbnail cancellation", 12001, |value| value["type"] == "operation_cancelled")
+        };
+        assert!(command);
+        assert_eq!(ack["op_id"], 12001);
         wait_settled(bridge, 12001, lifecycle);
-        std::thread::sleep(Duration::from_millis(100));
-        assert!(!ran.load(Ordering::SeqCst), "the aborted fetch kept running");
+        assert!(!ran.load(Ordering::SeqCst), "the cancelled fetch kept running");
         unsafe {
-            assert!(drain(handle, true).is_empty(), "a cancelled fetch queued a terminal");
+            assert!(drain(handle, true).is_empty(), "a second terminal was queued");
             finish(handle, dir);
         }
     }

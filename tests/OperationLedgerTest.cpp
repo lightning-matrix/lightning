@@ -728,6 +728,115 @@ private Q_SLOTS:
         QCOMPARE(changed.count(), 2);
     }
 
+    void aMediaPanicEndsTheConsumerAndSuppressesALateReady()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QCOMPARE(client.admitOperationForTest(
+                     71, matrix::operations::Family::Media,
+                     QStringLiteral("media"), QString(),
+                     QStringLiteral("$file"), 0),
+                 71ull);
+        QSignalSpy failed(&client, &MatrixClient::mediaFailed);
+        QSignalSpy ready(&client, &MatrixClient::mediaReady);
+
+        deliver(client, genericOutcome(71, QStringLiteral("media"),
+                                       QStringLiteral("panicked")));
+        QCOMPARE(failed.count(), 1);
+        QCOMPARE(failed.at(0).at(0).toULongLong(), 71ull);
+        QCOMPARE(failed.at(0).at(1).toString(), QStringLiteral("$file"));
+        QCOMPARE(failed.at(0).at(3).toString(), QStringLiteral("panicked"));
+
+        deliver(client, QJsonObject{
+                           { QStringLiteral("type"),
+                             QStringLiteral("media_ready") },
+                           { QStringLiteral("op_id"), 71 },
+                           { QStringLiteral("key"), QStringLiteral("$file") },
+                           { QStringLiteral("kind"), 0 },
+                       });
+        QTest::qWait(10);
+        QCOMPARE(ready.count(), 0);
+        QCOMPARE(failed.count(), 1);
+    }
+
+    void anExportPanicEndsTheWalkAndALateDoneCannotSucceedIt()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        const QString room = QStringLiteral("!r:example.org");
+        QCOMPARE(client.admitOperationForTest(
+                     72, matrix::operations::Family::Export,
+                     QStringLiteral("export"), room),
+                 72ull);
+        QSignalSpy failed(&client, &MatrixClient::roomExportFailed);
+        QSignalSpy page(&client, &MatrixClient::roomExportPage);
+
+        deliver(client, genericOutcome(72, QStringLiteral("export"),
+                                       QStringLiteral("panicked")));
+        QCOMPARE(failed.count(), 1);
+        QCOMPARE(failed.at(0).at(0).toULongLong(), 72ull);
+        QCOMPARE(failed.at(0).at(1).toString(), room);
+
+        deliver(client, QJsonObject{
+                           { QStringLiteral("type"),
+                             QStringLiteral("room_export_page") },
+                           { QStringLiteral("op_id"), 72 },
+                           { QStringLiteral("room_id"), room },
+                           { QStringLiteral("rows"), QJsonArray() },
+                           { QStringLiteral("done"), true },
+                       });
+        QTest::qWait(10);
+        QCOMPARE(page.count(), 0);
+        QCOMPARE(failed.count(), 1);
+    }
+
+    void aRetiredLifecycleDropsLateMediaAndExportTerminals()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QCOMPARE(client.admitOperationForTest(
+                     73, matrix::operations::Family::Media,
+                     QStringLiteral("media"), QString(),
+                     QStringLiteral("$file"), 0),
+                 73ull);
+        QCOMPARE(client.admitOperationForTest(
+                     74, matrix::operations::Family::Export,
+                     QStringLiteral("export"), QStringLiteral("!r:x")),
+                 74ull);
+        QSignalSpy failedMedia(&client, &MatrixClient::mediaFailed);
+        QSignalSpy failedExport(&client, &MatrixClient::roomExportFailed);
+        client.retireOperationsForTest();
+
+        deliver(client, genericOutcome(73, QStringLiteral("media"),
+                                       QStringLiteral("panicked")));
+        deliver(client, genericOutcome(74, QStringLiteral("export"),
+                                       QStringLiteral("panicked")));
+        deliver(client, QJsonObject{
+                           { QStringLiteral("type"),
+                             QStringLiteral("media_failed") },
+                           { QStringLiteral("op_id"), 73 },
+                           { QStringLiteral("key"), QStringLiteral("$file") },
+                           { QStringLiteral("kind"), 0 },
+                           { QStringLiteral("category"),
+                             QStringLiteral("network") },
+                       });
+        deliver(client, QJsonObject{
+                           { QStringLiteral("type"),
+                             QStringLiteral("room_export_failed") },
+                           { QStringLiteral("op_id"), 74 },
+                           { QStringLiteral("room_id"),
+                             QStringLiteral("!r:x") },
+                           { QStringLiteral("message"),
+                             QStringLiteral("network") },
+                       });
+        QTest::qWait(10);
+        QCOMPARE(failedMedia.count(), 0);
+        QCOMPARE(failedExport.count(), 0);
+    }
+
     void lateSuccessAfterIndeterminateSettlesOnce()
     {
         SettingsManager settings;
@@ -2008,17 +2117,19 @@ private Q_SLOTS:
         QCOMPARE(gifDownload.count(), 1);
     }
 
-    void cancellingAMediaFetchRetiresItsLedgerEntry()
+    void cancellingAMediaFetchSettlesOnlyWhenTheWorkerAcknowledges()
     {
         SettingsManager settings;
         settings.setSecretStore(nullptr);
         RustSdkMatrixClient client(&settings);
         QSignalSpy media(&client, &MatrixClient::mediaFailed);
+        QSignalSpy cancelled(&client, &MatrixClient::operationCancelled);
         QCOMPARE(client.admitOperationForTest(
                      301, matrix::operations::Family::Media,
                      QStringLiteral("media"), QString(), QStringLiteral("$cancel"), 1),
                  301ull);
         client.cancelMediaFetch(301);
+        QCOMPARE(cancelled.count(), 0);
         QJsonObject late{
             { QStringLiteral("type"), QStringLiteral("media_failed") },
             { QStringLiteral("op_id"), 301.0 },
@@ -2026,14 +2137,40 @@ private Q_SLOTS:
             { QStringLiteral("kind"), 1 },
             { QStringLiteral("category"), QStringLiteral("network") },
         };
+        const QJsonObject ack{
+            { QStringLiteral("type"), QStringLiteral("operation_cancelled") },
+            { QStringLiteral("op_id"), 301.0 },
+            { QStringLiteral("family"), QStringLiteral("media") },
+        };
+        QJsonObject foreign = ack;
+        foreign.insert(QStringLiteral("family"), QStringLiteral("export"));
+        deliver(client, foreign);
+        QCOMPARE(cancelled.count(), 0);
+        deliver(client, ack);
+        QCOMPARE(cancelled.count(), 1);
         deliver(client, late);
+        deliver(client, ack);
         deliver(client, genericOutcome(301, QStringLiteral("media"),
                                        QStringLiteral("cancelled")));
         QCOMPARE(media.count(), 0);
+        QCOMPARE(cancelled.count(), 1);
         QCOMPARE(client.admitOperationForTest(
                      301, matrix::operations::Family::Media,
                      QStringLiteral("media"), QString(), QStringLiteral("$cancel"), 1),
                  0ull);
+
+        QCOMPARE(client.admitOperationForTest(
+                     302, matrix::operations::Family::Media,
+                     QStringLiteral("media"), QString(), QStringLiteral("$cancel"), 1),
+                 302ull);
+        client.cancelMediaFetch(302);
+        late.insert(QStringLiteral("op_id"), 302.0);
+        deliver(client, late);
+        QCOMPARE(media.count(), 1);
+        QJsonObject lateAck = ack;
+        lateAck.insert(QStringLiteral("op_id"), 302.0);
+        deliver(client, lateAck);
+        QCOMPARE(cancelled.count(), 1);
     }
 
     void retirementDropsLateMediaTypedAndGenericResults()

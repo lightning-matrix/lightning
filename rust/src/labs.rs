@@ -626,6 +626,7 @@ const CLASSES: &[(&str, EventClass)] = {
         ("local_search_result", UiOnly),
         ("media_cache_cleared", UiOnly),
         ("media_failed", UiOnly),
+        ("operation_cancelled", UiOnly),
         ("media_history_failed", UiOnly),
         ("media_history_page", UiOnly),
         ("media_ready", UiOnly),
