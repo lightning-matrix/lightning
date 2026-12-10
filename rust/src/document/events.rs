@@ -715,7 +715,11 @@ impl<S: DocumentSink> DocumentInput<S> {
                 room_encrypted: encryption.is_encrypted() || encryption.is_unknown(),
                 event_encrypted: event.encryption_info().is_some(),
                 redacted,
-                origin_server_ts_ms: i64::try_from(event.origin_server_ts().get()).ok(),
+                origin_server_ts_ms: raw
+                    .get_field::<u64>("origin_server_ts")
+                    .ok()
+                    .flatten()
+                    .and_then(|value| i64::try_from(value).ok()),
                 content: &content,
                 #[cfg(test)]
                 path: match source {

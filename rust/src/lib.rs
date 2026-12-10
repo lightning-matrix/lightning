@@ -9879,7 +9879,7 @@ pub unsafe extern "C" fn mx_rust_document_versions(
         let Ok(root_id) = EventId::parse(root) else {
             return Ok("[]".to_owned());
         };
-        let versions = bridge.document_events.named_versions_for(room_id, &root_id);
+        let versions = bridge.document_events.named_versions_for(&room_id, &root_id);
         let array: Vec<serde_json::Value> = versions
             .iter()
             .map(|version| {
@@ -9914,7 +9914,7 @@ pub unsafe extern "C" fn mx_rust_document_version_text(
         };
         let result = bridge
             .document_events
-            .named_version_text(room_id, &root_id, &version_id);
+            .named_version_text(&room_id, &root_id, &version_id);
         Ok(match result {
             Ok(text) => json!({"ok": true, "text": text}),
             Err(refusal) => json!({"ok": false, "category": refusal.label()}),
