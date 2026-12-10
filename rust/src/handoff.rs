@@ -2080,7 +2080,9 @@ mod tests {
             let raw = Raw::new(&content(Op::Request))
                 .expect("raw content")
                 .cast_unchecked::<AnyToDeviceEventContent>();
-            let delivery = server.mock_capture_put_to_device_then_sync_back(user, &src);
+            let delivery = server
+                .mock_capture_put_to_device_then_sync_back(user, &src)
+                .await;
             let failures = tgt
                 .encryption()
                 .encrypt_and_send_raw_to_device(
