@@ -178,6 +178,7 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(!root->property("awaiting").toBool(), 5000);
         QVERIFY(field->property("text").toString().isEmpty());
 
+        QTRY_VERIFY_WITH_TIMEOUT(!ctl.busy(), 5000);
         QObject *remove = named(root, QStringLiteral("removeEmailButton")).first();
         QVERIFY(click(remove));
         QCOMPARE(client->lastDeletedEmail, QStringLiteral("old@example.org"));
