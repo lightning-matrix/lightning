@@ -1,6 +1,7 @@
 #include "storage/SecretProviderMigration.h"
 
 #include <QCryptographicHash>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QLoggingCategory>
@@ -210,10 +211,11 @@ QString SecretProviderMigration::fingerprintOf(const QHash<QString, QString> &ex
     names.sort();
     QCryptographicHash hash(QCryptographicHash::Sha256);
     for (const QString &name : names) {
-        hash.addData(name.toUtf8());
-        hash.addData("\0", 1);
-        hash.addData(expected.value(name).toUtf8());
-        hash.addData("\n", 1);
+        QByteArray chunk = name.toUtf8();
+        chunk.append('\0');
+        chunk.append(expected.value(name).toUtf8());
+        chunk.append('\n');
+        hash.addData(chunk);
     }
     return QString::fromLatin1(hash.result().toHex());
 }
