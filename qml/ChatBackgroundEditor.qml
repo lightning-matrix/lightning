@@ -44,14 +44,12 @@ ColumnLayout {
         return app.backdrops.sharedResolvedFor(editor.scopeId)
     }
     // The editor keeps this account's own shared record available even when
-    // the timeline hides shared backgrounds; an unattributed record is not
-    // evidence that somebody else set it.
+    // the timeline hides shared backgrounds.
     readonly property bool sharedRecordOwn: {
         if (!editor.available || !editor.sharedPossible || editor.scopeId === "")
             return false
         var _dep = app.backdrops.revision
         return app.backdrops.sharedMine(editor.scopeId)
-               || !app.backdrops.sharedSenderKnown(editor.scopeId)
     }
     readonly property var ownShared: {
         if (!editor.available || !editor.sharedPossible
@@ -798,12 +796,28 @@ ColumnLayout {
         }
         Label {
             id: hideLabel
+            objectName: "chatBackgroundHideLabel"
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
             color: editor.secondaryInk
             font.pixelSize: AppTheme.textMeta
-            text: qsTr("Hide backgrounds others set for this room")
+            // Without a sender we cannot say the hidden picture is somebody
+            // else's, so the neutral wording does not claim it.
+            readonly property bool namesOthers: {
+                if (!editor.available)
+                    return true
+                var _dep = app.backdrops.revision
+                var resolved = editor.sharedResolved
+                var scope = resolved && resolved.scopeId
+                            ? resolved.scopeId : editor.scopeId
+                var raw = scope !== "" ? app.backdrops.sharedFor(scope) : ({})
+                return !(raw && raw.url)
+                       || app.backdrops.sharedSenderKnown(scope)
+            }
+            text: namesOthers
+                  ? qsTr("Hide backgrounds others set for this room")
+                  : qsTr("Hide shared backgrounds for this room")
         }
     }
 

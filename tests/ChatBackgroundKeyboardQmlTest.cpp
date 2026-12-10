@@ -693,6 +693,61 @@ ApplicationWindow {
         backdrops->setClient(nullptr);
     }
 
+    void anUnattributedSharedPictureUsesTheNeutralHideLabel()
+    {
+        const QString roomId = QStringLiteral("!unattributed:mock.local");
+        AppController controller(AppController::MockBackend);
+        QVERIFY(login(controller));
+        auto *backdrops = qobject_cast<ChatBackdropController *>(
+            controller.backdrops());
+        QVERIFY(backdrops);
+        FakeBackdropClient client;
+        client.roomList = { joinedRoom(roomId) };
+        backdrops->setClient(&client);
+        backdrops->setRoomHidden(roomId, true);
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QQmlComponent component(&engine);
+        component.setData(QByteArrayLiteral(R"(
+import QtQuick
+import QtQuick.Controls
+import MatrixClient
+
+ApplicationWindow {
+    width: 520
+    height: 900
+    visible: true
+    property alias editor: e
+    ChatBackgroundEditor {
+        id: e
+        width: 480
+        scopeKind: "room"
+        scopeId: "!unattributed:mock.local"
+        showTitle: false
+    }
+}
+)"), QUrl(QStringLiteral("qrc:/cbk-unattributed.qml")));
+        QVERIFY2(component.errors().isEmpty(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> owner(component.create());
+        auto *win = qobject_cast<QQuickWindow *>(owner.get());
+        QVERIFY(win);
+        QVERIFY(QTest::qWaitForWindowExposed(win));
+        auto *editor = owner->property("editor").value<QQuickItem *>();
+        QVERIFY(editor);
+        QTRY_VERIFY(client.opFor(roomId) != 0);
+        Q_EMIT client.roomBackgroundReceived(
+            client.opFor(roomId), roomId,
+            QVariantMap{ { QStringLiteral("url"),
+                           QStringLiteral("mxc://example.org/unattributed") } },
+            true, false);
+        auto *label = findItem(editor, QStringLiteral("chatBackgroundHideLabel"));
+        QVERIFY(label);
+        QTRY_COMPARE(label->property("text").toString(),
+                     QStringLiteral("Hide shared backgrounds for this room"));
+        backdrops->setClient(nullptr);
+    }
+
     void aSharedBackgroundThisAccountSetStaysVisibleWithHideOn()
     {
         const QString own = QStringLiteral("!own:mock.local");

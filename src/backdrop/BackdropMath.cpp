@@ -425,9 +425,7 @@ Resolved resolve(const QString &roomId, const ResolveInput &in)
         return out;
     }
     const auto visible = [&in](const QString &scope) {
-        return in.showShared
-               && (!in.roomHidden || in.ownScopes.contains(scope)
-                   || in.hideExemptScopes.contains(scope));
+        return in.showShared && (!in.roomHidden || in.ownScopes.contains(scope));
     };
     if (visible(roomId) && !in.sharedRoom.isEmpty()) {
         out.source = QStringLiteral("room");

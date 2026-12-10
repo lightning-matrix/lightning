@@ -86,9 +86,6 @@ struct ResolveInput
     bool roomHidden = false;
     /// Scopes whose shared picture this account set; the hide toggle keeps them.
     QStringList ownScopes;
-    /// Scopes whose sender is unknown; the hide toggle keeps them but the
-    /// global show-shared switch still applies.
-    QStringList hideExemptScopes;
 };
 
 struct Resolved
