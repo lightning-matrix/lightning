@@ -212,7 +212,7 @@ fn an_open_thread_leaves_the_event_cache_store_alone_while_idle() {
     let registry = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
     registry.open_room(&runtime, client.clone(), ROOM.to_owned());
     registry.thread_gen.store(1, Ordering::SeqCst);
-    *registry.active_thread.lock().unwrap() = Some(ActiveThread {
+    registry.thread_views.lock().unwrap().insert((ROOM.to_owned(), "$m0".to_owned()), ActiveThread {
         room_id: ROOM.to_owned(),
         root_event_id: "$m0".to_owned(),
         thread_gen: 1,

@@ -131,77 +131,6 @@ private Q_SLOTS:
                  cancelable);
     }
 
-    void staleRetryAfterAccountSwitchNeverReachesTheNewAccount()
-    {
-        m_client->setOutboxRowsForTest(
-            { outboxRow(kRoom, kTxn, QStringLiteral("waiting_retry"), true) });
-        m_model->setClient(m_client.get());
-        QTRY_COMPARE(m_model->rowCount(), 1);
-
-        m_model->clear();
-        QCOMPARE(m_model->rowCount(), 0);
-        QVERIFY(!m_model->retry(kRoom, kTxn));
-        QCOMPARE(m_client->outboxRetriesForTest().size(), 0);
-    }
-
-    void cancelShowsCancellingThenRemoved()
-    {
-        m_client->setOutboxRowsForTest({ outboxRow() });
-        m_client->setOutboxCancelCategoryForTest(QStringLiteral("removed"));
-        m_model->setClient(m_client.get());
-        QTRY_COMPARE(m_model->rowCount(), 1);
-
-        QVERIFY(m_model->cancel(kRoom, kTxn));
-        QCOMPARE(m_model->data(m_model->index(0, 0), OutboxModel::StateRole)
-                     .toString(),
-                 QStringLiteral("cancelling"));
-        QTRY_COMPARE(m_model->rowCount(), 0);
-        QCOMPARE(m_client->outboxCancelsForTest().size(), 1);
-    }
-
-    void cancelTooLateShowsSent()
-    {
-        m_client->setOutboxRowsForTest({ outboxRow() });
-        m_client->setOutboxCancelCategoryForTest(QStringLiteral("too_late"));
-        m_model->setClient(m_client.get());
-        QTRY_COMPARE(m_model->rowCount(), 1);
-
-        QVERIFY(m_model->cancel(kRoom, kTxn));
-        QTRY_COMPARE(m_model->data(m_model->index(0, 0), OutboxModel::StateRole)
-                         .toString(),
-                     QStringLiteral("sent"));
-        QCOMPARE(m_model->data(m_model->index(0, 0), OutboxModel::CancelableRole)
-                     .toBool(),
-                 false);
-    }
-
-    void cancelUnknownShowsOutcomeUnknown()
-    {
-        m_client->setOutboxRowsForTest({ outboxRow() });
-        m_client->setOutboxCancelCategoryForTest(QStringLiteral("unknown"));
-        m_model->setClient(m_client.get());
-        QTRY_COMPARE(m_model->rowCount(), 1);
-
-        QVERIFY(m_model->cancel(kRoom, kTxn));
-        QTRY_COMPARE(m_model->data(m_model->index(0, 0), OutboxModel::StateRole)
-                         .toString(),
-                     QStringLiteral("unknown"));
-        QCOMPARE(m_model->pendingCount(), 0);
-    }
-
-    void unavailableHealthKeepsPreviousRows()
-    {
-        m_client->setOutboxRowsForTest({ outboxRow() });
-        m_model->setClient(m_client.get());
-        QTRY_COMPARE(m_model->rowCount(), 1);
-
-        m_client->setOutboxRowsForTest({}, QStringLiteral("unavailable"));
-        m_model->refresh();
-        QTRY_COMPARE(m_model->health(), QStringLiteral("unavailable"));
-        QCOMPARE(m_model->rowCount(), 1);
-        QCOMPARE(m_model->pendingCount(), 1);
-    }
-
     void progressAfterCancelKeepsCancelling()
     {
         m_client->setOutboxRowsForTest({ outboxRow() });
@@ -257,6 +186,86 @@ private Q_SLOTS:
                  QStringLiteral("txn-new"));
     }
 
+    void staleRetryAfterAccountSwitchNeverReachesTheNewAccount()
+    {
+        m_client->setOutboxRowsForTest(
+            { outboxRow(kRoom, kTxn, QStringLiteral("waiting_retry"), true) });
+        m_model->setClient(m_client.get());
+        QTRY_COMPARE(m_model->rowCount(), 1);
+
+        m_model->clear();
+        MockMatrixClient nextAccount;
+        nextAccount.setOutboxRowsForTest(
+            { outboxRow(kRoom, QStringLiteral("new-account-txn"),
+                        QStringLiteral("waiting_retry"), true) });
+        m_model->setClient(&nextAccount);
+        QTRY_COMPARE(m_model->rowCount(), 1);
+        QVERIFY(!m_model->retry(kRoom, kTxn));
+        QCOMPARE(m_client->outboxRetriesForTest().size(), 0);
+        QCOMPARE(nextAccount.outboxRetriesForTest().size(), 0);
+        m_model->setClient(nullptr);
+    }
+
+    void cancelShowsCancellingThenRemoved()
+    {
+        m_client->setOutboxRowsForTest({ outboxRow() });
+        m_client->setOutboxCancelCategoryForTest(QStringLiteral("removed"));
+        m_model->setClient(m_client.get());
+        QTRY_COMPARE(m_model->rowCount(), 1);
+
+        QVERIFY(m_model->cancel(kRoom, kTxn));
+        Q_EMIT m_client->outboxUpdated(0, 2, QStringLiteral("healthy"), { outboxRow() });
+        QCOMPARE(m_model->data(m_model->index(0, 0), OutboxModel::StateRole)
+                     .toString(),
+                 QStringLiteral("cancelling"));
+        QVERIFY(!m_model->cancel(kRoom, kTxn));
+        QTRY_COMPARE(m_model->rowCount(), 0);
+        QCOMPARE(m_client->outboxCancelsForTest().size(), 1);
+    }
+
+    void cancelTooLateShowsSent()
+    {
+        m_client->setOutboxRowsForTest({ outboxRow() });
+        m_client->setOutboxCancelCategoryForTest(QStringLiteral("too_late"));
+        m_model->setClient(m_client.get());
+        QTRY_COMPARE(m_model->rowCount(), 1);
+
+        QVERIFY(m_model->cancel(kRoom, kTxn));
+        QTRY_COMPARE(m_model->data(m_model->index(0, 0), OutboxModel::StateRole)
+                         .toString(),
+                     QStringLiteral("sent"));
+        QCOMPARE(m_model->data(m_model->index(0, 0), OutboxModel::CancelableRole)
+                     .toBool(),
+                 false);
+    }
+
+    void cancelUnknownShowsOutcomeUnknown()
+    {
+        m_client->setOutboxRowsForTest({ outboxRow() });
+        m_client->setOutboxCancelCategoryForTest(QStringLiteral("unknown"));
+        m_model->setClient(m_client.get());
+        QTRY_COMPARE(m_model->rowCount(), 1);
+
+        QVERIFY(m_model->cancel(kRoom, kTxn));
+        QTRY_COMPARE(m_model->data(m_model->index(0, 0), OutboxModel::StateRole)
+                         .toString(),
+                     QStringLiteral("unknown"));
+        QCOMPARE(m_model->pendingCount(), 0);
+    }
+
+    void unavailableHealthKeepsPreviousRows()
+    {
+        m_client->setOutboxRowsForTest({ outboxRow() });
+        m_model->setClient(m_client.get());
+        QTRY_COMPARE(m_model->rowCount(), 1);
+
+        m_client->setOutboxRowsForTest({}, QStringLiteral("unavailable"));
+        m_model->refresh();
+        QTRY_COMPARE(m_model->health(), QStringLiteral("unavailable"));
+        QCOMPARE(m_model->rowCount(), 1);
+        QCOMPARE(m_model->pendingCount(), 1);
+    }
+
     void duplicateSdkUpdateDoesNotDoubleCount()
     {
         m_client->setOutboxRowsForTest(
@@ -264,10 +273,10 @@ private Q_SLOTS:
         m_model->setClient(m_client.get());
         QTRY_COMPARE(m_model->rowCount(), 1);
 
-        m_client->retryOutboxItem(kRoom, kTxn);
-        QTRY_COMPARE(m_model->rowCount(), 1);
-        m_client->retryOutboxItem(kRoom, kTxn);
-        QTRY_COMPARE(m_model->rowCount(), 1);
+        const QVariantList rows{ outboxRow(), outboxRow() };
+        Q_EMIT m_client->outboxUpdated(0, 2, QStringLiteral("healthy"), rows);
+        Q_EMIT m_client->outboxUpdated(0, 2, QStringLiteral("healthy"), rows);
+        QCOMPARE(m_model->rowCount(), 1);
         QCOMPARE(m_model->pendingCount(), 1);
     }
 

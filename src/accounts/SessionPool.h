@@ -93,6 +93,7 @@ public:
     void retireForRemoval(const QString &uid, std::function<void(RemovalResult)> done);
 
     bool holdsStore(const QString &uid) const;
+    bool admissionPressure() const { return m_admissionPressure; }
     // holdsStore(), or a keyring write of uid's sign-in not yet returned (a
     // parked pair being written, a live write stuck after its host retired):
     // the foreground must not read that sign-in yet, so a switch to it goes
@@ -120,10 +121,12 @@ public:
     HostRetirementPool *retirementForTest() const { return m_retirement; }
     BackgroundSessionHost *hostForTest(const QString &uid) const { return m_hosts.value(uid); }
     void admitNowForTest() { admit(); }
+    void sampleMemoryForTest() { sampleMemory(); }
     void setTokenWriteRetryMsForTest(int ms) { m_writeRetryBaseMs = ms; }
 
 Q_SIGNALS:
     void liveHostCountChanged(int hosts);
+    void admissionPressureChanged(bool pressure);
     void hostSignInExpired(const QString &uid);
     void hostNeedsAttention(const QString &uid, int liveState);
 
@@ -166,6 +169,8 @@ private:
 
     const char *adoptionRefusal(const QString &uid) const;
     void schedule();
+    void sampleMemory();
+    void noteAdmissionPressure(bool pressure);
     void admit();
     Eligibility eligibility(const QString &uid) const;
     void beginStart(const QString &uid);
@@ -230,6 +235,7 @@ private:
     bool m_shutdownStartingLogged = false;
     bool m_timersRunning = false;
     bool m_probeStoppedForIdle = false;
+    bool m_admissionPressure = false;
     bool signInWriteBusy(const QString &uid) const;
     void settleRelease(quint64 ticket, bool free, qint64 deadlineMs);
     static constexpr int kReleaseWritePollMs = 50;

@@ -5,6 +5,8 @@ import MatrixClient
 
 Dialog {
     id: root
+    property bool lockPreserveDraft: false
+    property bool lockHidden: false
     objectName: "uiaPromptDialog"
     modal: true
     Overlay.modal: Rectangle { color: AppTheme.modalScrim }
@@ -18,17 +20,24 @@ Dialog {
     padding: AppTheme.spacing16
 
     readonly property bool challengeActive: app.uia.challengeActive
+    readonly property bool lockRequestActive: challengeActive
     onChallengeActiveChanged: {
         if (challengeActive) {
+            lockHidden = false
             open()
             passwordField.text = ""
             Qt.callLater(function() { passwordField.forceActiveFocus() })
+        } else if (lockHidden) {
+            lockHidden = false
+            passwordField.text = ""
         } else if (opened) {
             passwordField.text = ""
             close()
         }
     }
     onClosed: {
+        if (lockHidden)
+            return
         passwordField.text = ""
         if (app.uia.challengeActive)
             app.uia.cancel()

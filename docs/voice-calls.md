@@ -327,6 +327,74 @@ that have the engine.
   engine and the handshake, not the network or another client; see
   `docs/element-interop-checklist.md`.
 
+### Live legacy-call scenario harness
+
+`legacy-call-live-harness-*` is the fake-child self-test of the finite
+scenario driver; it always builds and needs no server. The driver itself,
+`legacy-call-live-scenario`, is registered as the CTest
+`legacy-call-live-peer-scenario` only when `-DLIGHTNING_BUILD_LEGACY_CALL_PEER=ON`
+and `ENABLE_RUST_SDK_BACKEND=ON`; it is `LABELS live`, `SKIP_RETURN_CODE 77`
+and `TIMEOUT 240`. Passing `-L live` to `ctest -N` lists it without running
+anything; a default run, or one without the environment below, is a SKIP.
+The driver spawns two peers from the same binary, in test-tone mode, runs
+call→ring→answer→media→hangup with one global deadline, and exits 0 only
+after both stay active through the media sample, both sides report received
+audio packets and a non-zero tone peak, the answerer reports
+`EndReason::RemoteHangup` (a local end is a failure), and both exit 0 after
+quit. It never sends the answering peer a compensating hangup: remote
+teardown must arrive through the call itself. Decoded video frames are also
+required when `LIGHTNING_LIVE_VIDEO=1`; any other outcome is exit 1. Each
+peer reports ready when the client's initial sync completes, and the driver
+bounds that wait with the same deadline. The peers are the only processes it
+starts and they write their configured stores (also used as XDG cache); the
+harness deletes nothing.
+Run it under a private session bus and private HOME/XDG directories like
+any other live test, so the keyring and caches stay off the operator's
+desktop.
+
+Credentials and configuration are read from `LIGHTNING_LIVE_*` in the
+environment or, when `LIGHTNING_LIVE_ENV_FILE` names one, from a
+`KEY=VALUE` text file (`#` comments allowed) that must be a private regular
+file: not group- or world-readable, not a FIFO or other special file, and at
+most 64 KiB. The driver opens it non-blocking and close-on-exec, validates
+that open descriptor, and reads at most one byte past the limit; replacing
+the pathname after the open cannot redirect the parse. A non-regular or
+oversized file is refused with fixed error text. Both accounts are
+needed:
+`LIGHTNING_LIVE_HOMESERVER`, `LIGHTNING_LIVE_ROOM`,
+`LIGHTNING_LIVE_USER`, `LIGHTNING_LIVE_PASSWORD`, `LIGHTNING_LIVE_STORE`,
+and the `_B` forms of the last three for the answering account. The two
+stores must be distinct after symlinks and `..` are resolved (including an
+absent leaf below a symlinked parent), must not be nested, and must be fresh:
+absent, or an existing empty directory. A path
+that holds another account's data, a non-empty directory or an alias of the
+other store is refused with the skip exit and is never deleted. Each run
+takes an exclusive advisory lock on a sidecar file next to each resolved
+store (`<resolved path>.lightning-live.lock`) before either peer starts and
+holds it until both have exited; a concurrent invocation fails with exit 1
+instead of sharing the store. The lock file is left in place, so the parent
+directory of a store must exist and be writable, and peers receive only the
+resolved paths acquired for the run.
+`LIGHTNING_LIVE_USER_B` is the caller's invite target, so both user values
+must be full `@user:server` Matrix IDs in a room both accounts have joined.
+The driver captures the caller's room and call ID and requires the answerer's
+ring, both active reports and the answerer's teardown to carry that same
+room/call. The caller correlates on the invitee it was verified against
+(outbound sessions have no invite sender), the answerer on the real invite
+sender. Reported IDs are used only inside the harness correlation and are
+never copied into the printed result or error text.
+`LIGHTNING_LIVE_PEER_BIN` (or the driver's first argument) names the
+peer executable. Values are put only into each peer's
+environment; they are never placed on a command line or printed, and a
+malformed helper line is reported by its peer label rather than content.
+`LIGHTNING_LIVE_TIMEOUT_MS` (default 120000, capped at 230000 so the 240 s
+CTest timeout leaves room for bounded cleanup) bounds every startup,
+readiness, sample, teardown and exit wait; each exit wait uses whatever time
+is left rather than a fresh per-peer budget. `LIGHTNING_LIVE_HOLD_MS`
+(default 5000) sets the media-sampling window.
+A successful run prints one JSON line with each side's counters; those
+counters are the evidence, not the exit status alone.
+
 ## Round 6: frame encryption actually attached, and LiveKit wire corrections
 
 Until this round the frame cryptor was a tested library nothing called, and
@@ -1539,17 +1607,38 @@ An unencrypted VP9-only track (backup turned off) is not answered; its tile
 reads "VP9 isn't supported by this build". It waited for ever before, so this
 is no regression.
 
-VP9 needs `rtpvp9depay` and `vp9dec` (else `avdec_vp9`) in the registry at
-runtime; `libgstrtp` and `libgstvpx` are already required in every package, so
-nothing was added to a required-plugin list. The table of chains is
-`src/calls/ReceiveVideoCodecs.h`.
+VP9 needs `rtpvp9depay` (plugin `rtp`) and `vp9dec` (plugin `vpx`, else
+`avdec_vp9` from plugin `libav`) in the registry at runtime. The closed staging
+lists for AppImage, Windows and macOS carry `rtp` and `vpx`; deb and rpm reach
+the same plugins through package dependencies; the Flatpak runtime is not
+enumerated in this tree. A staged or declared provider is not a verified
+factory: the table below separates provider evidence from what was probed.
+The table of chains is `src/calls/ReceiveVideoCodecs.h`.
 
-* **AV1 is never received, in any room.** livekit-client refuses to encrypt it,
-  so an encrypted room cannot carry it, and an unencrypted one has the VP8
-  backup. No AV1 chain exists in the tree; none was ever run. A video section
-  that offers only codecs this build knows but cannot decode (AV1, or VP9 on an
-  unencrypted call) is answered `inactive` rather than refused, so the rest of
-  the subscriber session and the tile naming the codec survive. A section whose
+| Package | GStreamer source/version | Provider evidence | VP9 factories | AV1 factories |
+| --- | --- | --- | --- | --- |
+| AppImage | Debian 13.6 packages, no version pin (`.gitlab-ci.yml:576`) | closed list: `rtp`, `vpx` staged (`build-appimage.sh:141`); `rsrtp`, `aom`, `libav`, `videoparsersbad`, `dav1d` not staged | `rtpvp9depay`, `vp9dec` NOT TESTED (factory not probed); `avdec_vp9` absent (`libav` not staged) | `rtpav1depay`, `av1parse`, `av1dec`, `dav1ddec` absent (`rsrtp`, `videoparsersbad`, `aom`, `dav1d` not staged) |
+| Snap | inherits the AppImage | same closed list (`build-snap.sh:32-36`; `validate-snap.sh:228`) | inherits the AppImage | inherits the AppImage |
+| deb | Debian 13.6 / Ubuntu 26.04 packages, no version pin (`.gitlab-ci.yml:279,338`) | `rtp`, `vpx` via `gstreamer1.0-plugins-good`; `videoparsersbad` (`av1parse`) and `aom` (`av1dec`) via `gstreamer1.0-plugins-bad` (`build-deb.sh:69`). Debian trixie amd64 `-bad` file list has `libgstaom.so` and `libgstvideoparsersbad.so`, no `libgstdav1d.so`; Ubuntu 26.04 variant not inspected; `rsrtp` and `libav` not declared | all NOT TESTED (factories not probed; artifact not inspected) | `av1parse`, `av1dec` NOT TESTED (modules declared, factories not probed); `dav1ddec` not in Debian trixie `-bad`, other packages and Ubuntu variant NOT TESTED; `rtpav1depay` (`rsrtp`) provider not declared, NOT TESTED |
+| rpm | Fedora 44 / openSUSE Leap 16.0 packages, no version pin (`.gitlab-ci.yml:397,505`) | Fedora 44 metadata inspected (packages.fedoraproject.org x86_64 file lists): `gstreamer1-plugins-good` 1.28.1-1.fc44 ships `libgstrtp.so` and `libgstvpx.so`; `gstreamer1-plugins-bad-free` 1.28.1-1.fc44 ships `libgstwebrtc.so`, `libgstvideoparsersbad.so` and `libgstaom.so`, not `libgstdav1d.so`; `rtp`/`vpx` also come from the `vp8enc` Requires (`lightning.spec:35`). openSUSE Leap 16.0 package contents NOT TESTED. `rsrtp` and `libav` not required | `rtpvp9depay`, `vp9dec` NOT TESTED (Fedora 44 `-good` ships both providers; factory not probed); `avdec_vp9` NOT TESTED (provider `libav` not required and not in the inspected packages) | `av1parse`, `av1dec` NOT TESTED (providers in Fedora 44 `-bad`; factory not probed); `dav1ddec` and `rtpav1depay` (`rsrtp`) not in the inspected packages, factories NOT TESTED |
+| Windows | 1.28.5 (`packaging-ci/packaging/windows/Dockerfile:193`) | closed list: `rtp`, `vpx` staged (`stage-windows-runtime.py:99,120`); `rsrtp`, `aom`, `libav`, `videoparsersbad`, `dav1d` not staged | `rtpvp9depay`, `vp9dec` NOT TESTED (factory not probed); `avdec_vp9` absent | `rtpav1depay`, `av1parse`, `av1dec`, `dav1ddec` absent (`rsrtp`, `videoparsersbad`, `aom`, `dav1d` not staged) |
+| macOS | 1.28.6 default (`install-macos-gstreamer.sh:21`) | closed list: `rtp`, `vpx` staged (`stage-macos-gstreamer.sh:94-99`); `rsrtp`, `aom`, `libav`, `videoparsersbad`, `dav1d` not staged | `rtpvp9depay`, `vp9dec` NOT TESTED (factory not probed); `avdec_vp9` absent | `rtpav1depay`, `av1parse`, `av1dec`, `dav1ddec` absent (`rsrtp`, `videoparsersbad`, `aom`, `dav1d` not staged) |
+| Flatpak | KDE 6.11 runtime (`runtime-version` in both manifests); ximagesrc source pinned to gst-plugins-good 1.26.11 (`org.lightning_matrix.Lightning.yaml:40`, `packaging-ci/packaging/flatpak/org.lightning_matrix.Lightning.yaml.in:72`); runtime GStreamer version unverified | runtime-provided, not enumerated | all NOT TESTED | all NOT TESTED |
+
+No package probes a VP9 or AV1 factory: the packaged element probes stop at
+`SfuMediaEngine`'s required set. "Absent" above means the provider is not on a
+closed staging list, so it is not in that bundle; a staged or declared provider
+whose factory was not probed stays NOT TESTED, as does every runtime or
+artifact-provided case.
+
+* **AV1 is never received, in any room.** The checked LiveKit sender
+  (livekit-client v2.22.3) refuses to encrypt it, so an encrypted room cannot
+  carry it, and an unencrypted publisher adds a VP8 backup by default (the
+  backup is a configurable publisher option, not an invariant). No AV1 chain
+  exists in the tree; none was ever run. A video section that offers only
+  codecs this build knows but cannot decode (AV1, or VP9 on an unencrypted
+  call) is answered `inactive` rather than refused, so the rest of the
+  subscriber session and the tile naming the codec survive. A section whose
   codecs include one this build can receive is answered as before.
 * **livekit-client encrypts a VP9 frame whole**, with no clear header bytes
   (`FrameKind::VideoWhole`). VP8 keeps 3 or 10 and H.264 its NAL headers.
@@ -1562,3 +1651,51 @@ nothing was added to a required-plugin list. The table of chains is
   by this build" in its share tile, a badge on a camera tile, and one log line.
   The tiles re-read it on `participantsRevision`, which moves on every
   participant update, not only when the count changes.
+
+### AV1 decision record
+
+The reference sender is livekit-client v2.22.3 (tagged; 2.22.0 remains the
+older reference for the wire facts in `docs/matrixrtc.md`; no sender version is
+pinned in this tree). These are facts about that tag, not an upstream protocol
+invariant. In v2.22.3, `FrameCryptor.getUnencryptedBytes` throws for
+`detectedCodec === 'av1'` before encryption
+([`src/e2ee/worker/FrameCryptor.ts`](https://github.com/livekit/client-sdk-js/blob/v2.22.3/src/e2ee/worker/FrameCryptor.ts)),
+which keeps encrypted AV1 out of this receiver. The VP8 backup is a different,
+configurable publisher default: `publishDefaults.backupCodec` is `true` and
+resolves to `defaultVideoCodec`
+([`src/room/defaults.ts`](https://github.com/livekit/client-sdk-js/blob/v2.22.3/src/room/defaults.ts)),
+and `LocalParticipant` adds it only when
+`req.encryption === Encryption_Type.NONE`
+([`src/room/participant/LocalParticipant.ts`](https://github.com/livekit/client-sdk-js/blob/v2.22.3/src/room/participant/LocalParticipant.ts)).
+The backup can be disabled; it is not an invariant and is not evidence that
+AV1 is encrypted.
+
+* Packaged GStreamer: Windows 1.28.5
+  (`packaging-ci/packaging/windows/Dockerfile:193`), macOS 1.28.6
+  (`install-macos-gstreamer.sh:21`). The Flatpak manifests pin runtime 6.11
+  (`org.lightning_matrix.Lightning.yaml:3`,
+  `packaging-ci/packaging/flatpak/org.lightning_matrix.Lightning.yaml.in:7`);
+  their only GStreamer version is the gst-plugins-good 1.26.11 source for the
+  `gst-ximagesrc` module (`:40` and `:72`), not the runtime's codec version,
+  which remains unverified. AppImage, snap, deb and rpm take GStreamer from a
+  distro image (Debian 13.6, Ubuntu 26.04, Fedora 44, openSUSE Leap 16.0) and
+  pin no GStreamer version in this tree; Fedora 44's inspected packages are
+  1.28.1-1.fc44.
+* AV1 providers: `rsrtp` provides `rtpav1depay`; `videoparsersbad` provides
+  `av1parse`; `aom` provides `av1dec`; `dav1d` provides `dav1ddec`. `libav`
+  provides no AV1 decoder: GStreamer 1.28.5 and 1.28.6 skip the `av1` decoder
+  at registration in `subprojects/gst-libav/ext/libav/gstavviddec.c` ("Use
+  av1dec, dav1ddec or any of the hardware decoders"). The closed AppImage,
+  snap, Windows and macOS lists stage none of `rsrtp`, `videoparsersbad`,
+  `aom` or `dav1d`, so those factories are absent from those bundles. Fedora
+  44's inspected `-bad` package and Debian trixie amd64's
+  `gstreamer1.0-plugins-bad` file list include `libgstaom.so` and
+  `libgstvideoparsersbad.so`; Debian's list excludes `libgstdav1d.so`. No
+  factory was probed, the Ubuntu 26.04 variant and the openSUSE Leap 16.0
+  package contents are not inspected, and the Flatpak runtime is not
+  inspected, so those AV1 factory availabilities are NOT TESTED.
+* **Decision: AV1 receive stays disabled.** Enabling it needs a pinned sender
+  that encrypts AV1, a receiver factory chain present in the shipped package,
+  and a fixture that proves the encrypted frame path. An unencrypted-only
+  receive prototype is a separate owner decision and may never disable
+  encryption to receive a call.
