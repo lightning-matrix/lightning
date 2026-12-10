@@ -226,6 +226,7 @@ constexpr auto kAccountLastRooms = "lastRoomByScope";
 constexpr auto kAccountKeepRunning  = "keepRunning";
 constexpr auto kAccountLastLiveAt   = "lastLiveAt";
 constexpr auto kAccountNetworkRoute = "networkRoute";
+constexpr auto kPendingNetworkRoute = "pendingNetworkRoute";
 constexpr auto kAccountDismissedSpaceBanners = "dismissedSpaceBanners";
 constexpr auto kLabsConcurrentAccounts = "labs/concurrentAccounts";
 constexpr auto kLabsConcurrentAccountsWarmSlot = "labs/concurrentAccountsWarmSlot";
@@ -1247,6 +1248,47 @@ bool SettingsManager::setNetworkRouteRecord(const QString &userId, const QVarian
 bool SettingsManager::networkRouteConfigured(const QString &userId) const
 {
     return !networkRouteRecord(userId).isEmpty();
+}
+
+QVariantMap SettingsManager::pendingNetworkRouteRecord() const
+{
+    const QString group = QLatin1String(kPendingNetworkRoute) + QLatin1Char('/');
+    const QString kind = m_store->value(group + QLatin1String("kind")).toString();
+    if (kind.isEmpty())
+        return {};
+    return {
+        {QStringLiteral("kind"), kind},
+        {QStringLiteral("host"), m_store->value(group + QLatin1String("host")).toString()},
+        {QStringLiteral("port"), m_store->value(group + QLatin1String("port")).toInt()},
+        {QStringLiteral("username"),
+         m_store->value(group + QLatin1String("username")).toString()},
+    };
+}
+
+bool SettingsManager::setPendingNetworkRouteRecord(const QVariantMap &record)
+{
+    const QString groupKey = QLatin1String(kPendingNetworkRoute);
+    m_store->remove(groupKey);
+    const QString kind = record.value(QStringLiteral("kind")).toString();
+    if (!kind.isEmpty()) {
+        const QString group = groupKey + QLatin1Char('/');
+        m_store->setValue(group + QLatin1String("kind"), kind);
+        m_store->setValue(group + QLatin1String("host"),
+                          record.value(QStringLiteral("host")).toString());
+        m_store->setValue(group + QLatin1String("port"),
+                          record.value(QStringLiteral("port")).toInt());
+        const QString username = record.value(QStringLiteral("username")).toString();
+        if (!username.isEmpty())
+            m_store->setValue(group + QLatin1String("username"), username);
+    }
+    m_store->sync();
+    Q_EMIT pendingNetworkRouteChanged();
+    return true;
+}
+
+bool SettingsManager::pendingNetworkRouteConfigured() const
+{
+    return !pendingNetworkRouteRecord().isEmpty();
 }
 
 bool SettingsManager::keepRunningFor(const QString &userId) const

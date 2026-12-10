@@ -208,6 +208,51 @@ pub(crate) fn client_for_builder(
 
 pub(crate) const BLOCKED_BY_ROUTE: &str = "blocked_by_route";
 
+pub(crate) fn proxy_reachable(route: &RouteConfig) -> bool {
+    use std::net::ToSocketAddrs;
+    let host = route
+        .host
+        .strip_prefix('[')
+        .and_then(|h| h.strip_suffix(']'))
+        .unwrap_or(&route.host);
+    let Ok(addrs) = (host, route.port).to_socket_addrs() else {
+        return false;
+    };
+    addrs
+        .into_iter()
+        .any(|addr| std::net::TcpStream::connect_timeout(&addr, Duration::from_secs(2)).is_ok())
+}
+
+/// Which leg a transport failure died on, for the sign-in error text: the
+/// proxy itself, its sign-in, or the server beyond a proxy that answered.
+/// One TCP probe of the proxy separates the first from the third; an
+/// HTTP-proxy 407 in the error names the second. `None` when no route is
+/// set, or the failure is not a transport one at all.
+pub(crate) fn failure_kind(route_of: &Path, detail: &str) -> Option<&'static str> {
+    match lookup(route_of)? {
+        RouteState::Unavailable => Some("route_unavailable"),
+        RouteState::Configured(route) => {
+            let lc = detail.to_lowercase();
+            if lc.contains("proxy") && (lc.contains("407") || lc.contains("authentication")) {
+                return Some("proxy_auth_failed");
+            }
+            if !(lc.contains("error sending request")
+                || lc.contains(".well-known")
+                || lc.contains("connect")
+                || lc.contains("timed out")
+                || lc.contains("timeout"))
+            {
+                return None;
+            }
+            Some(if proxy_reachable(&route) {
+                "server_unreachable_via_proxy"
+            } else {
+                "proxy_unreachable"
+            })
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -369,6 +414,118 @@ mod tests {
             }
         }
         assert!(crate::clamp_transport_tracing("matrix_sdk=debug").starts_with("matrix_sdk=debug,"));
+    }
+
+    #[test]
+    fn failure_kind_names_the_leg_that_failed() {
+        let none = PathBuf::from("/tmp/route-test-failure-none");
+        let detail = "error sending request for url (http://example.org/.well-known/matrix/client)";
+        assert_eq!(failure_kind(&none, detail), None);
+
+        let unusable = PathBuf::from("/tmp/route-test-failure-unusable");
+        set(20, &unusable, Some(RouteState::Unavailable));
+        assert_eq!(failure_kind(&unusable, detail), Some("route_unavailable"));
+        set(20, &unusable, None);
+
+        // A proxy whose port is closed: the proxy leg failed.
+        let dead_listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let dead_port = dead_listener.local_addr().unwrap().port();
+        drop(dead_listener);
+        let dead = PathBuf::from("/tmp/route-test-failure-dead");
+        set(21, &dead, parse(&format!(
+            r#"{{"state":"configured","kind":"http","host":"127.0.0.1","port":{dead_port}}}"#
+        )).unwrap());
+        assert_eq!(failure_kind(&dead, detail), Some("proxy_unreachable"));
+        assert_eq!(
+            failure_kind(&dead, "proxy connect failed: 407 Proxy Authentication Required"),
+            Some("proxy_auth_failed")
+        );
+        assert_eq!(failure_kind(&dead, "the server returned an error"), None);
+        set(21, &dead, None);
+
+        // A proxy that answers TCP but cannot reach the server: the server leg.
+        let live = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let live_port = live.local_addr().unwrap().port();
+        let alive = PathBuf::from("/tmp/route-test-failure-alive");
+        set(22, &alive, parse(&format!(
+            r#"{{"state":"configured","kind":"socks5","host":"127.0.0.1","port":{live_port}}}"#
+        )).unwrap());
+        assert_eq!(
+            failure_kind(&alive, detail),
+            Some("server_unreachable_via_proxy")
+        );
+        set(22, &alive, None);
+    }
+
+    #[test]
+    fn restore_and_discovery_builds_refuse_an_unusable_route_before_any_store() {
+        let dir = std::env::temp_dir().join(format!("route-test-restore-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        set(23, &dir, Some(RouteState::Unavailable));
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let events = std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new()));
+        let restored = rt.block_on(crate::build_client_for_restore(
+            "http://127.0.0.1:9",
+            &dir,
+            &events,
+        ));
+        let key = key_for(24, Path::new(""));
+        set(24, Path::new(""), Some(RouteState::Unavailable));
+        let discovered = rt.block_on(crate::build_memory_client("http://127.0.0.1:9", &key));
+        set(23, &dir, None);
+        forget(24, Path::new(""));
+        assert_eq!(restored.err().as_deref(), Some(ROUTE_UNAVAILABLE));
+        assert_eq!(discovered.err().as_deref(), Some(ROUTE_UNAVAILABLE));
+        assert!(!dir.exists(), "no store was created for a refused build");
+    }
+
+    #[test]
+    fn the_login_builder_sends_requests_through_the_configured_proxy() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let target = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let mut buf = [0u8; 1024];
+                let _ = stream.read(&mut buf);
+                let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            }
+        });
+        let dead = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let url = format!("http://{target}/");
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+
+        let direct_dir =
+            std::env::temp_dir().join(format!("route-test-login-direct-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&direct_dir);
+        let routed_dir =
+            std::env::temp_dir().join(format!("route-test-login-routed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&routed_dir);
+        set(25, &routed_dir, parse(&format!(
+            r#"{{"state":"configured","kind":"http","host":"127.0.0.1","port":{dead}}}"#
+        )).unwrap());
+        let direct = rt
+            .block_on(crate::build_client_with(crate::HomeserverInput::Url(&url), &direct_dir))
+            .expect("the direct build works");
+        let routed = rt
+            .block_on(crate::build_client_with(crate::HomeserverInput::Url(&url), &routed_dir))
+            .expect("the routed build works");
+        set(25, &routed_dir, None);
+        let target_url = url.clone();
+        let control = rt.block_on(async {
+            direct.http_client().get(&target_url).send().await
+        });
+        assert!(control.is_ok(), "the control: the target answers directly");
+        let via_proxy = rt.block_on(async {
+            routed.http_client().get(&url).timeout(Duration::from_secs(5)).send().await
+        });
+        assert!(
+            via_proxy.is_err(),
+            "the login-built client must use its proxy, never go direct"
+        );
+        let _ = std::fs::remove_dir_all(&direct_dir);
+        let _ = std::fs::remove_dir_all(&routed_dir);
     }
 
     #[test]

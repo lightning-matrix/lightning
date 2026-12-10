@@ -194,4 +194,5 @@ private:
     bool m_serverInsecure = false;
     bool m_serverCanCreate = false;
     QString m_accountManagementUrl;
+    QString m_routeFailure;
 };

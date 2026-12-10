@@ -1779,7 +1779,14 @@ pub unsafe extern "C" fn mx_rust_login(
                                 drop(client);
                                 // A fixed token (HTTP status + errcode, or the transport class) so the
                                 // login screen can say "wrong password" in words; never the server's text.
-                                let reason = oauth::sdk_failure_reason(&err);
+                                let mut reason = oauth::sdk_failure_reason(&err);
+                                if matches!(reason.as_str(), "connect" | "timeout" | "network") {
+                                    if let Some(kind) =
+                                        route::failure_kind(&store_path, &err.to_string())
+                                    {
+                                        reason = kind.to_owned();
+                                    }
+                                }
                                 enqueue(
                                     &events,
                                     json!({
@@ -1792,15 +1799,19 @@ pub unsafe extern "C" fn mx_rust_login(
                             }
                         }
                     }
-                    Err(err) => enqueue(
-                        &events,
-                        json!({
-                            "type": "login_failed",
-                            "stage": "password",
-                            "reason": "client_build_failed",
-                            "message": err,
-                        }),
-                    ),
+                    Err(err) => {
+                        let reason = route::failure_kind(&store_path, &err)
+                            .unwrap_or("client_build_failed");
+                        enqueue(
+                            &events,
+                            json!({
+                                "type": "login_failed",
+                                "stage": "password",
+                                "reason": reason,
+                                "message": err,
+                            }),
+                        )
+                    }
                 }
             }));
         });

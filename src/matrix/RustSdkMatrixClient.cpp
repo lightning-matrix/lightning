@@ -793,8 +793,15 @@ bool RustSdkMatrixClient::applyNetworkRoute(const QString &slug)
     const QString owner = (m_storePathOverride.isEmpty() && m_settings)
         ? m_settings->accountOwningStoreSlug(slug)
         : QString();
-    QByteArray json = route::rustJson(m_settings, m_settings ? m_settings->secretStore() : nullptr,
-                                      owner);
+    const bool usePending = std::exchange(m_usePendingRouteForNextHandle, false);
+    QByteArray json;
+    if (usePending && route::pendingConfigured(m_settings)) {
+        json = route::rustJsonPending(m_settings,
+                                      m_settings ? m_settings->secretStore() : nullptr);
+    } else {
+        json = route::rustJson(m_settings, m_settings ? m_settings->secretStore() : nullptr,
+                               owner);
+    }
     const QString state = route::describeJson(json);
     const QString result = takeRustString(mx_rust_set_network_route(m_rustHandle,
                                                                     json.constData()));
@@ -1485,6 +1492,7 @@ void RustSdkMatrixClient::releaseRustHandle()
     m_storePath.clear();
     m_mediaKeyOutcome.clear();
     m_networkRouteActive = false;
+    m_usePendingRouteForNextHandle = false;
     setMediaKeepState({});
     m_timelineTrackers.clear();
     m_identityWarningsBindings.clear();
@@ -1765,7 +1773,9 @@ void RustSdkMatrixClient::login(const QString &homeserver,
         return;
     }
 
+    m_usePendingRouteForNextHandle = true;
     if (!ensureRustHandleForIdentity(identity)) {
+        m_usePendingRouteForNextHandle = false;
         m_freshLoginIdentity = {};
         m_freshBrowserRecord = {};
         setState(Error);
@@ -2196,6 +2206,8 @@ void RustSdkMatrixClient::drainAuthEvents()
                            event.value(QStringLiteral("oauth_can_create")).toBool());
             details.insert(QStringLiteral("accountManagementUrl"),
                            event.value(QStringLiteral("account_management_uri")).toString());
+            details.insert(QStringLiteral("routeFailure"),
+                           event.value(QStringLiteral("route_failure")).toString());
             if (!m_oauthInFlight && !m_ssoInFlight)
                 releaseAuthHandle();
             Q_EMIT authDiscoveryDetails(homeserver, details);
@@ -2249,11 +2261,14 @@ void RustSdkMatrixClient::drainAuthEvents()
                               << event.value(QStringLiteral("stage")).toString()
                               << "reason=" << event.value(QStringLiteral("reason")).toString();
             const QString message = event.value(QStringLiteral("message")).toString();
+            const QString reason = event.value(QStringLiteral("reason")).toString();
             endOAuthAttempt();
             releaseAuthHandle();
-            Q_EMIT loginFailed(message.isEmpty()
-                                   ? tr("The sign-in could not be completed.")
-                                   : message);
+            Q_EMIT loginFailed(matrix::login_failure::isProxyReason(reason)
+                                   ? matrix::login_failure::proxyText(reason)
+                                   : message.isEmpty()
+                                         ? tr("The sign-in could not be completed.")
+                                         : message);
             continue;
         }
 
@@ -2291,11 +2306,14 @@ void RustSdkMatrixClient::drainAuthEvents()
                               << event.value(QStringLiteral("stage")).toString()
                               << "reason=" << event.value(QStringLiteral("reason")).toString();
             const QString message = event.value(QStringLiteral("message")).toString();
+            const QString reason = event.value(QStringLiteral("reason")).toString();
             endSsoAttempt();
             releaseAuthHandle();
-            Q_EMIT loginFailed(message.isEmpty()
-                                   ? tr("The sign-in could not be completed.")
-                                   : message);
+            Q_EMIT loginFailed(matrix::login_failure::isProxyReason(reason)
+                                   ? matrix::login_failure::proxyText(reason)
+                                   : message.isEmpty()
+                                         ? tr("The sign-in could not be completed.")
+                                         : message);
             continue;
         }
     }
@@ -2686,7 +2704,9 @@ void RustSdkMatrixClient::adoptBrowserSession(
         m_settings->recordPendingSignIn(m_freshLoginIdentity);
     m_freshBrowserRecord = {};
 
+    m_usePendingRouteForNextHandle = true;
     if (!ensureRustHandleForIdentity(identity)) {
+        m_usePendingRouteForNextHandle = false;
         m_freshLoginIdentity = {};
         m_freshBrowserRecord = {};
         setState(Error);
@@ -2741,6 +2761,14 @@ void RustSdkMatrixClient::adoptBrowserSession(
     }
 
     const QString result = restore(identity, deviceId);
+    if (result.isEmpty() && m_settings
+        && matrix::network_route::pendingConfigured(m_settings)
+        && !matrix::network_route::adoptPending(m_settings, m_settings->secretStore(),
+                                                identity.userId)) {
+        qCWarning(lcRust) << "the sign-in's proxy could not be saved as this "
+                             "account's route; it stays the pending default"
+                          << "slug=" << identity.slug;
+    }
     if (!result.isEmpty()) {
         const auto store = matrix::app_data::AccountIdentity(
             std::exchange(m_freshLoginIdentity, {}));
@@ -7610,6 +7638,13 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
             }
             m_persistedAccessDigest = accessTokenDigest(accessToken);
             m_settings->setSyncToken({});
+            if (matrix::network_route::pendingConfigured(m_settings)
+                && !matrix::network_route::adoptPending(m_settings,
+                                                        m_settings->secretStore(), m_userId))
+                qCWarning(lcRust) << "the sign-in's proxy could not be saved as "
+                                     "this account's route; it stays the pending "
+                                     "default"
+                                  << "slug=" << matrix::app_data::safeUserSlug(m_userId);
         }
         if (m_loggedIn && !accessToken.isEmpty() && identity.isValid()
             && identity.userId == m_userId) {
@@ -7702,6 +7737,10 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
                    == QLatin1String("password")) {
             Q_EMIT loginFailed(passwordLoginFailureText(
                 event.value(QStringLiteral("reason")).toString(), message));
+        } else if (matrix::login_failure::isProxyReason(
+                       event.value(QStringLiteral("reason")).toString())) {
+            Q_EMIT loginFailed(matrix::login_failure::proxyText(
+                event.value(QStringLiteral("reason")).toString()));
         } else {
             Q_EMIT loginFailed(message);
         }

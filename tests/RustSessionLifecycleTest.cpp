@@ -281,6 +281,21 @@ void RustSessionLifecycleTest::aPasswordSignInFailureNeverShowsTheBackendsMessag
         QStringLiteral("client_build_failed"),
         QStringLiteral("failed to build Matrix Rust SDK client: Error from the SQLite store"));
     QVERIFY2(!build.contains(QLatin1String("SQLite")) && !leaks(build), qPrintable(build));
+    QVERIFY2(passwordText(QStringLiteral("proxy_unreachable"), backend)
+                 .startsWith(QStringLiteral("Can't reach the proxy.")),
+             qPrintable(passwordText(QStringLiteral("proxy_unreachable"), backend)));
+    QVERIFY2(passwordText(QStringLiteral("proxy_auth_failed"), backend)
+                 .contains(QStringLiteral("refused")),
+             qPrintable(passwordText(QStringLiteral("proxy_auth_failed"), backend)));
+    QVERIFY2(passwordText(QStringLiteral("server_unreachable_via_proxy"), backend)
+                 .contains(QStringLiteral("through the proxy")),
+             qPrintable(passwordText(QStringLiteral("server_unreachable_via_proxy"), backend)));
+    QVERIFY2(passwordText(QStringLiteral("route_unavailable"), backend)
+                 .contains(QStringLiteral("did not connect directly")),
+             qPrintable(passwordText(QStringLiteral("route_unavailable"), backend)));
+    QCOMPARE(passwordText(QStringLiteral("client_build_failed"),
+                          QStringLiteral("network route unavailable: x")),
+             passwordText(QStringLiteral("route_unavailable"), backend));
     const QString odd = passwordText(QStringLiteral("token=syl_abc <b>"), backend);
     QVERIFY2(!odd.contains(QLatin1String("syl_abc")) && !leaks(odd), qPrintable(odd));
     QVERIFY(!leaks(passwordText(QString(), backend)));

@@ -16,6 +16,8 @@ NetworkRouteController::NetworkRouteController(SettingsManager *settings, QObjec
                 &NetworkRouteController::refresh);
         connect(m_settings, &SettingsManager::accountsChanged, this,
                 &NetworkRouteController::refresh);
+        connect(m_settings, &SettingsManager::pendingNetworkRouteChanged, this,
+                &NetworkRouteController::refresh);
     }
     refresh();
 }
@@ -34,6 +36,16 @@ bool NetworkRouteController::available() const
 QVariantMap NetworkRouteController::route() const
 {
     return m_route;
+}
+
+QVariantMap NetworkRouteController::pendingRoute() const
+{
+    return m_pendingRoute;
+}
+
+bool NetworkRouteController::pendingConfigured() const
+{
+    return m_pendingConfigured;
 }
 
 QString NetworkRouteController::save(const QString &kind, const QString &host, int port,
@@ -60,16 +72,48 @@ QString NetworkRouteController::clear()
     return save(QStringLiteral("none"), {}, 0, {}, {}, false);
 }
 
+QString NetworkRouteController::savePending(const QString &kind, const QString &host, int port,
+                                            const QString &username, const QString &password,
+                                            bool replacePassword)
+{
+    if (!m_settings)
+        return QStringLiteral("no_account");
+    route::Route r;
+    r.kind = route::kindFromName(kind);
+    r.host = host;
+    r.port = port;
+    r.username = username;
+    const auto change = replacePassword ? route::PasswordChange::Replace
+                                        : route::PasswordChange::Keep;
+    const QString error = route::savePending(m_settings, m_settings->secretStore(), r,
+                                             change, password);
+    refresh();
+    return error;
+}
+
+QString NetworkRouteController::clearPending()
+{
+    return savePending(QStringLiteral("none"), {}, 0, {}, {}, false);
+}
+
 void NetworkRouteController::refresh()
 {
     const QVariantMap next = available()
         ? route::summary(m_settings, m_settings->secretStore(), userId())
         : QVariantMap{{QStringLiteral("kind"), QStringLiteral("none")}};
+    const QVariantMap nextPending = m_settings
+        ? route::pendingSummary(m_settings, m_settings->secretStore())
+        : QVariantMap{{QStringLiteral("kind"), QStringLiteral("none")}};
+    const bool nextPendingConfigured = route::pendingConfigured(m_settings);
     const QString uid = userId();
     const bool isAvailable = available();
-    if (next == m_route && uid == m_userId && isAvailable == m_available)
+    if (next == m_route && nextPending == m_pendingRoute
+        && nextPendingConfigured == m_pendingConfigured && uid == m_userId
+        && isAvailable == m_available)
         return;
     m_route = next;
+    m_pendingRoute = nextPending;
+    m_pendingConfigured = nextPendingConfigured;
     m_userId = uid;
     m_available = isAvailable;
     Q_EMIT changed();

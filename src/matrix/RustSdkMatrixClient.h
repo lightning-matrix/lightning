@@ -1074,6 +1074,10 @@ private:
     void applyStoreProtection(const QString &slug);
     void applyMediaStoreKey(const QString &slug);
     bool applyNetworkRoute(const QString &slug);
+    // Set only around a sign-in's handle creation: that handle takes the
+    // login screen's pending route instead of the saved account's, so a
+    // re-sign-in can change a dead proxy. Restore never sets it.
+    bool m_usePendingRouteForNextHandle = false;
     void refreshMediaKeepState();
     void setMediaKeepState(const QString &state);
     void releaseRustHandle();

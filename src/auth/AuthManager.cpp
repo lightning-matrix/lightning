@@ -91,6 +91,8 @@ AuthManager::AuthManager(MatrixClient *client, QObject *parent)
         m_serverCanCreate = haveDetails
             && details.value(QStringLiteral("oauthCanCreate")).toBool();
         const QUrl account(details.value(QStringLiteral("accountManagementUrl")).toString());
+        m_routeFailure = haveDetails
+            ? details.value(QStringLiteral("routeFailure")).toString() : QString();
         m_accountManagementUrl = haveDetails && account.scheme() == QLatin1String("https")
                 && !account.host().isEmpty() && account.userInfo().isEmpty()
             ? account.toString(QUrl::FullyEncoded) : QString();
@@ -377,6 +379,7 @@ void AuthManager::discoverAuthMethods(const QString &homeserver, bool force)
     m_serverReachable = true;
     m_serverInsecure = false;
     m_serverCanCreate = false;
+    m_routeFailure.clear();
     m_accountManagementUrl.clear();
     m_browserLoginUnavailable = false;
     m_discoveryState = typed.isEmpty() ? QStringLiteral("idle")
@@ -459,6 +462,8 @@ QString AuthManager::discoveryProblem() const
         return {};
     if (m_discoveredHomeserver.isEmpty())
         return QStringLiteral("not_an_address");
+    if (!m_serverReachable && !m_routeFailure.isEmpty())
+        return m_routeFailure;
     return m_serverReachable ? QStringLiteral("unsupported")
                              : QStringLiteral("unreachable");
 }
