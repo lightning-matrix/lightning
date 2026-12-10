@@ -41,6 +41,7 @@ use matrix_sdk::ruma::events::AnyTimelineEvent;
 use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::{OwnedEventId, UInt};
 use matrix_sdk::ruma::room_version_rules::RoomVersionRules;
+use matrix_sdk_base::linked_chunk::LinkedChunkId;
 use matrix_sdk_ui::eyeball_im::VectorDiff;
 use matrix_sdk_ui::timeline::Timeline;
 
@@ -85,9 +86,11 @@ struct PageUpdate {
     shown: bool,
     store_events: usize,
     network_events: usize,
+    sync_events: usize,
     saw_store: bool,
     saw_network: bool,
     unknown: bool,
+    lagged: bool,
 }
 
 fn inserted_count<T>(diffs: &[VectorDiff<T>]) -> usize {
@@ -246,7 +249,9 @@ fn drain_page_update(
                         page.saw_network = true;
                         page.network_events += count;
                     }
-                    EventsOrigin::Sync => {}
+                    EventsOrigin::Sync => {
+                        page.sync_events += count;
+                    }
                 }
             }
             Ok(_) => {}
@@ -254,6 +259,7 @@ fn drain_page_update(
             Err(TryRecvError::Lagged(_)) => {
                 page.shown = true;
                 page.unknown = true;
+                page.lagged = true;
             }
             Err(TryRecvError::Empty) | Err(TryRecvError::Closed) => break,
         }
@@ -292,6 +298,21 @@ const START_PROBE_LIMIT: u32 = 5;
 // Synapse gives `limit / 2` (rounded down) to `events_before`.
 const START_CONTEXT_LIMIT: u32 = 2;
 const START_PROBE_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// The number of gap chunks the SDK has actually persisted for this room.
+/// `ChunkMetadata::num_items == 0` is the SDK's own gap convention.
+pub(crate) async fn event_cache_gap_count(room: &matrix_sdk::Room) -> Option<usize> {
+    use matrix_sdk_base::event_cache::store::EventCacheStoreLockState;
+    let guard = match room.client().event_cache_store().lock().await {
+        Ok(EventCacheStoreLockState::Clean(guard)) => guard,
+        _ => return None,
+    };
+    let chunks = guard
+        .load_all_chunks_metadata(LinkedChunkId::Room(room.room_id()))
+        .await
+        .ok()?;
+    Some(chunks.iter().filter(|chunk| chunk.num_items == 0).count())
+}
 
 pub(crate) async fn walk_backwards(
     timeline: &Arc<Timeline>,
@@ -424,15 +445,36 @@ async fn walk_once(
     };
     let subscriber = Arc::new(tokio::sync::Mutex::new(subscriber));
     let deadline = tokio::time::Instant::now() + budget.max_time;
+    let room_hash = crate::redact_matrix_id(room.room_id().as_str());
+    let mut page_no = 0u32;
     walk_filtered_run(budget, still_wanted, || {
         let timeline = Arc::clone(timeline);
         let subscriber = Arc::clone(&subscriber);
         let rules = rules.clone();
         let trace = trace.cloned();
         let probe = probe.clone();
+        let room_hash = room_hash.clone();
+        page_no += 1;
+        let index = page_no;
         async move {
             let started = tokio::time::Instant::now();
             let before = probe.as_ref().map(|cache| cache.network_back_pagination_count());
+            let request_before = trace.as_ref().map(|_| {
+                crate::httptrace::message_requests(timeline.room().room_id().as_str())
+            });
+            let gap_before = if trace.is_some() {
+                event_cache_gap_count(timeline.room()).await
+            } else {
+                None
+            };
+            let cached_before = if trace.is_some() {
+                match timeline.room().event_cache().await {
+                    Ok((cache, _handles)) => cache.events().await.map(|e| e.len()).unwrap_or(0),
+                    Err(_) => 0,
+                }
+            } else {
+                0
+            };
             let result = paginate_within(&timeline, count, deadline, still_wanted).await;
             let elapsed_ms = started.elapsed().as_millis();
             let network_calls = match (before, probe.as_ref()) {
@@ -469,6 +511,30 @@ async fn walk_once(
                     network_calls,
                     elapsed_ms,
                 );
+                let cached_after = match timeline.room().event_cache().await {
+                    Ok((cache, _handles)) => cache.events().await.map(|e| e.len()).unwrap_or(0),
+                    Err(_) => 0,
+                };
+                let request_after =
+                    crate::httptrace::message_requests(timeline.room().room_id().as_str());
+                let gap_after = event_cache_gap_count(timeline.room()).await;
+                if still_wanted() {
+                    crate::ectrace::timeline_trace(&trace.events, format!(
+                        "timeline-cache page room={room_hash} open={} n={index} \
+                         requests={} store={} network={} sync={} shown={} lagged={} \
+                         gap_before={} gap_after={} cached_before={cached_before} \
+                         cached_after={cached_after} hit_start={hit_start} ms={elapsed_ms}",
+                        trace.room_gen,
+                        request_after.saturating_sub(request_before.unwrap_or(0)),
+                        page.store_events,
+                        page.network_events,
+                        page.sync_events,
+                        u8::from(page.shown),
+                        u8::from(page.lagged),
+                        gap_before.map_or(-1, |gaps| gaps as i64),
+                        gap_after.map_or(-1, |gaps| gaps as i64),
+                    ));
+                }
             }
             Ok::<_, matrix_sdk_ui::timeline::Error>(PageOutcome {
                 hit_start,

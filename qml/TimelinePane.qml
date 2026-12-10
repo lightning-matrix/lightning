@@ -813,6 +813,12 @@ Rectangle {
     Connections {
         target: pane
         function onTargetChanged() {
+            if (timeline.cacheTrace) {
+                timeline.cacheTraceOpenedAt = Date.now()
+                timeline.cacheTraceOpenId = 0
+                timeline.cacheTracePresented = false
+                timeline.cacheTraceSource = ""
+            }
             refreshCurrentRoom()
             snapshotOpenedUnread()
             if (root.findOpen) {
@@ -3010,7 +3016,10 @@ Rectangle {
                                 pane.timeline.firstUnreadRow)
                 }
                 onFirstUnreadOnScreenChanged: noteFirstUnreadSeen()
-                onPresentationReadyChanged: noteFirstUnreadSeen()
+                onPresentationReadyChanged: {
+                    noteFirstUnreadSeen()
+                    noteCacheTracePresented()
+                }
                 onFirstUnreadLoadedChanged: {
                     if (!firstUnreadLoaded) {
                         firstUnreadSeen = false
@@ -4345,6 +4354,30 @@ Rectangle {
                     && (wheelAnimating || scrollSettleTimer.running)
 
                 readonly property bool scrollTrace: pane.timelineScroll.scrollTraceEnabled
+                readonly property bool cacheTrace: pane.timelineScroll.cacheTraceEnabled
+                property double cacheTraceOpenedAt: 0
+                property double cacheTraceOpenId: 0
+                property bool cacheTracePresented: false
+                property string cacheTraceSource: ""
+                function noteCacheTracePresented() {
+                    if (!cacheTrace || cacheTracePresented || cacheTraceOpenId <= 0
+                            || presentationResetPending || presentationGeometryStale
+                            || !presentationReady || count <= 0 || contentHeight <= 0)
+                        return
+                    cacheTracePresented = true
+                    var elapsed = cacheTraceOpenedAt > 0
+                            ? Date.now() - cacheTraceOpenedAt : -1
+                    var cached = pane.timeline ? pane.timeline.resetCachedItems : 0
+                    cacheTraceSource = cached > 1 ? "cache" : "fill"
+                    console.info("timeline-cache first-presented"
+                        + " open=" + cacheTraceOpenId
+                        + " ms=" + elapsed
+                        + " rows=" + count
+                        + " cached=" + cached
+                        + " source=" + cacheTraceSource
+                        + " contentH=" + Math.round(contentHeight)
+                        + " height=" + Math.round(height))
+                }
                 property int perfMediaCached: 0
                 property int perfPreviewRefreshes: 0
                 function notePreviewRefresh() {
@@ -5427,6 +5460,7 @@ Rectangle {
                 onContentHeightChanged: {
                     contentHeightSeen = contentHeight
                     presentationGeometryStale = false
+                    noteCacheTracePresented()
                     if (mediaBandOpen && !userScrollActive)
                         mediaBandGrowth.start()
                     scheduleVisibleRowRange()
@@ -5622,6 +5656,7 @@ Rectangle {
                 onCountChanged: {
                     scheduleVisibleRowRange()
                     recomputePresentationReady()
+                    noteCacheTracePresented()
                     if (stickToBottom) scrollToEndTimer.restart()
                 }
                 onMovementEnded: {
@@ -5631,6 +5666,13 @@ Rectangle {
                     captureViewAnchor()
                 }
                 Component.onCompleted: {
+                    if (cacheTrace) {
+                        cacheTraceOpenedAt = Date.now()
+                        cacheTraceOpenId = pane.timeline
+                                ? pane.timeline.resetOpenId : 0
+                        cacheTracePresented = false
+                        cacheTraceSource = ""
+                    }
                     refreshMediaBand()
                     if (!presentationResetPending && pane.visible
                             && !root.paneUnavailable && !root.paneLoading
@@ -5654,6 +5696,17 @@ Rectangle {
                     target: pane.timeline
                     function onModelAboutToBeReset() {
                         timeline.presentationResetHadRows = timeline.count > 0
+                    }
+                    function onResetOpenIdChanged() {
+                        if (!timeline.cacheTrace)
+                            return
+                        var id = pane.timeline.resetOpenId
+                        if (id === 0 || id === timeline.cacheTraceOpenId)
+                            return
+                        timeline.cacheTraceOpenId = id
+                        timeline.cacheTraceOpenedAt = Date.now()
+                        timeline.cacheTracePresented = false
+                        timeline.cacheTraceSource = ""
                     }
                     function onModelReset() {
                         timeline.cancelWheelMotion()

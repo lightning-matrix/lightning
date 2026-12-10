@@ -124,6 +124,18 @@ public:
         return {};
     }
     virtual QList<TimelineEvent> timeline(const QString &roomId) const = 0;
+    // Metadata belongs only to the timelineReset signal that carries it.
+    virtual int timelineResetCachedItems(const QString &roomId) const
+    {
+        Q_UNUSED(roomId);
+        return 0;
+    }
+    // The reset's open identifier; valid only during its timelineReset signal.
+    virtual quint64 timelineResetOpenId(const QString &roomId) const
+    {
+        Q_UNUSED(roomId);
+        return 0;
+    }
 
     virtual QString displayNameFor(const QString &roomId, const QString &userId) const = 0;
     virtual QString avatarMxcFor(const QString &roomId, const QString &userId) const = 0;

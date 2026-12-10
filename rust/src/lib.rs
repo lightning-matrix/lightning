@@ -90,6 +90,7 @@ mod ignore;
 mod iotrace;
 mod ectrace;
 mod expiry;
+mod httptrace;
 mod labs;
 mod bgsession;
 mod pushrules;
@@ -1512,37 +1513,57 @@ fn install_panic_hook() {
 
 fn install_sdk_tracing() {
     use std::sync::Once;
+    use tracing_subscriber::filter::{LevelFilter, Targets};
+    use tracing_subscriber::layer::{Layer, SubscriberExt};
+    use tracing_subscriber::util::SubscriberInitExt;
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         let requested = match std::env::var("LIGHTNING_RUST_LOG") {
-            Ok(value) if !value.trim().is_empty() => value,
-            _ => return,
+            Ok(value) if !value.trim().is_empty() => Some(value),
+            _ => None,
         };
-        let directives = if requested.trim() == "1" {
-            "matrix_sdk_crypto=debug,matrix_sdk_base=info,matrix_sdk=info,\
-             matrix_sdk_ui=warn"
-                .replace(char::is_whitespace, "")
-        } else {
-            requested
-        };
-        let directives = clamp_transport_tracing(&directives);
-        let filter = match tracing_subscriber::EnvFilter::try_new(&directives) {
-            Ok(filter) => filter,
-            Err(err) => {
-                eprintln!(
-                    "LIGHTNING_RUST_LOG is not a valid filter ({err}); \
-                     SDK tracing stays off"
-                );
-                return;
+        let timeline = crate::ectrace::timeline_enabled();
+        if requested.is_none() && !timeline {
+            return;
+        }
+        let filter = requested.as_ref().and_then(|requested| {
+            let directives = if requested.trim() == "1" {
+                "matrix_sdk_crypto=debug,matrix_sdk_base=info,matrix_sdk=info,\
+                 matrix_sdk_ui=warn"
+                    .replace(char::is_whitespace, "")
+            } else {
+                requested.clone()
+            };
+            let directives = clamp_transport_tracing(&directives);
+            match tracing_subscriber::EnvFilter::try_new(&directives) {
+                Ok(filter) => Some(filter),
+                Err(err) => {
+                    eprintln!(
+                        "LIGHTNING_RUST_LOG is not a valid filter ({err}); \
+                         SDK tracing stays off"
+                    );
+                    None
+                }
             }
-        };
-        if tracing_subscriber::fmt()
-            .with_env_filter(filter)
-            .with_writer(std::io::stderr)
+        });
+        let fmt_layer = filter.map(|filter| {
+            tracing_subscriber::fmt::layer()
+                .with_writer(std::io::stderr)
+                .with_filter(filter)
+        });
+        // /messages is sent from its own span; keep it visible under any user filter.
+        let http_layer = timeline.then(|| {
+            crate::httptrace::HttpTraceLayer.with_filter(
+                Targets::new().with_target("matrix_sdk::http_client", LevelFilter::INFO),
+            )
+        });
+        let installed = tracing_subscriber::registry()
+            .with(fmt_layer)
+            .with(http_layer)
             .try_init()
-            .is_ok()
-        {
-            eprintln!("matrix-sdk tracing enabled: {directives}");
+            .is_ok();
+        if installed && requested.is_some() {
+            eprintln!("matrix-sdk tracing enabled");
         }
     });
 }
@@ -10468,13 +10489,16 @@ fn spawn_unread_gap_watch(
 ) -> tokio::task::JoinHandle<()> {
     let lifecycle = timelines.lifecycle();
     let alive = Arc::clone(timelines);
-    spawn_unread_gap_watch_on(
+    let trace_registry =
+        ectrace::timeline_enabled().then(|| (Arc::clone(timelines), lifecycle));
+    spawn_unread_gap_watch_impl(
         client,
         events,
         client.subscribe_to_all_room_updates(),
         Arc::clone(notify),
         lifecycle,
         move || alive.lifecycle_current(lifecycle),
+        trace_registry,
     )
 }
 
@@ -10501,13 +10525,35 @@ async fn drain_queued_gaps(
     }
 }
 
+#[cfg(test)]
 fn spawn_unread_gap_watch_on(
+    client: &Client,
+    events: &Arc<Mutex<VecDeque<String>>>,
+    updates: tokio::sync::broadcast::Receiver<matrix_sdk::sync::RoomUpdates>,
+    notify: Arc<syncnotify::SyncNotify>,
+    lifecycle: u64,
+    current: impl Fn() -> bool + Send + Sync + 'static,
+    trace_registry: Option<(Arc<timeline::TimelineRegistry>, u64)>,
+) -> tokio::task::JoinHandle<()> {
+    spawn_unread_gap_watch_impl(
+        client,
+        events,
+        updates,
+        notify,
+        lifecycle,
+        current,
+        trace_registry,
+    )
+}
+
+fn spawn_unread_gap_watch_impl(
     client: &Client,
     events: &Arc<Mutex<VecDeque<String>>>,
     mut updates: tokio::sync::broadcast::Receiver<matrix_sdk::sync::RoomUpdates>,
     notify: Arc<syncnotify::SyncNotify>,
     lifecycle: u64,
     current: impl Fn() -> bool + Send + Sync + 'static,
+    trace_registry: Option<(Arc<timeline::TimelineRegistry>, u64)>,
 ) -> tokio::task::JoinHandle<()> {
     use tokio::sync::broadcast::error::RecvError;
     use tokio::time::Instant;
@@ -10547,6 +10593,11 @@ fn spawn_unread_gap_watch_on(
                         .into_iter()
                         .filter_map(|(room_id, update)| {
                             let room = client.get_room(&room_id)?;
+                            if update.timeline.limited {
+                                if let Some((registry, lifecycle)) = &trace_registry {
+                                    registry.note_limited_sync(room_id.as_str(), *lifecycle);
+                                }
+                            }
                             gap_may_hide_unread(&room, update.timeline).then_some(room)
                         })
                         .collect(),

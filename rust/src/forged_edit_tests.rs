@@ -438,7 +438,7 @@ async fn dropped_room_updates_sweep_the_rooms_that_hold_unread_events() {
     }
     let events: Queue = Arc::new(Mutex::new(VecDeque::new()));
     let notify = Arc::new(syncnotify::SyncNotify::default());
-    let watch = spawn_unread_gap_watch_on(&client, &events, receiver, notify, 0, || true);
+    let watch = spawn_unread_gap_watch_on(&client, &events, receiver, notify, 0, || true, None);
     let rows = || -> Vec<serde_json::Value> {
         events.lock().unwrap().iter().map(|raw| serde_json::from_str(raw).unwrap()).collect()
     };
