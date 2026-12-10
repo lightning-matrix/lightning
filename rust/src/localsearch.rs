@@ -337,6 +337,9 @@ fn recover_interrupted_rebuild(store_dir: &Path) -> Result<(), String> {
     if std::fs::metadata(&backup).is_ok() && !path_exists(&main) {
         restore_db_files(&backup, &main)?;
     }
+    if path_exists(&main) && !is_plaintext_sqlite(&main)? {
+        remove_db_files(&backup)?;
+    }
     // A process that stopped mid-rebuild cannot leave a ready or rebuilding
     // status behind; the next successful open writes `ready` itself.
     if read_rebuild_status(store_dir) == Some(RebuildState::Rebuilding) {
@@ -4624,6 +4627,27 @@ mod search_key_tests {
         let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x86)), true).unwrap();
         assert_eq!(ix.search("completed", "", 10, 0).unwrap().len(), 1);
         drop(ix);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_locked_reopen_removes_the_plaintext_backup_of_an_encrypted_index() {
+        if !enabled() {
+            return;
+        }
+        let dir = scratch("locked-backup-cleanup");
+        {
+            let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x88)), true).unwrap();
+            add(&ix, "$keep", "a completed encrypted index");
+        }
+        let main = dir.join(INDEX_FILE);
+        let before = std::fs::read(&main).unwrap();
+        let backup = dir.join(BACKUP_FILE);
+        std::fs::write(&backup, b"SQLite format 3\0plaintext sentinel").unwrap();
+        write_rebuild_status(&dir, RebuildState::Rebuilding, 0, 0).unwrap();
+        assert!(SearchIndex::open_with(&dir, &SearchAccess::Locked, false).is_err());
+        assert!(!backup.exists(), "the plaintext backup survived a locked reopen");
+        assert_eq!(std::fs::read(&main).unwrap(), before);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

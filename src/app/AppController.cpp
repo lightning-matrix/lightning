@@ -2966,8 +2966,16 @@ true, ringSeconds, acceptOffered,
             m_resourcePolicy->prefetchAllowed());
         const auto permits = m_resourcePolicy->workPermits();
         m_mediaBridge->setWorkPermits(permits);
-        composer()->attachments()->setWorkPermits(permits);
-        thread()->attachments()->setWorkPermits(permits);
+        if (m_panes) {
+            for (ConversationPane *pane : m_panes->panes()) {
+                if (!pane)
+                    continue;
+                if (pane->composer() && pane->composer()->attachments())
+                    pane->composer()->attachments()->setWorkPermits(permits);
+                if (pane->thread() && pane->thread()->attachments())
+                    pane->thread()->attachments()->setWorkPermits(permits);
+            }
+        }
     };
     connect(m_resourcePolicy.get(), &lightning::ResourcePolicy::changed,
             this, applyResourcePolicy);
@@ -4482,6 +4490,11 @@ PaneManager *AppController::panes() const
     return m_panes.get();
 }
 
+std::shared_ptr<lightning::WorkPermits> AppController::workPermitsForTest() const
+{
+    return m_resourcePolicy ? m_resourcePolicy->workPermits() : nullptr;
+}
+
 WorkspaceController *AppController::workspaces() const
 {
     return m_workspaces.get();
@@ -4635,6 +4648,10 @@ void AppController::wireExtraPane(ConversationPane *pane)
     thread->setClient(m_client.get());
     thread->setDraftStore(m_draftStore.get());
     thread->attachments()->setStagedImages(&m_stagedImages);
+    if (m_resourcePolicy) {
+        composer->attachments()->setWorkPermits(m_resourcePolicy->workPermits());
+        thread->attachments()->setWorkPermits(m_resourcePolicy->workPermits());
+    }
     thread->model()->setInlineImageAspect(inlineAspect);
     thread->model()->setInlineImageResolver(inlineResolver);
     thread->model()->setSenderGroupWindowSeconds(groupWindow);

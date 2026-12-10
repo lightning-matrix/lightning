@@ -163,6 +163,7 @@
 namespace lightning {
 class MouseNavigationFilter;
 class ResourcePolicy;
+class WorkPermits;
 }
 
 class CallCaptionController;
@@ -783,6 +784,7 @@ public:
     void armRestoreForTest(const QString &roomId) { armRestoreRoom(roomId); }
     NotificationManager *notificationsForTest() const
     { return m_notifications.get(); }
+    std::shared_ptr<lightning::WorkPermits> workPermitsForTest() const;
     lightning::accounts::SessionPool *sessionPoolForTest() const
     { return m_sessionPool.get(); }
     const lightning::accounts::RevocationProofs &revocationProofsForTest() const
