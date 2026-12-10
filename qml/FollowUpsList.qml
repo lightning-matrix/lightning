@@ -11,6 +11,7 @@ ListView {
 
     property var followUps: typeof app !== "undefined" ? app.followUps : null
     property var activity: null
+    property Item pointerResult: null
     signal entryOpened()
 
     function timeLabel(ms) {
@@ -42,6 +43,10 @@ ListView {
         list.activity.openEvent(item.roomId, item.eventId, item.threadRootId || "")
         list.entryOpened()
     }
+    function openCurrent() {
+        if (list.currentItem)
+            list.openItem(list.currentItem.modelData)
+    }
 
     clip: true
     spacing: AppTheme.spacing4
@@ -50,8 +55,8 @@ ListView {
     currentIndex: 0
     Accessible.role: Accessible.List
     Accessible.name: qsTr("To do")
-    Keys.onReturnPressed: if (currentItem) list.openItem(currentItem.modelData)
-    Keys.onEnterPressed: if (currentItem) list.openItem(currentItem.modelData)
+    Keys.onReturnPressed: list.openCurrent()
+    Keys.onEnterPressed: list.openCurrent()
     ScrollBar.vertical: ScrollBar { }
 
     delegate: Rectangle {
@@ -62,15 +67,16 @@ ListView {
         width: list.width
         implicitHeight: rowContent.implicitHeight + AppTheme.spacing12 * 2
         radius: AppTheme.radiusTile
-        color: rowHover.hovered ? AppTheme.stormSelection : AppTheme.stormInset
-        border.width: row.ListView.isCurrentItem && list.activeFocus ? 2 : 1
+        readonly property bool pointerHighlighted:
+            list.pointerResult === row && row.ListView.isCurrentItem
+        color: pointerHighlighted ? AppTheme.stormSelection : AppTheme.stormInset
+        border.width: row.ListView.isCurrentItem && list.activeFocus && !pointerHighlighted ? 2 : 1
         border.color: AppTheme.stormBorder
         readonly property real due: list.reminderDue(modelData.roomId, modelData.eventId)
         Accessible.role: Accessible.Button
         Accessible.name: list.fill(qsTr("%1 in %2"),
                                    [list.stateLabel(modelData.state), modelData.roomName])
         Accessible.onPressAction: list.openItem(modelData)
-        HoverHandler { id: rowHover }
         TapHandler {
             gesturePolicy: TapHandler.WithinBounds
             onTapped: {
