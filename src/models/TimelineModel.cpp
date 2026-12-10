@@ -2081,6 +2081,8 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
             return false;
         if (replySenderUserId(e) == m_selfUserId)
             return true;
+        if (!e.replyToSenderId.isEmpty())
+            return false;
         const auto *target = eventForId(e.replyToEventId);
         return target && target->sender == m_selfUserId;
     }
