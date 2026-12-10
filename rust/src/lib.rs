@@ -544,7 +544,18 @@ impl RustClient {
         let room = client.as_ref()?.get_room(room_id)?;
         let sink = document_events::WorkerSink::new(worker, &room, actor_nonce);
         let input = self.document_events.activate(&room, root_id, generation, sink);
-        input.attach(self.runtime.spawn(input.clone().watch_room(room)).abort_handle());
+        let watch_input = input.clone();
+        let watch_room = room.clone();
+        let catch_input = input.clone();
+        let catch_room = room.clone();
+        let open_task = async move {
+            let watch = watch_input.watch_room(watch_room);
+            let catch_up = async move {
+                document_events::history::catch_up(&catch_input, &catch_room).await
+            };
+            tokio::join!(watch, catch_up);
+        };
+        input.attach(self.runtime.spawn(open_task).abort_handle());
         Some(input)
     }
 

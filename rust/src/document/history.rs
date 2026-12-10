@@ -20,7 +20,7 @@ use matrix_sdk::{
     },
     room::{IncludeRelations, RelationsOptions},
     ruma::{
-        api::Direction,
+        api::{error::ErrorKind, Direction},
         events::relation::RelationType,
         EventId, OwnedEventId, UInt,
     },
@@ -35,7 +35,7 @@ use crate::{
     timeline::is_redacted,
 };
 
-use super::{Accepted, Delivery, DocumentInput, DocumentSink, SdkSource};
+use super::{Accepted, Delivery, DocumentInput, DocumentSink, RootState, SdkSource};
 
 /// Why the relation walk could not establish complete coverage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,6 +49,8 @@ pub(crate) enum Stop {
     LiveLag,
     StaleGeneration,
     Unavailable,
+    Conflicted,
+    Redacted,
 }
 
 impl Stop {
@@ -63,6 +65,8 @@ impl Stop {
             Self::LiveLag => "live_lag",
             Self::StaleGeneration => "stale_generation",
             Self::Unavailable => "unavailable",
+            Self::Conflicted => "conflicted",
+            Self::Redacted => "redacted",
         }
     }
 }
@@ -185,7 +189,7 @@ impl<'r> RelationSource for RoomRelations<'r> {
             .await
             {
                 Err(_) => Err(Stop::Timeout),
-                Ok(Err(_)) => Err(Stop::Unsupported),
+                Ok(Err(err)) => Err(relations_error(&err)),
                 Ok(Ok(relations)) => Ok(RelationsPage {
                     events: relations.chunk,
                     next_batch: relations.next_batch_token,
@@ -200,6 +204,45 @@ struct Live {
     cache: RoomEventCache,
     subscriber: RoomEventCacheSubscriber,
     initial: Vec<TimelineEvent>,
+}
+
+enum LiveSeam {
+    Subscribed(Live),
+    Failed,
+    #[cfg(test)]
+    Empty,
+    #[cfg(test)]
+    Lagged,
+}
+
+fn error_status(err: &matrix_sdk::Error) -> Option<u16> {
+    err.as_client_api_error().map(|api| api.status_code.as_u16())
+}
+
+fn relations_error(err: &matrix_sdk::Error) -> Stop {
+    if matches!(err, matrix_sdk::Error::Timeout) {
+        return Stop::Timeout;
+    }
+    if matches!(err.client_api_error_kind(), Some(ErrorKind::Unrecognized))
+        || matches!(error_status(err), Some(404 | 405))
+    {
+        Stop::Unsupported
+    } else {
+        Stop::Unavailable
+    }
+}
+
+fn root_error(err: &matrix_sdk::Error) -> Stop {
+    if matches!(err, matrix_sdk::Error::Timeout) {
+        return Stop::Timeout;
+    }
+    if matches!(err.client_api_error_kind(), Some(ErrorKind::Unrecognized))
+        || matches!(error_status(err), Some(405))
+    {
+        Stop::Unsupported
+    } else {
+        Stop::Unavailable
+    }
 }
 
 async fn subscribe_live(room: &Room) -> Option<Live> {
@@ -228,7 +271,10 @@ pub(crate) async fn catch_up_with_limits<S: DocumentSink + Send + 'static>(
     limits: Limits,
 ) -> Report {
     let root_id = input.identity.root_id.clone();
-    let live = subscribe_live(room).await;
+    let live = match subscribe_live(room).await {
+        Some(live) => LiveSeam::Subscribed(live),
+        None => LiveSeam::Failed,
+    };
     let _ = room.request_encryption_state().await;
     let loaded = tokio::time::timeout(
         limits.page_timeout,
@@ -239,8 +285,8 @@ pub(crate) async fn catch_up_with_limits<S: DocumentSink + Send + 'static>(
         Err(_) => {
             return settle(input, Coverage::Incomplete(Stop::Timeout), Report::default());
         }
-        Ok(Err(_)) => {
-            return settle(input, Coverage::Incomplete(Stop::Unsupported), Report::default());
+        Ok(Err(err)) => {
+            return settle(input, Coverage::Incomplete(root_error(&err)), Report::default());
         }
         Ok(Ok(event)) => event,
     };
@@ -257,7 +303,7 @@ async fn run<S: DocumentSink + Send + 'static>(
     room: &Room,
     root_event: &TimelineEvent,
     source: &mut dyn RelationSource,
-    mut live: Option<Live>,
+    mut live: LiveSeam,
     limits: Limits,
 ) -> Report {
     let mut report = Report::default();
@@ -271,42 +317,68 @@ async fn run<S: DocumentSink + Send + 'static>(
         return report;
     }
 
-    let cached = live
-        .as_ref()
-        .map(|live| live.initial.clone())
-        .unwrap_or_default();
+    let live_failed = matches!(live, LiveSeam::Failed);
+    #[cfg(test)]
+    let live_lagged = matches!(live, LiveSeam::Lagged);
+    #[cfg(not(test))]
+    let live_lagged = false;
     let mut stop = None;
-    for (index, event) in cached.iter().enumerate() {
-        if index >= limits.max_events {
-            stop = Some(Stop::Cap);
-            break;
-        }
-        observe(input, room, &mut report, &mut stop, Origin::Live, event);
-        if stop.is_some() {
-            break;
-        }
+    let mut versions = Vec::new();
+
+    if root_event.kind.is_utd() {
+        report.undecryptable += 1;
+        stop = Some(Stop::DecryptionFailure);
+    } else {
+        let delivery = input.admit(
+            room,
+            SdkSource::Fetched(&input.identity.root_id),
+            root_event,
+        );
+        let event_type = root_event
+            .raw()
+            .get_field::<String>("type")
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let root_id = input.identity.root_id.as_str();
+        record_delivery(
+            &mut report,
+            delivery,
+            root_id,
+            root_id,
+            &event_type,
+            &mut stop,
+        );
     }
 
     if stop.is_none() {
-        if root_event.kind.is_utd() {
-            report.undecryptable += 1;
-            stop = Some(Stop::DecryptionFailure);
-        } else {
-            let delivery = input.admit(
-                room,
-                SdkSource::Fetched(&input.identity.root_id),
-                root_event,
-            );
-            record(&mut report, delivery);
-            if matches!(delivery, Delivery::StaleGeneration) {
-                stop = Some(Stop::StaleGeneration);
+        let cached = match &live {
+            LiveSeam::Subscribed(inner) => inner.initial.clone(),
+            _ => Vec::new(),
+        };
+        let mut relevant = 0usize;
+        for event in &cached {
+            if !cached_relevant(event) {
+                continue;
+            }
+            relevant += 1;
+            if relevant > limits.max_events {
+                stop = Some(Stop::Cap);
+                break;
+            }
+            if is_version(event) {
+                versions.push(event.clone());
+            } else {
+                observe(input, room, &mut report, &mut stop, Origin::Live, event);
+            }
+            if stop.is_some() {
+                break;
             }
         }
     }
 
     let mut token = None;
     let mut seen_tokens = HashSet::new();
-    let mut versions = Vec::new();
     let mut complete = false;
     while stop.is_none() {
         if report.pages >= limits.max_pages {
@@ -317,12 +389,21 @@ async fn run<S: DocumentSink + Send + 'static>(
             stop = Some(Stop::StaleGeneration);
             break;
         }
-        let page = match source.next_page(token.clone()).await {
-            Ok(page) => page,
-            Err(reason) => {
+        let page = match tokio::time::timeout(
+            limits.page_timeout,
+            source.next_page(token.clone()),
+        )
+        .await
+        {
+            Err(_) => {
+                stop = Some(Stop::Timeout);
+                break;
+            }
+            Ok(Err(reason)) => {
                 stop = Some(reason);
                 break;
             }
+            Ok(Ok(page)) => page,
         };
         if !current(input) {
             stop = Some(Stop::StaleGeneration);
@@ -385,19 +466,15 @@ async fn run<S: DocumentSink + Send + 'static>(
     }
 
     if stop.is_none() {
-        if let Some(live) = live.as_mut() {
-            drain_live(input, room, live, &mut report, &mut stop, limits).await;
+        if let LiveSeam::Subscribed(inner) = &mut live {
+            drain_live(input, room, inner, &mut report, &mut stop, limits).await;
         }
     }
-    if stop.is_none() {
-        match input.with_scope(|scope| scope.reducer.sink.pending_changes()) {
-            Some(0) => {}
-            Some(pending) => {
-                report.pending_dependencies = pending;
-                stop = Some(Stop::MissingDependency);
-            }
-            None => stop = Some(Stop::StaleGeneration),
-        }
+    if stop.is_none() && live_failed {
+        stop = Some(Stop::Unavailable);
+    }
+    if stop.is_none() && live_lagged {
+        stop = Some(Stop::LiveLag);
     }
 
     let coverage = match stop {
@@ -422,16 +499,48 @@ fn settle_report<S: DocumentSink>(
     report: &mut Report,
 ) -> Report {
     let settled = input.with_scope(|scope| {
-        if !coverage.is_complete() {
-            scope.reducer.mark_incomplete();
+        let reducer = &mut scope.reducer;
+        if coverage.is_complete() {
+            if let Coverage::Incomplete(reason) = reducer.history {
+                reducer.mark_incomplete();
+                reducer.history = Coverage::Incomplete(reason);
+                return reducer.history;
+            }
+            let root_state = reducer.root_state(&reducer.root_id);
+            if root_state != Some(RootState::Open) {
+                let reason = match root_state {
+                    Some(RootState::Redacted) => Stop::Redacted,
+                    Some(RootState::Conflicted) => Stop::Conflicted,
+                    _ => Stop::Unavailable,
+                };
+                reducer.mark_incomplete();
+                reducer.history = Coverage::Incomplete(reason);
+                return reducer.history;
+            }
+            match reducer.sink.pending_changes() {
+                Ok(0) => {
+                    reducer.history = Coverage::Complete;
+                    Coverage::Complete
+                }
+                Ok(pending) => {
+                    report.pending_dependencies = pending;
+                    reducer.mark_incomplete();
+                    reducer.history = Coverage::Incomplete(Stop::MissingDependency);
+                    reducer.history
+                }
+                Err(_) => {
+                    reducer.mark_incomplete();
+                    reducer.history = Coverage::Incomplete(Stop::Unavailable);
+                    reducer.history
+                }
+            }
+        } else {
+            reducer.mark_incomplete();
+            reducer.history = coverage;
+            coverage
         }
-        scope.reducer.history = coverage;
     });
-    report.coverage = if settled.is_some() {
-        coverage
-    } else {
-        Coverage::Incomplete(Stop::StaleGeneration)
-    };
+    report.coverage = settled.unwrap_or(Coverage::Incomplete(Stop::StaleGeneration));
     report.clone()
 }
 
@@ -439,6 +548,53 @@ fn current<S: DocumentSink>(input: &DocumentInput<S>) -> bool {
     input
         .with_scope(|scope| !scope.reducer.is_retired())
         .unwrap_or(false)
+}
+
+fn cached_relevant(event: &TimelineEvent) -> bool {
+    let Some(event_type) = event
+        .raw()
+        .get_field::<String>("type")
+        .ok()
+        .flatten()
+    else {
+        return false;
+    };
+    if event.kind.is_utd() {
+        return matches!(
+            ProductEventKind::from_event_type(&event_type),
+            Ok(ProductEventKind::Document
+                | ProductEventKind::DocumentChange
+                | ProductEventKind::DocumentVersion)
+        );
+    }
+    super::is_document_delivery(&event_type, is_redacted(event.raw()))
+}
+
+fn record_delivery(
+    report: &mut Report,
+    delivery: Delivery,
+    root_id: &str,
+    event_id: &str,
+    event_type: &str,
+    stop: &mut Option<Stop>,
+) {
+    record(report, delivery);
+    if stop.is_some() {
+        return;
+    }
+    *stop = match delivery {
+        Delivery::Conflicted
+        | Delivery::Accepted(Accepted::Change(ApplyOutcome::Conflicted)) => {
+            Some(Stop::Conflicted)
+        }
+        Delivery::Accepted(Accepted::Redacted)
+            if event_id == root_id
+                || event_type == ProductEventKind::DocumentChange.event_type() =>
+        {
+            Some(Stop::Redacted)
+        }
+        _ => None,
+    };
 }
 
 fn is_version(event: &TimelineEvent) -> bool {
@@ -496,8 +652,17 @@ fn observe<S: DocumentSink>(
     let delivery = input.admit(room, source, event);
     if matches!(delivery, Delivery::StaleGeneration) {
         *stop = Some(Stop::StaleGeneration);
+        record(report, delivery);
+        return;
     }
-    record(report, delivery);
+    record_delivery(
+        report,
+        delivery,
+        input.identity.root_id.as_str(),
+        event_id.as_str(),
+        &event_type,
+        stop,
+    );
 }
 
 fn record(report: &mut Report, delivery: Delivery) {
@@ -585,6 +750,11 @@ async fn process_update<S: DocumentSink + Send + 'static>(
             _ => continue,
         };
         for event in values {
+            if event.kind.is_utd() {
+                report.undecryptable += 1;
+                *stop = Some(Stop::DecryptionFailure);
+                return;
+            }
             let raw = event.raw();
             let event_type = raw
                 .get_field::<String>("type")
@@ -764,6 +934,37 @@ mod tests {
         )
     }
 
+    fn empty_live() -> LiveSeam {
+        LiveSeam::Empty
+    }
+
+    fn conflicting_pair(
+        init: &[u8],
+        creator: &ActorId,
+    ) -> (Vec<u8>, Vec<u8>) {
+        let author = derive_actor(ROOM, DOC_UUID, BOB, BOB_NONCE).unwrap();
+        let mut left = DocumentEngine::open(init, creator, author.clone()).unwrap();
+        let left_change = left.splice_utf16(0, 0, "left").unwrap().unwrap();
+        let mut right = DocumentEngine::open(init, creator, author).unwrap();
+        let right_change = right.splice_utf16(0, 0, "right").unwrap().unwrap();
+        assert_ne!(left_change.hash, right_change.hash);
+        (left_change.bytes, right_change.bytes)
+    }
+
+    fn sdk_redacted_event(id: &str, ty: &str, sender: &str) -> TimelineEvent {
+        let raw = serde_json::value::to_raw_value(&json!({
+            "event_id": id, "type": ty, "sender": sender, "room_id": ROOM,
+            "origin_server_ts": 2, "content": {},
+            "unsigned": {
+                "redacted_because": {
+                    "type": "m.room.redaction", "sender": sender, "content": {},
+                },
+            },
+        }))
+        .unwrap();
+        TimelineEvent::from_plaintext(Raw::from_json(raw))
+    }
+
     fn fast() -> Limits {
         Limits {
             page_limit: 50,
@@ -859,11 +1060,12 @@ mod tests {
             self.invalidations += 1;
         }
 
-        fn pending_changes(&mut self) -> usize {
-            self.engine
+        fn pending_changes(&mut self) -> Result<usize, ()> {
+            Ok(self
+                .engine
                 .as_ref()
                 .map(DocumentEngine::pending_changes)
-                .unwrap_or(0)
+                .unwrap_or(0))
         }
     }
 
@@ -925,8 +1127,8 @@ mod tests {
             self.invalidations += 1;
         }
 
-        fn pending_changes(&mut self) -> usize {
-            self.pending
+        fn pending_changes(&mut self) -> Result<usize, ()> {
+            Ok(self.pending)
         }
     }
 
@@ -1036,6 +1238,55 @@ mod tests {
         }
     }
 
+    struct DelaySource;
+
+    impl RelationSource for DelaySource {
+        fn next_page<'a>(
+            &'a mut self,
+            _from: Option<String>,
+        ) -> BoxFuture<'a, Result<RelationsPage, Stop>> {
+            Box::pin(async move {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                Ok(RelationsPage {
+                    events: Vec::new(),
+                    next_batch: None,
+                })
+            })
+        }
+    }
+
+    struct SaveOnFetchSource {
+        cache: RoomEventCache,
+        event: TimelineEvent,
+        pages: VecDeque<RelationsPage>,
+        saved: bool,
+    }
+
+    impl RelationSource for SaveOnFetchSource {
+        fn next_page<'a>(
+            &'a mut self,
+            _from: Option<String>,
+        ) -> BoxFuture<'a, Result<RelationsPage, Stop>> {
+            let cache = if self.saved {
+                None
+            } else {
+                self.saved = true;
+                Some(self.cache.clone())
+            };
+            let event = self.event.clone();
+            let page = self.pages.pop_front().unwrap_or(RelationsPage {
+                events: Vec::new(),
+                next_batch: None,
+            });
+            Box::pin(async move {
+                if let Some(cache) = cache {
+                    cache.save_events([event]).await;
+                }
+                Ok(page)
+            })
+        }
+    }
+
     fn page(events: Vec<TimelineEvent>, next_batch: Option<&str>) -> RelationsPage {
         RelationsPage {
             events,
@@ -1070,7 +1321,7 @@ mod tests {
         let scopes = DocumentEvents::default();
         let input = scopes.activate(&room, EventId::parse(ROOT_ID).unwrap(), 1, RealSink::default());
         let mut source = FakeSource::new(pages());
-        let report = run(&input, &room, &root_event, &mut source, None, fast()).await;
+        let report = run(&input, &room, &root_event, &mut source, empty_live(), fast()).await;
         assert_eq!(report.coverage, Coverage::Complete);
         assert_eq!(report.pages, 2);
         assert_eq!(report.fetched, 4);
@@ -1098,7 +1349,7 @@ mod tests {
             Delivery::Accepted(Accepted::Change(ApplyOutcome::Unresolved))
         );
         let mut warm_source = FakeSource::new(pages());
-        let warm_report = run(&warm_input, &room, &root_event, &mut warm_source, None, fast()).await;
+        let warm_report = run(&warm_input, &room, &root_event, &mut warm_source, empty_live(), fast()).await;
         assert_eq!(warm_report.coverage, Coverage::Complete);
         assert_eq!(warm_report.applied, 2);
         assert_eq!(warm_report.duplicates, 3);
@@ -1130,7 +1381,7 @@ mod tests {
                 Some("same"),
             ),
         ]);
-        let report = run(&input, &room, &root_event, &mut source, None, fast()).await;
+        let report = run(&input, &room, &root_event, &mut source, empty_live(), fast()).await;
         assert_eq!(report.coverage, Coverage::Incomplete(Stop::RepeatedToken));
         assert_eq!(report.coverage.label(), "repeated_token");
         assert_eq!(report.pages, 2);
@@ -1154,7 +1405,7 @@ mod tests {
             vec![sdk_event("$b:localhost", CHANGE, BOB, &change_content(BOB_NONCE, ROOT_ID, &changes[1]))],
             None,
         )]);
-        let report = run(&input, &room, &root_event, &mut source, None, fast()).await;
+        let report = run(&input, &room, &root_event, &mut source, empty_live(), fast()).await;
         assert_eq!(report.coverage, Coverage::Incomplete(Stop::MissingDependency));
         assert_eq!(report.pending_dependencies, 1);
         assert_eq!(
@@ -1172,7 +1423,7 @@ mod tests {
         let scopes = DocumentEvents::default();
         let input = scopes.activate(&room, EventId::parse(ROOT_ID).unwrap(), 5, FakeSink::default());
         let mut source = FakeSource::new(vec![page(vec![utd_event("$utd:localhost")], None)]);
-        let report = run(&input, &room, &root_event, &mut source, None, fast()).await;
+        let report = run(&input, &room, &root_event, &mut source, empty_live(), fast()).await;
         assert_eq!(report.coverage, Coverage::Incomplete(Stop::DecryptionFailure));
         assert_eq!(report.undecryptable, 1);
         assert_eq!(report.applied, 1);
@@ -1208,14 +1459,14 @@ mod tests {
             on_first: Some(Box::new(move || {
                 let _ = cancel_scopes.activate(
                     &cancel_room,
-                    EventId::parse(ROOT_ID).unwrap(),
+                    EventId::parse("$other-root:localhost").unwrap(),
                     7,
                     CountSink(replacement_in_closure.clone()),
                 );
             })),
             calls: 0,
         };
-        let report = run(&input, &room, &root_event, &mut source, None, fast()).await;
+        let report = run(&input, &room, &root_event, &mut source, empty_live(), fast()).await;
         assert_eq!(report.coverage, Coverage::Incomplete(Stop::StaleGeneration));
         assert_eq!(source.calls, 1);
         assert_eq!(old_counts.opens.load(Ordering::SeqCst), 1);
@@ -1228,6 +1479,516 @@ mod tests {
             input.with_scope(|scope| scope.reducer.history),
             None
         );
+
+        let other_root_id = EventId::parse("$other-root:localhost").unwrap();
+        let other_root_event = sdk_event(
+            other_root_id.as_str(),
+            DOCUMENT,
+            ALICE,
+            &root_content,
+        );
+        let other_input = scopes.activate(
+            &room,
+            other_root_id,
+            8,
+            CountSink(replacement_counts.clone()),
+        );
+        let mut other_source = FakeSource::new(vec![page(vec![], None)]);
+        let other_report =
+            run(&other_input, &room, &other_root_event, &mut other_source, empty_live(), fast()).await;
+        assert_eq!(other_report.coverage, Coverage::Complete);
+        assert_eq!(replacement_counts.opens.load(Ordering::SeqCst), 1);
+        assert_eq!(replacement_counts.applies.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn document_history_redacted_change_is_incomplete() {
+        for already_applied in [true, false] {
+            let (_server, _room_id, room) = plain_room().await;
+            let (root_content, creator, init) = root_payload();
+            let root_event = sdk_event(ROOT_ID, DOCUMENT, ALICE, &root_content);
+            let changes = chained_changes(&init, &creator, &["a"]);
+            let scopes = DocumentEvents::default();
+            let input = scopes.activate(
+                &room,
+                EventId::parse(ROOT_ID).unwrap(),
+                20,
+                RealSink::default(),
+            );
+            if already_applied {
+                assert_eq!(input.admit(&room, SdkSource::Live, &root_event), Delivery::Accepted(Accepted::Root));
+                assert_eq!(
+                    input.admit(
+                        &room,
+                        SdkSource::Live,
+                        &sdk_event("$a:localhost", CHANGE, BOB, &change_content(BOB_NONCE, ROOT_ID, &changes[0])),
+                    ),
+                    Delivery::Accepted(Accepted::Change(ApplyOutcome::Applied))
+                );
+            }
+            let mut source = FakeSource::new(vec![page(
+                vec![sdk_redacted_event("$a:localhost", CHANGE, BOB)],
+                None,
+            )]);
+            let report = run(&input, &room, &root_event, &mut source, empty_live(), fast()).await;
+            assert_eq!(report.coverage, Coverage::Incomplete(Stop::Redacted));
+            assert_eq!(report.redacted, 1);
+            assert_eq!(
+                input.with_scope(|scope| scope.reducer.root_state(ROOT_ID)),
+                Some(Some(RootState::HistoryIncomplete))
+            );
+            assert_eq!(
+                input.with_scope(|scope| scope.reducer.editable(ROOT_ID)),
+                Some(false)
+            );
+            assert_eq!(
+                input
+                    .with_scope(|scope| {
+                        if scope.reducer.editable(ROOT_ID) {
+                            scope.reducer.sink.text()
+                        } else {
+                            None
+                        }
+                    })
+                    .flatten(),
+                None
+            );
+            assert!(input.with_scope(|scope| scope.reducer.sink.invalidations) > Some(0));
+        }
+    }
+
+    #[tokio::test]
+    async fn document_history_conflicted_page_is_incomplete() {
+        let (_server, _room_id, room) = plain_room().await;
+        let (root_content, creator, init) = root_payload();
+        let root_event = sdk_event(ROOT_ID, DOCUMENT, ALICE, &root_content);
+        let (left, right) = conflicting_pair(&init, &creator);
+        let scopes = DocumentEvents::default();
+        let input = scopes.activate(
+            &room,
+            EventId::parse(ROOT_ID).unwrap(),
+            21,
+            RealSink::default(),
+        );
+        let mut source = FakeSource::new(vec![page(
+            vec![
+                sdk_event("$left:localhost", CHANGE, BOB, &change_content(BOB_NONCE, ROOT_ID, &left)),
+                sdk_event("$right:localhost", CHANGE, BOB, &change_content(BOB_NONCE, ROOT_ID, &right)),
+            ],
+            None,
+        )]);
+        let report = run(&input, &room, &root_event, &mut source, empty_live(), fast()).await;
+        assert_eq!(report.coverage, Coverage::Incomplete(Stop::Conflicted));
+        assert_eq!(report.conflicted, 1);
+        assert_eq!(report.applied, 2);
+        assert_eq!(
+            input.with_scope(|scope| scope.reducer.root_state(ROOT_ID)),
+            Some(Some(RootState::Conflicted))
+        );
+        assert_eq!(
+            input.with_scope(|scope| scope.reducer.editable(ROOT_ID)),
+            Some(false)
+        );
+        assert_eq!(
+            input
+                .with_scope(|scope| {
+                    if scope.reducer.editable(ROOT_ID) {
+                        scope.reducer.sink.text()
+                    } else {
+                        None
+                    }
+                })
+                .flatten(),
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn document_history_cached_irrelevant_events_do_not_block_completion() {
+        let (_server, _room_id, room) = plain_room().await;
+        let (root_content, creator, init) = root_payload();
+        let root_event = sdk_event(ROOT_ID, DOCUMENT, ALICE, &root_content);
+        let changes = chained_changes(&init, &creator, &["a", "b", "c"]);
+        let mut live = subscribe_live(&room).await.expect("cache subscription");
+        let mut initial = vec![utd_event("$unrelated:localhost")];
+        for index in 0..12 {
+            initial.push(sdk_event(
+                &format!("$noise-{index}:localhost"),
+                "m.room.message",
+                BOB,
+                &json!({ "msgtype": "m.text", "body": "noise" }),
+            ));
+        }
+        initial.push(sdk_event(
+            "$a:localhost",
+            CHANGE,
+            BOB,
+            &change_content(BOB_NONCE, ROOT_ID, &changes[0]),
+        ));
+        live.initial = initial;
+        let scopes = DocumentEvents::default();
+        let input = scopes.activate(
+            &room,
+            EventId::parse(ROOT_ID).unwrap(),
+            22,
+            RealSink::default(),
+        );
+        let mut source = FakeSource::new(vec![page(
+            vec![
+                sdk_event("$b:localhost", CHANGE, BOB, &change_content(BOB_NONCE, ROOT_ID, &changes[1])),
+                sdk_event("$c:localhost", CHANGE, BOB, &change_content(BOB_NONCE, ROOT_ID, &changes[2])),
+            ],
+            None,
+        )]);
+        let report = run(
+            &input,
+            &room,
+            &root_event,
+            &mut source,
+            LiveSeam::Subscribed(live),
+            Limits { max_events: 3, ..fast() },
+        )
+        .await;
+        assert_eq!(report.coverage, Coverage::Complete);
+        assert_eq!(report.undecryptable, 0);
+        assert_eq!(report.applied, 4);
+        assert_eq!(
+            input.with_scope(|scope| scope.reducer.sink.text()).flatten(),
+            Some("abc".to_owned())
+        );
+        assert_eq!(input.with_scope(|scope| scope.reducer.sink.applies), Some(3));
+    }
+
+    #[tokio::test]
+    async fn document_history_failed_subscription_is_unavailable() {
+        let (_server, _room_id, room) = plain_room().await;
+        let (root_content, creator, init) = root_payload();
+        let root_event = sdk_event(ROOT_ID, DOCUMENT, ALICE, &root_content);
+        let changes = chained_changes(&init, &creator, &["a"]);
+        let scopes = DocumentEvents::default();
+        let input = scopes.activate(
+            &room,
+            EventId::parse(ROOT_ID).unwrap(),
+            23,
+            RealSink::default(),
+        );
+        let mut source = FakeSource::new(vec![page(
+            vec![sdk_event("$a:localhost", CHANGE, BOB, &change_content(BOB_NONCE, ROOT_ID, &changes[0]))],
+            None,
+        )]);
+        let report = run(&input, &room, &root_event, &mut source, LiveSeam::Failed, fast()).await;
+        assert_eq!(report.coverage, Coverage::Incomplete(Stop::Unavailable));
+        assert_eq!(
+            input.with_scope(|scope| scope.reducer.root_state(ROOT_ID)),
+            Some(Some(RootState::HistoryIncomplete))
+        );
+        assert_eq!(
+            input.with_scope(|scope| scope.reducer.editable(ROOT_ID)),
+            Some(false)
+        );
+    }
+
+    #[tokio::test]
+    async fn document_history_live_utd_during_drain_is_incomplete() {
+        let (_server, _room_id, room) = plain_room().await;
+        let (root_content, creator, init) = root_payload();
+        let root_event = sdk_event(ROOT_ID, DOCUMENT, ALICE, &root_content);
+        let changes = chained_changes(&init, &creator, &["a"]);
+        let mut live = subscribe_live(&room).await.expect("cache subscription");
+        let cache = live.cache.clone();
+        let scopes = DocumentEvents::default();
+        let input = scopes.activate(
+            &room,
+            EventId::parse(ROOT_ID).unwrap(),
+            24,
+            RealSink::default(),
+        );
+        let mut source = SaveOnFetchSource {
+            cache,
+            event: utd_event("$utd-live:localhost"),
+            pages: vec![page(
+                vec![sdk_event("$a:localhost", CHANGE, BOB, &change_content(BOB_NONCE, ROOT_ID, &changes[0]))],
+                None,
+            )]
+            .into(),
+            saved: false,
+        };
+        let report = run(
+            &input,
+            &room,
+            &root_event,
+            &mut source,
+            LiveSeam::Subscribed(live),
+            fast(),
+        )
+        .await;
+        assert_eq!(report.coverage, Coverage::Incomplete(Stop::DecryptionFailure));
+        assert_eq!(report.undecryptable, 1);
+        assert_eq!(
+            input.with_scope(|scope| scope.reducer.root_state(ROOT_ID)),
+            Some(Some(RootState::HistoryIncomplete))
+        );
+        assert_eq!(
+            input.with_scope(|scope| scope.reducer.editable(ROOT_ID)),
+            Some(false)
+        );
+    }
+
+    #[tokio::test]
+    async fn document_history_live_tail_is_applied_once_after_drain() {
+        let (_server, _room_id, room) = plain_room().await;
+        let (root_content, creator, init) = root_payload();
+        let root_event = sdk_event(ROOT_ID, DOCUMENT, ALICE, &root_content);
+        let changes = chained_changes(&init, &creator, &["a", "b", "c", "d"]);
+        let live = subscribe_live(&room).await.expect("cache subscription");
+        let cache = live.cache.clone();
+        let scopes = DocumentEvents::default();
+        let input = scopes.activate(
+            &room,
+            EventId::parse(ROOT_ID).unwrap(),
+            25,
+            RealSink::default(),
+        );
+        let mut source = SaveOnFetchSource {
+            cache,
+            event: sdk_event(
+                "$d:localhost",
+                CHANGE,
+                BOB,
+                &change_content(BOB_NONCE, ROOT_ID, &changes[3]),
+            ),
+            pages: vec![page(
+                vec![
+                    sdk_event("$a:localhost", CHANGE, BOB, &change_content(BOB_NONCE, ROOT_ID, &changes[0])),
+                    sdk_event("$b:localhost", CHANGE, BOB, &change_content(BOB_NONCE, ROOT_ID, &changes[1])),
+                    sdk_event("$c:localhost", CHANGE, BOB, &change_content(BOB_NONCE, ROOT_ID, &changes[2])),
+                ],
+                None,
+            )]
+            .into(),
+            saved: false,
+        };
+        let report = run(
+            &input,
+            &room,
+            &root_event,
+            &mut source,
+            LiveSeam::Subscribed(live),
+            fast(),
+        )
+        .await;
+        assert_eq!(report.coverage, Coverage::Complete);
+        assert_eq!(report.live_applied, 1);
+        assert_eq!(report.applied, 5);
+        assert_eq!(
+            input.with_scope(|scope| scope.reducer.sink.text()).flatten(),
+            Some("abcd".to_owned())
+        );
+        assert_eq!(input.with_scope(|scope| scope.reducer.sink.applies), Some(4));
+    }
+
+    #[tokio::test]
+    async fn document_history_timeout_is_incomplete() {
+        let (_server, _room_id, room) = plain_room().await;
+        let (root_content, _creator, _init) = root_payload();
+        let root_event = sdk_event(ROOT_ID, DOCUMENT, ALICE, &root_content);
+        let scopes = DocumentEvents::default();
+        let input = scopes.activate(
+            &room,
+            EventId::parse(ROOT_ID).unwrap(),
+            26,
+            FakeSink::default(),
+        );
+        let mut source = DelaySource;
+        let report = run(
+            &input,
+            &room,
+            &root_event,
+            &mut source,
+            empty_live(),
+            Limits { page_timeout: Duration::from_millis(5), ..fast() },
+        )
+        .await;
+        assert_eq!(report.coverage, Coverage::Incomplete(Stop::Timeout));
+        assert_eq!(report.pages, 0);
+    }
+
+    #[tokio::test]
+    async fn document_history_page_cap_is_incomplete() {
+        let (_server, _room_id, room) = plain_room().await;
+        let (root_content, _creator, _init) = root_payload();
+        let root_event = sdk_event(ROOT_ID, DOCUMENT, ALICE, &root_content);
+        let scopes = DocumentEvents::default();
+        let input = scopes.activate(
+            &room,
+            EventId::parse(ROOT_ID).unwrap(),
+            27,
+            FakeSink::default(),
+        );
+        let mut source = FakeSource::new(vec![
+            page(vec![], Some("t1")),
+            page(vec![], Some("t2")),
+            page(vec![], Some("t3")),
+        ]);
+        let report = run(
+            &input,
+            &room,
+            &root_event,
+            &mut source,
+            empty_live(),
+            Limits { max_pages: 2, ..fast() },
+        )
+        .await;
+        assert_eq!(report.coverage, Coverage::Incomplete(Stop::Cap));
+        assert_eq!(report.pages, 2);
+        assert_eq!(source.calls, 2);
+    }
+
+    #[tokio::test]
+    async fn document_history_event_cap_is_incomplete() {
+        let (_server, _room_id, room) = plain_room().await;
+        let (root_content, creator, init) = root_payload();
+        let root_event = sdk_event(ROOT_ID, DOCUMENT, ALICE, &root_content);
+        let changes = chained_changes(&init, &creator, &["a", "b", "c"]);
+        let scopes = DocumentEvents::default();
+        let input = scopes.activate(
+            &room,
+            EventId::parse(ROOT_ID).unwrap(),
+            28,
+            FakeSink::default(),
+        );
+        let mut source = FakeSource::new(vec![page(
+            vec![
+                sdk_event("$a:localhost", CHANGE, BOB, &change_content(BOB_NONCE, ROOT_ID, &changes[0])),
+                sdk_event("$b:localhost", CHANGE, BOB, &change_content(BOB_NONCE, ROOT_ID, &changes[1])),
+                sdk_event("$c:localhost", CHANGE, BOB, &change_content(BOB_NONCE, ROOT_ID, &changes[2])),
+            ],
+            None,
+        )]);
+        let report = run(
+            &input,
+            &room,
+            &root_event,
+            &mut source,
+            empty_live(),
+            Limits { max_events: 2, ..fast() },
+        )
+        .await;
+        assert_eq!(report.coverage, Coverage::Incomplete(Stop::Cap));
+        assert_eq!(report.fetched, 3);
+        assert_eq!(input.with_scope(|scope| scope.reducer.sink.applies), Some(0));
+    }
+
+    #[tokio::test]
+    async fn document_history_live_lag_is_incomplete() {
+        let (_server, _room_id, room) = plain_room().await;
+        let (root_content, creator, init) = root_payload();
+        let root_event = sdk_event(ROOT_ID, DOCUMENT, ALICE, &root_content);
+        let changes = chained_changes(&init, &creator, &["a"]);
+        let scopes = DocumentEvents::default();
+        let input = scopes.activate(
+            &room,
+            EventId::parse(ROOT_ID).unwrap(),
+            29,
+            RealSink::default(),
+        );
+        let mut source = FakeSource::new(vec![page(
+            vec![sdk_event("$a:localhost", CHANGE, BOB, &change_content(BOB_NONCE, ROOT_ID, &changes[0]))],
+            None,
+        )]);
+        let report = run(&input, &room, &root_event, &mut source, LiveSeam::Lagged, fast()).await;
+        assert_eq!(report.coverage, Coverage::Incomplete(Stop::LiveLag));
+        assert_eq!(
+            input.with_scope(|scope| scope.reducer.editable(ROOT_ID)),
+            Some(false)
+        );
+    }
+
+    #[tokio::test]
+    async fn document_history_watch_room_catch_up_applies_once_after_settle() {
+        let (server, room_id, room) = plain_room().await;
+        let (root_content, creator, init) = root_payload();
+        let root_event = sdk_event(ROOT_ID, DOCUMENT, ALICE, &root_content);
+        let changes = chained_changes(&init, &creator, &["a", "b", "c"]);
+        server
+            .mock_room_event()
+            .room(room_id.clone())
+            .match_event_id()
+            .ok(root_event)
+            .mount()
+            .await;
+        let root_id = EventId::parse(ROOT_ID).unwrap();
+        server
+            .mock_room_relations()
+            .match_target_event(root_id.clone())
+            .match_subrequest(IncludeRelations::RelationsOfType(RelationType::Reference))
+            .match_limit(50)
+            .ok(
+                RoomRelationsResponseTemplate::default()
+                    .events(vec![
+                        page_event("$a:localhost", CHANGE, BOB, &change_content(BOB_NONCE, ROOT_ID, &changes[0])),
+                        page_event("$b:localhost", CHANGE, BOB, &change_content(BOB_NONCE, ROOT_ID, &changes[1])),
+                        page_event("$a:localhost", CHANGE, BOB, &change_content(BOB_NONCE, ROOT_ID, &changes[0])),
+                    ])
+                    .next_batch("p2"),
+            )
+            .mock_once()
+            .mount()
+            .await;
+        server
+            .mock_room_relations()
+            .match_target_event(root_id)
+            .match_from("p2")
+            .match_subrequest(IncludeRelations::RelationsOfType(RelationType::Reference))
+            .match_limit(50)
+            .ok(RoomRelationsResponseTemplate::default().events(vec![page_event(
+                "$c:localhost",
+                CHANGE,
+                BOB,
+                &change_content(BOB_NONCE, ROOT_ID, &changes[2]),
+            )]))
+            .mock_once()
+            .mount()
+            .await;
+
+        let scopes = DocumentEvents::default();
+        let input = scopes.activate(
+            &room,
+            EventId::parse(ROOT_ID).unwrap(),
+            30,
+            RealSink::default(),
+        );
+        assert_eq!(
+            input.with_scope(|scope| scope.reducer.editable(ROOT_ID)),
+            Some(false)
+        );
+        let watch = tokio::spawn(input.clone().watch_room(room.clone()));
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while input.with_scope(|scope| scope.reducer.sink.opens) != Some(1) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("the watcher must fetch the root");
+        assert_eq!(
+            input.with_scope(|scope| scope.reducer.editable(ROOT_ID)),
+            Some(false)
+        );
+
+        let report = catch_up_with_limits(&input, &room, fast()).await;
+        assert_eq!(report.coverage, Coverage::Complete);
+        assert_eq!(report.pages, 2);
+        assert_eq!(report.fetched, 4);
+        assert_eq!(
+            input.with_scope(|scope| scope.reducer.sink.text()).flatten(),
+            Some("abc".to_owned())
+        );
+        assert_eq!(input.with_scope(|scope| scope.reducer.sink.applies), Some(3));
+        assert_eq!(
+            input.with_scope(|scope| scope.reducer.editable(ROOT_ID)),
+            Some(true)
+        );
+        watch.abort();
     }
 
     #[tokio::test]
@@ -1305,6 +2066,15 @@ mod tests {
             .room(room_id)
             .match_event_id()
             .ok(root_event)
+            .mock_once()
+            .mount()
+            .await;
+        let root_id = EventId::parse(ROOT_ID).unwrap();
+        room.load_or_fetch_event(&root_id, None).await.unwrap();
+        server
+            .mock_room_relations()
+            .error_unrecognized()
+            .mock_once()
             .mount()
             .await;
         let scopes = DocumentEvents::default();
@@ -1317,5 +2087,45 @@ mod tests {
         );
         assert_eq!(input.with_scope(|scope| scope.reducer.sink.invalidations), Some(1));
         assert!(!input.with_scope(|scope| scope.reducer.editable(ROOT_ID)).unwrap_or(true));
+    }
+
+    #[tokio::test]
+    async fn document_history_relations_server_error_is_unavailable() {
+        let (server, room_id, room) = plain_room().await;
+        let (root_content, _creator, _init) = root_payload();
+        let root_event = sdk_event(ROOT_ID, DOCUMENT, ALICE, &root_content);
+        server
+            .mock_room_event()
+            .room(room_id)
+            .match_event_id()
+            .ok(root_event)
+            .mock_once()
+            .mount()
+            .await;
+        let root_id = EventId::parse(ROOT_ID).unwrap();
+        room.load_or_fetch_event(&root_id, None).await.unwrap();
+        server.mock_room_relations().error500().mount().await;
+        let scopes = DocumentEvents::default();
+        let input = scopes.activate(&room, EventId::parse(ROOT_ID).unwrap(), 31, FakeSink::default());
+        let report = catch_up_with_limits(&input, &room, fast()).await;
+        assert_eq!(report.coverage, Coverage::Incomplete(Stop::Unavailable));
+        assert_eq!(
+            input.with_scope(|scope| scope.reducer.editable(ROOT_ID)),
+            Some(false)
+        );
+    }
+
+    #[tokio::test]
+    async fn document_history_root_server_error_is_unavailable() {
+        let (server, _room_id, room) = plain_room().await;
+        server.mock_room_event().error500().mount().await;
+        let scopes = DocumentEvents::default();
+        let input = scopes.activate(&room, EventId::parse(ROOT_ID).unwrap(), 32, FakeSink::default());
+        let report = catch_up_with_limits(&input, &room, fast()).await;
+        assert_eq!(report.coverage, Coverage::Incomplete(Stop::Unavailable));
+        assert_eq!(
+            input.with_scope(|scope| scope.reducer.editable(ROOT_ID)),
+            Some(false)
+        );
     }
 }

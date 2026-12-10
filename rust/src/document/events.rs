@@ -154,8 +154,8 @@ pub trait DocumentSink {
     /// for edits after this root became unavailable.
     fn invalidate(&mut self);
     /// Unresolved changes waiting for a dependency they have not seen yet.
-    fn pending_changes(&mut self) -> usize {
-        0
+    fn pending_changes(&mut self) -> Result<usize, Self::Error> {
+        Ok(0)
     }
 }
 
@@ -219,7 +219,7 @@ impl<S: DocumentSink> DocumentEventReducer<S> {
             changes: HashSet::new(),
             seen: HashSet::new(),
             redacted: HashSet::new(),
-            history: history::Coverage::Complete,
+            history: history::Coverage::Pending,
         }
     }
 
@@ -903,6 +903,9 @@ impl WorkerSink {
 impl DocumentInput<WorkerSink> {
     pub(crate) fn current_text(&self) -> Option<String> {
         self.with_scope(|scope| {
+            if !scope.reducer.history.is_complete() {
+                return None;
+            }
             scope
                 .reducer
                 .require_open(self.identity.root_id.as_str())
@@ -916,6 +919,9 @@ impl DocumentInput<WorkerSink> {
 
     pub(crate) fn version_text(&self, version_id: &EventId) -> Option<String> {
         self.with_scope(|scope| {
+            if !scope.reducer.history.is_complete() {
+                return None;
+            }
             scope
                 .reducer
                 .require_open(self.identity.root_id.as_str())
@@ -954,12 +960,10 @@ impl DocumentSink for WorkerSink {
         Ok((result.outcome, result.conflict))
     }
 
-    fn pending_changes(&mut self) -> usize {
+    fn pending_changes(&mut self) -> Result<usize, WorkerError> {
         self.worker()
-            .ok()
-            .and_then(|worker| worker.view_heads().ok())
+            .and_then(|worker| worker.view_heads())
             .map(|heads| heads.pending_changes)
-            .unwrap_or(0)
     }
 
     fn save_version(
@@ -1296,7 +1300,10 @@ mod tests {
     }
 
     fn reducer() -> DocumentEventReducer<TestSink> {
-        DocumentEventReducer::new(TestSink::default(), "@me:localhost", ROOM, 7, ROOT_ID)
+        let mut reducer =
+            DocumentEventReducer::new(TestSink::default(), "@me:localhost", ROOM, 7, ROOT_ID);
+        reducer.history = super::history::Coverage::Complete;
+        reducer
     }
 
     fn current_text(reducer: &DocumentEventReducer<TestSink>) -> Option<String> {
@@ -1879,6 +1886,7 @@ mod tests {
             let scopes = DocumentEvents::default();
             let root_id = EventId::parse(ROOT_ID).unwrap();
             let input = scopes.activate(&room, root_id, 7, sink);
+            input.with_scope(|scope| scope.reducer.history = super::history::Coverage::Complete);
             let (root, creator, init) = root_payload();
             assert_eq!(
                 input.admit(
@@ -2244,6 +2252,7 @@ mod tests {
             .await;
         let scopes = DocumentEvents::default();
         let input = scopes.activate(&room, root_id, 7, TestSink::default());
+        input.with_scope(|scope| scope.reducer.history = super::history::Coverage::Complete);
         input.attach(tokio::spawn(input.clone().watch_room(room)).abort_handle());
 
         tokio::time::timeout(Duration::from_secs(5), async {
@@ -2346,6 +2355,7 @@ mod tests {
         let scopes = DocumentEvents::default();
         let stale_scopes = DocumentEvents::default();
         let input = scopes.activate(&room, root_id.clone(), 9, TestSink::default());
+        input.with_scope(|scope| scope.reducer.history = super::history::Coverage::Complete);
         input.attach(tokio::spawn(input.clone().watch_room(room.clone())).abort_handle());
         let (cache, _handles) = room.event_cache().await.unwrap();
         tokio::time::timeout(Duration::from_secs(5), async {
