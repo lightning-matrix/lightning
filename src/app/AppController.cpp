@@ -7113,6 +7113,10 @@ ConversationPane *AppController::createDetachedPaneForTest()
     pane->thread()->setClient(m_client.get());
     pane->thread()->setDraftStore(m_draftStore.get());
     pane->thread()->attachments()->setStagedImages(&m_stagedImages);
+    if (m_resourcePolicy) {
+        pane->composer()->attachments()->setWorkPermits(m_resourcePolicy->workPermits());
+        pane->thread()->attachments()->setWorkPermits(m_resourcePolicy->workPermits());
+    }
     pane->richComposerBridge()->setThread(pane->thread());
     pane->pagination()->setAnchorStore(m_primaryAnchorStore.get());
     pane->pagination()->setClient(m_client.get());
