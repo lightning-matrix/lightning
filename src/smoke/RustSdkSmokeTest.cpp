@@ -176,6 +176,7 @@ struct Counters {
     bool attachmentEventKey = false;
     bool attachmentMediaFetchStarted = false;
     bool attachmentMediaBytes = false;
+    bool attachmentMediaSettled = false;
     RestoreRehearsalReport::Failure failure =
         RestoreRehearsalReport::Failure::None;
     bool recoveryAttempted = false;
@@ -468,6 +469,13 @@ int runRustSdkSmokeTest(int argc, char *argv[])
                     const QString root = tempStore->path();
                     tempStore.reset();
                     counters.cleanupRootRemoved = !QFileInfo::exists(root);
+                } else {
+                    QDir(storePath).removeRecursively();
+                    if (!sessionPath.isEmpty())
+                        QFile::remove(sessionPath);
+                    counters.cleanupRootRemoved = !QFileInfo::exists(storePath)
+                        && (sessionPath.isEmpty()
+                            || !QFileInfo::exists(sessionPath));
                 }
                 (*finalise)();
             });
@@ -539,11 +547,6 @@ int runRustSdkSmokeTest(int argc, char *argv[])
         }
         if (!expectThread.isEmpty() || !expectAttachment.isEmpty()
             || beforeRecovery || cleanupRevokeSelf) {
-            if (beforeRecovery && !counters.beforeRecoveryFixture) {
-                counters.beforeRecoveryFixture =
-                    counters.encryptedEventCount > 0
-                    || counters.undecryptableCount > 0;
-            }
             RestoreRehearsalReport report;
             report.setBeforeRecovery(counters.beforeRecoveryFixture,
                                      counters.beforeRecoveryMarkerDecrypted);
@@ -567,6 +570,10 @@ int runRustSdkSmokeTest(int argc, char *argv[])
     auto postSendFinalise = std::make_shared<std::function<void()>>();
     *postSendFinalise = [&, finalise]() {
         if (counters.finalised) return;
+        if (expectMedia && counters.attachmentEventKey
+            && counters.attachmentMediaFetchStarted
+            && !counters.attachmentMediaSettled)
+            return;
         if (counters.expectText.isEmpty()
             || counters.expectResult == QLatin1String("seen")) {
             (*finalise)();
@@ -879,7 +886,11 @@ int runRustSdkSmokeTest(int argc, char *argv[])
             if (counters.expectResult != QLatin1String("seen")) {
                 counters.expectResult = QStringLiteral("seen");
                 say(QStringLiteral("expect_text=seen"));
-                if (counters.waitingForExpect) {
+                const bool mediaPending = expectMedia
+                    && counters.attachmentEventKey
+                    && counters.attachmentMediaFetchStarted
+                    && !counters.attachmentMediaSettled;
+                if (counters.waitingForExpect && !mediaPending) {
                     counters.waitingForExpect = false;
                     (*finalise)();
                 }
@@ -902,6 +913,22 @@ int runRustSdkSmokeTest(int argc, char *argv[])
                 && !counters.attachmentMediaFetchStarted) {
                 counters.attachmentMediaFetchStarted = true;
                 client->fetchMedia(ev.mediaKey, 0);
+            }
+        }
+        if (counters.attachmentSendActive
+            && !counters.attachmentMarker.isEmpty()
+            && (ev.mediaFilename.contains(counters.attachmentMarker)
+                || ev.body.contains(counters.attachmentMarker))) {
+            if (ev.status == TimelineEvent::Sent) {
+                counters.attachmentSendActive = false;
+                counters.attachmentSent = true;
+                say(QStringLiteral("attachment_send=sent"));
+                (*sendsDone)();
+            } else if (ev.status == TimelineEvent::Failed) {
+                counters.attachmentSendActive = false;
+                counters.attachmentSent = false;
+                say(QStringLiteral("attachment_send=failed status"));
+                (*sendsDone)();
             }
         }
     };
@@ -1001,9 +1028,18 @@ int runRustSdkSmokeTest(int argc, char *argv[])
 
     QObject::connect(client.get(), &MatrixClient::attachmentQueueFinished,
                      &app, [&, sendsDone](quint64 opId, const QString &,
-                                          bool ok, const QString &category) {
+                                          bool ok, const QString &category,
+                                          bool accepted,
+                                          const QString &transactionId) {
         if (counters.attachmentOpId == 0 || opId != counters.attachmentOpId)
             return;
+        if (accepted) {
+            counters.attachmentSendActive = true;
+            counters.attachmentSent = false;
+            say(QStringLiteral("attachment_send=accepted txn=%1")
+                    .arg(transactionId));
+            return;
+        }
         counters.attachmentSendActive = false;
         counters.attachmentSent = ok;
         say(QStringLiteral("attachment_send=%1%2")
@@ -1079,6 +1115,10 @@ int runRustSdkSmokeTest(int argc, char *argv[])
                 .arg(counters.attachmentMediaBytes
                          ? QStringLiteral("available")
                          : QStringLiteral("mismatch")));
+        if (counters.attachmentMediaFetchStarted) {
+            counters.attachmentMediaSettled = true;
+            (*postSendFinalise)();
+        }
     });
 
     QObject::connect(client.get(), &MatrixClient::mediaFailed, &app,
@@ -1086,6 +1126,10 @@ int runRustSdkSmokeTest(int argc, char *argv[])
         if (!expectMedia) return;
         counters.attachmentMediaBytes = false;
         say(QStringLiteral("expect_media=bytes_unavailable"));
+        if (counters.attachmentMediaFetchStarted) {
+            counters.attachmentMediaSettled = true;
+            (*postSendFinalise)();
+        }
     });
 
     QObject::connect(client.get(), &MatrixClient::deviceDeleteFinished, &app,
@@ -1193,7 +1237,8 @@ int runRustSdkSmokeTest(int argc, char *argv[])
         // The focused view is the room whose backup keys the SDK downloads.
         if (!explicitRoomId.isEmpty()
             && (!expectText.isEmpty() || !expectThread.isEmpty()
-                || !expectAttachment.isEmpty() || beforeRecovery)) {
+                || !expectAttachment.isEmpty() || beforeRecovery
+                || sendThread || sendAttachment)) {
             client->openRoomTimeline(explicitRoomId);
         }
 
@@ -1317,9 +1362,28 @@ int runRustSdkSmokeTest(int argc, char *argv[])
     });
 
     QObject::connect(client.get(), &MatrixClient::eventStatusChanged,
-                     &app, [&, postSendFinalise](const QString &,
-                                         const QString &,
-                                         TimelineEvent::Status s) {
+                     &app, [&, postSendFinalise](
+                               const QString &roomId, const QString &eventId,
+                               TimelineEvent::Status s) {
+        if (client && counters.attachmentSendActive
+            && !counters.attachmentMarker.isEmpty()
+            && (s == TimelineEvent::Sent
+                || s == TimelineEvent::Failed)) {
+            for (const auto &ev : client->timeline(roomId)) {
+                if (ev.eventId != eventId
+                    || !(ev.mediaFilename.contains(counters.attachmentMarker)
+                         || ev.body.contains(counters.attachmentMarker)))
+                    continue;
+                counters.attachmentSendActive = false;
+                counters.attachmentSent = s == TimelineEvent::Sent;
+                say(QStringLiteral("attachment_send=%1 status")
+                        .arg(counters.attachmentSent
+                                 ? QStringLiteral("sent")
+                                 : QStringLiteral("failed")));
+                (*sendsDone)();
+                break;
+            }
+        }
         if (!counters.sendActive) return;
         if (s == TimelineEvent::Sent) {
             counters.sendResult = QStringLiteral("ok");
