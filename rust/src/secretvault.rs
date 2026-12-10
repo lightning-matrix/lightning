@@ -1128,7 +1128,7 @@ mod tests {
 
         let short = base.replacen(original.as_str(), state_record(&key_id, "abcd").as_str(), 1);
         assert!(matches!(
-            parse_document(&short),
+            parse_document(short.as_bytes()),
             Err(VaultError::InvalidKey)
         ));
 
@@ -1137,7 +1137,7 @@ mod tests {
             state_record(&key_id, &encode_key_hex(&state.key)).as_str(),
             1,
         );
-        let err = parse_document(&wrong_fingerprint).err();
+        let err = parse_document(wrong_fingerprint.as_bytes()).err();
         assert!(
             matches!(&err, Some(VaultError::InvalidKey)),
             "unexpected {err:?}"
@@ -1159,7 +1159,7 @@ mod tests {
             .as_str(),
             1,
         );
-        let err = parse_document(&wrong_kind).err();
+        let err = parse_document(wrong_kind.as_bytes()).err();
         assert!(
             matches!(&err, Some(VaultError::InvalidKey)),
             "unexpected {err:?}"
