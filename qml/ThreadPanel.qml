@@ -135,15 +135,17 @@ Rectangle {
         var pressed = VimEditing.pressedSequence(app, event)
         if (!panel.vimEnabled || pressed.length === 0)
             return false
-        var chords = VimEditing.actionChords(app, "composer.vimInsertEscape")
-        if (chords.length === 1 && pressed === chords[0])
-            return true
-        if (chords.length > 1) {
-            var chord = event.modifiers & (Qt.ControlModifier | Qt.AltModifier
-                                           | Qt.MetaModifier)
-            if (pressed === chords[1]
-                    || (pressed === chords[0] && chord !== 0))
+        if (!panel.vimNormal) {
+            var chords = VimEditing.actionChords(app, "composer.vimInsertEscape")
+            if (chords.length === 1 && pressed === chords[0])
                 return true
+            if (chords.length > 1) {
+                var chord = event.modifiers & (Qt.ControlModifier | Qt.AltModifier
+                                               | Qt.MetaModifier)
+                if ((panel.vimLeaderArmed && pressed === chords[1])
+                        || (pressed === chords[0] && chord !== 0))
+                    return true
+            }
         }
         return panel.vimNormal
             && VimEditing.actionMatches(app, "composer.vimNormalEscape", event)
@@ -2966,7 +2968,8 @@ Rectangle {
                                         && panel.returnShouldSend(event.modifiers)) {
                                         panel.sendComposerText()
                                         event.accepted = true
-                                    } else if (panel.vimInsertEscape(event, threadRichInput)
+                                    } else if ((event.key === Qt.Key_Escape
+                                                && panel.vimInsertEscape(event, threadRichInput))
                                                || panel.vimNormalEscape(event)) {
                                     } else if (event.key === Qt.Key_Escape
                                                && !panel.vimEnabled) {
@@ -3290,7 +3293,8 @@ Rectangle {
                                     && panel.returnShouldSend(event.modifiers)) {
                                     panel.sendComposerText()
                                     event.accepted = true
-                                } else if (panel.vimInsertEscape(event, threadComposerInput)
+                                } else if ((event.key === Qt.Key_Escape
+                                            && panel.vimInsertEscape(event, threadComposerInput))
                                            || panel.vimNormalEscape(event)) {
                                 } else if (event.key === Qt.Key_Escape
                                            && !panel.vimEnabled) {

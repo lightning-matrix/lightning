@@ -3564,7 +3564,10 @@ Rectangle {
                         ? app.shortcuts.messageSelectionActionForKey(key, modifiers)
                         : ""
                     if (action === "timeline.focusComposerFromSelection"
-                            && root.activeSelectionId === "")
+                            && (root.activeSelectionId === ""
+                                || root.findOpen || root.infoOpen
+                                || root.searchOpen || root.threadSurfaceOpen
+                                || timeline.pinnedActionsKey !== ""))
                         return ""
                     return action
                 }
@@ -3589,7 +3592,10 @@ Rectangle {
                         break
                     case "timeline.newerMessage": stepSelectedMessage(-1); break
                     case "timeline.focusComposerFromSelection":
-                        if (root.activeSelectionId === "")
+                        if (root.activeSelectionId === "" || root.findOpen
+                                || root.infoOpen || root.searchOpen
+                                || root.threadSurfaceOpen
+                                || timeline.pinnedActionsKey !== "")
                             return false
                         root.engageComposer()
                         root.focusComposerForTyping()

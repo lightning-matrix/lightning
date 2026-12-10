@@ -229,7 +229,8 @@ Item {
             return pressed === chords[0]
         var chord = event.modifiers & (Qt.ControlModifier | Qt.AltModifier
                                        | Qt.MetaModifier)
-        return pressed === chords[1] || (pressed === chords[0] && chord !== 0)
+        return (root.vimLeaderArmed && pressed === chords[1])
+            || (pressed === chords[0] && chord !== 0)
     }
     function _vimKey(event, editor) {
         if (!root.vimNormal)

@@ -1,6 +1,8 @@
 #include <QtTest/QtTest>
 
 #include <QGuiApplication>
+#include <QKeyEvent>
+#include <QCoreApplication>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -459,6 +461,30 @@ private Q_SLOTS:
         QTest::keyClick(m_window, Qt::Key_BracketRight, Qt::ControlModifier);
         QVERIFY(!m_controller->composer()->isEditing());
         QVERIFY(vim()->normal());
+    }
+
+    void vimEntrySecondChordIsClaimedOnlyWhileArmed()
+    {
+        m_controller->settings()->setVimComposer(true);
+        QCOMPARE(m_controller->shortcuts()->setBinding(
+                     QStringLiteral("composer.vimInsertEscape"),
+                     QStringLiteral("J, Ctrl+K")), QString());
+        focusFresh(QStringLiteral("ab"));
+        QKeyEvent unarmed(QEvent::ShortcutOverride, Qt::Key_K,
+                          Qt::ControlModifier);
+        QCoreApplication::sendEvent(m_window, &unarmed);
+        QVERIFY(!unarmed.isAccepted());
+
+        QTest::keyClick(m_window, Qt::Key_J);
+        QVERIFY(!vim()->normal());
+        QKeyEvent armed(QEvent::ShortcutOverride, Qt::Key_K,
+                        Qt::ControlModifier);
+        QCoreApplication::sendEvent(m_window, &armed);
+        QVERIFY(armed.isAccepted());
+
+        QTest::keyClick(m_window, Qt::Key_K, Qt::ControlModifier);
+        QVERIFY(vim()->normal());
+        QCOMPARE(text(), QStringLiteral("ab"));
     }
 
     void disablingTheSettingReturnsToInsert()
