@@ -3504,11 +3504,11 @@ EXIF orientacija: %4</translation>
     </message>
     <message>
         <location line="+4"/>
-        <source>Setting up recovery (or creating a new recovery key) was interrupted, when Lightning closed or switched accounts, before the new recovery key could be shown. Your account may now have secret storage whose key you were never given. Check the state above: if recovery reads as set up, create a new recovery key so that you hold one that works.</source>
-        <translation>Atkūrimo nustatymas (arba naujo atkūrimo rakto kūrimas) buvo nutrauktas užsidarius Lightning arba perjungus paskyrą, prieš parodant naująjį atkūrimo raktą. Jūsų paskyroje dabar gali būti slaptoji saugykla, kurios rakto niekada negavote. Patikrinkite būseną aukščiau: jei rodoma, kad atkūrimas nustatytas, sukurkite naują atkūrimo raktą, kad turėtumėte veikiantį.</translation>
+        <source>Setting up recovery (or creating a new recovery key) was interrupted when Lightning closed or switched accounts. Some of it may already have been applied on your account, and you may not hold a saved copy of any new recovery key. Check the state above: if recovery reads as set up, create a new recovery key so that you hold one that works; otherwise set recovery up again.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>The recovery key on your account has changed since this one was shown, so it was not marked as saved. Show the current recovery key again before confirming.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3619,23 +3619,23 @@ EXIF orientacija: %4</translation>
     </message>
     <message>
         <location line="+17"/>
-        <location line="+28"/>
+        <location line="+27"/>
         <source>Unknown backup action.</source>
         <translation>Nežinomas atsarginės kopijos veiksmas.</translation>
     </message>
     <message>
         <location line="-17"/>
-        <location line="+36"/>
+        <location line="+35"/>
         <source>Backup management is not available on this backend.</source>
         <translation>Atsarginių kopijų valdymas šioje vidinėje sistemoje nepasiekiamas.</translation>
     </message>
     <message>
-        <location line="-13"/>
+        <location line="-12"/>
         <source>Use either your current recovery key or a new one, not both.</source>
         <translation>Naudokite arba dabartinį atkūrimo raktą, arba naują, bet ne abu.</translation>
     </message>
     <message>
-        <location line="+71"/>
+        <location line="+70"/>
         <source>Lightning could not confirm which recovery key you saved, so it was not marked as saved. Keep a safe copy of the key shown here, and check the recovery state before starting another setup.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -22400,7 +22400,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
 <context>
     <name>RecoveryCenterModel</name>
     <message>
-        <location filename="../src/crypto/RecoveryCenterModel.cpp" line="+417"/>
+        <location filename="../src/crypto/RecoveryCenterModel.cpp" line="+416"/>
         <source>Recovery is not available</source>
         <translation type="unfinished"></translation>
     </message>
@@ -22552,7 +22552,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-24"/>
+        <location line="-23"/>
         <source>Recovery setup state is not known yet</source>
         <translation type="unfinished"></translation>
     </message>
@@ -22568,11 +22568,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Recovery is set up on this account, but a previous setup was interrupted before its new recovery key was shown. Lightning cannot display that key now. Show the setup again to create a recovery key you hold.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+14"/>
+        <location line="+13"/>
         <source>A previous recovery setup may have been partly applied. Lightning does not reset or reconcile it automatically; check the recovery controls.</source>
         <translation type="unfinished"></translation>
     </message>

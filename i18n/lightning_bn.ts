@@ -3491,11 +3491,11 @@ EXIF ওরিয়েন্টেশন: %4</translation>
     </message>
     <message>
         <location line="+4"/>
-        <source>Setting up recovery (or creating a new recovery key) was interrupted, when Lightning closed or switched accounts, before the new recovery key could be shown. Your account may now have secret storage whose key you were never given. Check the state above: if recovery reads as set up, create a new recovery key so that you hold one that works.</source>
-        <translation>Lightning বন্ধ হওয়া বা অ্যাকাউন্ট বদলের কারণে পুনরুদ্ধার সেট আপ (বা নতুন পুনরুদ্ধার কী তৈরি) মাঝপথে থেমে গেছে, নতুন পুনরুদ্ধার কী দেখানোর আগেই। আপনার অ্যাকাউন্টে এখন এমন সিক্রেট স্টোরেজ থাকতে পারে যার কী আপনাকে কখনো দেওয়া হয়নি। উপরের অবস্থা দেখুন: পুনরুদ্ধার সেট আপ করা আছে বলে দেখালে নতুন একটি পুনরুদ্ধার কী তৈরি করুন, যাতে আপনার কাছে কার্যকর একটি কী থাকে।</translation>
+        <source>Setting up recovery (or creating a new recovery key) was interrupted when Lightning closed or switched accounts. Some of it may already have been applied on your account, and you may not hold a saved copy of any new recovery key. Check the state above: if recovery reads as set up, create a new recovery key so that you hold one that works; otherwise set recovery up again.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>The recovery key on your account has changed since this one was shown, so it was not marked as saved. Show the current recovery key again before confirming.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3606,23 +3606,23 @@ EXIF ওরিয়েন্টেশন: %4</translation>
     </message>
     <message>
         <location line="+17"/>
-        <location line="+28"/>
+        <location line="+27"/>
         <source>Unknown backup action.</source>
         <translation>অজানা ব্যাকআপ কাজ।</translation>
     </message>
     <message>
         <location line="-17"/>
-        <location line="+36"/>
+        <location line="+35"/>
         <source>Backup management is not available on this backend.</source>
         <translation>এই ব্যাকএন্ডে ব্যাকআপ ব্যবস্থাপনা উপলব্ধ নয়।</translation>
     </message>
     <message>
-        <location line="-13"/>
+        <location line="-12"/>
         <source>Use either your current recovery key or a new one, not both.</source>
         <translation>আপনার বর্তমান পুনরুদ্ধার কী অথবা নতুন একটি ব্যবহার করুন, দুটো একসাথে নয়।</translation>
     </message>
     <message>
-        <location line="+71"/>
+        <location line="+70"/>
         <source>Lightning could not confirm which recovery key you saved, so it was not marked as saved. Keep a safe copy of the key shown here, and check the recovery state before starting another setup.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -22308,7 +22308,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>RecoveryCenterModel</name>
     <message>
-        <location filename="../src/crypto/RecoveryCenterModel.cpp" line="+417"/>
+        <location filename="../src/crypto/RecoveryCenterModel.cpp" line="+416"/>
         <source>Recovery is not available</source>
         <translation type="unfinished"></translation>
     </message>
@@ -22460,7 +22460,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-24"/>
+        <location line="-23"/>
         <source>Recovery setup state is not known yet</source>
         <translation type="unfinished"></translation>
     </message>
@@ -22476,11 +22476,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+1"/>
-        <source>Recovery is set up on this account, but a previous setup was interrupted before its new recovery key was shown. Lightning cannot display that key now. Show the setup again to create a recovery key you hold.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+14"/>
+        <location line="+13"/>
         <source>A previous recovery setup may have been partly applied. Lightning does not reset or reconcile it automatically; check the recovery controls.</source>
         <translation type="unfinished"></translation>
     </message>
