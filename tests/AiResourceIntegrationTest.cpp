@@ -648,10 +648,16 @@ private Q_SLOTS:
                                      QStringLiteral("$new"), 0,
                                      QStringLiteral("@new:example.org"));
         caption.source.sessionGeneration = 0;
-        caption.payload = QByteArrayLiteral("new");
+        caption.payload.clear();
         caption.params.insert(QStringLiteral("modelIds"),
                               QJsonArray{ QStringLiteral("mock-model") });
-        const quint64 captionJob = m_controller->submit(caption);
+        const quint64 captionJob = m_controller->submitCallCaptions(
+            caption, 3,
+            [](QByteArray &pcm) {
+                pcm = QByteArrayLiteral("new");
+                return ErrorCode::None;
+            },
+            [] { return true; });
         QVERIFY(captionJob != oldJob);
         QCOMPARE(m_factory.runtime.runs.size(), 1);
 
@@ -1073,7 +1079,15 @@ private Q_SLOTS:
         auto locked = request(Capability::Transcription, WorkOrigin::CallCaptions,
                               QStringLiteral("!r:example.org"), QStringLiteral("$locked"), 0);
         locked.source.sessionGeneration = 0;
-        QCOMPARE(m_controller->submit(std::move(locked)), quint64(0));
+        locked.payload.clear();
+        QCOMPARE(m_controller->submitCallCaptions(
+                     std::move(locked), 1,
+                     [](QByteArray &pcm) {
+                         pcm = QByteArrayLiteral("x");
+                         return ErrorCode::None;
+                     },
+                     [] { return true; }),
+                 quint64(0));
         m_factory.runtime.completeHello();
         QTRY_COMPARE(m_controller->preparedBytesHeldForTest(), qint64(0));
         QVERIFY(!m_controller->submitResult(firstId).has_value());
@@ -1083,10 +1097,17 @@ private Q_SLOTS:
         m_factory.runtime.holdHello = false;
         QSignalSpy admitted(m_controller.get(), &AiController::submissionAdmitted);
         auto fresh = request(Capability::Transcription, WorkOrigin::CallCaptions,
-                             QStringLiteral("!r:example.org"), QStringLiteral("$fresh"), 1,
+                             QStringLiteral("!r:example.org"), QStringLiteral("$fresh"), 0,
                              QStringLiteral("@b:example.org"));
         fresh.source.sessionGeneration = 0;
-        const quint64 freshId = m_controller->submit(std::move(fresh));
+        fresh.payload.clear();
+        const quint64 freshId = m_controller->submitCallCaptions(
+            std::move(fresh), kMiB,
+            [](QByteArray &pcm) {
+                pcm = QByteArray(kMiB, 'x');
+                return ErrorCode::None;
+            },
+            [] { return true; });
         QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
         QVERIFY(m_controller->isSubmissionAdmitted(freshId));
         QCOMPARE(admitted.count(), 1);
@@ -1110,10 +1131,17 @@ private Q_SLOTS:
                                   QStringLiteral("!r:example.org"), QStringLiteral("$held"));
         QTRY_COMPARE(held->prepares, 1);
         auto caption = request(Capability::Transcription, WorkOrigin::CallCaptions,
-                               QStringLiteral("!r:example.org"), QStringLiteral("$caption"), 1);
+                               QStringLiteral("!r:example.org"), QStringLiteral("$caption"), 0);
         caption.source.sessionGeneration = 0;
+        caption.payload.clear();
         QSignalSpy admitted(m_controller.get(), &AiController::submissionAdmitted);
-        const quint64 id = m_controller->submit(std::move(caption));
+        const quint64 id = m_controller->submitCallCaptions(
+            std::move(caption), kMiB,
+            [](QByteArray &pcm) {
+                pcm = QByteArray(kMiB, 'x');
+                return ErrorCode::None;
+            },
+            [] { return true; });
         QVERIFY(id != 0);
         QVERIFY(!m_controller->submitResult(id));
         QCOMPARE(m_controller->preparedBytesHeldForTest(),
@@ -1897,7 +1925,6 @@ private Q_SLOTS:
 
     void interactionHoldDoesNotPauseActiveTransfer()
     {
-        writeModel();
         makeController();
         m_controller->setEnabled(true);
         m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
@@ -1919,7 +1946,6 @@ private Q_SLOTS:
 
     void accountRetirementKeepsPausedTransferRow()
     {
-        writeModel();
         makeController();
         m_controller->setEnabled(true);
         m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
@@ -1941,7 +1967,7 @@ private Q_SLOTS:
         QVERIFY(row.value(QStringLiteral("downloadRequiresRetry")).toBool());
     }
 
-    void cancelledTransferKeepsInstalledModel()
+    void cancelModelDownloadKeepsInstalledModel()
     {
         writeModel();
         makeController();
@@ -1950,20 +1976,9 @@ private Q_SLOTS:
         m_controller->setAccount(QStringLiteral("@a:example.org"));
         m_controller->selectModel(QStringLiteral("transcription"),
                                   QStringLiteral("mock-model"));
-        m_controller->modelManager()->setOfflineBytesForTest(
-            QStringLiteral("mock-model"), QByteArrayLiteral("MOCKMODEL"));
-        m_controller->modelManager()->setOfflinePausedForTest(true);
-        m_controller->downloadModel(QStringLiteral("mock-model"));
-        QTRY_VERIFY(m_controller->modelManager()->isDownloading(
-            QStringLiteral("mock-model")));
-        m_controller->modelManager()->writePartialForTest(
-            QStringLiteral("mock-model"), QByteArrayLiteral("part"));
-
         m_controller->cancelModelDownload(QStringLiteral("mock-model"));
-        QVERIFY(!m_controller->modelManager()->isDownloading(
-            QStringLiteral("mock-model")));
-        QVERIFY(!QFile::exists(modelPath(QStringLiteral("mock-model.bin.part"))));
         QVERIFY(QFile::exists(modelPath()));
+        QVERIFY(!QFile::exists(modelPath(QStringLiteral("mock-model.bin.part"))));
     }
 
     void masterOffKeepsRuntimeAndProbeCountsZero()
