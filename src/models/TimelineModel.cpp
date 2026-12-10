@@ -2679,7 +2679,8 @@ QVariantMap TimelineModel::imageWindowFor(const QString &mediaKey,
                                           int radius) const
 {
     int found = -1;
-    return buildImageWindow(imageRefs(mediaKey, httpUrl, &found), found, radius);
+    const QList<QPair<int, int>> refs = imageRefs(mediaKey, httpUrl, &found);
+    return buildImageWindow(refs, found, radius);
 }
 
 QString TimelineModel::markRoomMention(const QString &safeHtml,
