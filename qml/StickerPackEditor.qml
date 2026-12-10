@@ -83,6 +83,60 @@ Dialog {
     property bool confirmingMigrate: false
     property bool homeUnavailable: false
 
+    readonly property bool isRoomPack: !!root.info && root.info.source === "room"
+    readonly property int stagedCount: root.stickers && root.isRoomPack
+        && root.stickers.revision >= 0
+        ? root.stickers.roomPackEditCount(root.packId) : 0
+    readonly property string sharedRoomName: {
+        var id = root.info ? root.info.roomId : ""
+        var room = id && typeof app !== "undefined" && app && app.roomList
+                   ? app.roomList.findRoom(id) : null
+        return room && room.name ? room.name : qsTr("this room")
+    }
+
+    function applyPackName(name) {
+        if (root.isRoomPack)
+            root.stickers.stageRoomPackEdit(root.packId, "set_name", name, "")
+        else
+            root.stickers.renamePack(root.packId, name)
+    }
+    function applyPackUsage(usage) {
+        if (root.isRoomPack)
+            root.stickers.stageRoomPackEdit(root.packId, "set_usage", usage, "")
+        else
+            root.stickers.setPackUsage(root.packId, usage)
+    }
+    function applyRenameImage(from, to) {
+        if (root.isRoomPack) {
+            root.stickers.stageRoomPackEdit(root.packId, "rename_image", from, to)
+            root.renamingKey = null
+        } else {
+            root.stickers.renameImageInPack(root.packId, from, to)
+        }
+    }
+    function applyImageDescription(key, body) {
+        if (root.isRoomPack) {
+            root.stickers.stageRoomPackEdit(root.packId, "set_body", key, body)
+            root.describingKey = null
+        } else {
+            root.stickers.setImageDescription(root.packId, key, body)
+        }
+    }
+    function applyRemoveImage(key) {
+        if (root.isRoomPack) {
+            root.stickers.stageRoomPackEdit(root.packId, "remove_image", key, "")
+            root.removingKey = null
+        } else {
+            root.stickers.removeImageFromPack(root.packId, key)
+        }
+    }
+    function applyUploads(selectedFiles) {
+        if (root.isRoomPack)
+            root.stickers.stageRoomPackUploads(root.packId, selectedFiles)
+        else
+            root.stickers.uploadImagesToPack(root.packId, selectedFiles)
+    }
+
     Connections {
         target: root.stickers
         function onTransferFinished(kind, ok, category, added, skipped, failed, name,
@@ -122,7 +176,7 @@ Dialog {
         title: qsTr("Add images to this pack")
         currentFolder: app.defaultFileDialogFolder()
         nameFilters: [ImageFormats.nameFilter(qsTr("Images (*.png *.jpg *.jpeg *.webp *.gif)"))]
-        onAccepted: root.stickers.uploadImagesToPack(root.packId, selectedFiles)
+        onAccepted: root.applyUploads(selectedFiles)
     }
     NativeFileDialog {
         id: importDialog
@@ -227,7 +281,7 @@ Dialog {
                 text: qsTr("Rename")
                 size: "sm"
                 enabled: !root.busy && nameField.text !== root.packName
-                onClicked: root.stickers.renamePack(root.packId, nameField.text)
+                onClicked: root.applyPackName(nameField.text)
             }
         }
         Label {
@@ -260,7 +314,7 @@ Dialog {
                          { label: qsTr("Stickers only"), value: "sticker" } ]
                 Accessible.name: qsTr("What the pack is for")
                 enabled: !root.busy
-                onActivated: root.stickers.setPackUsage(root.packId, currentValue)
+                onActivated: root.applyPackUsage(currentValue)
             }
         }
         Label {
@@ -422,6 +476,48 @@ Dialog {
             font.pixelSize: AppTheme.textMeta
         }
 
+        RowLayout {
+            objectName: "stickerPackRoomSaveRow"
+            Layout.fillWidth: true
+            spacing: AppTheme.spacing8
+            visible: root.isRoomPack && root.canManage
+
+            Label {
+                objectName: "stickerPackRoomSaveState"
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                color: root.noticeIsError ? AppTheme.danger : AppTheme.textMuted
+                font.pixelSize: AppTheme.textMeta
+                text: root.busy
+                      ? qsTr("Saving to %1…").arg(root.sharedRoomName)
+                      : root.stagedCount > 0
+                      ? qsTr("%n unsaved change(s)", "", root.stagedCount)
+                      : qsTr("Changes are saved to %1 when you press Save.")
+                            .arg(root.sharedRoomName)
+            }
+            AppButton {
+                objectName: "stickerPackRoomSaveButton"
+                text: qsTr("Save")
+                kind: "primary"
+                size: "sm"
+                enabled: !root.busy && root.stagedCount > 0
+                onClicked: root.stickers.saveRoomPackEdits(root.packId)
+            }
+            AppButton {
+                objectName: "stickerPackRoomCancelButton"
+                text: qsTr("Cancel")
+                kind: "ghost"
+                size: "sm"
+                visible: !root.busy && root.stagedCount > 0
+                onClicked: {
+                    root.stickers.discardRoomPackEdits(root.packId)
+                    root.notice = ""
+                    root.noticeIsError = false
+                }
+            }
+        }
+
         Label {
             objectName: "stickerRenameProblem"
             Layout.fillWidth: true
@@ -568,8 +664,7 @@ Dialog {
                             }
                         }
                         onAccepted: if (problem.length === 0)
-                            root.stickers.renameImageInPack(
-                                root.packId, imageRow.key, text)
+                            root.applyRenameImage(imageRow.key, text)
                     }
 
                     AppTextField {
@@ -591,8 +686,8 @@ Dialog {
                                 forceActiveFocus()
                             }
                         }
-                        onAccepted: root.stickers.setImageDescription(
-                            root.packId, imageRow.key, text)
+                        onAccepted: root.applyImageDescription(
+                            imageRow.key, text)
                     }
 
                     Label {
@@ -617,9 +712,8 @@ Dialog {
                                      || renameField.problem.length === 0)
                         onClicked: {
                             if (root.renamingKey === imageRow.key)
-                                root.stickers.renameImageInPack(
-                                    root.packId, imageRow.key,
-                                    renameField.text)
+                                root.applyRenameImage(
+                                    imageRow.key, renameField.text)
                             else
                                 root.renamingKey = imageRow.key
                         }
@@ -637,8 +731,8 @@ Dialog {
                             "What screen readers and other apps say for this image")
                         onClicked: {
                             if (root.describingKey === imageRow.key)
-                                root.stickers.setImageDescription(
-                                    root.packId, imageRow.key, describeField.text)
+                                root.applyImageDescription(
+                                    imageRow.key, describeField.text)
                             else
                                 root.describingKey = imageRow.key
                         }
@@ -655,8 +749,7 @@ Dialog {
                         enabled: !root.busy
                         onClicked: {
                             if (armed)
-                                root.stickers.removeImageFromPack(
-                                    root.packId, imageRow.key)
+                                root.applyRemoveImage(imageRow.key)
                             else
                                 root.removingKey = imageRow.key
                         }
