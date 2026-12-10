@@ -12483,7 +12483,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+6275"/>
+        <location filename="../qml/MessageDelegate.qml" line="+6273"/>
         <source>Image %1 of %2</source>
         <translation>%2 में से तस्वीर %1</translation>
     </message>
@@ -16484,7 +16484,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-4707"/>
+        <location filename="../qml/MessageDelegate.qml" line="-4705"/>
         <source>Today</source>
         <translation>आज</translation>
     </message>
@@ -16532,14 +16532,14 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+91"/>
-        <location line="+1026"/>
+        <location line="+1024"/>
         <location line="+1373"/>
         <location line="+1566"/>
         <source>Reply</source>
         <translation>जवाब दें</translation>
     </message>
     <message>
-        <location line="-3950"/>
+        <location line="-3948"/>
         <source>(original message not loaded)</source>
         <translation>(मूल संदेश लोड नहीं हुआ)</translation>
     </message>
@@ -16553,12 +16553,12 @@ Signing out and signing in again is the only fix.</source>
         </translation>
     </message>
     <message>
-        <location line="+140"/>
+        <location line="+139"/>
         <source>Missing room key. Restore your recovery key in Settings, or wait for another verified device to share the key.</source>
         <translation>रूम कुंजी नहीं मिली। सेटिंग्स में अपनी रिकवरी कुंजी बहाल करें, या किसी दूसरे सत्यापित डिवाइस के कुंजी साझा करने का इंतज़ार करें।</translation>
     </message>
     <message>
-        <location line="+222"/>
+        <location line="+221"/>
         <source>This session can&apos;t unlock encrypted messages</source>
         <translation>यह सत्र एन्क्रिप्टेड संदेश अनलॉक नहीं कर सकता</translation>
     </message>
@@ -16578,8 +16578,8 @@ Signing out and signing in again is the only fix.</source>
         <translation>कुंजियों की प्रतीक्षा है…</translation>
     </message>
     <message>
-        <location line="-1149"/>
-        <location line="+1158"/>
+        <location line="-1147"/>
+        <location line="+1156"/>
         <source>Retry decryption</source>
         <translation>डिक्रिप्शन फिर से आज़माएं</translation>
     </message>
@@ -16589,7 +16589,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>सुरक्षा सेटिंग्स</translation>
     </message>
     <message>
-        <location line="-2231"/>
+        <location line="-2229"/>
         <source>Link</source>
         <translation>लिंक</translation>
     </message>
@@ -16599,7 +16599,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>यह थ्रेड खोलें</translation>
     </message>
     <message>
-        <location line="+763"/>
+        <location line="+761"/>
         <source>Show the link preview again</source>
         <translation>लिंक पूर्वावलोकन दोबारा दिखाएँ</translation>
     </message>
@@ -16767,7 +16767,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>थ्रेड में जवाब दें</translation>
     </message>
     <message>
-        <location line="-4493"/>
+        <location line="-4491"/>
         <source>sending…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16787,7 +16787,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>मूल संदेश हटा दिया गया</translation>
     </message>
     <message>
-        <location line="+500"/>
+        <location line="+498"/>
         <source>Lightning&apos;s policy couldn&apos;t verify the sender&apos;s session</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17196,7 +17196,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>संपादित करें</translation>
     </message>
     <message>
-        <location line="-4258"/>
+        <location line="-4256"/>
         <source>%1 B</source>
         <translation>%1 B</translation>
     </message>
@@ -17230,22 +17230,22 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="-680"/>
         <location line="+678"/>
-        <location line="+4243"/>
+        <location line="+4241"/>
         <location line="+468"/>
         <location line="+801"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-6190"/>
+        <location line="-6188"/>
         <location line="+53"/>
         <location line="+624"/>
-        <location line="+5136"/>
+        <location line="+5134"/>
         <source>Image</source>
         <translation>तस्वीर</translation>
     </message>
     <message>
-        <location line="-5811"/>
+        <location line="-5809"/>
         <source>Attachment</source>
         <translation>अटैचमेंट</translation>
     </message>
@@ -17297,7 +17297,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>संदेश हटाया गया</translation>
     </message>
     <message>
-        <location line="+530"/>
+        <location line="+528"/>
         <source>%1 • not sent: connection problem</source>
         <translation>%1 • भेजा नहीं गया: कनेक्शन की समस्या</translation>
     </message>
@@ -17307,8 +17307,8 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1 • भेजा नहीं गया: सर्वर ने अस्वीकार कर दिया</translation>
     </message>
     <message>
-        <location line="-2758"/>
-        <location line="+2765"/>
+        <location line="-2756"/>
+        <location line="+2763"/>
         <source>(edited)</source>
         <translation>(संपादित)</translation>
     </message>
@@ -17571,10 +17571,10 @@ Signing out and signing in again is the only fix.</source>
         <translation>स्टिकर लोड नहीं हो सका — फिर कोशिश करने के लिए क्लिक करें</translation>
     </message>
     <message>
-        <location line="-6608"/>
+        <location line="-6606"/>
         <location line="+57"/>
         <location line="+627"/>
-        <location line="+5134"/>
+        <location line="+5132"/>
         <location line="+1069"/>
         <location line="+93"/>
         <source>Video</source>
@@ -17587,9 +17587,9 @@ Signing out and signing in again is the only fix.</source>
         <translation>वीडियो</translation>
     </message>
     <message>
-        <location line="-6991"/>
+        <location line="-6989"/>
         <location line="+680"/>
-        <location line="+5238"/>
+        <location line="+5236"/>
         <location line="+1272"/>
         <location line="+2"/>
         <location line="+29"/>
@@ -45518,7 +45518,7 @@ Proposed audience
         <translation>प्लेबैक की स्थिति</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+2"/>
         <source>Seek to %1</source>
         <translation>%1 पर जाएँ</translation>
     </message>

@@ -12483,7 +12483,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+6275"/>
+        <location filename="../qml/MessageDelegate.qml" line="+6273"/>
         <source>Image %1 of %2</source>
         <translation>Imagen %1 de %2</translation>
     </message>
@@ -16484,7 +16484,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-4707"/>
+        <location filename="../qml/MessageDelegate.qml" line="-4705"/>
         <source>Today</source>
         <translation>Hoy</translation>
     </message>
@@ -16532,14 +16532,14 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
     </message>
     <message>
         <location line="+91"/>
-        <location line="+1026"/>
+        <location line="+1024"/>
         <location line="+1373"/>
         <location line="+1566"/>
         <source>Reply</source>
         <translation>Responder</translation>
     </message>
     <message>
-        <location line="-3950"/>
+        <location line="-3948"/>
         <source>(original message not loaded)</source>
         <translation>(el mensaje original no está cargado)</translation>
     </message>
@@ -16553,12 +16553,12 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         </translation>
     </message>
     <message>
-        <location line="+140"/>
+        <location line="+139"/>
         <source>Missing room key. Restore your recovery key in Settings, or wait for another verified device to share the key.</source>
         <translation>Falta la clave de la sala. Restaura tu clave de recuperación en Ajustes o espera a que otro dispositivo verificado la comparta.</translation>
     </message>
     <message>
-        <location line="+222"/>
+        <location line="+221"/>
         <source>This session can&apos;t unlock encrypted messages</source>
         <translation>Esta sesión no puede descifrar los mensajes cifrados</translation>
     </message>
@@ -16578,8 +16578,8 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Esperando las claves…</translation>
     </message>
     <message>
-        <location line="-1149"/>
-        <location line="+1158"/>
+        <location line="-1147"/>
+        <location line="+1156"/>
         <source>Retry decryption</source>
         <translation>Reintentar el descifrado</translation>
     </message>
@@ -16589,7 +16589,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Ajustes de seguridad</translation>
     </message>
     <message>
-        <location line="-2231"/>
+        <location line="-2229"/>
         <source>Link</source>
         <translation>Enlace</translation>
     </message>
@@ -16599,7 +16599,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Abrir este hilo</translation>
     </message>
     <message>
-        <location line="+763"/>
+        <location line="+761"/>
         <source>Show the link preview again</source>
         <translation>Mostrar la vista previa del enlace nuevamente</translation>
     </message>
@@ -16767,7 +16767,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Responder en el hilo</translation>
     </message>
     <message>
-        <location line="-4493"/>
+        <location line="-4491"/>
         <source>sending…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16787,7 +16787,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Mensaje original eliminado</translation>
     </message>
     <message>
-        <location line="+500"/>
+        <location line="+498"/>
         <source>Lightning&apos;s policy couldn&apos;t verify the sender&apos;s session</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17196,7 +17196,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Editar</translation>
     </message>
     <message>
-        <location line="-4258"/>
+        <location line="-4256"/>
         <source>%1 B</source>
         <translation>%1 B</translation>
     </message>
@@ -17230,22 +17230,22 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
     <message>
         <location line="-680"/>
         <location line="+678"/>
-        <location line="+4243"/>
+        <location line="+4241"/>
         <location line="+468"/>
         <location line="+801"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-6190"/>
+        <location line="-6188"/>
         <location line="+53"/>
         <location line="+624"/>
-        <location line="+5136"/>
+        <location line="+5134"/>
         <source>Image</source>
         <translation>Imagen</translation>
     </message>
     <message>
-        <location line="-5811"/>
+        <location line="-5809"/>
         <source>Attachment</source>
         <translation>Adjunto</translation>
     </message>
@@ -17297,7 +17297,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Mensaje eliminado</translation>
     </message>
     <message>
-        <location line="+530"/>
+        <location line="+528"/>
         <source>%1 • not sent: connection problem</source>
         <translation>%1 • no enviado: problema de conexión</translation>
     </message>
@@ -17307,8 +17307,8 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>%1 • no enviado: el servidor lo rechazó</translation>
     </message>
     <message>
-        <location line="-2758"/>
-        <location line="+2765"/>
+        <location line="-2756"/>
+        <location line="+2763"/>
         <source>(edited)</source>
         <translation>(editado)</translation>
     </message>
@@ -17571,10 +17571,10 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>No se pudo cargar la pegatina — haz clic para reintentar</translation>
     </message>
     <message>
-        <location line="-6608"/>
+        <location line="-6606"/>
         <location line="+57"/>
         <location line="+627"/>
-        <location line="+5134"/>
+        <location line="+5132"/>
         <location line="+1069"/>
         <location line="+93"/>
         <source>Video</source>
@@ -17587,9 +17587,9 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>vídeo</translation>
     </message>
     <message>
-        <location line="-6991"/>
+        <location line="-6989"/>
         <location line="+680"/>
-        <location line="+5238"/>
+        <location line="+5236"/>
         <location line="+1272"/>
         <location line="+2"/>
         <location line="+29"/>
@@ -45518,7 +45518,7 @@ Audiencia propuesta
         <translation>Posición de reproducción</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+2"/>
         <source>Seek to %1</source>
         <translation>Ir a %1</translation>
     </message>
