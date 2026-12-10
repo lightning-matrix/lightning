@@ -195,7 +195,8 @@ QHash<QString, QString> expectedSecrets()
 
 void populate(SecretStore *store, const QString &user)
 {
-    for (auto it = expectedSecrets().constBegin(); it != expectedSecrets().constEnd(); ++it)
+    const QHash<QString, QString> expected = expectedSecrets();
+    for (auto it = expected.constBegin(); it != expected.constEnd(); ++it)
         store->storeSecret(user, it.key(), it.value());
 }
 
