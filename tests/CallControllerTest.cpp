@@ -1531,8 +1531,13 @@ private Q_SLOTS:
                                             true, false);
         QCOMPARE(call.callKeyRepairState(kBlockedAlice),
                  QStringLiteral("requested"));
+        QVariantMap aliceLeft =
+            sfuParticipant(kBlockedAlice, kBlockedAliceStream, {});
+        aliceLeft.insert(QStringLiteral("state"),
+                         QStringLiteral("disconnected"));
         QVERIFY(deliverSfuParticipants(
-            call, {sfuParticipant(kBlockedBob, kBlockedBobStream, {})}));
+            call, {aliceLeft,
+                   sfuParticipant(kBlockedBob, kBlockedBobStream, {})}));
         QVERIFY(call.callKeyRepairState(kBlockedAlice).isEmpty());
         QVERIFY(!call.callKeyRepairCanRequest(kBlockedAlice));
         QCOMPARE(call.keyRepairAttemptsForTest(), 1);
