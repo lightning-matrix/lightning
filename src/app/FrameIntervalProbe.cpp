@@ -67,19 +67,22 @@ QString renderUpdateCandidates(const QQuickWindow *window)
         const QVariant playing = object->property("playing");
         const QVariant running = object->property("running");
         QString kind;
+        const QByteArray cls = object->metaObject()->className();
         if (playing.isValid() && playing.toBool()) {
             if (object->property("paused").toBool())
                 continue;
             const QVariant source = object->property("source");
             if (source.isValid() && source.toString().isEmpty())
                 continue;
-            kind = QStringLiteral("AnimatedImage");
-        } else if (running.isValid() && running.toBool()) {
-            const QByteArray cls = object->metaObject()->className();
-            kind = cls.contains("Timer") ? QStringLiteral("Timer")
-                                         : QStringLiteral("Animation");
-        } else {
-            continue;
+            if (cls.contains("AnimatedImage"))
+                kind = QStringLiteral("AnimatedImage");
+        }
+        if (kind.isEmpty()) {
+            if (running.isValid() && running.toBool())
+                kind = cls.contains("Timer") ? QStringLiteral("Timer")
+                                              : QStringLiteral("Animation");
+            else
+                continue;
         }
         if (parts.size() == 8) {
             ++dropped;

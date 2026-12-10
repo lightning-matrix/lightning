@@ -1108,6 +1108,60 @@ QtObject {
 #endif
     }
 
+    void aCreatedHiddenApplicationWindowSuspendsTheBusyIndicator()
+    {
+#ifndef LIGHTNING_HAVE_APP_STATE_SEAM
+        QSKIP("QtGui private headers are not available");
+#else
+        AppController controller(AppController::MockBackend);
+        setAppState(Qt::ApplicationActive);
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QQmlComponent windowComponent(&engine);
+        windowComponent.setData(
+            "import QtQuick\nimport QtQuick.Controls\n"
+            "ApplicationWindow { width: 96; height: 96; visible: false }",
+            QUrl());
+        std::unique_ptr<QObject> windowHolder(windowComponent.create());
+        QVERIFY2(windowHolder, qPrintable(windowComponent.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(windowHolder.get());
+        QVERIFY(window);
+        QVERIFY(!window->isVisible());
+
+        QSignalSpy created(&engine, &QQmlApplicationEngine::objectCreated);
+        engine.loadFromModule(QStringLiteral("MatrixClient"),
+                              QStringLiteral("AppBusyIndicator"));
+        QVERIFY(!created.isEmpty() || created.wait(kTimeoutMs));
+        auto *busy = qobject_cast<QQuickItem *>(
+            created.at(0).at(0).value<QObject *>());
+        QVERIFY(busy);
+        busy->setParentItem(window->contentItem());
+
+        QObject *spinner = nullptr;
+        for (QObject *object : busy->findChildren<QObject *>()) {
+            if (QByteArray(object->metaObject()->className())
+                    .contains("RotationAnimator")) {
+                spinner = object;
+                break;
+            }
+        }
+        QVERIFY(spinner);
+
+        QTRY_COMPARE_WITH_TIMEOUT(controller.animationsSuspended(), true,
+                                  kTimeoutMs);
+        QTRY_VERIFY_WITH_TIMEOUT(!spinner->property("running").toBool(),
+                                 kTimeoutMs);
+
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QTRY_COMPARE_WITH_TIMEOUT(controller.animationsSuspended(), false,
+                                  kTimeoutMs);
+        QTRY_VERIFY_WITH_TIMEOUT(spinner->property("running").toBool(),
+                                 kTimeoutMs);
+#endif
+    }
+
     void everyInfiniteAnimationHonoursTheWindowGate()
     {
         struct AnimationContract {

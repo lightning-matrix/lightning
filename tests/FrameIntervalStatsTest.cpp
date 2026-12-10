@@ -24,6 +24,34 @@ public:
     bool m_running = true;
 };
 
+class ProbeAnimatedImage : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool playing MEMBER m_playing CONSTANT)
+    Q_PROPERTY(bool paused MEMBER m_paused CONSTANT)
+    Q_PROPERTY(QString source MEMBER m_source CONSTANT)
+public:
+    using QObject::QObject;
+    bool m_playing = true;
+    bool m_paused = false;
+    QString m_source = QStringLiteral("qrc:/probe.gif");
+};
+
+class ProbePlaying : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool playing MEMBER m_playing CONSTANT)
+    Q_PROPERTY(bool paused MEMBER m_paused CONSTANT)
+    Q_PROPERTY(QString source MEMBER m_source CONSTANT)
+    Q_PROPERTY(bool running MEMBER m_running CONSTANT)
+public:
+    using QObject::QObject;
+    bool m_playing = true;
+    bool m_paused = false;
+    QString m_source = QStringLiteral("qrc:/probe.gif");
+    bool m_running = true;
+};
+
 }
 
 class FrameIntervalStatsTest : public QObject
@@ -103,6 +131,22 @@ private Q_SLOTS:
         QVERIFY2(candidates.contains(QStringLiteral("Timer:probeTimer")),
                  qPrintable(candidates));
         QVERIFY2(candidates.contains(QStringLiteral("Animation:probeSpinner")),
+                 qPrintable(candidates));
+    }
+
+    void onlyAnimatedImageClassesAreLabelledAnimatedImage()
+    {
+        QQuickWindow window;
+        auto *animated = new ProbeAnimatedImage(window.contentItem());
+        animated->setObjectName(QStringLiteral("probeAnimated"));
+        auto *plain = new ProbePlaying(window.contentItem());
+        plain->setObjectName(QStringLiteral("plainPlaying"));
+        const QString candidates = renderUpdateCandidates(&window);
+        QVERIFY2(candidates.contains(QStringLiteral("AnimatedImage:probeAnimated")),
+                 qPrintable(candidates));
+        QVERIFY2(!candidates.contains(QStringLiteral("AnimatedImage:plainPlaying")),
+                 qPrintable(candidates));
+        QVERIFY2(candidates.contains(QStringLiteral("Animation:plainPlaying")),
                  qPrintable(candidates));
     }
 };

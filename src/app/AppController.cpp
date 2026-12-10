@@ -3387,6 +3387,14 @@ true, ringSeconds, acceptOffered,
                 });
         connect(guiApp, &QGuiApplication::focusWindowChanged, this,
                 [this](QWindow *) { refreshMainWindowState(); });
+        // QtGui has no window-list changed signal; poll until the main window exists.
+        m_mainWindowDiscoveryTimer.setInterval(100);
+        connect(&m_mainWindowDiscoveryTimer, &QTimer::timeout, this, [this] {
+            refreshAnimationsSuspended();
+            if (m_mainWindow)
+                m_mainWindowDiscoveryTimer.stop();
+        });
+        m_mainWindowDiscoveryTimer.start();
         // Orderly shutdown while the window and event dispatcher are still
         // valid, before the QML engine is destroyed.
         connect(guiApp, &QGuiApplication::aboutToQuit, this,
@@ -4330,7 +4338,7 @@ void AppController::refreshAnimationsSuspended()
 {
     bool suspended =
         QGuiApplication::applicationState() != Qt::ApplicationActive;
-    if (QQuickWindow *window = m_mainWindow.data()) {
+    if (QQuickWindow *window = mainWindow()) {
         const QWindow::Visibility visibility = window->visibility();
         // Hidden, minimized and non-renderable windows present no frames; a
         // running animation there only decodes and wakes the process.
