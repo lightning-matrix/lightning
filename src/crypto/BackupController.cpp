@@ -103,6 +103,7 @@ void BackupController::setClient(MatrixClient *client)
     m_backedUp = 0;
     m_total = 0;
     m_progressAnswered = false;
+    m_progressCountsObserved = false;
     m_progressRequest = 0;
     Q_EMIT stateChanged();
     Q_EMIT progressChanged();
@@ -140,7 +141,9 @@ void BackupController::setClient(MatrixClient *client)
                    const QString &keyId) {
         if (opId == 0 && isReconciliationCategory(category)) {
             if (busy()) {
-                if (!reconciliationClears(category))
+                if (reconciliationClears(category))
+                    m_pendingReconciliation.clear();
+                else
                     m_pendingReconciliation = category;
                 return;
             }
@@ -405,7 +408,10 @@ QString BackupController::failureText(const QString &category) const
 QString BackupController::reconciliationText(const QString &category) const
 {
     if (category == QLatin1String("key_not_acknowledged")) {
-        if (!m_recoveryKey.isEmpty())
+        const bool keyViable = !m_recoveryKey.isEmpty()
+            && m_errorCategory != QLatin1String("key_changed")
+            && m_errorCategory != QLatin1String("stale_attempt");
+        if (keyViable)
             return tr("Save this recovery key now. Once you leave this "
                       "screen Lightning cannot show it again.");
         return tr("The recovery key has not been confirmed saved, and Lightning "
@@ -648,8 +654,9 @@ void BackupController::dismissRecoveryKey()
         return;
     m_recoveryKey.clear();
     m_recoveryKeyId.clear();
-    if (m_errorCategory == QLatin1String("key_not_acknowledged"))
-        m_error = reconciliationText(m_errorCategory);
+    if (m_errorCategory == QLatin1String("key_not_acknowledged")
+        || m_errorCategory == QLatin1String("key_identity_unavailable"))
+        m_error = reconciliationText(QStringLiteral("key_not_acknowledged"));
     m_notice = tr("The recovery key is no longer shown. If you did not save it, "
                   "Lightning cannot show it again; set up recovery again to "
                   "create a new key you can keep.");

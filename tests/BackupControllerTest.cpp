@@ -686,6 +686,11 @@ private Q_SLOTS:
         QVERIFY2(c.error().contains(QStringLiteral("cannot show"),
                                     Qt::CaseInsensitive),
                  qPrintable(c.error()));
+        QVERIFY2(!c.notice().contains(QStringLiteral("Save this recovery key now")),
+                 qPrintable(c.notice()));
+        QVERIFY2(c.notice().contains(QStringLiteral("cannot show"),
+                                     Qt::CaseInsensitive),
+                 qPrintable(c.notice()));
         QCOMPARE(c.recoveryKey(), QStringLiteral("EsTx saved key"));
 
         c.acknowledgeSavedRecoveryKey();
@@ -695,6 +700,11 @@ private Q_SLOTS:
                                            QStringLiteral("stale_attempt"));
         QCOMPARE(c.errorCategory(), QStringLiteral("stale_attempt"));
         QCOMPARE(c.recoveryKey(), QStringLiteral("EsTx saved key"));
+        QVERIFY2(!c.notice().contains(QStringLiteral("Save this recovery key now")),
+                 qPrintable(c.notice()));
+        QVERIFY2(c.notice().contains(QStringLiteral("cannot show"),
+                                     Qt::CaseInsensitive),
+                 qPrintable(c.notice()));
     }
 
     void aLateOtherOperationCannotClearTheSavedKey()
@@ -755,6 +765,15 @@ private Q_SLOTS:
         QCOMPARE(c.recoveryKey(), QStringLiteral("EsTx unbound key"));
         QCOMPARE(c.errorCategory(), QStringLiteral("key_identity_unavailable"));
         QVERIFY(c.error().contains(QStringLiteral("Keep a safe copy")));
+        c.dismissRecoveryKey();
+        QVERIFY(c.recoveryKey().isEmpty());
+        QCOMPARE(c.errorCategory(), QStringLiteral("key_identity_unavailable"));
+        QVERIFY2(!c.error().contains(QStringLiteral("shown here"),
+                                     Qt::CaseInsensitive),
+                 qPrintable(c.error()));
+        QVERIFY2(c.error().contains(QStringLiteral("cannot show"),
+                                    Qt::CaseInsensitive),
+                 qPrintable(c.error()));
         QCOMPARE(client.acknowledged, 0);
     }
 
@@ -1152,6 +1171,26 @@ private Q_SLOTS:
         QCOMPARE(c.notice(), unresolved);
     }
 
+    void aReconciledResultWhileBusyDiscardsTheQueuedNotice()
+    {
+        FakeBackupClient client;
+        BackupController c;
+        c.setClient(&client);
+        c.runAction(QStringLiteral("create_backup"));
+        QVERIFY(c.busy());
+        Q_EMIT client.backupActionFinished(0, QStringLiteral("enable"), false,
+                                           QString(), QStringLiteral("setup_interrupted"));
+        Q_EMIT client.backupActionFinished(0, QStringLiteral("enable"), true,
+                                           QString(), QStringLiteral("reconciled"));
+        Q_EMIT client.backupActionFinished(client.lastOp, QStringLiteral("create_backup"),
+                                           false, QString(), QStringLiteral("forbidden"));
+        QVERIFY(!c.busy());
+        QVERIFY(c.notice().isEmpty());
+        QVERIFY2(!c.error().contains(QStringLiteral("interrupted"),
+                                     Qt::CaseInsensitive),
+                 qPrintable(c.error()));
+    }
+
     void successfulSavedAckDiscardsQueuedUnresolvedNotice()
     {
         FakeBackupClient client;
@@ -1182,10 +1221,12 @@ private Q_SLOTS:
         BackupController c;
         c.setClient(&first);
         Q_EMIT first.backupProgress(QStringLiteral("enabled"),
-                                    QStringLiteral("done"), 12, 20, 0);
+                                    QStringLiteral("done"), 12, 20, 0, true);
         QVERIFY(c.progressAnswered());
+        QVERIFY(c.progressCountsObserved());
         c.setClient(&second);
         QVERIFY(!c.progressAnswered());
+        QVERIFY(!c.progressCountsObserved());
         QCOMPARE(c.backedUp(), qint64(0));
         QCOMPARE(c.total(), qint64(0));
         QVERIFY(c.backupState().isEmpty());
