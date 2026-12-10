@@ -882,13 +882,14 @@ private Q_SLOTS:
               { QStringLiteral("unused"), QStringLiteral("drop this") } });
         QVERIFY(jobId != 0);
         QTRY_COMPARE(int(m_factory.runtime.runs.size()), 1);
+        QVERIFY(!m_factory.runtime.runs.first().params.contains(QStringLiteral("unused")));
         if (replaceComposer)
             ++current.composerGeneration;
         m_factory.runtime.finishNext();
 
         const auto paneResult = [this, &current] {
             return m_ai->resultForPane(current.paneId, m_event,
-                                       QStringLiteral("translation"));
+                                       QStringLiteral("translation"), QString());
         };
         if (replaceComposer) {
             QTRY_COMPARE(paneResult().value(QStringLiteral("errorId")).toString(),
