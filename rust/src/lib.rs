@@ -27136,6 +27136,13 @@ mod group3_outcome_tests {
     }
 
     #[test]
+    fn a_report_room_and_user_panic_after_lifecycle_is_dropped() {
+        for wrapper in [Wrapper::RoomReport, Wrapper::UserReport] {
+            check_exception(wrapper, Exception::AfterYield, true);
+        }
+    }
+
+    #[test]
     fn each_group3_wrapper_panics_on_initial_poll_once() {
         for wrapper in Wrapper::ALL {
             check_exception(wrapper, Exception::InitialPoll, false);
