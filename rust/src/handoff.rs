@@ -2087,7 +2087,7 @@ mod tests {
                     vec![&src_device_on_tgt],
                     EVENT_TYPE,
                     raw,
-                    CollectStrategy::IdentityBasedStrategy,
+                    CollectStrategy::AllDevices,
                 )
                 .await
                 .expect("manual olm send");
