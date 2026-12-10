@@ -1883,6 +1883,7 @@ private Q_SLOTS:
 
         m_factory.runtime.finish(m_factory.runtime.runs.first().first);
         QTRY_COMPARE(m_factory.runtime.runs.size(), 2);
+        m_factory.runtime.finish(m_factory.runtime.runs.at(1).first);
         QTRY_VERIFY(m_controller->submitResult(second).has_value());
         QCOMPARE(m_controller->submitResult(second)->error, ErrorCode::None);
         QCOMPARE(m_factory.runtime.runs.at(1).second.source.eventIds,
