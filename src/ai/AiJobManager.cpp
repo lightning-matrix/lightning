@@ -412,6 +412,8 @@ void AiJobManager::onRuntimeExited(AiRuntime *runtime)
     }
     ++m_processGeneration[runtime];
     m_loaded.remove(runtime);
+    const quint64 loadingJob =
+        m_loads.contains(runtime) ? m_loads.value(runtime).jobId : 0;
     m_loads.remove(runtime);
     const quint64 id = m_running.value(runtime);
     if (id != 0) {
@@ -420,26 +422,21 @@ void AiJobManager::onRuntimeExited(AiRuntime *runtime)
         result.error = ErrorCode::RuntimeCrashed;
         onRuntimeFinished(runtime, result, true);
     }
-    QList<quint64> lost;
-    for (auto it = m_jobs.constBegin(); it != m_jobs.constEnd(); ++it) {
-        if (it->runtime == runtime && m_running.value(runtime) != it->id)
-            lost.append(it->id);
-    }
-    for (const quint64 jobId : lost) {
-        auto it = m_jobs.find(jobId);
-        if (it == m_jobs.end())
-            continue;
-        Job job = it.value();
-        release(it.value());
-        m_jobs.erase(it);
-        m_queue.removeOne(jobId);
-        JobResult result;
-        result.jobId = jobId;
-        result.capability = job.request.capability;
-        result.source = job.request.source;
-        result.error = job.cancelRequested ? ErrorCode::Cancelled
-                                           : ErrorCode::RuntimeCrashed;
-        emit jobFinished(result);
+    if (loadingJob != 0 && loadingJob != id) {
+        auto it = m_jobs.find(loadingJob);
+        if (it != m_jobs.end()) {
+            Job job = it.value();
+            release(it.value());
+            m_jobs.erase(it);
+            m_queue.removeOne(loadingJob);
+            JobResult result;
+            result.jobId = loadingJob;
+            result.capability = job.request.capability;
+            result.source = job.request.source;
+            result.error = job.cancelRequested ? ErrorCode::Cancelled
+                                               : ErrorCode::RuntimeCrashed;
+            emit jobFinished(result);
+        }
     }
     schedule();
 }
@@ -638,7 +635,8 @@ void AiJobManager::scheduleOnce()
         auto it = m_jobs.find(id);
         if (it == m_jobs.end() || it->started)
             continue;
-        if (m_running.contains(it->runtime) || m_loads.contains(it->runtime))
+        if (!m_policy
+            && (m_running.contains(it->runtime) || m_loads.contains(it->runtime)))
             continue;
         if (!authorize(it.value())) {
             if (m_policy && m_jobs.contains(id))
