@@ -51,6 +51,7 @@ pub(crate) enum Stop {
     Unavailable,
     Conflicted,
     Redacted,
+    Rejected,
 }
 
 impl Stop {
@@ -67,6 +68,7 @@ impl Stop {
             Self::Unavailable => "unavailable",
             Self::Conflicted => "conflicted",
             Self::Redacted => "redacted",
+            Self::Rejected => "rejected",
         }
     }
 }
@@ -353,6 +355,7 @@ async fn run<S: DocumentSink + Send + 'static>(
             root_id,
             root_id,
             &event_type,
+            true,
             &mut stop,
         );
     }
@@ -582,6 +585,7 @@ fn record_delivery(
     root_id: &str,
     event_id: &str,
     event_type: &str,
+    rejection_stops: bool,
     stop: &mut Option<Stop>,
 ) {
     record(report, delivery);
@@ -599,8 +603,45 @@ fn record_delivery(
         {
             Some(Stop::Redacted)
         }
+        Delivery::Rejected(_) | Delivery::Unavailable(_) if rejection_stops => {
+            Some(Stop::Rejected)
+        }
         _ => None,
     };
+}
+
+fn rejection_relevant(
+    origin: Origin,
+    event: &TimelineEvent,
+    event_type: &str,
+    event_id: &str,
+    root_id: &str,
+) -> bool {
+    match origin {
+        Origin::Fetched => true,
+        Origin::Live => {
+            if event_type == ProductEventKind::Document.event_type() {
+                event_id == root_id
+            } else {
+                let Some(content) = event
+                    .raw()
+                    .get_field::<serde_json::Value>("content")
+                    .ok()
+                    .flatten()
+                else {
+                    return true;
+                };
+                let Some(related) = content
+                    .get("m.relates_to")
+                    .and_then(|related| related.get("event_id"))
+                    .and_then(serde_json::Value::as_str)
+                else {
+                    return true;
+                };
+                related == root_id
+            }
+        }
+    }
 }
 
 fn is_version(event: &TimelineEvent) -> bool {
@@ -637,20 +678,45 @@ fn observe<S: DocumentSink>(
     }
     let Some(event_id) = event.event_id() else {
         report.rejected += 1;
+        if matches!(origin, Origin::Fetched) {
+            *stop = Some(Stop::Rejected);
+        }
         return;
     };
     let Ok(event_type) = event.raw().get_field::<String>("type") else {
         report.rejected += 1;
+        if matches!(origin, Origin::Fetched) {
+            *stop = Some(Stop::Rejected);
+        }
         return;
     };
     let Some(event_type) = event_type else {
         report.rejected += 1;
+        if matches!(origin, Origin::Fetched) {
+            *stop = Some(Stop::Rejected);
+        }
         return;
     };
     let redacted = is_redacted(event.raw());
+    if matches!(origin, Origin::Fetched)
+        && event_type == "m.room.encrypted"
+        && !redacted
+        && event.encryption_info().is_none()
+    {
+        report.undecryptable += 1;
+        *stop = Some(Stop::DecryptionFailure);
+        return;
+    }
     if !super::is_document_delivery(&event_type, redacted) {
         return;
     }
+    let rejection_stops = rejection_relevant(
+        origin,
+        event,
+        &event_type,
+        event_id.as_str(),
+        input.identity.root_id.as_str(),
+    );
     let source = match origin {
         Origin::Live => SdkSource::Live,
         Origin::Fetched => SdkSource::Fetched(&event_id),
@@ -667,6 +733,7 @@ fn observe<S: DocumentSink>(
         input.identity.root_id.as_str(),
         event_id.as_str(),
         &event_type,
+        rejection_stops,
         stop,
     );
 }
@@ -756,17 +823,21 @@ async fn process_update<S: DocumentSink + Send + 'static>(
             _ => continue,
         };
         for event in values {
-            if event.kind.is_utd() {
-                report.undecryptable += 1;
-                *stop = Some(Stop::DecryptionFailure);
-                return;
-            }
             let raw = event.raw();
             let event_type = raw
                 .get_field::<String>("type")
                 .ok()
                 .flatten()
                 .unwrap_or_default();
+            if event.kind.is_utd()
+                || (event_type == "m.room.encrypted"
+                    && !is_redacted(raw)
+                    && event.encryption_info().is_none())
+            {
+                report.undecryptable += 1;
+                *stop = Some(Stop::DecryptionFailure);
+                return;
+            }
             if event_type == "m.room.redaction" {
                 if let Some(id) = raw
                     .get_field::<String>("redacts")
@@ -826,7 +897,7 @@ mod tests {
         ruma::{
             events::{AnySyncTimelineEvent, AnyTimelineEvent},
             serde::Raw,
-            EventId, OwnedRoomId, RoomId,
+            EventId, OwnedRoomId, RoomId, UserId,
         },
         test_utils::mocks::{MatrixMockServer, RoomRelationsResponseTemplate},
     };
@@ -848,6 +919,9 @@ mod tests {
     const BOB: &str = "@bob:localhost";
     const DOCUMENT: &str = "org.lightning.document";
     const CHANGE: &str = "org.lightning.document.change";
+    const VERSION: &str = "org.lightning.document.version";
+    const UNKNOWN_HEAD: &str =
+        "0000000000000000000000000000000000000000000000000000000000000000";
 
     fn actor(hex: &str) -> ActorId {
         hex.parse().expect("hex actor")
@@ -1044,9 +1118,20 @@ mod tests {
             &mut self,
             _event_id: &str,
             _label: &str,
-            _heads: &[automerge::ChangeHash],
+            heads: &[automerge::ChangeHash],
         ) -> Result<(), ()> {
-            Ok(())
+            let engine = self.engine.as_mut().ok_or(())?;
+            let known: HashSet<automerge::ChangeHash> = engine
+                .changes()
+                .into_iter()
+                .filter_map(|bytes| automerge::Change::from_bytes(bytes).ok())
+                .map(|change| change.hash())
+                .collect();
+            if heads.iter().all(|head| known.contains(head)) {
+                Ok(())
+            } else {
+                Err(())
+            }
         }
 
         fn splice(
@@ -1581,6 +1666,106 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn document_history_engine_rejected_change_is_incomplete() {
+        let (_server, _room_id, room) = plain_room().await;
+        let (root_content, creator, init) = root_payload();
+        let root_event = sdk_event(ROOT_ID, DOCUMENT, ALICE, &root_content);
+        let changes = chained_changes(&init, &creator, &["a"]);
+        let garbage = b"this is not an automerge change".to_vec();
+        let scopes = DocumentEvents::default();
+        let input = scopes.activate(
+            &room,
+            EventId::parse(ROOT_ID).unwrap(),
+            33,
+            RealSink::default(),
+        );
+        let mut source = FakeSource::new(vec![page(
+            vec![
+                sdk_event("$a:localhost", CHANGE, BOB, &change_content(BOB_NONCE, ROOT_ID, &changes[0])),
+                sdk_event("$bad:localhost", CHANGE, BOB, &change_content(BOB_NONCE, ROOT_ID, &garbage)),
+            ],
+            None,
+        )]);
+        let report = run(&input, &room, &root_event, &mut source, empty_live(), fast()).await;
+        assert_eq!(report.coverage, Coverage::Incomplete(Stop::Rejected));
+        assert_eq!(report.rejected, 1);
+        assert_eq!(report.applied, 2);
+        assert_eq!(
+            input.with_scope(|scope| scope.reducer.root_state(ROOT_ID)),
+            Some(Some(RootState::HistoryIncomplete))
+        );
+        assert_eq!(
+            input.with_scope(|scope| scope.reducer.editable(ROOT_ID)),
+            Some(false)
+        );
+        assert_eq!(
+            input
+                .with_scope(|scope| {
+                    if scope.reducer.editable(ROOT_ID) {
+                        scope.reducer.sink.text()
+                    } else {
+                        None
+                    }
+                })
+                .flatten(),
+            None
+        );
+        assert_eq!(input.with_scope(|scope| scope.reducer.sink.applies), Some(2));
+    }
+
+    #[tokio::test]
+    async fn document_history_rejected_version_is_incomplete() {
+        let (_server, _room_id, room) = plain_room().await;
+        let (root_content, creator, init) = root_payload();
+        let root_event = sdk_event(ROOT_ID, DOCUMENT, ALICE, &root_content);
+        let changes = chained_changes(&init, &creator, &["a"]);
+        let version = json!({
+            "v": 1,
+            "label": "Missing",
+            "heads": [UNKNOWN_HEAD],
+            "m.relates_to": { "rel_type": "m.reference", "event_id": ROOT_ID },
+        });
+        let scopes = DocumentEvents::default();
+        let input = scopes.activate(
+            &room,
+            EventId::parse(ROOT_ID).unwrap(),
+            34,
+            RealSink::default(),
+        );
+        let mut source = FakeSource::new(vec![page(
+            vec![
+                sdk_event("$a:localhost", CHANGE, BOB, &change_content(BOB_NONCE, ROOT_ID, &changes[0])),
+                sdk_event("$version:localhost", VERSION, BOB, &version),
+            ],
+            None,
+        )]);
+        let report = run(&input, &room, &root_event, &mut source, empty_live(), fast()).await;
+        assert_eq!(report.coverage, Coverage::Incomplete(Stop::Rejected));
+        assert_eq!(report.rejected, 1);
+        assert_eq!(report.applied, 2);
+        assert_eq!(
+            input.with_scope(|scope| scope.reducer.root_state(ROOT_ID)),
+            Some(Some(RootState::HistoryIncomplete))
+        );
+        assert_eq!(
+            input.with_scope(|scope| scope.reducer.editable(ROOT_ID)),
+            Some(false)
+        );
+        assert_eq!(
+            input
+                .with_scope(|scope| {
+                    if scope.reducer.editable(ROOT_ID) {
+                        scope.reducer.sink.text()
+                    } else {
+                        None
+                    }
+                })
+                .flatten(),
+            None
+        );
+    }
+
+    #[tokio::test]
     async fn document_history_conflicted_page_is_incomplete() {
         let (_server, _room_id, room) = plain_room().await;
         let (root_content, creator, init) = root_payload();
@@ -1813,6 +1998,82 @@ mod tests {
             Some("abcd".to_owned())
         );
         assert_eq!(input.with_scope(|scope| scope.reducer.sink.applies), Some(4));
+    }
+
+    #[tokio::test]
+    async fn document_history_run_live_utd_during_drain_is_incomplete() {
+        use matrix_sdk::ruma::device_id;
+        use matrix_sdk_base::crypto::olm::OlmMachine;
+
+        let (_server, room_id, room) = plain_room().await;
+        room.client()
+            .encryption()
+            .wait_for_e2ee_initialization_tasks()
+            .await;
+        let (root_content, creator, init) = root_payload();
+        let root_event = sdk_event(ROOT_ID, DOCUMENT, ALICE, &root_content);
+        let changes = chained_changes(&init, &creator, &["a", "b"]);
+        let sender =
+            OlmMachine::new(&UserId::parse(BOB).unwrap(), device_id!("BOBDEV")).await;
+        let change_raw = Raw::from_json_string(
+            change_content(BOB_NONCE, ROOT_ID, &changes[1]).to_string(),
+        )
+        .unwrap();
+        let encrypted = sender
+            .encrypt_room_event_raw(&room_id, CHANGE, &change_raw)
+            .await
+            .unwrap();
+        let encrypted_event = TimelineEvent::from_plaintext(
+            Raw::from_json(
+                serde_json::value::to_raw_value(&json!({
+                    "event_id": "$utd-live:localhost",
+                    "type": "m.room.encrypted",
+                    "sender": BOB,
+                    "room_id": ROOM,
+                    "origin_server_ts": 1,
+                    "content": serde_json::from_str::<Value>(encrypted.content.json().get()).unwrap(),
+                }))
+                .unwrap(),
+            ),
+        );
+        let live = subscribe_live(&room).await.expect("cache subscription");
+        let scopes = DocumentEvents::default();
+        let input = scopes.activate(
+            &room,
+            EventId::parse(ROOT_ID).unwrap(),
+            35,
+            RealSink::default(),
+        );
+        let mut source = SaveOnFetchSource {
+            client: room.client().clone(),
+            room_id: room.room_id().to_owned(),
+            event: encrypted_event,
+            pages: vec![page(
+                vec![sdk_event("$a:localhost", CHANGE, BOB, &change_content(BOB_NONCE, ROOT_ID, &changes[0]))],
+                None,
+            )]
+            .into(),
+            saved: false,
+        };
+        let report = run(
+            &input,
+            &room,
+            &root_event,
+            &mut source,
+            LiveSeam::Subscribed(live),
+            fast(),
+        )
+        .await;
+        assert_eq!(report.coverage, Coverage::Incomplete(Stop::DecryptionFailure));
+        assert_eq!(report.undecryptable, 1);
+        assert_eq!(
+            input.with_scope(|scope| scope.reducer.root_state(ROOT_ID)),
+            Some(Some(RootState::HistoryIncomplete))
+        );
+        assert_eq!(
+            input.with_scope(|scope| scope.reducer.editable(ROOT_ID)),
+            Some(false)
+        );
     }
 
     #[tokio::test]
