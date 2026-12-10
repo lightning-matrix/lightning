@@ -1456,7 +1456,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+10331"/>
+        <location filename="../src/app/AppController.cpp" line="+10237"/>
         <source>Room invitation</source>
         <translation>房间邀请</translation>
     </message>
@@ -1578,7 +1578,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>来电</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-7793"/>
+        <location filename="../src/app/AppController.cpp" line="-7699"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>因账号已变更，退出登录已取消。未重置任何内容。</translation>
     </message>
@@ -1598,7 +1598,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>你错过了 %1 中的一通语音通话</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+771"/>
+        <location filename="../src/app/AppController.cpp" line="+769"/>
         <source>The room was created, but adding it to the Space failed.</source>
         <translation>房间已创建，但未能将其添加到空间。</translation>
     </message>
@@ -1630,13 +1630,13 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     <message>
         <location line="+1"/>
         <location line="+44"/>
-        <location line="+6251"/>
+        <location line="+6159"/>
         <location line="+1178"/>
         <source>Not connected</source>
         <translation>未连接</translation>
     </message>
     <message>
-        <location line="-7470"/>
+        <location line="-7378"/>
         <source>Connecting…</source>
         <translation>正在连接…</translation>
     </message>
@@ -1707,27 +1707,27 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4815"/>
+        <location line="+4727"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning 无法读取所选文件。</translation>
     </message>
     <message>
-        <location line="-4821"/>
+        <location line="-4733"/>
         <location line="+23"/>
-        <location line="+4813"/>
+        <location line="+4725"/>
         <source>A room-key import is already in progress.</source>
         <translation>已有房间密钥导入正在进行中。</translation>
     </message>
     <message>
-        <location line="-4833"/>
-        <location line="+4834"/>
-        <location line="+1181"/>
+        <location line="-4745"/>
+        <location line="+4746"/>
+        <location line="+1177"/>
         <source>Not signed in.</source>
         <translation>尚未登录。</translation>
     </message>
     <message>
-        <location line="-6010"/>
+        <location line="-5918"/>
         <source>Room-key import failed.</source>
         <translation>房间密钥导入失败。</translation>
     </message>
@@ -1742,7 +1742,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1576"/>
+        <location line="+1499"/>
         <source>No answer.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1792,7 +1792,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1302"/>
+        <location line="+1291"/>
         <source>The image is too large — %1×%1 at most.</source>
         <translation>图片太大——最大 %1×%1。</translation>
     </message>
@@ -1812,13 +1812,13 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>请使用真实日期，格式为 YYYY-MM-DD，且“从”不能晚于“到”。</translation>
     </message>
     <message>
-        <location line="-7058"/>
-        <location line="+3307"/>
+        <location line="-6968"/>
+        <location line="+3305"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-3306"/>
+        <location line="-3304"/>
         <source>This is a test notification. If you can read it, desktop notifications work.</source>
         <translation>这是一条测试通知。如果你能看到它，说明桌面通知可以正常工作。</translation>
     </message>
@@ -1833,7 +1833,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>通话已开始</translation>
     </message>
     <message>
-        <location line="+1035"/>
+        <location line="+1033"/>
         <source>Joined the space</source>
         <translation>已加入空间</translation>
     </message>
@@ -1848,7 +1848,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2072"/>
+        <location line="+1995"/>
         <source>Calls aren&apos;t available while this account uses a proxy.</source>
         <translation>此账号使用代理时无法通话。</translation>
     </message>
@@ -1914,7 +1914,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2134"/>
+        <location line="+2123"/>
         <location line="+41"/>
         <location line="+201"/>
         <source>This build has no Rust SDK backend.</source>
@@ -2084,7 +2084,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+555"/>
+        <location line="+551"/>
         <location line="+1157"/>
         <location line="+896"/>
         <location line="+20"/>
@@ -2118,8 +2118,8 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>显示名称最多 %1 个字符。</translation>
     </message>
     <message>
-        <location line="-5828"/>
-        <location line="+5986"/>
+        <location line="-5736"/>
+        <location line="+5894"/>
         <location line="+919"/>
         <source>That account is not signed in on this device.</source>
         <translation>该账号未在此设备上登录。</translation>
@@ -2183,9 +2183,9 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location filename="../qml/LoginScreen.qml" line="+433"/>
-        <location filename="../src/app/AppController.cpp" line="-2869"/>
+        <location filename="../src/app/AppController.cpp" line="-2865"/>
         <location line="+25"/>
-        <location line="+739"/>
+        <location line="+735"/>
         <location line="+478"/>
         <source>Lightning can&apos;t read this device&apos;s saved sign-ins right now — the system keyring is locked or unavailable. Unlock it and try again.</source>
         <translation>Lightning 目前无法读取本设备保存的登录信息：系统密钥环已锁定或不可用。请解锁后重试。</translation>
@@ -2600,7 +2600,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AttachmentQueueModel</name>
     <message>
-        <location filename="../src/models/AttachmentQueueModel.cpp" line="+99"/>
+        <location filename="../src/models/AttachmentQueueModel.cpp" line="+96"/>
         <source>The file is larger than the server&apos;s upload limit (%1).</source>
         <translation>该文件超过服务器的上传大小限制（%1）。</translation>
     </message>
@@ -2635,7 +2635,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>该文件已添加。</translation>
     </message>
     <message>
-        <location line="+515"/>
+        <location line="+529"/>
         <source>The converted picture couldn&apos;t be saved.</source>
         <translation>无法保存转换后的图片。</translation>
     </message>
@@ -2650,22 +2650,22 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>该图片超过服务器的上传大小限制（%1）。</translation>
     </message>
     <message>
-        <location line="-416"/>
-        <location line="+638"/>
+        <location line="-430"/>
+        <location line="+711"/>
         <source>The attachment is no longer available.</source>
         <translation>该附件不再可用。</translation>
     </message>
     <message>
-        <location line="-754"/>
+        <location line="-827"/>
         <location line="+23"/>
         <location line="+21"/>
         <location line="+48"/>
-        <location line="+838"/>
+        <location line="+913"/>
         <source>This attachment could not be prepared for sending. Retry or remove it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-811"/>
+        <location line="-885"/>
         <source>The attachment is already being sent.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2690,12 +2690,17 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+304"/>
+        <location line="+317"/>
         <source>The converted picture couldn&apos;t be prepared for sending.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+304"/>
+        <location line="+181"/>
+        <source>Send outcome unknown. Check the conversation before sending again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+183"/>
         <source>This image cannot be edited yet.</source>
         <translation>该图像尚无法编辑。</translation>
     </message>
@@ -2710,12 +2715,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+337"/>
+        <location line="+339"/>
         <source>The folder review is no longer available. Choose the folder again.</source>
         <translation>文件夹审阅已不可用。请重新选择文件夹。</translation>
     </message>
     <message>
-        <location line="+82"/>
+        <location line="+83"/>
         <source>Inspection requires a readable photo of 16 MiB or less.</source>
         <translation>检查需要一张可读取且不超过 16 MiB 的照片。</translation>
     </message>
@@ -2746,18 +2751,18 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>无法准备审阅后的副本。</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+27"/>
         <source>This attachment changed before inspection finished.</source>
         <translation>此附件在检查完成前已发生变化。</translation>
     </message>
     <message>
-        <location line="-686"/>
-        <location line="+149"/>
+        <location line="-691"/>
+        <location line="+150"/>
         <source>This image is too large to edit.</source>
         <translation>该图像太大，无法编辑。</translation>
     </message>
     <message>
-        <location line="-167"/>
+        <location line="-168"/>
         <source>This image format cannot be edited.</source>
         <translation>该图像格式无法编辑。</translation>
     </message>
@@ -2779,7 +2784,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>图像编辑失败。</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+65"/>
         <source>Too many annotation points.</source>
         <translation>注释点太多。</translation>
     </message>
@@ -2789,11 +2794,11 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>注释点无效。</translation>
     </message>
     <message>
-        <location line="-65"/>
+        <location line="-66"/>
         <location line="+5"/>
         <location line="+5"/>
         <location line="+8"/>
-        <location line="+61"/>
+        <location line="+62"/>
         <source>The image edit could not be saved.</source>
         <translation>无法保存图像编辑。</translation>
     </message>
@@ -4010,7 +4015,7 @@ EXIF 方向：%4</translation>
 <context>
     <name>CallController</name>
     <message>
-        <location filename="../src/calls/CallController.cpp" line="+1988"/>
+        <location filename="../src/calls/CallController.cpp" line="+2239"/>
         <source>The call ended because the connection was lost.</source>
         <translation>由于连接丢失，通话已结束。</translation>
     </message>
@@ -14617,7 +14622,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MatrixClient</name>
     <message>
-        <location filename="../src/matrix/MatrixClient.cpp" line="+11"/>
+        <location filename="../src/matrix/MatrixClient.cpp" line="+39"/>
         <source>The server is limiting how fast messages can be deleted. Try again in a little while.</source>
         <translation>服务器正在限制删除消息的速度。请稍后再试。</translation>
     </message>
@@ -15716,7 +15721,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MessageComposer</name>
     <message>
-        <location filename="../src/models/MessageComposer.cpp" line="+362"/>
+        <location filename="../src/models/MessageComposer.cpp" line="+386"/>
         <location line="+13"/>
         <source>Attachments are not supported on this backend.</source>
         <translation>此后端不支持附件。</translation>
@@ -15742,20 +15747,20 @@ Signing out and signing in again is the only fix.</source>
         <translation>无法将该附件加入队列。</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+17"/>
         <location line="+30"/>
-        <location line="+81"/>
+        <location line="+99"/>
         <source>The voice message could not be sent.</source>
         <translation>语音消息发送失败。</translation>
     </message>
     <message>
-        <location line="-104"/>
+        <location line="-122"/>
         <source>The voice message is larger than the server&apos;s upload limit (%1).</source>
         <translation>该语音消息超过了服务器的上传大小限制（%1）。</translation>
     </message>
     <message>
-        <location line="+122"/>
-        <location line="+79"/>
+        <location line="+149"/>
+        <location line="+89"/>
         <source>Upload failed. Retry or remove.</source>
         <translation>上传失败。请重试或移除。</translation>
     </message>
@@ -15927,12 +15932,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>失败</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+4"/>
         <source>Sending…</source>
         <translation>正在发送…</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+26"/>
         <source>Rename %1</source>
         <translation type="unfinished">重命名 %1</translation>
     </message>
@@ -15942,12 +15947,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>检查照片元数据</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>Edit image %1</source>
         <translation>编辑图像 %1</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+16"/>
         <source>Mark %1 as spoiler</source>
         <translation>将 %1 标记为剧透</translation>
     </message>
@@ -16256,7 +16261,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>录制语音消息</translation>
     </message>
     <message>
-        <location line="-3679"/>
+        <location line="-3685"/>
         <source>A recording is already in progress.</source>
         <translation>已有录音正在进行。</translation>
     </message>
@@ -16276,7 +16281,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>语音录制不可用。</translation>
     </message>
     <message>
-        <location line="+3375"/>
+        <location line="+3381"/>
         <location line="+1"/>
         <source>More</source>
         <translation>更多</translation>
@@ -17877,11 +17882,11 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MockMatrixClient</name>
     <message>
-        <location filename="../src/matrix/MockMatrixClient.cpp" line="+376"/>
+        <location filename="../src/matrix/MockMatrixClient.cpp" line="+377"/>
         <location line="+33"/>
         <location line="+28"/>
         <location line="+46"/>
-        <location line="+913"/>
+        <location line="+949"/>
         <location line="+26"/>
         <source>Unknown room: %1</source>
         <translation>未知房间：%1</translation>
@@ -17907,7 +17912,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>较早的消息 #%1（第 %2 页）</translation>
     </message>
     <message>
-        <location line="+1547"/>
+        <location line="+1549"/>
         <source>You joined the room.</source>
         <translation>你加入了该房间。</translation>
     </message>
@@ -26637,13 +26642,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>RustSdkMatrixClient</name>
     <message>
-        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+660"/>
+        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+681"/>
         <source>Lightning could not create its local storage directory for this account. Check filesystem permissions and free space.</source>
         <translation>Lightning 无法为此账号创建本地存储目录。请检查文件系统权限和可用空间。</translation>
     </message>
     <message>
         <location line="+42"/>
-        <location line="+1108"/>
+        <location line="+1124"/>
         <source>Failed to create Rust SDK backend handle.</source>
         <translation>无法创建 Rust SDK 后端句柄。</translation>
     </message>
@@ -26830,12 +26835,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+7"/>
         <location line="+10"/>
         <location line="+51"/>
-        <location line="+3225"/>
+        <location line="+3261"/>
         <source>Lightning could not completely reset the local session for this account. Check the application logs and filesystem permissions, then try again.</source>
         <translation>Lightning 无法完全重置此账号的本地会话。请检查应用日志和文件系统权限后重试。</translation>
     </message>
     <message>
-        <location line="-3239"/>
+        <location line="-3275"/>
         <source>Local Lightning session rebuilt. The previous encryption store was moved aside, not deleted, and is still in this account&apos;s data directory. You can sign in again.</source>
         <translation>本地 Lightning 会话已重建。之前的加密存储只是被移开，并未删除，仍保留在此账号的数据目录中。你可以重新登录。</translation>
     </message>
@@ -26845,10 +26850,10 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Lightning 没有该账号的已保存会话或本地数据，因此没有可重置的内容。请检查 Matrix 用户 ID 后尝试登录。</translation>
     </message>
     <message>
-        <location line="+195"/>
+        <location line="+196"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6009"/>
+        <location line="+6072"/>
         <location line="+69"/>
         <location line="+13"/>
         <location line="+48"/>
@@ -26858,15 +26863,15 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>未登录。</translation>
     </message>
     <message>
-        <location line="-6421"/>
+        <location line="-6484"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6228"/>
+        <location line="+6291"/>
         <source>Unknown room: %1</source>
         <translation>未知房间：%1</translation>
     </message>
     <message>
-        <location line="-6423"/>
+        <location line="-6486"/>
         <location line="+57"/>
         <location line="+142"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
@@ -26874,13 +26879,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+877"/>
-        <location line="+3680"/>
+        <location line="+3733"/>
         <location line="+97"/>
         <source>The sticker could not be sent.</source>
         <translation>无法发送贴纸。</translation>
     </message>
     <message>
-        <location line="-2129"/>
+        <location line="-2147"/>
         <source>Lightning cannot send that yet.</source>
         <translation>Lightning 目前无法发送该内容。</translation>
     </message>
@@ -26930,7 +26935,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>邀请操作失败。请重试。</translation>
     </message>
     <message>
-        <location line="+327"/>
+        <location line="+345"/>
         <location line="+70"/>
         <source>The reaction could not be applied.</source>
         <translation>无法应用该表情回应。</translation>
@@ -26972,7 +26977,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>无法完成投票操作。</translation>
     </message>
     <message>
-        <location line="-7887"/>
+        <location line="-7958"/>
         <source>This account&apos;s data is still in use by a background session. Wait a moment and try again.</source>
         <translation>此账号的数据仍被后台会话使用。请稍候再试。</translation>
     </message>
@@ -26982,12 +26987,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>此账号的数据仍在使用中。请稍候再试。</translation>
     </message>
     <message>
-        <location line="+256"/>
+        <location line="+257"/>
         <source>This account&apos;s network route could not be applied, so Lightning will not connect it directly. Check the proxy in Settings.</source>
         <translation>无法应用此账号的网络路由，因此 Lightning 不会直接连接它。请在设置中检查代理。</translation>
     </message>
     <message>
-        <location line="+736"/>
+        <location line="+752"/>
         <source>Enter your username.</source>
         <translation>请输入你的用户名。</translation>
     </message>
@@ -27002,7 +27007,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>请输入你的密码。</translation>
     </message>
     <message>
-        <location line="+6868"/>
+        <location line="+6922"/>
         <source>Message could not be sent. You can retry from the message&apos;s Retry action.</source>
         <translation>消息发送失败。你可以通过该消息的“重试”操作再次发送。</translation>
     </message>
@@ -27039,13 +27044,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location filename="../src/accounts/BackgroundSessionHost.cpp" line="+504"/>
-        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+347"/>
+        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+352"/>
         <location line="+36"/>
         <source>[unable to decrypt yet]</source>
         <translation>[暂时无法解密]</translation>
     </message>
     <message>
-        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+624"/>
+        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+629"/>
         <source>Rust SDK send failed.</source>
         <translation>Rust SDK 发送失败。</translation>
     </message>
@@ -41875,7 +41880,7 @@ Proposed audience
 <context>
     <name>ThreadController</name>
     <message>
-        <location filename="../src/threads/ThreadController.cpp" line="+784"/>
+        <location filename="../src/threads/ThreadController.cpp" line="+809"/>
         <location line="+13"/>
         <source>Attachments are not supported on this backend.</source>
         <translation>此后端不支持附件。</translation>
@@ -41901,20 +41906,20 @@ Proposed audience
         <translation>无法将附件加入队列。</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+20"/>
         <location line="+26"/>
-        <location line="+23"/>
+        <location line="+22"/>
         <source>The voice message could not be sent.</source>
         <translation>语音消息发送失败。</translation>
     </message>
     <message>
-        <location line="-42"/>
+        <location line="-41"/>
         <source>The voice message is larger than the server&apos;s upload limit (%1).</source>
         <translation>语音消息超过服务器的上传限制（%1）。</translation>
     </message>
     <message>
-        <location line="+55"/>
-        <location line="+24"/>
+        <location line="+63"/>
+        <location line="+35"/>
         <source>Upload failed. Retry or remove.</source>
         <translation>上传失败。请重试或移除。</translation>
     </message>
@@ -42263,7 +42268,7 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+64"/>
         <source>Failed</source>
         <translation>失败</translation>
     </message>
@@ -42278,17 +42283,17 @@ Proposed audience
         <translation>已发送</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+25"/>
         <source>Rename %1</source>
         <translation type="unfinished">重命名 %1</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Edit image %1</source>
         <translation>编辑图像 %1</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+17"/>
         <source>Mark %1 as spoiler</source>
         <translation>将 %1 标记为剧透</translation>
     </message>
@@ -45447,7 +45452,7 @@ Proposed audience
 <context>
     <name>lightning::ai::AiController</name>
     <message>
-        <location filename="../src/ai/AiController.cpp" line="+348"/>
+        <location filename="../src/ai/AiController.cpp" line="+344"/>
         <source>Off. Turn on Local AI and this capability in Settings › Labs.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -45667,53 +45672,6 @@ Proposed audience
         <location line="+12"/>
         <source>You&apos;re no longer in this room. It may have been deleted on the server. Use Leave room to remove it from your list.</source>
         <translation>你已不在此房间中。它可能已在服务器上被删除。请使用“离开房间”将其从列表中移除。</translation>
-    </message>
-</context>
-<context>
-    <name>summaries::SummaryController</name>
-    <message>
-        <location filename="../src/summaries/SummaryController.cpp" line="+249"/>
-        <location line="+48"/>
-        <source>This conversation is not open.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-43"/>
-        <source>Nothing to summarize here.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+200"/>
-        <source>Too much text for this model. Select fewer messages.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+10"/>
-        <location line="+32"/>
-        <source>The model gave no statements that point to a message.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+76"/>
-        <source>Experimental summary (generated on this device, may be wrong)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+33"/>
-        <source>Sources:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+109"/>
-        <location line="+14"/>
-        <source>A source message was removed, so this summary was discarded.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-12"/>
-        <location line="+18"/>
-        <source>A source message changed after this summary was made.</source>
-        <translation type="unfinished"></translation>
     </message>
 </context>
 </TS>
