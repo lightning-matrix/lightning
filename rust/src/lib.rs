@@ -1617,6 +1617,7 @@ fn retire_bridge_tagged(
     bridge: Box<RustClient>,
     close_token: Option<u64>,
 ) -> storeclose::Released {
+    bridge.timelines.stop_attachment_reads();
     if let Ok(mut jobs) = bridge.index_jobs.lock() {
         for guard in jobs.retire() {
             detach_index_guard(&bridge.command_events, guard);
