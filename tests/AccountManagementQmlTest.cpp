@@ -61,13 +61,18 @@ bool click(QObject *button)
     return QMetaObject::invokeMethod(button, "clicked");
 }
 
+void collectNamed(QQuickItem *item, const QString &name, QList<QObject *> &out)
+{
+    if (item->property("objectName").toString() == name)
+        out << item;
+    for (QQuickItem *child : item->childItems())
+        collectNamed(child, name, out);
+}
+
 QList<QObject *> named(QObject *root, const QString &name)
 {
     QList<QObject *> out;
-    for (auto *item : root->findChildren<QQuickItem *>()) {
-        if (item->property("objectName").toString() == name)
-            out << item;
-    }
+    collectNamed(qobject_cast<QQuickItem *>(root), name, out);
     return out;
 }
 
