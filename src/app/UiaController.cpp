@@ -62,6 +62,7 @@ void UiaController::signOutDevices(const QStringList &deviceIds,
 void UiaController::applyChallenge(bool hasPasswordStage, bool wrongPassword,
                                    const QStringList &stages)
 {
+    ++m_challengeSeq;
     m_challengeActive = true;
     m_passwordStage = hasPasswordStage;
     m_wrongPassword = wrongPassword;
@@ -102,6 +103,7 @@ void UiaController::submitPassword(const QString &password)
     if (!m_client || !m_challengeActive || op == 0 || password.isEmpty()) {
         return;
     }
+    const int challengeSeq = m_challengeSeq;
     const bool accepted = m_client->uiaSubmitPassword(op, password);
     if (!accepted) {
         const bool wasDelete = op == m_deleteOp;
@@ -119,8 +121,11 @@ void UiaController::submitPassword(const QString &password)
         Q_EMIT stateChanged();
         return;
     }
-    m_challengeActive = false;
-    m_wrongPassword = false;
+    // A synchronous backend may already have re-challenged inside the call.
+    if (m_challengeSeq == challengeSeq) {
+        m_challengeActive = false;
+        m_wrongPassword = false;
+    }
     Q_EMIT stateChanged();
 }
 

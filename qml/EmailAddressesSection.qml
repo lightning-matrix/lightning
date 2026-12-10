@@ -117,7 +117,6 @@ ColumnLayout {
                 objectName: "emailAddressField"
                 storm: true
                 Layout.fillWidth: true
-                inputMethodHints: Qt.ImhEmailCharacters
                 placeholderText: qsTr("Email address")
                 Accessible.name: qsTr("Email address")
                 enabled: !root.busy

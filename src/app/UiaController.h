@@ -73,6 +73,7 @@ private:
     bool m_pendingHasPassword = false;
     bool m_pendingWrongPassword = false;
     QStringList m_pendingStages;
+    int m_challengeSeq = 0;
     bool m_challengeActive = false;
     bool m_passwordStage = false;
     bool m_wrongPassword = false;
