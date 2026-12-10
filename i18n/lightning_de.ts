@@ -6149,7 +6149,7 @@ EXIF-Ausrichtung: %4</translation>
 <context>
     <name>ChatBackgroundEditor</name>
     <message>
-        <location filename="../qml/ChatBackgroundEditor.qml" line="+167"/>
+        <location filename="../qml/ChatBackgroundEditor.qml" line="+175"/>
         <source>That file is not a picture Lightning can use (PNG, JPEG, WebP, GIF or BMP).</source>
         <translation>Diese Datei ist kein Bild, das Lightning verwenden kann (PNG, JPEG, WebP, GIF oder BMP).</translation>
     </message>
@@ -10406,7 +10406,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../src/models/TimelineModel.cpp" line="+3654"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+3662"/>
         <source>Voice message</source>
         <translation>Sprachnachricht</translation>
     </message>
@@ -12506,7 +12506,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+6187"/>
+        <location filename="../qml/MessageDelegate.qml" line="+6250"/>
         <source>Image %1 of %2</source>
         <translation>Bild %1 von %2</translation>
     </message>
@@ -16502,7 +16502,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-5587"/>
+        <location filename="../qml/MessageDelegate.qml" line="-5648"/>
         <source>%1 B</source>
         <translation>%1 B</translation>
     </message>
@@ -16526,14 +16526,14 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <location line="-687"/>
         <location line="+57"/>
         <location line="+627"/>
-        <location line="+5085"/>
+        <location line="+5146"/>
         <location line="+1069"/>
         <location line="+93"/>
         <source>Video</source>
         <translation>Video</translation>
     </message>
     <message>
-        <location line="-6929"/>
+        <location line="-6990"/>
         <source>Voice message</source>
         <translation>Sprachnachricht</translation>
     </message>
@@ -16546,24 +16546,24 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     <message>
         <location line="-680"/>
         <location line="+678"/>
-        <location line="+4194"/>
+        <location line="+4255"/>
         <location line="+468"/>
         <location line="+801"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-6141"/>
+        <location line="-6202"/>
         <location line="+53"/>
         <location line="+624"/>
-        <location line="+5087"/>
+        <location line="+5148"/>
         <source>Image</source>
         <translation>Bild</translation>
     </message>
     <message>
-        <location line="-5763"/>
+        <location line="-5824"/>
         <location line="+680"/>
-        <location line="+5189"/>
+        <location line="+5250"/>
         <location line="+1272"/>
         <location line="+2"/>
         <location line="+29"/>
@@ -16571,7 +16571,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Datei</translation>
     </message>
     <message>
-        <location line="-7171"/>
+        <location line="-7232"/>
         <source>Attachment</source>
         <translation>Anhang</translation>
     </message>
@@ -16633,7 +16633,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+14"/>
-        <location line="+1160"/>
+        <location line="+1170"/>
         <source>Retry decryption</source>
         <translation>Entschlüsselung erneut versuchen</translation>
     </message>
@@ -16660,8 +16660,8 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Zurück zum Raum</translation>
     </message>
     <message>
-        <location line="-1922"/>
-        <location line="+1945"/>
+        <location line="-1932"/>
+        <location line="+1955"/>
         <source>in thread</source>
         <translation>im Thread</translation>
     </message>
@@ -16793,13 +16793,13 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>%1 • fehlgeschlagen</translation>
     </message>
     <message>
-        <location line="-2765"/>
-        <location line="+2767"/>
+        <location line="-2775"/>
+        <location line="+2777"/>
         <source>(edited)</source>
         <translation>(bearbeitet)</translation>
     </message>
     <message>
-        <location line="-2771"/>
+        <location line="-2781"/>
         <source>sending…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16809,7 +16809,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2594"/>
+        <location line="+2604"/>
         <source>Lightning&apos;s policy couldn&apos;t verify the sender&apos;s session</source>
         <translation type="unfinished"></translation>
     </message>
@@ -23091,7 +23091,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
 <context>
     <name>RoomActivityDelegate</name>
     <message>
-        <location filename="../qml/RoomActivityDelegate.qml" line="+97"/>
+        <location filename="../qml/RoomActivityDelegate.qml" line="+112"/>
         <source>Today</source>
         <translation>Heute</translation>
     </message>
@@ -23148,7 +23148,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>%1 · Berechtigungen oder Sicherheit geändert</translation>
     </message>
     <message>
-        <location line="+157"/>
+        <location line="+148"/>
         <source>Room update</source>
         <translation type="unfinished"></translation>
     </message>

@@ -6149,7 +6149,7 @@ Orientation EXIF : %4</translation>
 <context>
     <name>ChatBackgroundEditor</name>
     <message>
-        <location filename="../qml/ChatBackgroundEditor.qml" line="+167"/>
+        <location filename="../qml/ChatBackgroundEditor.qml" line="+175"/>
         <source>That file is not a picture Lightning can use (PNG, JPEG, WebP, GIF or BMP).</source>
         <translation>Ce fichier n&apos;est pas une image que Lightning peut utiliser (PNG, JPEG, WebP, GIF ou BMP).</translation>
     </message>
@@ -10406,7 +10406,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../src/models/TimelineModel.cpp" line="+3654"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+3662"/>
         <source>Voice message</source>
         <translation>Message vocal</translation>
     </message>
@@ -12506,7 +12506,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+6187"/>
+        <location filename="../qml/MessageDelegate.qml" line="+6250"/>
         <source>Image %1 of %2</source>
         <translation>Image %1 sur %2</translation>
     </message>
@@ -16502,7 +16502,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-4658"/>
+        <location filename="../qml/MessageDelegate.qml" line="-4719"/>
         <source>Today</source>
         <translation>Aujourd&apos;hui</translation>
     </message>
@@ -16522,7 +16522,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Nouveaux messages</translation>
     </message>
     <message>
-        <location line="+282"/>
+        <location line="+292"/>
         <location line="+182"/>
         <source>Avatar for %1</source>
         <translation>Avatar de %1</translation>
@@ -16596,8 +16596,8 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>En attente des clés…</translation>
     </message>
     <message>
-        <location line="-1151"/>
-        <location line="+1160"/>
+        <location line="-1161"/>
+        <location line="+1170"/>
         <source>Retry decryption</source>
         <translation>Réessayer le déchiffrement</translation>
     </message>
@@ -16607,12 +16607,12 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Paramètres de sécurité</translation>
     </message>
     <message>
-        <location line="-2233"/>
+        <location line="-2243"/>
         <source>Link</source>
         <translation>Lien</translation>
     </message>
     <message>
-        <location line="+1540"/>
+        <location line="+1550"/>
         <source>Open this thread</source>
         <translation>Ouvrir ce fil</translation>
     </message>
@@ -16785,7 +16785,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Répondre dans un fil</translation>
     </message>
     <message>
-        <location line="-4421"/>
+        <location line="-4505"/>
         <source>sending…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16800,7 +16800,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation type="unfinished">Copié</translation>
     </message>
     <message>
-        <location line="+1319"/>
+        <location line="+1329"/>
         <source>Original message removed</source>
         <translation>Message d&apos;origine supprimé</translation>
     </message>
@@ -17214,7 +17214,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Modifier</translation>
     </message>
     <message>
-        <location line="-4186"/>
+        <location line="-4270"/>
         <source>%1 B</source>
         <translation>%1 o</translation>
     </message>
@@ -17248,22 +17248,22 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     <message>
         <location line="-680"/>
         <location line="+678"/>
-        <location line="+4194"/>
+        <location line="+4255"/>
         <location line="+468"/>
         <location line="+801"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-6141"/>
+        <location line="-6202"/>
         <location line="+53"/>
         <location line="+624"/>
-        <location line="+5087"/>
+        <location line="+5148"/>
         <source>Image</source>
         <translation>Image</translation>
     </message>
     <message>
-        <location line="-5762"/>
+        <location line="-5823"/>
         <source>Attachment</source>
         <translation>Pièce jointe</translation>
     </message>
@@ -17294,13 +17294,13 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Ouvrir le fil</translation>
     </message>
     <message>
-        <location line="+492"/>
+        <location line="+502"/>
         <source>Back to the room</source>
         <translation>Retour au salon</translation>
     </message>
     <message>
-        <location line="-1922"/>
-        <location line="+1945"/>
+        <location line="-1932"/>
+        <location line="+1955"/>
         <source>in thread</source>
         <translation>dans le fil</translation>
     </message>
@@ -17325,8 +17325,8 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>%1 • non envoyé : le serveur l&apos;a refusé</translation>
     </message>
     <message>
-        <location line="-2760"/>
-        <location line="+2767"/>
+        <location line="-2770"/>
+        <location line="+2777"/>
         <source>(edited)</source>
         <translation>(modifié)</translation>
     </message>
@@ -17589,10 +17589,10 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Échec du chargement de l&apos;autocollant — cliquez pour réessayer</translation>
     </message>
     <message>
-        <location line="-6559"/>
+        <location line="-6620"/>
         <location line="+57"/>
         <location line="+627"/>
-        <location line="+5085"/>
+        <location line="+5146"/>
         <location line="+1069"/>
         <location line="+93"/>
         <source>Video</source>
@@ -17605,9 +17605,9 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>vidéo</translation>
     </message>
     <message>
-        <location line="-6942"/>
+        <location line="-7003"/>
         <location line="+680"/>
-        <location line="+5189"/>
+        <location line="+5250"/>
         <location line="+1272"/>
         <location line="+2"/>
         <location line="+29"/>
@@ -23091,7 +23091,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
 <context>
     <name>RoomActivityDelegate</name>
     <message>
-        <location filename="../qml/RoomActivityDelegate.qml" line="+97"/>
+        <location filename="../qml/RoomActivityDelegate.qml" line="+112"/>
         <source>Today</source>
         <translation>Aujourd&apos;hui</translation>
     </message>
@@ -23148,7 +23148,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>%1 · autorisations ou sécurité modifiées</translation>
     </message>
     <message>
-        <location line="+157"/>
+        <location line="+148"/>
         <source>Room update</source>
         <translation type="unfinished"></translation>
     </message>

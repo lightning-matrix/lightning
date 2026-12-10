@@ -45,6 +45,9 @@ Item {
                 return
             }
         }
+        // A collapsed single update has no entry block; its menu sits on the summary.
+        if (!root.expanded && root.entryCount === 1)
+            root.openEntryMenu(root, root.entriesWithoutCalls[0], x, y)
     }
     readonly property string menuPermalink:
         root.menuEventId !== "" && root.timelineModel

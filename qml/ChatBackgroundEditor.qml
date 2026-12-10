@@ -37,17 +37,17 @@ ColumnLayout {
         var own = app.backdrops.personalFor(editor.scopeId)
         return !!(own && own.imageUrl)
     }
+    readonly property var sharedResolved: {
+        if (!editor.available || !editor.sharedPossible)
+            return ({})
+        var _dep = app.backdrops.revision
+        return app.backdrops.sharedResolvedFor(editor.scopeId)
+    }
     readonly property bool sharedPicture: {
         if (!editor.available || !editor.sharedPossible)
             return false
-        var _dep = app.backdrops.revision
-        var shared = app.backdrops.sharedFor(editor.scopeId)
-        if (!(shared && shared.url))
-            return false
-        // The room's hide toggle covers backgrounds other members set; the
-        // one this account set is still this account's.
-        return !(app.backdrops.roomHidden(editor.scopeId)
-                 && !app.backdrops.sharedMine(editor.scopeId))
+        var record = editor.sharedResolved ? editor.sharedResolved.record : null
+        return !!(record && record.url)
     }
     // Without the right to set a shared picture, the preview still shows the
     // room's picture that this account sees, not an empty personal slot.
@@ -65,7 +65,7 @@ ColumnLayout {
         var _dep = app.backdrops.revision
         if (editor.effectiveAudience === "shared")
             return editor.scopeId !== "" && editor.sharedPicture
-                   ? app.backdrops.sharedFor(editor.scopeId) : ({})
+                   ? editor.sharedResolved.record : ({})
         return app.backdrops.personalFor(editor.personalKey)
     }
     readonly property bool hasCurrent: {
@@ -112,23 +112,26 @@ ColumnLayout {
     // dialog, Settings' editor showed the same red line though nobody had
     // touched it (mock, 2026-10-07).
     property bool actedHere: false
+    function requestScopes() {
+        if (!editor.sharedPossible)
+            return
+        if (editor.scopeKind === "room")
+            app.backdrops.requestRoom(editor.scopeId)
+        else
+            app.backdrops.refreshScope(editor.scopeId)
+    }
     onScopeIdChanged: {
         editor.actedHere = false
         editor.audience = ""
         editor.discardPicked()
         editor.loadFromCurrent()
-        if (editor.sharedPossible)
-            app.backdrops.refreshScope(editor.scopeId)
+        editor.requestScopes()
     }
     Component.onCompleted: {
         editor.loadFromCurrent()
-        if (editor.sharedPossible)
-            app.backdrops.refreshScope(editor.scopeId)
+        editor.requestScopes()
     }
-    onSharedPossibleChanged: {
-        if (editor.sharedPossible)
-            app.backdrops.refreshScope(editor.scopeId)
-    }
+    onSharedPossibleChanged: editor.requestScopes()
 
     function presentation() {
         return { dim: editor.pDim, blur: editor.pBlur, tint: editor.pTint,

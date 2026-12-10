@@ -6149,7 +6149,7 @@ Orientación EXIF: %4</translation>
 <context>
     <name>ChatBackgroundEditor</name>
     <message>
-        <location filename="../qml/ChatBackgroundEditor.qml" line="+167"/>
+        <location filename="../qml/ChatBackgroundEditor.qml" line="+175"/>
         <source>That file is not a picture Lightning can use (PNG, JPEG, WebP, GIF or BMP).</source>
         <translation>Ese archivo no es una imagen que Lightning pueda usar (PNG, JPEG, WebP, GIF o BMP).</translation>
     </message>
@@ -10406,7 +10406,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../src/models/TimelineModel.cpp" line="+3654"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+3662"/>
         <source>Voice message</source>
         <translation>Mensaje de voz</translation>
     </message>
@@ -12506,7 +12506,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+6187"/>
+        <location filename="../qml/MessageDelegate.qml" line="+6250"/>
         <source>Image %1 of %2</source>
         <translation>Imagen %1 de %2</translation>
     </message>
@@ -16502,7 +16502,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-4658"/>
+        <location filename="../qml/MessageDelegate.qml" line="-4719"/>
         <source>Today</source>
         <translation>Hoy</translation>
     </message>
@@ -16522,7 +16522,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Mensajes nuevos</translation>
     </message>
     <message>
-        <location line="+282"/>
+        <location line="+292"/>
         <location line="+182"/>
         <source>Avatar for %1</source>
         <translation>Avatar de %1</translation>
@@ -16596,8 +16596,8 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Esperando las claves…</translation>
     </message>
     <message>
-        <location line="-1151"/>
-        <location line="+1160"/>
+        <location line="-1161"/>
+        <location line="+1170"/>
         <source>Retry decryption</source>
         <translation>Reintentar el descifrado</translation>
     </message>
@@ -16607,12 +16607,12 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Ajustes de seguridad</translation>
     </message>
     <message>
-        <location line="-2233"/>
+        <location line="-2243"/>
         <source>Link</source>
         <translation>Enlace</translation>
     </message>
     <message>
-        <location line="+1540"/>
+        <location line="+1550"/>
         <source>Open this thread</source>
         <translation>Abrir este hilo</translation>
     </message>
@@ -16785,7 +16785,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Responder en el hilo</translation>
     </message>
     <message>
-        <location line="-4421"/>
+        <location line="-4505"/>
         <source>sending…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16800,7 +16800,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation type="unfinished">Copiado</translation>
     </message>
     <message>
-        <location line="+1319"/>
+        <location line="+1329"/>
         <source>Original message removed</source>
         <translation>Mensaje original eliminado</translation>
     </message>
@@ -17214,7 +17214,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Editar</translation>
     </message>
     <message>
-        <location line="-4186"/>
+        <location line="-4270"/>
         <source>%1 B</source>
         <translation>%1 B</translation>
     </message>
@@ -17248,22 +17248,22 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
     <message>
         <location line="-680"/>
         <location line="+678"/>
-        <location line="+4194"/>
+        <location line="+4255"/>
         <location line="+468"/>
         <location line="+801"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-6141"/>
+        <location line="-6202"/>
         <location line="+53"/>
         <location line="+624"/>
-        <location line="+5087"/>
+        <location line="+5148"/>
         <source>Image</source>
         <translation>Imagen</translation>
     </message>
     <message>
-        <location line="-5762"/>
+        <location line="-5823"/>
         <source>Attachment</source>
         <translation>Adjunto</translation>
     </message>
@@ -17294,13 +17294,13 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Abrir hilo</translation>
     </message>
     <message>
-        <location line="+492"/>
+        <location line="+502"/>
         <source>Back to the room</source>
         <translation>Volver a la sala</translation>
     </message>
     <message>
-        <location line="-1922"/>
-        <location line="+1945"/>
+        <location line="-1932"/>
+        <location line="+1955"/>
         <source>in thread</source>
         <translation>en el hilo</translation>
     </message>
@@ -17325,8 +17325,8 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>%1 • no enviado: el servidor lo rechazó</translation>
     </message>
     <message>
-        <location line="-2760"/>
-        <location line="+2767"/>
+        <location line="-2770"/>
+        <location line="+2777"/>
         <source>(edited)</source>
         <translation>(editado)</translation>
     </message>
@@ -17589,10 +17589,10 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>No se pudo cargar la pegatina — haz clic para reintentar</translation>
     </message>
     <message>
-        <location line="-6559"/>
+        <location line="-6620"/>
         <location line="+57"/>
         <location line="+627"/>
-        <location line="+5085"/>
+        <location line="+5146"/>
         <location line="+1069"/>
         <location line="+93"/>
         <source>Video</source>
@@ -17605,9 +17605,9 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>vídeo</translation>
     </message>
     <message>
-        <location line="-6942"/>
+        <location line="-7003"/>
         <location line="+680"/>
-        <location line="+5189"/>
+        <location line="+5250"/>
         <location line="+1272"/>
         <location line="+2"/>
         <location line="+29"/>
@@ -23091,7 +23091,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
 <context>
     <name>RoomActivityDelegate</name>
     <message>
-        <location filename="../qml/RoomActivityDelegate.qml" line="+97"/>
+        <location filename="../qml/RoomActivityDelegate.qml" line="+112"/>
         <source>Today</source>
         <translation>Hoy</translation>
     </message>
@@ -23148,7 +23148,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>%1 · permisos o seguridad cambiados</translation>
     </message>
     <message>
-        <location line="+157"/>
+        <location line="+148"/>
         <source>Room update</source>
         <translation type="unfinished"></translation>
     </message>

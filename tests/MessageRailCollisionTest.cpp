@@ -2399,6 +2399,79 @@ private Q_SLOTS:
                      stateEventId);
     }
 
+    void rightClickingACollapsedSingleStateSummaryOpensThatEntrysMenu()
+    {
+        AppController app(AppController::MockBackend);
+        QVariantMap f = baseFixture();
+        f.insert(QStringLiteral("isStateActivity"), true);
+        f.insert(QStringLiteral("stateGroupLeader"), true);
+        f.insert(QStringLiteral("stateGroupId"), QStringLiteral("g"));
+        QString stateEventId = QStringLiteral("$background-state");
+        QVariantMap entry;
+        entry.insert(QStringLiteral("eventId"), stateEventId);
+        entry.insert(QStringLiteral("eventKind"),
+                     QStringLiteral("org.lightning_matrix.room.background"));
+        entry.insert(QStringLiteral("actorUserId"), QStringLiteral("@a:mock.local"));
+        entry.insert(QStringLiteral("actorDisplayName"), QStringLiteral("A Sender"));
+        entry.insert(QStringLiteral("description"),
+                     QStringLiteral("A Sender changed the room background."));
+        entry.insert(QStringLiteral("timestamp"), QDateTime::currentDateTimeUtc());
+        f.insert(QStringLiteral("stateGroupEntries"), QVariantList{ entry });
+        Delegate d;
+        QVERIFY(build(app, f, d));
+
+        QQmlComponent viewComponent(d.engine.get());
+        viewComponent.setData(QByteArrayLiteral(
+            "import QtQuick\n"
+            "Item {\n"
+            "    id: view\n"
+            "    property string requestedSource: \"\"\n"
+            "    property var timelineModel: null\n"
+            "    Component.onCompleted: timelineModel = view\n"
+            "    function requestEventSource(id) { view.requestedSource = id }\n"
+            "    function messagePermalink(id) {\n"
+            "        return \"https://matrix.to/#/%21room%3Amock.local/\""
+            " + encodeURIComponent(id)\n"
+            "    }\n"
+            "    function stateGroupExpanded(groupId, entries) { return false }\n"
+            "    function toggleStateGroup(groupId, entries) {}\n"
+            "}\n"), QUrl());
+        std::unique_ptr<QObject> viewOwner(viewComponent.create());
+        QVERIFY2(viewOwner, qPrintable(viewComponent.errorString()));
+        d.root->setProperty("timelineView", QVariant::fromValue(viewOwner.get()));
+        QCoreApplication::processEvents();
+        QTest::qWait(200);
+
+        auto *group = findVisual(d.root, QStringLiteral("stateActivityGroup"));
+        QVERIFY(group);
+        QVERIFY2(!group->property("expanded").toBool(),
+                 "fixture: the group must stay collapsed");
+        QCOMPARE(group->property("entryCount").toInt(), 1);
+        auto *summary = findVisual(group, QStringLiteral("stateActivitySummaryLabel"));
+        QVERIFY(summary);
+        QTRY_VERIFY(summary->isVisible() && summary->width() > 0
+                    && summary->height() > 0);
+
+        const QPointF at = summary->mapToScene(QPointF(summary->width() / 2,
+                                                       summary->height() / 2));
+        QVERIFY(QRectF(0, 0, d.window->width(), d.window->height()).contains(at));
+        QTest::mouseClick(d.window.get(), Qt::RightButton, Qt::NoModifier,
+                          at.toPoint());
+        QTRY_COMPARE(group->property("menuEventId").toString(), stateEventId);
+        auto *menu = d.root->findChild<QObject *>(
+            QStringLiteral("stateEventContextMenu"));
+        QVERIFY2(menu, "right-clicking the collapsed summary opened no menu");
+        QTRY_VERIFY(menu->property("opened").toBool());
+
+        auto *viewSource = d.root->findChild<QObject *>(
+            QStringLiteral("stateRowViewSourceMenuItem"));
+        QVERIFY(viewSource);
+        QVERIFY(viewSource->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(viewSource, "triggered"));
+        QTRY_COMPARE(viewOwner->property("requestedSource").toString(),
+                     stateEventId);
+    }
+
     void theActionBarIsNotKeptBuiltForARowThatIsOffScreen()
     {
         AppController app(AppController::MockBackend);

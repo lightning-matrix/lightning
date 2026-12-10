@@ -806,6 +806,34 @@ QVariantMap ChatBackdropController::sharedFor(const QString &scopeId) const
     return m_shared.value(scopeId).content;
 }
 
+QVariantMap ChatBackdropController::sharedResolvedFor(const QString &roomId) const
+{
+    QVariantMap out;
+    out.insert(QStringLiteral("source"), QStringLiteral("none"));
+    out.insert(QStringLiteral("scopeId"), QString());
+    out.insert(QStringLiteral("record"), QVariantMap());
+    if (roomId.isEmpty())
+        return out;
+
+    backdrop::ResolveInput in;
+    in.roomHidden = roomHidden(roomId);
+    in.showShared = showShared();
+    in.sharedRoom = m_shared.value(roomId).content;
+    if (m_shared.value(roomId).mine)
+        in.ownScopes.append(roomId);
+    for (const QString &space : spaceChainFor(roomId)) {
+        const Shared shared = m_shared.value(space);
+        in.sharedSpaces.append(qMakePair(space, shared.content));
+        if (shared.mine)
+            in.ownScopes.append(space);
+    }
+    const backdrop::Resolved resolved = backdrop::resolve(roomId, in);
+    out.insert(QStringLiteral("source"), resolved.source);
+    out.insert(QStringLiteral("scopeId"), resolved.scopeId);
+    out.insert(QStringLiteral("record"), resolved.record);
+    return out;
+}
+
 bool ChatBackdropController::canSetShared(const QString &scopeId) const
 {
     return m_shared.value(scopeId).canSet;

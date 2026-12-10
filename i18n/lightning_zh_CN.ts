@@ -6116,7 +6116,7 @@ EXIF 方向：%4</translation>
 <context>
     <name>ChatBackgroundEditor</name>
     <message>
-        <location filename="../qml/ChatBackgroundEditor.qml" line="+167"/>
+        <location filename="../qml/ChatBackgroundEditor.qml" line="+175"/>
         <source>That file is not a picture Lightning can use (PNG, JPEG, WebP, GIF or BMP).</source>
         <translation>该文件不是 Lightning 可以使用的图片（支持 PNG、JPEG、WebP、GIF 或 BMP）。</translation>
     </message>
@@ -10359,7 +10359,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../src/models/TimelineModel.cpp" line="+3654"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+3662"/>
         <source>Voice message</source>
         <translation>语音消息</translation>
     </message>
@@ -12454,7 +12454,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+6187"/>
+        <location filename="../qml/MessageDelegate.qml" line="+6250"/>
         <source>Image %1 of %2</source>
         <translation>第 %1 张，共 %2 张</translation>
     </message>
@@ -16434,7 +16434,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-4658"/>
+        <location filename="../qml/MessageDelegate.qml" line="-4719"/>
         <source>Today</source>
         <translation>今天</translation>
     </message>
@@ -16454,7 +16454,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>新消息</translation>
     </message>
     <message>
-        <location line="+282"/>
+        <location line="+292"/>
         <location line="+182"/>
         <source>Avatar for %1</source>
         <translation>%1 的头像</translation>
@@ -16527,8 +16527,8 @@ Signing out and signing in again is the only fix.</source>
         <translation>正在等待密钥…</translation>
     </message>
     <message>
-        <location line="-1151"/>
-        <location line="+1160"/>
+        <location line="-1161"/>
+        <location line="+1170"/>
         <source>Retry decryption</source>
         <translation>重试解密</translation>
     </message>
@@ -16538,12 +16538,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>安全设置</translation>
     </message>
     <message>
-        <location line="-2233"/>
+        <location line="-2243"/>
         <source>Link</source>
         <translation>链接</translation>
     </message>
     <message>
-        <location line="+1540"/>
+        <location line="+1550"/>
         <source>Open this thread</source>
         <translation>打开此话题</translation>
     </message>
@@ -16716,7 +16716,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>在消息列中回复</translation>
     </message>
     <message>
-        <location line="-4421"/>
+        <location line="-4505"/>
         <source>sending…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16731,7 +16731,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished">已复制</translation>
     </message>
     <message>
-        <location line="+1319"/>
+        <location line="+1329"/>
         <source>Original message removed</source>
         <translation>原始消息已删除</translation>
     </message>
@@ -17144,7 +17144,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>编辑</translation>
     </message>
     <message>
-        <location line="-4186"/>
+        <location line="-4270"/>
         <source>%1 B</source>
         <translation>%1 B</translation>
     </message>
@@ -17178,22 +17178,22 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="-680"/>
         <location line="+678"/>
-        <location line="+4194"/>
+        <location line="+4255"/>
         <location line="+468"/>
         <location line="+801"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-6141"/>
+        <location line="-6202"/>
         <location line="+53"/>
         <location line="+624"/>
-        <location line="+5087"/>
+        <location line="+5148"/>
         <source>Image</source>
         <translation>图片</translation>
     </message>
     <message>
-        <location line="-5762"/>
+        <location line="-5823"/>
         <source>Attachment</source>
         <translation>附件</translation>
     </message>
@@ -17222,13 +17222,13 @@ Signing out and signing in again is the only fix.</source>
         <translation>打开话题</translation>
     </message>
     <message>
-        <location line="+492"/>
+        <location line="+502"/>
         <source>Back to the room</source>
         <translation>返回房间</translation>
     </message>
     <message>
-        <location line="-1922"/>
-        <location line="+1945"/>
+        <location line="-1932"/>
+        <location line="+1955"/>
         <source>in thread</source>
         <translation>在话题中</translation>
     </message>
@@ -17253,8 +17253,8 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1 • 未发送：服务器拒绝了该消息</translation>
     </message>
     <message>
-        <location line="-2760"/>
-        <location line="+2767"/>
+        <location line="-2770"/>
+        <location line="+2777"/>
         <source>(edited)</source>
         <translation>（已编辑）</translation>
     </message>
@@ -17516,10 +17516,10 @@ Signing out and signing in again is the only fix.</source>
         <translation>贴纸加载失败 — 点击重试</translation>
     </message>
     <message>
-        <location line="-6559"/>
+        <location line="-6620"/>
         <location line="+57"/>
         <location line="+627"/>
-        <location line="+5085"/>
+        <location line="+5146"/>
         <location line="+1069"/>
         <location line="+93"/>
         <source>Video</source>
@@ -17532,9 +17532,9 @@ Signing out and signing in again is the only fix.</source>
         <translation>视频</translation>
     </message>
     <message>
-        <location line="-6942"/>
+        <location line="-7003"/>
         <location line="+680"/>
-        <location line="+5189"/>
+        <location line="+5250"/>
         <location line="+1272"/>
         <location line="+2"/>
         <location line="+29"/>
@@ -22993,7 +22993,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>RoomActivityDelegate</name>
     <message>
-        <location filename="../qml/RoomActivityDelegate.qml" line="+97"/>
+        <location filename="../qml/RoomActivityDelegate.qml" line="+112"/>
         <source>Today</source>
         <translation>今天</translation>
     </message>
@@ -23047,7 +23047,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1 · 权限或安全性已更改</translation>
     </message>
     <message>
-        <location line="+157"/>
+        <location line="+148"/>
         <source>Room update</source>
         <translation type="unfinished"></translation>
     </message>
