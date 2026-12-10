@@ -2442,18 +2442,20 @@ void MediaBridge::removeActiveSave(const QString &mediaKey)
 
 void MediaBridge::cancelSave(const QString &mediaKey)
 {
+    // saveCancelled can free the caller's QString before saveFinished reuses it.
+    const QString key = mediaKey;
     bool tracked = false;
     for (const ActiveSave &s : std::as_const(m_activeSaves))
-        tracked = tracked || s.mediaKey == mediaKey;
+        tracked = tracked || s.mediaKey == key;
     if (!tracked)
         return;
     for (int i = m_queue.size() - 1; i >= 0; --i) {
         const Pending &p = m_queue.at(i);
-        if (p.saveRequest && p.mediaKey == mediaKey)
+        if (p.saveRequest && p.mediaKey == key)
             m_queue.removeAt(i);
     }
     for (auto it = m_inflight.begin(); it != m_inflight.end();) {
-        if (it->saveRequest && it->mediaKey == mediaKey) {
+        if (it->saveRequest && it->mediaKey == key) {
             const quint64 opId = it.key();
             it = m_inflight.erase(it);
             ++m_statCancelled;
@@ -2464,7 +2466,7 @@ void MediaBridge::cancelSave(const QString &mediaKey)
         }
     }
     for (auto it = m_saveWrites.begin(); it != m_saveWrites.end();) {
-        if (it->mediaKey == mediaKey) {
+        if (it->mediaKey == key) {
             it->cancelled->store(true);
             it = m_saveWrites.erase(it);
         } else {
@@ -2472,10 +2474,10 @@ void MediaBridge::cancelSave(const QString &mediaKey)
         }
     }
     m_activeSaves.removeIf(
-        [&](const ActiveSave &s) { return s.mediaKey == mediaKey; });
+        [&](const ActiveSave &s) { return s.mediaKey == key; });
     Q_EMIT activeSavesChanged();
-    Q_EMIT saveCancelled(mediaKey);
-    Q_EMIT saveFinished(false, tr("Download cancelled."), mediaKey);
+    Q_EMIT saveCancelled(key);
+    Q_EMIT saveFinished(false, tr("Download cancelled."), key);
     pump();
 }
 

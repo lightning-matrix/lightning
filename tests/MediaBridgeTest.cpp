@@ -3034,6 +3034,32 @@ private Q_SLOTS:
         QVERIFY(QFileInfo::exists(dir.path() + QStringLiteral("/b.bin")));
     }
 
+    void cancellingASaveKeepsItsKeyForTheFinishedSignal()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        QSignalSpy cancelled(&bridge, &MediaBridge::saveCancelled);
+        QSignalSpy saved(&bridge, &MediaBridge::saveFinished);
+
+        QString key = QStringLiteral("$a");
+        bridge.saveInto(key, dir.path(), QStringLiteral("a.bin"));
+        bridge.saveInto(QStringLiteral("$b"), dir.path(),
+                        QStringLiteral("b.bin"));
+        QCOMPARE(client.fetches.size(), 2);
+        // The saveCancelled handler may drop the caller's key before reuse.
+        connect(&bridge, &MediaBridge::saveCancelled, &bridge,
+                [&key](const QString &) { key.clear(); });
+
+        bridge.cancelSave(key);
+        QCOMPARE(cancelled.count(), 1);
+        QCOMPARE(saved.count(), 1);
+        QCOMPARE(saved.at(0).at(2).toString(), QStringLiteral("$a"));
+        QCOMPARE(bridge.savingKeys(), QStringList{QStringLiteral("$b")});
+    }
+
     void aPictureSavedBeforeItLoadedIsNamedFromItsBytes()
     {
         QTemporaryDir dir;
