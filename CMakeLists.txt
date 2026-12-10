@@ -2668,6 +2668,25 @@ if(BUILD_TESTING)
         document-worker-windows-budget-fixture)
     add_test(NAME document-worker-windows-limits
         COMMAND document-worker-windows-limits-test)
+    if(UNIX)
+        # macOS guard: Darwin does not enforce the memory rlimits, so the
+        # parent meters and kills the helper. Also built on the Linux CI host so
+        # the limiter state machine is exercised; it selects proc_pid_rusage on
+        # Apple and /proc elsewhere.
+        qt_add_executable(document-worker-mac-limits-test
+            tests/DocumentWorkerMacLimitsTest.cpp
+            src/app/DocumentWorkerLimitsMac.cpp)
+        target_include_directories(document-worker-mac-limits-test PRIVATE src)
+        target_compile_definitions(document-worker-mac-limits-test PRIVATE
+            LIGHTNING_DOCUMENT_WORKER_PROTOCOL_VERSION=${LIGHTNING_DOCUMENT_WORKER_PROTOCOL_VERSION})
+        target_link_libraries(document-worker-mac-limits-test
+            PRIVATE Qt6::Core Qt6::Test)
+        if(APPLE)
+            target_link_libraries(document-worker-mac-limits-test PRIVATE proc)
+        endif()
+        add_test(NAME document-worker-mac-limits
+            COMMAND document-worker-mac-limits-test)
+    endif()
 
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         # Linux platform guard: the helper runs under RLIMIT_AS/RLIMIT_CPU
