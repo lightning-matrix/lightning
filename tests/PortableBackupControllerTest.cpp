@@ -1176,6 +1176,8 @@ private Q_SLOTS:
         QCOMPARE(controller.state(), QStringLiteral("canceled"));
         QCOMPARE(controller.keyState(), QStringLiteral("indeterminate"));
         QCOMPARE(controller.settingsState(), QStringLiteral("skipped"));
+        QCOMPARE(controller.settingsMessage(),
+                 QStringLiteral("Portable settings were not changed."));
         QCOMPARE(settings.textScale(), 100);
 
         importer.emitFinished(2, 2, 1, { QStringLiteral("!room:example.org") });
@@ -1207,6 +1209,8 @@ private Q_SLOTS:
         QTRY_COMPARE(controller.state(), QStringLiteral("timed_out"));
         QCOMPARE(controller.keyState(), QStringLiteral("indeterminate"));
         QCOMPARE(controller.settingsState(), QStringLiteral("skipped"));
+        QCOMPARE(controller.settingsMessage(),
+                 QStringLiteral("Portable settings were not changed."));
         QCOMPARE(settings.textScale(), 100);
 
         importer.emitFinished(1, 1, 1, { QStringLiteral("!room:example.org") });

@@ -261,6 +261,7 @@ private:
     void resetState();
     void setError(const QString &category);
     bool applySettingsNow();
+    void skipRequestedSettings();
     void setKeySettled(bool ok, int imported, int total, int affectedRooms);
     bool runMatches() const;
 

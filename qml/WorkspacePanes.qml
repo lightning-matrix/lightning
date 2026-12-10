@@ -31,6 +31,8 @@ Item {
     }
     readonly property bool composerShortcutAvailable:
         focusedPaneItem ? focusedPaneItem.composerShortcutAvailable : false
+    readonly property bool composerFocusShortcutAvailable:
+        focusedPaneItem ? focusedPaneItem.composerFocusShortcutAvailable : false
     readonly property bool selectionShortcutAvailable:
         focusedPaneItem ? focusedPaneItem.selectionShortcutAvailable : false
     readonly property var paneRegions: {
