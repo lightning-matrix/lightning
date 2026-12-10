@@ -2661,7 +2661,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Ten plik jest już załączony.</translation>
     </message>
     <message>
-        <location line="+85"/>
+        <location line="+84"/>
         <location line="+23"/>
         <location line="+21"/>
         <location line="+48"/>
@@ -15866,12 +15866,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
         <translation>Nie udało się odczytać obrazu ze schowka.</translation>
     </message>
     <message>
-        <location line="+372"/>
-        <source>The file changed after you attached it. Remove it and attach it again to send this version.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+23"/>
+        <location line="+377"/>
         <source>Photo details could not be removed from this image, so it was not sent. You can change this under Settings, Privacy.</source>
         <translation>Nie udało się usunąć szczegółów zdjęcia z tego obrazu, więc nie został wysłany. Możesz to zmienić w Ustawienia, Prywatność.</translation>
     </message>
