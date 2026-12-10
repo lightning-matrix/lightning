@@ -7373,7 +7373,10 @@ pub unsafe extern "C" fn mx_rust_rename_device(
         let Some(client) = bridge.client.lock().ok().and_then(|g| g.clone()) else {
             return Err("Rust SDK session is not logged in.".to_owned());
         };
-        if !bridge.spawn_correlated_action(
+        let events = Arc::clone(&bridge.events);
+        let lifecycle = bridge.timelines.lifecycle();
+        let timelines = Arc::clone(&bridge.timelines);
+        if !bridge.spawn_correlated_action_emitting(
             opoutcome::Family::Identity,
             op_id,
             async move {
@@ -7383,13 +7386,23 @@ pub unsafe extern "C" fn mx_rust_rename_device(
                 let mut request = update_device::v3::Request::new(id);
                 request.display_name = Some(display_name);
                 let result = client.send(request).await;
-                match result {
-                    Ok(_) => json!({"type": "device_renamed", "ok": true}),
-                    Err(err) => json!({
-                        "type": "device_renamed", "ok": false,
-                        "category": rooms::classify_room_error(&err.to_string()),
-                    }),
+                if !timelines.lifecycle_current(lifecycle) {
+                    return;
                 }
+                enqueue(
+                    &events,
+                    match result {
+                        Ok(_) => json!({
+                            "type": "device_renamed", "op_id": op_id,
+                            "lifecycle": lifecycle, "ok": true,
+                        }),
+                        Err(err) => json!({
+                            "type": "device_renamed", "op_id": op_id,
+                            "lifecycle": lifecycle, "ok": false,
+                            "category": rooms::classify_room_error(&err.to_string()),
+                        }),
+                    },
+                );
             },
         ) {
             return Err("the operation queue is busy".to_owned());
@@ -7419,6 +7432,7 @@ pub unsafe extern "C" fn mx_rust_backup_action(
         let Some(client) = bridge.client.lock().ok().and_then(|g| g.clone()) else {
             return Err("Rust SDK session is not logged in.".to_owned());
         };
+        let events = Arc::clone(&bridge.events);
         let lifecycle = bridge.timelines.lifecycle();
         let timelines = Arc::clone(&bridge.timelines);
         let store_path = bridge.store_path.clone();
@@ -7427,7 +7441,7 @@ pub unsafe extern "C" fn mx_rust_backup_action(
             "reset_key" => Some(recovery::SetupAction::ResetKey),
             _ => None,
         };
-        if !bridge.spawn_correlated_action(
+        if !bridge.spawn_correlated_action_emitting(
             opoutcome::Family::Identity,
             op_id,
             async move {
@@ -7444,17 +7458,19 @@ pub unsafe extern "C" fn mx_rust_backup_action(
                         {
                             MarkerStart::Started(marker) => Some(marker),
                             MarkerStart::Refused => {
-                                return json!({
-                                    "type": "backup_action_result", "action": action,
-                                    "ok": false, "category": "local_storage",
-                                });
+                                if timelines.lifecycle_current(lifecycle) {
+                                    enqueue(
+                                        &events,
+                                        json!({
+                                            "type": "backup_action_result", "op_id": op_id,
+                                            "lifecycle": lifecycle, "action": action,
+                                            "ok": false, "category": "local_storage",
+                                        }),
+                                    );
+                                }
+                                return;
                             }
-                            MarkerStart::Stale => {
-                                return json!({
-                                    "type": "backup_action_result", "action": action,
-                                    "ok": false, "category": "unavailable",
-                                });
-                            }
+                            MarkerStart::Stale => return,
                         }
                     }
                     None => None,
@@ -7493,10 +7509,16 @@ pub unsafe extern "C" fn mx_rust_backup_action(
                         .map_err(|e| e.to_string()),
                     _ => Err("unknown backup action".to_owned()),
                 };
+                if !timelines.lifecycle_current(lifecycle) {
+                    return;
+                }
                 let mut post_key_id = match &result {
                     Ok(Some(key)) => recovery::verified_ssss_key_id(&client, key).await,
                     _ => None,
                 };
+                if !timelines.lifecycle_current(lifecycle) {
+                    return;
+                }
                 if let Some(mut marker) = marker {
                     if matches!(&result, Ok(Some(_)))
                         && marker.result_known(post_key_id.clone()).is_err()
@@ -7506,14 +7528,22 @@ pub unsafe extern "C" fn mx_rust_backup_action(
                     marker.finish_on(before_change);
                 }
                 match result {
-                    Ok(key) => json!({
-                        "type": "backup_action_result", "action": action, "ok": true,
-                        "recovery_key": key.unwrap_or_default(), "key_id": post_key_id,
-                    }),
-                    Err(message) => json!({
-                        "type": "backup_action_result", "action": action, "ok": false,
-                        "category": rooms::classify_room_error(&message),
-                    }),
+                    Ok(key) => enqueue(
+                        &events,
+                        json!({
+                            "type": "backup_action_result", "op_id": op_id,
+                            "lifecycle": lifecycle, "action": action, "ok": true,
+                            "recovery_key": key.unwrap_or_default(), "key_id": post_key_id,
+                        }),
+                    ),
+                    Err(message) => enqueue(
+                        &events,
+                        json!({
+                            "type": "backup_action_result", "op_id": op_id,
+                            "lifecycle": lifecycle, "action": action, "ok": false,
+                            "category": rooms::classify_room_error(&message),
+                        }),
+                    ),
                 }
             },
         ) {
@@ -20694,12 +20724,30 @@ mod tests {
             "send_text",
             "probe_encrypted_send",
             "recover_backup",
-            "rename_device",
-            "backup_action",
             "backup_progress",
         ] {
             assert!(
                 source.contains(&format!("spawn_reported_action(\"{label}\"")),
+                "{label} no longer rides the tracked room-action pool"
+            );
+            assert!(
+                !source.contains(&format!("run_async(runtime_events, \"{label}\"")),
+                "{label} went back to a detached thread and a throwaway runtime"
+            );
+        }
+        for (entry, label) in [
+            ("mx_rust_rename_device", "rename_device"),
+            ("mx_rust_backup_action", "backup_action"),
+        ] {
+            let start = source
+                .find(&format!("fn {entry}("))
+                .unwrap_or_else(|| panic!("the scan cannot find {entry}"));
+            let segment = &source[start..];
+            let end = segment
+                .find("\n#[no_mangle]")
+                .unwrap_or_else(|| panic!("the scan cannot bound {entry}"));
+            assert!(
+                segment[..end].contains("spawn_correlated_action_emitting"),
                 "{label} no longer rides the tracked room-action pool"
             );
             assert!(

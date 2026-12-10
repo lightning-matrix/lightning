@@ -2335,19 +2335,19 @@ mod cross_signing_server_tests {
         let _ = std::fs::remove_dir_all(&store);
     }
 
-    #[tokio::test]
-    async fn a_done_result_from_a_superseded_attempt_never_delivers_typed() {
+    #[test]
+    fn a_done_result_from_a_superseded_attempt_never_delivers_typed() {
         let _serial = crate::cross_signing_outcome_tests::ENV_LOCK
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let op_id = 9102;
         let dir = test_store("superseded-done");
         let bridge = RustClient::new(dir.clone()).expect("bridge");
-        let (server, client) = {
+        let (server, client) = bridge.runtime.block_on(async {
             let server = MatrixMockServer::new().await;
             let client = server.client_builder().build().await;
             (server, client)
-        };
+        });
         let key = crate::opoutcome::OperationKey::new(
             bridge.bridge_id,
             bridge.timelines.lifecycle(),
@@ -2385,7 +2385,7 @@ mod cross_signing_server_tests {
             cancel: Some(CancelToken::default()),
         });
         let _env = crate::cross_signing_outcome_tests::PhaseEnv::set(op_id, "done");
-        run_cross_signing_pass(
+        bridge.runtime.block_on(run_cross_signing_pass(
             client,
             job,
             None,
@@ -2394,8 +2394,7 @@ mod cross_signing_server_tests {
             Arc::clone(&bridge.events),
             Arc::clone(&bridge.timelines),
             Arc::clone(&bridge.uia_pending),
-        )
-        .await;
+        ));
         drop(_env);
 
         let typed: Vec<serde_json::Value> = bridge
