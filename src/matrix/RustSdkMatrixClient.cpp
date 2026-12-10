@@ -13827,6 +13827,15 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
             event.value(QStringLiteral("key")).toString());
         return true;
     }
+    if (type == QLatin1String("rtc_media_key_trust_refused")) {
+        Q_EMIT rtcMediaKeyTrustRefused(
+            event.value(QStringLiteral("room_id")).toString(),
+            static_cast<quint64>(
+                event.value(QStringLiteral("call_generation")).toDouble()),
+            event.value(QStringLiteral("sender")).toString(),
+            event.value(QStringLiteral("device_id")).toString());
+        return true;
+    }
     if (type == QLatin1String("rtc_key_discarded")) {
         static QHash<QString, qint64> lastSaid;
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
@@ -13842,10 +13851,7 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
         if (due && (lastSaid.size() < 256 || said != lastSaid.cend())) {
             lastSaid.insert(subject, now);
             qCWarning(lcRust)
-                << "call diagnosis: a media key from" << sender
-                << "was DISCARDED before it could be installed —" << reason
-                << ". Their audio and video will be dropped for want of a "
-                   "key until this is resolved.";
+                << "call diagnosis: to-device event discarded —" << reason;
         }
         return true;
     }
