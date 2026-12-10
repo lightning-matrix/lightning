@@ -287,7 +287,17 @@ VoiceRecorder::VoiceRecorder(QObject *parent)
     m_maxDurationGuard.setSingleShot(true);
     m_maxDurationGuard.setInterval(static_cast<int>(kMaxDurationMs));
     connect(&m_maxDurationGuard, &QTimer::timeout, this,
-            [this] { handleMaxDuration(); });
+            &VoiceRecorder::hitDurationCap);
+    m_capWarningGuard.setSingleShot(true);
+    m_capWarningGuard.setInterval(
+        static_cast<int>(kMaxDurationMs - kCapWarningLeadMs));
+    connect(&m_capWarningGuard, &QTimer::timeout, this, [this] {
+        if (!recording() || m_paused || m_capWarned)
+            return;
+        m_capWarned = true;
+        qCInfo(lcVoice, "recording is approaching the hard duration cap");
+        Q_EMIT capApproaching();
+    });
     m_processingGuard.setSingleShot(true);
     m_processingGuard.setInterval(15000);
     connect(&m_processingGuard, &QTimer::timeout, this, [this] {
@@ -348,10 +358,6 @@ bool VoiceRecorder::ensureRecorder()
                         Q_EMIT stateChanged();
                         return;
                     }
-                    if (m_endedByDisconnect) {
-                        finishWithWaveform({});
-                        return;
-                    }
                     const QString actual =
                         m_recorder->actualLocation().toLocalFile();
                     if (!actual.isEmpty())
@@ -366,7 +372,10 @@ bool VoiceRecorder::ensureRecorder()
                         discardActiveFile();
                         m_state = State::Idle;
                         Q_EMIT stateChanged();
-                        Q_EMIT failed(tr("Nothing was recorded."));
+                        Q_EMIT failed(m_endedByDisconnect
+                            ? tr("The microphone was disconnected before "
+                                 "anything was recorded.")
+                            : tr("Nothing was recorded."));
                         return;
                     }
                     beginWaveformExtraction();
@@ -376,6 +385,8 @@ bool VoiceRecorder::ensureRecorder()
                     qCWarning(lcVoice, "recorder error during capture");
                     if (m_state == State::Idle)
                         return;
+                    if (m_endedByDisconnect)
+                        return; // the device-loss stop() finalizes the take
                     m_cancelRequested = true;
                     m_recorder->stop();
                     discardActiveFile();
@@ -417,14 +428,9 @@ void VoiceRecorder::inputDevicesChanged(const QList<InputInfo> &inputs)
     inputLost();
 }
 
-// The cap finalizes what was already spoken for review; cancel() would discard it.
 void VoiceRecorder::handleMaxDuration()
 {
-    if (!recording())
-        return;
-    qCInfo(lcVoice, "recording hit the hard duration cap; keeping it for review");
-    m_endedByCap = true;
-    stop();
+    hitDurationCap();
 }
 
 void VoiceRecorder::maxDurationReachedForTest()
@@ -437,6 +443,38 @@ void VoiceRecorder::inputLost()
     qCWarning(lcVoice, "the capture device disappeared during recording");
     m_endedByDisconnect = true;
     stop();
+}
+
+void VoiceRecorder::hitDurationCap()
+{
+    if (!recording())
+        return;
+    qCInfo(lcVoice, "recording hit the hard duration cap; keeping the take");
+    m_endedByCap = true;
+    stop();
+}
+
+void VoiceRecorder::triggerDurationCapForTest()
+{
+    hitDurationCap();
+}
+
+void VoiceRecorder::armCapWarning(qint64 elapsedMs)
+{
+    if (m_capWarned)
+        return;
+    const qint64 warnIn = kMaxDurationMs - elapsedMs - kCapWarningLeadMs;
+    if (warnIn <= 0) {
+        m_capWarned = true;
+        Q_EMIT capApproaching();
+    } else {
+        m_capWarningGuard.start(static_cast<int>(warnIn));
+    }
+}
+
+void VoiceRecorder::armCapWarningForTest(qint64 elapsedMs)
+{
+    armCapWarning(elapsedMs);
 }
 
 void VoiceRecorder::setRecordingForTest(const QByteArray &deviceId,
@@ -553,9 +591,13 @@ bool VoiceRecorder::beginRecording(const QByteArray &deviceId)
     m_paused = false;
     m_endedByDisconnect = false;
     m_endedByCap = false;
+    m_capWarned = false;
     m_recordingDeviceId = deviceId;
     m_maxDurationGuard.setInterval(static_cast<int>(kMaxDurationMs));
     m_maxDurationGuard.start();
+    m_capWarningGuard.setInterval(
+        static_cast<int>(kMaxDurationMs - kCapWarningLeadMs));
+    m_capWarningGuard.start();
     Q_EMIT stateChanged();
     Q_EMIT durationChanged();
     qCDebug(lcVoice, "recording started");
@@ -571,6 +613,7 @@ bool VoiceRecorder::pause()
         return false;
     m_paused = true;
     m_maxDurationGuard.stop();
+    m_capWarningGuard.stop();
     Q_EMIT stateChanged();
     qCDebug(lcVoice, "recording paused");
     return true;
@@ -587,6 +630,7 @@ bool VoiceRecorder::resume()
     const qint64 remaining =
         std::max<qint64>(1000, kMaxDurationMs - m_recorder->duration());
     m_maxDurationGuard.start(static_cast<int>(remaining));
+    armCapWarning(m_recorder->duration());
     Q_EMIT stateChanged();
     qCDebug(lcVoice, "recording resumed");
     return true;
@@ -629,6 +673,7 @@ void VoiceRecorder::cancel()
     if (m_state == State::Idle)
         return;
     m_maxDurationGuard.stop();
+    m_capWarningGuard.stop();
     m_paused = false;
     m_processingGuard.stop();
     m_cancelRequested = true;
@@ -661,6 +706,7 @@ void VoiceRecorder::stop()
     if (m_state != State::Recording)
         return;
     m_maxDurationGuard.stop();
+    m_capWarningGuard.stop();
     m_paused = false;
     m_state = State::Processing;
     m_processingGuard.start();
@@ -752,12 +798,38 @@ void VoiceRecorder::finishWithWaveform(const QList<int> &waveform)
         Q_EMIT stateChanged();
         return;
     }
-    if (m_endedByDisconnect) {
-        discardActiveFile();
+    if (m_endedByDisconnect || m_endedByCap) {
+        const QString reason = m_endedByDisconnect
+            ? QStringLiteral("disconnect") : QStringLiteral("cap");
+        if (m_finalDurationMs <= 0 || !QFile::exists(m_activeFile)) {
+            discardActiveFile();
+            m_state = State::Idle;
+            Q_EMIT stateChanged();
+            Q_EMIT failed(m_endedByDisconnect
+                ? tr("The microphone was disconnected before anything was "
+                     "recorded.")
+                : tr("Nothing was recorded."));
+            return;
+        }
+        const QString file = m_activeFile;
+        const QString mime = m_activeMime;
+        const qint64 duration = m_finalDurationMs;
+        if (!file.isEmpty() && !hasUsableAudioFile(file)) {
+            discardActiveFile();
+            m_state = State::Idle;
+            Q_EMIT stateChanged();
+            Q_EMIT failed(tr("Recording failed."));
+            return;
+        }
+        m_activeFile.clear();
         m_state = State::Idle;
         Q_EMIT stateChanged();
-        Q_EMIT failed(tr("The microphone was disconnected. The recording was "
-                         "discarded."));
+        qCDebug(lcVoice, "recording recovered reason=%s durationMs=%lld "
+                         "waveformBuckets=%lld",
+                qPrintable(reason),
+                static_cast<long long>(duration),
+                static_cast<long long>(waveform.size()));
+        Q_EMIT recovered(file, mime, duration, waveform, reason);
         return;
     }
     const QString file = m_activeFile;

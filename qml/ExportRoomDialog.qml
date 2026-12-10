@@ -194,6 +194,59 @@ Dialog {
             font.weight: AppTheme.weightStrong
         }
 
+        Rectangle {
+            objectName: "exportResumeBanner"
+            visible: !root.busy && !!root.exporter
+                     && root.exporter.resumableAvailable
+            Layout.fillWidth: true
+            implicitHeight: resumeRow.implicitHeight + AppTheme.spacing12 * 2
+            radius: AppTheme.radiusControl
+            color: AppTheme.accentSoft
+            border.color: AppTheme.accent
+            RowLayout {
+                id: resumeRow
+                anchors.fill: parent
+                anchors.margins: AppTheme.spacing12
+                spacing: AppTheme.spacing8
+                Label {
+                    objectName: "exportResumeText"
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    textFormat: Text.PlainText
+                    color: AppTheme.text
+                    font.family: AppTheme.uiFont
+                    font.pixelSize: AppTheme.textMeta
+                    text: qsTr("An export of %1 did not finish. Resume it, or discard the partial result.")
+                              .arg(root.exporter ? root.exporter.resumableSummary : "")
+                }
+                AppButton {
+                    objectName: "exportResumeButton"
+                    kind: "secondary"
+                    size: "sm"
+                    text: qsTr("Resume export")
+                    onClicked: {
+                        root.success = ""
+                        var problem = root.exporter
+                                ? root.exporter.resumeInterrupted() : ""
+                        if (problem.length > 0)
+                            root.failure = problem
+                        else
+                            root.failure = ""
+                    }
+                }
+                AppButton {
+                    objectName: "exportDiscardPartialButton"
+                    kind: "ghost"
+                    size: "sm"
+                    text: qsTr("Discard")
+                    onClicked: {
+                        if (root.exporter)
+                            root.exporter.discardInterrupted()
+                    }
+                }
+            }
+        }
+
         Label {
             text: qsTr("Format")
             color: AppTheme.stormTextMuted

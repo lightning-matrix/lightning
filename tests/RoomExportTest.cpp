@@ -1,5 +1,6 @@
 
 #include "models/RoomExport.h"
+#include "models/RoomExportHtml.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -312,6 +313,105 @@ private Q_SLOTS:
             options, roomexport::Format::PlainText);
         QVERIFY2(!last.startsWith(QLatin1Char('.')), qPrintable(last));
         QVERIFY2(last.size() > 4, qPrintable(last));
+    }
+    void aCoverageManifestIsAlwaysPresent()
+    {
+        const QList<TimelineEvent> events = {
+            message(QStringLiteral("$1"), QStringLiteral("@a:example.org"),
+                    QStringLiteral("Ann"), QStringLiteral("hi"), 1000),
+        };
+        const QJsonObject root = QJsonDocument::fromJson(
+            roomexport::renderJson(events, plainRoom()).toUtf8()).object();
+        QVERIFY2(root.contains(QStringLiteral("coverage")),
+                 "every export carries a coverage manifest");
+        const QJsonObject coverage =
+            root.value(QStringLiteral("coverage")).toObject();
+        QCOMPARE(coverage.value(QStringLiteral("manifest_version")).toInt(), 1);
+        QCOMPARE(coverage.value(QStringLiteral("events_written")).toInt(), 1);
+        QCOMPARE(coverage.value(QStringLiteral("attachments")).toObject()
+                     .value(QStringLiteral("included")).toBool(), false);
+    }
+
+    void aCoverageManifestNamesTheTerminationAndOmissions()
+    {
+        const QList<TimelineEvent> events = {
+            message(QStringLiteral("$1"), QStringLiteral("@a:example.org"),
+                    QStringLiteral("Ann"), QStringLiteral("hi"), 1000),
+        };
+        roomexport::Options capped = plainRoom();
+        capped.scope = QStringLiteral("from-beginning");
+        capped.rangeDescription = QStringLiteral("every message from the start of the room");
+        capped.termination = QStringLiteral("cap");
+        capped.reachesStartOfRoom = false;
+        capped.undecryptableCount = 2;
+        capped.editsUnresolved = 3;
+        const QJsonObject coverage =
+            QJsonDocument::fromJson(roomexport::renderJson(events, capped).toUtf8())
+                .object().value(QStringLiteral("coverage")).toObject();
+        QCOMPARE(coverage.value(QStringLiteral("manifest_version")).toInt(), 1);
+        QCOMPARE(coverage.value(QStringLiteral("scope")).toString(),
+                 QStringLiteral("from-beginning"));
+        QCOMPARE(coverage.value(QStringLiteral("termination")).toString(),
+                 QStringLiteral("cap"));
+        QCOMPARE(coverage.value(QStringLiteral("complete_accessible_scope")).toBool(),
+                 false);
+        QCOMPARE(coverage.value(QStringLiteral("events_written")).toInt(), 1);
+        QCOMPARE(coverage.value(QStringLiteral("undecryptable")).toInt(), 2);
+        QCOMPARE(coverage.value(QStringLiteral("edits_unresolved")).toInt(), 3);
+        QVERIFY(coverage.value(QStringLiteral("termination_detail")).toString()
+                    .contains(QStringLiteral("100,000")));
+        QCOMPARE(coverage.value(QStringLiteral("attachments")).toObject()
+                     .value(QStringLiteral("included")).toBool(), false);
+        QVERIFY(roomexport::renderPlainText(events, capped)
+                    .contains(QStringLiteral("Coverage: the export stopped at the "
+                                             "100,000-message cap")));
+
+        roomexport::Options complete = capped;
+        complete.termination = QStringLiteral("start");
+        complete.reachesStartOfRoom = true;
+        const QJsonObject whole =
+            QJsonDocument::fromJson(roomexport::renderJson(events, complete).toUtf8())
+                .object().value(QStringLiteral("coverage")).toObject();
+        QCOMPARE(whole.value(QStringLiteral("complete_accessible_scope")).toBool(), true);
+        QCOMPARE(whole.value(QStringLiteral("termination")).toString(),
+                 QStringLiteral("start"));
+    }
+
+    void outOfOrderEventsDoNotOpenABackwardDaySection()
+    {
+        const auto localMs = [](QDate date, QTime time) {
+            return QDateTime(date, time).toMSecsSinceEpoch();
+        };
+        const QList<TimelineEvent> events = {
+            message(QStringLiteral("$a"), QStringLiteral("@a:example.org"),
+                    QStringLiteral("Ann"), QStringLiteral("eight"),
+                    localMs(QDate(2020, 10, 8), QTime(12, 0))),
+            message(QStringLiteral("$b"), QStringLiteral("@a:example.org"),
+                    QStringLiteral("Ann"), QStringLiteral("later"),
+                    localMs(QDate(2020, 10, 26), QTime(12, 0))),
+            message(QStringLiteral("$c"), QStringLiteral("@a:example.org"),
+                    QStringLiteral("Ann"), QStringLiteral("back"),
+                    localMs(QDate(2020, 10, 8), QTime(12, 0))),
+            message(QStringLiteral("$d"), QStringLiteral("@a:example.org"),
+                    QStringLiteral("Ann"), QStringLiteral("nine"),
+                    localMs(QDate(2020, 10, 9), QTime(9, 0))),
+        };
+
+        const QString text = roomexport::renderPlainText(events, plainRoom());
+        QVERIFY2(text.contains(QStringLiteral("8 October 2020")), qPrintable(text));
+        QVERIFY2(text.contains(QStringLiteral("26 October 2020")), qPrintable(text));
+        QVERIFY2(!text.contains(QStringLiteral("9 October 2020")), qPrintable(text));
+        QVERIFY2(text.contains(QStringLiteral("8 Oct, 12:00")), qPrintable(text));
+        QVERIFY2(text.contains(QStringLiteral("9 Oct, 09:00")), qPrintable(text));
+
+        const QString html = QString::fromUtf8(
+            roomexport::renderHtml(events, plainRoom()));
+        QVERIFY2(html.contains(QStringLiteral("8 October 2020")), qPrintable(html));
+        QVERIFY2(html.contains(QStringLiteral("26 October 2020")), qPrintable(html));
+        QVERIFY2(!html.contains(QStringLiteral("9 October 2020")), qPrintable(html));
+        QVERIFY2(html.contains(QStringLiteral("8 Oct, 12:00")), qPrintable(html));
+        QVERIFY2(html.contains(QStringLiteral("9 Oct, 09:00")), qPrintable(html));
+        QCOMPARE(html.count(QStringLiteral("<section class=\"day\">")), 2);
     }
 };
 

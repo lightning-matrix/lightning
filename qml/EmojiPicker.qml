@@ -357,7 +357,7 @@ AnchoredPopup {
                         text: quickCell.modelData
                         color: picker.palette.windowText
                         font.family: app.emojiFontFamily || ""
-                        font.pixelSize: 24
+                        font.pixelSize: AppTheme.scaled(24)
                         scale: quickHover.hovered ? 1.18 : 1
                         Behavior on scale {
                             NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
@@ -768,7 +768,7 @@ AnchoredPopup {
                                 text: "◢"
                                 color: cell.activeFocus || mouse.hovered
                                        ? AppTheme.bolt : AppTheme.stormTextFaint
-                                font.pixelSize: 8
+                                font.pixelSize: AppTheme.scaled(8)
                             }
                             HoverHandler {
                                 id: mouse

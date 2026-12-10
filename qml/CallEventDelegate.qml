@@ -162,7 +162,7 @@ Item {
                         // an <img> name as a remote beacon for every viewer.
                         textFormat: Text.PlainText
                         color: AppTheme.textPrimary
-                        font.pixelSize: AppTheme.scaled(AppTheme.textBody)
+                        font.pixelSize: AppTheme.textBody
                         font.weight: AppTheme.weightMedium
                         elide: Label.ElideRight
                         Accessible.name: text
@@ -178,7 +178,7 @@ Item {
                         text: root.metaText
                         textFormat: Text.PlainText
                         color: AppTheme.textMuted
-                        font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                        font.pixelSize: AppTheme.textMeta
                         elide: Label.ElideRight
                         Accessible.name: text
                     }
@@ -193,7 +193,7 @@ Item {
                         text: root.joinBlockedText
                         textFormat: Text.PlainText
                         color: AppTheme.textMuted
-                        font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                        font.pixelSize: AppTheme.textMeta
                         elide: Label.ElideRight
                         Accessible.name: text
                     }

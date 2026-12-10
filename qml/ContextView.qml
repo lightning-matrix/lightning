@@ -5,6 +5,7 @@ import MatrixClient
 
 Rectangle {
     id: view
+    property ConversationPane pane: app.focusedPane
     objectName: "contextView"
     color: AppTheme.background
     visible: app.eventContext.active
@@ -252,7 +253,7 @@ Rectangle {
         var item = eventId !== "" ? list.itemAtIndex(row - 1) : null
         if (!item)
             return
-        app.pagination.saveScrollAnchor(app.eventContext.roomId, eventId,
+        pane.pagination.saveScrollAnchor(app.eventContext.roomId, eventId,
                                         item.y - list.contentY - list.height,
                                         false, app.eventContext.accountId)
     }
@@ -290,8 +291,8 @@ Rectangle {
     }
     Shortcut {
         sequence: "Escape"
-        enabled: view.visible && !app.composer.isReplying
-                 && !app.composer.isEditing
+        enabled: view.visible && !pane.composer.isReplying
+                 && !pane.composer.isEditing
         onActivated: app.eventContext.jumpToLatest()
     }
 
@@ -321,7 +322,7 @@ Rectangle {
                     Layout.fillWidth: true
                     text: qsTr("Viewing an older message")
                     color: AppTheme.textPrimary
-                    font.pixelSize: AppTheme.scaled(AppTheme.textBody)
+                    font.pixelSize: AppTheme.textBody
                     font.weight: AppTheme.weightBold
                     elide: Text.ElideRight
                 }
@@ -491,11 +492,12 @@ Rectangle {
                         highlightTimer.restart()
                         list.positionViewAtIndex(row, ListView.Center)
                     } else {
-                        app.pagination.jumpToEvent(eventId)
+                        pane.pagination.jumpToEvent(eventId)
                     }
                 }
 
                 delegate: MessageDelegate {
+                    pane: view.pane
                     Component.onCompleted: {
                         if (app.eventContext.traceEnabled
                                 && app.eventContext.state === ContextController.Ready

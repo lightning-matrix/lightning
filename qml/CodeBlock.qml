@@ -79,6 +79,7 @@ Rectangle {
         clipboardRelay.text = root.code
         clipboardRelay.selectAll()
         clipboardRelay.copy()
+        if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function") app.noteClipboardCopy()
         clipboardRelay.text = ""
         root.copied = true
         copiedTimer.restart()
@@ -292,9 +293,15 @@ Rectangle {
                     selectionColor: AppTheme.accent
                     selectedTextColor: AppTheme.accentText
                     font.family: AppTheme.monoFont
-                    font.pixelSize: AppTheme.scaled(AppTheme.fontMono)
+                    font.pixelSize: AppTheme.fontMono
                     Accessible.role: Accessible.EditableText
                     Accessible.name: qsTr("Code")
+                    Keys.onPressed: (event) => {
+                        if (!event.matches(StandardKey.Copy))
+                            return
+                        root.copyCode()
+                        event.accepted = true
+                    }
 
                     onCursorPositionChanged: Qt.callLater(root.ensureCaretVisible)
 

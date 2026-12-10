@@ -6,6 +6,14 @@
       qt = pkgs.qt6;
       # The same dictionaries the package bundles (see package.nix).
       spellDictionaries = pkgs.callPackage ./spell-dictionaries.nix { };
+      # PKG-AI-02: nixpkgs translatelocally vendors the pinned Bergamot commit.
+      bergamotLane = pkgs.stdenv.hostPlatform.isLinux && pkgs.stdenv.hostPlatform.isx86_64;
+      bergamotModel = pkgs.translatelocally-models.fr-en-tiny;
+      # A distinct proof attribute changes the output path, so the lane compiles
+      # the pinned source instead of substituting the cache copy.
+      bergamotEngine = pkgs.translatelocally.overrideAttrs (_: {
+        LIGHTNING_BERGAMOT_PROOF = "1";
+      });
       developer = pkgs.writeShellApplication {
         name = "lightning-dev";
         runtimeInputs = with pkgs; [
@@ -28,6 +36,8 @@
           cmake
           ninja
           pkg-config
+          # openssl-src builds the vendored OpenSSL with its perl Configure.
+          perl
           gcc
           # Opt-in build accelerators (see the hints printed below). Kept
           # out of CMakeLists.txt so official builds are unaffected and a
@@ -69,6 +79,15 @@
           # Spell checking: libhunspell is dlopen'd (see LD_LIBRARY_PATH and
           # DICPATH below), so the dev build and its tests can check spelling.
           hunspell
+          # Local AI engines link into their separate runtime executables.
+          whisper-cpp
+          tesseract
+          leptonica
+          llama-cpp
+        ]
+        ++ pkgs.lib.optionals bergamotLane [
+          bergamotEngine
+          bergamotModel
         ];
 
         shellHook = ''
@@ -83,6 +102,7 @@
           unset QT_QUICK_CONTROLS_STYLE_PATH
           unset QT_QPA_PLATFORMTHEME
 
+          export LIGHTNING_TEST_PYTHON="${pkgs.python3}/bin/python3"
           export QT_PLUGIN_PATH="${qt.qtbase}/lib/qt-6/plugins:${qt.qtwayland}/lib/qt-6/plugins:${qt.qtsvg}/lib/qt-6/plugins:${qt.qtdeclarative}/lib/qt-6/plugins:${qt.qtmultimedia}/lib/qt-6/plugins"
           export QT_QPA_PLATFORM_PLUGIN_PATH="${qt.qtbase}/lib/qt-6/plugins/platforms:${qt.qtwayland}/lib/qt-6/plugins/platforms"
           export QML_IMPORT_PATH="${qt.qtdeclarative}/lib/qt-6/qml:${qt.qtmultimedia}/lib/qt-6/qml"
@@ -111,6 +131,13 @@
           # nixpkgs ships the libnice GStreamer plugin in libnice's own
           # output, which the gst hook does not add.
           export GST_PLUGIN_SYSTEM_PATH_1_0="${pkgs.libnice.out}/lib/gstreamer-1.0''${GST_PLUGIN_SYSTEM_PATH_1_0:+:$GST_PLUGIN_SYSTEM_PATH_1_0}"
+
+          ${pkgs.lib.optionalString bergamotLane ''
+          export LIGHTNING_BERGAMOT_MODEL_DIR="${bergamotModel}/share/translateLocally/models"
+          export LIGHTNING_BERGAMOT_SOURCE_DIR="${bergamotEngine.src}"
+          export LIGHTNING_BERGAMOT_ENGINE_STORE="${bergamotEngine}"
+          export LIGHTNING_BERGAMOT_DRV="${bergamotEngine.drvPath}"
+          ''}
 
           echo "Lightning dev shell — Qt ${qt.qtbase.version}"
           echo "Local Rust build:       lightning-dev configure; lightning-dev build"

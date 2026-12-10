@@ -345,8 +345,11 @@ default + Credential Manager), the GUI PE subsystem, DISPLAY-free startup +
 bounded liveness + clean close, and the captured log (qwindows / Rust / secure
 store selected, cache opened, and none of: insecure fallback, invalid cache
 path, "Invalid window handle", QML binding loop, pagination storm). It emits a
-sanitized diagnostic ZIP with no credentials, account database, token, or
-message content. Record its results as **PASS/FAIL/NOT TESTED**.
+diagnostic ZIP (never uploaded; entries listed with purpose and size in
+`bundle-manifest.txt`) that by construction carries no credentials, account
+database, token, or message content; its captured app log and stdout are raw
+and marked for review before sharing. Record its results as
+**PASS/FAIL/NOT TESTED**.
 
 ## Known limitations
 

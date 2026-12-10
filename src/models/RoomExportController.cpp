@@ -2,10 +2,16 @@
 
 #include "app/FileLauncher.h"
 #include "matrix/MatrixClient.h"
+#include "storage/AppDataPaths.h"
 
 #include <QDateTime>
+#include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLoggingCategory>
 #include <QSaveFile>
 #include <QTimeZone>
@@ -23,6 +29,76 @@ const char *formatName(roomexport::Format format)
     case roomexport::Format::PlainText: break;
     }
     return "text";
+}
+
+roomexport::Format formatFromName(const QString &name)
+{
+    if (name == QLatin1String("json"))
+        return roomexport::Format::Json;
+    if (name == QLatin1String("text"))
+        return roomexport::Format::PlainText;
+    return roomexport::Format::Html;
+}
+
+QJsonObject entryToJson(const RoomExportController::JournalEntry &e)
+{
+    QJsonObject o;
+    o.insert(QStringLiteral("account"), e.account);
+    o.insert(QStringLiteral("roomId"), e.roomId);
+    o.insert(QStringLiteral("roomName"), e.roomName);
+    o.insert(QStringLiteral("exportedBy"), e.exportedBy);
+    o.insert(QStringLiteral("filePath"), e.filePath);
+    o.insert(QStringLiteral("format"), e.format);
+    o.insert(QStringLiteral("range"), e.range);
+    o.insert(QStringLiteral("limit"), double(e.limit));
+    o.insert(QStringLiteral("fromMs"), double(e.fromMs));
+    o.insert(QStringLiteral("toMs"), double(e.toMs));
+    o.insert(QStringLiteral("encrypted"), e.encrypted);
+    o.insert(QStringLiteral("allowEncryptedPlaintext"),
+             e.allowEncryptedPlaintext);
+    o.insert(QStringLiteral("use24HourClock"), e.use24HourClock);
+    o.insert(QStringLiteral("includeAttachments"), e.includeAttachments);
+    o.insert(QStringLiteral("attachmentBudgetBytes"),
+             double(e.attachmentBudgetBytes));
+    o.insert(QStringLiteral("state"), e.state);
+    o.insert(QStringLiteral("startedMs"), double(e.startedMs));
+    o.insert(QStringLiteral("updatedMs"), double(e.updatedMs));
+    o.insert(QStringLiteral("written"), e.written);
+    o.insert(QStringLiteral("attachmentsDone"), e.attachmentsDone);
+    o.insert(QStringLiteral("attachmentsTotal"), e.attachmentsTotal);
+    o.insert(QStringLiteral("partialPath"), e.partialPath);
+    return o;
+}
+
+RoomExportController::JournalEntry entryFromJson(const QJsonObject &o)
+{
+    RoomExportController::JournalEntry e;
+    e.account = o.value(QStringLiteral("account")).toString();
+    e.roomId = o.value(QStringLiteral("roomId")).toString();
+    e.roomName = o.value(QStringLiteral("roomName")).toString();
+    e.exportedBy = o.value(QStringLiteral("exportedBy")).toString();
+    e.filePath = o.value(QStringLiteral("filePath")).toString();
+    e.format = o.value(QStringLiteral("format")).toString();
+    e.range = o.value(QStringLiteral("range")).toInt();
+    e.limit = qint64(o.value(QStringLiteral("limit")).toDouble());
+    e.fromMs = qint64(o.value(QStringLiteral("fromMs")).toDouble());
+    e.toMs = qint64(o.value(QStringLiteral("toMs")).toDouble());
+    e.encrypted = o.value(QStringLiteral("encrypted")).toBool();
+    e.allowEncryptedPlaintext =
+        o.value(QStringLiteral("allowEncryptedPlaintext")).toBool();
+    e.use24HourClock = o.value(QStringLiteral("use24HourClock")).toBool();
+    e.includeAttachments =
+        o.value(QStringLiteral("includeAttachments")).toBool();
+    e.attachmentBudgetBytes =
+        qint64(o.value(QStringLiteral("attachmentBudgetBytes")).toDouble());
+    e.state = o.value(QStringLiteral("state")).toString();
+    e.startedMs = qint64(o.value(QStringLiteral("startedMs")).toDouble());
+    e.updatedMs = qint64(o.value(QStringLiteral("updatedMs")).toDouble());
+    e.written = o.value(QStringLiteral("written")).toInt();
+    e.attachmentsDone = o.value(QStringLiteral("attachmentsDone")).toInt();
+    e.attachmentsTotal = o.value(QStringLiteral("attachmentsTotal")).toInt();
+    e.partialPath = o.value(QStringLiteral("partialPath")).toString();
+    return e;
 }
 }
 
@@ -68,11 +144,15 @@ void RoomExportController::setClient(MatrixClient *client)
             if (m_busy)
                 cancel();
             clearResult();
+            refreshResumable();
             Q_EMIT availabilityChanged();
         });
-        connect(m_client, &MatrixClient::loginSucceeded, this,
-                [this] { Q_EMIT availabilityChanged(); });
+        connect(m_client, &MatrixClient::loginSucceeded, this, [this] {
+            loadJournal();
+            Q_EMIT availabilityChanged();
+        });
     }
+    loadJournal();
     Q_EMIT availabilityChanged();
 }
 
@@ -216,6 +296,8 @@ QString RoomExportController::start(const Job &job)
     m_handleOp = m_walkOp;
     setPhase(QStringLiteral("walking"));
     setProgress(tr("Reading the room's history…"));
+    m_journalWritten = 0;
+    writeJournalEntry(QStringLiteral("walking"));
     Q_EMIT stateChanged();
     return QString();
 }
@@ -238,6 +320,7 @@ void RoomExportController::onPage(quint64 opId, const QString &roomId,
     } else {
         setProgress(tr("Fetched %1 messages…").arg(rowsTotal));
     }
+    writeJournalEntry(QStringLiteral("walking"));
     if (!done)
         return;
 
@@ -267,6 +350,23 @@ void RoomExportController::onWalkFailed(quint64 opId, const QString &roomId,
     fail(tr("Could not read the room's history. Try again later."));
 }
 
+bool RoomExportController::openSaveFile()
+{
+    const bool existed = QFileInfo::exists(m_job.filePath);
+    m_targetExisted = existed;
+    m_file = std::make_unique<QSaveFile>(m_job.filePath);
+    if (!m_file->open(QIODevice::WriteOnly)) {
+        fail(tr("Could not write that file."));
+        return false;
+    }
+    // QSaveFile leaves a fresh temp file's mode to the umask (0666&~umask on
+    // upstream Qt ≤ 6.11); an export is owner-only like the key export. An
+    // overwritten destination keeps the mode Qt copied from the replaced file.
+    if (!existed)
+        m_file->setPermissions(QFile::ReadOwner | QFile::WriteOwner);
+    return true;
+}
+
 void RoomExportController::beginWriting()
 {
     roomexport::Options &options = m_job.options;
@@ -284,6 +384,8 @@ void RoomExportController::beginWriting()
         options.scope = QStringLiteral("date-range");
         break;
     }
+    options.termination = m_job.range == Range::Loaded
+        ? QStringLiteral("loaded") : m_stopReason;
     options.rangeDescription = rangeDescription(m_job, m_stopReason);
     const bool textAllowed =
         !options.encrypted || options.allowEncryptedPlaintext;
@@ -293,15 +395,15 @@ void RoomExportController::beginWriting()
         && m_job.format == roomexport::Format::Html && textAllowed;
 
     if (m_job.format != roomexport::Format::Html) {
+        // One commit, no resumable tail: nothing to journal.
+        dropJournalEntry(m_client ? m_client->currentUserId() : QString(),
+                         m_job.roomId, true);
         writeTextOrJson();
         return;
     }
 
-    m_file = std::make_unique<QSaveFile>(m_job.filePath);
-    if (!m_file->open(QIODevice::WriteOnly)) {
-        fail(tr("Could not write that file."));
+    if (!openSaveFile())
         return;
-    }
     m_writer = std::make_unique<roomexport::HtmlWriter>(m_file.get(), options);
     QHash<QString, QString> names;
     for (const TimelineEvent &e : std::as_const(m_events)) {
@@ -321,6 +423,7 @@ void RoomExportController::beginWriting()
     setPhase(m_attachmentsTotal > 0 ? QStringLiteral("attachments")
                                     : QStringLiteral("writing"));
     setProgress(tr("Writing the file…"));
+    writeJournalEntry(QStringLiteral("writing"));
     scheduleStep();
 }
 
@@ -330,11 +433,8 @@ void RoomExportController::writeTextOrJson()
     setProgress(tr("Writing the file…"));
     const QByteArray bytes =
         roomexport::render(m_events, m_job.options, m_job.format).toUtf8();
-    m_file = std::make_unique<QSaveFile>(m_job.filePath);
-    if (!m_file->open(QIODevice::WriteOnly)) {
-        fail(tr("Could not write that file."));
+    if (!openSaveFile())
         return;
-    }
     if (m_file->write(bytes) != bytes.size()) {
         fail(tr("Could not finish writing that file."));
         return;
@@ -425,6 +525,8 @@ void RoomExportController::step()
             return;
         }
     }
+    if (m_written - m_journalWritten >= 1000)
+        writeJournalEntry(QStringLiteral("writing"));
     scheduleStep();
 }
 
@@ -547,6 +649,8 @@ void RoomExportController::succeed()
     const int written = m_written;
     const int editsUnresolved = int(m_editsUnresolved);
     const QString path = m_job.filePath;
+    dropJournalEntry(m_client ? m_client->currentUserId() : QString(),
+                     m_job.roomId, true);
     reset();
     m_resultOk = true;
     m_resultPath = path;
@@ -566,6 +670,10 @@ void RoomExportController::succeed()
 void RoomExportController::fail(const QString &message)
 {
     qCWarning(lcRoomExport) << "room export failed phase=" << m_phase;
+    // Keep the job resumable: a read-only walk can be repeated, and a later
+    // attempt reuses the media the store already kept.
+    if (m_job.format == roomexport::Format::Html)
+        writeJournalEntry(QStringLiteral("failed"));
     reset();
     m_resultOk = false;
     m_resultMessage = message;
@@ -578,9 +686,41 @@ void RoomExportController::cancel()
     if (!m_busy)
         return;
     qCInfo(lcRoomExport) << "room export cancelled phase=" << m_phase;
+    // Keep the rows that reached disk under a name that admits it is partial;
+    // never hand back a final-looking file. A file the user already had is
+    // never replaced or moved.
+    QString partial;
+    if (!m_targetExisted && m_writer && m_file && m_written > 0) {
+        if (!m_writingPayload)
+            m_writer->writeFooter();
+        if (m_writer->ok() && m_file->commit()) {
+            const QString target = partialPathFor(m_job.filePath);
+            if (!target.isEmpty()) {
+                QFile::remove(target);
+                if (QFile::rename(m_job.filePath, target)) {
+                    QFile::setPermissions(
+                        target, QFileDevice::ReadOwner
+                                    | QFileDevice::WriteOwner);
+                    partial = target;
+                }
+            }
+        }
+    }
+    const QString account = m_client ? m_client->currentUserId() : QString();
+    if (partial.isEmpty()) {
+        // A kept partial from an earlier run is the user's; only the record
+        // goes.
+        dropJournalEntry(account, m_job.roomId, false);
+    } else {
+        writeJournalEntry(QStringLiteral("cancelled"));
+        setJournalPartial(partial);
+    }
     reset();
     m_resultOk = false;
-    m_resultMessage = tr("Export cancelled. No file was written.");
+    m_resultMessage = partial.isEmpty()
+        ? tr("Export cancelled. No file was written.")
+        : tr("Export cancelled. The partial export was kept as %1.")
+              .arg(QFileInfo(partial).fileName());
     Q_EMIT stateChanged();
     Q_EMIT finished(false, m_resultMessage);
 }
@@ -632,10 +772,232 @@ void RoomExportController::reset()
     m_attachmentsTotal = 0;
     m_attachmentsDone = 0;
     m_attachmentsEmbedded = 0;
+    m_targetExisted = false;
     m_busy = false;
     m_phase.clear();
     if (!m_progressText.isEmpty()) {
         m_progressText.clear();
         Q_EMIT progressChanged();
     }
+}
+
+QString RoomExportController::partialPathFor(const QString &filePath)
+{
+    const QFileInfo info(filePath);
+    const QString suffix = info.suffix();
+    const QString base = info.completeBaseName();
+    const QString dir = info.absolutePath();
+    if (dir.isEmpty() || base.isEmpty())
+        return {};
+    const QString name = suffix.isEmpty()
+        ? base + QStringLiteral(".partial")
+        : base + QStringLiteral(".partial.") + suffix;
+    return dir + QLatin1Char('/') + name;
+}
+
+QString RoomExportController::journalPath() const
+{
+    if (!m_client)
+        return {};
+    const QString account = m_client->currentUserId();
+    if (account.isEmpty())
+        return {};
+    const QString root = matrix::app_data::accountRoot(account);
+    if (root.isEmpty())
+        return {};
+    return root + QStringLiteral("/export-journal.json");
+}
+
+void RoomExportController::loadJournal()
+{
+    m_journal.clear();
+    const QString path = journalPath();
+    int present = 0;
+    if (!path.isEmpty()) {
+        QFile file(path);
+        if (file.open(QIODevice::ReadOnly)) {
+            const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
+            const qint64 now = QDateTime::currentMSecsSinceEpoch();
+            const QJsonArray entries = doc.object()
+                .value(QStringLiteral("entries")).toArray();
+            present = int(entries.size());
+            for (const QJsonValue &value : entries) {
+                JournalEntry e = entryFromJson(value.toObject());
+                if (!e.isValid())
+                    continue;
+                if (now - e.updatedMs > kJournalMaxAgeMs)
+                    continue;
+                m_journal.append(e);
+            }
+        }
+        if (present > 0 && m_journal.size() != present)
+            saveJournal();
+    }
+    refreshResumable();
+}
+
+void RoomExportController::saveJournal()
+{
+    const QString path = journalPath();
+    if (path.isEmpty())
+        return;
+    if (m_journal.isEmpty()) {
+        QFile::remove(path);
+        return;
+    }
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QJsonArray entries;
+    for (const JournalEntry &e : std::as_const(m_journal))
+        entries.append(entryToJson(e));
+    QJsonObject root;
+    root.insert(QStringLiteral("version"), 1);
+    root.insert(QStringLiteral("entries"), entries);
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly))
+        return;
+    file.write(QJsonDocument(root).toJson(QJsonDocument::Compact));
+    if (!file.commit())
+        return;
+    QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+}
+
+void RoomExportController::writeJournalEntry(const QString &state)
+{
+    if (!m_client || m_job.roomId.isEmpty() || m_job.filePath.isEmpty())
+        return;
+    if (m_job.range == Range::Loaded)
+        return; // the loaded window cannot be rebuilt after a restart
+    const QString account = m_client->currentUserId();
+    if (account.isEmpty())
+        return;
+    JournalEntry e;
+    e.account = account;
+    e.roomId = m_job.roomId;
+    e.roomName = m_job.options.roomName;
+    e.exportedBy = m_job.options.exportedBy;
+    e.filePath = m_job.filePath;
+    e.format = QString::fromLatin1(formatName(m_job.format));
+    e.range = int(m_job.range);
+    e.limit = m_job.limit;
+    e.fromMs = m_job.fromMs;
+    e.toMs = m_job.toMs;
+    e.encrypted = m_job.options.encrypted;
+    e.allowEncryptedPlaintext = m_job.options.allowEncryptedPlaintext;
+    e.use24HourClock = m_job.options.use24HourClock;
+    e.includeAttachments = m_job.options.includeAttachments;
+    e.attachmentBudgetBytes = m_job.options.attachmentBudgetBytes;
+    e.state = state;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    e.startedMs = now;
+    e.updatedMs = now;
+    e.written = m_written;
+    e.attachmentsDone = m_attachmentsDone;
+    e.attachmentsTotal = m_attachmentsTotal;
+    bool replaced = false;
+    for (JournalEntry &existing : m_journal) {
+        if (existing.account != account || existing.roomId != e.roomId
+            || existing.filePath != e.filePath)
+            continue;
+        e.startedMs = existing.startedMs;
+        e.partialPath = existing.partialPath;
+        existing = e;
+        replaced = true;
+        break;
+    }
+    if (!replaced)
+        m_journal.append(e);
+    m_journalWritten = m_written;
+    saveJournal();
+    refreshResumable();
+}
+
+void RoomExportController::setJournalPartial(const QString &partialPath)
+{
+    if (!m_client)
+        return;
+    const QString account = m_client->currentUserId();
+    for (JournalEntry &e : m_journal) {
+        if (e.account == account && e.roomId == m_job.roomId)
+            e.partialPath = partialPath;
+    }
+    saveJournal();
+    refreshResumable();
+}
+
+void RoomExportController::dropJournalEntry(const QString &account,
+                                            const QString &roomId,
+                                            bool removePartial)
+{
+    if (account.isEmpty() || roomId.isEmpty())
+        return;
+    bool changed = false;
+    for (int i = 0; i < m_journal.size(); ++i) {
+        if (m_journal.at(i).account != account
+            || m_journal.at(i).roomId != roomId)
+            continue;
+        if (removePartial && !m_journal.at(i).partialPath.isEmpty())
+            QFile::remove(m_journal.at(i).partialPath);
+        m_journal.removeAt(i);
+        --i;
+        changed = true;
+    }
+    if (changed) {
+        saveJournal();
+        refreshResumable();
+    }
+}
+
+void RoomExportController::refreshResumable()
+{
+    const QString account = m_client ? m_client->currentUserId() : QString();
+    const bool hadResumable = m_resumable.isValid();
+    const QString before = m_resumable.roomId
+        + QLatin1Char('\n') + QString::number(m_resumable.updatedMs);
+    m_resumable = {};
+    if (!account.isEmpty()) {
+        for (const JournalEntry &e : std::as_const(m_journal)) {
+            if (!e.isValid() || e.account != account)
+                continue;
+            if (!m_resumable.isValid() || e.updatedMs > m_resumable.updatedMs)
+                m_resumable = e;
+        }
+    }
+    const QString after = m_resumable.roomId
+        + QLatin1Char('\n') + QString::number(m_resumable.updatedMs);
+    if (hadResumable != m_resumable.isValid() || before != after)
+        Q_EMIT stateChanged();
+}
+
+QString RoomExportController::resumeInterrupted()
+{
+    if (m_busy)
+        return tr("An export is already running.");
+    if (!m_resumable.isValid())
+        return tr("No interrupted export is waiting.");
+    const JournalEntry e = m_resumable;
+    Job job;
+    job.roomId = e.roomId;
+    job.filePath = e.filePath;
+    job.format = formatFromName(e.format);
+    job.range = Range(e.range);
+    job.limit = e.limit;
+    job.fromMs = e.fromMs;
+    job.toMs = e.toMs;
+    job.options = roomexport::Options{};
+    job.options.roomId = e.roomId;
+    job.options.roomName = e.roomName;
+    job.options.exportedBy = e.exportedBy;
+    job.options.encrypted = e.encrypted;
+    job.options.allowEncryptedPlaintext = e.allowEncryptedPlaintext;
+    job.options.use24HourClock = e.use24HourClock;
+    job.options.includeAttachments = e.includeAttachments;
+    job.options.attachmentBudgetBytes = e.attachmentBudgetBytes;
+    return start(job);
+}
+
+void RoomExportController::discardInterrupted()
+{
+    if (!m_resumable.isValid())
+        return;
+    dropJournalEntry(m_resumable.account, m_resumable.roomId, true);
 }

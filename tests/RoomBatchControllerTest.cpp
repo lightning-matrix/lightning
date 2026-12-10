@@ -48,13 +48,19 @@ public:
     QStringList lowPriorityRequests;
     QStringList archiveRequests;
     QStringList leaveRequests;
+    QHash<QString, bool> favouriteValues;
+    QHash<QString, bool> lowPriorityValues;
+    QHash<QString, bool> archiveValues;
     bool supportsMarkRoomRead() const override { return true; }
     bool supportsRoomFavourites() const override { return true; }
     QList<RoomInfo> rooms() const override { return rows; }
     void markRoomRead(const QString &id) override { readRequests.append(id); }
-    void setRoomFavourite(const QString &id, bool) override { favouriteRequests.append(id); }
-    void setRoomLowPriority(const QString &id, bool) override { lowPriorityRequests.append(id); }
-    void setRoomArchived(const QString &id, bool) override { archiveRequests.append(id); }
+    void setRoomFavourite(const QString &id, bool on) override
+    { favouriteRequests.append(id); favouriteValues.insert(id, on); }
+    void setRoomLowPriority(const QString &id, bool on) override
+    { lowPriorityRequests.append(id); lowPriorityValues.insert(id, on); }
+    void setRoomArchived(const QString &id, bool on) override
+    { archiveRequests.append(id); archiveValues.insert(id, on); }
     quint64 leaveRoom(const QString &id) override { leaveRequests.append(id); return leaveRequests.size(); }
 };
 
@@ -183,6 +189,93 @@ private Q_SLOTS:
         QTRY_COMPARE(client.archiveRequests.size(), 2);
         Q_EMIT client.roomActionFailed(QStringLiteral("archive"), QStringLiteral("!b:x"));
         QCOMPARE(batch.failed(), 1);
+    }
+
+    void aFavouriteBatchIsUndoneInOneStep()
+    {
+        BatchClient client;
+        client.rows = {room(QStringLiteral("!a:x")), room(QStringLiteral("!b:x"))};
+        RoomListModel rooms; rooms.setClient(&client);
+        RoomInfoController info; info.setClient(&client);
+        RoomBatchController batch;
+        batch.configure(&client, &rooms, &info, [](const QString &, int) {});
+        batch.setAccount(QStringLiteral("@alice:x"));
+        batch.select(QStringLiteral("!a:x"));
+        batch.select(QStringLiteral("!b:x"));
+        batch.run(QStringLiteral("favourite"), 1);
+
+        QCOMPARE(client.favouriteRequests, QStringList{QStringLiteral("!a:x")});
+        client.rows[0].isFavourite = true;
+        Q_EMIT client.roomUpdated(QStringLiteral("!a:x"));
+        QTRY_COMPARE(client.favouriteRequests.size(), 2);
+        client.rows[1].isFavourite = true;
+        Q_EMIT client.roomUpdated(QStringLiteral("!b:x"));
+        QCOMPARE(batch.succeeded(), 2);
+
+        bool undone = false;
+        QVERIFY(QMetaObject::invokeMethod(&rooms, "undoTagChange",
+                                          Q_RETURN_ARG(bool, undone)));
+        QVERIFY(undone);
+        QCOMPARE(client.favouriteRequests.size(), 4);
+        QVERIFY(!client.favouriteValues.value(QStringLiteral("!a:x"), true));
+        QVERIFY(!client.favouriteValues.value(QStringLiteral("!b:x"), true));
+    }
+
+    void aSameValueTagWriteAddsNoUndoStep()
+    {
+        BatchClient client;
+        client.rows = {room(QStringLiteral("!a:x"))};
+        RoomListModel rooms; rooms.setClient(&client);
+        QSignalSpy offered(&rooms, &RoomListModel::undoOffered);
+
+        rooms.setRoomFavourite(QStringLiteral("!a:x"), false);
+        rooms.setRoomLowPriority(QStringLiteral("!a:x"), false);
+        rooms.setRoomArchived(QStringLiteral("!a:x"), false);
+        QCOMPARE(offered.count(), 0);
+
+        bool undone = true;
+        QVERIFY(QMetaObject::invokeMethod(&rooms, "undoTagChange",
+                                          Q_RETURN_ARG(bool, undone)));
+        QVERIFY(!undone);
+
+        rooms.setRoomFavourite(QStringLiteral("!a:x"), true);
+        QCOMPARE(offered.count(), 1);
+    }
+
+    void tagUndoRestoresThePreviousTagsAndIsBounded()
+    {
+        BatchClient client;
+        client.rows = {room(QStringLiteral("!a:x"))};
+        client.rows[0].isFavourite = false;
+        client.rows[0].lowPriority = true;
+        RoomListModel rooms; rooms.setClient(&client);
+
+        rooms.setRoomFavourite(QStringLiteral("!a:x"), true);
+        client.rows[0].isFavourite = true;
+        client.rows[0].lowPriority = false;
+
+        bool undone = false;
+        QVERIFY(QMetaObject::invokeMethod(&rooms, "undoTagChange",
+                                          Q_RETURN_ARG(bool, undone)));
+        QVERIFY(undone);
+        QCOMPARE(client.favouriteValues.value(QStringLiteral("!a:x"), true),
+                 false);
+        QCOMPARE(client.lowPriorityValues.value(QStringLiteral("!a:x"), false),
+                 true);
+
+        QMetaObject::invokeMethod(&rooms, "clearTagUndoHistory");
+        for (int i = 0; i < 40; ++i)
+            rooms.setRoomFavourite(QStringLiteral("!a:x"), i % 2 == 0);
+        int count = 0;
+        while (QMetaObject::invokeMethod(&rooms, "undoTagChange",
+                                         Q_RETURN_ARG(bool, undone))
+               && undone) {
+            ++count;
+            if (count > 100)
+                break;
+        }
+        QVERIFY(count > 0);
+        QVERIFY(count <= 20);
     }
 
     void lowPriorityWaitsForTheRoomTag()

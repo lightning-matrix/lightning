@@ -83,6 +83,10 @@ Dialog {
         activitySearch.forceActiveFocus(Qt.ShortcutFocusReason)
         activitySearch.selectAll()
     }
+    function resultsHaveFocus() {
+        return listView.activeFocus || threadList.activeFocus
+            || followUpList.activeFocus
+    }
     function typedText(event) {
         if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))
             return ""
@@ -96,7 +100,10 @@ Dialog {
     }
     function handleDialogKey(event) {
         if (event.key === Qt.Key_Escape && root.searchHasText()) {
-            root.clearSearch()
+            if (!activitySearch.activeFocus && root.resultsHaveFocus())
+                root.focusSearch()
+            else
+                root.clearSearch()
             event.accepted = true
             return true
         }
@@ -457,11 +464,29 @@ Dialog {
                 Accessible.name: placeholderText
                 text: root.activity ? root.activity.searchQuery : ""
                 onTextEdited: if (root.activity) root.activity.searchQuery = text
+                Keys.onPressed: (event) => {
+                    if (!event.matches(StandardKey.Copy)
+                            && !event.matches(StandardKey.Cut))
+                        return
+                    if (activitySearch.selectedText.length > 0) {
+                        if (event.matches(StandardKey.Cut))
+                            activitySearch.cut()
+                        else
+                            activitySearch.copy()
+                        if (typeof app !== "undefined"
+                                && typeof app.noteClipboardCopy === "function")
+                            app.noteClipboardCopy()
+                        event.accepted = true
+                    }
+                }
                 Keys.onDownPressed: (event) => {
                     var activeList = root.showingFollowUps ? followUpList
                                    : root.showingThreads ? threadList : listView
-                    if (activeList.count > 0)
+                    if (activeList.count > 0) {
+                        activeList.currentIndex = 0
                         activeList.forceActiveFocus(Qt.TabFocusReason)
+                        activeList.positionViewAtIndex(0, ListView.Contain)
+                    }
                     event.accepted = true
                 }
             }

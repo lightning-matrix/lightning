@@ -28,6 +28,11 @@ constexpr qlonglong kCreatorPowerLevel = qlonglong(1) << 53;
 RoomInfoController::RoomInfoController(QObject *parent)
     : QObject(parent)
 {
+    // Bounded sweep: a result the client never delivers must not hold the
+    // room-info spinner for ever.
+    m_pendingSweep.setInterval(1000);
+    connect(&m_pendingSweep, &QTimer::timeout, this,
+            &RoomInfoController::expireRoomOps);
     m_mutualSummaryClock.start();
     // Coalesces member-event bursts into one rescan per recently shown hint;
     // hints nobody asked for within the window are dropped instead.
@@ -57,21 +62,48 @@ void RoomInfoController::setClient(MatrixClient *client)
 {
     if (m_client == client)
         return;
+    const quint64 clientGeneration = ++m_clientGeneration;
+    retireRoomOps();
     if (m_client)
         m_client->disconnect(this);
     m_client = client;
     clearMutualSummaries();
     if (m_client) {
         connect(m_client, &MatrixClient::roomProfileResult, this,
-                [this](quint64, const QString &roomId, const QString &,
+                [this, clientGeneration](quint64 opId, const QString &roomId, const QString &,
                        bool ok, const QString &error) {
+                    if (clientGeneration != m_clientGeneration)
+                        return;
                     // Another room's answer must not clear this panel's
                     // pending state; the user may have moved on.
+                    const matrix::pending::Settled settled =
+                        settleRoomOp(opId, ok);
+                    if (settled.context.kind
+                        != QLatin1String("room_profile")) {
+                        return;
+                    }
+                    if (settled.verdict
+                        == matrix::pending::Settlement::Late) {
+                        // The deadline already reported no answer; a late
+                        // success is shown by refreshed facts, not a second
+                        // completion.
+                        if (ok && m_profileErrorOps.remove(opId)
+                            && m_profileErrorOps.isEmpty())
+                            m_profileError.clear();
+                        Q_EMIT roomProfileChanged();
+                        if (roomId == m_roomId)
+                            refreshMembers();
+                        return;
+                    }
+                    if (settled.verdict
+                        != matrix::pending::Settlement::Won)
+                        return;
                     if (roomId != m_roomId)
                         return;
                     if (m_profileOps > 0)
                         --m_profileOps;
                     if (!ok) {
+                        m_profileErrorOps.insert(opId);
                         m_profileError = error.isEmpty()
                             ? tr("The server did not accept the change.")
                             : error;
@@ -95,7 +127,14 @@ void RoomInfoController::setClient(MatrixClient *client)
         connect(m_client, &MatrixClient::roomLeaveFinished,
                 this, &RoomInfoController::onRoomLeaveFinished);
         connect(m_client, &MatrixClient::moderationFinished,
-                this, &RoomInfoController::onModerationFinished);
+                this, [this, clientGeneration](quint64 opId,
+                                               const QString &roomId,
+                                               const QString &userId,
+                                               const QString &op, bool ok,
+                                               const QString &category) {
+            if (clientGeneration == m_clientGeneration)
+                onModerationFinished(opId, roomId, userId, op, ok, category);
+        });
         connect(m_client, &MatrixClient::powerLevelChangeFinished,
                 this, &RoomInfoController::onPowerLevelChangeFinished);
         connect(m_client, &MatrixClient::roomPowerMatrixFinished,
@@ -145,8 +184,121 @@ void RoomInfoController::setClient(MatrixClient *client)
         connect(m_client, &MatrixClient::roomMembersReceived, this,
                 refreshMutualHints);
         connect(m_client, &MatrixClient::loggedOut,
-                this, &RoomInfoController::onLoggedOut);
+                this, [this, clientGeneration] {
+            if (clientGeneration == m_clientGeneration)
+                onLoggedOut();
+        });
     }
+}
+
+bool RoomInfoController::trackRoomOp(quint64 opId,
+                                     matrix::pending::Timing::Mode mode,
+                                     const QString &kind)
+{
+    if (opId == 0 || m_client == nullptr)
+        return false;
+    matrix::pending::Timing timing;
+    timing.mode = mode;
+    if (m_pending.begin(opId, m_generation, timing,
+                        matrix::operations::Context{kind, m_roomId})
+        != matrix::pending::Admission::Accepted) {
+        return false;
+    }
+    if (!m_pending.accept(opId)) {
+        m_pending.refuse(opId);
+        return false;
+    }
+    if (!m_pendingSweep.isActive())
+        m_pendingSweep.start();
+    return true;
+}
+
+matrix::pending::Settled RoomInfoController::settleRoomOp(quint64 opId,
+                                                          bool ok)
+{
+    const matrix::pending::Settled settled = m_pending.settle(
+        opId, m_generation,
+        ok ? matrix::operations::Outcome::Succeeded
+           : matrix::operations::Outcome::Failed);
+    if (m_pending.pending() == 0)
+        m_pendingSweep.stop();
+    return settled;
+}
+
+void RoomInfoController::retireRoomOps()
+{
+    const bool hadProfile = m_profileOps > 0 || !m_profileError.isEmpty();
+    const bool hadModeration = m_moderationOp != 0;
+    m_pending.retireLifecycle(m_generation);
+    ++m_generation;
+    m_pendingSweep.stop();
+    m_profileOps = 0;
+    m_profileError.clear();
+    m_profileErrorOps.clear();
+    m_moderationOp = 0;
+    m_moderationUser.clear();
+    m_moderationKind.clear();
+    m_inviteBackUserId.clear();
+    m_inviteBackOp = 0;
+    if (hadProfile)
+        Q_EMIT roomProfileChanged();
+    if (hadModeration)
+        Q_EMIT moderationStateChanged();
+}
+
+void RoomInfoController::expireRoomOps()
+{
+    const QList<matrix::pending::Expired> expired = m_pending.expire();
+    if (expired.isEmpty()) {
+        if (m_pending.pending() == 0)
+            m_pendingSweep.stop();
+        return;
+    }
+    bool profileExpired = false;
+    bool reconciled = false;
+    for (const matrix::pending::Expired &entry : expired) {
+        if (entry.context.kind == QLatin1String("room_profile")) {
+            if (m_profileOps > 0)
+                --m_profileOps;
+            m_profileErrorOps.insert(entry.opId);
+            m_profileError = tr("The server has not answered. Your room "
+                                "profile may or may not have changed; reload "
+                                "the room info to check before trying again.");
+            profileExpired = true;
+        } else if (entry.context.kind == QLatin1String("moderation")) {
+            if (entry.opId == m_moderationOp) {
+                const QString user = m_moderationUser;
+                const QString kind = m_moderationKind;
+                m_moderationOp = 0;
+                m_moderationUser.clear();
+                m_moderationKind.clear();
+                m_inviteBackUserId.clear();
+                Q_EMIT moderationStateChanged();
+                Q_EMIT moderationActionFinished(
+                    entry.context.roomId, user, kind, false,
+                    tr("The server has not answered. The action may or may "
+                       "not have happened; check the member list before "
+                       "trying again."));
+            }
+            reconciled = true;
+        }
+    }
+    if (profileExpired)
+        Q_EMIT roomProfileChanged();
+    if (reconciled)
+        refreshMembers();
+    if (m_pending.pending() == 0)
+        m_pendingSweep.stop();
+}
+
+void RoomInfoController::setPendingClockForTest(std::function<qint64()> clock)
+{
+    m_pending.setClock(std::move(clock));
+}
+
+void RoomInfoController::expirePendingForTest()
+{
+    expireRoomOps();
 }
 
 bool RoomInfoController::supported() const
@@ -161,6 +313,7 @@ void RoomInfoController::setRoomId(const QString &roomId)
             refreshMembers();
         return;
     }
+    retireRoomOps();
     m_roomId = roomId;
     if (m_directoryPublished != -1) {
         m_directoryPublished = -1;
@@ -435,8 +588,12 @@ void RoomInfoController::setMyRoomDisplayName(const QString &name)
     if (!roomProfilesSupported() || m_roomId.isEmpty())
         return;
     m_profileError.clear();
-    if (m_client->setRoomDisplayName(m_roomId, name) != 0)
+    m_profileErrorOps.clear();
+    const quint64 opId = m_client->setRoomDisplayName(m_roomId, name);
+    if (trackRoomOp(opId, matrix::pending::Timing::Mode::Mutation,
+                    QStringLiteral("room_profile"))) {
         ++m_profileOps;
+    }
     Q_EMIT roomProfileChanged();
 }
 
@@ -449,8 +606,12 @@ void RoomInfoController::setMyRoomAvatar(const QUrl &fileUrl)
     if (path.isEmpty())
         return;
     m_profileError.clear();
-    if (m_client->setRoomMemberAvatar(m_roomId, path) != 0)
+    m_profileErrorOps.clear();
+    const quint64 opId = m_client->setRoomMemberAvatar(m_roomId, path);
+    if (trackRoomOp(opId, matrix::pending::Timing::Mode::Mutation,
+                    QStringLiteral("room_profile"))) {
         ++m_profileOps;
+    }
     Q_EMIT roomProfileChanged();
 }
 
@@ -459,8 +620,12 @@ void RoomInfoController::clearMyRoomAvatar()
     if (!roomProfilesSupported() || m_roomId.isEmpty())
         return;
     m_profileError.clear();
-    if (m_client->setRoomMemberAvatar(m_roomId, QString()) != 0)
+    m_profileErrorOps.clear();
+    const quint64 opId = m_client->setRoomMemberAvatar(m_roomId, QString());
+    if (trackRoomOp(opId, matrix::pending::Timing::Mode::Mutation,
+                    QStringLiteral("room_profile"))) {
         ++m_profileOps;
+    }
     Q_EMIT roomProfileChanged();
 }
 
@@ -631,7 +796,17 @@ void RoomInfoController::moderate(const QString &userId,
             tr("The action could not be sent."));
         return;
     }
+    if (!trackRoomOp(opId, matrix::pending::Timing::Mode::Mutation,
+                     QStringLiteral("moderation"))) {
+        Q_EMIT moderationActionFinished(
+            m_roomId, userId, op, false,
+            tr("The action could not be tracked. Check the member list "
+               "before trying again."));
+        return;
+    }
     m_moderationOp = opId;
+    m_moderationUser = userId;
+    m_moderationKind = op;
     Q_EMIT moderationStateChanged();
 }
 
@@ -641,9 +816,22 @@ void RoomInfoController::onModerationFinished(quint64 opId,
                                               const QString &op, bool ok,
                                               const QString &category)
 {
-    if (opId != m_moderationOp)
+    const matrix::pending::Settled settled = settleRoomOp(opId, ok);
+    if (settled.verdict == matrix::pending::Settlement::Late) {
+        // The deadline already said the result was unknown; the actual
+        // outcome is reflected by a refreshed roster, without a second
+        // completion for the same action.
+        if (roomId == m_roomId)
+            refreshMembers();
         return;
+    }
+    if (settled.verdict != matrix::pending::Settlement::Won
+        || opId != m_moderationOp) {
+        return;
+    }
     m_moderationOp = 0;
+    m_moderationUser.clear();
+    m_moderationKind.clear();
     Q_EMIT moderationStateChanged();
     const QString message = ok
         ? QString()
@@ -1336,6 +1524,7 @@ QVariantList RoomInfoController::memberRoleRows(const QString &needle,
 void RoomInfoController::onLoggedOut()
 {
     clearMutualSummaries();
+    retireRoomOps();
     m_membersOp = 0;
     m_membersRefetchOwed = false;
     m_editOp = 0;

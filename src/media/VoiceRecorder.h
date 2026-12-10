@@ -27,6 +27,7 @@ class VoiceRecorder : public QObject
     Q_PROPERTY(bool paused READ paused NOTIFY stateChanged)
     Q_PROPERTY(bool endedByCap READ endedByCap NOTIFY stateChanged)
     Q_PROPERTY(qint64 durationMs READ durationMs NOTIFY durationChanged)
+    Q_PROPERTY(qint64 maxDurationMs READ maxDurationMs CONSTANT)
 
 public:
     explicit VoiceRecorder(QObject *parent = nullptr);
@@ -51,8 +52,11 @@ public:
                                        int maxBuckets);
 
     static constexpr qint64 kMaxDurationMs = 15 * 60 * 1000;
+    static constexpr qint64 kCapWarningLeadMs = 60 * 1000;
     static constexpr qint64 kBucketMs = 100;
     static constexpr int kMaxWaveformBuckets = 100;
+
+    qint64 maxDurationMs() const { return kMaxDurationMs; }
 
     bool startPending() const { return m_startPending; }
     void setAudioGateForTest(lightning::media::QtAudioGate *gate);
@@ -61,6 +65,8 @@ public:
     {
         m_startNowForTest = std::move(start);
     }
+    Q_INVOKABLE void triggerDurationCapForTest();
+    Q_INVOKABLE void armCapWarningForTest(qint64 elapsedMs);
     struct InputInfo {
         QByteArray id;
         bool isDefault = false;
@@ -82,6 +88,14 @@ Q_SIGNALS:
     // duration and waveform (possibly empty).
     void ready(const QString &filePath, const QString &mime,
                qint64 durationMs, const QList<int> &waveform);
+    // The take was ended by an interruption (reason: "disconnect" or "cap")
+    // and finalized for review. It must never be sent without a deliberate
+    // user action; the caller owns the file exactly like a ready() one.
+    void recovered(const QString &filePath, const QString &mime,
+                   qint64 durationMs, const QList<int> &waveform,
+                   const QString &reason);
+    // Fired once per take when kCapWarningLeadMs remains before the cap.
+    void capApproaching();
     // Could not start or produced nothing usable. The message contains no
     // paths.
     void failed(const QString &message);
@@ -89,6 +103,8 @@ Q_SIGNALS:
 private:
     void watchInputDevices();
     void inputLost();
+    void hitDurationCap();
+    void armCapWarning(qint64 elapsedMs);
     enum class State { Idle, Recording, Processing };
 
     bool ensureRecorder();
@@ -114,9 +130,11 @@ private:
     QByteArray m_recordingDeviceId;
     bool m_endedByDisconnect = false;
     bool m_endedByCap = false;
+    bool m_capWarned = false;
     std::unique_ptr<QMediaRecorder> m_recorder;
     std::unique_ptr<QAudioDecoder> m_decoder;
     QTimer m_maxDurationGuard;
+    QTimer m_capWarningGuard;
     QTimer m_processingGuard;
     QString m_activeFile;
     QString m_activeMime;

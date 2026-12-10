@@ -208,7 +208,7 @@ Item {
                     color: selected ? AppTheme.roomSelectedName
                          : (root.hasActivity && !root.muted) ? AppTheme.roomNameUnread
                                                           : AppTheme.roomName
-                    font.pixelSize: AppTheme.scaled(AppTheme.textBody)
+                    font.pixelSize: AppTheme.textBody
                     font.weight: (root.hasActivity && !root.muted)
                                  ? AppTheme.weightBold : AppTheme.weightMedium
                     elide: Label.ElideRight
@@ -283,7 +283,7 @@ Item {
                              && model.lastActivity.toString() !== ""
                              && text.length > 0
                     text: root.activityLabel(model.lastActivity)
-                    font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                    font.pixelSize: AppTheme.textMeta
                     font.weight: (root.hasActivity && !root.muted)
                                  ? AppTheme.weightStrong : AppTheme.weightBody
                     color: selected ? AppTheme.selectedText
@@ -306,7 +306,7 @@ Item {
                     opacity: selected ? 0.9 : 1.0
                     font: app.textFontWithEmoji(
                               AppTheme.uiFont,
-                              AppTheme.scaled(AppTheme.textMeta))
+                              AppTheme.textMeta)
                     elide: Label.ElideRight
                     horizontalAlignment: Text.AlignLeft
                     maximumLineCount: 1
@@ -402,7 +402,7 @@ Item {
                                               ? qsTr("Direct message invitation")
                                               : qsTr("Room invitation")))
                     color: root.metaInk
-                    font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                    font.pixelSize: AppTheme.textMeta
                     font.underline: inviterMouse.containsMouse
                     elide: Label.ElideRight
                     MouseArea {
@@ -437,7 +437,7 @@ Item {
                     }
                     visible: text.length > 0
                     color: root.metaInk
-                    font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                    font.pixelSize: AppTheme.textMeta
                     elide: Label.ElideRight
                 }
                 RowLayout {
@@ -470,7 +470,7 @@ Item {
                 visible: model.inviteError && model.inviteError.length > 0
                 text: model.inviteError || ""
                 color: AppTheme.error
-                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                font.pixelSize: AppTheme.textMeta
                 wrapMode: Text.WordWrap
                 lineHeight: AppTheme.lineHeightTight
                 lineHeightMode: Text.ProportionalHeight
@@ -493,7 +493,7 @@ Item {
                     Layout.fillWidth: true
                     text: qsTr("Join request pending")
                     color: root.metaInk
-                    font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                    font.pixelSize: AppTheme.textMeta
                     elide: Label.ElideRight
                 }
                 AppButton {

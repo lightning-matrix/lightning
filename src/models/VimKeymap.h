@@ -2,6 +2,9 @@
 
 #include <QObject>
 #include <QString>
+
+#include <functional>
+#include <utility>
 #include <QVariantMap>
 
 // Vim-style modal editing for the composer, as a pure keymap over plain text,
@@ -39,6 +42,8 @@ public:
     // The register is mirrored to the system clipboard through QClipboard,
     // and a clipboard that changed elsewhere is what p/P paste.
     void setUseSystemClipboard(bool use) { m_useClipboard = use; }
+    void setClipboardWriteNotifier(std::function<void()> notifier)
+    { m_clipboardWriteNotifier = std::move(notifier); }
     QString registerText() const;
 
     Result handle(int key, Qt::KeyboardModifiers modifiers, const QString &text,
@@ -92,4 +97,5 @@ private:
     int m_wantColumn = -1;
     QString m_register;
     bool m_useClipboard = true;
+    std::function<void()> m_clipboardWriteNotifier;
 };

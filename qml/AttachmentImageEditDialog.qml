@@ -142,6 +142,35 @@ AppDialog {
             color: AppTheme.danger
             wrapMode: Text.WordWrap
         }
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 2
+            Label {
+                text: qsTr("Accessible description")
+                color: AppTheme.textSecondary
+                font.pixelSize: AppTheme.textMeta
+            }
+            TextArea {
+                objectName: "attachmentAltDescription"
+                Layout.fillWidth: true
+                Layout.preferredHeight: 72
+                wrapMode: TextArea.Wrap
+                textFormat: TextEdit.PlainText
+                placeholderText:
+                    qsTr("Describe the image for screen readers")
+                text: root.queue && root.row >= 0
+                      ? root.queue.altDescriptionAt(root.row) : ""
+                onTextChanged: if (root.queue && root.row >= 0)
+                    root.queue.setAltDescriptionAt(root.row, text)
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Sent as the image's caption when the message has no text of its own; the filename is never replaced.")
+                color: AppTheme.textMuted
+                font.pixelSize: AppTheme.textMeta
+                wrapMode: Text.WordWrap
+            }
+        }
         Item {
             Layout.fillWidth: true
             Layout.preferredHeight: 320

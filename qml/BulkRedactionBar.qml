@@ -11,6 +11,57 @@ Rectangle {
     objectName: "bulkRedactionBar"
     readonly property bool ours:
         app.bulkRedaction.timelineId === root.timelineModel.roomId
+    readonly property var expiryIds: app.bulkRedaction.selectedIds || []
+    readonly property bool inThreadContext:
+        !!app.thread && app.thread.active && app.thread.model === root.timelineModel
+    readonly property bool expiryEligible: {
+        if (!app.messageExpiry || !app.settings
+                || app.settings.labsMessageExpiry !== true)
+            return false
+        app.messageExpiry.revision
+        const ids = root.expiryIds
+        if (!ids || ids.length === 0)
+            return false
+        let roomId = ""
+        for (let i = 0; i < ids.length; ++i) {
+            const id = ids[i]
+            const idRoom = root.timelineModel.realRoomIdForEvent(id)
+            if (idRoom === "")
+                return false
+            if (roomId === "")
+                roomId = idRoom
+            else if (roomId !== idRoom)
+                return false
+            const threadRoot = root.inThreadContext
+                  ? (app.thread.rootEventId || "")
+                  : (root.timelineModel.messageDetails(id).threadRootId || "")
+            if (!app.messageExpiry.canSchedule(idRoom, id, threadRoot))
+                return false
+        }
+        return true
+    }
+    function threadRootFor(eventId) {
+        if (root.inThreadContext)
+            return app.thread.rootEventId || ""
+        return root.timelineModel.messageDetails(eventId).threadRootId || ""
+    }
+    function openExpiryDialog() {
+        const ids = (root.expiryIds || []).slice()
+        if (ids.length === 0)
+            return
+        if (!expiryDialogItem)
+            expiryDialogItem = expiryDialogComponent.createObject(root)
+        const account = app.accounts && app.accounts.activeUserId
+                        ? app.accounts.activeUserId
+                        : (app.messageExpiry ? app.messageExpiry.accountUserId
+                                             : "")
+        const explicitRoot = root.inThreadContext
+                             ? (app.thread.rootEventId || "") : ""
+        expiryDialogItem.openFor(
+            root.timelineModel.realRoomIdForEvent(ids[0]), ids,
+            explicitRoot, account)
+    }
+    property var expiryDialogItem: null
     visible: ours && (app.bulkRedaction.selecting
                       || app.bulkRedaction.running
                       || app.bulkRedaction.total > 0)
@@ -87,6 +138,15 @@ Rectangle {
             onClicked: app.bulkRedaction.cancel()
         }
         AppButton {
+            objectName: "bulkRedactionRemoveLater"
+            visible: root.expiryEligible
+            text: qsTr("Remove later…")
+            kind: "secondary"
+            size: "sm"
+            Accessible.name: qsTr("Schedule removal of the selected messages")
+            onClicked: root.openExpiryDialog()
+        }
+        AppButton {
             objectName: "bulkRedactionDelete"
             visible: app.bulkRedaction.selecting
             enabled: app.bulkRedaction.selectedCount > 0
@@ -116,6 +176,10 @@ Rectangle {
     }
     RemoveRecentMessagesDialog {
         id: furtherDialog
+    }
+    Component {
+        id: expiryDialogComponent
+        MessageExpiryDialog {}
     }
     AppDialog {
         id: confirmation

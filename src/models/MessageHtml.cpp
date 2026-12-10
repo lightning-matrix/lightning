@@ -1,7 +1,10 @@
 #include "models/MessageHtml.h"
 
 #include <QColor>
+#include <QDate>
+#include <QDateTime>
 #include <QHash>
+#include <QLocale>
 #include <QRegularExpression>
 #include <QSet>
 #include <QStringView>
@@ -1437,6 +1440,134 @@ QString MessageHtml::plainTextConcealingSpoilers(
     return out.trimmed();
 }
 
+namespace {
+
+QString tagNameAt(const QString &html, qsizetype lt, qsizetype gt,
+                  bool *closing)
+{
+    qsizetype k = lt + 1;
+    *closing = k < gt && html[k] == QLatin1Char('/');
+    if (*closing)
+        ++k;
+    qsizetype e = k;
+    while (e < gt && html[e].isLetterOrNumber())
+        ++e;
+    return html.mid(k, e - k);
+}
+
+// The visible text of a code run: a tag contributes no glyph except <br>,
+// which is the line break Qt paints; entities decode to what is shown.
+QString codeRunPlainText(const QString &inner)
+{
+    QString out;
+    qsizetype i = 0;
+    const qsizetype n = inner.size();
+    while (i < n) {
+        const qsizetype lt = inner.indexOf(QLatin1Char('<'), i);
+        if (lt < 0) {
+            out += QStringView(inner).mid(i);
+            break;
+        }
+        out += QStringView(inner).mid(i, lt - i);
+        const qsizetype gt = inner.indexOf(QLatin1Char('>'), lt);
+        if (gt < 0) {
+            out += QStringView(inner).mid(lt);
+            break;
+        }
+        bool closing = true;
+        if (tagNameAt(inner, lt, gt, &closing) == QLatin1String("br"))
+            out += QLatin1Char('\n');
+        i = gt + 1;
+    }
+    return decodeEntities(out);
+}
+
+}
+
+QString MessageHtml::markInlineCodeCopies(const QString &safeHtml)
+{
+    if (!safeHtml.contains(QLatin1String("<code")))
+        return safeHtml;
+
+    QString out;
+    out.reserve(safeHtml.size() + 32);
+    int preDepth = 0;
+    int anchorDepth = 0;
+    qsizetype i = 0;
+    const qsizetype n = safeHtml.size();
+    while (i < n) {
+        const qsizetype lt = safeHtml.indexOf(QLatin1Char('<'), i);
+        if (lt < 0) {
+            out += QStringView(safeHtml).mid(i);
+            break;
+        }
+        out += QStringView(safeHtml).mid(i, lt - i);
+        const qsizetype gt = safeHtml.indexOf(QLatin1Char('>'), lt);
+        if (gt < 0) {
+            out += QStringView(safeHtml).mid(lt);
+            break;
+        }
+        bool closing = true;
+        const QString name = tagNameAt(safeHtml, lt, gt, &closing);
+        const qsizetype afterTag = gt + 1;
+        if (name == QLatin1String("pre")) {
+            preDepth = qMax(0, preDepth + (closing ? -1 : 1));
+        } else if (name == QLatin1String("a")) {
+            anchorDepth = qMax(0, anchorDepth + (closing ? -1 : 1));
+        } else if (name == QLatin1String("code") && !closing && preDepth == 0
+                   && anchorDepth == 0) {
+            int depth = 1;
+            qsizetype closeLt = -1;
+            qsizetype closeGt = -1;
+            qsizetype scan = afterTag;
+            while (scan < n) {
+                const qsizetype s = safeHtml.indexOf(QLatin1Char('<'), scan);
+                if (s < 0)
+                    break;
+                const qsizetype g = safeHtml.indexOf(QLatin1Char('>'), s);
+                if (g < 0)
+                    break;
+                bool innerClosing = true;
+                const QString innerName = tagNameAt(safeHtml, s, g,
+                                                    &innerClosing);
+                // An anchor or a pre inside the run would end up nested in
+                // the copy link, which Qt's parser would break apart; leave
+                // such a run unlinked.
+                if (innerName == QLatin1String("a")
+                    || innerName == QLatin1String("pre"))
+                    break;
+                if (innerName == QLatin1String("code")) {
+                    depth += innerClosing ? -1 : 1;
+                    if (depth == 0) {
+                        closeLt = s;
+                        closeGt = g;
+                        break;
+                    }
+                }
+                scan = g + 1;
+            }
+            const qsizetype runEnd =
+                closeLt < 0 ? afterTag : closeGt + 1;
+            if (closeLt > afterTag) {
+                const QString text = codeRunPlainText(
+                    safeHtml.mid(afterTag, closeLt - afterTag));
+                if (!text.isEmpty()) {
+                    out += QStringLiteral("<a href=\"copycode:")
+                        + QString::fromUtf8(QUrl::toPercentEncoding(text))
+                        + QStringLiteral("\" style=\"text-decoration:none\">");
+                    out += QStringView(safeHtml).mid(lt, runEnd - lt);
+                    out += QStringLiteral("</a>");
+                    i = runEnd;
+                    continue;
+                }
+            }
+        }
+        out += QStringView(safeHtml).mid(lt, afterTag - lt);
+        i = afterTag;
+    }
+    return out;
+}
+
 std::function<double(const QString &source)> MessageHtml::rememberingAspect(
     std::function<QSize(const QString &source)> sizeOf)
 {
@@ -1865,5 +1996,125 @@ QString MessageHtml::markEmoji(const QString &safeHtml)
         copied = run.end;
     }
     out += QStringView(safeHtml).mid(copied);
+    return out;
+}
+
+QString MessageHtml::markDateTimeChips(const QString &safeHtml,
+                                       const QString &clockFormat,
+                                       const QString &ink, const QString &fill)
+{
+    static const QRegularExpression token(QStringLiteral(
+        "\\b(\\d{4}-\\d{2}-\\d{2})[Tt ](\\d{2}:\\d{2})(:\\d{2})?"
+        "(?:[ \\t]+)?(Z|[+-](?:0[0-9]|1[0-4]):[0-5]\\d)"));
+
+    if (safeHtml.isEmpty())
+        return safeHtml;
+
+    struct Hit {
+        qsizetype end = 0;
+        QString chip;
+    };
+    QList<Hit> hits;
+
+    const qsizetype n = safeHtml.size();
+    qsizetype i = 0;
+    int codeDepth = 0;
+    int anchorDepth = 0;
+    while (i < n) {
+        if (safeHtml.at(i) == QLatin1Char('<')) {
+            const qsizetype gt = safeHtml.indexOf(QLatin1Char('>'), i);
+            const qsizetype end = gt < 0 ? n : gt + 1;
+            const QString lower = safeHtml.mid(i, end - i).toLower();
+            if (lower.startsWith(QLatin1String("<code"))
+                || lower.startsWith(QLatin1String("<pre")))
+                ++codeDepth;
+            else if (lower.startsWith(QLatin1String("</code"))
+                     || lower.startsWith(QLatin1String("</pre")))
+                codeDepth = qMax(0, codeDepth - 1);
+            else if (lower.startsWith(QLatin1String("<a")))
+                ++anchorDepth;
+            else if (lower.startsWith(QLatin1String("</a")))
+                anchorDepth = qMax(0, anchorDepth - 1);
+            i = end;
+            continue;
+        }
+
+        const qsizetype lt = safeHtml.indexOf(QLatin1Char('<'), i) < 0
+                                 ? n : safeHtml.indexOf(QLatin1Char('<'), i);
+        // A URL's text is its address: "…?t=2026-11-28T14:00+02:00" is not a
+        // timestamp in prose, and a chip inside the link label is not one.
+        if (codeDepth == 0 && anchorDepth == 0) {
+            const QStringView text = QStringView(safeHtml).mid(i, lt - i);
+            auto it = token.globalMatch(text);
+            while (it.hasNext()) {
+                const auto match = it.next();
+                // A longer time (with seconds) or another digit right after
+                // the offset means this is not a bare timestamp.
+                const qsizetype after = match.capturedEnd(4);
+                if (after < text.size()
+                    && (text.at(after).isDigit()
+                        || text.at(after) == QLatin1Char(':')))
+                    continue;
+                QString source = match.captured(1) + QLatin1Char('T')
+                    + match.captured(2);
+                if (match.capturedLength(3) > 0)
+                    source += match.captured(3);
+                source += match.captured(4);
+                const QDateTime parsed =
+                    QDateTime::fromString(source, Qt::ISODate);
+                if (!parsed.isValid())
+                    continue;
+                const QDateTime local = parsed.toLocalTime();
+                const QDate localDate = local.date();
+                // The source already reads as this reader's zone and wall
+                // time; a chip would only repeat it.
+                if (parsed.offsetFromUtc() == local.offsetFromUtc())
+                    continue;
+                QString chipText;
+                if (localDate == parsed.date())
+                    chipText = local.toString(clockFormat.isEmpty()
+                                                  ? QStringLiteral("HH:mm")
+                                                  : clockFormat);
+                else
+                    chipText = QLocale::system().toString(localDate,
+                                                          QStringLiteral("d MMM"))
+                               + QLatin1String(", ")
+                               + local.toString(clockFormat.isEmpty()
+                                                    ? QStringLiteral("HH:mm")
+                                                    : clockFormat);
+                const int offsetSeconds = parsed.offsetFromUtc();
+                const QChar sign = offsetSeconds < 0 ? QLatin1Char('-')
+                                                     : QLatin1Char('+');
+                const int absolute = qAbs(offsetSeconds);
+                const QString zone =
+                    offsetSeconds == 0
+                        ? QStringLiteral("UTC")
+                        : QStringLiteral("UTC%1%2:%3")
+                              .arg(sign,
+                                   QString::number(absolute / 3600)
+                                       .rightJustified(2, QLatin1Char('0')),
+                                   QString::number((absolute % 3600) / 60)
+                                       .rightJustified(2, QLatin1Char('0')));
+                hits.append({ i + match.capturedEnd(4),
+                              QStringLiteral(
+                                  "<span style=\"background-color:%1; "
+                                  "color:%2\">\u2192 %3 (%4)</span>")
+                                  .arg(fill, ink, chipText, zone) });
+            }
+        }
+        i = lt;
+    }
+
+    if (hits.isEmpty())
+        return safeHtml;
+    QString out;
+    out.reserve(safeHtml.size() + hits.size() * 48);
+    qsizetype cursor = 0;
+    for (const Hit &hit : std::as_const(hits)) {
+        out += QStringView(safeHtml).mid(cursor, hit.end - cursor);
+        out += hit.chip;
+        cursor = hit.end;
+    }
+    out += QStringView(safeHtml).mid(cursor);
     return out;
 }

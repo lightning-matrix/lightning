@@ -26,6 +26,10 @@ class RoomExportController : public QObject
                    NOTIFY availabilityChanged)
     Q_PROPERTY(QString resultMessage READ resultMessage NOTIFY stateChanged)
     Q_PROPERTY(bool resultOk READ resultOk NOTIFY stateChanged)
+    Q_PROPERTY(bool resumableAvailable READ resumableAvailable
+                   NOTIFY stateChanged)
+    Q_PROPERTY(QString resumableSummary READ resumableSummary
+                   NOTIFY stateChanged)
 
 public:
     static constexpr int kRowsPerTick = 200;
@@ -52,6 +56,39 @@ public:
         QList<TimelineEvent> loadedEvents;
     };
 
+    // One interrupted export, persisted under the account's own root so it
+    // expires with the account (JOB-P-007). Never carries message content.
+    struct JournalEntry {
+        QString account;
+        QString roomId;
+        QString roomName;
+        QString exportedBy;
+        QString filePath;
+        QString format;
+        int range = 0;
+        qint64 limit = 0;
+        qint64 fromMs = 0;
+        qint64 toMs = 0;
+        bool encrypted = false;
+        bool allowEncryptedPlaintext = false;
+        bool use24HourClock = false;
+        bool includeAttachments = false;
+        qint64 attachmentBudgetBytes = 0;
+        QString state;
+        qint64 startedMs = 0;
+        qint64 updatedMs = 0;
+        int written = 0;
+        int attachmentsDone = 0;
+        int attachmentsTotal = 0;
+        QString partialPath;
+        bool isValid() const { return !roomId.isEmpty() && !filePath.isEmpty(); }
+    };
+
+    // A cancelled or interrupted export keeps its written rows under a name
+    // that says it is incomplete.
+    static QString partialPathFor(const QString &filePath);
+    static constexpr qint64 kJournalMaxAgeMs = 7 * 24 * 60 * 60 * 1000;
+
     explicit RoomExportController(QObject *parent = nullptr);
     ~RoomExportController() override;
 
@@ -63,10 +100,18 @@ public:
     bool historyAvailable() const;
     QString resultMessage() const { return m_resultMessage; }
     bool resultOk() const { return m_resultOk; }
+    bool resumableAvailable() const { return m_resumable.isValid(); }
+    QString resumableSummary() const
+    {
+        return m_resumable.roomName.isEmpty() ? m_resumable.roomId
+                                              : m_resumable.roomName;
+    }
 
     QString start(const Job &job);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void clearResult();
+    Q_INVOKABLE QString resumeInterrupted();
+    Q_INVOKABLE void discardInterrupted();
     /// Reveals the file the last successful export wrote in the file manager.
     /// The path stays in C++ (it names the user's folders); QML only asks.
     /// False when there is nothing to reveal or the file is gone.
@@ -94,6 +139,7 @@ private:
 
     void beginWriting();
     void writeTextOrJson();
+    bool openSaveFile();
     void scheduleStep();
     void step();
     void writeRowChunked(const TimelineEvent &event,
@@ -107,6 +153,15 @@ private:
     void fail(const QString &message);
     void succeed();
     void reset();
+
+    QString journalPath() const;
+    void loadJournal();
+    void saveJournal();
+    void writeJournalEntry(const QString &state);
+    void setJournalPartial(const QString &partialPath);
+    void dropJournalEntry(const QString &account, const QString &roomId,
+                          bool removePartial);
+    void refreshResumable();
 
     QPointer<MatrixClient> m_client;
     Job m_job;
@@ -136,4 +191,8 @@ private:
     int m_attachmentsTotal = 0;
     int m_attachmentsDone = 0;
     int m_attachmentsEmbedded = 0;
+    QList<JournalEntry> m_journal;
+    JournalEntry m_resumable;
+    int m_journalWritten = 0;
+    bool m_targetExisted = false;
 };

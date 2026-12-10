@@ -104,6 +104,52 @@ QString summarizeKeys(const QSet<QString> &keys)
     return sorted.join(QLatin1Char('\n'));
 }
 
+struct CatalogMessage {
+    QString source;
+    QString translation;
+    QStringList forms;
+    bool numerus = false;
+    bool finished = false;
+};
+
+QList<CatalogMessage> catalogMessages(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+        return {};
+    QList<CatalogMessage> out;
+    QXmlStreamReader xml(&file);
+    CatalogMessage current;
+    bool inMessage = false;
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (xml.isStartElement()) {
+            if (xml.name() == QLatin1String("message")) {
+                inMessage = true;
+                current = CatalogMessage{};
+                current.numerus =
+                    xml.attributes().value(QLatin1String("numerus"))
+                    == QLatin1String("yes");
+            } else if (inMessage && xml.name() == QLatin1String("source")) {
+                current.source = xml.readElementText();
+            } else if (inMessage && xml.name() == QLatin1String("translation")) {
+                current.finished =
+                    xml.attributes().value(QLatin1String("type")).isEmpty();
+                if (!current.numerus)
+                    current.translation = xml.readElementText();
+            } else if (inMessage && xml.name() == QLatin1String("numerusform")) {
+                current.forms << xml.readElementText();
+            }
+        } else if (xml.isEndElement()
+                   && xml.name() == QLatin1String("message")) {
+            if (inMessage)
+                out << current;
+            inMessage = false;
+        }
+    }
+    return xml.hasError() ? QList<CatalogMessage>() : out;
+}
+
 struct PluralMessage {
     QString context;
     QString source;
@@ -197,6 +243,9 @@ private Q_SLOTS:
                  QStringLiteral("bn"));
         QCOMPARE(LocalizationManager::matchLanguageTag(QStringLiteral("lt_LT")),
                  QStringLiteral("lt"));
+        for (const char *tag : { "pl_PL", "pl-PL", "pl" })
+            QCOMPARE(LocalizationManager::matchLanguageTag(QLatin1String(tag)),
+                     QStringLiteral("pl"));
         for (const char *tag : { "de_DE", "de_AT", "de_CH", "de-DE", "de" })
             QCOMPARE(LocalizationManager::matchLanguageTag(QLatin1String(tag)),
                      QStringLiteral("de"));
@@ -475,6 +524,144 @@ private Q_SLOTS:
             }
         }
         QVERIFY2(checked > 0, "no finished translations were examined");
+    }
+
+    void noFinishedTranslationIsBlank()
+    {
+        int checked = 0;
+        for (const QString &code : LocalizationManager::supportedCodes()) {
+            const QString path =
+                repoFile(QStringLiteral("i18n/lightning_%1.ts").arg(code));
+            const auto messages = catalogMessages(path);
+            QVERIFY2(!messages.isEmpty(), qPrintable(path));
+            for (const auto &m : messages) {
+                if (!m.finished)
+                    continue;
+                const QStringList forms =
+                    m.numerus ? m.forms : QStringList{m.translation};
+                for (int i = 0; i < forms.size(); ++i) {
+                    QVERIFY2(!forms.at(i).trimmed().isEmpty(),
+                             qPrintable(QStringLiteral(
+                                 "%1 renders an empty string for \"%2\" "
+                                 "(form %3); it should fall back to its "
+                                 "source or carry a translation")
+                                            .arg(code, m.source)
+                                            .arg(i)));
+                    ++checked;
+                }
+            }
+        }
+        QVERIFY2(checked > 2'000,
+                 "implausibly few finished translations were examined");
+    }
+
+    void translationsAreNotCopiedEnglishProse()
+    {
+        static const QRegularExpression functionWords(QStringLiteral(
+            "\\b(the|you|your|not|this|that|is|are|and|for|with|when|while|"
+            "can|will|was|has|have|them|they|its|from|about)\\b"));
+        QStringList offenders;
+        for (const QString &code : LocalizationManager::supportedCodes()) {
+            if (code == QLatin1String("en"))
+                continue;
+            const QString path =
+                repoFile(QStringLiteral("i18n/lightning_%1.ts").arg(code));
+            for (const auto &m : catalogMessages(path)) {
+                if (!m.finished || m.numerus)
+                    continue;
+                const QString source = m.source.trimmed();
+                const QString translated = m.translation.trimmed();
+                if (!translated.isEmpty() && translated == source
+                    && functionWords.match(source).hasMatch())
+                    offenders << QStringLiteral("%1: %2").arg(code, source);
+            }
+        }
+        QVERIFY2(offenders.isEmpty(),
+                 qPrintable(QStringLiteral("full English sentences shipped "
+                                           "untranslated:\n  %1")
+                                .arg(offenders.join(QStringLiteral("\n  ")))));
+    }
+
+    void arabicTranslationsKeepSpaceAfterNumberPlaceholders()
+    {
+        static const QRegularExpression crowded(QStringLiteral(
+            "%(?:n|[1-9])(?=[\\x{0621}-\\x{063A}\\x{0641}-\\x{064A}"
+            "\\x{0671}-\\x{06D3}\\x{0028}\\x{2014}\\x{00b7}])(?!\\x{0648})"));
+        QVERIFY2(crowded.isValid(), qPrintable(crowded.errorString()));
+        const QString path = repoFile(QStringLiteral("i18n/lightning_ar.ts"));
+        const auto messages = catalogMessages(path);
+        QVERIFY2(!messages.isEmpty(), qPrintable(path));
+        QStringList offenders;
+        for (const auto &m : messages) {
+            if (!m.finished)
+                continue;
+            const QStringList forms =
+                m.numerus ? m.forms : QStringList{m.translation};
+            for (int i = 0; i < forms.size(); ++i) {
+                if (crowded.match(forms.at(i)).hasMatch())
+                    offenders << QStringLiteral("(form ")
+                                    + QString::number(i)
+                                    + QStringLiteral(") ")
+                                    + m.source
+                                    + QStringLiteral(" -> ")
+                                    + forms.at(i);
+            }
+        }
+        QVERIFY2(offenders.isEmpty(),
+                 qPrintable(offenders.join(QString())));
+    }
+
+    void arabicSentencesOpeningWithLatinTextSetTheBidiBase()
+    {
+        static const QRegularExpression leadingLatin(
+            QStringLiteral("^[A-Za-z/]"));
+        static const QRegularExpression sentenceEnd(QStringLiteral("[.!؟!]$"));
+        static const QRegularExpression arabicLetter(
+            QStringLiteral("[\\x{0600}-\\x{06FF}]"));
+        QVERIFY2(sentenceEnd.isValid(), qPrintable(sentenceEnd.errorString()));
+        QVERIFY2(arabicLetter.isValid(), qPrintable(arabicLetter.errorString()));
+        static const QRegularExpression slashCommand(
+            QStringLiteral("^/[A-Za-z0-9%]"));
+        QVERIFY2(slashCommand.isValid(),
+                 qPrintable(slashCommand.errorString()));
+        const QString path = repoFile(QStringLiteral("i18n/lightning_ar.ts"));
+        const auto messages = catalogMessages(path);
+        QVERIFY2(!messages.isEmpty(), qPrintable(path));
+        QStringList offenders;
+        for (const auto &m : messages) {
+            if (!m.finished)
+                continue;
+            const QStringList forms =
+                m.numerus ? m.forms : QStringList{m.translation};
+            for (int i = 0; i < forms.size(); ++i) {
+                const QString form = forms.at(i);
+                const QString where =
+                    i > 0 ? QStringLiteral(" (form ") + QString::number(i)
+                                + QStringLiteral(")")
+                          : QString();
+                if (sentenceEnd.match(form).hasMatch()
+                    && arabicLetter.match(form).hasMatch()
+                    && leadingLatin.match(form).hasMatch())
+                    offenders << m.source + where
+                              + QStringLiteral(
+                                    " mixes a Latin lead-in with an Arabic "
+                                    "sentence but sets no bidi base: ")
+                              + form;
+                if (slashCommand.match(m.source).hasMatch()) {
+                    const int slash = form.indexOf(QLatin1Char('/'));
+                    const int lrm = form.indexOf(QChar(0x200e));
+                    if (slash < 0 || lrm < 0 || lrm > slash)
+                        offenders << m.source + where
+                                  + QStringLiteral(
+                                        " names a slash command in an RTL "
+                                        "sentence without an LTR mark before "
+                                        "it: ")
+                                  + form;
+                }
+            }
+        }
+        QVERIFY2(offenders.isEmpty(),
+                 qPrintable(offenders.join(QLatin1Char('\n'))));
     }
 
     void translationsPreserveTechnicalNames()

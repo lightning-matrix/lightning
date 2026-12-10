@@ -13,11 +13,13 @@ rooms and MatrixRTC group calls.
 [![Licence: GPL-3.0-or-later](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue.svg)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/lightning-matrix/lightning?style=flat&logo=github)](https://github.com/lightning-matrix/lightning/stargazers)
 [![Matrix space](https://img.shields.io/badge/matrix-%23lightning--community%3Amatrix.smetonis.net-0dbd8b?logo=matrix)](https://matrix.to/#/%23lightning-community%3Amatrix.smetonis.net)
+[![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-support%20Lightning-ff5e5b?logo=ko-fi&logoColor=white)](https://ko-fi.com/lightningmatrix)
 
 **[Website](https://www.lightning-matrix.org)** ·
 **[Get it on Flathub](https://flathub.org/apps/org.lightning_matrix.Lightning)** ·
 **[All downloads](https://github.com/lightning-matrix/lightning/releases/latest)** ·
-**[Install guide](docs/install.md)**
+**[Install guide](docs/install.md)** ·
+**[Sponsor](https://ko-fi.com/lightningmatrix)**
 
 <a href="https://flathub.org/apps/org.lightning_matrix.Lightning"><img width="200" alt="Get it on Flathub" src="https://flathub.org/api/badge?locale=en"></a>
 
@@ -163,12 +165,16 @@ Bug reports, testing and focused patches are welcome. Read
 
 End-to-end encryption is handled entirely by the Rust Matrix SDK. Lightning
 collects nothing: no analytics, telemetry or crash reporting. Besides your
-homeserver it contacts the update hosts (GitHub, then GitLab) for an
-anonymous update check (on by default, sending only `Lightning/<version>`) and
-when you install an update, a GIF provider only while the GIF picker is open,
-a linked site only for a link preview you ask for that your homeserver could
-not provide, and a call's SFU and TURN servers while you are in a call. The
-full list is in the privacy policy.
+homeserver it contacts the update hosts (GitHub, then gitlab.com, then the
+project's GitLab at gitlab.smetonis.net) for an anonymous update check of a
+signed manifest (on by default and switchable off in Settings → Updates,
+sending only `Lightning/<version>` — no Matrix or installation identifier —
+while those hosts also see the connecting IP address). An update file is
+downloaded only when you choose to install it. It otherwise contacts a GIF
+provider only while the GIF picker is open, a linked site only for a link
+preview you ask for that your homeserver could not provide, and a call's SFU
+and TURN servers while you are in a call. The full list is in the privacy
+policy.
 
 Message content, from encrypted rooms too, is stored **unencrypted** on disk
 in your account's store directory, readable only by your user account;
@@ -185,6 +191,11 @@ formally security audited.
   release, and under which licence
 - [Threat model](docs/threat-model.md) and the
   [security rules for contributors](CONTRIBUTING.md#security-sensitive-areas)
+
+## Support
+
+Lightning is free and open source. If it's useful to you, you can support its
+development on [Ko-fi](https://ko-fi.com/lightningmatrix).
 
 ## Licence
 

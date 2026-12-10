@@ -41,7 +41,7 @@ RowLayout {
         textFormat: Text.PlainText
         color: AppTheme.textMuted
         font.family: AppTheme.uiFont
-        font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+        font.pixelSize: AppTheme.textMeta
         text: {
             var s = root.search
             var r = root.receipt

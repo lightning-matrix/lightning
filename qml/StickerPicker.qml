@@ -176,7 +176,7 @@ AnchoredPopup {
                 purpose: "image"
                 title: qsTr("Choose a sticker")
                 currentFolder: app.defaultFileDialogFolder()
-                nameFilters: [qsTr("Images (*.png *.jpg *.jpeg *.webp *.gif *.svg)")]
+                nameFilters: [ImageFormats.nameFilter(qsTr("Images (*.png *.jpg *.jpeg *.webp *.gif *.svg)"))]
                 onAccepted: picker.stickers.uploadImage(selectedFile, "", picker.stickers.usage)
             }
             IconButton {
@@ -491,6 +491,7 @@ AnchoredPopup {
                 ToolTip.delay: 400
                 Accessible.role: Accessible.Button
                 Accessible.name: tile.body.length > 0 ? tile.body : tile.shortcode
+                Accessible.onPressAction: picker.choose(tile.snapshot())
 
                 MouseArea {
                     anchors.fill: parent

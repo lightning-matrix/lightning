@@ -68,12 +68,21 @@ FocusScope {
         audioTracks.length > 1 || subtitleTracks.length > 0
     // The FFmpeg backend emits no activeTracksChanged, neither for a pick nor
     // on load, so the menu reads the pick and re-reads on tracksChanged.
-    readonly property int shownAudioTrack: trackIntent.audio >= 0
-        ? trackIntent.audio
-        : (player && audioTracks.length > 0 ? player.activeAudioTrack : -1)
-    readonly property int shownSubtitleTrack: trackIntent.subtitle >= -1
-        ? trackIntent.subtitle
-        : (player && subtitleTracks.length >= 0 ? player.activeSubtitleTrack : -1)
+    // trackRevision makes it re-read once more after the reset's direct set.
+    readonly property int shownAudioTrack: {
+        var revision = trackRevision
+        return trackIntent.audio >= 0
+            ? trackIntent.audio
+            : (player && audioTracks.length > 0 ? player.activeAudioTrack : -1)
+    }
+    readonly property int shownSubtitleTrack: {
+        var revision = trackRevision
+        return trackIntent.subtitle >= -1
+            ? trackIntent.subtitle
+            : (player && subtitleTracks.length >= 0
+               ? player.activeSubtitleTrack : -1)
+    }
+    property int trackRevision: 0
     property int reapplyBudget: 0
     function reapplyTracks() {
         if (!player || player.mediaStatus === MediaPlayer.NoMedia
@@ -139,7 +148,7 @@ FocusScope {
 
     readonly property int buttonSize: large ? 36 : 30
     readonly property int timePixelSize:
-        AppTheme.scaled(large ? AppTheme.textBody : AppTheme.textMeta)
+        large ? AppTheme.textBody : AppTheme.textMeta
 
     implicitHeight: 40 + (compact ? compactTime.implicitHeight + 2 : 0)
 
@@ -545,6 +554,7 @@ FocusScope {
         readonly property int rows:
             (bar.audioTracks.length > 1 ? bar.audioTracks.length + 1 : 0)
             + (bar.subtitleTracks.length > 0 ? bar.subtitleTracks.length + 2 : 0)
+            + (bar.hasTrackChoice ? 1 : 0)
         x: trackButton.mirrored ? 0 : Math.round(trackButton.width - width)
         y: -Math.max(height, rows * AppTheme.menuItemHeight + topPadding
                                 + bottomPadding) - 4
@@ -564,6 +574,8 @@ FocusScope {
                         rows.push({ kind: "subtitle", index: j,
                                     meta: bar.subtitleTracks[j] })
                 }
+                if (rows.length > 0)
+                    rows.push({ kind: "reset" })
                 return rows
             }
             AppMenuItem {
@@ -574,10 +586,14 @@ FocusScope {
                             : modelData.kind === "subtitle"
                               ? "videoSubtitleTrack" + modelData.index
                               : modelData.kind === "subtitleOff"
-                                ? "videoSubtitleOff" : "videoTracksHeading"
+                                ? "videoSubtitleOff"
+                              : modelData.kind === "reset"
+                                ? "videoTracksReset" : "videoTracksHeading"
                 enabled: !heading
                 text: heading ? modelData.label
                       : modelData.kind === "subtitleOff" ? qsTr("Off")
+                      : modelData.kind === "reset"
+                        ? qsTr("Reset to default")
                       : bar.trackLabel(modelData.meta, modelData.index)
                 iconName: {
                     if (!bar.player) return ""
@@ -603,6 +619,17 @@ FocusScope {
                     } else if (modelData.kind === "subtitle") {
                         bar.trackIntent.subtitle = modelData.index
                         bar.player.activeSubtitleTrack = modelData.index
+                    } else if (modelData.kind === "reset") {
+                        // "Not picked" is also what rememberVideoTracks
+                        // stores, so the pick is forgotten and the container
+                        // defaults take over. Clearing the intent first keeps
+                        // a notifying backend from re-applying the old pick.
+                        bar.trackIntent.audio = -1
+                        bar.trackIntent.subtitle = -2
+                        if (bar.audioTracks.length > 1)
+                            bar.player.activeAudioTrack = 0
+                        bar.player.activeSubtitleTrack = -1
+                        ++bar.trackRevision
                     }
                     bar.reapplyTracks()
                 }

@@ -8,6 +8,7 @@ AppMenu {
 
     property string roomId: ""
     menuWidth: 268
+    signal preflightRequested()
 
     property var formats: ({})
     // Why MatrixRTC is greyed (RtcController::joinBlockReason's closed set),
@@ -61,6 +62,12 @@ AppMenu {
         text: qsTr("Video call")
         enabled: root.formats.video === true
         onTriggered: app.startCall(root.roomId, true)
+    }
+    AppMenuItem {
+        objectName: "callFormatMenuPreflight"
+        iconName: "mic"
+        text: qsTr("Check camera and microphone…")
+        onTriggered: root.preflightRequested()
     }
 
     AppMenuSeparator {}

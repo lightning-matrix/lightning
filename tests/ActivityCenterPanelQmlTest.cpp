@@ -257,6 +257,28 @@ private Q_SLOTS:
         QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
     }
 
+    void searchFieldDownEntersResultsAndEnterOpensTheFirst()
+    {
+        Fixture f;
+        QVERIFY(make(f));
+        auto *w = qobject_cast<QQuickWindow *>(f.window);
+        auto *field = f.panel->findChild<QQuickItem *>(QStringLiteral("activitySearch"));
+        QVERIFY(w);
+        QVERIFY(field);
+        f.list->setProperty("currentIndex", 7);
+        f.activity->setProperty("lastOpened", QString());
+        f.activity->setProperty("openCalls", 0);
+        field->forceActiveFocus();
+        QTest::keyClick(w, Qt::Key_Down);
+        QVERIFY(f.list->hasActiveFocus());
+        QCOMPARE(f.list->property("currentIndex").toInt(), 0);
+        QTest::keyClick(w, Qt::Key_Return);
+        QCOMPARE(f.activity->property("lastOpened").toString(), QStringLiteral("e1"));
+        QCOMPARE(f.activity->property("openCalls").toInt(), 1);
+        QTRY_VERIFY(!f.panel->property("visible").toBool());
+        QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
+    }
+
     void findKeyFocusesTheSearchFieldInsideTheModal()
     {
         Fixture f;
@@ -303,7 +325,15 @@ private Q_SLOTS:
         QTest::keyClick(w, Qt::Key_Escape);
         settle();
         QVERIFY(f.panel->property("opened").toBool());
+        QVERIFY(field->hasActiveFocus());
+        QCOMPARE(f.activity->property("searchQuery").toString(), QStringLiteral("ops"));
+        QCOMPARE(field->property("text").toString(), QStringLiteral("ops"));
+        QTest::keyClick(w, Qt::Key_Escape);
+        settle();
+        QVERIFY(f.panel->property("opened").toBool());
         QCOMPARE(f.activity->property("searchQuery").toString(), QString());
+        QTest::keyClick(w, Qt::Key_Escape);
+        QTRY_VERIFY(!f.panel->property("visible").toBool());
         QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
     }
 

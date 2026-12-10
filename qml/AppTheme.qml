@@ -909,6 +909,42 @@ QtObject {
     ]
     readonly property color railNestSurface: railNestSurfaces[1]
 
+    // Warm and Moss hover sits under 1.10:1 from ground, so raise their alpha.
+    readonly property real spaceHeaderPlateAlpha: 0.07
+    readonly property var spaceHeaderPlateAlphas: ({
+        7: 0.09, 8: 0.09
+    })
+    readonly property color spaceHeaderPlate:
+        Qt.tint(roomList, Qt.rgba(text.r, text.g, text.b,
+            spaceHeaderPlateAlphas[effectiveTheme] !== undefined
+            ? spaceHeaderPlateAlphas[effectiveTheme] : spaceHeaderPlateAlpha))
+    // Stable keys keep a saved choice readable after a theme switch.
+    readonly property var spaceColourKeys: [
+        "accent", "success", "warning", "danger", "link", "neutral"
+    ]
+    readonly property var spaceColourAlphas: ({
+        accent: 0.35, success: 0.32, warning: 0.40,
+        danger: 0.32, link: 0.32, neutral: 0.32
+    })
+    function spaceColourInk(key) {
+        switch (key) {
+        case "accent": return accent
+        case "success": return success
+        case "warning": return warning
+        case "danger": return danger
+        case "link": return link
+        case "neutral": return textPrimary
+        }
+        return "transparent"
+    }
+    function spaceColourFor(key) {
+        var alpha = spaceColourAlphas[key]
+        if (alpha === undefined)
+            return "transparent"
+        var ink = spaceColourInk(key)
+        return Qt.tint(roomList, Qt.rgba(ink.r, ink.g, ink.b, alpha))
+    }
+
     readonly property color surface:             _p.surface
     readonly property color card:                surface
     readonly property color cardElevated:        _p.cardElevated
@@ -971,6 +1007,8 @@ QtObject {
     readonly property color inputBorder:         border
     readonly property color focusRing:           _p.focusRing !== undefined
                                                  ? _p.focusRing : _p.accent
+    // A low-vision user's keyboard cue: stronger under Increase contrast.
+    readonly property int focusRingWidth: highContrast ? 3 : 2
     readonly property color icon:                textMuted
     readonly property color shadow:              dark ? "#59000000"
                                                       : "#0A000000"
@@ -1673,19 +1711,19 @@ QtObject {
     readonly property real  trackingSection:   0.8
     readonly property real  trackingMono:      1.2
     readonly property real  trackingStorm:     1.6
-    readonly property int   emojiCellSize:  46
-    readonly property int   emojiGlyphSize: 30
+    readonly property int   emojiCellSize:  scaled(46)
+    readonly property int   emojiGlyphSize: scaled(30)
 
     readonly property int timelineContentMaxWidth: 760
 
-    readonly property int textDisplay:   22
-    readonly property int textTitle:     16
-    readonly property int textSubtitle:  14
-    readonly property int textBody:      14
-    readonly property int textMeta:      12
-    readonly property int textMicro:     10
+    readonly property int textDisplay:   scaled(22)
+    readonly property int textTitle:     scaled(16)
+    readonly property int textSubtitle:  scaled(14)
+    readonly property int textBody:      scaled(14)
+    readonly property int textMeta:      scaled(12)
+    readonly property int textMicro:     scaled(10)
     readonly property int settingsHintSize: scaled(13)
-    readonly property int settingsOptionSize: scaled(textBody)
+    readonly property int settingsOptionSize: textBody
     readonly property int settingsNavSubsectionSize: scaled(14)
     readonly property int settingsControlMinHeight: scaled(buttonHeight)
 
@@ -1699,12 +1737,12 @@ QtObject {
     readonly property real lineHeightTight:   1.3
     readonly property real lineHeightDisplay: 1.2
 
-    readonly property int fontSizeXS:        11
-    readonly property int fontSizeS:         13
-    readonly property int fontSizeM:         14
-    readonly property int fontSizeRoom:      16
-    readonly property int fontSizeHeader:    18
-    readonly property int fontSizePageTitle: 24
+    readonly property int fontSizeXS:        scaled(11)
+    readonly property int fontSizeS:         scaled(13)
+    readonly property int fontSizeM:         scaled(14)
+    readonly property int fontSizeRoom:      scaled(16)
+    readonly property int fontSizeHeader:    scaled(18)
+    readonly property int fontSizePageTitle: scaled(24)
     readonly property int fontSizeL:         fontSizeRoom
     readonly property int fontSizeXL:        fontSizeHeader
 
@@ -1713,17 +1751,17 @@ QtObject {
     readonly property int fontRoomTitle:     fontSizeRoom
     readonly property int fontBody:          fontSizeM
     readonly property int fontSecondary:     fontSizeS
-    readonly property int fontMessageSender: 12
+    readonly property int fontMessageSender: scaled(12)
     readonly property int fontCaption:       fontSizeXS
     readonly property int fontMono:          fontSizeS
-    readonly property int fontMicro:     9
-    readonly property int fontChip:      10
-    readonly property int fontMonoXS:    11
-    readonly property int fontMonoSm:    12
-    readonly property int fontResult:    14
-    readonly property int fontQuery:     15
-    readonly property int fontTrustName: 17
-    readonly property int fontNavTitle:  17
+    readonly property int fontMicro:     scaled(9)
+    readonly property int fontChip:      scaled(10)
+    readonly property int fontMonoXS:    scaled(11)
+    readonly property int fontMonoSm:    scaled(12)
+    readonly property int fontResult:    scaled(14)
+    readonly property int fontQuery:     scaled(15)
+    readonly property int fontTrustName: scaled(17)
+    readonly property int fontNavTitle:  scaled(17)
 
     property string uiFont:          "Manrope"
     function opticalScale(family) {

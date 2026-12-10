@@ -77,7 +77,7 @@ Item {
             textFormat: Text.PlainText
             text: root.summaryText
             color: AppTheme.textMuted
-            font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+            font.pixelSize: AppTheme.textMeta
             elide: Label.ElideMiddle
             maximumLineCount: 1
         }

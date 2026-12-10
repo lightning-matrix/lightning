@@ -22,6 +22,9 @@ Dialog {
 
     property var targets: []
     property string filter: ""
+    // A shrunken filtered list must start at its top, not at the stale
+    // offset of the longer one (a blank band above the first row).
+    onFilterChanged: destList.positionViewAtBeginning()
 
     readonly property bool sending: app.forward.busy
     readonly property bool finished:
@@ -131,7 +134,10 @@ Dialog {
             Layout.fillHeight: true
             visible: !root.sending && !root.finished
             clip: true
-            model: app.allRooms
+            model: RoomPickerModel {
+                sourceModel: app.allRooms
+                query: root.filter
+            }
             ScrollBar.vertical: AppScrollBar {}
             SmoothWheelArea {}
             delegate: ItemDelegate {
@@ -141,17 +147,13 @@ Dialog {
                 required property bool isSpace
                 required property string membership
                 width: ListView.view.width
-                height: visible ? 38 : 0
+                height: 38
                 activeFocusOnTab: visible
                 highlighted: visualFocus
                 onActiveFocusChanged: {
                     if (activeFocus)
                         destList.positionViewAtIndex(index, ListView.Contain)
                 }
-                visible: !isSpace && membership === "joined"
-                         && (root.filter === ""
-                             || name.toLowerCase().indexOf(
-                                    root.filter.toLowerCase()) >= 0)
                 onClicked: root.toggleTarget(roomId, name)
                 contentItem: RowLayout {
                     spacing: AppTheme.spacing8

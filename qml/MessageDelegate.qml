@@ -5,6 +5,7 @@ import MatrixClient
 
 Item {
     id: root
+    property ConversationPane pane: app.focusedPane
     // Not clipped: rows size to their content exactly, and a clip would cut off
     // the hover action bar on a row shorter than it.
     clip: false
@@ -13,6 +14,9 @@ Item {
     z: actionsVisible ? 2 : 1
     property var timelineView:
         TableView.view ? TableView.view : ListView.view
+    Accessible.role: root.presentableRow && layout.visible
+                     ? Accessible.ListItem : Accessible.NoRole
+    Accessible.name: root.rowA11ySummary
 
     Loader {
         objectName: "keyboardMessageSelectionLoader"
@@ -23,8 +27,8 @@ Item {
             objectName: "keyboardMessageSelection"
             color: "transparent"
             radius: AppTheme.scaled(6)
-            border.width: AppTheme.scaled(2)
-            border.color: AppTheme.accent
+            border.width: AppTheme.scaled(AppTheme.focusRingWidth + 1)
+            border.color: AppTheme.focusRing
         }
     }
 
@@ -70,14 +74,14 @@ Item {
         && root.menuEventId !== ""
         && root.timelineModel.copyTextForEvent(root.menuEventId).length > 0
     readonly property bool canRedactOthers:
-        !!app.openRoomPermissions
-        && app.openRoomPermissions.roomId === app.currentRoomId
-        && app.openRoomPermissions.redactKnown === true
-            ? app.openRoomPermissions.canRedactOthers === true
-            : (!!app.roomInfo && app.roomInfo.roomId === app.currentRoomId
+        !!pane.openRoomPermissions
+        && pane.openRoomPermissions.roomId === pane.roomId
+        && pane.openRoomPermissions.redactKnown === true
+            ? pane.openRoomPermissions.canRedactOthers === true
+            : (!!app.roomInfo && app.roomInfo.roomId === pane.roomId
                && app.roomInfo.canRedactOthers === true)
     function postForbiddenFor(eventId) {
-        var perms = app.openRoomPermissions
+        var perms = pane.openRoomPermissions
         return !!perms && perms.canSendMessages === false
             && perms.roomId === root.timelineModel.realRoomIdForEvent(eventId || "")
     }
@@ -172,6 +176,11 @@ Item {
                 parts.push(items[i].selectedText)
         return parts.join("\n")
     }
+    property int textSelectionTick: 0
+    readonly property bool textSelected: {
+        root.textSelectionTick
+        return root.dragSelectedText() !== ""
+    }
     Item {
         anchors.fill: parent
         z: 1001
@@ -180,7 +189,8 @@ Item {
         TapHandler {
             acceptedModifiers: Qt.ShiftModifier
             gesturePolicy: TapHandler.WithinBounds
-            enabled: root.rowActionsEnabled && !!root.timelineView
+            enabled: root.rowActionsEnabled && !root.textSelected
+                     && !!root.timelineView
                      && !!root.timelineView.extendMessageRangeTo
             onTapped: root.timelineView.extendMessageRangeTo(model.eventId)
         }
@@ -244,6 +254,61 @@ Item {
     readonly property bool isRoutineActivity: model.isRoutineActivity === true
     readonly property bool isCallEvent: model.isCallEvent === true
     readonly property bool isThreadKeyWait: model.threadReplyAwaitingKeys === true
+    // One predictable reading for a screen reader: author, time, content,
+    // status. It is the row's own accessible name; the interactive children
+    // (links, buttons) stay exposed beside it.
+    readonly property bool presentableRow:
+        !root.isVirtualRow && !root.isStateActivity && !root.isCallEvent
+        && !root.isThreadKeyWait
+    readonly property string rowA11ySummary: {
+        if (!root.presentableRow || !layout.visible)
+            return ""
+        var parts = [model.senderDisplayName || model.sender || "",
+                     Qt.formatDateTime(model.timestamp,
+                                       app.settings.clockTimeFormat)]
+        var content = model.body || ""
+        if (root.isGallery)
+            content = root.galleryCountLabel(root.galleryItems.length,
+                                             root.galleryAllImages())
+        else if (model.isImage === true || model.isSticker === true
+                 || model.isFile === true || model.isVideo === true
+                 || model.isAudio === true) {
+            var detail = root.mediaEmbedDetail()
+            content = root.mediaEmbedKind()
+                      + (detail.length > 0 ? " " + detail : "")
+        } else if (model.formattedBody !== undefined) {
+            // A covered spoiler must not be spoken, so ask the model for the
+            // readable text; reading formattedBody keeps this bound to the
+            // reveal state (toggleSpoilers emits that role).
+            var readable =
+                root.timelineModel.accessibleTextForEvent(model.eventId)
+            if (readable.length > 0)
+                content = readable
+        }
+        if (content.length > 0)
+            parts.push(content)
+        if (model.isOwn === true && model.status === 1)
+            parts.push(qsTr("sending…"))
+        else if (model.isOwn === true && model.status === 2)
+            parts.push(qsTr("not sent"))
+        if (model.edited === true)
+            parts.push(qsTr("(edited)"))
+        if ((model.threadRootId || "").length > 0 && !root.inThreadPanel)
+            parts.push(qsTr("in thread"))
+        var spoken = []
+        for (var i = 0; i < parts.length; ++i)
+            if (parts[i] && parts[i].length > 0)
+                spoken.push(parts[i])
+        return spoken.join(", ")
+    }
+    function announceRowSummary() {
+        if (!root.keyboardSelected || root.rowA11ySummary.length === 0)
+            return
+        // Accessible.announce needs Qt 6.8.
+        if (typeof root.Accessible.announce === "function")
+            root.Accessible.announce(root.rowA11ySummary)
+    }
+    onKeyboardSelectedChanged: root.announceRowSummary()
     readonly property bool roomActivityVisible: {
         if (isStateActivity)
             return model.stateGroupLeader !== true
@@ -258,7 +323,7 @@ Item {
     }
     readonly property var timelineModel:
         root.timelineView && root.timelineView.timelineModel
-        ? root.timelineView.timelineModel : app.timeline
+        ? root.timelineView.timelineModel : pane.timeline
     function canCancelSendAt(viewRow) {
         return root.timelineModel !== null
             && typeof root.timelineModel.canCancelSend === "function"
@@ -290,7 +355,7 @@ Item {
     }
     function showThread(rootId) {
         if (rootId && rootId.length > 0)
-            app.showThread(app.currentRoomId, rootId)
+            pane.thread.openThread(pane.roomId, rootId)
     }
     readonly property var stateActivityEntries: model.stateGroupEntries || []
     readonly property bool showsIdentity: model.showSenderIdentity === true
@@ -712,7 +777,7 @@ Item {
                 root.timelineView.scheduleHeightLayout()
         }
     }
-    readonly property string previewRoomId: app.currentRoomId || ""
+    readonly property string previewRoomId: pane.roomId || ""
     readonly property string previewOwnerKey:
         previewRoomId.length > 0 && actionKey.length > 0
         ? previewRoomId + "\u001f" + actionKey : ""
@@ -801,6 +866,8 @@ Item {
         }
         if (moreMenuItem && moreMenuItem.visible)
             moreMenuItem.close()
+        if (repliesPopupLoader.item)
+            repliesPopupLoader.item.close()
         refreshPreview()
     }
     ListView.onReused: resetForReuse()
@@ -852,6 +919,10 @@ Item {
                 root.timelineModel.toggleSpoilers(model.eventId)
             return
         }
+        if (link.indexOf("copycode:") === 0) {
+            root.copyInlineCode(decodeURIComponent(link.substring(9)))
+            return
+        }
         var linkUser = link.indexOf("mention:") === 0
             ? link.substring(8) : app.userIdFromMatrixLink(link)
         if (linkUser.length > 0) {
@@ -886,7 +957,13 @@ Item {
         helper.text = value
         helper.selectAll()
         helper.copy()
+        if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function") app.noteClipboardCopy()
         helper.destroy()
+    }
+    function copyInlineCode(code) {
+        if (!code || code.length === 0) return
+        root.copyToClipboard(code)
+        app.noticeReported(qsTr("Copied"))
     }
     readonly property bool inThreadPanel:
         root.timelineView && root.timelineView.threadContext === true
@@ -896,11 +973,11 @@ Item {
         var details = root.timelineModel.messageDetails(eventId)
         if (!details.eventId) return
         if (root.inThreadPanel) {
-            app.thread.beginReply(eventId)
+            pane.thread.beginReply(eventId)
             return
         }
         var previewText = root.timelineModel.replyPreviewForEvent(eventId)
-        app.composer.beginReply(eventId, details.senderName || details.senderId,
+        pane.composer.beginReply(eventId, details.senderName || details.senderId,
                                 (previewText || "").substring(0, 320),
                                 root.timelineModel.mediaKeyForEvent(eventId),
                                 root.threadInline ? (details.threadRootId || "")
@@ -954,7 +1031,7 @@ Item {
         if (!root.replyEligible
                 || root.timelineModel.messagePermalink(id).length === 0)
             return false
-        var perms = app.openRoomPermissions
+        var perms = pane.openRoomPermissions
         if (perms && perms.canSendMessages === false
                 && perms.roomId === root.timelineModel.realRoomIdForEvent(id))
             return false
@@ -994,7 +1071,40 @@ Item {
         border.color: AppTheme.focusRing
         z: 1000
     }
+    function isBodyTextItem(item) {
+        return !!item && (item.objectName === "messageBody"
+                          || item.objectName === "messageSegmentText")
+    }
+    // A read-only TextEdit with selectByKeyboard consumes Ctrl+Home/End as
+    // document moves; the timeline bindings own them.
+    function forwardTimelinePagingKey(event) {
+        if (event.key !== Qt.Key_Home && event.key !== Qt.Key_End)
+            return
+        const mask = Qt.ControlModifier | Qt.ShiftModifier
+                     | Qt.AltModifier | Qt.MetaModifier
+        if ((event.modifiers & mask) !== Qt.ControlModifier)
+            return
+        const view = root.timelineView
+        if (!view || !view.runKeyAction)
+            return
+        if (view.runKeyAction(event.key === Qt.Key_Home
+                              ? "timeline.jumpToStart" : "timeline.jumpToEnd"))
+            event.accepted = true
+    }
+    function clearFocusedTextSelection() {
+        const focused = root.Window.activeFocusItem
+        if (!root.isBodyTextItem(focused) || focused.selectedText === "")
+            return false
+        focused.deselect()
+        return true
+    }
     Keys.onPressed: (event) => {
+        if (event.key === Qt.Key_Escape && root.clearFocusedTextSelection()) {
+            if (root.timelineView && root.timelineView.leaveTextSelection)
+                root.timelineView.leaveTextSelection()
+            event.accepted = true
+            return
+        }
         if (root.activeFocus
                 && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
                 && (model.isImage === true || model.isSticker === true)
@@ -1030,7 +1140,9 @@ Item {
         if (model.undecryptable !== true || model.redacted)
             return false
         var kind = model.errorKind || ""
-        return kind !== "membership" && kind !== "device_trust"
+        return kind !== "membership"
+               && kind !== "sender_unverified_device"
+               && kind !== "sender_identity_changed"
                && kind !== "withheld"
     }
 
@@ -1129,6 +1241,29 @@ Item {
         root.timelineView
         && root.timelineView.navigationHighlightEventId !== undefined
         ? root.timelineView.navigationHighlightEventId : ""
+    readonly property int replyCount: model.repliesCount || 0
+    function openReplies(rows) {
+        var target = root.eventIdForActions()
+        if (target === "")
+            return
+        if (rows === undefined)
+            rows = root.timelineModel
+                ? root.timelineModel.repliesForEvent(target) : []
+        if (!rows || rows.length === 0)
+            return
+        repliesPopupLoader.active = true
+        repliesPopupLoader.item.targetEventId = target
+        repliesPopupLoader.item.rows = rows
+        repliesPopupLoader.item.open()
+    }
+    function navigateToReplyEvent(eventId) {
+        if (!eventId)
+            return
+        if (repliesPopupLoader.item)
+            repliesPopupLoader.item.close()
+        if (root.timelineView && root.timelineView.navigateToEvent)
+            root.timelineView.navigateToEvent(eventId)
+    }
     function navigateToReplyTarget() {
         var target = model.replyToEventId || ""
         if (target.length === 0)
@@ -1282,6 +1417,16 @@ Item {
                                                        : "d MMMM yyyy")
     }
 
+    // An out-of-order row loses its day divider, so its timestamp carries the day.
+    function timestampLabel(ts) {
+        if (!ts || typeof ts.getFullYear !== "function")
+            return ""
+        if (model.timestampIncludesDate === true)
+            return Qt.locale(AppLocale.name).toString(
+                ts, "d MMM, " + app.settings.clockTimeFormat)
+        return Qt.formatDateTime(ts, app.settings.clockTimeFormat)
+    }
+
     property var preview: ({ state: "none" })
     readonly property bool previewDismissed:
         root.preview ? root.preview.dismissed === true : false
@@ -1291,7 +1436,7 @@ Item {
         if (isVirtualRow || isStateActivity || isCallEvent || isThreadKeyWait
             || model.redacted || model.isImage || model.isFile
             || model.isPoll === true
-            || actionKey === "" || !app.linkPreviews.supported) {
+            || actionKey === "") {
             preview = ({ state: "none" })
             return
         }
@@ -1367,7 +1512,7 @@ Item {
                         objectName: "timelineDayDividerLabel"
                         text: virtualRow.dividerText
                         color: AppTheme.textMuted
-                        font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                        font.pixelSize: AppTheme.textMeta
                         font.weight: AppTheme.weightStrong
                         Accessible.name: text
                     }
@@ -1397,7 +1542,7 @@ Item {
                     objectName: "unreadDividerLabel"
                     text: qsTr("New messages")
                     color: AppTheme.unreadDividerInk
-                    font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                    font.pixelSize: AppTheme.textMeta
                     font.weight: AppTheme.weightStrong
                     Accessible.name: text
                 }
@@ -1456,14 +1601,14 @@ Item {
                 elide: Text.ElideRight
                 text: qsTr("A reply in a thread is waiting for keys")
                 color: AppTheme.textMuted
-                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                font.pixelSize: AppTheme.textMeta
                 font.italic: true
             }
             Label {
                 objectName: "threadKeyWaitOpen"
                 text: qsTr("Open thread")
                 color: root.inlineLinkInk
-                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                font.pixelSize: AppTheme.textMeta
                 font.underline: true
                 visible: keyWaitLine.rootId !== ""
                 MouseArea {
@@ -1477,7 +1622,7 @@ Item {
                 objectName: "threadKeyWaitRetry"
                 text: qsTr("Retry decryption")
                 color: root.inlineLinkInk
-                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                font.pixelSize: AppTheme.textMeta
                 font.underline: true
                 MouseArea {
                     anchors.fill: parent
@@ -1689,19 +1834,42 @@ Item {
                 Loader {
                     anchors.left: parent.left
                     anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.top: parent.top
                     anchors.rightMargin: 5
+                    anchors.topMargin: {
+                        var top = root.bubblePad
+                        var limit = parent.height
+                        if (active && root.timelineView
+                                && root.timelineView.contentY !== undefined) {
+                            // Context rows are upright; the main timeline reverses them.
+                            var inverted = root.mapToItem(root.timelineView, 0, 0).y
+                                > root.mapToItem(root.timelineView, 0, root.height).y
+                            var visibleTop = inverted
+                                ? root.y + root.height - root.timelineView.contentY
+                                  - root.timelineView.height
+                                : root.timelineView.contentY - root.y
+                            var visibleBottom = visibleTop + root.timelineView.height
+                            var offset = layout.y + bubbleRow.y
+                            top = Math.max(top, visibleTop - offset)
+                            limit = Math.min(limit, visibleBottom - offset)
+                        }
+                        return Math.max(0, Math.min(top,
+                                                   limit - implicitHeight))
+                    }
                     active: !root.showsIdentity && rowHover.hovered
                             && !root.selectionMode
                             && !root.compactMode && !root.smallAvatarMode
                             && !root.gutterAvatarsHidden
+                            || root.actionsVisible && !root.showsIdentity
+                               && !root.selectionMode && !root.compactMode
+                               && !root.smallAvatarMode
+                               && !root.gutterAvatarsHidden
                     sourceComponent: Label {
                         objectName: "continuationTimestamp"
-                        text: Qt.formatDateTime(model.timestamp,
-                                                app.settings.clockTimeFormat)
+                        text: root.timestampLabel(model.timestamp)
                         horizontalAlignment: Text.AlignRight
                         color: AppTheme.timestampInk
-                        font.pixelSize: AppTheme.scaled(AppTheme.textMicro)
+                        font.pixelSize: AppTheme.textMicro
                         wrapMode: Text.NoWrap
                         fontSizeMode: Text.HorizontalFit
                         minimumPixelSize: 6
@@ -1853,7 +2021,7 @@ Item {
                             color: AppTheme.userColor(model.sender || "")
                             font.pixelSize: AppTheme.scaled(
                                 root.compactMode || root.inThreadPanel
-                                ? 13 : AppTheme.fontSizeM)
+                                ? 13 : 14)
                             font.weight: Font.DemiBold
                             elide: Label.ElideRight
                             // fillWidth makes the name the one item the header
@@ -1889,14 +2057,13 @@ Item {
                                 text: model.sender
                                 textFormat: Text.PlainText
                                 color: AppTheme.textMuted
-                                font.pixelSize: AppTheme.scaled(AppTheme.textMicro)
+                                font.pixelSize: AppTheme.textMicro
                                 elide: Label.ElideMiddle
                             }
                         }
                         Label {
                             objectName: "senderTimestamp"
-                            text: Qt.formatDateTime(model.timestamp,
-                                                    app.settings.clockTimeFormat)
+                            text: root.timestampLabel(model.timestamp)
                             color: AppTheme.timestampInk
                             font.pixelSize: AppTheme.scaled(10)
                             Accessible.name: qsTr("Sent at %1").arg(text)
@@ -1953,7 +2120,7 @@ Item {
                                     text: (model.threadRootId || "").length > 0
                                           ? qsTr("in thread") : qsTr("thread")
                                     color: threadTag.ink
-                                    font.pixelSize: AppTheme.scaled(AppTheme.textMicro)
+                                    font.pixelSize: AppTheme.textMicro
                                     font.strikeout: threadTag.narrowed
                                 }
                             }
@@ -2086,7 +2253,7 @@ Item {
                                     text: model.replyToSender || qsTr("Reply")
                                     textFormat: Text.PlainText
                                     color: root.replySenderInk
-                                    font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                                    font.pixelSize: AppTheme.textMeta
                                     font.weight: AppTheme.weightStrong
                                     elide: Label.ElideRight
                                     maximumLineCount: 1
@@ -2104,7 +2271,7 @@ Item {
                                     opacity: replyHover.hovered
                                              || root.replyOnOwnBubble ? 1.0 : 0.85
                                     Behavior on opacity { NumberAnimation { duration: 90 } }
-                                    font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                                    font.pixelSize: AppTheme.textMeta
                                     elide: Label.ElideRight
                                     Layout.fillWidth: true
                                     maximumLineCount: 1
@@ -2200,7 +2367,7 @@ Item {
                         Layout.maximumWidth: root.contentInnerCap
                         sourceComponent: Component {
                             RoomCard {
-                                roomId: app.currentRoomId
+                                roomId: pane.roomId
                                 eventId: model.eventId || ""
                                 kind: model.cardKind || ""
                                 readOnly: root.readOnlyView
@@ -2240,8 +2407,12 @@ Item {
                             var fb = model.formattedBody
                             var html = (fb && fb.length > 0)
                                 ? fb
-                                : app.linkPreviews.linkifiedBody(
-                                      model.body || "")
+                                : pane.timeline.markDateTimeChips(
+                                      app.linkPreviews.linkifiedBody(
+                                          model.body || ""),
+                                      app.settings.clockTimeFormat,
+                                      "" + AppTheme.chipInfoFill,
+                                      "" + AppTheme.chipInfoInk)
                             if (model.mentionsRoom === true && root.timelineModel)
                                 html = root.timelineModel.markRoomMention(
                                            html, "" + AppTheme.roomMentionBadge,
@@ -2275,7 +2446,7 @@ Item {
                                       : AppTheme.scaled(
                                             bodyLoader.isMediaCaption ? 12
                                             : root.compactMode || root.inThreadPanel
-                                              ? 13 : AppTheme.fontSizeM),
+                                              ? 13 : 14),
                                   model.redacted || model.undecryptable === true
                                   || root.isEmoteRow)
                         sourceComponent: TextEdit {
@@ -2303,7 +2474,21 @@ Item {
                                                model.formattedBody || "")
                             selectionColor: AppTheme.textSelection
                             selectedTextColor: AppTheme.text
+                            selectByKeyboard: selectByMouse
+                            Keys.onPressed: (event) => root.forwardTimelinePagingKey(event)
+                            onSelectedTextChanged: root.textSelectionTick++
                             Accessible.name: model.body || ""
+                            Keys.onPressed: (event) => {
+                                if (!event.matches(StandardKey.Copy))
+                                    return
+                                if (bodyLabel.selectedText.length > 0) {
+                                    bodyLabel.copy()
+                                    if (typeof app !== "undefined"
+                                            && typeof app.noteClipboardCopy === "function")
+                                        app.noteClipboardCopy()
+                                }
+                                event.accepted = true
+                            }
 
                             ParagraphDirection {
                                 id: bodyDirection
@@ -2431,7 +2616,7 @@ Item {
                                                 root.mediaCaptionBody ? 12
                                                 : root.compactMode
                                                   || root.inThreadPanel
-                                                ? 13 : AppTheme.fontSizeM)
+                                                ? 13 : 14)
                                             wrapMode: Text.Wrap
                                             readOnly: true
                                             textFormat: Text.RichText
@@ -2441,9 +2626,23 @@ Item {
                                                                segmentRow.modelData.text || "")
                                             selectionColor: AppTheme.textSelection
                                             selectedTextColor: AppTheme.text
+                                            selectByKeyboard: selectByMouse
+                                            Keys.onPressed: (event) => root.forwardTimelinePagingKey(event)
+                                            onSelectedTextChanged: root.textSelectionTick++
                                             onLinkHovered: function(link) {}
                                             onLinkActivated: function(link) {
                                                 root.openMessageLink(link)
+                                            }
+                                            Keys.onPressed: (event) => {
+                                                if (!event.matches(StandardKey.Copy))
+                                                    return
+                                                if (segmentText.selectedText.length > 0) {
+                                                    segmentText.copy()
+                                                    if (typeof app !== "undefined"
+                                                            && typeof app.noteClipboardCopy === "function")
+                                                        app.noteClipboardCopy()
+                                                }
+                                                event.accepted = true
                                             }
                                             ParagraphDirection {
                                                 document: segmentText.textDocument
@@ -2555,8 +2754,10 @@ Item {
                                     var kind = model.errorKind || ""
                                     if (kind === "membership")
                                         return qsTr("Sent before you joined")
-                                    if (kind === "device_trust")
-                                        return qsTr("Sender requires a verified session")
+                                    if (kind === "sender_unverified_device")
+                                        return qsTr("Lightning's policy couldn't verify the sender's session")
+                                    if (kind === "sender_identity_changed")
+                                        return qsTr("Lightning's policy rejected the sender's changed identity")
                                     if (kind === "withheld")
                                         return qsTr("Key withheld by sender")
                                     return qsTr("Waiting for keys…")
@@ -2564,13 +2765,13 @@ Item {
                                 color: root.drawsOnOwnBubble
                                        ? root.ownBubbleSecondaryInk
                                        : AppTheme.textMuted
-                                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                                font.pixelSize: AppTheme.textMeta
                                 font.italic: true
                             }
                             Label {
                                 text: qsTr("Retry decryption")
                                 color: root.inlineLinkInk
-                                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                                font.pixelSize: AppTheme.textMeta
                                 font.underline: true
                                 MouseArea {
                                     anchors.fill: parent
@@ -2582,7 +2783,7 @@ Item {
                             Label {
                                 text: qsTr("Security settings")
                                 color: root.inlineLinkInk
-                                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                                font.pixelSize: AppTheme.textMeta
                                 font.underline: true
                                 MouseArea {
                                     anchors.fill: parent
@@ -2772,7 +2973,7 @@ Item {
                                 visible: model.isOwn && model.status === 2
                                 text: qsTr("Retry")
                                 color: root.inlineLinkInk
-                                font.pixelSize: AppTheme.scaled(AppTheme.textMicro)
+                                font.pixelSize: AppTheme.textMicro
                                 font.underline: true
                                 MouseArea {
                                     anchors.fill: parent
@@ -2789,7 +2990,7 @@ Item {
                                          && root.canCancelSendAt(index)
                                 text: qsTr("Cancel")
                                 color: root.inlineLinkInk
-                                font.pixelSize: AppTheme.scaled(AppTheme.textMicro)
+                                font.pixelSize: AppTheme.textMicro
                                 font.underline: true
                                 Accessible.role: Accessible.Button
                                 Accessible.name: qsTr("Cancel sending this message")
@@ -2806,7 +3007,7 @@ Item {
                                          && model.tooLateToCancel === true
                                 text: qsTr("Too late to cancel.")
                                 color: AppTheme.textMuted
-                                font.pixelSize: AppTheme.scaled(AppTheme.textMicro)
+                                font.pixelSize: AppTheme.textMicro
                             }
                             Label {
                                 objectName: "deleteForEveryoneLink"
@@ -2814,7 +3015,7 @@ Item {
                                          && model.tooLateToCancel === true
                                 text: qsTr("Delete for everyone")
                                 color: root.inlineLinkInk
-                                font.pixelSize: AppTheme.scaled(AppTheme.textMicro)
+                                font.pixelSize: AppTheme.textMicro
                                 font.underline: true
                                 Accessible.role: Accessible.Button
                                 Accessible.name: text
@@ -2829,7 +3030,8 @@ Item {
                                             qsTr("This removes the message for everyone in the "
                                                  + "room. It cannot be undone."),
                                             qsTr("Delete"),
-                                            function() { root.timelineModel.redactEvent(id) })
+                                            function(reason) { root.timelineModel.redactEvent(id, reason) },
+                                            true)
                                     }
                                 }
                             }
@@ -2857,7 +3059,7 @@ Item {
                                     model.isThreadRoot === true
                                         ? root.eventIdForActions() : ""
                                 readonly property string roomId:
-                                    typeof app !== "undefined" ? app.currentRoomId : ""
+                                    typeof app !== "undefined" ? pane.roomId : ""
 
                                 function refreshParticipants() {
                                     participants = (rootId !== "" && roomId !== "")
@@ -3078,8 +3280,8 @@ Item {
                     IconButton {
                         id: threadStartButton
                         objectName: "messageThreadReplyButton"
-                        visible: !root.inThreadPanel && !!app.thread
-                                 && app.thread.supported && !root.postForbidden
+                        visible: !root.inThreadPanel && !!pane.thread
+                                 && pane.thread.supported && !root.postForbidden
                         implicitWidth: 28; implicitHeight: 28
                         radius: AppTheme.radiusControl
                         iconName: "forum"
@@ -3119,7 +3321,7 @@ Item {
                         }
                         onClicked: {
                             var id = root.eventIdForActions()
-                            app.composer.beginEdit(
+                            pane.composer.beginEdit(
                                 id,
                                 root.timelineModel.visibleTextForEvent(id),
                                 root.timelineModel.sanitizedHtmlForEvent(id),
@@ -3337,7 +3539,7 @@ Item {
                                 color: modelData.byMe
                                        ? AppTheme.reactionSelectedInk
                                        : AppTheme.reactionInk
-                                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                                font.pixelSize: AppTheme.textMeta
                                 font.weight: AppTheme.weightBold
                                 verticalAlignment: Text.AlignVCenter
                             }
@@ -3440,6 +3642,86 @@ Item {
                     Accessible.name: qsTr("Add reaction")
                     Accessible.onPressAction: reactionAddChip.activate()
                 }
+            }
+        }
+
+        Loader {
+            id: repliesChipLoader
+            objectName: "messageRepliesChipLoader"
+            readonly property bool followsOwnBubble:
+                root.bubbleMode && model.isOwn === true
+            active: root.replyCount > 0 && !model.redacted
+            visible: active
+            Layout.preferredWidth: item ? item.implicitWidth : 0
+            Layout.alignment: Qt.AlignLeft
+            Layout.leftMargin: repliesChipLoader.followsOwnBubble
+                ? Math.max(root.avatarGutterWidth, bubble.logicalX)
+                : root.avatarGutterWidth
+            Layout.topMargin: AppTheme.spacingXS
+            sourceComponent: Rectangle {
+                id: repliesChip
+                objectName: "messageRepliesChip"
+                readonly property color baseFill: AppTheme.reactionBackground
+                color: repliesChipHover.hovered
+                       ? (AppTheme.dark ? Qt.lighter(baseFill, 1.35)
+                                        : Qt.darker(baseFill, 1.07))
+                       : baseFill
+                Behavior on color { ColorAnimation { duration: 80 } }
+                radius: AppTheme.radiusPill
+                border.width: 1
+                border.color: repliesChipHover.hovered
+                              ? (AppTheme.dark ? AppTheme.borderStrong
+                                               : AppTheme.textMuted)
+                              : AppTheme.reactionBorder
+                implicitWidth: repliesChipRow.implicitWidth + 14
+                implicitHeight: Math.max(AppTheme.scaled(22),
+                                         repliesChipRow.implicitHeight + 4)
+                activeFocusOnTab: true
+                function activate() { root.openReplies() }
+                HoverHandler { id: repliesChipHover }
+                Keys.onReturnPressed: (event) => {
+                    repliesChip.activate(); event.accepted = true
+                }
+                Keys.onEnterPressed: (event) => {
+                    repliesChip.activate(); event.accepted = true
+                }
+                Keys.onSpacePressed: (event) => {
+                    repliesChip.activate(); event.accepted = true
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    visible: repliesChip.activeFocus
+                    color: "transparent"
+                    radius: repliesChip.radius
+                    border.width: 2
+                    border.color: AppTheme.focusRing
+                }
+                RowLayout {
+                    id: repliesChipRow
+                    anchors.centerIn: parent
+                    spacing: 4
+                    Icon {
+                        name: "forum"
+                        size: AppTheme.scaled(13)
+                        color: AppTheme.textMuted
+                        Layout.alignment: Qt.AlignVCenter
+                    }
+                    Label {
+                        objectName: "messageRepliesChipLabel"
+                        text: qsTr("Replies (%1)").arg(root.replyCount)
+                        color: AppTheme.textSecondary
+                        font.pixelSize: AppTheme.textMeta
+                        Layout.alignment: Qt.AlignVCenter
+                    }
+                }
+                TapHandler {
+                    enabled: root.rowActionsEnabled
+                    cursorShape: Qt.PointingHandCursor
+                    onTapped: repliesChip.activate()
+                }
+                Accessible.role: Accessible.Button
+                Accessible.name: qsTr("View replies")
+                Accessible.onPressAction: repliesChip.activate()
             }
         }
 
@@ -3892,6 +4174,20 @@ Item {
                 mediaSpoiler: model.mediaSpoiler === true
             })
     }
+    property var expiryDialogItem: null
+    function openExpiryDialog(ids, threadRootId) {
+        if (!ids || ids.length === 0)
+            return
+        if (!expiryDialogItem)
+            expiryDialogItem = expiryDialogComponent.createObject(root)
+        const account = app.accounts && app.accounts.activeUserId
+                        ? app.accounts.activeUserId
+                        : (app.messageExpiry ? app.messageExpiry.accountUserId
+                                             : "")
+        expiryDialogItem.openFor(
+            root.timelineModel.realRoomIdForEvent(ids[0]), ids,
+            threadRootId || "", account)
+    }
     function deleteThisMessage() {
         var id = root.menuEventId
         if (id === "" || !root.timelineModel.canRedactEvent(
@@ -3903,7 +4199,8 @@ Item {
                 qsTr("This removes the message for everyone in the "
                      + "room. It cannot be undone."),
                 qsTr("Delete"),
-                function() { root.timelineModel.redactEvent(id) })
+                function(reason) { root.timelineModel.redactEvent(id, reason) },
+                true)
             return
         }
         root.confirmDestructive(
@@ -3912,7 +4209,8 @@ Item {
                  + "room. It cannot be undone.")
                 .arg(model.senderDisplayName || model.sender || ""),
             qsTr("Remove"),
-            function() { root.timelineModel.redactEvent(id) })
+            function(reason) { root.timelineModel.redactEvent(id, reason) },
+            true)
     }
     function copyDragSelection() {
         if (!root.inDragSelection)
@@ -3954,7 +4252,7 @@ Item {
         } else {
             const details = root.timelineModel.messageDetails(root.menuEventId)
             const threadRootId = root.inThreadPanel
-                  ? app.thread.rootEventId : (details.threadRootId || "")
+                  ? pane.thread.rootEventId : (details.threadRootId || "")
             app.savedMessages.save(roomId, root.menuEventId, threadRootId)
         }
     }
@@ -3970,7 +4268,7 @@ Item {
             return true
         case "timeline.editMessage":
             if (root.timelineModel.canEditEvent(root.menuEventId))
-                app.composer.beginEdit(root.menuEventId,
+                pane.composer.beginEdit(root.menuEventId,
                     root.timelineModel.visibleTextForEvent(root.menuEventId),
                     root.timelineModel.sanitizedHtmlForEvent(root.menuEventId),
                     root.timelineModel.roomId)
@@ -3981,12 +4279,12 @@ Item {
                 openReactionPickerFor(root.menuEventId, bubbleRow, true)
             return true
         case "timeline.pinMessage":
-            if (!root.inThreadPanel && app.pinned) {
-                if (app.pinned.canTogglePin(root.menuEventId, false))
-                    app.pinned.unpin(root.menuEventId)
+            if (!root.inThreadPanel && pane.pinned) {
+                if (pane.pinned.canTogglePin(root.menuEventId, false))
+                    pane.pinned.unpin(root.menuEventId)
                 else if (model.redacted !== true
-                         && app.pinned.canTogglePin(root.menuEventId, true))
-                    app.pinned.pin(root.menuEventId)
+                         && pane.pinned.canTogglePin(root.menuEventId, true))
+                    pane.pinned.pin(root.menuEventId)
             }
             return true
         case "timeline.forwardMessage": beginForward(); return true
@@ -4008,13 +4306,15 @@ Item {
         return false
     }
     property var confirmDialogItem: null
-    function confirmDestructive(title, body, acceptText, action) {
+    function confirmDestructive(title, body, acceptText, action, askReason) {
         if (!confirmDialogItem)
             confirmDialogItem = confirmDialogComponent.createObject(root)
         confirmDialogItem.heading = title
         confirmDialogItem.body = body
         confirmDialogItem.acceptText = acceptText
         confirmDialogItem.action = action
+        confirmDialogItem.askReason = askReason === true
+        confirmDialogItem.reasonText = ""
         confirmDialogItem.open()
     }
     Component {
@@ -4033,15 +4333,27 @@ Item {
             property string body: ""
             property string acceptText: ""
             property var action: null
+            property bool askReason: false
+            property alias reasonText: reasonField.text
             onOpened: confirmCancelButton.forceActiveFocus()
             title: destructiveConfirm.heading
             contentItem: ColumnLayout {
                 spacing: AppTheme.spacing12
                 Label {
+                    font.pixelSize: AppTheme.textBody
                     Layout.fillWidth: true
                     textFormat: Text.PlainText
                     wrapMode: Text.WordWrap
                     text: destructiveConfirm.body
+                }
+                AppTextField {
+                    id: reasonField
+                    objectName: "messageRedactionReason"
+                    visible: destructiveConfirm.askReason
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: visible ? implicitHeight : 0
+                    placeholderText: qsTr("Reason (optional)")
+                    Accessible.name: qsTr("Reason for deleting messages")
                 }
                 RowLayout {
                     Layout.fillWidth: true
@@ -4059,9 +4371,11 @@ Item {
                         kind: "dangerPrimary"
                         text: destructiveConfirm.acceptText
                         onClicked: {
+                            var reason = destructiveConfirm.askReason
+                                         ? reasonField.text.trim() : ""
                             destructiveConfirm.close()
                             if (destructiveConfirm.action)
-                                destructiveConfirm.action()
+                                destructiveConfirm.action(reason)
                         }
                     }
                 }
@@ -4127,31 +4441,31 @@ Item {
             }
             Shortcut {
                 sequence: moreMenu.menuKeys.reply
-                enabled: moreMenu.opened
+                enabled: moreMenu.opened && !app.appLock.locked
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(replyMenuItem)
             }
             Shortcut {
                 sequence: moreMenu.menuKeys.replyInThread
-                enabled: moreMenu.opened
+                enabled: moreMenu.opened && !app.appLock.locked
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(replyInThreadMenuItem)
             }
             Shortcut {
                 sequence: moreMenu.menuKeys.edit
-                enabled: moreMenu.opened
+                enabled: moreMenu.opened && !app.appLock.locked
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(editMenuItem)
             }
             Shortcut {
                 sequence: moreMenu.menuKeys.save
-                enabled: moreMenu.opened
+                enabled: moreMenu.opened && !app.appLock.locked
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(saveMenuItem)
             }
             Shortcut {
                 sequence: moreMenu.menuKeys.copyText
-                enabled: moreMenu.opened
+                enabled: moreMenu.opened && !app.appLock.locked
                 context: Qt.ApplicationShortcut
                 onActivated: copySelectionMenuItem.visible
                              ? moreMenu.runItem(copySelectionMenuItem)
@@ -4159,37 +4473,37 @@ Item {
             }
             Shortcut {
                 sequence: moreMenu.menuKeys.copyMessages
-                enabled: moreMenu.opened
+                enabled: moreMenu.opened && !app.appLock.locked
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(copyMessagesMenuItem)
             }
             Shortcut {
                 sequence: moreMenu.menuKeys.copyImage
-                enabled: moreMenu.opened
+                enabled: moreMenu.opened && !app.appLock.locked
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(copyImageMenuItem)
             }
             Shortcut {
                 sequence: moreMenu.menuKeys.copyUserId
-                enabled: moreMenu.opened
+                enabled: moreMenu.opened && !app.appLock.locked
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(copyUserIdMenuItem)
             }
             Shortcut {
                 sequence: moreMenu.menuKeys.viewDetails
-                enabled: moreMenu.opened
+                enabled: moreMenu.opened && !app.appLock.locked
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(viewDetailsMenuItem)
             }
             Shortcut {
                 sequence: moreMenu.menuKeys.viewSource
-                enabled: moreMenu.opened
+                enabled: moreMenu.opened && !app.appLock.locked
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(viewSourceMenuItem)
             }
             Shortcut {
                 sequence: moreMenu.menuKeys.forward
-                enabled: moreMenu.opened
+                enabled: moreMenu.opened && !app.appLock.locked
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(forwardMenuItem)
             }
@@ -4256,11 +4570,20 @@ Item {
                 onTriggered: root.replyInThread(root.menuEventId)
             }
             AppMenuItem {
+                id: viewRepliesMenuItem
+                objectName: "viewRepliesMenuItem"
+                iconName: "forum"
+                text: qsTr("View replies")
+                visible: root.replyCount > 0 && model.redacted !== true
+                enabled: visible
+                onTriggered: root.openReplies()
+            }
+            AppMenuItem {
                 iconName: "arrow_forward"
                 text: qsTr("Open in room")
                 visible: root.inThreadPanel
                 enabled: root.menuEventId !== ""
-                onTriggered: app.pagination.jumpToEvent(
+                onTriggered: pane.pagination.jumpToEvent(
                     root.menuEventId)
             }
             AppMenuItem {
@@ -4271,7 +4594,7 @@ Item {
                 accel: moreMenu.menuKeys.edit
                 enabled: root.timelineModel.canEditEvent(root.menuEventId)
                 visible: enabled
-                onTriggered: app.composer.beginEdit(
+                onTriggered: pane.composer.beginEdit(
                     root.menuEventId,
                     root.timelineModel.visibleTextForEvent(root.menuEventId),
                     root.timelineModel.sanitizedHtmlForEvent(root.menuEventId),
@@ -4281,19 +4604,19 @@ Item {
             AppMenuItem {
                 iconName: "push_pin"
                 text: qsTr("Pin message")
-                visible: !root.inThreadPanel && app.pinned
+                visible: !root.inThreadPanel && pane.pinned
                          && model.redacted !== true
-                         && app.pinned.revision >= 0
-                         && app.pinned.canTogglePin(root.menuEventId, true)
-                onTriggered: app.pinned.pin(root.menuEventId)
+                         && pane.pinned.revision >= 0
+                         && pane.pinned.canTogglePin(root.menuEventId, true)
+                onTriggered: pane.pinned.pin(root.menuEventId)
             }
             AppMenuItem {
                 iconName: "close"
                 text: qsTr("Unpin message")
-                visible: !root.inThreadPanel && app.pinned
-                         && app.pinned.revision >= 0
-                         && app.pinned.canTogglePin(root.menuEventId, false)
-                onTriggered: app.pinned.unpin(root.menuEventId)
+                visible: !root.inThreadPanel && pane.pinned
+                         && pane.pinned.revision >= 0
+                         && pane.pinned.canTogglePin(root.menuEventId, false)
+                onTriggered: pane.pinned.unpin(root.menuEventId)
             }
             AppMenuItem {
                 id: saveMenuItem
@@ -4331,7 +4654,7 @@ Item {
                 function remindAt(preset) {
                     const details = root.timelineModel.messageDetails(root.menuEventId)
                     const threadRootId = root.inThreadPanel
-                          ? app.thread.rootEventId : (details.threadRootId || "")
+                          ? pane.thread.rootEventId : (details.threadRootId || "")
                     app.reminders.remind(targetRoom, root.menuEventId, threadRootId,
                                          app.reminders.presetTime(preset))
                 }
@@ -4360,6 +4683,31 @@ Item {
                                                           root.menuEventId)
             }
             AppMenuItem {
+                id: removeLaterMenuItem
+                objectName: "removeLaterMenuItem"
+                iconName: "schedule"
+                readonly property string targetRoom:
+                    root.timelineModel.realRoomIdForEvent(root.menuEventId)
+                readonly property string threadRootId:
+                    root.inThreadPanel
+                    ? (app.thread.rootEventId || "")
+                    : (root.timelineModel.messageDetails(
+                           root.menuEventId).threadRootId || "")
+                readonly property bool eligible:
+                    !!app.messageExpiry && !!app.settings
+                    && app.settings.labsMessageExpiry === true
+                    && app.messageExpiry.revision >= 0
+                    && root.menuEventId.length > 0
+                    && app.messageExpiry.canSchedule(targetRoom,
+                                                     root.menuEventId,
+                                                     threadRootId)
+                text: qsTr("Remove later…")
+                visible: eligible
+                enabled: visible
+                onTriggered: root.openExpiryDialog([root.menuEventId],
+                                                  threadRootId)
+            }
+            AppMenuItem {
                 id: needsReplyMenuItem
                 objectName: "needsReplyMenuItem"
                 iconName: "flag"
@@ -4369,7 +4717,7 @@ Item {
                 function markAs(state) {
                     const details = root.timelineModel.messageDetails(root.menuEventId)
                     const threadRootId = root.inThreadPanel
-                          ? app.thread.rootEventId : (details.threadRootId || "")
+                          ? pane.thread.rootEventId : (details.threadRootId || "")
                     app.followUps.setState(remindMenuItem.targetRoom, root.menuEventId,
                                            threadRootId, state)
                 }
@@ -4421,6 +4769,15 @@ Item {
                 enabled: root.timelineModel.messagePermalink(
                              root.menuEventId).length > 0
                 onTriggered: root.copyMessageLink()
+            }
+            AppMenuItem {
+                objectName: "messageBacklinksMenuItem"
+                iconName: "forum"
+                text: qsTr("References to this message")
+                visible: root.menuEventId !== ""
+                         && !root.timelineModel.messageDetails(
+                             root.menuEventId).redacted
+                onTriggered: root.openBacklinks()
             }
             AppMenuItem {
                 objectName: "exportMessageMenuItem"
@@ -4484,10 +4841,10 @@ Item {
                          && app.stickers.available
                          && (app.stickers.revision >= 0)
                          && app.stickers.canSaveToRoom(
-                                app.currentRoomId, model.mediaMxc || "")
+                                pane.roomId, model.mediaMxc || "")
                 enabled: visible
                 onTriggered: app.stickers.saveStickerToRoom(
-                    app.currentRoomId, model.mediaMxc || "",
+                    pane.roomId, model.mediaMxc || "",
                     model.body || "", model.mediaMimetype || "",
                     model.mediaWidth || 0, model.mediaHeight || 0,
                     model.mediaSize || 0)
@@ -4582,7 +4939,7 @@ Item {
                          && !root.roomEncrypted
                          && !!app.backdrops
                 enabled: visible && root.menuEventId !== ""
-                onTriggered: app.backdrops.useMessageImage(app.currentRoomId,
+                onTriggered: app.backdrops.useMessageImage(pane.roomId,
                                                            model.mediaKey || "")
             }
             AppMenuSeparator { }
@@ -4641,7 +4998,7 @@ Item {
                 text: qsTr("Remove edits")
                 enabled: model.edited === true
                          && root.timelineModel.canEditEvent(root.menuEventId)
-                         && app.composer.canRemoveEdits()
+                         && pane.composer.canRemoveEdits()
                 visible: enabled
                 onTriggered: {
                     var id = root.menuEventId
@@ -4651,7 +5008,7 @@ Item {
                              + "so the message returns to its original text. "
                              + "It cannot be undone."),
                         qsTr("Remove edits"),
-                        function() { app.composer.removeEdits(id) })
+                        function() { pane.composer.removeEdits(id) })
                 }
             }
             AppMenuItem {
@@ -4664,13 +5021,13 @@ Item {
                 onTriggered: {
                     var id = root.menuEventId
                     var rootId = root.inThreadPanel
-                                 ? (app.thread.rootEventId || "") : ""
+                                 ? (pane.thread.rootEventId || "") : ""
                     root.confirmDestructive(
                         qsTr("End poll?"),
                         qsTr("This closes voting and publishes the result. "
                              + "A poll cannot be reopened."),
                         qsTr("End poll"),
-                        function() { app.composer.endPoll(id, rootId) })
+                        function() { pane.composer.endPoll(id, rootId) })
                 }
             }
             AppMenuSeparator {
@@ -4761,6 +5118,21 @@ Item {
             eventSourceDialogItem = eventSourceDialogComponent.createObject(root)
         eventSourceDialogItem.openFor(root.timelineModel, eventId)
     }
+    property var backlinksDialogItem: null
+    function openBacklinks() {
+        if (root.menuEventId === "")
+            return
+        const roomId = root.timelineModel.realRoomIdForEvent(root.menuEventId)
+        if (!roomId || roomId.length === 0)
+            return
+        if (!backlinksDialogItem)
+            backlinksDialogItem = backlinksDialogComponent.createObject(root)
+        backlinksDialogItem.openFor(roomId, root.menuEventId)
+    }
+    Component {
+        id: backlinksDialogComponent
+        MessageBacklinksDialog {}
+    }
     property var handoffDialogItem: null
     function openHandoff() {
         if (root.menuEventId === "" || !root.copyableText)
@@ -4776,6 +5148,10 @@ Item {
     Component {
         id: handoffDialogComponent
         HandoffDialog {}
+    }
+    Component {
+        id: expiryDialogComponent
+        MessageExpiryDialog {}
     }
     property var detailsDialogItem: null
     Component {
@@ -4812,11 +5188,13 @@ Item {
                             visible: modelData[1] !== ""
                             Layout.fillWidth: true
                             Label {
+                                font.pixelSize: AppTheme.textBody
                                 text: modelData[0]
                                 color: AppTheme.textMuted
                                 Layout.preferredWidth: 110
                             }
                             Label {
+                                font.pixelSize: AppTheme.textBody
                                 text: modelData[1]
                                 color: AppTheme.text
                                 wrapMode: Text.WrapAnywhere
@@ -4830,10 +5208,11 @@ Item {
     }
 
     Connections {
-        target: app
-        function onCurrentRoomIdChanged() {
+        target: pane
+        function onTargetChanged() {
             if (root.moreMenuItem) root.moreMenuItem.close()
             if (root.detailsDialogItem) root.detailsDialogItem.close()
+            if (root.expiryDialogItem) root.expiryDialogItem.close()
             root.menuEventId = ""
         }
     }
@@ -5053,6 +5432,11 @@ Item {
             Component.onCompleted: if (holdState) heldSt = liveSt
             readonly property string st: heldSt !== "" ? heldSt : liveSt
             readonly property bool dismissible: st === "loaded" || st === "failed"
+            readonly property string contextTitle:
+                (p.owner ? p.owner + "/" + p.repo : p.repo || "")
+                + " #" + (p.number || "")
+            readonly property string contextKind:
+                p.kind === "pull" ? qsTr("Pull request") : qsTr("Issue")
             readonly property string previewAnimation:
                 p.isGif === true && MotionPolicy.allowed
                 ? app.mediaBridge.previewAnimatedSource(p.imageSource || "",
@@ -5082,7 +5466,7 @@ Item {
             }
             readonly property real fullW:
                 Math.min(400, root.contentInnerCap)
-            implicitWidth: st === "requires_action"
+            implicitWidth: st === "requires_action" || st === "context"
                            ? Math.min(fullW,
                                       cardCol.implicitWidth
                                       + AppTheme.spacingM + AppTheme.spacingS)
@@ -5150,6 +5534,64 @@ Item {
                 spacing: 4
 
                 Loader {
+                    objectName: "issueContextLoader"
+                    active: card.st === "context"
+                    visible: active
+                    Layout.fillWidth: true
+                    sourceComponent: RowLayout {
+                        id: issueContextRow
+                        spacing: AppTheme.spacing6
+                        Icon {
+                            name: "link"
+                            size: 14
+                            color: AppTheme.textMuted
+                            Layout.alignment: Qt.AlignVCenter
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
+                            Label {
+                                objectName: "issueContextTitle"
+                                text: card.contextKind + " · " + card.contextTitle
+                                color: AppTheme.stormText
+                                font.pixelSize: AppTheme.textMeta
+                                font.weight: AppTheme.weightStrong
+                                elide: Label.ElideRight
+                                Layout.fillWidth: true
+                            }
+                            Label {
+                                objectName: "issueContextEgress"
+                                text: qsTr("No request was made. Opening it shows the site your IP address.")
+                                color: AppTheme.textMuted
+                                font.pixelSize: AppTheme.textMicro
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+                        }
+                        AppButton {
+                            objectName: "issueContextPreviewButton"
+                            visible: app.linkPreviews.supported
+                            text: qsTr("Preview")
+                            size: "sm"
+                            minWidth: 0
+                            Accessible.name: qsTr("Load a link preview from this site")
+                            Layout.alignment: Qt.AlignVCenter
+                            onClicked: app.linkPreviews.requestPreview(
+                                           root.previewOwnerKey)
+                        }
+                        AppButton {
+                            objectName: "issueContextOpenButton"
+                            text: qsTr("Open")
+                            size: "sm"
+                            minWidth: 0
+                            Accessible.name: qsTr("Open this issue or pull request in the browser")
+                            Layout.alignment: Qt.AlignVCenter
+                            onClicked: app.media.openWebUrl(card.p.url)
+                        }
+                    }
+                }
+
+                Loader {
                     active: card.st === "requires_action"
                     visible: active
                     Layout.fillWidth: true
@@ -5180,7 +5622,7 @@ Item {
                                 objectName: "linkPreviewConsentHost"
                                 text: card.p.host || ""
                                 color: AppTheme.link
-                                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                                font.pixelSize: AppTheme.textMeta
                                 font.weight: AppTheme.weightStrong
                                 elide: Label.ElideRight
                                 Layout.fillWidth: true
@@ -5200,7 +5642,7 @@ Item {
                                       : qsTr("Your server loads it — or directly, your IP")
                                 color: root.roomEncrypted ? AppTheme.warning
                                                           : AppTheme.textMuted
-                                font.pixelSize: AppTheme.scaled(AppTheme.textMicro)
+                                font.pixelSize: AppTheme.textMicro
                                 wrapMode: Text.WordWrap
                                 elide: Label.ElideNone
                                 Layout.fillWidth: true
@@ -5267,7 +5709,7 @@ Item {
                             Label {
                                 text: qsTr("Preview unavailable")
                                 color: AppTheme.textMuted
-                                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                                font.pixelSize: AppTheme.textMeta
                                 Layout.fillWidth: true
                             }
                         }
@@ -5377,7 +5819,7 @@ Item {
                                 textFormat: Text.PlainText
                                 text: root.linkMediaSummary()
                                 color: AppTheme.text
-                                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                                font.pixelSize: AppTheme.textMeta
                                 font.weight: AppTheme.weightStrong
                                 elide: Label.ElideMiddle
                             }
@@ -5387,7 +5829,7 @@ Item {
                                      && (card.p.siteName || "").length > 0
                             text: card.p.siteName || ""
                             color: AppTheme.textMuted
-                            font.pixelSize: AppTheme.scaled(AppTheme.textMicro)
+                            font.pixelSize: AppTheme.textMicro
                             elide: Label.ElideRight
                             Layout.fillWidth: true
                         }
@@ -5396,7 +5838,7 @@ Item {
                                      && (card.p.title || "").length > 0
                             text: card.p.title || ""
                             color: AppTheme.embedText
-                            font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                            font.pixelSize: AppTheme.textMeta
                             font.weight: AppTheme.weightStrong
                             wrapMode: Text.WordWrap
                             maximumLineCount: 2
@@ -5408,7 +5850,7 @@ Item {
                                      && (card.p.description || "").length > 0
                             text: card.p.description || ""
                             color: AppTheme.textMuted
-                            font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                            font.pixelSize: AppTheme.textMeta
                             lineHeight: AppTheme.lineHeightBody
                             lineHeightMode: Text.ProportionalHeight
                             wrapMode: Text.WordWrap
@@ -5419,7 +5861,7 @@ Item {
                         Label {
                             text: card.p.host || ""
                             color: AppTheme.link
-                            font.pixelSize: AppTheme.scaled(AppTheme.textMicro)
+                            font.pixelSize: AppTheme.textMicro
                             elide: Label.ElideRight
                             Layout.fillWidth: true
                         }
@@ -5460,8 +5902,28 @@ Item {
                     height: imageGrid.tile
                     radius: AppTheme.radiusSm
                     color: AppTheme.embedSurface
-                    border.color: highlighted ? AppTheme.accent : AppTheme.border
-                    border.width: highlighted ? 2 : 1
+                    border.color: activeFocus ? AppTheme.focusRing
+                                  : highlighted ? AppTheme.accent : AppTheme.border
+                    border.width: activeFocus || highlighted ? 2 : 1
+                    activeFocusOnTab: root.rowActionsEnabled && !hiddenNow
+                    Keys.onPressed: (event) => {
+                        const activates = event.key === Qt.Key_Return
+                            || event.key === Qt.Key_Enter
+                            || event.key === Qt.Key_Space
+                        const opensMenu = event.key === Qt.Key_Menu
+                            || (event.key === Qt.Key_F10
+                                && (event.modifiers & Qt.ShiftModifier))
+                        if (!activates && !opensMenu)
+                            return
+                        event.accepted = true
+                        if (!root.rowActionsEnabled)
+                            return
+                        if (activates)
+                            gridTile.activate()
+                        else
+                            gridTile.openMenu(gridTile.width / 2,
+                                              gridTile.height / 2)
+                    }
 
                     readonly property string eventId: modelData.eventId || ""
                     readonly property string stableId: modelData.stableId || ""
@@ -5531,6 +5993,8 @@ Item {
                     }
 
                     function activate() {
+                        if (!root.rowActionsEnabled || gridTile.hiddenNow)
+                            return
                         if (gridTile.failed && gridTile.usesBridge) {
                             app.mediaBridge.retry(gridTile.fetchKind + ":" + gridTile.key)
                             gridTile.failed = false
@@ -5546,6 +6010,8 @@ Item {
                     }
                     // The menu is the member's own row's, so it acts on that event.
                     function openMenu(x, y) {
+                        if (!root.rowActionsEnabled)
+                            return
                         var target = root.imageGridMemberDelegate(gridTile.stableId)
                         if (!target || !target.openContextMenu)
                             return
@@ -5554,8 +6020,11 @@ Item {
                     }
 
                     Accessible.role: Accessible.Button
-                    Accessible.name: (modelData.filename || "").length > 0
-                                     ? modelData.filename : qsTr("Image")
+                    Accessible.name: qsTranslate("ImageViewerOverlay",
+                                                 "Image %1 of %2")
+                                         .arg(index + 1)
+                                         .arg(imageGrid.items.length)
+                    Accessible.description: modelData.filename || ""
                     Accessible.onPressAction: gridTile.activate()
 
                     Image {
@@ -5864,7 +6333,7 @@ Item {
                                 text: galleryFile.modelData.filename || qsTr("File")
                                 textFormat: Text.PlainText
                                 color: AppTheme.text
-                                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                                font.pixelSize: AppTheme.textMeta
                                 elide: Label.ElideMiddle
                                 Layout.fillWidth: true
                             }
@@ -5872,7 +6341,7 @@ Item {
                                 text: root.embedSizeText(galleryFile.modelData.size || 0)
                                 visible: text.length > 0
                                 color: AppTheme.textMuted
-                                font.pixelSize: AppTheme.scaled(AppTheme.textMicro)
+                                font.pixelSize: AppTheme.textMicro
                             }
                             IconButton {
                                 visible: app.mediaBridge.supported
@@ -6358,7 +6827,7 @@ Item {
                          : qsTr("Image failed to load — click to retry"))
                       : qsTr("Image unavailable")
                 color: AppTheme.textMuted
-                font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                font.pixelSize: AppTheme.textMeta
                 visible: !root.mediaHidden
                          && (img.status === Image.Error
                              || imageBox.bridgeFailed)
@@ -6563,7 +7032,7 @@ Item {
                         horizontalAlignment: Text.AlignHCenter
                         text: qsTr("Retry")
                         color: AppTheme.textMuted
-                        font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                        font.pixelSize: AppTheme.textMeta
                         elide: Text.ElideRight
                         maximumLineCount: 1
                     }
@@ -6825,7 +7294,7 @@ Item {
                     text: model.mediaFilename || model.body || qsTr("Video")
                     textFormat: Text.PlainText
                     color: AppTheme.textMuted
-                    font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                    font.pixelSize: AppTheme.textMeta
                     elide: Label.ElideMiddle
                 }
             }
@@ -6889,7 +7358,7 @@ Item {
                     text: qsTr("Resume from %1")
                           .arg(AppTheme.clockPosition(videoBox.resumeMs))
                     color: AppTheme.scrimInk
-                    font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                    font.pixelSize: AppTheme.textMeta
                     font.weight: AppTheme.weightStrong
                     elide: Label.ElideRight
                 }
@@ -7032,7 +7501,7 @@ Item {
             inBubble: root.bubbleMode
             mediaKey: model.mediaKey || ""
             eventId: model.eventId || root.actionKey
-            roomId: typeof app !== "undefined" ? app.currentRoomId : ""
+            roomId: typeof app !== "undefined" ? pane.roomId : ""
             senderName: model.senderDisplayName || model.sender || ""
             senderId: model.sender || ""
             senderAvatarMxc: model.senderAvatarMxc || ""
@@ -7165,7 +7634,7 @@ Item {
                         text: model.mediaFilename || model.body || qsTr("File")
                         textFormat: Text.PlainText
                         color: AppTheme.text
-                        font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                        font.pixelSize: AppTheme.textMeta
                         font.weight: AppTheme.weightStrong
                         elide: Label.ElideMiddle
                         Layout.fillWidth: true
@@ -7192,7 +7661,7 @@ Item {
                                ? AppTheme.danger
                                : fileCard.savedFlash ? AppTheme.success
                                : AppTheme.textMuted
-                        font.pixelSize: AppTheme.scaled(AppTheme.textMicro)
+                        font.pixelSize: AppTheme.textMicro
                         elide: Label.ElideRight
                         Layout.fillWidth: true
                     }
@@ -7451,9 +7920,9 @@ Item {
                 Math.max(1, model.pollMaxSelections || 1)
             readonly property bool multiSelect: maxSelections > 1
             readonly property bool canVote:
-                !pollEnded && !root.readOnlyView && app.composer.pollsSupported()
+                !pollEnded && !root.readOnlyView && pane.composer.pollsSupported()
             readonly property string pollThreadRoot:
-                root.inThreadPanel ? (app.thread.rootEventId || "") : ""
+                root.inThreadPanel ? (pane.thread.rootEventId || "") : ""
             readonly property int totalVotes: {
                 var sum = 0
                 for (var i = 0; i < pollAnswers.length; ++i)
@@ -7461,6 +7930,15 @@ Item {
                 return sum
             }
             property var pendingSelection: null
+            // The latest intent stays rendered until the served tally matches.
+            property bool votePendingFailed: false
+            property bool voteConfirmed: false
+            // The SDK could not withdraw it: it may still go out, so no retry.
+            property bool voteMayStillSend: false
+            // The UI timer elapsed with no outcome; the send may still land.
+            property bool voteDelayed: false
+            // The op id of the latest request; an older result never settles it.
+            property var voteOp: 0
             property bool capHintShown: false
             function echoedSelection() {
                 var ids = []
@@ -7468,25 +7946,140 @@ Item {
                     if (pollAnswers[i].byMe) ids.push(pollAnswers[i].id)
                 return ids
             }
-            function ownSelection() {
-                return pendingSelection !== null
-                       ? pendingSelection.slice() : echoedSelection()
-            }
             function sameSet(a, b) {
                 if (a.length !== b.length) return false
                 for (var i = 0; i < a.length; ++i)
                     if (b.indexOf(a[i]) < 0) return false
                 return true
             }
+            function ownSelection() {
+                return pendingSelection !== null
+                       ? pendingSelection.slice() : echoedSelection()
+            }
+            function iChose(answerId) {
+                return ownSelection().indexOf(answerId) >= 0
+            }
+            // What the screen reader was last told about this vote; tests read it.
+            property string lastVoteAnnouncement: ""
+            function announceVote(text) {
+                pollCard.lastVoteAnnouncement = text
+                // Accessible.announce needs Qt 6.8.
+                if (typeof pollCard.Accessible.announce === "function")
+                    pollCard.Accessible.announce(text)
+            }
+            function clearPending() {
+                pendingSelection = null
+                voteOp = 0
+                votePendingFailed = false
+                voteConfirmed = false
+                voteMayStillSend = false
+                voteDelayed = false
+            }
+            // The sent intent retires only when the served tally agrees; until
+            // then the intended selection still drives the checked state.
+            function retirePendingIfTallyCaughtUp() {
+                if (pendingSelection === null) return
+                if (sameSet(echoedSelection(), pendingSelection))
+                    clearPending()
+            }
+            function requestVote(eventId, selection) {
+                pendingSelection = selection.slice()
+                votePendingFailed = false
+                voteConfirmed = false
+                voteMayStillSend = false
+                voteDelayed = false
+                voteOp = Number(pane.composer.votePoll(
+                                  eventId, selection.slice(), pollThreadRoot)) || 0
+                pendingExpiry.restart()
+                announceVote(qsTr("Recording your vote…"))
+                if (voteOp === 0) {
+                    // Refused before queueing: no outcome will arrive.
+                    pendingExpiry.stop()
+                    votePendingFailed = true
+                    announceVote(qsTr("Your vote may not have been sent."))
+                }
+            }
+            // Only the send's own answer for this poll and this attempt counts;
+            // queue admission is not a sent vote and an aggregate byMe set can
+            // be produced by an earlier request.
+            Connections {
+                target: pane.composer
+                function onPollVoteFinished(opId, pollEventId, ok, category) {
+                    if (pollCard.pollEnded) return
+                    if (Number(opId) !== Number(pollCard.voteOp)) return
+                    if (pollEventId !== root.eventIdForActions()) return
+                    if (category === "queued") {
+                        // Admission starts the delay window; a delay that
+                        // already happened is not undone by a late admission.
+                        if (!pollCard.voteDelayed && !pollCard.voteConfirmed
+                                && !pollCard.voteMayStillSend
+                                && !pollCard.votePendingFailed)
+                            pendingExpiry.restart()
+                        return
+                    }
+                    if (ok) {
+                        pollCard.voteConfirmed = true
+                        pollCard.votePendingFailed = false
+                        pollCard.voteMayStillSend = false
+                        pollCard.voteDelayed = false
+                        pendingExpiry.stop()
+                        pollCard.announceVote(qsTr("Your vote was recorded."))
+                        pollCard.retirePendingIfTallyCaughtUp()
+                        return
+                    }
+                    if (category === "pending") {
+                        // The watcher could not prove the vote did or did not
+                        // send. Keep it visible and announced, but never offer
+                        // a duplicate; a tally already present is not proof.
+                        pollCard.voteMayStillSend = true
+                        pollCard.voteDelayed = false
+                        pendingExpiry.stop()
+                        pollCard.announceVote(
+                            qsTr("Your vote may not have been sent."))
+                        return
+                    }
+                    pollCard.votePendingFailed = true
+                    pollCard.voteConfirmed = false
+                    pollCard.voteMayStillSend = false
+                    pollCard.voteDelayed = false
+                    pendingExpiry.stop()
+                    pollCard.announceVote(
+                        qsTr("Your vote may not have been sent."))
+                }
+            }
             onPollAnswersChanged: {
-                if (pendingSelection !== null
-                        && sameSet(echoedSelection(), pendingSelection))
-                    pendingSelection = null
+                if (voteConfirmed) {
+                    retirePendingIfTallyCaughtUp()
+                } else if (voteMayStillSend) {
+                    // A tally already present when the watcher gave up could
+                    // belong to an earlier request; only a later change that
+                    // matches retires the uncertain state.
+                    if (sameSet(echoedSelection(), pendingSelection))
+                        clearPending()
+                }
+            }
+            // Once the poll ends the confirmed choices and tallies are the
+            // only truth; a vote still in flight is no longer presented.
+            onPollEndedChanged: {
+                if (pollEnded) {
+                    pendingExpiry.stop()
+                    clearPending()
+                }
             }
             Timer {
                 id: pendingExpiry
+                objectName: "pollPendingExpiryTimer"
                 interval: 8000
-                onTriggered: pollCard.pendingSelection = null
+                onTriggered: if (pollCard.pendingSelection !== null
+                                 && !pollCard.votePendingFailed
+                                 && !pollCard.voteConfirmed
+                                 && !pollCard.voteMayStillSend) {
+                    // A delay, not a refusal: the request is still outstanding
+                    // and must not be offered again.
+                    pollCard.voteDelayed = true
+                    pollCard.announceVote(
+                        qsTr("Your vote is still being sent."))
+                }
             }
             Timer {
                 id: capHintTimer
@@ -7513,9 +8106,18 @@ Item {
                     selection = ownSelection().indexOf(answerId) >= 0
                                 ? [] : [answerId]
                 }
-                pendingSelection = selection
-                pendingExpiry.restart()
-                app.composer.votePoll(eventId, selection, pollThreadRoot)
+                requestVote(eventId, selection)
+            }
+            // An empty selection is a real request (clearing a vote), so it is
+            // retried like any other. The retry is a new attempt: only its own
+            // result may settle the pending state.
+            function retryVote() {
+                if (!canVote || pendingSelection === null) return
+                // Only a definite refusal or withdrawal may be retried.
+                if (!votePendingFailed) return
+                var eventId = root.eventIdForActions()
+                if (!eventId || eventId === "") return
+                requestVote(eventId, pendingSelection.slice())
             }
 
             implicitWidth: 420
@@ -7550,7 +8152,7 @@ Item {
                         textFormat: Text.PlainText
                         color: AppTheme.text
                         font.family: AppTheme.uiFont
-                        font.pixelSize: AppTheme.scaled(AppTheme.fontSizeM)
+                        font.pixelSize: AppTheme.fontSizeM
                         font.weight: Font.DemiBold
                         wrapMode: Text.Wrap
                         Layout.fillWidth: true
@@ -7589,7 +8191,7 @@ Item {
                                                   .arg(voteCount)
                             : (modelData.text || "")
                         Accessible.checkable: pollCard.canVote
-                        Accessible.checked: modelData.byMe === true
+                        Accessible.checked: pollCard.iChose(modelData.id)
                         onClicked: pollCard.toggleAnswer(modelData.id)
                         Keys.onReturnPressed: pollCard.toggleAnswer(modelData.id)
                         Keys.onSpacePressed: pollCard.toggleAnswer(modelData.id)
@@ -7611,15 +8213,15 @@ Item {
                                     width: 16; height: 16
                                     radius: pollCard.multiSelect
                                             ? AppTheme.radiusSm / 2 : 8
-                                    color: modelData.byMe === true
+                                    color: pollCard.iChose(modelData.id)
                                            ? AppTheme.accent : "transparent"
                                     border.width: 1
-                                    border.color: modelData.byMe === true
+                                    border.color: pollCard.iChose(modelData.id)
                                                   ? AppTheme.accent
                                                   : AppTheme.borderStrong
                                     Icon {
                                         anchors.centerIn: parent
-                                        visible: modelData.byMe === true
+                                        visible: pollCard.iChose(modelData.id)
                                         name: "check"
                                         size: 11
                                         color: AppTheme.accentText
@@ -7638,7 +8240,7 @@ Item {
                                 Label {
                                     visible: pollCard.showCounts
                                     text: answerRow.voteCount
-                                    color: modelData.byMe === true
+                                    color: pollCard.iChose(modelData.id)
                                            ? AppTheme.accent : AppTheme.textMuted
                                     font.pixelSize: AppTheme.scaled(12)
                                     font.weight: Font.Medium
@@ -7660,7 +8262,7 @@ Item {
                                                       parent.width * answerRow.voteShare)
                                            : 0
                                     radius: height / 2
-                                    color: modelData.byMe === true
+                                    color: pollCard.iChose(modelData.id)
                                            ? AppTheme.accent : AppTheme.accentSoft
                                     Behavior on width {
                                         enabled: !AppTheme.reducedMotion
@@ -7672,6 +8274,47 @@ Item {
                                 }
                             }
                         }
+                    }
+                }
+
+                Label {
+                    objectName: "pollVotePending"
+                    visible: pollCard.canVote && pollCard.pendingSelection !== null
+                             && !pollCard.votePendingFailed
+                             && !pollCard.voteMayStillSend
+                             && !pollCard.pollEnded
+                    text: pollCard.voteConfirmed
+                          ? qsTr("Your vote was recorded.")
+                          : pollCard.voteDelayed
+                            ? qsTr("Your vote is still being sent.")
+                            : qsTr("Recording your vote…")
+                    color: AppTheme.textMuted
+                    font.pixelSize: AppTheme.scaled(11)
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                }
+
+                RowLayout {
+                    visible: pollCard.canVote
+                             && (pollCard.votePendingFailed || pollCard.voteMayStillSend)
+                             && !pollCard.pollEnded
+                    spacing: 6
+                    Layout.fillWidth: true
+                    Label {
+                        objectName: "pollVoteFailed"
+                        text: qsTr("Your vote may not have been sent.")
+                        color: AppTheme.warning
+                        font.pixelSize: AppTheme.scaled(11)
+                        wrapMode: Text.Wrap
+                        Layout.fillWidth: true
+                    }
+                    AppButton {
+                        objectName: "pollVoteRetry"
+                        visible: pollCard.votePendingFailed
+                        storm: true
+                        text: qsTr("Retry")
+                        Accessible.name: qsTr("Retry sending your vote")
+                        onClicked: pollCard.retryVote()
                     }
                 }
 
@@ -7708,6 +8351,170 @@ Item {
         active: false
         sourceComponent: PrivateImageRepublishDialog {
             onClosed: Qt.callLater(function () { republishLoader.active = false })
+        }
+    }
+
+    Loader {
+        id: repliesPopupLoader
+        objectName: "messageRepliesPopupLoader"
+        active: false
+        sourceComponent: Popup {
+            id: repliesPopup
+            objectName: "messageRepliesPopup"
+            parent: Overlay.overlay
+            anchors.centerIn: parent
+            modal: true
+            focus: true
+            padding: AppTheme.spacing12
+            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+            width: Math.min(AppTheme.scaled(420),
+                            parent ? parent.width - 32 : AppTheme.scaled(420))
+            property var rows: []
+            property string targetEventId: ""
+            onClosed: Qt.callLater(function () { repliesPopupLoader.active = false })
+            function refreshRows() {
+                if (!opened || targetEventId === "")
+                    return
+                var model = root.timelineModel
+                if (!model) {
+                    close()
+                    return
+                }
+                var next = model.repliesForEvent(targetEventId)
+                if (!next || next.length === 0) {
+                    close()
+                    return
+                }
+                rows = next
+            }
+            Connections {
+                target: root.timelineModel
+                ignoreUnknownSignals: true
+                function onDataChanged() { repliesPopup.refreshRows() }
+                function onRowsInserted() { repliesPopup.refreshRows() }
+                function onRowsRemoved() { repliesPopup.refreshRows() }
+                function onModelReset() { repliesPopup.close() }
+                function onCountChanged() { repliesPopup.refreshRows() }
+            }
+            Connections {
+                target: root
+                function onTimelineModelChanged() {
+                    if (repliesPopup.opened)
+                        repliesPopup.close()
+                }
+            }
+            background: Rectangle {
+                color: AppTheme.surface
+                radius: AppTheme.radiusTile
+                border.color: AppTheme.borderStrong
+                border.width: 1
+            }
+            contentItem: ColumnLayout {
+                spacing: AppTheme.spacing8
+                Label {
+                    text: qsTr("Replies (%1)").arg(repliesPopup.rows.length)
+                    color: AppTheme.textPrimary
+                    font.pixelSize: AppTheme.textBody
+                    font.weight: AppTheme.weightStrong
+                    Layout.fillWidth: true
+                }
+                ListView {
+                    id: repliesPopupList
+                    objectName: "messageRepliesList"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight:
+                        Math.min(contentHeight, AppTheme.scaled(320))
+                    clip: true
+                    spacing: 2
+                    model: repliesPopup.rows
+                    delegate: Item {
+                        id: repliesPopupRow
+                        objectName: "messageRepliesRow"
+                        required property var modelData
+                        width: ListView.view ? ListView.view.width : 0
+                        implicitHeight: repliesPopupRowLayout.implicitHeight + 10
+                        activeFocusOnTab: true
+                        function activate() {
+                            root.navigateToReplyEvent(modelData.eventId)
+                        }
+                        Keys.onReturnPressed: (event) => {
+                            repliesPopupRow.activate(); event.accepted = true
+                        }
+                        Keys.onEnterPressed: (event) => {
+                            repliesPopupRow.activate(); event.accepted = true
+                        }
+                        Keys.onSpacePressed: (event) => {
+                            repliesPopupRow.activate(); event.accepted = true
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: AppTheme.radiusSm
+                            color: repliesPopupRowHover.hovered
+                                   ? AppTheme.hover : "transparent"
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: repliesPopupRow.activeFocus
+                            color: "transparent"
+                            radius: AppTheme.radiusSm
+                            border.width: 2
+                            border.color: AppTheme.focusRing
+                        }
+                        RowLayout {
+                            id: repliesPopupRowLayout
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.margins: 5
+                            spacing: AppTheme.spacing8
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 1
+                                Label {
+                                    objectName: "messageRepliesRowSender"
+                                    Layout.fillWidth: true
+                                    text: modelData.senderDisplayName
+                                          || modelData.sender || ""
+                                    color: AppTheme.textPrimary
+                                    font.pixelSize: AppTheme.textMeta
+                                    font.weight: AppTheme.weightStrong
+                                    elide: Label.ElideRight
+                                    textFormat: Text.PlainText
+                                    maximumLineCount: 1
+                                }
+                                Label {
+                                    objectName: "messageRepliesRowPreview"
+                                    Layout.fillWidth: true
+                                    text: modelData.preview || ""
+                                    color: AppTheme.textSecondary
+                                    font.pixelSize: AppTheme.textMeta
+                                    elide: Label.ElideRight
+                                    textFormat: Text.PlainText
+                                    maximumLineCount: 1
+                                }
+                            }
+                            Label {
+                                text: Qt.formatDateTime(modelData.timestamp,
+                                                        app.settings.clockTimeFormat)
+                                color: AppTheme.textMuted
+                                font.pixelSize: AppTheme.textMicro
+                                Layout.alignment: Qt.AlignTop
+                            }
+                        }
+                        HoverHandler { id: repliesPopupRowHover }
+                        TapHandler {
+                            enabled: root.rowActionsEnabled
+                            cursorShape: Qt.PointingHandCursor
+                            onTapped: repliesPopupRow.activate()
+                        }
+                        Accessible.role: Accessible.Button
+                        Accessible.name: qsTr("Go to message from %1")
+                            .arg(modelData.senderDisplayName
+                                 || modelData.sender || "")
+                        Accessible.onPressAction: repliesPopupRow.activate()
+                    }
+                }
+            }
         }
     }
 }

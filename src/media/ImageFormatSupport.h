@@ -1,5 +1,7 @@
 #pragma once
 
+#include "media/BmffBox.h"
+
 #include <QByteArray>
 #include <QImageReader>
 #include <QSet>
@@ -24,6 +26,7 @@ inline const RasterFormat *rasterFormats(int *count)
         { "image/gif",  "gif",  true  },
         { "image/bmp",  "bmp",  true  },
         { "image/webp", "webp", true  },
+        { "image/avif", "avif", false },
         { "image/jxl",  "jxl",  false },
     };
     if (count)
@@ -59,6 +62,10 @@ inline const RasterFormat *sniffRaster(const QByteArray &bytes)
         return row("image/gif");
     if (starts("RIFF", 4) && std::memcmp(bytes.constData() + 8, "WEBP", 4) == 0)
         return row("image/webp");
+    // AVIF is ISO-BMFF: the brand sits in the ftyp box after size and "ftyp",
+    // and avif/avis may be the major or only a compatible brand.
+    if (bmff::ftypHasBrand(bytes, "avif") || bmff::ftypHasBrand(bytes, "avis"))
+        return row("image/avif");
     // JPEG XL, both forms (checked against real cjxl output):
     //   bare codestream   FF 0A
     //   ISOBMFF container 00 00 00 0C "JXL " 0D 0A 87 0A, then "ftypjxl "
@@ -107,6 +114,42 @@ inline const QSet<QString> &decodableQtFormats()
 inline bool canDecode(const QString &qtFormat)
 {
     return canDecodeWith(decodableQtFormats(), qtFormat);
+}
+
+inline QString extendImageNameFilterWith(const QString &filter,
+                                         const QSet<QString> &available)
+{
+    QStringList additions;
+    if (canDecodeWith(available, QStringLiteral("avif"))
+        && !filter.contains(QStringLiteral("*.avif"), Qt::CaseInsensitive))
+        additions << QStringLiteral("*.avif");
+    if (canDecodeWith(available, QStringLiteral("jxl"))
+        && !filter.contains(QStringLiteral("*.jxl"), Qt::CaseInsensitive))
+        additions << QStringLiteral("*.jxl");
+    if (additions.isEmpty())
+        return filter;
+
+    const qsizetype close = filter.lastIndexOf(QLatin1Char(')'));
+    const qsizetype open = close >= 0
+        ? filter.lastIndexOf(QLatin1Char('('), close) : qsizetype(-1);
+    if (open < 0)
+        return filter + QStringLiteral(" (") + additions.join(QLatin1Char(' '))
+            + QLatin1Char(')');
+
+    qsizetype at = close;
+    while (at > open + 1 && filter.at(at - 1).isSpace())
+        --at;
+    const QString separator =
+        at > open + 1 && !filter.at(at - 1).isSpace() ? QStringLiteral(" ")
+                                                      : QString();
+    QString out = filter;
+    out.insert(at, separator + additions.join(QLatin1Char(' ')));
+    return out;
+}
+
+inline QString extendImageNameFilter(const QString &filter)
+{
+    return extendImageNameFilterWith(filter, decodableQtFormats());
 }
 
 inline QStringList undecodableWith(const QSet<QString> &available,

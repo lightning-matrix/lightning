@@ -74,6 +74,14 @@ public:
             MockMatrixClient::openThread(roomId, rootEventId);
         });
     }
+    bool openThreadView(const QString &roomId,
+                        const QString &rootEventId) override
+    {
+        QTimer::singleShot(0, this, [this, roomId, rootEventId] {
+            MockMatrixClient::openThreadView(roomId, rootEventId);
+        });
+        return true;
+    }
 };
 
 class SpoilerClient final : public MockMatrixClient
@@ -102,14 +110,14 @@ public:
     QStringList sends;
     quint64 next = 600;
     quint64 sendThreadAttachment(const QString &, const QString &, const QString &,
-                                 const QString &mime, const QString &, int, int, bool,
+                                 const QString &, const QString &mime, const QString &, int, int, bool,
                                  qint64, const QString &) override
     {
         sends << mime;
         return ++next;
     }
     quint64 sendThreadVideo(const QString &, const QString &, const QString &,
-                            const QString &mime, const QString &, int, int, qint64,
+                            const QString &, const QString &mime, const QString &, int, int, qint64,
                             const QByteArray &, int, int, const QString &) override
     {
         sends << mime;
@@ -912,6 +920,34 @@ private Q_SLOTS:
         controller.cancelReply();
         QVERIFY(!controller.inReply());
         QCOMPARE(replySpy.count(), 2);
+    }
+
+    void aRedactedReplyTargetIsCleared()
+    {
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        ThreadController controller;
+        controller.setClient(&client);
+
+        const QString rootId = firstThreadRootId(client, kGeneral);
+        QVERIFY(!rootId.isEmpty());
+        controller.openThread(kGeneral, rootId);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.state(), ThreadController::Ready,
+                                  kSignalTimeoutMs);
+
+        auto *model = controller.model();
+        const QString replyId = model
+            ->data(model->index(1, 0), TimelineModel::EventIdRole).toString();
+        controller.beginReply(replyId);
+        QVERIFY(controller.inReply());
+        QVERIFY(!controller.replyToPreview().isEmpty());
+
+        QSignalSpy replySpy(&controller, &ThreadController::replyStateChanged);
+        Q_EMIT client.eventRedacted(kGeneral, replyId);
+        QVERIFY2(!controller.inReply(),
+                 "a reply target removed by redaction stayed armed");
+        QVERIFY(controller.replyToPreview().isEmpty());
+        QVERIFY(replySpy.count() >= 1);
     }
 
     void replyComposerShowsTextAndVoicePreviewsAndConcealsSpoilers()

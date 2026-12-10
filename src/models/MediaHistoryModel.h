@@ -155,6 +155,10 @@ private:
                 qint64 scannedTotal, qint64 undecryptable, bool complete,
                 bool encryptedRoom);
     void onFailed(quint64 opId, const QString &roomId, const QString &message);
+    void onRedacted(const QString &roomId, const QString &eventId);
+    void rememberRedacted(const QString &eventId);
+    void pruneRedacted();
+    void forgetRedacted();
     void rebuild();
     bool matches(const Entry &entry) const;
     void clearAll();
@@ -181,4 +185,7 @@ private:
     qint64 m_undecryptable = 0;
     QString m_lastError;
     QSet<QString> m_seen;
+    QSet<QString> m_redactedIds;
+    QVector<QString> m_redactedOrder;
+    static constexpr int kMaxRedactedIds = 2048;
 };

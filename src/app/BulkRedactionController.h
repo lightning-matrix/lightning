@@ -15,6 +15,7 @@ class BulkRedactionController : public QObject
     Q_PROPERTY(bool selecting READ selecting NOTIFY changed)
     Q_PROPERTY(bool running READ running NOTIFY changed)
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY changed)
+    Q_PROPERTY(QStringList selectedIds READ selectedIds NOTIFY changed)
     Q_PROPERTY(int completed READ completed NOTIFY changed)
     Q_PROPERTY(int total READ total NOTIFY changed)
     Q_PROPERTY(int failed READ failed NOTIFY changed)
@@ -35,6 +36,7 @@ public:
     bool selecting() const { return m_selecting; }
     bool running() const { return m_running; }
     int selectedCount() const { return m_ids.size(); }
+    QStringList selectedIds() const { return m_ids; }
     int completed() const { return m_completed; }
     int total() const { return m_total; }
     int failed() const { return m_failed; }

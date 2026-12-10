@@ -677,6 +677,12 @@ if ! ( cd "$EXTRACTED" && "${gst_probe_env[@]}" \
     cat "$REPORTS/gst-element-probe.txt" >&2
     die "the bundled GStreamer did not provide every element the call engine requires (reports/gst-element-probe.txt)"
 fi
+sound_formats_status=0
+( cd "$EXTRACTED" && timeout 300s "${gst_probe_env[@]}" \
+    xvfb-run -a wine ./Lightning.exe --sound-formats-status 2>&1 | tr -d '\r' ) \
+    >"$REPORTS/sound-formats-status.txt" || sound_formats_status=$?
+assert_sound_formats 'Windows (Wine)' "$REPORTS/sound-formats-status.txt" \
+    "$sound_formats_status"
 cleanup_gst_probe
 trap cleanup_portable_root EXIT
 printf 'bundled GStreamer registered all %d required elements under Wine\n' \

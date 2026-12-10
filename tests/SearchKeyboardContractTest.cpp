@@ -32,6 +32,32 @@ private Q_SLOTS:
         QVERIFY(tail.contains(QStringLiteral("ListView.isCurrentItem")));
     }
 
+    void aShortLocalQueryOffersAnExplicitServerOrLoadedMessagesPath()
+    {
+        const QString dialog =
+            readAll(QStringLiteral(QML_DIR "/MessageSearchDialog.qml"));
+        QVERIFY(!dialog.isEmpty());
+        QVERIFY(dialog.contains(QStringLiteral("globalSearchTooShort")));
+        QVERIFY(dialog.contains(
+            QStringLiteral("globalSearchShortServerButton")));
+        QVERIFY(dialog.contains(
+            QStringLiteral("app.messageSearch.state === \"too_short\"")));
+        QVERIFY(dialog.contains(
+            QStringLiteral("app.messageSearch.source = \"server\"")));
+
+        const QString panel =
+            readAll(QStringLiteral(QML_DIR "/SearchPanel.qml"));
+        QVERIFY(!panel.isEmpty());
+        QVERIFY(panel.contains(QStringLiteral("roomSearchTooShortActions")));
+        QVERIFY(panel.contains(
+            QStringLiteral("roomSearchShortServerButton")));
+        QVERIFY(panel.contains(
+            QStringLiteral("roomSearchShortLoadedButton")));
+        QVERIFY(panel.contains(
+            QStringLiteral("root.searchServerForShortQuery()")));
+        QVERIFY(panel.contains(QStringLiteral("root.findLoadedRequested()")));
+    }
+
     void contextViewTakesFocusAndScrollsByKey()
     {
         const QString s = readAll(QStringLiteral(QML_DIR "/ContextView.qml"));

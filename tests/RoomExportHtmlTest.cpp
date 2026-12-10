@@ -16,6 +16,10 @@
 #include <QTimeZone>
 #include <QtTest/QtTest>
 
+#ifdef Q_OS_UNIX
+#include <sys/stat.h>
+#endif
+
 namespace {
 
 TimelineEvent message(const QString &id, const QString &body, qint64 tsMs,
@@ -213,6 +217,33 @@ RoomExportController::Job htmlJob(const QString &path)
     job.options = plainRoom();
     job.range = RoomExportController::Range::Latest;
     job.limit = 10;
+    return job;
+}
+
+#ifdef Q_OS_UNIX
+// The runner's umask must not be what makes the export file private.
+class UmaskZero
+{
+public:
+    UmaskZero() : m_previous(::umask(0)) {}
+    ~UmaskZero() { ::umask(m_previous); }
+    UmaskZero(const UmaskZero &) = delete;
+    UmaskZero &operator=(const UmaskZero &) = delete;
+
+private:
+    mode_t m_previous;
+};
+#endif
+
+RoomExportController::Job loadedJob(const QString &path)
+{
+    RoomExportController::Job job;
+    job.roomId = QStringLiteral("!r:example.org");
+    job.filePath = path;
+    job.options = plainRoom();
+    job.range = RoomExportController::Range::Loaded;
+    job.loadedEvents = { message(QStringLiteral("$1"), QStringLiteral("hello"),
+                                  1000) };
     return job;
 }
 
@@ -692,6 +723,85 @@ private Q_SLOTS:
                  qPrintable(leftovers(dir).join(QLatin1Char(' '))));
     }
 
+#ifdef Q_OS_UNIX
+    void aNewExportFileIsPrivateWhateverTheUmask()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const UmaskZero umaskZero;
+        for (const roomexport::Format format : { roomexport::Format::Json,
+                                                 roomexport::Format::PlainText,
+                                                 roomexport::Format::Html }) {
+            const QString path =
+                dir.filePath(QStringLiteral("out%1").arg(int(format)));
+            RoomExportController controller;
+            QSignalSpy finished(&controller, &RoomExportController::finished);
+            RoomExportController::Job job = loadedJob(path);
+            job.format = format;
+            QCOMPARE(controller.start(job), QString());
+            QTRY_COMPARE(finished.size(), 1);
+            QVERIFY2(finished.first().at(0).toBool(), qPrintable(path));
+            const QFile::Permissions permissions = QFile::permissions(path);
+            QVERIFY(permissions & (QFile::ReadOwner | QFile::WriteOwner));
+            QVERIFY(!(permissions
+                      & (QFile::ReadGroup | QFile::WriteGroup
+                         | QFile::ReadOther | QFile::WriteOther)));
+        }
+    }
+
+    void anOverwrittenExportKeepsItsExistingPermissions()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("out.txt"));
+        {
+            QFile previous(path);
+            QVERIFY(previous.open(QIODevice::WriteOnly));
+            previous.write("previous export");
+        }
+        QVERIFY(QFile::setPermissions(
+            path, QFile::ReadOwner | QFile::WriteOwner | QFile::ReadGroup
+                      | QFile::ReadOther));
+
+        RoomExportController controller;
+        QSignalSpy finished(&controller, &RoomExportController::finished);
+        QCOMPARE(controller.start(loadedJob(path)), QString());
+        QTRY_COMPARE(finished.size(), 1);
+        QVERIFY(finished.first().at(0).toBool());
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QString text = QString::fromUtf8(file.readAll());
+        QVERIFY(text.contains(QStringLiteral("hello")));
+        QVERIFY(!text.contains(QStringLiteral("previous")));
+        const QFile::Permissions permissions = QFile::permissions(path);
+        QVERIFY(permissions & (QFile::ReadOwner | QFile::WriteOwner));
+        QVERIFY(permissions & (QFile::ReadGroup | QFile::ReadOther));
+        QVERIFY(!(permissions & (QFile::WriteGroup | QFile::WriteOther)));
+    }
+
+    void aFailedFinalPlacementFailsAndLeavesTheDestinationUntouched()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("out.html"));
+        QVERIFY(QDir(dir.path()).mkdir(QStringLiteral("out.html")));
+
+        FakeClient client;
+        RoomExportController controller;
+        controller.setClient(&client);
+        QSignalSpy finished(&controller, &RoomExportController::finished);
+        RoomExportController::Job job = loadedJob(path);
+        job.format = roomexport::Format::Html;
+        QCOMPARE(controller.start(job), QString());
+        QTRY_COMPARE(finished.size(), 1);
+        QCOMPARE(finished.first().at(0).toBool(), false);
+        QVERIFY(!controller.busy());
+        QVERIFY(QFileInfo(path).isDir());
+        QVERIFY2(leftovers(dir) == QStringList{ QStringLiteral("out.html") },
+                 qPrintable(leftovers(dir).join(QLatin1Char(' '))));
+    }
+#endif
+
     void anEncryptedRoomWithoutTheOptInNeverFetches()
     {
         QTemporaryDir dir;
@@ -818,6 +928,77 @@ private Q_SLOTS:
         job.range = RoomExportController::Range::All;
         QVERIFY(!controller.start(job).isEmpty());
         QVERIFY(!controller.busy());
+    }
+
+    void theFooterCarriesACoverageReceipt()
+    {
+        roomexport::Options options = plainRoom();
+        const QList<TimelineEvent> events{
+            image(QStringLiteral("$ok"), QStringLiteral("ok.png"),
+                  QStringLiteral("image/png"), 1000),
+        };
+        const QString page = html(events, options,
+            QHash<QString, roomexport::Attachment>{
+                { QStringLiteral("$ok"), embedded(pngBytes()) } });
+        const qsizetype at =
+            page.indexOf(QStringLiteral("<section class=\"coverage\">"));
+        QVERIFY2(at > 0, "the HTML export ends with a coverage receipt");
+        QVERIFY(page.mid(at).contains(QStringLiteral("Attachments embedded: 1")));
+    }
+
+    void theFooterReportsWhyTheWalkStoppedAndWhatWasOmitted()
+    {
+        roomexport::Options options = plainRoom();
+        options.scope = QStringLiteral("from-beginning");
+        options.rangeDescription = QStringLiteral("every message from the start of the room");
+        options.termination = QStringLiteral("cap");
+        options.reachesStartOfRoom = false;
+        options.undecryptableCount = 1;
+        options.editsUnresolved = 2;
+
+        roomexport::Attachment over;
+        over.state = roomexport::AttachmentState::OverLimit;
+        roomexport::Attachment failed;
+        failed.state = roomexport::AttachmentState::Failed;
+        roomexport::Attachment svg;
+        svg.state = roomexport::AttachmentState::Svg;
+        const QHash<QString, roomexport::Attachment> attachments{
+            { QStringLiteral("$ok"), embedded(pngBytes()) },
+            { QStringLiteral("$over"), over },
+            { QStringLiteral("$failed"), failed },
+            { QStringLiteral("$svg"), svg },
+        };
+        const QList<TimelineEvent> events{
+            image(QStringLiteral("$ok"), QStringLiteral("ok.png"),
+                  QStringLiteral("image/png"), 1000),
+            image(QStringLiteral("$over"), QStringLiteral("big.png"),
+                  QStringLiteral("image/png"), 2000),
+            image(QStringLiteral("$failed"), QStringLiteral("gone.png"),
+                  QStringLiteral("image/png"), 3000),
+            image(QStringLiteral("$svg"), QStringLiteral("evil.svg"),
+                  QStringLiteral("image/svg+xml"), 4000),
+        };
+        const QString page = html(events, options, attachments);
+        const qsizetype footer = page.indexOf(QStringLiteral("<section class=\"coverage\">"));
+        QVERIFY2(footer > 0, "the footer must carry the coverage receipt");
+        const QString receipt = page.mid(footer);
+        QVERIFY2(receipt.contains(QStringLiteral("100,000-message cap")),
+                 qPrintable(receipt));
+        QVERIFY(receipt.contains(QStringLiteral("Attachments embedded: 1")));
+        QVERIFY(receipt.contains(QStringLiteral("over the size limit: 1")));
+        QVERIFY(receipt.contains(QStringLiteral("download failed: 1")));
+        QVERIFY(receipt.contains(QStringLiteral("SVG refused: 1")));
+        QVERIFY(receipt.contains(QStringLiteral("Not decrypted: 1")));
+        QVERIFY(receipt.contains(QStringLiteral("Edits not applied: 2")));
+        QVERIFY2(!receipt.contains(QStringLiteral("Complete:")),
+                 "a capped export must not be labelled complete");
+
+        options.termination = QStringLiteral("start");
+        options.reachesStartOfRoom = true;
+        const QString complete = html(events, options, attachments);
+        const QString completeReceipt =
+            complete.mid(complete.indexOf(QStringLiteral("<section class=\"coverage\">")));
+        QVERIFY(completeReceipt.contains(QStringLiteral("Complete:")));
     }
 };
 

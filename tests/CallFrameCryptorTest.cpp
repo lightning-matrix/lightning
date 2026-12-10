@@ -32,6 +32,138 @@ private Q_SLOTS:
         QVERIFY2(!odd.setKey(0, QByteArray()), "an empty key was accepted");
     }
 
+    void mediaKeyLengthPolicyIsExplicitPerProtocol()
+    {
+        using P = CallFrameCryptor::MediaKeyProtocol;
+        const int sizes[] = { 0, 15, 16, 17, 31, 32, 33, 64, 65 };
+        for (const int size : sizes) {
+            QCOMPARE(CallFrameCryptor::isSupportedRawKeyLength(size, P::Legacy),
+                     size == 16 || size == 32);
+            QCOMPARE(CallFrameCryptor::isSupportedRawKeyLength(size, P::Stable),
+                     size >= 32 && size <= 64);
+        }
+        QCOMPARE(CallFrameCryptor::sendKeyBytes(P::Legacy), 16);
+        QCOMPARE(CallFrameCryptor::sendKeyBytes(P::Stable), 32);
+
+        CallFrameCryptor stable;
+        QVERIFY2(!stable.setKeyForProtocol(0, QByteArray(16, 's'), P::Stable),
+                 "a stable receiver accepted a 16-byte key");
+        QVERIFY2(!stable.setKeyForProtocol(0, QByteArray(31, 's'), P::Stable),
+                 "a stable receiver accepted a 31-byte key");
+        QVERIFY2(!stable.setKeyForProtocol(0, QByteArray(65, 's'), P::Stable),
+                 "a stable receiver accepted a 65-byte key");
+        for (const int size : { 32, 33, 64 })
+            QVERIFY2(stable.setKeyForProtocol(0, QByteArray(size, 's'),
+                                              P::Stable),
+                     "a stable receiver refused 32-64 bytes");
+
+        CallFrameCryptor legacy;
+        QVERIFY(legacy.setKeyForProtocol(0, QByteArray(16, 'l'), P::Legacy));
+        QVERIFY(legacy.setKeyForProtocol(0, QByteArray(32, 'l'), P::Legacy));
+        QVERIFY2(!legacy.setKeyForProtocol(0, QByteArray(33, 'l'), P::Legacy),
+                 "a legacy receiver accepted 33 bytes");
+        QVERIFY2(!legacy.setKeyForProtocol(0, QByteArray(64, 'l'), P::Legacy),
+                 "a legacy receiver accepted 64 bytes");
+
+        // Rust already applies the per-protocol gate; the receive path here
+        // must not drop the stable lengths before the protocol reaches it.
+        CallFrameCryptor receive;
+        for (const int size : { 16, 32, 33, 64 })
+            QVERIFY2(receive.setKey(0, QByteArray(size, 'r')),
+                     "a Rust-gated key length was dropped in the engine");
+        QVERIFY(!receive.setKey(0, QByteArray(17, 'r')));
+        QVERIFY(!receive.setKey(0, QByteArray(65, 'r')));
+    }
+
+    void senderIndexPolicyWrapsWithinItsRing()
+    {
+        using P = CallFrameCryptor::MediaKeyProtocol;
+        QCOMPARE(CallFrameCryptor::maxSendKeyIndex(P::Legacy), 15);
+        QCOMPARE(CallFrameCryptor::maxSendKeyIndex(P::Stable), 255);
+        QCOMPARE(CallFrameCryptor::nextSendKeyIndex(P::Legacy, 15), 0);
+        QCOMPARE(CallFrameCryptor::nextSendKeyIndex(P::Legacy, 0), 1);
+        QCOMPARE(CallFrameCryptor::nextSendKeyIndex(P::Stable, 255), 0);
+        QCOMPARE(CallFrameCryptor::nextSendKeyIndex(P::Stable, 0), 1);
+
+        QSet<int> stable;
+        int index = 0;
+        for (int step = 0; step < 256; ++step) {
+            QVERIFY(index <= CallFrameCryptor::maxSendKeyIndex(P::Stable));
+            stable.insert(index);
+            index = CallFrameCryptor::nextSendKeyIndex(P::Stable, index);
+        }
+        QCOMPARE(stable.size(), 256);
+        QCOMPARE(index, 0);
+
+        QSet<int> legacy;
+        index = 0;
+        for (int step = 0; step < 16; ++step) {
+            legacy.insert(index);
+            index = CallFrameCryptor::nextSendKeyIndex(P::Legacy, index);
+        }
+        QCOMPARE(legacy.size(), 16);
+        QCOMPARE(index, 0);
+        for (int candidate = 0; candidate <= 255; ++candidate) {
+            QCOMPARE(candidate
+                         <= CallFrameCryptor::maxSendKeyIndex(P::Legacy),
+                     candidate <= 15);
+        }
+    }
+
+    void stableKeysWrapAndDecryptFramesAtTheTopIndex()
+    {
+        using P = CallFrameCryptor::MediaKeyProtocol;
+        for (const int bytes : { 32, 33, 64 }) {
+            const QByteArray raw(bytes, 's');
+            CallFrameCryptor sender;
+            CallFrameCryptor receiver;
+            QVERIFY(sender.setKeyForProtocol(255, raw, P::Stable));
+            QVERIFY(receiver.setKeyForProtocol(255, raw, P::Stable));
+            sender.setCurrentKeyIndex(255);
+            const QByteArray payload = QByteArray("\x01") + QByteArray("top");
+            const QByteArray wire = sender.encryptFrame(
+                payload, CallFrameCryptor::FrameKind::Audio, 5, 1000);
+            QVERIFY(!wire.isEmpty());
+            QCOMPARE(static_cast<unsigned char>(wire.at(wire.size() - 1)),
+                     quint8(255));
+            QCOMPARE(receiver.decryptFrame(
+                         wire, CallFrameCryptor::FrameKind::Audio),
+                     payload);
+        }
+        QCOMPARE(CallFrameCryptor::deriveKey(QByteArray(64, 'k')).size(), 16);
+
+        CallFrameCryptor legacySender;
+        CallFrameCryptor legacyReceiver;
+        QVERIFY(legacySender.setKeyForProtocol(15, QByteArray(16, 'l'),
+                                               P::Legacy));
+        QVERIFY(legacyReceiver.setKeyForProtocol(15, QByteArray(16, 'l'),
+                                                 P::Legacy));
+        legacySender.setCurrentKeyIndex(15);
+        const QByteArray payload = QByteArray("\x01") + QByteArray("legacy");
+        const QByteArray wire = legacySender.encryptFrame(
+            payload, CallFrameCryptor::FrameKind::Audio, 6, 2000);
+        QCOMPARE(static_cast<unsigned char>(wire.at(wire.size() - 1)),
+                 quint8(15));
+        QCOMPARE(legacyReceiver.decryptFrame(
+                     wire, CallFrameCryptor::FrameKind::Audio),
+                 payload);
+    }
+
+    void stableRingRetentionStaysBoundedAcrossTheWholeByte()
+    {
+        using P = CallFrameCryptor::MediaKeyProtocol;
+        CallFrameCryptor ring;
+        ring.setCurrentKeyIndex(255);
+        for (int index = 0; index < 256; ++index)
+            QVERIFY(ring.setKeyForProtocol(index, QByteArray(32, 'r'),
+                                           P::Stable));
+        QVERIFY2(ring.hasKey(255), "the current send index was evicted");
+        int held = 0;
+        for (int index = 0; index < CallFrameCryptor::kKeyRingSize; ++index)
+            held += ring.hasKey(index) ? 1 : 0;
+        QCOMPARE(held, CallFrameCryptor::kMaxKeysPerRing);
+    }
+
     void headerSizesMatchTheReference()
     {
         // livekit-client's UNENCRYPTED_BYTES: the SFU needs these in the clear
