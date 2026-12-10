@@ -100,10 +100,8 @@ public:
 
     qint64 now() const;
     void setSuspendAwareClock(std::function<qint64()> suspendAwareMs);
-    void setWallClockForTest(std::function<qint64()> wallMs);
     qint64 suspendAwareNow() const;
     qint64 awakeNow() const;
-    qint64 wallNow() const;
     double unit() const;
 
     void startProbe();
@@ -163,13 +161,11 @@ private:
     std::function<double()> m_jitterUnit;
     std::function<qint64()> m_suspendAwareMs;
     std::function<MemorySample()> m_memorySampler;
-    std::function<qint64()> m_wallMs;
     QElapsedTimer m_clock;
     QTimer m_probe;
     qint64 m_lastProbeMs = -1;
     qint64 m_lastProbeSuspendAwareMs = -1;
     qint64 m_lastProbeAwakeMs = -1;
-    qint64 m_lastWallMs = -1;
     qint64 m_worstLatenessMs = 0;
     QList<qint64> m_lateAt;
     qint64 m_startedMs = -1;

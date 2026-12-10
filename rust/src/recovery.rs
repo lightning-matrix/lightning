@@ -758,7 +758,8 @@ pub(crate) fn interrupted_setup_to_report(store: &Path, bridge: u64, lifecycle: 
     }
     if matches!(
         read_marker(store),
-        MarkerState::Recorded(record) if record.phase == SetupPhase::ResultKnown
+        MarkerState::Recorded(record)
+            if record.phase == SetupPhase::ResultKnown && record.post_key_id.is_none()
     ) {
         return false;
     }

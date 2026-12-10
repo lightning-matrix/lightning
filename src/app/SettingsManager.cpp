@@ -162,8 +162,13 @@ constexpr auto kNhekoMessageLayout  = "ui/nhekoCompact/messageLayout";
 constexpr auto kNhekoMessageSpacing = "ui/nhekoCompact/messageSpacing";
 constexpr auto kNhekoThreadPlacement = "ui/nhekoCompact/threadPlacement";
 constexpr auto kSmoothScrolling     = "ui/smoothScrolling";
+constexpr auto kAlwaysShowScrollbars = "ui/alwaysShowScrollbars";
 constexpr auto kConversationReturn  = "ui/conversationReturnMode";
+constexpr auto kForwardWithSender = "ui/forwardWithSenderByDefault";
+constexpr auto kAutoCloseSuccessfulForward = "ui/autoCloseSuccessfulForward";
 constexpr auto kShowSelectionReturn = "ui/showSelectionOnReturn";
+constexpr auto kSelectReplyJumpTarget = "ui/selectReplyJumpTarget";
+constexpr auto kSkipSingleReplyPicker = "ui/skipSingleReplyPicker";
 constexpr auto kDisableCursorBlink  = "ui/disableCursorBlink";
 constexpr auto kShowProfileColors   = "ui/showProfileColors";
 constexpr auto kShowBridgeBadges    = "ui/showBridgeBadges";
@@ -224,7 +229,6 @@ constexpr auto kAccountNetworkRoute = "networkRoute";
 constexpr auto kAccountDismissedSpaceBanners = "dismissedSpaceBanners";
 constexpr auto kLabsConcurrentAccounts = "labs/concurrentAccounts";
 constexpr auto kLabsConcurrentAccountsWarmSlot = "labs/concurrentAccountsWarmSlot";
-constexpr auto kLabsMessageExpiry = "labs/messageExpiry";
 constexpr auto kActivityReadHorizonDays = "ui/activityReadHorizonDays";
 constexpr auto kActivityUnseenOnly = "ui/activityUnseenOnly";
 
@@ -1135,8 +1139,13 @@ void SettingsManager::setActiveAccountUserId(const QString &userId)
     Q_EMIT spacesRailWidthChanged();
     Q_EMIT sidePanelWidthChanged();
     Q_EMIT smoothScrollingChanged();
+    Q_EMIT alwaysShowScrollbarsChanged();
     Q_EMIT conversationReturnModeChanged();
+    Q_EMIT forwardWithSenderByDefaultChanged();
+    Q_EMIT autoCloseSuccessfulForwardChanged();
     Q_EMIT showSelectionOnReturnChanged();
+    Q_EMIT selectReplyJumpTargetChanged();
+    Q_EMIT skipSingleReplyPickerChanged();
     Q_EMIT collapseEmbedsChanged();
     Q_EMIT bubbleScopeChanged();
     Q_EMIT timelineAvatarsChanged();
@@ -2790,21 +2799,6 @@ void SettingsManager::setLabsConcurrentAccountsWarmSlot(bool on)
         return;
     m_store->setValue(QLatin1String(kLabsConcurrentAccountsWarmSlot), on);
     Q_EMIT labsConcurrentAccountsWarmSlotChanged();
-}
-
-bool SettingsManager::labsMessageExpiry() const
-{
-    // Off unless switched on: only a stored true turns it on.
-    const QVariant v = m_store->value(QLatin1String(kLabsMessageExpiry));
-    return v.metaType().id() == QMetaType::Bool && v.toBool();
-}
-
-void SettingsManager::setLabsMessageExpiry(bool on)
-{
-    if (labsMessageExpiry() == on)
-        return;
-    m_store->setValue(QLatin1String(kLabsMessageExpiry), on);
-    Q_EMIT labsMessageExpiryChanged();
 }
 
 bool SettingsManager::developerTools() const
@@ -5707,6 +5701,19 @@ void SettingsManager::setSmoothScrolling(bool v)
     Q_EMIT smoothScrollingChanged();
 }
 
+bool SettingsManager::alwaysShowScrollbars() const
+{
+    return appearanceValue(kAlwaysShowScrollbars, false).toBool();
+}
+
+void SettingsManager::setAlwaysShowScrollbars(bool v)
+{
+    if (alwaysShowScrollbars() == v)
+        return;
+    setAppearanceValue(kAlwaysShowScrollbars, v);
+    Q_EMIT alwaysShowScrollbarsChanged();
+}
+
 int SettingsManager::conversationReturnMode() const
 {
     const int stored =
@@ -5723,6 +5730,58 @@ void SettingsManager::setConversationReturnMode(int mode)
         return;
     setAppearanceValue(kConversationReturn, mode);
     Q_EMIT conversationReturnModeChanged();
+}
+
+bool SettingsManager::forwardWithSenderByDefault() const
+{
+    return appearanceValue(kForwardWithSender, false).toBool();
+}
+
+void SettingsManager::setForwardWithSenderByDefault(bool v)
+{
+    if (forwardWithSenderByDefault() == v)
+        return;
+    setAppearanceValue(kForwardWithSender, v);
+    Q_EMIT forwardWithSenderByDefaultChanged();
+}
+
+bool SettingsManager::autoCloseSuccessfulForward() const
+{
+    return appearanceValue(kAutoCloseSuccessfulForward, false).toBool();
+}
+
+void SettingsManager::setAutoCloseSuccessfulForward(bool v)
+{
+    if (autoCloseSuccessfulForward() == v)
+        return;
+    setAppearanceValue(kAutoCloseSuccessfulForward, v);
+    Q_EMIT autoCloseSuccessfulForwardChanged();
+}
+
+bool SettingsManager::selectReplyJumpTarget() const
+{
+    return appearanceValue(kSelectReplyJumpTarget, false).toBool();
+}
+
+void SettingsManager::setSelectReplyJumpTarget(bool v)
+{
+    if (selectReplyJumpTarget() == v)
+        return;
+    setAppearanceValue(kSelectReplyJumpTarget, v);
+    Q_EMIT selectReplyJumpTargetChanged();
+}
+
+bool SettingsManager::skipSingleReplyPicker() const
+{
+    return appearanceValue(kSkipSingleReplyPicker, false).toBool();
+}
+
+void SettingsManager::setSkipSingleReplyPicker(bool v)
+{
+    if (skipSingleReplyPicker() == v)
+        return;
+    setAppearanceValue(kSkipSingleReplyPicker, v);
+    Q_EMIT skipSingleReplyPickerChanged();
 }
 
 bool SettingsManager::showSelectionOnReturn() const

@@ -110,7 +110,7 @@ Item {
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     color: AppTheme.textMuted
-                    font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                    font.pixelSize: AppTheme.textMeta
                 }
                 AppButton {
                     objectName: "roomListResetView"
@@ -146,7 +146,7 @@ Item {
                             text: modelData.label
                             textFormat: Text.PlainText
                             color: AppTheme.textSecondary
-                            font.pixelSize: AppTheme.scaled(AppTheme.textMeta - 1)
+                            font.pixelSize: AppTheme.textMeta - 1
                         }
                     }
                 }
@@ -168,7 +168,7 @@ Item {
                     textFormat: Text.PlainText
                     wrapMode: Text.WordWrap
                     color: AppTheme.textMuted
-                    font.pixelSize: AppTheme.scaled(AppTheme.textMeta)
+                    font.pixelSize: AppTheme.textMeta
                 }
                 AppButton {
                     objectName: "roomListRevealHiddenRoom"
@@ -185,7 +185,9 @@ Item {
         id: roomList
         objectName: "roomListView"
         anchors.fill: parent
-        anchors.topMargin: viewScopeHost.visible ? viewScopeHost.height : 0
+        anchors.topMargin: (viewScopeHost.visible ? viewScopeHost.height : 0)
+                           + attentionLocator.topBand
+        anchors.bottomMargin: attentionLocator.bottomBand
         // The SplitView divider beside this column (MainScreen's handle) has
         // a 9px grab mask reaching 4px back into it, which is exactly where
         // the scrollbar lives: a press on the thumb or the track went to the
@@ -376,6 +378,7 @@ Item {
     }
 
     RoomListAttentionLocator {
+        id: attentionLocator
         z: 30
         anchors.fill: parent
         list: roomList

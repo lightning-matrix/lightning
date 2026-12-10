@@ -15,6 +15,8 @@
 #include "app/UiaController.h"
 #include "app/PasswordChangeController.h"
 #include "app/RoomKeyExportController.h"
+#include "backup/PortableBackupController.h"
+#include "backup/RecoveryBundleExportController.h"
 #include "models/MessageSearchController.h"
 #include "models/OfflinePackController.h"
 #include "models/RoomExport.h"
@@ -63,7 +65,11 @@
 #include "models/UnifiedInboxModel.h"
 #include "app/NotificationNotices.h"
 #include "text/SpellChecker.h"
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+#include "summaries/SummaryController.h"
+#endif
 
+#include <QByteArray>
 #include <QElapsedTimer>
 #include <QTimer>
 
@@ -111,7 +117,6 @@
 #include "app/PinnedMessagesController.h"
 #include "app/SavedMessagesController.h"
 #include "app/RemindersController.h"
-#include "app/MessageExpiryController.h"
 #include "app/FollowUpController.h"
 #include "app/MeetingNotesController.h"
 #include "app/RoomKnowledgeController.h"
@@ -162,6 +167,11 @@ class ResourcePolicy;
 
 class CallCaptionController;
 class MatrixClient;
+
+namespace lightning::ai {
+class AiController;
+struct SourceScope;
+}
 class MprisServer;
 class NotificationManager;
 namespace lightning::accounts {
@@ -423,7 +433,7 @@ class AppController : public QObject
     Q_PROPERTY(ActivityPause* activityPause READ activityPause CONSTANT)
     Q_PROPERTY(PrivacyOverview* privacyOverview READ privacyOverview CONSTANT)
     Q_PROPERTY(TrustOnboarding* trustOnboarding READ trustOnboarding CONSTANT)
-    Q_PROPERTY(WorkspacePresets* workspaces READ workspaces CONSTANT)
+    Q_PROPERTY(WorkspacePresets* workspacePresets READ workspacePresets CONSTANT)
     Q_PROPERTY(CallController* calls READ calls CONSTANT)
     Q_PROPERTY(RtcController* rtc READ rtc CONSTANT)
     Q_PROPERTY(SfuCallController* groupCall READ groupCall CONSTANT)
@@ -436,7 +446,6 @@ class AppController : public QObject
                    NOTIFY focusedPaneChanged)
     Q_PROPERTY(SavedMessagesController* savedMessages READ savedMessages CONSTANT)
     Q_PROPERTY(RemindersController* reminders READ reminders CONSTANT)
-    Q_PROPERTY(MessageExpiryController* messageExpiry READ messageExpiry CONSTANT)
     Q_PROPERTY(FollowUpController* followUps READ followUps CONSTANT)
     Q_PROPERTY(MeetingNotesController* meetingNotes READ meetingNotes CONSTANT)
     Q_PROPERTY(RoomKnowledgeController* roomKnowledge READ roomKnowledge CONSTANT)
@@ -454,6 +463,9 @@ class AppController : public QObject
     Q_PROPERTY(UiaController* uia READ uia CONSTANT)
     Q_PROPERTY(PasswordChangeController* passwordChange READ passwordChange CONSTANT)
     Q_PROPERTY(RoomKeyExportController* roomKeyExport READ roomKeyExport CONSTANT)
+    Q_PROPERTY(PortableBackupController* portableBackup READ portableBackup CONSTANT)
+    Q_PROPERTY(RecoveryBundleExportController* recoveryBundleExport
+                   READ recoveryBundleExport CONSTANT)
     Q_PROPERTY(RoomExportController* roomExport READ roomExport CONSTANT)
     Q_PROPERTY(OfflinePackController* offlinePacks READ offlinePacks CONSTANT)
     Q_PROPERTY(ModerationController* moderation READ moderation CONSTANT)
@@ -474,6 +486,8 @@ class AppController : public QObject
     Q_PROPERTY(MediaVisibilityStore* mediaVisibility READ mediaVisibility
                    CONSTANT)
     Q_PROPERTY(VoiceRecorder* voiceRecorder READ voiceRecorder CONSTANT)
+    Q_PROPERTY(QObject *ai READ ai CONSTANT)
+    Q_PROPERTY(QObject *summaries READ summaries CONSTANT)
     Q_PROPERTY(QString voiceOwner READ voiceOwner NOTIFY voiceOwnerChanged)
     Q_PROPERTY(MediaPlaybackController* playback READ playback CONSTANT)
     Q_PROPERTY(VoicePlaybackController* voicePlayback READ voicePlayback
@@ -719,7 +733,7 @@ public:
     ActivityPause *activityPause() const;
     PrivacyOverview *privacyOverview() const;
     TrustOnboarding *trustOnboarding() const;
-    WorkspacePresets *workspaces() const;
+    WorkspacePresets *workspacePresets() const;
     CallController *calls() const;
     Q_INVOKABLE bool startCall(const QString &roomId, bool withVideo = false);
     Q_INVOKABLE bool canStartCall(const QString &roomId) const;
@@ -791,8 +805,6 @@ public:
     PinnedMessagesController *pinned() const { return focusedPane()->pinned(); }
     SavedMessagesController *savedMessages() const { return m_savedMessages.get(); }
     RemindersController *reminders() const { return m_reminders.get(); }
-    MessageExpiryController *messageExpiry() const
-    { return m_messageExpiry.get(); }
     FollowUpController *followUps() const { return m_followUps.get(); }
     MeetingNotesController *meetingNotes() const { return m_meetingNotes.get(); }
     RoomKnowledgeController *roomKnowledge() const
@@ -815,6 +827,14 @@ public:
     RoomKeyExportController *roomKeyExport() const
     {
         return m_roomKeyExport.get();
+    }
+    PortableBackupController *portableBackup() const
+    {
+        return m_portableBackup.get();
+    }
+    RecoveryBundleExportController *recoveryBundleExport() const
+    {
+        return m_recoveryBundleExport.get();
     }
     RoomExportController *roomExport() const { return m_roomExport.get(); }
     OfflinePackController *offlinePacks() const
@@ -854,6 +874,15 @@ public:
             m_voiceRecorder = std::make_unique<VoiceRecorder>(this);
         return m_voiceRecorder.get();
     }
+    QObject *ai();
+    QObject *summaries();
+    int aiSourceTrackingCountForTest() const;
+    TimelineModel *aiModelForSource(const lightning::ai::SourceScope &source,
+                                    const QString &eventId) const;
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+    Q_INVOKABLE QVariantMap dictationOwner(const QString &kind,
+                                          const QString &paneId = QString()) const;
+#endif
     QString voiceOwner() const { return m_voiceOwner; }
     Q_INVOKABLE bool startVoiceRecording(const QString &owner);
     Q_INVOKABLE bool voiceRecordingBusy() const;
@@ -1328,6 +1357,15 @@ private:
     void feedLiveAccountsForeground();
     void refreshLiveAccountCount();
     bool beginLiveAccountSwitch(const QString &target, quint64 actionRequest);
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+    void configureDictation();
+    QString dictationOwnerInvalidReason(const QString &accountId,
+                                        const QString &paneId,
+                                        const QString &roomId,
+                                        const QString &threadRootId,
+                                        quint64 composerGeneration) const;
+    bool anyCallActive() const;
+#endif
     bool claimCrossAccountOpen(const QString &accountUserId,
                                const QString &roomId, const QString &eventId,
                                const QString &threadRootId);
@@ -1349,6 +1387,7 @@ private:
     void onHostSignInExpired(const QString &userId);
     QString liveAccountLabel(const QString &userId) const;
     void noteLiveAccountsStep(const QString &step, const QString &userId);
+    void noteShutdownStep(const QString &step);
     QStringList accountRemovalLeftoversFor(
         const matrix::app_data::AccountIdentity &identity) const;
 
@@ -1384,6 +1423,15 @@ private:
     void alertMainWindow();
 public:
     Q_INVOKABLE void activateMainWindowForNotificationClick();
+    // The AI action's originating message model picks its pane explicitly.
+    Q_INVOKABLE void runLocalAiForModel(const QString &capability,
+                                        QObject *timelineModel,
+                                        const QString &eventId,
+                                        const QVariantMap &params = {});
+    Q_INVOKABLE bool canRunLocalAiForModel(const QString &capability,
+                                           QObject *timelineModel,
+                                           const QString &eventId) const;
+    Q_INVOKABLE QString localAiPaneIdForModel(QObject *timelineModel) const;
 private:
     void handleLiveEvent(const QString &composedRoomId,
                          const TimelineEvent &event);
@@ -1397,6 +1445,13 @@ private:
     void onFocusedPaneChanged();
     ConversationPane *createExtraPane(const QString &paneId);
     void wireExtraPane(ConversationPane *pane);
+    void wireAiPane(ConversationPane *pane);
+    ConversationPane *paneForAiEvent(const QString &roomId,
+                                     const QString &eventId) const;
+    QString aiSourceKey(const QString &paneId, const QString &viewRootId,
+                        const QString &roomId, const QString &eventId) const;
+    QByteArray aiFingerprintForModel(QObject *timelineModel,
+                                     const QString &eventId) const;
     bool masterMuteIsOn() const;
     void resetSessionNotificationState();
     bool applyRecoveryInterruptedState(const QString &state);
@@ -1404,6 +1459,12 @@ private:
     QString m_recoveryInterruptedState;
     bool m_recoveryInterruptedSessionVerified = false;
     bool m_recoveryInterruptedBackupUsable = false;
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+    void updateAiAdmission();
+    ConversationPane *aiPaneForModel(QObject *timelineModel, QString *viewRoot) const;
+    ConversationPane *aiPaneForSource(const lightning::ai::SourceScope &source) const;
+    QHash<QString, QByteArray> m_aiSourceContent;
+#endif
     QSet<QString> m_memberHydratedRooms;
     QHash<QString, bool> m_bridgeReadRooms;
     BridgeLabelStore m_bridgeLabels;
@@ -1630,7 +1691,7 @@ private:
     std::unique_ptr<ActivityPause> m_activityPause;
     std::unique_ptr<PrivacyOverview> m_privacyOverview;
     std::unique_ptr<TrustOnboarding> m_trustOnboarding;
-    std::unique_ptr<WorkspacePresets> m_workspaces;
+    std::unique_ptr<WorkspacePresets> m_workspacePresets;
     std::unique_ptr<CallController> m_calls;
     int m_callGateRevision = 0;
     lightning::calls::LegacyFallbackArm m_legacyFallback;
@@ -1671,7 +1732,6 @@ private:
     void noteRtcSessionForRing(const QString &roomId);
     std::unique_ptr<SavedMessagesController> m_savedMessages;
     std::unique_ptr<RemindersController> m_reminders;
-    std::unique_ptr<MessageExpiryController> m_messageExpiry;
     std::unique_ptr<FollowUpController> m_followUps;
     std::unique_ptr<MeetingNotesController> m_meetingNotes;
     std::unique_ptr<RoomKnowledgeController> m_roomKnowledge;
@@ -1692,6 +1752,10 @@ private:
     std::unique_ptr<UiaController> m_uia;
     std::unique_ptr<PasswordChangeController> m_passwordChange;
     std::unique_ptr<RoomKeyExportController> m_roomKeyExport;
+    std::unique_ptr<PortableBackupController> m_portableBackup;
+    std::unique_ptr<RecoveryBundleExportController> m_recoveryBundleExport;
+    std::unique_ptr<PortableBackupImportAdapter> m_portableKeyImporter;
+    quint64 m_standaloneImportOp = 0;
     std::unique_ptr<RoomExportController> m_roomExport;
     std::unique_ptr<OfflinePackController> m_offlinePacks;
     std::unique_ptr<ModerationController> m_moderation;
@@ -1717,6 +1781,10 @@ private:
     std::unique_ptr<AccountAvatarStore> m_accountAvatars;
     std::unique_ptr<MediaVisibilityStore> m_mediaVisibility;
     std::unique_ptr<VoiceRecorder> m_voiceRecorder;
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+    std::unique_ptr<lightning::ai::AiController> m_ai;
+    std::unique_ptr<summaries::SummaryController> m_summaries;
+#endif
     QString m_voiceOwner;
     void retryFailedNotificationModes();
     void refreshStoredNotificationModes();

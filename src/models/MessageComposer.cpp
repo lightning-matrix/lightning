@@ -24,7 +24,10 @@
 #include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLoggingCategory>
 #include <QMimeData>
+
+Q_LOGGING_CATEGORY(lcComposer, "matrix.composer")
 
 namespace {
 // The SDK advertises a four-second typing timeout and suppresses redundant
@@ -206,10 +209,13 @@ void MessageComposer::restoreDraft()
 
 void MessageComposer::setClient(MatrixClient *client)
 {
-    if (m_client)
+    if (m_client == client)
+        return;
+    if (m_client) {
         m_client->disconnect(this);
-    returnHeldSendToDraft();
-    m_imagePrep.releaseAll();
+        returnHeldSendToDraft();
+        discardAllAttachments();
+    }
     m_client = client;
     m_slashJoinOp = 0;
     m_pendingPollVotes.clear();
@@ -258,6 +264,25 @@ void MessageComposer::setClient(MatrixClient *client)
             for (auto it = votes.cbegin(); it != votes.cend(); ++it)
                 Q_EMIT pollVoteFinished(it.key(), it.value(), false,
                                         QStringLiteral("abandoned"));
+            // UI detach only: the retired backend may still read the artifact.
+            const quint64 generation = m_client->sessionGeneration();
+            int held = m_attachments->detachInFlight(generation);
+            for (auto it = m_parkedAttachments.begin();
+                 it != m_parkedAttachments.end(); ++it) {
+                for (auto &entry : it.value()) {
+                    if (entry.state != QLatin1String("dispatching")
+                        || entry.sessionGeneration != generation)
+                        continue;
+                    m_attachments->detachEntry(entry);
+                    if (entry.state == QLatin1String("unresolved"))
+                        ++held;
+                }
+            }
+            if (held > 0)
+                qCInfo(lcComposer) << "attachment sends detached"
+                                   << "pending=" << held
+                                   << "state=unresolved"
+                                   << "generation=" << generation;
         });
         connect(m_client, &MatrixClient::roomsChanged, this, [this] {
             if (!m_heldSend.valid || !m_heldSend.persistable)
@@ -280,7 +305,6 @@ void MessageComposer::setClient(MatrixClient *client)
             m_pendingPollVotes.clear();
             if (std::exchange(m_pendingPollOp, 0) != 0)
                 Q_EMIT pollCreateFinished(false);
-            m_imagePrep.releaseAll();
             discardAllAttachments();
             // Unresolved voice recordings must not outlive the session on disk.
             for (const VoiceOp &op : std::as_const(m_voiceOps))
@@ -919,7 +943,8 @@ void MessageComposer::dispatchEntry(AttachmentQueueModel::Entry &entry,
     } else {
         entry.state = QStringLiteral("dispatching");
         entry.opId = opId;
-        m_imagePrep.track(opId, strippedSub);
+        entry.sessionGeneration = m_client->sessionGeneration();
+        m_attachments->retainDispatchSource(entry, sendPath, m_imagePrep, strippedSub);
     }
 }
 
@@ -1031,31 +1056,62 @@ QString MessageComposer::sendThreadRootId() const
 void MessageComposer::onAttachmentQueueFinished(quint64 opId,
                                                 const QString &roomId,
                                                 bool ok,
-                                                const QString &category)
+                                                const QString &category,
+                                                bool accepted,
+                                                const QString &transactionId)
 {
     Q_UNUSED(category);
-    m_imagePrep.finished(opId);
+    if (!m_client || opId == 0)
+        return;
+    // An accepted job belongs to the SDK's outbox now; settlement here only
+    // removes the composer row it took over from. A result that is neither
+    // keeps the row for a retry.
+    const bool settled = ok || accepted;
+    if (accepted && !transactionId.isEmpty()) {
+        for (auto &entry : m_attachments->entries()) {
+            if (entry.opId == opId
+                && entry.sessionGeneration == m_client->sessionGeneration())
+                entry.sdkTransactionId = transactionId;
+        }
+        for (auto it = m_parkedAttachments.begin();
+             it != m_parkedAttachments.end(); ++it) {
+            for (auto &entry : it.value()) {
+                if (entry.opId == opId
+                    && entry.sessionGeneration == m_client->sessionGeneration())
+                    entry.sdkTransactionId = transactionId;
+            }
+        }
+    }
     if (const auto voiceIt = m_voiceOps.constFind(opId);
         voiceIt != m_voiceOps.constEnd()) {
         const VoiceOp op = voiceIt.value();
         QFile::remove(op.localPath);
         m_voiceOps.erase(voiceIt);
-        if (!ok && op.roomId == m_roomId)
+        if (!settled && op.roomId == m_roomId)
             Q_EMIT attachmentRejected(
                 tr("The voice message could not be sent."));
         return;
     }
-    if (opId == 0)
-        return;
     if (!roomId.isEmpty() && roomId != m_roomId) {
-        finishParkedAttachment(opId, ok);
+        finishParkedAttachment(opId, settled);
         return;
     }
     auto &entries = m_attachments->entries();
     for (int row = 0; row < entries.size(); ++row) {
-        if (entries[row].opId != opId)
+        if (entries[row].opId != opId
+            || entries[row].sessionGeneration != m_client->sessionGeneration())
             continue;
-        if (ok) {
+        if (entries[row].state == QLatin1String("unresolved")) {
+            // A terminal arrived after detach: acceptance is final, failure
+            // cannot distinguish refusal from a lost answer.
+            if (settled) {
+                entries[row].state = QStringLiteral("sent");
+                m_attachments->removeAt(row);
+            }
+            pumpAttachments();
+            return;
+        }
+        if (settled) {
             entries[row].state = QStringLiteral("sent");
             m_attachments->removeAt(row);
         } else {
@@ -1067,7 +1123,7 @@ void MessageComposer::onAttachmentQueueFinished(quint64 opId,
         pumpAttachments();
         return;
     }
-    finishParkedAttachment(opId, ok);
+    finishParkedAttachment(opId, settled);
 }
 
 void MessageComposer::parkAttachments()
@@ -1126,16 +1182,26 @@ void MessageComposer::unparkAttachments()
     pumpAttachments();
 }
 
-bool MessageComposer::finishParkedAttachment(quint64 opId, bool ok)
+bool MessageComposer::finishParkedAttachment(quint64 opId, bool settled)
 {
     for (auto it = m_parkedAttachments.begin(); it != m_parkedAttachments.end();
          ++it) {
         auto &entries = it.value();
         for (int row = 0; row < entries.size(); ++row) {
             auto &entry = entries[row];
-            if (entry.opId != opId)
+            if (entry.opId != opId
+                || entry.sessionGeneration != m_client->sessionGeneration())
                 continue;
-            if (ok) {
+            if (entry.state == QLatin1String("unresolved")) {
+                if (settled) {
+                    m_attachments->discardEntries({entry});
+                    entries.removeAt(row);
+                    if (entries.isEmpty())
+                        m_parkedAttachments.erase(it);
+                }
+                return true;
+            }
+            if (settled) {
                 m_attachments->discardEntries({entry});
                 entries.removeAt(row);
                 if (entries.isEmpty())

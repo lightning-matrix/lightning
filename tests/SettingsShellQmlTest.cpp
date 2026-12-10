@@ -46,6 +46,7 @@
 #include "gif/GifSearchController.h"
 #include "gif/GifStarredStore.h"
 #include "models/TimelineModel.h"
+#include "storage/InMemorySecretStore.h"
 #include "threads/ThreadController.h"
 #include "support/SettledClick.h"
 
@@ -279,7 +280,10 @@ private slots:
             QStringLiteral("settings-shell-qml-test"));
         QSettings().clear();
 
-        m_controller = new AppController(AppController::MockBackend);
+        m_controller = new AppController(
+            AppController::MockBackend, false, [](QObject *parent) {
+                return std::make_unique<InMemorySecretStore>(parent);
+            });
         m_engine = new QQmlApplicationEngine;
         connect(m_engine, &QQmlEngine::warnings, this,
                 [this](const QList<QQmlError> &warnings) {
@@ -306,6 +310,13 @@ private slots:
         m_window->setHeight(944);
         QVERIFY(QTest::qWaitForWindowExposed(m_window));
 
+        // The mock backend does not persist a login; the account registry
+        // needs the saved record before the login reports the active user.
+        QVERIFY(m_controller->settings()->saveSession(
+            QStringLiteral("https://mock.local"),
+            QStringLiteral("@alice:mock.local"),
+            QStringLiteral("ALICEDEVICE"),
+            QStringLiteral("alice-fixture-token")));
         QSignalSpy loginSpy(m_controller->auth(), &AuthManager::loginSucceeded);
         m_controller->auth()->login(QStringLiteral("https://mock.local"),
                                     QStringLiteral("alice"),
@@ -519,6 +530,27 @@ private slots:
     {
         auto *mock = m_controller->findChild<MockMatrixClient *>();
         QVERIFY(mock);
+        const QString originalAccount = mock->currentUserId();
+        const QString otherAccount = QStringLiteral("@bob:mock.local");
+        auto *settings = m_controller->settings();
+        const auto restoreScreen = qScopeGuard([&] {
+            mock->deferMediaClear = false;
+            if (auto *screen = item("settingsScreenRoot"))
+                screen->setProperty("storedMediaStatus", QString());
+            settings->clearSessionForAccount(otherAccount);
+            settings->clearSessionForAccount(originalAccount);
+            m_controller->showSettingsSection(QStringLiteral("appearance"));
+            QCoreApplication::processEvents();
+            m_controller->showMain();
+        });
+        QVERIFY(!originalAccount.isEmpty());
+        QVERIFY(settings->saveSession(
+            QStringLiteral("https://mock.local"), otherAccount,
+            QStringLiteral("BOBDEVICE"), QStringLiteral("bob-fixture-token")));
+        QVERIFY(settings->saveSession(
+            QStringLiteral("https://mock.local"), originalAccount,
+            QStringLiteral("ALICEDEVICE"), QStringLiteral("alice-fixture-token")));
+        QCOMPARE(m_controller->accounts()->activeUserId(), originalAccount);
         m_controller->showSettings();
         m_controller->showSettingsSection(QStringLiteral("privacy"));
         QCoreApplication::processEvents();
@@ -590,18 +622,20 @@ private slots:
         QCOMPARE(checked, 6);
 
         // A completion for an account that is no longer active must not finish it.
-        const QString originalAccount = m_controller->accounts()->activeUserId();
         QVERIFY(!originalAccount.isEmpty());
-        const QString otherAccount = QStringLiteral("@bob:mock.local");
         m_controller->settings()->saveSession(
             QStringLiteral("https://mock.local"), otherAccount,
             QStringLiteral("BOBDEVICE"), QStringLiteral("bob-fixture-token"));
+        // saveSession activates the saved account; the request under test
+        // belongs to the account that was active before it was saved.
+        m_controller->accounts()->setActiveUser(originalAccount);
+        QCOMPARE(m_controller->accounts()->activeUserId(), originalAccount);
         mock->mediaClearOp = 0;
         QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
         const quint64 stale = mock->mediaClearOp;
         QVERIFY(stale != 0);
         m_controller->accounts()->setActiveUser(otherAccount);
-        QVERIFY(m_controller->accounts()->activeUserId() != originalAccount);
+        QCOMPARE(m_controller->accounts()->activeUserId(), otherAccount);
         // The pending clear must not leave the button stuck disabled.
         QTRY_COMPARE(button->property("enabled").toBool(), true);
         QCOMPARE(status->property("text").toString(), QString());
@@ -625,6 +659,10 @@ private slots:
                         QStringLiteral("Kept media removed")));
         QTRY_COMPARE(button->property("enabled").toBool(), true);
         m_controller->settings()->clearSessionForAccount(otherAccount);
+        // Leave the fixture as it was before this test: the mock login is not
+        // a saved account, and later tests measure the account page.
+        m_controller->settings()->clearSessionForAccount(
+            QStringLiteral("@alice:mock.local"));
 
         mock->deferMediaClear = false;
         if (auto *loader = m_window->findChild<QQuickItem *>(
@@ -2127,13 +2165,13 @@ private slots:
     {
         openSection(QStringLiteral("appearance"));
         auto *screen = item("settingsScreenRoot");
-        auto *row = item("settingsNavRow_shortcuts");
+        auto *row = item("settingsNavRow_sessions");
         QVERIFY(screen && row);
         QVERIFY(!row->property("hasOutline").toBool());
         QVERIFY(clickNavRowBody(row, nullptr));
-        QCOMPARE(screen->property("section").toString(), QStringLiteral("shortcuts"));
+        QCOMPARE(screen->property("section").toString(), QStringLiteral("sessions"));
         QVERIFY(clickNavRowBody(row, nullptr));
-        QCOMPARE(screen->property("section").toString(), QStringLiteral("shortcuts"));
+        QCOMPARE(screen->property("section").toString(), QStringLiteral("sessions"));
         openSection(QStringLiteral("appearance"));
     }
 
@@ -2914,6 +2952,48 @@ private slots:
                      "the settings content pane: %1")
                          .arg(bad.join(QStringLiteral("; ")))));
         QCOMPARE(resolved, index.size());
+    }
+
+    void replyPreferencesAndTheirShortcutHelpAreFindable()
+    {
+        m_controller->showSettingsSection(QStringLiteral("chat"));
+        QTRY_VERIFY(item("selectReplyJumpTargetCheck"));
+        QVERIFY(item("skipSingleReplyPickerCheck"));
+        auto *screen = item("settingsScreenRoot");
+        QVERIFY(screen);
+        QStringList anchors;
+        for (const auto &entry : screen->property("searchIndex").toList()) {
+            const auto hit = entry.toMap();
+            if (hit.value(QStringLiteral("breadcrumb")).toString()
+                == QStringLiteral("Chat · Replying"))
+                anchors.append(hit.value(QStringLiteral("anchor")).toString());
+        }
+        QCOMPARE(anchors, (QStringList{QStringLiteral("selectReplyJumpTargetCheck"),
+                                      QStringLiteral("skipSingleReplyPickerCheck")}));
+        m_controller->showSettingsSection(QStringLiteral("shortcuts"));
+        QTRY_VERIFY(item("shortcutUsageHelp_timeline.showReplies"));
+        QVERIFY(item("shortcutUsageHelp_timeline.showReplies")->property("text")
+                    .toString().contains(QStringLiteral("Chat → Replying")));
+        QTRY_VERIFY(item("shortcutUsageHelp_timeline.jumpToRepliedMessage"));
+        QCOMPARE(item("shortcutName_timeline.jumpToRepliedMessage")->property("text").toString(),
+                 QStringLiteral("Go to the message this replies to"));
+    }
+
+    void settingsSearchReturnsBothReplyPreferences()
+    {
+        m_controller->showSettingsSection(QStringLiteral("chat"));
+        QTRY_VERIFY(item("settingsSearchField"));
+        auto *screen = item("settingsScreenRoot");
+        QVERIFY(screen);
+        auto *search = item("settingsSearchField");
+        QVERIFY(search->setProperty("text", QStringLiteral("replying")));
+        const QVariantList hits = screen->property("matchedSearchResults").toList();
+        search->setProperty("text", QString());
+        QStringList anchors;
+        for (const auto &hit : hits)
+            anchors.append(hit.toMap().value(QStringLiteral("anchor")).toString());
+        QVERIFY(anchors.contains(QStringLiteral("selectReplyJumpTargetCheck")));
+        QVERIFY(anchors.contains(QStringLiteral("skipSingleReplyPickerCheck")));
     }
 
     void settingsSearchFindsShortcutActionsAndTheirKeys()

@@ -180,8 +180,8 @@ In-process Rust fixtures (no subprocess, no real full disk):
 
 NOT TESTED live: real Windows file locking, a real full disk, power loss
 during a rename, a tag-aware cleaner deleting `cache/` externally, and a
-migration of a real account profile. The marker-write fixture injects the
-error by making the marker path unreadable as a file; it does not fill a disk.
+migration of a real account profile. The marker-write fixture obstructs the
+temporary marker path so the atomic writer fails after moving the store.
 
 The added read-only-move fixture and strengthened missing-key/open-store
 assertions have been statically reviewed only; execution is deferred to CI.

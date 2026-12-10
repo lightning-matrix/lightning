@@ -811,7 +811,7 @@ impl Delivery {
     }
 
     pub(crate) fn is_reserved(&self, op_id: u64) -> bool {
-        self.reserved.contains(&op_id)
+        self.reserved.contains(&DeliveryKey::Request(op_id))
     }
 
     pub(crate) fn is_undelivered(&self, op_id: u64) -> bool {

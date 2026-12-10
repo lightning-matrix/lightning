@@ -4286,7 +4286,7 @@ pub(crate) fn set_room_canonical_alias(
         }
         enqueue_terminal_routed(
             &terminal, None, None,
-            edit_result_event(op_id, lifecycle, &room_id, "canonical_alias", result),
+            edit_result_payload(op_id, lifecycle, &room_id, "canonical_alias", result),
         );
     };
     spawn_room_terminal(bridge, "set_room_canonical_alias", op_id, action)
@@ -4498,7 +4498,7 @@ pub(crate) fn set_room_alt_aliases(
         }
         enqueue_terminal_routed(
             &terminal, None, None,
-            edit_result_event(op_id, lifecycle, &room_id, "alt_aliases", result),
+            edit_result_payload(op_id, lifecycle, &room_id, "alt_aliases", result),
         );
     };
     spawn_room_terminal(bridge, "set_room_alt_aliases", op_id, action)
@@ -4785,7 +4785,7 @@ pub(crate) fn event_at_timestamp(
             })),
         }
     };
-    if !bridge.spawn_correlated_action(
+    if !bridge.spawn_correlated_action_emitting(
         opoutcome::Family::Rooms, op_id, action) {
         return Err("the operation queue is busy".to_owned());
     }
@@ -4879,7 +4879,7 @@ pub(crate) fn request_event_source(
             "effective_content": effective, "edit_unreadable": edit_unreadable,
         }));
     };
-    if !bridge.spawn_correlated_action(
+    if !bridge.spawn_correlated_action_emitting(
         opoutcome::Family::Rooms, op_id, action) {
         return Err("the operation queue is busy".to_owned());
     }
@@ -5096,16 +5096,15 @@ pub(crate) fn prepare_scheduled_media(
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
     bridge.spawn_room_action(async move {
-        let prepared = tokio::time::timeout(
-            crate::spoiler::upload_timeout(upload_bytes),
-            crate::spoiler::prepare_spoiler(&client, &room, request),
+        let prepared = crate::spoiler::prepare_spoiler(
+            &client, &room, request, &timelines, upload_bytes,
         )
         .await;
         if !timelines.lifecycle_current(lifecycle) {
             return;
         }
         enqueue(&events, match prepared {
-            Ok(Ok(content)) => json!({
+            Ok(content) => json!({
                 "type": "scheduled_media_prepared", "op_id": op_id,
                 "lifecycle": lifecycle, "room_id": room_id, "ok": true,
                 "encrypted": content.get("file").is_some(),
@@ -5812,8 +5811,7 @@ pub(crate) fn send_thread_voice_path(
     )
 }
 
-/// The source a path send goes out as: the SDK's own File source unless the
-/// caller edited the outgoing name away from the path's own.
+/// Keep the path-derived name unless the caller supplied a different one.
 pub(crate) fn attachment_source_for(
     path: &str,
     filename: &str,
@@ -7995,7 +7993,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn a_created_room_lets_ordinary_members_publish_call_membership() {
         let opts = CreateRoomOptions {
             name: "Call room".to_owned(),
@@ -10153,15 +10150,6 @@ mod rel_s04 {
         (echo.transaction_id.clone(), image.source.clone(), thumbnail)
     }
 
-    /// A real send-queue attachment (file plus thumbnail) is pinned by the SDK
-    /// and must survive the normal clear and a restart; an evictable row must not.
-    fn plain_uri(source: &MediaSource) -> &matrix_sdk::ruma::MxcUri {
-        match source {
-            MediaSource::Plain(uri) => uri,
-            _ => panic!("the test expects a plain media source"),
-        }
-    }
-
     #[tokio::test(flavor = "multi_thread")]
     async fn clear_kept_media_preserves_queued_attachment_and_thumbnail() {
         let store = Store::new("rel-s04-pin");
@@ -10613,6 +10601,7 @@ mod product_event_send_tests {
         crate::install_event_handlers(
             &client,
             Arc::clone(&bridge.events),
+            Arc::clone(&bridge.timelines),
             Default::default(),
             Default::default(),
             Default::default(),

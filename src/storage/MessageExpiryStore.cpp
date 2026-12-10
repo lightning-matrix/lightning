@@ -534,78 +534,29 @@ bool MessageExpiryStore::validateForSchedule(const ExpiryJob &job) const
 
 ScheduleResult MessageExpiryStore::schedule(const ExpiryJob &job)
 {
-    const ScheduleBatchOutcome outcome = scheduleBatch(QVector<ExpiryJob>{ job });
-    if (outcome.persistFailed)
+    if (m_path.isEmpty())
         return ScheduleResult::PersistFailed;
-    if (outcome.accepted > 0)
-        return ScheduleResult::Ok;
-    if (outcome.duplicates > 0)
-        return ScheduleResult::Duplicate;
-    if (outcome.full > 0)
-        return ScheduleResult::Full;
-    return ScheduleResult::Invalid;
-}
-
-ScheduleBatchOutcome MessageExpiryStore::scheduleBatch(
-    const QVector<ExpiryJob> &jobs)
-{
-    ScheduleBatchOutcome outcome;
-    if (m_path.isEmpty()) {
-        outcome.persistFailed = true;
-        return outcome;
-    }
-
-    // Confirmed and cancelled records are history: they keep their row but no
-    // longer consume capacity or block the same event from being scheduled.
-    const auto reclaimed = [](ExpiryJob::State state) {
-        return state == ExpiryJob::State::Confirmed
-            || state == ExpiryJob::State::Cancelled;
-    };
-    int used = 0;
+    if (!validateForSchedule(job))
+        return ScheduleResult::Invalid;
     for (const ExpiryJob &existing : std::as_const(m_jobs)) {
-        if (!reclaimed(existing.state))
-            ++used;
+        if (existing.jobId == job.jobId
+            || (existing.roomId == job.roomId
+                && existing.eventId == job.eventId))
+            return ScheduleResult::Duplicate;
     }
-
-    QVector<ExpiryJob> added;
-    for (const ExpiryJob &job : jobs) {
-        if (!validateForSchedule(job)) {
-            ++outcome.invalid;
-            continue;
-        }
-        const auto clashes = [&job, &reclaimed](const ExpiryJob &existing) {
-            return !reclaimed(existing.state)
-                && (existing.jobId == job.jobId
-                    || (existing.roomId == job.roomId
-                        && existing.eventId == job.eventId));
-        };
-        if (std::any_of(m_jobs.cbegin(), m_jobs.cend(), clashes)
-            || std::any_of(added.cbegin(), added.cend(), clashes)) {
-            ++outcome.duplicates;
-            continue;
-        }
-        if (used + int(added.size()) >= m_maxJobs) {
-            ++outcome.full;
-            continue;
-        }
-        ExpiryJob stored = job;
-        stored.schemaVersion = kSchemaVersion;
-        stored.lastCategory = sanitizedCategory(job.lastCategory);
-        added.append(stored);
-    }
-    outcome.accepted = int(added.size());
-    if (added.isEmpty())
-        return outcome;
+    if (m_jobs.size() >= kMaxJobs)
+        return ScheduleResult::Full;
 
     const QVector<ExpiryJob> before = m_jobs;
-    m_jobs += added;
+    ExpiryJob stored = job;
+    stored.schemaVersion = kSchemaVersion;
+    stored.lastCategory = sanitizedCategory(job.lastCategory);
+    m_jobs.append(stored);
     if (!write()) {
         m_jobs = before;
-        outcome.accepted = 0;
-        outcome.persistFailed = true;
-        return outcome;
+        return ScheduleResult::PersistFailed;
     }
-    return outcome;
+    return ScheduleResult::Ok;
 }
 
 bool MessageExpiryStore::update(const ExpiryJob &job)

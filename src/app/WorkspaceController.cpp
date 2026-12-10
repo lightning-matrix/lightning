@@ -271,7 +271,10 @@ void WorkspaceController::setPaneSizes(const QVariantList &sizes)
         values.append(size.toDouble());
     if (!m_set.setSizes(values))
         return;
-    afterMutation(false);
+    if (m_panes)
+        m_panes->setPaneSizes(m_set.activeWorkspace().panes);
+    markDirty();
+    Q_EMIT workspacesChanged();
 }
 
 bool WorkspaceController::replacePaneTarget(const QString &paneId,
@@ -289,7 +292,10 @@ bool WorkspaceController::setThreadPanel(const QString &paneId,
 {
     if (!m_set.setThreadPanel(paneId, root, open))
         return false;
-    afterMutation(false);
+    if (m_panes)
+        m_panes->setThreadPanel(paneId, root, open);
+    markDirty();
+    Q_EMIT workspacesChanged();
     return true;
 }
 

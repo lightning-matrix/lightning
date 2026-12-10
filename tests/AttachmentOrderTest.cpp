@@ -276,7 +276,8 @@ private Q_SLOTS:
         QCOMPARE(client.fileSends, 1);
         QVERIFY(client.lastFilePath.endsWith(QStringLiteral("a.bin")));
 
-        Q_EMIT client.attachmentQueueFinished(client.lastOpId, room, true, {});
+        Q_EMIT client.attachmentQueueFinished(client.lastOpId, room, true, {},
+            true, QStringLiteral("txn-%1").arg(client.lastOpId));
         QCOMPARE(client.fileSends, 2);
         QVERIFY(client.lastFilePath.endsWith(QStringLiteral("b.bin")));
 
@@ -313,7 +314,8 @@ private Q_SLOTS:
         QVERIFY(client.lastSpoilerThread.isEmpty());
         QVERIFY(!client.lastSpoilerPath.isEmpty());
 
-        Q_EMIT client.attachmentQueueFinished(client.lastOpId, room, true, {});
+        Q_EMIT client.attachmentQueueFinished(client.lastOpId, room, true, {},
+            true, QStringLiteral("txn-%1").arg(client.lastOpId));
         QCOMPARE(client.spoilerSends, 1);
         QCOMPARE(client.fileSends, 1);
     }
@@ -430,9 +432,11 @@ private Q_SLOTS:
 
         composer.send();
         QCOMPARE(client.spoilerSends, 1);
-        Q_EMIT client.attachmentQueueFinished(client.lastOpId, roomA, true, {});
+        Q_EMIT client.attachmentQueueFinished(client.lastOpId, roomA, true, {},
+            true, QStringLiteral("txn-%1").arg(client.lastOpId));
         QCOMPARE(client.fileSends, 1);
-        Q_EMIT client.attachmentQueueFinished(client.lastOpId, roomA, true, {});
+        Q_EMIT client.attachmentQueueFinished(client.lastOpId, roomA, true, {},
+            true, QStringLiteral("txn-%1").arg(client.lastOpId));
         QCOMPARE(model->rowCount(), 0);
         QCOMPARE(staged.count(), 0);
 
@@ -506,7 +510,8 @@ private Q_SLOTS:
 
             composer.setRoomId(QStringLiteral("!b:example.org"));
             Q_EMIT client.attachmentQueueFinished(client.lastOpId, roomA,
-                                                  accepted, {});
+                                                  accepted, {}, accepted,
+                                                  accepted ? QStringLiteral("txn-test") : QString());
             composer.setRoomId(roomA);
             QCOMPARE(composer.attachments()->rowCount(), accepted ? 0 : 1);
             if (!accepted)

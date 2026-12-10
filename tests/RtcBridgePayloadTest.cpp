@@ -146,6 +146,13 @@ private:
     static QJsonObject rustEnvelopePolicy(const QByteArray &json)
     {
         char *raw = mx_rust_rtc_check_media_key_envelope(json.constData());
+        if (!raw)
+            return {};
+        const QByteArray bytes(raw);
+        mx_rust_free_cstring(raw);
+        return QJsonDocument::fromJson(bytes).object();
+    }
+
     static QJsonObject takeRustEvent(void *handle)
     {
         char *raw = mx_rust_poll_event(handle);
@@ -269,6 +276,10 @@ private slots:
         event.insert(QStringLiteral("ok"), true);
         event.insert(QStringLiteral("can_manage"), true);
         event.insert(QStringLiteral("widgets"), widgets);
+        QCOMPARE(client.admitOperationForTest(
+                     13, matrix::operations::Family::RoomWidgets,
+                     QStringLiteral("widget_read"), QStringLiteral("!r:example.org")),
+                 13ULL);
         client.handleRustEventForTest(event);
         QCOMPARE(spy.count(), 1);
         const QList<QVariant> args = spy.takeFirst();
@@ -634,6 +645,10 @@ private slots:
         event.insert(QStringLiteral("members"),
                      QJsonArray{self, peer});
         QSignalSpy spy(&rust, &MatrixClient::roomMembersReceived);
+        QCOMPARE(rust.admitOperationForTest(
+                     1, matrix::operations::Family::Rooms,
+                     QStringLiteral("room_members"), QStringLiteral("!bridge:example.org")),
+                 1ULL);
         rust.handleRustEventForTest(event);
         QCOMPARE(spy.count(), 1);
         const QVariantMap current = spy.takeFirst().at(2).toMap();

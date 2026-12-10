@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import MatrixClient
 import "ComposerBehavior.js" as ComposerBehavior
 import "VimEditing.js" as VimEditing
+import "LinkMenuLogic.js" as LinkLogic
 
 Rectangle {
     id: panel
@@ -119,7 +120,7 @@ Rectangle {
     }
     property var openImage: function(mediaKey, httpUrl) {}
     property var openArtwork: function(source, title) {}
-    property var saveMedia: function(mediaKey, filename, mime, ask) {}
+    property var saveMedia: function(mediaKey, filename, mime, ask, msgtype) {}
 
     property var rootData: ({})
     function refreshRoot() { rootData = pane.thread.rootInfo() }
@@ -173,6 +174,7 @@ Rectangle {
     readonly property bool rootHasHiddenSpoiler:
         /spoiler:toggle[^>]*><span[^>]*;color:/.test(rootBodyHtml)
     signal openInRoomRequested(string eventId)
+    signal forwardRangeRequested(var ids)
     function openRootLink(link) {
         if (link === "spoiler:toggle") {
             pane.thread.model.toggleSpoilers(rootData.eventId || "")
@@ -406,6 +408,21 @@ Rectangle {
         target: pane.thread
         function onNavigationTargetLocated(row) {
             replyList.positionAtNavigationRow(row)
+            if (replyList.replySelectionTarget !== ""
+                    && replyList.replySelectionTarget === pane.thread.model.eventIdAt(row)) {
+                replyList.replySelectionTarget = ""
+                replyList.rangeAnchorEventId = ""
+                replyList.selectedEventId = pane.thread.model.eventIdAt(row)
+                replyList.takeSelectionFocus()
+            }
+        }
+        function onStateChanged() {
+            if (pane.thread.state !== ThreadController.Ready)
+                replyList.replySelectionTarget = ""
+        }
+        function onNavigationChanged() {
+            if (pane.thread.navigationMessage !== "")
+                replyList.replySelectionTarget = ""
         }
     }
     Component.onCompleted: {
@@ -424,6 +441,8 @@ Rectangle {
             closeLabel: qsTr("Close thread")
             closeButton.objectName: "threadCloseButton"
             onCloseClicked: panel.closeRequested()
+            readonly property bool canOpenInNewPane: pane.thread.active
+                                                    && app.workspaces.canOpenPane
             // Every visible part at its own width, the room name at none.
             readonly property real inlineWidth: leadingInset
                 + AppTheme.headerActionGutter + AppTheme.headerActionSize
@@ -431,11 +450,11 @@ Rectangle {
                 + (backToListButton.visible ? backToListButton.implicitWidth + AppTheme.headerActionSpacing : 0)
                 + threadGlyph.implicitWidth + threadTitle.implicitWidth
                 + 3 * AppTheme.headerActionSpacing
-                + (openInNewPaneButton.visible ? openInNewPaneButton.implicitWidth + AppTheme.headerActionSpacing : 0)
+                + (canOpenInNewPane ? openInNewPaneButton.implicitWidth + AppTheme.headerActionSpacing : 0)
                 + (pane.thread.followSupported ? followButton.implicitWidth + AppTheme.headerActionSpacing : 0)
                 + 2 * (AppTheme.headerActionSize + AppTheme.headerActionSpacing)
             readonly property bool foldActions: pane.thread.active
-                                                && width < inlineWidth
+                                                && panel.width < inlineWidth
             IconButton {
                 id: backToRoomButton
                 objectName: "threadBackToRoomButton"
@@ -487,8 +506,7 @@ Rectangle {
             IconButton {
                 id: openInNewPaneButton
                 objectName: "threadOpenInNewPaneButton"
-                visible: pane.thread.active && app.workspaces.canOpenPane
-                         && !threadHeader.foldActions
+                visible: threadHeader.canOpenInNewPane && !threadHeader.foldActions
                 iconName: "open_in_full"
                 iconSize: 18
                 Accessible.name: qsTr("Open in new pane")
@@ -1193,6 +1211,27 @@ Rectangle {
                         onLinkActivated: function(link) {
                             panel.openRootLink(link)
                         }
+                        TapHandler {
+                            acceptedButtons: Qt.RightButton
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                            onTapped: (eventPoint) => {
+                                var pos = eventPoint.position
+                                var link = rootBody.linkAt(pos.x, pos.y)
+                                if (LinkLogic.target(link) === "")
+                                    return
+                                rootLinkMenu.link = link
+                                rootLinkMenu.linkText = LinkLogic.textAt(
+                                    rootBody, pos.x, pos.y)
+                                var p = rootBody.mapToItem(
+                                    Overlay.overlay, pos.x, pos.y)
+                                rootLinkMenu.popup(Overlay.overlay, p.x, p.y)
+                            }
+                        }
+                        MessageLinkMenu {
+                            id: rootLinkMenu
+                            onOpenRequested: (link) => panel.openRootLink(link)
+                            onCopyRequested: (text) => panel.copyInlineCode(text)
+                        }
                         QuoteBars {
                             id: rootQuotes
                             document: rootBody.textDocument
@@ -1231,8 +1270,8 @@ Rectangle {
             Layout.preferredHeight: AppTheme.scaled(10)
             Layout.leftMargin: AppTheme.spacing12
             Layout.rightMargin: AppTheme.spacing12
-            visible: app.thread.active
-                     && app.thread.state === ThreadController.Ready
+            visible: pane.thread.active
+                     && pane.thread.state === ThreadController.Ready
                      && panel.rootData.loaded === true && !panel.rootCollapsed
             activeFocusOnTab: visible
             Accessible.role: Accessible.Separator
@@ -1497,7 +1536,10 @@ Rectangle {
                 }
                 property string navigationHighlightEventId:
                     pane.thread.navigationHighlightEventId
-                property var navigateToEvent: function(eventId) {
+                property string replySelectionTarget: ""
+                property var navigateToEvent: function(eventId, selectTarget) {
+                    replySelectionTarget = selectTarget === true && eventId !== pane.thread.rootEventId
+                        ? eventId : ""
                     pane.thread.navigateToEvent(eventId || "")
                 }
                 property bool landedSinceRestore: false
@@ -1618,6 +1660,7 @@ Rectangle {
                 property string rangeAnchorEventId: ""
                 property bool extendingRange: false
                 onSelectedEventIdChanged: {
+                    replySelectionTarget = ""
                     if (!extendingRange)
                         rangeAnchorEventId = ""
                 }
@@ -1767,12 +1810,19 @@ Rectangle {
                         pane.thread.beginReply(selectedEventId)
                         panel.focusComposer()
                         break
+                    case "timeline.forwardMessage":
+                    case "timeline.jumpToRepliedMessage":
+                    case "timeline.showReplies":
                     case "timeline.deleteMessage":
                     case "timeline.saveMessage":
                     case "timeline.reactToMessage":
                     case "timeline.copyMessageText":
                     case "timeline.copyMessageLink":
                     case "timeline.copyMessages":
+                        if (action === "timeline.forwardMessage" && messageRangeIds.length > 1) {
+                            panel.forwardRangeRequested(messageRangeIds)
+                            break
+                        }
                         var selected = rowForEvent(selectedEventId)
                         var rowItem = selected >= 0 ? itemAtIndex(selected) : null
                         if (rowItem && rowItem.runSelectionAction)
@@ -2366,6 +2416,36 @@ Rectangle {
                 anchors.bottomMargin: AppTheme.spacing12
                 spacing: AppTheme.spacingXS
 
+                RowLayout {
+                    objectName: "threadDictationStatus"
+                    visible: panel.dictationActive || panel.dictationProcessing
+                    Layout.fillWidth: true
+                    spacing: AppTheme.spacing6
+
+                    Rectangle {
+                        objectName: "threadDictationDot"
+                        Layout.alignment: Qt.AlignVCenter
+                        width: 8; height: 8; radius: 4
+                        color: AppTheme.dangerFill
+                    }
+                    Label {
+                        objectName: "threadDictationStatusLabel"
+                        Layout.alignment: Qt.AlignVCenter
+                        text: panel.dictationProcessing
+                              ? qsTr("Processing…") : qsTr("Listening…")
+                        color: AppTheme.textPrimary
+                        font.pixelSize: AppTheme.textMeta
+                    }
+                    AudioLevelBar {
+                        objectName: "threadDictationLevel"
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.preferredWidth: 100
+                        implicitHeight: 8
+                        level: panel.dictation ? panel.dictation.level : 0
+                        active: panel.dictationActive
+                    }
+                }
+
                 Label {
                     visible: panel.attachmentNotice.length > 0
                     Layout.fillWidth: true
@@ -2413,7 +2493,9 @@ Rectangle {
                                         Layout.maximumWidth: 120
                                     }
                                     Label {
-                                        text: model.state === "failed"
+                                        text: model.state === "unresolved"
+                                              ? model.error
+                                              : model.state === "failed"
                                               ? (model.error || qsTr("Failed"))
                                               : (model.state === "dispatching"
                                                  ? qsTr("Sending…")
@@ -2429,7 +2511,8 @@ Rectangle {
                                         Layout.maximumWidth: 120
                                         HoverHandler { id: threadChipErrorHover }
                                         ToolTip.text: text
-                                        ToolTip.visible: model.state === "failed"
+                                        ToolTip.visible: (model.state === "failed"
+                                                          || model.state === "unresolved")
                                                          && threadChipErrorHover.hovered
                                         ToolTip.delay: 300
                                     }
@@ -2437,6 +2520,7 @@ Rectangle {
                                 IconButton {
                                     visible: model.state !== "dispatching"
                                              && model.state !== "sent"
+                                             && model.state !== "unresolved"
                                     implicitWidth: 20; implicitHeight: 20
                                     radius: AppTheme.radiusSm
                                     iconName: "edit_square"
@@ -2452,6 +2536,7 @@ Rectangle {
                                 IconButton {
                                     visible: model.isImage && model.state !== "dispatching"
                                              && model.state !== "sent"
+                                             && model.state !== "unresolved"
                                              && model.previewSource
                                              && (model.mime || "") !== "image/svg+xml"
                                     implicitWidth: 20; implicitHeight: 20
@@ -2486,6 +2571,7 @@ Rectangle {
                                     visible: model.spoilerAllowed === true
                                              && model.state !== "dispatching"
                                              && model.state !== "sent"
+                                             && model.state !== "unresolved"
                                     implicitWidth: 20; implicitHeight: 20
                                     radius: AppTheme.radiusSm
                                     iconName: "visibility_off"
@@ -2712,8 +2798,10 @@ Rectangle {
                                     active: panel.vimEnabled
                                     sourceComponent: IdleCaret { block: panel.vimNormal; field: threadRichInput }
                                 }
+                                Keys.forwardTo: [threadEmojiPopup.dialogKeyTarget]
                                 Keys.onShortcutOverride: (event) => {
-                                    if (VimEditing.shortcutOverride(panel.vimNormal, event))
+                                    if (VimEditing.shortcutOverride(panel.vimNormal, event)
+                                            || threadEmojiPopup.claimsShortcut(event))
                                         event.accepted = true
                                     if (event.key === Qt.Key_Escape
                                             && event.modifiers === Qt.NoModifier
@@ -2728,6 +2816,13 @@ Rectangle {
                                         event.accepted = true
                                 }
                                 Keys.onPressed: (event) => {
+                                    if (event.key === Qt.Key_Escape
+                                            && (panel.dictationActive
+                                                || panel.dictationProcessing)) {
+                                        panel.stopThreadDictation()
+                                        event.accepted = true
+                                        return
+                                    }
                                     if (panel.vimKey(event, threadRichInput))
                                         return
                                     if (threadRichInput.preeditText !== "")
@@ -2799,10 +2894,10 @@ Rectangle {
                                         panel.sendComposerText()
                                         event.accepted = true
                                     } else if (event.key === Qt.Key_Escape) {
-                                        if (pane.thread.inReply)
-                                            pane.thread.cancelReply()
-                                        else if (panel.vimEnabled && !panel.vimNormal)
+                                        if (panel.vimEnabled && !panel.vimNormal)
                                             VimEditing.enterNormal(pane.composer.threadVim, threadRichInput)
+                                        else if (pane.thread.inReply)
+                                            pane.thread.cancelReply()
                                         else
                                             panel.closeRequested()
                                         event.accepted = true
@@ -3008,8 +3103,10 @@ Rectangle {
                             // Accept ShortcutOverride only for keys this box
                             // handles, so the key arrives here as a plain
                             // press; Ctrl+K and Ctrl+Q still reach the window.
+                            Keys.forwardTo: [threadEmojiPopup.dialogKeyTarget]
                             Keys.onShortcutOverride: (event) => {
-                                if (VimEditing.shortcutOverride(panel.vimNormal, event))
+                                if (VimEditing.shortcutOverride(panel.vimNormal, event)
+                                        || threadEmojiPopup.claimsShortcut(event))
                                     event.accepted = true
                                 if (event.key === Qt.Key_Escape
                                         && event.modifiers === Qt.NoModifier
@@ -3024,6 +3121,13 @@ Rectangle {
                                     event.accepted = true
                             }
                             Keys.onPressed: (event) => {
+                                if (event.key === Qt.Key_Escape
+                                        && (panel.dictationActive
+                                            || panel.dictationProcessing)) {
+                                    panel.stopThreadDictation()
+                                    event.accepted = true
+                                    return
+                                }
                                 if (panel.vimKey(event, threadComposerInput))
                                     return
                                 if (event.matches(StandardKey.Copy)
@@ -3108,10 +3212,10 @@ Rectangle {
                                     panel.sendComposerText()
                                     event.accepted = true
                                 } else if (event.key === Qt.Key_Escape) {
-                                    if (pane.thread.inReply)
-                                        pane.thread.cancelReply()
-                                    else if (panel.vimEnabled && !panel.vimNormal)
+                                    if (panel.vimEnabled && !panel.vimNormal)
                                         VimEditing.enterNormal(pane.composer.threadVim, threadComposerInput)
+                                    else if (pane.thread.inReply)
+                                        pane.thread.cancelReply()
                                     else
                                         panel.closeRequested()
                                     event.accepted = true
@@ -3190,6 +3294,35 @@ Rectangle {
                             ToolTip.visible: hovered
                             ToolTip.delay: 500
                             onClicked: panel.openThreadMediaPicker()
+                        }
+                        IconButton {
+                            id: threadDictationButton
+                            objectName: "threadDictationButton"
+                            Layout.alignment: panel.composerExpanded ? Qt.AlignBottom : Qt.AlignVCenter
+                            implicitWidth: 24; implicitHeight: 24
+                            radius: AppTheme.radiusControl
+                            iconName: "graphic_eq"
+                            iconSize: 18
+                            visible: panel.dictationAvailable && !panel.voiceActive
+                            enabled: pane.thread.state === ThreadController.Ready
+                            checkable: true
+                            active: panel.dictationActive
+                                    || panel.dictationProcessing
+                            Accessible.name: qsTr("Dictate (on this device)")
+                            Accessible.checkable: true
+                            Accessible.checked: panel.dictationActive
+                            ToolTip.text: panel.dictationActive
+                                          || panel.dictationProcessing
+                                          ? qsTr("Stop dictation")
+                                          : qsTr("Dictate")
+                            ToolTip.visible: hovered
+                            ToolTip.delay: 500
+                            Binding {
+                                target: threadDictationButton
+                                property: "checked"
+                                value: panel.dictationActive
+                            }
+                            onClicked: panel.toggleThreadDictation()
                         }
                         IconButton {
                             objectName: "threadMicButton"
@@ -3428,10 +3561,54 @@ Rectangle {
     property string sizeVariantRendition: ""
     property var sizeVariantCounts: ({})
     property int sizeVariantPreviewRequest: 0
+    property string paneId: pane ? pane.paneId : ""
+    readonly property var dictation: (typeof app !== "undefined" && app
+                                      && app.ai) ? app.ai.dictation : null
+    readonly property bool dictationAvailable: {
+        if (!panel.dictation || !app.ai || app.ai.revision < 0)
+            return false
+        return app.ai.availability("dictation") === "ready"
+    }
+    property bool dictationStartedHere: false
+    readonly property bool dictationActive: panel.dictationStartedHere
+                                            && panel.dictation
+                                            ? panel.dictation.active : false
+    readonly property bool dictationProcessing: panel.dictationStartedHere
+                                                && panel.dictation
+                                                ? panel.dictation.processing
+                                                : false
+    property int dictationSelectionStart: 0
+    property int dictationSelectionEnd: 0
+    property int dictationCursorPosition: 0
     Timer {
         id: threadNoticeTimer
         interval: 6000
         onTriggered: panel.attachmentNotice = ""
+    }
+    Shortcut {
+        sequence: "Escape"
+        enabled: panel.dictationActive || panel.dictationProcessing
+        onActivated: panel.stopThreadDictation()
+    }
+    Connections {
+        target: panel.dictation
+        function onStateChanged() {
+            if (panel.dictationStartedHere && panel.dictation
+                    && !panel.dictation.active && !panel.dictation.processing)
+                panel.dictationStartedHere = false
+        }
+        function onStopped(reasonId) {
+            panel.dictationStartedHere = false
+        }
+        function onUtteranceReady(owner, text) {
+            panel.insertThreadDictation(owner, text)
+        }
+        function onErrorChanged() {
+            if (!panel.dictation || panel.dictation.errorText.length === 0)
+                return
+            panel.attachmentNotice = panel.dictation.errorText
+            threadNoticeTimer.restart()
+        }
     }
     Connections {
         target: pane.thread
@@ -3732,6 +3909,12 @@ Rectangle {
     EmojiCompletionPopup {
         id: threadEmojiPopup
         objectName: "threadEmojiCompletionPopup"
+        shortcutEditor: panel.activeThreadEditor()
+        sharedShortcutsEnabled: !panel.vimNormal && !threadMentionPopup.visible
+        onDismissRequested: {
+            panel.threadEmojiPopupDismissed = true
+            threadEmojiPopup.close()
+        }
         onChosen: (entry) => panel.acceptThreadEmoji(entry)
     }
     function applyThreadEmojiEdit(editor, edit) {
@@ -3937,6 +4120,86 @@ Rectangle {
 
     function activeThreadEditor() {
         return panel.richMode ? threadRichInput : threadComposerInput
+    }
+    function captureThreadDictationCursor() {
+        var editor = panel.activeThreadEditor()
+        panel.dictationSelectionStart = editor.selectionStart
+        panel.dictationSelectionEnd = editor.selectionEnd
+        panel.dictationCursorPosition = editor.cursorPosition
+    }
+    function threadDictationOwnerMatches(owner) {
+        if (!panel.dictation || !owner
+                || typeof app.dictationOwner !== "function")
+            return false
+        if (String(owner.threadRootId || "").length === 0)
+            return false
+        var expected = app.dictationOwner("thread", panel.paneId)
+        return String(owner.accountId || "") === String(expected.accountId || "")
+            && String(owner.roomId || "") === String(expected.roomId || "")
+            && String(owner.paneId || "") === String(expected.paneId || "")
+            && String(owner.threadRootId || "")
+               === String(expected.threadRootId || "")
+            && Number(owner.composerGeneration || 0)
+               === Number(expected.composerGeneration || 0)
+    }
+    function startThreadDictation() {
+        if (!panel.dictation || !panel.dictationAvailable
+                || pane.thread.state !== ThreadController.Ready)
+            return
+        panel.captureThreadDictationCursor()
+        if (panel.dictation.start(app.dictationOwner("thread", panel.paneId)))
+            panel.dictationStartedHere = true
+    }
+    function stopThreadDictation() {
+        if (panel.dictation)
+            panel.dictation.stop()
+    }
+    function toggleThreadDictation() {
+        if (!panel.dictation)
+            return
+        if (panel.dictationActive || panel.dictationProcessing)
+            panel.stopThreadDictation()
+        else
+            panel.startThreadDictation()
+    }
+    function insertThreadDictation(owner, text) {
+        if (!panel.threadDictationOwnerMatches(owner))
+            return
+        var editor = panel.activeThreadEditor()
+        var start = Math.min(panel.dictationSelectionStart,
+                             panel.dictationSelectionEnd)
+        var end = Math.max(panel.dictationSelectionStart,
+                           panel.dictationSelectionEnd)
+        if (start === end)
+            start = end = panel.dictationCursorPosition
+        start = Math.max(0, Math.min(start, editor.length))
+        end = Math.max(start, Math.min(end, editor.length))
+        var body = String(text || "").trim()
+        if (body.length === 0)
+            return
+        var before = start > 0 ? editor.getText(start - 1, start) : ""
+        var after = end < editor.length ? editor.getText(end, end + 1) : ""
+        if (before.length > 0 && !/\s/.test(before)
+                && ".,!?;:%)]}".indexOf(body.charAt(0)) < 0)
+            body = " " + body
+        if (after.length > 0 && !/\s/.test(after)
+                && ".,!?;:%)]}".indexOf(after) < 0)
+            body += " "
+        if (panel.richMode)
+            pane.richComposer.replaceRange(editor.textDocument, start,
+                                          end - start, body)
+        else {
+            editor.remove(start, end)
+            editor.insert(start, body)
+        }
+        var caret = start + body.length
+        editor.cursorPosition = caret
+        panel.dictationSelectionStart = caret
+        panel.dictationSelectionEnd = caret
+        panel.dictationCursorPosition = caret
+        if (!panel.richMode)
+            pane.thread.text = threadComposerInput.text
+        editor.forceActiveFocus()
     }
     readonly property bool composerFocusable:
         pane.thread.state === ThreadController.Ready

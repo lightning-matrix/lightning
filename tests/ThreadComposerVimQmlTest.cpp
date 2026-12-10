@@ -122,6 +122,17 @@ class ThreadComposerVimQmlTest : public QObject
         };
     }
 
+    QString nonRootThreadEventId() const
+    {
+        auto *thread = m_controller->thread();
+        for (int row = 0; row < thread->model()->rowCount(); ++row) {
+            const QString id = thread->model()->eventIdAt(row);
+            if (!id.isEmpty() && id != thread->rootEventId())
+                return id;
+        }
+        return {};
+    }
+
     // Types ":lc_b" into the thread composer and accepts the popup row with `url`.
     void pickThreadEmoticon(const QString &url)
     {
@@ -130,7 +141,9 @@ class ThreadComposerVimQmlTest : public QObject
         editor->forceActiveFocus();
         QTRY_VERIFY(editor->hasActiveFocus());
         type(QStringLiteral("x :lc_b"));
-        auto *popup = m_window->findChild<QObject *>(
+        auto *panel = item("threadPanel");
+        QVERIFY(panel);
+        auto *popup = panel->findChild<QObject *>(
             QStringLiteral("threadEmojiCompletionPopup"));
         QVERIFY(popup);
         QTRY_VERIFY(popup->property("visible").toBool());
@@ -372,6 +385,50 @@ ApplicationWindow {
                  "an undo left no redo: the direction write cleared the redo stack");
     }
 
+    void escapeEntersNormalBeforeCancellingAReply()
+    {
+        m_controller->settings()->setVimComposer(true);
+        openThreadPanel();
+        auto *editor = item("threadComposerInput");
+        QVERIFY(editor);
+        editor->forceActiveFocus();
+        QTRY_VERIFY(editor->hasActiveFocus());
+        auto *thread = m_controller->thread();
+        const QString target = nonRootThreadEventId();
+        QVERIFY(!target.isEmpty());
+        thread->beginReply(target);
+        QTRY_VERIFY(thread->inReply());
+
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QVERIFY(vim()->normal());
+        QVERIFY(thread->inReply());
+        QVERIFY(thread->active());
+
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QVERIFY(!thread->inReply());
+        QVERIFY(thread->active());
+        QVERIFY(vim()->normal());
+    }
+
+    void withVimOffEscapeCancelsAReplyAtOnce()
+    {
+        openThreadPanel();
+        auto *editor = item("threadComposerInput");
+        QVERIFY(editor);
+        editor->forceActiveFocus();
+        QTRY_VERIFY(editor->hasActiveFocus());
+        auto *thread = m_controller->thread();
+        const QString target = nonRootThreadEventId();
+        QVERIFY(!target.isEmpty());
+        thread->beginReply(target);
+        QTRY_VERIFY(thread->inReply());
+
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QVERIFY(!thread->inReply());
+        QVERIFY(thread->active());
+        QVERIFY(!vim()->normal());
+    }
+
     void withVimOffEscapeStillClosesThePanel()
     {
         openThreadPanel();
@@ -447,17 +504,19 @@ ApplicationWindow {
         QTRY_VERIFY(plus->isEnabled() && plus->width() > 0);
         if (!testsupport::clickWhenSettled(m_window, plus))
             return;
-        auto *menu = m_window->findChild<QObject *>(QStringLiteral("threadAttachMenu"));
+        auto *panel = item("threadPanel");
+        QVERIFY(panel);
+        auto *menu = panel->findChild<QObject *>(QStringLiteral("threadAttachMenu"));
         QVERIFY2(menu, "the thread + has no menu");
         QTRY_VERIFY(menu->property("opened").toBool());
-        auto *pollItem = m_window->findChild<QQuickItem *>(
+        auto *pollItem = menu->findChild<QQuickItem *>(
             QStringLiteral("threadCreatePollMenuItem"));
         QVERIFY(pollItem);
         QTRY_VERIFY(pollItem->isVisible() && pollItem->isEnabled() && pollItem->width() > 0);
         if (!testsupport::clickWhenSettled(m_window, pollItem))
             return;
 
-        auto *dialog = m_window->findChild<QObject *>(QStringLiteral("threadCreatePollDialog"));
+        auto *dialog = panel->findChild<QObject *>(QStringLiteral("threadCreatePollDialog"));
         QVERIFY(dialog);
         QTRY_VERIFY(dialog->property("opened").toBool());
         auto *content = dialog->property("contentItem").value<QQuickItem *>();

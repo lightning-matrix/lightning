@@ -81,9 +81,6 @@ class SettingsManager : public QObject
                    READ labsConcurrentAccountsWarmSlot
                    WRITE setLabsConcurrentAccountsWarmSlot
                    NOTIFY labsConcurrentAccountsWarmSlotChanged)
-    Q_PROPERTY(bool labsMessageExpiry READ labsMessageExpiry
-                   WRITE setLabsMessageExpiry
-                   NOTIFY labsMessageExpiryChanged)
     // Keep media the user OPENS between sessions: the SDK media store
     // (encrypted with the account's key, rust/src/mediastore.rs), plus plain
     // kept files for what it refuses by size, never from an encrypted room.
@@ -344,12 +341,22 @@ class SettingsManager : public QObject
     Q_PROPERTY(int conversationReturnMode READ conversationReturnMode
                    WRITE setConversationReturnMode
                    NOTIFY conversationReturnModeChanged)
+    Q_PROPERTY(bool forwardWithSenderByDefault READ forwardWithSenderByDefault
+               WRITE setForwardWithSenderByDefault NOTIFY forwardWithSenderByDefaultChanged)
+    Q_PROPERTY(bool autoCloseSuccessfulForward READ autoCloseSuccessfulForward
+               WRITE setAutoCloseSuccessfulForward NOTIFY autoCloseSuccessfulForwardChanged)
+    Q_PROPERTY(bool selectReplyJumpTarget READ selectReplyJumpTarget
+               WRITE setSelectReplyJumpTarget NOTIFY selectReplyJumpTargetChanged)
+    Q_PROPERTY(bool skipSingleReplyPicker READ skipSingleReplyPicker
+               WRITE setSkipSingleReplyPicker NOTIFY skipSingleReplyPickerChanged)
     Q_PROPERTY(bool showSelectionOnReturn READ showSelectionOnReturn
                    WRITE setShowSelectionOnReturn
                    NOTIFY showSelectionOnReturnChanged)
 
     Q_PROPERTY(bool smoothScrolling READ smoothScrolling WRITE setSmoothScrolling
                    NOTIFY smoothScrollingChanged)
+    Q_PROPERTY(bool alwaysShowScrollbars READ alwaysShowScrollbars
+                   WRITE setAlwaysShowScrollbars NOTIFY alwaysShowScrollbarsChanged)
     Q_PROPERTY(bool showBridgeBadges READ showBridgeBadges
                    WRITE setShowBridgeBadges NOTIFY showBridgeBadgesChanged)
     Q_PROPERTY(bool compactRoomList READ compactRoomList
@@ -548,8 +555,6 @@ public:
     void setLabsConcurrentAccounts(bool on);
     bool labsConcurrentAccountsWarmSlot() const;
     void setLabsConcurrentAccountsWarmSlot(bool on);
-    bool labsMessageExpiry() const;
-    void setLabsMessageExpiry(bool on);
     bool keepMediaOnDevice() const;
     bool developerTools() const;
     void setDeveloperTools(bool v);
@@ -923,11 +928,21 @@ public:
     }
     bool smoothScrolling() const;
     void setSmoothScrolling(bool v);
+    bool alwaysShowScrollbars() const;
+    void setAlwaysShowScrollbars(bool v);
     static constexpr int kReturnPrevious = 0;
     static constexpr int kReturnLatest = 1;
     static constexpr int kReturnSelected = 2;
     int conversationReturnMode() const;
     void setConversationReturnMode(int mode);
+    bool forwardWithSenderByDefault() const;
+    void setForwardWithSenderByDefault(bool v);
+    bool autoCloseSuccessfulForward() const;
+    void setAutoCloseSuccessfulForward(bool v);
+    bool selectReplyJumpTarget() const;
+    void setSelectReplyJumpTarget(bool v);
+    bool skipSingleReplyPicker() const;
+    void setSkipSingleReplyPicker(bool v);
     bool showSelectionOnReturn() const;
     void setShowSelectionOnReturn(bool v);
     bool showBridgeBadges() const;
@@ -1231,7 +1246,6 @@ Q_SIGNALS:
     void activityReadHorizonDaysChanged();
     void labsConcurrentAccountsChanged();
     void labsConcurrentAccountsWarmSlotChanged();
-    void labsMessageExpiryChanged();
     void keepMediaOnDeviceChanged();
     void developerToolsChanged();
     void alwaysAskWhereToSaveChanged();
@@ -1321,7 +1335,12 @@ Q_SIGNALS:
     void threadRootCollapsedChanged();
     void threadRootBodyHeightChanged();
     void smoothScrollingChanged();
+    void alwaysShowScrollbarsChanged();
     void conversationReturnModeChanged();
+    void forwardWithSenderByDefaultChanged();
+    void autoCloseSuccessfulForwardChanged();
+    void selectReplyJumpTargetChanged();
+    void skipSingleReplyPickerChanged();
     void showSelectionOnReturnChanged();
     void showBridgeBadgesChanged();
     void compactRoomListChanged();

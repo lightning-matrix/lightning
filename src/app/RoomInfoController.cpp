@@ -217,7 +217,7 @@ matrix::pending::Settled RoomInfoController::settleRoomOp(quint64 opId,
                                                           bool ok)
 {
     const matrix::pending::Settled settled = m_pending.settle(
-        opId, m_generation,
+        m_pending.bridge(), opId, m_generation,
         ok ? matrix::operations::Outcome::Succeeded
            : matrix::operations::Outcome::Failed);
     if (m_pending.pending() == 0)

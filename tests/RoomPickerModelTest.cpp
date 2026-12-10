@@ -123,6 +123,25 @@ private slots:
         QCOMPARE(model.rowCount(), 2);
     }
 
+    void searchMatchesFoldedTermsInAnyOrder()
+    {
+        RoomSource source;
+        source.rooms = {
+            {QStringLiteral("!a:x"), QStringLiteral("Café Readers")},
+            {QStringLiteral("!b:x"), QStringLiteral("Café Owners")},
+        };
+        RoomPickerModel model;
+        model.setSourceModel(&source);
+        model.setQuery(QStringLiteral("read cafe"));
+        QCOMPARE(model.rowCount(), 1);
+        QCOMPARE(model.roomIdAt(0), QStringLiteral("!a:x"));
+        QVERIFY(model.roomIdAt(1).isEmpty());
+        QVERIFY(model.canForwardTo(QStringLiteral("!b:x")));
+        source.setMembership(0, QStringLiteral("leave"));
+        QVERIFY(!model.canForwardTo(QStringLiteral("!a:x")));
+        QVERIFY(model.roomIdAt(0).isEmpty());
+    }
+
     void queryFallsBackToTheRoomIdWhenTheNameIsEmpty()
     {
         RoomSource source;

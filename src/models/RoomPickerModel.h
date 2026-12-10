@@ -18,6 +18,8 @@ public:
 
     QString query() const { return m_query; }
     void setQuery(const QString &query);
+    Q_INVOKABLE QString roomIdAt(int row) const;
+    Q_INVOKABLE bool canForwardTo(const QString &roomId) const;
 
     QHash<int, QByteArray> roleNames() const override;
     void setSourceModel(QAbstractItemModel *source) override;
@@ -29,8 +31,11 @@ protected:
     bool filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const override;
 
 private:
+    bool isJoinedRoom(const QModelIndex &index) const;
     QString m_query;
+    QStringList m_queryTokens;
     int m_nameRole = -1;
+    int m_aliasRole = -1;
     int m_roomIdRole = -1;
     int m_isSpaceRole = -1;
     int m_membershipRole = -1;

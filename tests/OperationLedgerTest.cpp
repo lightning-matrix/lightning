@@ -289,11 +289,15 @@ private:
         if (wrapper == MediaCache) {
             event.insert(QStringLiteral("files"), ok ? 3 : 0);
             event.insert(QStringLiteral("bytes"), ok ? 12345 : 0);
+            event.insert(QStringLiteral("outcome"),
+                         ok ? QStringLiteral("cleaned") : QStringLiteral("clean_failed"));
         }
         return event;
     }
 
-    static QVariantList group3Arguments(int wrapper, quint64 opId, bool ok, const QString &category)
+    static QVariantList group3Arguments(int wrapper, quint64 opId, bool ok,
+                                        const QString &category,
+                                        const QString &mediaOutcome = {})
     {
         QVariantList args{ QVariant::fromValue(opId) };
         if (wrapper == PushRule)
@@ -308,6 +312,7 @@ private:
         if (wrapper == MediaCache) {
             args.append(QVariant::fromValue<qint64>(ok ? 3 : 0));
             args.append(QVariant::fromValue<qint64>(ok ? 12345 : 0));
+            args.append(mediaOutcome.isEmpty() ? category : mediaOutcome);
         }
         return args;
     }
@@ -461,7 +466,8 @@ private Q_SLOTS:
             deliver(client, terminal);
             QCOMPARE(completions.at(wrapper).count(), ok ? 2 : 1);
             QCOMPARE(completions.at(wrapper).last(), group3Arguments(
-                wrapper, opId, ok, ok ? QString() : QStringLiteral("forbidden")));
+                wrapper, opId, ok, ok ? QString() : QStringLiteral("forbidden"),
+                ok ? QStringLiteral("cleaned") : QStringLiteral("clean_failed")));
             QCOMPARE(client.m_operations.pending(), 0);
             deliver(client, group3Panic(wrapper, opId));
             deliver(client, terminal);

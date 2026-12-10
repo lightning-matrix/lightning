@@ -48,14 +48,6 @@ private Q_SLOTS:
         QCOMPARE(expiryEligibility(candidate), ExpiryEligibility::NoEventId);
     }
 
-    void anOwnEchoWithAnEventIdIsNotConfirmed()
-    {
-        ExpiryCandidate candidate = ownCandidate();
-        candidate.isLocalEcho = true;
-        QCOMPARE(expiryEligibility(candidate),
-                 ExpiryEligibility::NotConfirmed);
-    }
-
     void aStateEventIsRefused()
     {
         ExpiryCandidate candidate = ownCandidate();

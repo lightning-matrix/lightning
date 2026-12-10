@@ -15,7 +15,6 @@ const MAX_HEADS: usize = 256;
 const MAX_TITLE_CHARS: usize = 120;
 const MAX_LABEL_CHARS: usize = 80;
 const MAX_PLAYBACK_MS: u64 = 4 * 60 * 60 * 1000;
-const MAX_SAMPLE_BYTES: usize = 4096;
 const MAX_TRANSACTION_ID_BYTES: usize = 255;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -336,7 +335,10 @@ fn validate_playback(object: &serde_json::Map<String, Value>) -> Result<(), Refu
             allowed.extend_from_slice(&["position_ms", "playing", "rate_milli", "m.relates_to"])
         }
         "sample" => {
-            allowed.extend_from_slice(&["position_ms", "playing", "sample_seq", "m.relates_to"])
+            crate::playback::validate_sample_size(object)?;
+            allowed.extend_from_slice(&[
+                "position_ms", "playing", "sample_seq", "replies", "m.relates_to",
+            ]);
         }
         "request_sample" => allowed.extend_from_slice(&["nonce", "m.relates_to"]),
         "end" => allowed.push("m.relates_to"),
@@ -368,11 +370,10 @@ fn validate_playback(object: &serde_json::Map<String, Value>) -> Result<(), Refu
                 .get("playing")
                 .and_then(Value::as_bool)
                 .ok_or(Refusal::InvalidContent)?;
-            let serialized = serde_json::to_vec(&Value::Object(object.clone()))
-                .map_err(|_| Refusal::InvalidContent)?;
-            if serialized.len() > MAX_SAMPLE_BYTES {
-                return Err(Refusal::Oversized);
-            }
+            crate::playback::sample_replies(object).map_err(|error| match error {
+                crate::playback::PlaybackError::Schema(refusal) => refusal,
+                _ => Refusal::InvalidContent,
+            })?;
         }
         "request_sample" => {
             stamp(object)?;

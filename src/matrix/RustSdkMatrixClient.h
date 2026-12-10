@@ -19,6 +19,7 @@
 #include <QElapsedTimer>
 #include <QTimer>
 #include <QVariantList>
+#include <QVariantMap>
 #include <functional>
 
 class SettingsManager;
@@ -44,6 +45,11 @@ public:
     /// Account switching must never wait.
     static bool waitForRustRetirement(int budgetMs);
 
+    // A retired handle's import that outlived its join budget leaves a receipt
+    // token; these stay valid after the handle is destroyed.
+    static bool importReceiptComplete(quint64 receipt);
+    static void forgetImportReceipt(quint64 receipt);
+
     Q_INVOKABLE void beginQuitRetirement();
 
     /// Join the tracked room actions with the same budget the shutdown uses,
@@ -61,9 +67,11 @@ public:
     static void retireRustHandleAsync(void *handle, const QString &typingRoom,
                                       const RetiringSignIn &signIn,
                                       QPointer<RustSdkMatrixClient> sink,
+                                      quint64 retiringGeneration,
                                       quint64 storeOwnershipSerial = 0,
                                       lightning::accounts::StoreOwnershipRegistry *storeRegistry
-                                      = nullptr);
+                                      = nullptr,
+                                      AttachmentSources attachmentSources = {});
 
     void persistRetiredSessionTokens();
 
@@ -109,6 +117,7 @@ public:
 
     QString rustStorePath() const;
     bool    rustStorePathIsOverride() const;
+    quint64 handleGeneration() const { return m_handleGeneration; }
     QString currentDeviceId() const override;
 
     // Testing hook for persistent smoke mismatch recovery. Destroys the Rust
@@ -162,10 +171,20 @@ public:
     void checkOwnIdentityKey();
 
     // Encrypted Megolm room-key import. The path goes to Rust unchanged; the
-    // passphrase is forwarded once and never logged. Results flow through the
-    // roomKeyImport* signals. One import at a time per client.
-    void importRoomKeys(const QString &filePath, const QString &passphrase);
+    // passphrase is forwarded once and never logged. The caller-provided opId
+    // is echoed in every result so a late terminal cannot settle another
+    // operation. One import slot at a time per client.
+    void importRoomKeys(const QString &filePath, const QString &passphrase,
+                        quint64 opId);
+    // Decrypt/authenticate the same bytes through the SDK without importing
+    // them; the key store is unchanged. Results flow through roomKeyAuth*.
+    void authenticateRoomKeys(const QString &filePath, const QString &passphrase,
+                              quint64 opId);
     bool roomKeyImportActive() const;
+    // Last durable terminal record for opId, as JSON, or empty.
+    QVariantMap roomKeyImportTerminal(quint64 opId) const;
+    // PJ-BAK-25 structural/work-factor preflight; the SDK still authenticates.
+    bool validateRoomKeyExport(const QByteArray &bytes, QString *category) const;
 
     void login(const QString &homeserver,
                const QString &user,
@@ -187,6 +206,7 @@ public:
     void cancelSsoLogin() override;
     bool isLoggedIn() const override { return m_loggedIn; }
     QString currentUserId() const override { return m_userId; }
+    quint64 sessionGeneration() const override { return m_handleGeneration; }
     QString homeserverUrl() const override { return m_homeserver; }
 
     void startSync() override;
@@ -369,6 +389,9 @@ public:
                          const QString &ns,
                          const QString &action, const QString &argA,
                          const QString &argB, quint64 opId) override;
+    void saveStickerRoomPack(const QString &roomId, const QString &stateKey,
+                             const QString &ns, const QString &payload,
+                             quint64 opId) override;
     bool supportsRoomBanners() const override { return true; }
     void fetchRoomBanner(const QString &roomId, quint64 opId) override;
     void setRoomBanner(const QString &roomId, const QString &localPath,
@@ -807,6 +830,14 @@ public:
     quint64 exportSelectedRoomKeys(const QString &filePath,
                                    const QString &passphrase,
                                    const QStringList &roomIds) override;
+    quint64 exportRoomKeysStrict(const QString &filePath,
+                                 const QString &stagingDir,
+                                 const QString &passphrase) override;
+    quint64 exportSelectedRoomKeysStrict(const QString &filePath,
+                                         const QString &stagingDir,
+                                         const QString &passphrase,
+                                         const QStringList &roomIds) override;
+    QString takeRoomKeyExportTerminal(quint64 opId) override;
     quint64 addRoomToSpace(const QString &spaceId, const QString &roomId) override;
     quint64 setSpaceChildOrder(const QString &spaceId, const QStringList &roomIds) override;
     quint64 setSpaceChildSuggested(const QString &spaceId,
@@ -968,16 +999,24 @@ Q_SIGNALS:
                                 bool hasUserSigningKey);
     void ownDeviceIdentityKeyChecked(bool established, bool matchesServer);
 
-    void roomKeyImportStarted();
-    void roomKeyImportProgress(int imported, int total);
-    void roomKeyImportDone(int imported,
+    void roomKeyImportStarted(quint64 opId);
+    void roomKeyImportProgress(quint64 opId, int imported, int total);
+    void roomKeyImportDone(quint64 opId, int imported,
                            int total,
                            int affectedRooms,
                            const QStringList &roomIds);
-    void roomKeyImportFailed(const QString &category, const QString &message);
-    // The request was not admitted; an import already owns the bridge or the
-    // processwide key-derivation permit. Not a terminal for that import.
-    void roomKeyImportRefused(const QString &category, const QString &message);
+    void roomKeyImportFailed(quint64 opId, const QString &category,
+                             const QString &message);
+    void roomKeyAuthStarted(quint64 opId);
+    void roomKeyAuthDone(quint64 opId);
+    void roomKeyAuthFailed(quint64 opId, const QString &category,
+                           const QString &message);
+    // Handle retirement can outlive its join budget; a nonzero receipt token
+    // must be polled until importReceiptComplete(token).
+    void rustHandleRetired(quint64 handleGeneration, bool importJoined,
+                           quint64 importReceipt);
+    void roomKeyImportRefused(const QString &category, const QString &message,
+                              quint64 opId, bool authenticateOnly);
 
     void roomKeysApplied(const QString &roomId, int sessionCount);
 
@@ -1375,7 +1414,7 @@ private:
     bool threadViewEventCurrent(const QString &timelineId,
                                 quint64 generation) const;
     enum class ViewAdmit { Refused, AlreadyOpen, Added };
-    ViewAdmit admitRoomView(const QString &roomId);
+    void addRoomView(const QString &roomId);
     void retireRoomView(const QString &roomId);
     ViewAdmit admitThreadView(const QString &roomId, const QString &rootEventId);
     void retireThreadView(const QString &roomId, const QString &rootEventId);
@@ -1393,7 +1432,8 @@ private:
     quint64 nextOpId() { return ++m_opCounter; }
     quint64 startRoomKeyExport(const QString &filePath,
                                const QString &passphrase,
-                               const QByteArray *roomIdsJson);
+                               const QByteArray *roomIdsJson,
+                               const QString &stagingDir);
     bool handleRoomCommandEvent(const QString &type, const QJsonObject &event);
     void handleMediaReady(const QJsonObject &event);
     void handleSendOk(const QJsonObject &event);
@@ -1479,6 +1519,7 @@ private:
     QHash<QString, QList<TimelineEvent>> m_timelines;
     matrix::notification_producer::BoundedIdMap m_forwardedEditIds{512};
     matrix::notification_producer::BoundedIdMap m_undecryptableSeen{4096};
+    matrix::notification_producer::BoundedIdMap m_fetchedUtds{4096};
     matrix::notification_producer::BoundedIdMap m_highlightsNotified{1024};
     matrix::notification_producer::HighlightGapTracker m_highlightGaps;
     QTimer m_highlightGapTimer;
@@ -1513,6 +1554,10 @@ private:
     QHash<QString, quint64> m_viewGenerationHighWater;
     QList<QString> m_viewGenerationOrder;
     QHash<QString, matrix::rust_timeline::TimelineGenerationTracker> m_timelineTrackers;
+    // Panes sharing one room view; the Rust view closes with the last one.
+    QHash<QString, int> m_roomViewRefs;
+    // Identity-warning (lifecycle, generation) of each open room view.
+    QHash<QString, QPair<quint64, quint64>> m_identityWarningsBindings;
     quint64 m_staleDiffGeneration = 0;
     int m_staleDiffCount = 0;
     static constexpr int kMaxRecentRedactions = 512;

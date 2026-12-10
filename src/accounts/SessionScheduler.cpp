@@ -122,17 +122,6 @@ void SessionScheduler::setSuspendAwareClock(std::function<qint64()> suspendAware
     }
 }
 
-void SessionScheduler::setWallClockForTest(std::function<qint64()> wallMs)
-{
-    m_wallMs = std::move(wallMs);
-    m_lastWallMs = wallNow();
-}
-
-qint64 SessionScheduler::wallNow() const
-{
-    return m_wallMs ? m_wallMs() : QDateTime::currentMSecsSinceEpoch();
-}
-
 qint64 SessionScheduler::suspendAwareNow() const
 {
     if (m_suspendAwareMs)
@@ -181,7 +170,6 @@ void SessionScheduler::startProbe()
     m_lastProbeMs = now();
     m_lastProbeSuspendAwareMs = suspendAwareNow();
     m_lastProbeAwakeMs = awakeNow();
-    m_lastWallMs = wallNow();
     m_probe.start();
 }
 
@@ -191,7 +179,6 @@ void SessionScheduler::stopProbe()
     m_lastProbeMs = -1;
     m_lastProbeSuspendAwareMs = -1;
     m_lastProbeAwakeMs = -1;
-    m_lastWallMs = -1;
 }
 
 void SessionScheduler::probeTick()
@@ -199,7 +186,6 @@ void SessionScheduler::probeTick()
     const qint64 t = now();
     const qint64 s = suspendAwareNow();
     const qint64 a = awakeNow();
-    const qint64 wall = wallNow();
     if (m_lastProbeMs >= 0) {
         const qint64 lateness = (t - m_lastProbeMs) - kProbeIntervalMs;
         m_worstLatenessMs = std::max(m_worstLatenessMs, lateness);
@@ -208,29 +194,16 @@ void SessionScheduler::probeTick()
         const qint64 suspended = m_lastProbeSuspendAwareMs >= 0 && m_lastProbeAwakeMs >= 0
             ? (s - m_lastProbeSuspendAwareMs) - (a - m_lastProbeAwakeMs)
             : 0;
-        bool resumed = false;
         if (suspended > kResumeLagMs) {
+            m_foregroundFirstUntilMs = t + kResumeForegroundGraceMs;
             qCInfo(lcScheduler) << "resume from suspend detected"
                                 << "suspended_ms=" << suspended;
-            resumed = true;
-        }
-        const qint64 wallJump = m_lastWallMs >= 0
-            ? (wall - m_lastWallMs) - (t - m_lastProbeMs)
-            : 0;
-        if (wallJump > kResumeLagMs) {
-            qCInfo(lcScheduler) << "forward clock change detected"
-                                << "jump_ms=" << wallJump;
-            resumed = true;
-        }
-        if (resumed) {
-            m_foregroundFirstUntilMs = t + kResumeForegroundGraceMs;
             Q_EMIT resumeDetected();
         }
     }
     m_lastProbeMs = t;
     m_lastProbeSuspendAwareMs = s;
     m_lastProbeAwakeMs = a;
-    m_lastWallMs = wall;
     const bool wasClear = m_lateAt.isEmpty();
     while (!m_lateAt.isEmpty() && m_lateAt.first() <= t - kLagWindowMs)
         m_lateAt.removeFirst();

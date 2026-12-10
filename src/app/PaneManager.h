@@ -86,6 +86,7 @@ public:
     QStringList visibleRoomsAtLatest() const;
 
     void applyWorkspace(const WorkspaceSet::Workspace &workspace);
+    void setPaneSizes(const QList<WorkspaceSet::PaneRecord> &panes);
     Q_INVOKABLE bool focusPane(const QString &paneId);
     Q_INVOKABLE bool focusNextPane();
     Q_INVOKABLE bool focusPreviousPane();

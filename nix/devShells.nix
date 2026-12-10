@@ -6,14 +6,10 @@
       qt = pkgs.qt6;
       # The same dictionaries the package bundles (see package.nix).
       spellDictionaries = pkgs.callPackage ./spell-dictionaries.nix { };
-      # PKG-AI-02: nixpkgs translatelocally vendors the pinned Bergamot commit.
+      # PKG-AI-02/03: the pinned source build also installs the library prefix.
       bergamotLane = pkgs.stdenv.hostPlatform.isLinux && pkgs.stdenv.hostPlatform.isx86_64;
       bergamotModel = pkgs.translatelocally-models.fr-en-tiny;
-      # A distinct proof attribute changes the output path, so the lane compiles
-      # the pinned source instead of substituting the cache copy.
-      bergamotEngine = pkgs.translatelocally.overrideAttrs (_: {
-        LIGHTNING_BERGAMOT_PROOF = "1";
-      });
+      bergamot = import ./bergamot.nix { inherit pkgs; };
       developer = pkgs.writeShellApplication {
         name = "lightning-dev";
         runtimeInputs = with pkgs; [
@@ -62,6 +58,8 @@
           # Inline media playback; nixpkgs builds both the FFmpeg and
           # GStreamer backends.
           qt.qtmultimedia
+          qt.qtimageformats
+          kdePackages.kimageformats
           # Qt Multimedia dlopens libpipewire-0.3; without it Qt falls back
           # to the PulseAudio client, which crashed on FLAC playback
           # (pa_context_get_state assertion). See LD_LIBRARY_PATH below.
@@ -86,7 +84,7 @@
           llama-cpp
         ]
         ++ pkgs.lib.optionals bergamotLane [
-          bergamotEngine
+          bergamot
           bergamotModel
         ];
 
@@ -103,7 +101,7 @@
           unset QT_QPA_PLATFORMTHEME
 
           export LIGHTNING_TEST_PYTHON="${pkgs.python3}/bin/python3"
-          export QT_PLUGIN_PATH="${qt.qtbase}/lib/qt-6/plugins:${qt.qtwayland}/lib/qt-6/plugins:${qt.qtsvg}/lib/qt-6/plugins:${qt.qtdeclarative}/lib/qt-6/plugins:${qt.qtmultimedia}/lib/qt-6/plugins"
+          export QT_PLUGIN_PATH="${qt.qtbase}/lib/qt-6/plugins:${qt.qtwayland}/lib/qt-6/plugins:${qt.qtsvg}/lib/qt-6/plugins:${qt.qtdeclarative}/lib/qt-6/plugins:${qt.qtmultimedia}/lib/qt-6/plugins:${qt.qtimageformats}/lib/qt-6/plugins:${pkgs.kdePackages.kimageformats}/lib/qt-6/plugins"
           export QT_QPA_PLATFORM_PLUGIN_PATH="${qt.qtbase}/lib/qt-6/plugins/platforms:${qt.qtwayland}/lib/qt-6/plugins/platforms"
           export QML_IMPORT_PATH="${qt.qtdeclarative}/lib/qt-6/qml:${qt.qtmultimedia}/lib/qt-6/qml"
           export QML2_IMPORT_PATH="$QML_IMPORT_PATH"
@@ -134,9 +132,10 @@
 
           ${pkgs.lib.optionalString bergamotLane ''
           export LIGHTNING_BERGAMOT_MODEL_DIR="${bergamotModel}/share/translateLocally/models"
-          export LIGHTNING_BERGAMOT_SOURCE_DIR="${bergamotEngine.src}"
-          export LIGHTNING_BERGAMOT_ENGINE_STORE="${bergamotEngine}"
-          export LIGHTNING_BERGAMOT_DRV="${bergamotEngine.drvPath}"
+          export LIGHTNING_BERGAMOT_SOURCE_DIR="${bergamot.src}"
+          export LIGHTNING_BERGAMOT_PREFIX="${bergamot}"
+          export LIGHTNING_BERGAMOT_ENGINE_STORE="${bergamot}"
+          export LIGHTNING_BERGAMOT_DRV="${bergamot.drvPath}"
           ''}
 
           echo "Lightning dev shell — Qt ${qt.qtbase.version}"

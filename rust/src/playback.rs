@@ -712,7 +712,7 @@ impl PlaybackReducer {
                     .get("sample_seq")
                     .and_then(Value::as_u64)
                     .ok_or(PlaybackError::Schema(Refusal::InvalidContent))?;
-                let replies = sample_replies(incoming.content)?;
+                let replies = sample_replies(object)?;
                 self.apply_sample(
                     stamp,
                     incoming.event_id.to_owned(),
@@ -953,22 +953,20 @@ fn clamp_position(value: u64, max_duration_ms: u64) -> u64 {
     value.min(max_duration_ms).min(SESSION_MAX_MS)
 }
 
-fn sample_replies(content: &Value) -> Result<Vec<Reply>, PlaybackError> {
-    let object = content
-        .as_object()
-        .ok_or(PlaybackError::Schema(Refusal::InvalidContent))?;
+pub(crate) fn validate_sample_size(object: &serde_json::Map<String, Value>) -> Result<(), Refusal> {
     let mut base = object.clone();
     base.remove("replies");
-    let base_bytes = serde_json::to_vec(&Value::Object(base))
-        .map_err(|_| PlaybackError::Schema(Refusal::InvalidContent))?;
-    if base_bytes.len() > MAX_BASE_SAMPLE_BYTES {
-        return Err(PlaybackError::Schema(Refusal::Oversized));
+    let base_bytes = serde_json::to_vec(&base).map_err(|_| Refusal::InvalidContent)?;
+    let whole_bytes = serde_json::to_vec(object).map_err(|_| Refusal::InvalidContent)?;
+    if base_bytes.len() > MAX_BASE_SAMPLE_BYTES || whole_bytes.len() > MAX_SAMPLE_BYTES {
+        return Err(Refusal::Oversized);
     }
-    let whole_bytes =
-        serde_json::to_vec(content).map_err(|_| PlaybackError::Schema(Refusal::InvalidContent))?;
-    if whole_bytes.len() > MAX_SAMPLE_BYTES {
-        return Err(PlaybackError::Schema(Refusal::Oversized));
-    }
+    Ok(())
+}
+
+pub(crate) fn sample_replies(
+    object: &serde_json::Map<String, Value>,
+) -> Result<Vec<Reply>, PlaybackError> {
     let Some(list) = object.get("replies") else {
         return Ok(Vec::new());
     };
@@ -990,13 +988,18 @@ fn sample_replies(content: &Value) -> Result<Vec<Reply>, PlaybackError> {
             .get("requester_user_id")
             .and_then(Value::as_str)
             .ok_or(PlaybackError::InvalidReplies)?;
-        if requester.is_empty() || requester.len() > MAX_USER_ID_BYTES {
+        if requester.len() > MAX_USER_ID_BYTES
+            || matrix_sdk::ruma::UserId::parse(requester).is_err()
+        {
             return Err(PlaybackError::InvalidReplies);
         }
         let entry_bytes = serde_json::to_vec(&Value::Object(entry.clone()))
             .map_err(|_| PlaybackError::Schema(Refusal::InvalidContent))?;
         if entry_bytes.len() > MAX_REPLY_BYTES {
             return Err(PlaybackError::Schema(Refusal::Oversized));
+        }
+        if entry.len() != 2 {
+            return Err(PlaybackError::InvalidReplies);
         }
         replies.push(Reply {
             request_id: request_id.to_owned(),
@@ -1792,7 +1795,7 @@ mod tests {
         let nonce = hex32(20);
         let long_user = format!("@{}:localhost", "u".repeat(MAX_USER_ID_BYTES));
         let content = sample_json(5, MID_ID, 1, 1_000, true, Some(reply(&nonce, &long_user)));
-        assert_eq!(sample_replies(&content), Err(PlaybackError::InvalidReplies));
+        assert_eq!(sample_replies(content.as_object().unwrap()), Err(PlaybackError::InvalidReplies));
         let too_many = json!((0..(MAX_REPLIES + 1))
             .map(|index| json!({
                 "request_id": hex32(index),
@@ -1800,12 +1803,12 @@ mod tests {
             }))
             .collect::<Vec<_>>());
         let content = sample_json(5, MID_ID, 1, 1_000, true, Some(too_many));
-        assert_eq!(sample_replies(&content), Err(PlaybackError::InvalidReplies));
+        assert_eq!(sample_replies(content.as_object().unwrap()), Err(PlaybackError::InvalidReplies));
         let mut oversized_reply =
             sample_json(5, MID_ID, 1, 1_000, true, Some(reply(&nonce, ALICE)));
         oversized_reply["replies"][0]["pad"] = json!("x".repeat(MAX_REPLY_BYTES));
         assert_eq!(
-            sample_replies(&oversized_reply),
+            sample_replies(oversized_reply.as_object().unwrap()),
             Err(PlaybackError::Schema(Refusal::Oversized))
         );
     }
@@ -1980,6 +1983,7 @@ mod live_delivery_tests {
         crate::install_event_handlers(
             &client,
             Arc::clone(&events),
+            Arc::new(crate::timeline::TimelineRegistry::new(Arc::clone(&events))),
             Default::default(),
             Default::default(),
             Default::default(),

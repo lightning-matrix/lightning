@@ -20,7 +20,10 @@ mod updates;
 use std::{
     collections::BTreeMap,
     fmt,
-    sync::{Arc, atomic::Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use eyeball::SharedObservable;
@@ -97,6 +100,11 @@ impl RoomEventCache {
     /// Get the room ID for this [`RoomEventCache`].
     pub fn room_id(&self) -> &RoomId {
         &self.inner.room_id
+    }
+
+    /// `/messages` requests this cache has made while paginating backwards.
+    pub fn network_back_pagination_count(&self) -> u64 {
+        self.inner.network_back_pagination_count.load(Ordering::Relaxed)
     }
 
     /// Read all current events.
@@ -436,6 +444,9 @@ pub(super) struct RoomEventCacheInner {
 
     pub shared_pagination_status: SharedObservable<SharedPaginationStatus>,
 
+    /// Counts `/messages` requests, for the host's pagination trace.
+    network_back_pagination_count: AtomicU64,
+
     /// Sender to the auto-shrink channel.
     ///
     /// See doc comment around [`EventCache::auto_shrink_linked_chunk_task`] for
@@ -465,6 +476,7 @@ impl RoomEventCacheInner {
             pagination_batch_token_notifier: Default::default(),
             auto_shrink_sender,
             shared_pagination_status,
+            network_back_pagination_count: AtomicU64::new(0),
         }
     }
 

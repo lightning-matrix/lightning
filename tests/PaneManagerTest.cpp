@@ -1026,11 +1026,12 @@ private Q_SLOTS:
             app.workspaces()->openInNewPane(kRoomB);
             QTRY_COMPARE_WITH_TIMEOUT(app.panes()->rowCount(), 2, 3000);
             app.workspaces()->flushNow();
-            app.settings()->setWorkspacesJson(kAlice, QByteArray());
+            const QByteArray beforeResize = app.settings()->workspacesJson(kAlice);
+            QVERIFY(!beforeResize.isEmpty());
             app.workspaces()->setPaneSizes({ 0.7, 0.3 });
-            QVERIFY(app.settings()->workspacesJson(kAlice).isEmpty());
+            QCOMPARE(app.settings()->workspacesJson(kAlice), beforeResize);
             QTRY_VERIFY_WITH_TIMEOUT(
-                !app.settings()->workspacesJson(kAlice).isEmpty(), 4000);
+                app.settings()->workspacesJson(kAlice) != beforeResize, 4000);
             app.panes()->focusPane(QStringLiteral("p1"));
             app.workspaces()->flushNow();
         }

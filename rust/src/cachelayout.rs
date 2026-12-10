@@ -1451,9 +1451,18 @@ mod tests {
         #[tokio::test]
         async fn an_unsupported_root_media_candidate_blocks_and_opens_nothing() {
             let store = Store::new("rel-s03-unsupported-root");
-            v1_install(&store.0).await;
-            let root = store.0.join(crate::mediastore::DIR_NAME);
+            let (config, probe) = crate::mediastore::open_account_stores_with(
+                &store.0,
+                CrossProcessLockConfig::SingleProcess,
+                true,
+            )
+            .await
+            .unwrap();
+            drop((config, probe));
             let cached = store.cache().join(crate::mediastore::DIR_NAME);
+            media_store_dir(&cached).await;
+            fs::write(store.0.join(LAYOUT_FILE), LAYOUT_SPLIT).unwrap();
+            let root = store.0.join(crate::mediastore::DIR_NAME);
             fs::write(&root, b"not a media store").unwrap();
             let root_before = fs::read(&root).unwrap();
             let cache_before = dir_bytes(&cached);
@@ -1671,10 +1680,19 @@ mod tests {
             assert!(root.is_dir() && cached.is_dir(), "a copy was deleted");
 
             fs::write(store.0.join(LAYOUT_FILE), LAYOUT_DURABLE).unwrap();
+            let still_blocked = prepare(&store.0, true);
+            assert!(still_blocked.media_blocked, "a layout version alone cannot prove ownership");
+            assert!(root.is_dir() && cached.is_dir(), "a complete marker deleted a copy");
+            assert_media_bytes(&root).await;
+            assert_media_bytes(&cached).await;
+
+            let preserved = store.0.join("preserved-media");
+            fs::rename(&cached, &preserved).unwrap();
             let picked = prepare(&store.0, true);
             assert!(!picked.media_blocked);
             assert_eq!(picked.media_store, store.0);
-            assert!(root.is_dir() && cached.is_dir(), "a complete marker deleted the cache copy");
+            assert!(root.is_dir() && preserved.is_dir(), "both copies must survive resolution");
+            assert_media_bytes(&preserved).await;
         }
 
         #[tokio::test]
@@ -1687,20 +1705,21 @@ mod tests {
             let marker = store.0.join(LAYOUT_FILE);
             let durable = durable_digest(&store.0);
 
-            fs::remove_file(&marker).unwrap();
-            fs::create_dir(&marker).unwrap();
+            let temp = marker.with_extension("tmp");
+            fs::create_dir(&temp).unwrap();
             let placement = prepare(&store.0, true);
             assert_eq!(placement, store.split());
             assert!(!recorded_durable(&store.0), "a failed marker write reported a recorded layout");
-            assert!(marker.is_dir(), "the write error was not injected at the marker");
+            assert_eq!(fs::read_to_string(&marker).unwrap(), LAYOUT_SPLIT);
+            assert!(temp.is_dir(), "the marker writer encountered the injected fault");
             assert!(root.is_dir() && !cached.exists(), "the media store did not move");
             assert_media_bytes(&root).await;
             assert_eq!(durable_digest(&store.0), durable, "a durable store changed");
 
-            fs::remove_dir(&marker).unwrap();
+            fs::remove_dir(&temp).unwrap();
             assert_eq!(prepare(&store.0, true), store.split());
             assert!(recorded_durable(&store.0));
-            assert!(!marker.with_extension("tmp").exists(), "a marker temporary file survived");
+            assert!(!temp.exists(), "a marker temporary file survived");
             assert_media_bytes(&root).await;
             assert_eq!(durable_digest(&store.0), durable);
         }

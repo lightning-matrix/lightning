@@ -2,6 +2,9 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
+import "LinkMenuLogic.js" as LinkLogic
+import "DialogEditorKeys.js" as DialogEditorKeys
+import "DialogListKeys.js" as DialogListKeys
 
 Item {
     id: root
@@ -115,7 +118,8 @@ Item {
                 if (!child.visible)
                     continue
                 if (child.objectName === "messageBody"
-                        || child.objectName === "messageSegmentText") {
+                        || child.objectName === "messageSegmentText"
+                        || child.objectName === "codeBlockText") {
                     if (child.selectByMouse)
                         out.push(child)
                 } else {
@@ -134,6 +138,31 @@ Item {
                 return items[i]
         }
         return null
+    }
+    // A drag inside one row can cross its separate text items (prose segment,
+    // code block), which a single TextEdit cannot select by itself.
+    function applyDragTextRange(fromItem, fromPos, toItem, toPos) {
+        var items = dragTextItems()
+        var fromIndex = items.indexOf(fromItem)
+        var toIndex = items.indexOf(toItem)
+        if (fromIndex < 0 || toIndex < 0)
+            return
+        var forward = fromIndex < toIndex
+        for (var i = 0; i < items.length; ++i) {
+            var t = items[i]
+            if (i === fromIndex && i === toIndex) {
+                t.select(fromPos, toPos)
+            } else if (i === fromIndex) {
+                t.select(fromPos, forward ? t.length : 0)
+            } else if (i === toIndex) {
+                t.select(forward ? 0 : t.length, toPos)
+            } else if (forward ? (i > fromIndex && i < toIndex)
+                               : (i < fromIndex && i > toIndex)) {
+                t.selectAll()
+            } else {
+                t.deselect()
+            }
+        }
     }
     // mode: "all", "none", "tail" (from the point to the end) or "head" (from
     // the start to the point). The selection's anchor stays at the point, so
@@ -171,9 +200,20 @@ Item {
     function dragSelectedText() {
         var parts = []
         var items = dragTextItems()
-        for (var i = 0; i < items.length; ++i)
-            if (items[i].selectedText !== "")
-                parts.push(items[i].selectedText)
+        for (var i = 0; i < items.length; ++i) {
+            var selected = items[i].selectedText
+            if (selected === "")
+                continue
+            selected = selected.replace(/[\u2028\u2029]/g, "\n")
+            if (items[i].objectName === "codeBlockText") {
+                var block = items[i].parent
+                while (block && block.code === undefined)
+                    block = block.parent
+                var lang = block ? block.safeLanguage : ""
+                selected = "```" + lang + "\n" + selected + "\n```"
+            }
+            parts.push(selected)
+        }
         return parts.join("\n")
     }
     property int textSelectionTick: 0
@@ -442,6 +482,11 @@ Item {
     readonly property string actionKey: (model.itemId && model.itemId.length > 0)
                                         ? model.itemId
                                         : (model.eventId || "")
+    readonly property string mediaMsgtype:
+        model.isImage === true || model.isSticker === true ? "image"
+        : model.isVideo === true ? "video"
+        : model.isAudio === true ? "audio"
+        : model.isFile === true ? "file" : ""
     readonly property bool mediaHideable:
         (model.isImage === true || model.isSticker === true)
         && model.redacted !== true
@@ -475,6 +520,74 @@ Item {
         return model.mediaSpoiler === true && !SpoilerState.isRevealed(root.spoilerKey)
     }
     function revealSpoiler() { SpoilerState.reveal(root.spoilerKey) }
+    readonly property int localAiRevision:
+        (typeof app !== "undefined" && app && app.ai) ? app.ai.revision : -1
+    function localAiRoomId(eventId) {
+        if (!root.timelineModel)
+            return ""
+        var real = root.timelineModel.realRoomIdForEvent(eventId || "")
+        return real.length > 0 ? real : (root.timelineModel.roomId || "")
+    }
+    property var localAiBlockLoader: null
+    property var localAiBlockComponent: null
+    onLocalAiRevisionChanged: root.syncLocalAiBlocks()
+    function createLocalAiBlock() {
+        if (root.localAiBlockLoader || !root.localAiBlockComponent)
+            return
+        var target = root.bubbleContent ? root.bubbleContent : root
+        root.localAiBlockLoader = root.localAiBlockComponent.createObject(target)
+        if (!root.localAiBlockLoader)
+            return
+        root.localAiBlockLoader.roomId = Qt.binding(function() {
+            return root.localAiRoomId(model.eventId || "")
+        })
+        root.localAiBlockLoader.eventId = Qt.binding(function() {
+            return model.eventId || ""
+        })
+        root.localAiBlockLoader.mediaKey = Qt.binding(function() {
+            return model.mediaKey || ""
+        })
+        root.localAiBlockLoader.viewRootId = Qt.binding(function() {
+            return root.aiViewRootId
+        })
+        root.localAiBlockLoader.paneId = Qt.binding(function() {
+            return root.aiPaneId
+        })
+    }
+    function syncLocalAiBlocks() {
+        if (typeof app === "undefined" || !app || !app.ai || !app.ai.enabled) {
+            if (root.localAiBlockLoader) {
+                root.localAiBlockLoader.destroy()
+                root.localAiBlockLoader = null
+            }
+            if (root.localAiBlockComponent) {
+                root.localAiBlockComponent.destroy()
+                root.localAiBlockComponent = null
+            }
+            return
+        }
+        if (root.localAiBlockLoader || root.localAiBlockComponent)
+            return
+        var component = Qt.createComponent(
+            Qt.resolvedUrl("LocalAiResultLoaders.qml"))
+        if (component.status === Component.Loading) {
+            component.statusChanged.connect(function() {
+                if (component.status === Component.Ready) {
+                    root.localAiBlockComponent = component
+                    root.createLocalAiBlock()
+                } else if (component.status === Component.Error) {
+                    component.destroy()
+                }
+            })
+            return
+        }
+        if (component.status !== Component.Ready) {
+            component.destroy()
+            return
+        }
+        root.localAiBlockComponent = component
+        root.createLocalAiBlock()
+    }
     Connections {
         target: (typeof app !== "undefined" && app) ? app.mediaVisibility : null
         function onHiddenChanged(key, hidden) {
@@ -859,6 +972,9 @@ Item {
     objectName: "messageDelegateRoot"
     function resetForReuse() {
         menuEventId = ""
+        linkEdit = null
+        if (linkMenuItem && linkMenuItem.visible)
+            linkMenuItem.close()
         if (detailsDialogItem) {
             detailsDialogItem.details = ({})
             if (detailsDialogItem.visible)
@@ -876,7 +992,14 @@ Item {
         refreshHeightSeed()
     }
 
+    // Three parameters on purpose: callers (and tests) reach this by name with that arity.
     function openContextMenu(x, y, alreadyInOverlaySpace) {
+        root.openContextMenuFrom(x, y, alreadyInOverlaySpace, false)
+    }
+
+    // `viaPointer` is true only for a right-click, the one path whose pointer
+    // can be over a link; keyboard and action-bar callers get the message menu.
+    function openContextMenuFrom(x, y, alreadyInOverlaySpace, viaPointer) {
         var eventId = root.eventIdForActions()
         if (eventId === "" || root.isVirtualRow || root.isStateActivity
             || root.isCallEvent || root.isThreadKeyWait || root.readOnlyView)
@@ -894,7 +1017,26 @@ Item {
                 : root.mapToItem(Overlay.overlay,
                                  x === undefined ? root.width : x,
                                  y === undefined ? 0 : y)
+        var edit = viaPointer === true ? root.linkEdit : null
+        var ep = edit ? edit.mapFromItem(Overlay.overlay, p.x, p.y) : null
+        var link = ep ? edit.linkAt(ep.x, ep.y) : ""
+        if (LinkLogic.target(link) !== "") {
+            var menu = root.ensureLinkMenu()
+            menu.link = link
+            menu.linkText = LinkLogic.textAt(edit, ep.x, ep.y)
+            menu.popup(Overlay.overlay, p.x, p.y)
+            return
+        }
         root.ensureContextMenu().popup(Overlay.overlay, p.x, p.y)
+    }
+    // The last text edit that reported a hovered link. Probed at the click point
+    // rather than trusting hover state, which a menu's own hover leave clears.
+    property var linkEdit: null
+    property var linkMenuItem: null
+    function ensureLinkMenu() {
+        if (!linkMenuItem)
+            linkMenuItem = linkMenuComponent.createObject(root)
+        return linkMenuItem
     }
     function openSenderProfileForRow(anchor) {
         if (!root.timelineView || !root.timelineView.openSenderProfile)
@@ -967,6 +1109,12 @@ Item {
     }
     readonly property bool inThreadPanel:
         root.timelineView && root.timelineView.threadContext === true
+    readonly property string aiViewRootId:
+        root.inThreadPanel && root.timelineView
+            ? (root.timelineView.suppressRootEventId || "") : ""
+    readonly property string aiPaneId:
+        typeof app.localAiPaneIdForModel === "function"
+            ? app.localAiPaneIdForModel(root.timelineModel) : ""
     function beginReply(eventId) {
         if (root.postForbiddenFor(eventId))
             return
@@ -1256,20 +1404,29 @@ Item {
         repliesPopupLoader.item.rows = rows
         repliesPopupLoader.item.open()
     }
-    function navigateToReplyEvent(eventId) {
+    function showRepliesFromKeyboard() {
+        const rows = root.timelineModel ? root.timelineModel.repliesForEvent(root.eventIdForActions()) : []
+        if (rows.length === 1 && app.settings.skipSingleReplyPicker)
+            root.navigateToReplyEvent(rows[0].eventId, true)
+        else
+            root.openReplies(rows)
+    }
+    function navigateToReplyEvent(eventId, fromKeyboard) {
         if (!eventId)
             return
         if (repliesPopupLoader.item)
             repliesPopupLoader.item.close()
         if (root.timelineView && root.timelineView.navigateToEvent)
-            root.timelineView.navigateToEvent(eventId)
+            root.timelineView.navigateToEvent(eventId,
+                fromKeyboard === true && app.settings.selectReplyJumpTarget)
     }
-    function navigateToReplyTarget() {
+    function navigateToReplyTarget(fromKeyboard) {
         var target = model.replyToEventId || ""
         if (target.length === 0)
             return
         if (root.timelineView && root.timelineView.navigateToEvent)
-            root.timelineView.navigateToEvent(target)
+            root.timelineView.navigateToEvent(target,
+                fromKeyboard === true && app.settings.selectReplyJumpTarget)
     }
 
     readonly property string replySenderKey: model.replyToSenderId || ""
@@ -1449,6 +1606,7 @@ Item {
         refreshPreview()
         refreshMediaHidden()
         refreshReactions()
+        syncLocalAiBlocks()
     }
     onActionKeyChanged: {
         refreshHeightSeed()
@@ -1765,7 +1923,8 @@ Item {
         acceptedButtons: Qt.RightButton
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         onTapped: (eventPoint, button) =>
-            root.openContextMenu(eventPoint.position.x, eventPoint.position.y)
+            root.openContextMenuFrom(eventPoint.position.x, eventPoint.position.y,
+                                     false, true)
     }
 
     ColumnLayout {
@@ -2475,12 +2634,13 @@ Item {
                             selectionColor: AppTheme.textSelection
                             selectedTextColor: AppTheme.text
                             selectByKeyboard: selectByMouse
-                            Keys.onPressed: (event) => root.forwardTimelinePagingKey(event)
                             onSelectedTextChanged: root.textSelectionTick++
                             Accessible.name: model.body || ""
                             Keys.onPressed: (event) => {
-                                if (!event.matches(StandardKey.Copy))
+                                if (!event.matches(StandardKey.Copy)) {
+                                    root.forwardTimelinePagingKey(event)
                                     return
+                                }
                                 if (bodyLabel.selectedText.length > 0) {
                                     bodyLabel.copy()
                                     if (typeof app !== "undefined"
@@ -2518,7 +2678,10 @@ Item {
 
                             // Qt tracks link hover, and so shows the pointing hand,
                             // only while linkHovered is connected.
-                            onLinkHovered: function(link) {}
+                            onLinkHovered: function(link) {
+                                if (link !== "")
+                                    root.linkEdit = bodyLabel
+                            }
                             onLinkActivated: function(link) {
                                 root.openMessageLink(link)
                             }
@@ -2627,15 +2790,19 @@ Item {
                                             selectionColor: AppTheme.textSelection
                                             selectedTextColor: AppTheme.text
                                             selectByKeyboard: selectByMouse
-                                            Keys.onPressed: (event) => root.forwardTimelinePagingKey(event)
                                             onSelectedTextChanged: root.textSelectionTick++
-                                            onLinkHovered: function(link) {}
+                                            onLinkHovered: function(link) {
+                                                if (link !== "")
+                                                    root.linkEdit = segmentText
+                                            }
                                             onLinkActivated: function(link) {
                                                 root.openMessageLink(link)
                                             }
                                             Keys.onPressed: (event) => {
-                                                if (!event.matches(StandardKey.Copy))
+                                                if (!event.matches(StandardKey.Copy)) {
+                                                    root.forwardTimelinePagingKey(event)
                                                     return
+                                                }
                                                 if (segmentText.selectedText.length > 0) {
                                                     segmentText.copy()
                                                     if (typeof app !== "undefined"
@@ -4174,20 +4341,6 @@ Item {
                 mediaSpoiler: model.mediaSpoiler === true
             })
     }
-    property var expiryDialogItem: null
-    function openExpiryDialog(ids, threadRootId) {
-        if (!ids || ids.length === 0)
-            return
-        if (!expiryDialogItem)
-            expiryDialogItem = expiryDialogComponent.createObject(root)
-        const account = app.accounts && app.accounts.activeUserId
-                        ? app.accounts.activeUserId
-                        : (app.messageExpiry ? app.messageExpiry.accountUserId
-                                             : "")
-        expiryDialogItem.openFor(
-            root.timelineModel.realRoomIdForEvent(ids[0]), ids,
-            threadRootId || "", account)
-    }
     function deleteThisMessage() {
         var id = root.menuEventId
         if (id === "" || !root.timelineModel.canRedactEvent(
@@ -4218,19 +4371,24 @@ Item {
         root.timelineView.dragSelection.copy(app.settings.clockTimeFormat)
         return true
     }
-    function copyMessageText() {
-        if (root.copyDragSelection())
-            return
-        if (root.copyableText)
-            root.copyToClipboard(
-                root.timelineModel.copyTextForEvent(root.menuEventId))
+    // The keyboard range leaves out rows with no copy text, so the selected end
+    // itself may be missing from it while the rest of the range still copies.
+    function messageIdsForCopy(fromKeyboard) {
+        return root.inMessageRange
+               || (fromKeyboard === true && root.messageRangeIds.length > 0)
+               ? root.messageRangeIds : [root.menuEventId]
     }
-    function copyMessages() {
+    function copyMessageText(fromKeyboard) {
         if (root.copyDragSelection())
             return
-        var ids = root.inMessageRange ? root.messageRangeIds : [root.menuEventId]
+        root.copyToClipboard(root.timelineModel.bodyTextForMessages(
+            root.messageIdsForCopy(fromKeyboard)))
+    }
+    function copyMessages(fromKeyboard) {
+        if (root.copyDragSelection())
+            return
         root.copyToClipboard(root.timelineModel.plainTextForMessages(
-            ids, app.settings.clockTimeFormat))
+            root.messageIdsForCopy(fromKeyboard), app.settings.clockTimeFormat))
     }
     function copyMessageLink() {
         if (root.menuEventId !== "")
@@ -4259,6 +4417,15 @@ Item {
     function runSelectionAction(action) {
         if (model.isVirtual === true || !model.eventId)
             return false
+        if (action === "timeline.jumpToRepliedMessage" || action === "timeline.showReplies") {
+            if (root.rowActionsEnabled) {
+                if (action === "timeline.showReplies")
+                    root.showRepliesFromKeyboard()
+                else
+                    root.navigateToReplyTarget(true)
+            }
+            return true
+        }
         root.menuEventId = model.eventId
         switch (action) {
         case "timeline.replyInThread":
@@ -4295,9 +4462,9 @@ Item {
             else
                 deleteThisMessage()
             return true
-        case "timeline.copyMessageText": copyMessageText(); return true
+        case "timeline.copyMessageText": copyMessageText(true); return true
         case "timeline.copyMessageLink": copyMessageLink(); return true
-        case "timeline.copyMessages": copyMessages(); return true
+        case "timeline.copyMessages": copyMessages(true); return true
         case "timeline.viewMessageSource":
             if (root.timelineModel.requestEventSource)
                 openEventSource(root.menuEventId)
@@ -4335,10 +4502,68 @@ Item {
             property var action: null
             property bool askReason: false
             property alias reasonText: reasonField.text
+            readonly property string submitHint: {
+                const revision = app.shortcuts.bindingRevision
+                return askReason
+                    ? app.shortcuts.displayText(app.shortcuts.sequenceFor("dialog.submit")) : ""
+            }
             onOpened: confirmCancelButton.forceActiveFocus()
             title: destructiveConfirm.heading
+
+            function dialogAction(event) {
+                if (!destructiveConfirm.opened || !destructiveConfirm.askReason || app.appLock.locked)
+                    return ""
+                const action = app.shortcuts.dialogActionForKey(event.key, event.modifiers)
+                if (DialogEditorKeys.ownsKey(reasonField, event, action)
+                        || (action === "dialog.submit" && DialogEditorKeys.ownsSubmitKey(reasonField, event)))
+                    return ""
+                return action
+            }
+            function handleDialogKey(event) {
+                const action = destructiveConfirm.dialogAction(event)
+                if (action === "")
+                    return
+                event.accepted = true
+                if (event.isAutoRepeat)
+                    return
+                switch (action) {
+                case "dialog.close":
+                    destructiveConfirm.close()
+                    break
+                case "dialog.focusInput":
+                    reasonField.forceActiveFocus(Qt.ShortcutFocusReason)
+                    break
+                case "dialog.previousItem":
+                    confirmCancelButton.forceActiveFocus(Qt.ShortcutFocusReason)
+                    break
+                case "dialog.nextItem":
+                    confirmAcceptButton.forceActiveFocus(Qt.ShortcutFocusReason)
+                    break
+                case "dialog.submit":
+                    if (confirmAcceptButton.enabled && destructiveConfirm.action)
+                        confirmAcceptButton.clicked()
+                    break
+                case "dialog.activate":
+                    if (confirmCancelButton.activeFocus)
+                        confirmCancelButton.clicked()
+                    else if (confirmAcceptButton.activeFocus)
+                        confirmAcceptButton.clicked()
+                    break
+                }
+            }
+
             contentItem: ColumnLayout {
+                Keys.onShortcutOverride: (event) => {
+                    if (destructiveConfirm.dialogAction(event) !== "")
+                        event.accepted = true
+                }
+                Keys.onPressed: (event) => destructiveConfirm.handleDialogKey(event)
                 spacing: AppTheme.spacing12
+                Item {
+                    id: confirmDialogKeys
+                    parent: destructiveConfirm.background
+                    Keys.onPressed: (event) => destructiveConfirm.handleDialogKey(event)
+                }
                 Label {
                     font.pixelSize: AppTheme.textBody
                     Layout.fillWidth: true
@@ -4349,6 +4574,7 @@ Item {
                 AppTextField {
                     id: reasonField
                     objectName: "messageRedactionReason"
+                    Keys.forwardTo: [confirmDialogKeys]
                     visible: destructiveConfirm.askReason
                     Layout.fillWidth: true
                     Layout.preferredHeight: visible ? implicitHeight : 0
@@ -4362,14 +4588,24 @@ Item {
                     AppButton {
                         id: confirmCancelButton
                         objectName: "messageDestructiveConfirmCancel"
+                        Keys.forwardTo: [confirmDialogKeys]
                         kind: "secondary"
                         text: qsTr("Cancel")
                         onClicked: destructiveConfirm.close()
                     }
+                    MenuKeycap {
+                        objectName: "messageDestructiveSubmitHint"
+                        visible: keys.length > 0
+                        keys: destructiveConfirm.submitHint
+                        storm: false
+                    }
                     AppButton {
+                        id: confirmAcceptButton
                         objectName: "messageDestructiveConfirmAccept"
+                        Keys.forwardTo: [confirmDialogKeys]
                         kind: "dangerPrimary"
                         text: destructiveConfirm.acceptText
+                        Accessible.description: destructiveConfirm.submitHint
                         onClicked: {
                             var reason = destructiveConfirm.askReason
                                          ? reasonField.text.trim() : ""
@@ -4391,12 +4627,36 @@ Item {
         detailsDialogItem.details = details
         detailsDialogItem.open()
     }
+    Component {
+        id: linkMenuComponent
+        MessageLinkMenu {
+            onOpenRequested: (link) => root.openMessageLink(link)
+            onCopyRequested: (text) => root.copyInlineCode(text)
+            onOpened: {
+                if (root.timelineView
+                        && root.timelineView.claimTransientInteraction)
+                    root.timelineView.claimTransientInteraction("menu")
+            }
+            onClosed: {
+                root.menuEventId = ""
+                root.menuSelection = ""
+                if (root.timelineView
+                        && root.timelineView.releaseTransientInteraction)
+                    root.timelineView.releaseTransientInteraction("menu", "")
+            }
+        }
+    }
     property var moreMenuItem: null
     Component {
         id: moreMenuComponent
         AppMenu {
             id: moreMenu
             objectName: "messageContextMenu"
+            dialogShortcuts: app.appLock.locked ? null : app.shortcuts
+            ownsLocalShortcut: (event) => {
+                const key = app.shortcuts.sequenceFromKeyEvent(event.key, event.modifiers)
+                return key !== "" && Object.values(moreMenu.menuKeys).includes(key)
+            }
             menuWidth: AppTheme.menuWidthMessage
             contextLabel: qsTr("Message · %1 · %2")
                 .arg(model.senderDisplayName || model.sender || "")
@@ -4579,6 +4839,50 @@ Item {
                 onTriggered: root.openReplies()
             }
             AppMenuItem {
+                id: localAiTranscribeMenuItem
+                objectName: "localAiTranscribeMenuItem"
+                iconName: "graphic_eq"
+                text: qsTr("Transcribe")
+                visible: app.ai && app.ai.revision >= 0
+                         && !root.spoilerHidden && !root.mediaHidden
+                         && !root.collapseEmbedsSetting
+                         && app.canRunLocalAiForModel("transcription",
+                                                root.timelineModel,
+                                                root.menuEventId)
+                onTriggered: app.runLocalAiForModel(
+                    "transcription", root.timelineModel,
+                    root.menuEventId, ({ revealed: !root.spoilerHidden }))
+            }
+            AppMenuItem {
+                id: localAiExtractTextMenuItem
+                objectName: "localAiExtractTextMenuItem"
+                iconName: "description"
+                text: qsTr("Extract text")
+                visible: app.ai && app.ai.revision >= 0
+                         && !root.spoilerHidden && !root.mediaHidden
+                         && !root.collapseEmbedsSetting
+                         && app.canRunLocalAiForModel("ocr",
+                                                root.timelineModel,
+                                                root.menuEventId)
+                onTriggered: app.runLocalAiForModel(
+                    "ocr", root.timelineModel,
+                    root.menuEventId, ({ revealed: !root.spoilerHidden }))
+            }
+            AppMenuItem {
+                id: localAiTranslateMenuItem
+                objectName: "localAiTranslateMenuItem"
+                iconName: "chat_bubble"
+                text: qsTr("Translate")
+                visible: app.ai && app.ai.revision >= 0
+                         && !root.spoilerHidden
+                         && app.canRunLocalAiForModel("translation",
+                                                root.timelineModel,
+                                                root.menuEventId)
+                onTriggered: app.runLocalAiForModel(
+                    "translation", root.timelineModel,
+                    root.menuEventId, ({ revealed: !root.spoilerHidden }))
+            }
+            AppMenuItem {
                 iconName: "arrow_forward"
                 text: qsTr("Open in room")
                 visible: root.inThreadPanel
@@ -4681,31 +4985,6 @@ Item {
                 enabled: visible
                 onTriggered: app.reminders.cancelReminder(remindMenuItem.targetRoom,
                                                           root.menuEventId)
-            }
-            AppMenuItem {
-                id: removeLaterMenuItem
-                objectName: "removeLaterMenuItem"
-                iconName: "schedule"
-                readonly property string targetRoom:
-                    root.timelineModel.realRoomIdForEvent(root.menuEventId)
-                readonly property string threadRootId:
-                    root.inThreadPanel
-                    ? (app.thread.rootEventId || "")
-                    : (root.timelineModel.messageDetails(
-                           root.menuEventId).threadRootId || "")
-                readonly property bool eligible:
-                    !!app.messageExpiry && !!app.settings
-                    && app.settings.labsMessageExpiry === true
-                    && app.messageExpiry.revision >= 0
-                    && root.menuEventId.length > 0
-                    && app.messageExpiry.canSchedule(targetRoom,
-                                                     root.menuEventId,
-                                                     threadRootId)
-                text: qsTr("Remove later…")
-                visible: eligible
-                enabled: visible
-                onTriggered: root.openExpiryDialog([root.menuEventId],
-                                                  threadRootId)
             }
             AppMenuItem {
                 id: needsReplyMenuItem
@@ -4888,7 +5167,8 @@ Item {
                         root.timelineView.saveMedia(
                             model.mediaKey || "",
                             model.mediaFilename || "",
-                            model.mediaMimetype || "", true)
+                            model.mediaMimetype || "", true,
+                            root.mediaMsgtype)
                 }
             }
             AppMenuItem {
@@ -5149,62 +5429,35 @@ Item {
         id: handoffDialogComponent
         HandoffDialog {}
     }
-    Component {
-        id: expiryDialogComponent
-        MessageExpiryDialog {}
-    }
     property var detailsDialogItem: null
     Component {
         id: detailsDialogComponent
-        AppDialog {
+        MessageDetailsDialog {
                 id: messageDetailsDialog
-                objectName: "messageDetailsDialog"
+                title: qsTr("Message details")
                 parent: Overlay.overlay
                 anchors.centerIn: parent
-                modal: true
-                title: qsTr("Message details")
-                standardButtons: Dialog.Ok
-                storm: false
-                property var details: ({})
-                width: Math.min(520, parent ? parent.width - 32 : 520)
-                contentItem: ColumnLayout {
-                    spacing: AppTheme.spacingS
-                    Repeater {
-                        model: [
-                            [qsTr("Sender"), messageDetailsDialog.details.senderName || ""],
-                            [qsTr("Sender ID"), messageDetailsDialog.details.senderId || ""],
-                            [qsTr("Timestamp"), messageDetailsDialog.details.timestamp || ""],
-                            [qsTr("Room ID"), messageDetailsDialog.details.roomId || ""],
-                            [qsTr("Event ID"), messageDetailsDialog.details.eventId || ""],
-                            [qsTr("Type"), messageDetailsDialog.details.eventType || ""],
-                            [qsTr("Delivery"), messageDetailsDialog.details.delivery || ""],
-                            [qsTr("Encryption"), messageDetailsDialog.details.encryption || ""],
-                            [qsTr("Decryption"), messageDetailsDialog.details.decryption || ""],
-                            [qsTr("Edited"), messageDetailsDialog.details.edited ? qsTr("Yes") : qsTr("No")],
-                            [qsTr("Redacted"), messageDetailsDialog.details.redacted ? qsTr("Yes") : qsTr("No")],
-                            [qsTr("Reply target"), messageDetailsDialog.details.replyTargetId || ""]
-                        ]
-                        RowLayout {
-                            visible: modelData[1] !== ""
-                            Layout.fillWidth: true
-                            Label {
-                                font.pixelSize: AppTheme.textBody
-                                text: modelData[0]
-                                color: AppTheme.textMuted
-                                Layout.preferredWidth: 110
-                            }
-                            Label {
-                                font.pixelSize: AppTheme.textBody
-                                text: modelData[1]
-                                color: AppTheme.text
-                                wrapMode: Text.WrapAnywhere
-                                textFormat: Text.PlainText
-                                Layout.fillWidth: true
-                            }
-                        }
-                    }
-                }
-            }
+                labels: [
+                    qsTr("Sender"), qsTr("Sender ID"), qsTr("Timestamp"),
+                    qsTr("Room ID"), qsTr("Event ID"), qsTr("Type"),
+                    qsTr("Delivery"), qsTr("Encryption"), qsTr("Decryption"),
+                    qsTr("Edited"), qsTr("Redacted"), qsTr("Reply target")
+                ]
+                values: [
+                    messageDetailsDialog.details.senderName || "",
+                    messageDetailsDialog.details.senderId || "",
+                    messageDetailsDialog.details.timestamp || "",
+                    messageDetailsDialog.details.roomId || "",
+                    messageDetailsDialog.details.eventId || "",
+                    messageDetailsDialog.details.eventType || "",
+                    messageDetailsDialog.details.delivery || "",
+                    messageDetailsDialog.details.encryption || "",
+                    messageDetailsDialog.details.decryption || "",
+                    messageDetailsDialog.details.edited ? qsTr("Yes") : qsTr("No"),
+                    messageDetailsDialog.details.redacted ? qsTr("Yes") : qsTr("No"),
+                    messageDetailsDialog.details.replyTargetId || ""
+                ]
+        }
     }
 
     Connections {
@@ -5212,7 +5465,6 @@ Item {
         function onTargetChanged() {
             if (root.moreMenuItem) root.moreMenuItem.close()
             if (root.detailsDialogItem) root.detailsDialogItem.close()
-            if (root.expiryDialogItem) root.expiryDialogItem.close()
             root.menuEventId = ""
         }
     }
@@ -6295,7 +6547,8 @@ Item {
                                             galleryTile.key,
                                             galleryTile.modelData.filename || "",
                                             galleryTile.modelData.mimetype || "",
-                                            false)
+                                            false,
+                                            galleryTile.modelData.kind || "")
                                     }
                                 }
                             }
@@ -6360,7 +6613,8 @@ Item {
                                     galleryFile.modelData.mediaKey,
                                     galleryFile.modelData.filename || "",
                                     galleryFile.modelData.mimetype || "",
-                                    false)
+                                    false,
+                                    galleryFile.modelData.kind || "")
                             }
                         }
                     }
@@ -6710,7 +6964,8 @@ Item {
                         root.timelineView.saveMedia(model.mediaKey || "",
                                                     model.mediaFilename || "",
                                                     model.mediaMimetype
-                                                    || "image/svg+xml", true)
+                                                    || "image/svg+xml", true,
+                                                    "m.image")
                     return
                 }
                 if (root.timelineView && root.timelineView.openImage)
@@ -7269,7 +7524,7 @@ Item {
                     root.timelineView.saveMedia(model.mediaKey || "",
                                                  model.mediaFilename || "",
                                                  model.mediaMimetype || "",
-                                                 false)
+                                                 false, root.mediaMsgtype)
             }
 
             readonly property bool showPlaceholder:
@@ -7522,7 +7777,7 @@ Item {
                     root.timelineView.saveMedia(model.mediaKey || "",
                                                  model.mediaFilename || "",
                                                  model.mediaMimetype || "",
-                                                 false)
+                                                 false, root.mediaMsgtype)
             }
             onOpenExternalRequested: {
                 if (model.mediaUrl && model.mediaUrl.toString().length > 0)
@@ -7719,7 +7974,7 @@ Item {
                             root.timelineView.saveMedia(model.mediaKey || "",
                                                          model.mediaFilename || "",
                                                          model.mediaMimetype || "",
-                                                         false)
+                                                         false, root.mediaMsgtype)
                     }
                 }
                 Loader {
@@ -8371,7 +8626,54 @@ Item {
                             parent ? parent.width - 32 : AppTheme.scaled(420))
             property var rows: []
             property string targetEventId: ""
-            onClosed: Qt.callLater(function () { repliesPopupLoader.active = false })
+            onOpened: {
+                repliesPopupList.currentIndex = rows.length > 0 ? 0 : -1
+                repliesPopupList.forceActiveFocus()
+            }
+            onClosed: Qt.callLater(function () {
+                if (repliesPopupLoader.item && !repliesPopupLoader.item.visible)
+                    repliesPopupLoader.active = false
+            })
+            function dialogAction(event) {
+                return app.shortcuts.repliesPopupActionForKey(event.key, event.modifiers)
+            }
+            function handleKey(event) {
+                const action = dialogAction(event)
+                if (action === "replies.close") {
+                    event.accepted = true
+                    if (!event.isAutoRepeat)
+                        close()
+                    return
+                }
+                const key = event.modifiers === Qt.NoModifier ? event.key : 0
+                let row = repliesPopupList.currentIndex
+                if (action === "replies.previousItem" || key === Qt.Key_Up)
+                    --row
+                else if (action === "replies.nextItem" || key === Qt.Key_Down)
+                    ++row
+                else if (key === Qt.Key_Home)
+                    row = 0
+                else if (key === Qt.Key_End)
+                    row = rows.length - 1
+                else if (action === "dialog.activate"
+                         || key === Qt.Key_Return || key === Qt.Key_Space
+                         || (event.key === Qt.Key_Enter
+                             && (event.modifiers & ~Qt.KeypadModifier) === Qt.NoModifier)) {
+                    event.accepted = true
+                    if (!event.isAutoRepeat && row >= 0 && row < rows.length
+                            && (action !== "dialog.activate"
+                                || DialogListKeys.visibleOrRevealCurrent(repliesPopupList)))
+                        root.navigateToReplyEvent(rows[row].eventId, true)
+                    return
+                } else {
+                    return
+                }
+                event.accepted = true
+                if (rows.length > 0) {
+                    repliesPopupList.currentIndex = Math.max(0, Math.min(row, rows.length - 1))
+                    repliesPopupList.positionViewAtIndex(repliesPopupList.currentIndex, ListView.Contain)
+                }
+            }
             function refreshRows() {
                 if (!opened || targetEventId === "")
                     return
@@ -8385,7 +8687,11 @@ Item {
                     close()
                     return
                 }
+                const row = repliesPopupList.currentIndex
+                const previous = rows[row]?.eventId
                 rows = next
+                const kept = next.findIndex(reply => reply.eventId === previous)
+                repliesPopupList.currentIndex = kept >= 0 ? kept : Math.max(0, Math.min(row, next.length - 1))
             }
             Connections {
                 target: root.timelineModel
@@ -8427,24 +8733,26 @@ Item {
                     clip: true
                     spacing: 2
                     model: repliesPopup.rows
+                    keyNavigationEnabled: false
+                    activeFocusOnTab: true
+                    Keys.onShortcutOverride: (event) => {
+                        if (repliesPopup.dialogAction(event) !== "")
+                            event.accepted = true
+                    }
+                    Keys.onPressed: (event) => repliesPopup.handleKey(event)
                     delegate: Item {
                         id: repliesPopupRow
                         objectName: "messageRepliesRow"
                         required property var modelData
                         width: ListView.view ? ListView.view.width : 0
                         implicitHeight: repliesPopupRowLayout.implicitHeight + 10
-                        activeFocusOnTab: true
+                        Accessible.role: Accessible.ListItem
+                        Accessible.name: [modelData.senderDisplayName || modelData.sender,
+                                          replyTime.text, modelData.preview].filter(Boolean).join(", ")
+                        Accessible.selected: ListView.isCurrentItem
+                        Accessible.onPressAction: activate()
                         function activate() {
                             root.navigateToReplyEvent(modelData.eventId)
-                        }
-                        Keys.onReturnPressed: (event) => {
-                            repliesPopupRow.activate(); event.accepted = true
-                        }
-                        Keys.onEnterPressed: (event) => {
-                            repliesPopupRow.activate(); event.accepted = true
-                        }
-                        Keys.onSpacePressed: (event) => {
-                            repliesPopupRow.activate(); event.accepted = true
                         }
                         Rectangle {
                             anchors.fill: parent
@@ -8454,7 +8762,7 @@ Item {
                         }
                         Rectangle {
                             anchors.fill: parent
-                            visible: repliesPopupRow.activeFocus
+                            visible: repliesPopupRow.ListView.isCurrentItem
                             color: "transparent"
                             radius: AppTheme.radiusSm
                             border.width: 2
@@ -8494,6 +8802,7 @@ Item {
                                 }
                             }
                             Label {
+                                id: replyTime
                                 text: Qt.formatDateTime(modelData.timestamp,
                                                         app.settings.clockTimeFormat)
                                 color: AppTheme.textMuted
@@ -8507,11 +8816,7 @@ Item {
                             cursorShape: Qt.PointingHandCursor
                             onTapped: repliesPopupRow.activate()
                         }
-                        Accessible.role: Accessible.Button
-                        Accessible.name: qsTr("Go to message from %1")
-                            .arg(modelData.senderDisplayName
-                                 || modelData.sender || "")
-                        Accessible.onPressAction: repliesPopupRow.activate()
+
                     }
                 }
             }

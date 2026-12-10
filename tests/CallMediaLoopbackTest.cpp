@@ -1465,6 +1465,7 @@ private Q_SLOTS:
 
         engine.setCameraEnabled(callId, false);
         QVERIFY(!engine.cameraFrontLiveForTest());
+        QTRY_VERIFY_WITH_TIMEOUT(!engine.cameraReleasePendingForTest(), 5000);
 
         broken = true;
         QSignalSpy failed(&engine,
@@ -2148,8 +2149,10 @@ private Q_SLOTS:
         pair.caller.setCameraEnabled(pair.callId, true);
         QTRY_VERIFY_WITH_TIMEOUT(!cameraFailure.isEmpty(), 5000);
         QVERIFY(!pair.caller.cameraFrontLiveForTest());
+        QTRY_VERIFY_WITH_TIMEOUT(!pair.caller.cameraReleasePendingForTest(), 5000);
         pair.dropNegotiations = false;
         pair.caller.setCameraEnabled(pair.callId, true);
+        QVERIFY(pair.caller.cameraFrontLiveForTest());
         QTRY_VERIFY2_WITH_TIMEOUT(
             pair.callee.decodedVideoFramesForTest() > 10,
             qPrintable(QStringLiteral("negotiations=%1 failure=%2")
@@ -2258,6 +2261,8 @@ private Q_SLOTS:
         pair.caller.prepareCall(pair.callId, true, true);
         pair.callee.prepareCall(pair.callId, true, false);
         QSignalSpy cameraFailed(&pair.caller, &CallMediaBackend::cameraFailed);
+        QSignalSpy access(&pair.caller,
+                          &GstCallMediaBackend::cameraAccessNeeded);
         pair.caller.createOffer(pair.callId);
         QTRY_VERIFY2_WITH_TIMEOUT(pair.connected || !pair.failure.isEmpty(),
                                   "no connection", 45000);
@@ -2265,7 +2270,10 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(pair.callee.receivedAudioPacketsForTest() > 20,
                                  15000);
         QVERIFY(cameraFailed.isEmpty());
-        pair.caller.providePortalCamera(pair.callId, -1);
+        const quint64 serial =
+            access.isEmpty() ? 0 : access.last().at(1).toULongLong();
+        pair.caller.providePortalCamera(pair.callId, serial, -1,
+                                        QStringLiteral("cancelled"));
         QTRY_COMPARE_WITH_TIMEOUT(cameraFailed.count(), 1, 5000);
         QCOMPARE(cameraFailed.first().at(1).toString(),
                  QStringLiteral("camera_failed"));
@@ -2459,9 +2467,60 @@ private Q_SLOTS:
                  CallMediaBackend::TransportHealth::Connected);
         pair.caller.requestTransportHealth(QStringLiteral("other-call"));
         QCOMPARE(health.count(), 1);
+
+        pair.caller.setMicrophoneMuted(pair.callId, true);
+        pair.callee.setMicrophoneMuted(pair.callId, true);
+
+        // The retained property still says Connected, but a probe must not
+        // take that as peer reachability. Suppress the peer's RTCP reports so
+        // no fresh transport evidence can arrive.
+        pair.caller.setTransportLivenessSuppressedForTest(true);
+        QSignalSpy probe(&pair.caller,
+                         &CallMediaBackend::transportHealthProbeResult);
+        pair.caller.requestTransportHealthAfterResume(pair.callId, 77);
+        // Longer than the peer's RTCP interval, so a live report would have
+        // arrived and been dropped here.
+        QTest::qWait(8000);
+        QCOMPARE(probe.count(), 0);
+        QCOMPARE(health.count(), 1);
+
+        // RTCP received after the request proves the transport is live even
+        // with both microphones muted.
+        pair.caller.setTransportLivenessSuppressedForTest(false);
+        pair.caller.requestTransportHealthAfterResume(pair.callId, 78);
+        QTRY_VERIFY_WITH_TIMEOUT(probe.count() > 0, 12000);
+        QCOMPARE(probe.at(0).at(0).toString(), pair.callId);
+        QCOMPARE(probe.at(0).at(1).toULongLong(), quint64(78));
+        QCOMPARE(probe.at(0).at(2).value<CallMediaBackend::TransportHealth>(),
+                 CallMediaBackend::TransportHealth::Connected);
+
         pair.caller.close(pair.callId);
         pair.caller.requestTransportHealth(pair.callId);
         QCOMPARE(health.count(), 1);
+    }
+
+    void anUntaggedPreWakeConnectionStateCannotAnswerTheResumeProbe()
+    {
+        using Health = CallMediaBackend::TransportHealth;
+        const QString callId = QStringLiteral("stale-resume-health");
+        GstCallMediaBackend engine;
+        engine.setTestToneMode(true);
+        engine.createOffer(callId);
+        const quintptr token = engine.mediaTokenForTest();
+        QVERIFY(token != 0);
+        QSignalSpy results(&engine,
+                           &CallMediaBackend::transportHealthProbeResult);
+        engine.requestTransportHealthAfterResume(callId, 91);
+        engine.reportConnectionStateForTest(
+            token,
+            static_cast<int>(GST_WEBRTC_PEER_CONNECTION_STATE_CONNECTED));
+        QCOMPARE(results.count(), 0);
+        engine.reportTransportLivenessForTest(token);
+        QCOMPARE(results.count(), 1);
+        QCOMPARE(results.at(0).at(0).toString(), callId);
+        QCOMPARE(results.at(0).at(1).toULongLong(), quint64(91));
+        QCOMPARE(results.at(0).at(2).value<Health>(), Health::Connected);
+        engine.close(callId);
     }
 
     void aFreshProbeKeepsTheMatchedIdWhenItsObserverMutatesTheArgument()
@@ -2528,6 +2587,108 @@ private Q_SLOTS:
         QCOMPARE(connected.count(), 0);
         QVERIFY(engine.mediaTokenForTest() != 0);
         engine.close(replacementId);
+    }
+
+    void repeatedStalledStatsWarnOnceAndRecoverOnPackets()
+    {
+        const QString callId = QStringLiteral("stall-stats");
+        GstCallMediaBackend engine;
+        engine.setTestToneMode(true);
+        QSignalSpy stall(&engine, &CallMediaBackend::packetStallChanged);
+        QSignalSpy health(&engine,
+                          &CallMediaBackend::transportHealthChanged);
+        QSignalSpy failed(&engine, &CallMediaBackend::failed);
+        engine.createOffer(callId);
+        const quintptr token = engine.mediaTokenForTest();
+        QVERIFY(token != 0);
+        const int connected =
+            static_cast<int>(GST_WEBRTC_ICE_CONNECTION_STATE_CONNECTED);
+        // Replied stats without usable audio counters are not a baseline.
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected, true,
+                                  false, false);
+        QCOMPARE(stall.count(), 0);
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected, true,
+                                  false, false);
+        QCOMPARE(stall.count(), 0);
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected, false);
+        QCOMPARE(stall.count(), 0);
+        // A real zero baseline needs two valid unchanged intervals to warn.
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected);
+        QCOMPARE(stall.count(), 0);
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected);
+        QCOMPARE(stall.count(), 0);
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected, true,
+                                  false, false);
+        QCOMPARE(stall.count(), 0);
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected);
+        QCOMPARE(stall.count(), 1);
+        QCOMPARE(stall.at(0).at(0).toString(), callId);
+        QCOMPARE(stall.at(0).at(1).toBool(), true);
+        engine.reportStatsForTest(token, 9, 900, 0, 9, 0, connected, false);
+        QCOMPARE(stall.count(), 1);
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected, true,
+                                  false, false);
+        QCOMPARE(stall.count(), 1);
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected);
+        QCOMPARE(stall.count(), 1);
+        engine.reportStatsForTest(token, 5, 100, 0, 5, 0, connected);
+        QCOMPARE(stall.count(), 2);
+        QCOMPARE(stall.at(1).at(1).toBool(), false);
+
+        engine.setMicrophoneMuted(callId, true);
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected);
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected);
+        QCOMPARE(stall.count(), 2);
+        engine.reportStatsForTest(token, 0, 0, 0, 0, 0, connected);
+        QCOMPARE(stall.count(), 3);
+        QCOMPARE(stall.at(2).at(1).toBool(), true);
+        engine.reportStatsForTest(token, 3, 100, 0, 0, 0, connected);
+        QCOMPARE(stall.count(), 4);
+        QCOMPARE(stall.at(3).at(1).toBool(), false);
+        QCOMPARE(health.count(), 0);
+        QCOMPARE(failed.count(), 0);
+        engine.close(callId);
+
+        const QString inboundCallId = QStringLiteral("stall-inbound-only");
+        GstCallMediaBackend inboundEngine;
+        inboundEngine.setTestToneMode(true);
+        QSignalSpy inboundStall(&inboundEngine,
+                                &CallMediaBackend::packetStallChanged);
+        QSignalSpy inboundHealth(&inboundEngine,
+                                 &CallMediaBackend::transportHealthChanged);
+        QSignalSpy inboundFailed(&inboundEngine, &CallMediaBackend::failed);
+        inboundEngine.createOffer(inboundCallId);
+        const quintptr inboundToken = inboundEngine.mediaTokenForTest();
+        QVERIFY(inboundToken != 0);
+        // An inbound-only baseline needs two unchanged intervals to warn.
+        inboundEngine.reportStatsForTest(inboundToken, 0, 0, 0, 0, 0,
+                                         connected, true, true, false);
+        inboundEngine.reportStatsForTest(inboundToken, 0, 0, 0, 0, 0,
+                                         connected, true, true, false);
+        QCOMPARE(inboundStall.count(), 0);
+        inboundEngine.reportStatsForTest(inboundToken, 0, 0, 0, 0, 0,
+                                         connected, true, true, false);
+        QCOMPARE(inboundStall.count(), 1);
+        QCOMPARE(inboundStall.at(0).at(0).toString(), inboundCallId);
+        QCOMPARE(inboundStall.at(0).at(1).toBool(), true);
+        // The first outbound-only observation has no earlier outbound
+        // baseline and must not clear the inbound warning.
+        inboundEngine.reportStatsForTest(inboundToken, 0, 0, 0, 0, 0,
+                                         connected, true, false, true);
+        QCOMPARE(inboundStall.count(), 1);
+        // A later comparable outbound observation keeps it while inbound
+        // remains stalled.
+        inboundEngine.reportStatsForTest(inboundToken, 0, 0, 0, 0, 0,
+                                         connected, true, false, true);
+        QCOMPARE(inboundStall.count(), 1);
+        // Comparable packet progress clears it once.
+        inboundEngine.reportStatsForTest(inboundToken, 4, 80, 0, 4, 0,
+                                         connected, true, true, true);
+        QCOMPARE(inboundStall.count(), 2);
+        QCOMPARE(inboundStall.at(1).at(1).toBool(), false);
+        QCOMPARE(inboundHealth.count(), 0);
+        QCOMPARE(inboundFailed.count(), 0);
+        inboundEngine.close(inboundCallId);
     }
 
     void silentAudioAndAMutedMicrophoneNeverLookDisconnected()

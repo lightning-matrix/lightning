@@ -31,6 +31,7 @@
 #include <QTemporaryDir>
 
 #include <QBuffer>
+#include <QFileInfo>
 #include <QImage>
 #include <QTranslator>
 #include <QXmlStreamReader>
@@ -1403,6 +1404,11 @@ private Q_SLOTS:
     {
         QTemporaryDir folder;
         QVERIFY(folder.isValid());
+        const QString appName = QCoreApplication::applicationName();
+        const auto restoreName = qScopeGuard([appName] {
+            QCoreApplication::setApplicationName(appName);
+        });
+        QCoreApplication::setApplicationName(QFileInfo(folder.path()).fileName());
         AppController controller(AppController::MockBackend);
         const QString roomId = loginAndRoomIdAt(controller,0);
         QVERIFY(!roomId.isEmpty());
@@ -1489,6 +1495,7 @@ private Q_SLOTS:
             findVisualChildren(timeline, QStringLiteral("fileCard")).size(),
             qsizetype(2), 5000);
         const QString notice = QStringLiteral("attachmentDownloadNotice");
+        QVERIFY(controller.downloads()->items().isEmpty());
         QCOMPARE(findVisualChildren(timeline, notice).size(), qsizetype(0));
 
         controller.downloads()->download(key, QStringLiteral("probe.pdf"),
@@ -2846,6 +2853,53 @@ false, rows, threshold));
         QVERIFY(controller.timeline()->rowCount() > 0);
         QVERIFY2(completedSpy.count() < 10, "initial history request storm");
         QCOMPARE(realWarnings(warnings), QStringList{});
+    }
+
+    void offlinePaginationNamesTheServerInsteadOfOfferingRetry()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(!loginAndRoomIdAt(controller,0).isEmpty());
+        const QString roomId = QStringLiteral("!general:mock.local");
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock != nullptr);
+
+        QQmlApplicationEngine engine;
+        QQuickWindow window;
+        QQuickItem *timeline = nullptr;
+        QQuickItem *root = paneWithEvents(
+            controller, engine, window, roomId,
+            textFixture(roomId, 30, QStringLiteral("offline"),
+                        QStringLiteral("body")),
+            /*paginationPages=*/10, /*viewportHeight=*/600, &timeline);
+        QVERIFY(root != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.pagination()->busy(), 5000);
+
+        mock->setConnectionStateForTest(MatrixClient::Offline);
+        mock->failNextPaginationForTest(/*transient=*/true);
+        controller.pagination()->requestNearTop();
+        QTRY_VERIFY_WITH_TIMEOUT(controller.pagination()->failed(), 5000);
+        QVERIFY(controller.pagination()->offline());
+        QCOMPARE(controller.pagination()->presentationState(),
+                 PaginationController::Failed);
+
+        auto *label = root->findChild<QQuickItem *>(
+            QStringLiteral("paginationStatusLabel"));
+        auto *retry = root->findChild<QQuickItem *>(
+            QStringLiteral("paginationRetryButton"));
+        QVERIFY2(label && retry, "the pagination pill has no status or Retry");
+        QTRY_VERIFY_WITH_TIMEOUT(label->isVisible(), 5000);
+        QVERIFY2(label->property("text").toString().contains(
+                     QStringLiteral("Offline")),
+                 qPrintable(label->property("text").toString()));
+        QVERIFY2(label->property("text").toString().contains(
+                     QStringLiteral("need the server")),
+                 qPrintable(label->property("text").toString()));
+        QVERIFY2(!retry->isVisible(),
+                 "an offline page must not offer a Retry that cannot work");
+
+        mock->setConnectionStateForTest(MatrixClient::Syncing);
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.pagination()->offline(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(retry->isVisible(), 5000);
     }
 
     void populatedEncryptedTimelineRemainsResponsive()
@@ -8649,6 +8703,7 @@ kFilteredPages + 6);
         const int gap = qCeil(lower->property("messageTopSpacing").toReal());
         const int first = qFloor(top) - 3;
         const int last = qCeil(top) + gap + 2;
+        QTest::mouseMove(&window, QPoint(1, 1));
         for (int y = first; y <= last; ++y) {
             QTest::mouseMove(&window, QPoint(x, y));
             const bool inLower = y >= top;
@@ -12144,6 +12199,238 @@ false);
         QCOMPARE(timeline->property("hoveredActionsKey").toString(), actionKey);
     }
 
+    void keyboardJumpToOriginalMessage_data()
+    {
+        QTest::addColumn<bool>("loaded");
+        QTest::newRow("loaded") << true;
+        QTest::newRow("unloaded") << false;
+    }
+
+    void keyboardJumpToOriginalMessage()
+    {
+        QFETCH(bool, loaded);
+        AppController controller(AppController::MockBackend);
+        QVERIFY(!loginAndRoomIdAt(controller, 0).isEmpty());
+        controller.settings()->setSelectReplyJumpTarget(false);
+        controller.settings()->setSkipSingleReplyPicker(false);
+        const QString roomId = QStringLiteral("!general:mock.local");
+        auto events = textFixture(roomId, 18, QStringLiteral("keyquote"),
+                                  QStringLiteral("body"));
+        const TimelineEvent original = events.first();
+        const QString replyId = events.last().eventId;
+        const QString plainId = events.at(events.size() - 2).eventId;
+        events.last().replyToEventId = original.eventId;
+        if (!loaded)
+            events.removeFirst();
+
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        QQmlApplicationEngine engine;
+        QQuickWindow window;
+        QQuickItem *timeline = nullptr;
+        auto *root = paneWithEvents(controller, engine, window, roomId, events,
+                                    loaded ? 0 : 3, 600, &timeline);
+        QVERIFY(root);
+        QTRY_VERIFY(itemAtViewRow(timeline, 1));
+        QCOMPARE(controller.timeline()->rowForStableId(original.eventId) >= 0, loaded);
+        controller.pagination()->setHighlightDurationForTest(10000);
+
+        timeline->forceActiveFocus();
+        QTRY_VERIFY(timeline->hasActiveFocus());
+        QVERIFY(root->setProperty("keyboardSelectedEventId", plainId));
+        QTest::keyClick(&window, Qt::Key_O);
+        QCOMPARE(root->property("keyboardSelectedEventId").toString(), plainId);
+        QVERIFY(controller.pagination()->highlightedEventId().isEmpty());
+        QVERIFY(!controller.pagination()->navigating());
+        QTest::keyClick(&window, Qt::Key_G);
+        QVERIFY(!root->findChild<QObject *>(QStringLiteral("messageRepliesPopup")));
+
+        QVERIFY(root->setProperty("keyboardSelectedEventId", replyId));
+        if (!loaded)
+            mock->setPaginationChunkForTest({original});
+        QTest::keyClick(&window, Qt::Key_O);
+        QTRY_COMPARE(controller.pagination()->highlightedEventId(), original.eventId);
+        QTRY_VERIFY(timeline->property("diagNavigationLandings").toInt() > 0);
+        QCOMPARE(controller.currentRoomId(), roomId);
+
+        QCOMPARE(root->property("keyboardSelectedEventId").toString(), replyId);
+        if (loaded) {
+            timeline->forceActiveFocus();
+            QVERIFY(root->setProperty("keyboardSelectedEventId", original.eventId));
+            QTest::keyClick(&window, Qt::Key_G);
+            QQmlExpression popupFocused(qmlContext(timeline), timeline, QStringLiteral(
+                "(function() {"
+                " for (let item = Window.activeFocusItem; item; item = item.parent)"
+                "   if (item.objectName === 'messageRepliesList') return true;"
+                " return false; })()"));
+            QTRY_VERIFY(popupFocused.evaluate().toBool());
+            QCOMPARE(controller.pagination()->highlightedEventId(), original.eventId);
+            QTest::keyClick(&window, Qt::Key_Return);
+            QTRY_COMPARE(controller.pagination()->highlightedEventId(), replyId);
+        }
+
+        controller.settings()->setSelectReplyJumpTarget(true);
+        controller.settings()->setSkipSingleReplyPicker(true);
+        const auto resetPreferences = qScopeGuard([&] {
+            controller.settings()->setSelectReplyJumpTarget(false);
+            controller.settings()->setSkipSingleReplyPicker(false);
+        });
+        timeline->forceActiveFocus();
+        QVERIFY(root->setProperty("keyboardSelectedEventId", replyId));
+        const auto landings = timeline->property("diagNavigationLandings").toInt();
+        QTest::keyClick(&window, Qt::Key_O);
+        QTRY_VERIFY(timeline->property("diagNavigationLandings").toInt() > landings);
+        QTRY_COMPARE(root->property("keyboardSelectedEventId").toString(), original.eventId);
+        QTest::keyClick(&window, Qt::Key_G);
+        QTRY_COMPARE(root->property("keyboardSelectedEventId").toString(), replyId);
+        QVERIFY(!root->findChild<QObject *>(QStringLiteral("messageRepliesPopup")));
+    }
+
+    void replyJumpSelectsInsideHistoricalContext()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(!loginAndRoomIdAt(controller, 0).isEmpty());
+        const QString roomId = QStringLiteral("!general:mock.local");
+        auto events = textFixture(roomId, 12, QStringLiteral("contextquote"),
+                                  QStringLiteral("body"));
+        const QString original = events.at(4).eventId;
+        const QString reply = events.last().eventId;
+        events.last().replyToEventId = original;
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        mock->setEventContextEnabled(true);
+        mock->setEventContextRadius(12);
+        QQmlApplicationEngine engine;
+        QQuickWindow window;
+        QQuickItem *timeline = nullptr;
+        auto *root = paneWithEvents(controller, engine, window, roomId, events,
+                                    0, 600, &timeline);
+        QVERIFY(root);
+        const int row = controller.timeline()->rowForStableId(original);
+        QVERIFY(row >= 0);
+        Q_EMIT mock->eventRemovedAt(roomId, row);
+        QCOMPARE(controller.timeline()->rowForStableId(original), -1);
+        QCOMPARE(mock->timeline(roomId).at(4).eventId, original);
+        controller.settings()->setSelectReplyJumpTarget(true);
+        controller.settings()->setSkipSingleReplyPicker(true);
+        const auto resetPreferences = qScopeGuard([&] {
+            controller.settings()->setSelectReplyJumpTarget(false);
+            controller.settings()->setSkipSingleReplyPicker(false);
+        });
+        timeline->forceActiveFocus();
+        QVERIFY(root->setProperty("keyboardSelectedEventId", reply));
+        QTest::keyClick(&window, Qt::Key_O);
+        auto *list = root->findChild<QQuickItem *>(QStringLiteral("contextList"));
+        QVERIFY(list);
+        QTRY_COMPARE(list->property("keyboardSelectedEventId").toString(), original);
+        QVERIFY(list->hasActiveFocus());
+        QCOMPARE(controller.eventContext()->model()->repliesForEvent(original).size(), 1);
+        QTest::keyClick(&window, Qt::Key_G);
+        QTRY_COMPARE(list->property("keyboardSelectedEventId").toString(), reply);
+        QCOMPARE(controller.currentRoomId(), roomId);
+    }
+
+    void keyboardJumpToOriginalMessageStaysInTheThread()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(!loginAndRoomIdAt(controller, 0).isEmpty());
+        const QString roomId = QStringLiteral("!general:mock.local");
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        QQmlApplicationEngine engine;
+        QQuickWindow window;
+        QQuickItem *timeline = nullptr;
+        auto *root = paneWithEvents(controller, engine, window, roomId,
+                                    mock->timeline(roomId), 0, 600, &timeline);
+        QVERIFY(root);
+        const QString rootId = fixtureThreadRootId(controller);
+        QVERIFY(!rootId.isEmpty());
+        controller.thread()->openThread(roomId, rootId);
+        QTRY_COMPARE(controller.thread()->state(), ThreadController::Ready);
+
+        const QString threadId = MatrixClient::threadTimelineId(roomId, rootId);
+        const auto events = mock->timeline(threadId);
+        QList<int> replyRows;
+        for (int row = 0; row < events.size(); ++row) {
+            if (events.at(row).threadRootId == rootId)
+                replyRows.append(row);
+        }
+        QCOMPARE(replyRows.size(), 2);
+        TimelineEvent reply = events.at(replyRows.last());
+        reply.replyToEventId = events.at(replyRows.first()).eventId;
+        mock->changeEventAtForTest(threadId, replyRows.last(), reply);
+        auto *list = root->findChild<QQuickItem *>(QStringLiteral("threadReplyList"));
+        QVERIFY(list);
+        QTRY_VERIFY(list->isVisible() && list->height() > 0);
+        QVERIFY(QMetaObject::invokeMethod(list, "takeSelectionFocus"));
+        QTRY_COMPARE(window.activeFocusItem(), list);
+        QVERIFY(list->setProperty("selectedEventId", reply.eventId));
+        QTest::keyClick(&window, Qt::Key_O);
+        QTRY_COMPARE(controller.thread()->navigationHighlightEventId(), reply.replyToEventId);
+        QCOMPARE(controller.thread()->rootEventId(), rootId);
+        QCOMPARE(controller.currentRoomId(), roomId);
+        QVERIFY(controller.pagination()->highlightedEventId().isEmpty());
+    }
+
+    void showRepliesOpensAndNavigatesInsideTheSelectedMessagesThread()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(!loginAndRoomIdAt(controller, 0).isEmpty());
+        const QString roomId = QStringLiteral("!general:mock.local");
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        QQmlApplicationEngine engine;
+        QQuickWindow window;
+        QQuickItem *timeline = nullptr;
+        auto *root = paneWithEvents(controller, engine, window, roomId,
+                                    mock->timeline(roomId), 0, 600, &timeline);
+        QVERIFY(root);
+        const QString rootId = fixtureThreadRootId(controller);
+        QVERIFY(!rootId.isEmpty());
+        controller.thread()->openThread(roomId, rootId);
+        QTRY_COMPARE(controller.thread()->state(), ThreadController::Ready);
+        const QString threadId = MatrixClient::threadTimelineId(roomId, rootId);
+        const auto events = mock->timeline(threadId);
+        QList<int> replyRows;
+        for (int row = 0; row < events.size(); ++row) {
+            if (events.at(row).threadRootId == rootId)
+                replyRows.append(row);
+        }
+        QCOMPARE(replyRows.size(), 2);
+        const QString original = events.at(replyRows.first()).eventId;
+        auto reply = events.at(replyRows.last());
+        reply.replyToEventId = original;
+        mock->changeEventAtForTest(threadId, replyRows.last(), reply);
+        QTRY_COMPARE(controller.thread()->model()->repliesForEvent(original).size(), 1);
+        QVERIFY(controller.timeline()->repliesForEvent(original).isEmpty());
+        auto *list = root->findChild<QQuickItem *>(QStringLiteral("threadReplyList"));
+        QVERIFY(list);
+        QTRY_VERIFY(list->isVisible() && list->height() > 0);
+        QVERIFY(QMetaObject::invokeMethod(list, "takeSelectionFocus"));
+        QTRY_COMPARE(window.activeFocusItem(), list);
+        QVERIFY(list->setProperty("selectedEventId", original));
+        QTest::keyClick(&window, Qt::Key_G);
+        QQmlExpression popupFocused(qmlContext(list), list, QStringLiteral(
+            "(function() {"
+            " for (let item = Window.activeFocusItem; item; item = item.parent)"
+            "   if (item.objectName === 'messageRepliesList') return true;"
+            " return false; })()"));
+        QTRY_VERIFY(popupFocused.evaluate().toBool());
+        QVERIFY(controller.thread()->navigationHighlightEventId().isEmpty());
+        controller.settings()->setSelectReplyJumpTarget(true);
+        const auto resetPreference = qScopeGuard([&] {
+            controller.settings()->setSelectReplyJumpTarget(false);
+        });
+        QTest::keyClick(&window, Qt::Key_Return);
+        QTRY_COMPARE(controller.thread()->navigationHighlightEventId(), reply.eventId);
+        QCOMPARE(list->property("selectedEventId").toString(), reply.eventId);
+        QTRY_VERIFY(list->hasActiveFocus());
+        QTest::keyClick(&window, Qt::Key_O);
+        QTRY_COMPARE(list->property("selectedEventId").toString(), original);
+        QCOMPARE(controller.thread()->rootEventId(), rootId);
+        QVERIFY(controller.pagination()->highlightedEventId().isEmpty());
+    }
+
     void replyNavigationToAnUnexposedTargetActuallyPositionsTheView()
     {
         AppController controller(AppController::MockBackend);
@@ -14223,6 +14510,93 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(
             qAbs(timeline->property("contentY").toDouble() - minY) < 1.0, 2000);
         QCOMPARE(mock->eventContextPaginateCount(), 1);
+    }
+
+    void keyboardForwardOpensTheBulkDialogForTheRange()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(!loginAndRoomIdAt(controller, 0).isEmpty());
+        const QString roomId = QStringLiteral("!general:mock.local");
+        const auto events = textFixture(roomId, 6, QStringLiteral("keyforward"),
+                                        QStringLiteral("body"));
+        QQmlApplicationEngine engine;
+        QQuickWindow window;
+        QQuickItem *timeline = nullptr;
+        auto *root = paneWithEvents(controller, engine, window, roomId, events,
+                                    0, 600, &timeline);
+        QVERIFY(root);
+        QTRY_VERIFY(itemAtViewRow(timeline, 2));
+        timeline->forceActiveFocus();
+        QVERIFY(root->setProperty("keyboardSelectedEventId", events.last().eventId));
+        QTest::keyClick(&window, Qt::Key_K, Qt::ShiftModifier);
+        QTest::keyClick(&window, Qt::Key_K, Qt::ShiftModifier);
+        QTRY_COMPARE(root->property("keyboardSelectedEventId").toString(),
+                     events.at(3).eventId);
+        auto *forward = controller.forward();
+        forward->setForwardMode(QStringLiteral("context"));
+        QTest::keyClick(&window, Qt::Key_F);
+        QVERIFY2(forward->selectionActive(), "Forward only opened for the focused message");
+        QCOMPARE(forward->forwardMode(), QStringLiteral("content"));
+        QCOMPARE(forward->selectedCount(), 3);
+        QVERIFY(!forward->active());
+        QVERIFY(!forward->selecting());
+        auto *dialog = root->findChild<QObject *>(QStringLiteral("forwardSelectionDialog"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QTest::keyClick(&window, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(forward->selectedCount(), 0);
+
+        timeline->forceActiveFocus();
+        QVERIFY(root->setProperty("keyboardSelectedEventId", events.last().eventId));
+        QTest::keyClick(&window, Qt::Key_F);
+        QVERIFY(forward->active());
+        QCOMPARE(forward->sourceEventId(), events.last().eventId);
+    }
+
+    void keyboardForwardUsesTheThreadRangeAndRealRoomId()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(!loginAndRoomIdAt(controller, 0).isEmpty());
+        const QString roomId = QStringLiteral("!general:mock.local");
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const auto events = mock->timeline(roomId);
+        QQmlApplicationEngine engine;
+        QQuickWindow window;
+        QQuickItem *timeline = nullptr;
+        auto *root = paneWithEvents(controller, engine, window, roomId, events,
+                                    0, 600, &timeline);
+        QVERIFY(root);
+        const QString rootId = fixtureThreadRootId(controller);
+        QVERIFY(!rootId.isEmpty());
+        controller.thread()->openThread(roomId, rootId);
+        QTRY_COMPARE(controller.thread()->state(), ThreadController::Ready);
+
+        auto *replies = root->findChild<QQuickItem *>(QStringLiteral("threadReplyList"));
+        QVERIFY(replies);
+        auto *threadModel = controller.thread()->model();
+        QTRY_VERIFY(threadModel->rowCount() >= 2);
+        QStringList ids;
+        for (int row = 0; row < threadModel->rowCount(); ++row) {
+            const QString id = threadModel->eventIdAt(row);
+            if (id != rootId && !threadModel->copyTextForEvent(id).isEmpty())
+                ids.append(id);
+        }
+        QCOMPARE(ids.size(), 2);
+        QTRY_VERIFY(replies->isVisible());
+        QTRY_VERIFY(replies->height() > 0);
+        QVERIFY(QMetaObject::invokeMethod(replies, "takeSelectionFocus"));
+        QTRY_COMPARE(window.activeFocusItem(), replies);
+        QVERIFY(replies->setProperty("selectedEventId", ids.last()));
+        QTest::keyClick(&window, Qt::Key_K, Qt::ShiftModifier);
+        QTRY_COMPARE(replies->property("selectedEventId").toString(), ids.first());
+        QTest::keyClick(&window, Qt::Key_F);
+        auto *forward = controller.forward();
+        QVERIFY(forward->selectionActive());
+        QCOMPARE(forward->selectedCount(), 2);
+        QCOMPARE(forward->sourceRoomId(), roomId);
+        QVERIFY(!forward->active());
     }
 
     void forwardPreviewFromTheDelegateConcealsASpoiler()

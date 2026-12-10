@@ -71,8 +71,8 @@ pub(crate) fn search_messages(
     let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    if !bridge.spawn_correlated_action(
-        "search_messages", opoutcome::Family::Search, op_id, async move {
+    if !bridge.spawn_correlated_action_emitting(
+        opoutcome::Family::Search, op_id, async move {
         let mut criteria = Criteria::new(term);
         criteria.keys = Some(vec![SearchKeys::ContentBody]);
         criteria.order_by = Some(OrderBy::Recent);

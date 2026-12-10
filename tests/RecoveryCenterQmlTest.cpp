@@ -1231,8 +1231,8 @@ private slots:
         QVERIFY2(text.contains(QStringLiteral("10")), qPrintable(text));
         auto *usable = harness.find(
             QStringLiteral("recoveryCenterRow_backupUsable"));
-        QVERIFY(usable);
-        QVERIFY(usable->isVisible());
+        QVERIFY2(!usable || !usable->isVisible(),
+                 "a failed upload check must not report the backup as usable");
         QCOMPARE(harness.client.mutations(), 0);
     }
 
@@ -2149,9 +2149,13 @@ private slots:
             QStringLiteral("another device")));
         auto *guideLabel = guide->findChild<QQuickItem *>(
             QStringLiteral("buttonLabel"));
+        const auto guideAccessibleName = [guide] {
+            return QQmlProperty::read(guide, QStringLiteral("Accessible.name"),
+                                      qmlContext(guide)).toString();
+        };
         QVERIFY(guideLabel);
         QTRY_VERIFY(guideLabel->property("truncated").toBool());
-        QCOMPARE(accessibleName(guide), guide->property("text").toString());
+        QCOMPARE(guideAccessibleName(), guide->property("text").toString());
         QVERIFY(sceneRect(guide).adjusted(-1, -1, 1, 1)
                     .contains(sceneRect(guideLabel)));
 
@@ -2163,7 +2167,7 @@ private slots:
             QStringLiteral("buttonLabel"));
         QVERIFY(guideLabel);
         QTRY_VERIFY(guideLabel->property("truncated").toBool());
-        QCOMPARE(accessibleName(guide), guide->property("text").toString());
+        QCOMPARE(guideAccessibleName(), guide->property("text").toString());
         QVERIFY(sceneRect(guide).adjusted(-1, -1, 1, 1)
                     .contains(sceneRect(guideLabel)));
         harness.window->resize(800, 1400);
