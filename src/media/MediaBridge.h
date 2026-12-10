@@ -138,6 +138,9 @@ public:
     Q_INVOKABLE void retry(const QString &cacheKey);
     Q_INVOKABLE int failureRetrySeconds(const QString &cacheKey) const;
     void setFailureRetryMsForTest(qint64 ms) { m_failureRetryMs = ms; }
+    // kind: 1 thumb, 2 list_thumb, 0 full; same classes mediaSource() asks for.
+    void cacheMediaForTest(const QString &mediaKey, int kind,
+                           const QByteArray &bytes);
 
     Q_INVOKABLE void checkInflightTimeouts();
     void setInflightTimeoutMsForTest(qint64 ms) { m_inflightTimeoutMs = ms; }

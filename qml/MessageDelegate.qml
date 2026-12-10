@@ -3,6 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 import "LinkMenuLogic.js" as LinkLogic
+import "DialogEditorKeys.js" as DialogEditorKeys
+import "DialogListKeys.js" as DialogListKeys
 
 Item {
     id: root
@@ -116,7 +118,8 @@ Item {
                 if (!child.visible)
                     continue
                 if (child.objectName === "messageBody"
-                        || child.objectName === "messageSegmentText") {
+                        || child.objectName === "messageSegmentText"
+                        || child.objectName === "codeBlockText") {
                     if (child.selectByMouse)
                         out.push(child)
                 } else {
@@ -135,6 +138,31 @@ Item {
                 return items[i]
         }
         return null
+    }
+    // A drag inside one row can cross its separate text items (prose segment,
+    // code block), which a single TextEdit cannot select by itself.
+    function applyDragTextRange(fromItem, fromPos, toItem, toPos) {
+        var items = dragTextItems()
+        var fromIndex = items.indexOf(fromItem)
+        var toIndex = items.indexOf(toItem)
+        if (fromIndex < 0 || toIndex < 0)
+            return
+        var forward = fromIndex < toIndex
+        for (var i = 0; i < items.length; ++i) {
+            var t = items[i]
+            if (i === fromIndex && i === toIndex) {
+                t.select(fromPos, toPos)
+            } else if (i === fromIndex) {
+                t.select(fromPos, forward ? t.length : 0)
+            } else if (i === toIndex) {
+                t.select(forward ? 0 : t.length, toPos)
+            } else if (forward ? (i > fromIndex && i < toIndex)
+                               : (i < fromIndex && i > toIndex)) {
+                t.selectAll()
+            } else {
+                t.deselect()
+            }
+        }
     }
     // mode: "all", "none", "tail" (from the point to the end) or "head" (from
     // the start to the point). The selection's anchor stays at the point, so
@@ -172,9 +200,20 @@ Item {
     function dragSelectedText() {
         var parts = []
         var items = dragTextItems()
-        for (var i = 0; i < items.length; ++i)
-            if (items[i].selectedText !== "")
-                parts.push(items[i].selectedText)
+        for (var i = 0; i < items.length; ++i) {
+            var selected = items[i].selectedText
+            if (selected === "")
+                continue
+            selected = selected.replace(/[\u2028\u2029]/g, "\n")
+            if (items[i].objectName === "codeBlockText") {
+                var block = items[i].parent
+                while (block && block.code === undefined)
+                    block = block.parent
+                var lang = block ? block.safeLanguage : ""
+                selected = "```" + lang + "\n" + selected + "\n```"
+            }
+            parts.push(selected)
+        }
         return parts.join("\n")
     }
     property int textSelectionTick: 0
@@ -4469,10 +4508,68 @@ Item {
             property var action: null
             property bool askReason: false
             property alias reasonText: reasonField.text
+            readonly property string submitHint: {
+                const revision = app.shortcuts.bindingRevision
+                return askReason
+                    ? app.shortcuts.displayText(app.shortcuts.sequenceFor("dialog.submit")) : ""
+            }
             onOpened: confirmCancelButton.forceActiveFocus()
             title: destructiveConfirm.heading
+
+            function dialogAction(event) {
+                if (!destructiveConfirm.opened || !destructiveConfirm.askReason || app.appLock.locked)
+                    return ""
+                const action = app.shortcuts.dialogActionForKey(event.key, event.modifiers)
+                if (DialogEditorKeys.ownsKey(reasonField, event, action)
+                        || (action === "dialog.submit" && DialogEditorKeys.ownsSubmitKey(reasonField, event)))
+                    return ""
+                return action
+            }
+            function handleDialogKey(event) {
+                const action = destructiveConfirm.dialogAction(event)
+                if (action === "")
+                    return
+                event.accepted = true
+                if (event.isAutoRepeat)
+                    return
+                switch (action) {
+                case "dialog.close":
+                    destructiveConfirm.close()
+                    break
+                case "dialog.focusInput":
+                    reasonField.forceActiveFocus(Qt.ShortcutFocusReason)
+                    break
+                case "dialog.previousItem":
+                    confirmCancelButton.forceActiveFocus(Qt.ShortcutFocusReason)
+                    break
+                case "dialog.nextItem":
+                    confirmAcceptButton.forceActiveFocus(Qt.ShortcutFocusReason)
+                    break
+                case "dialog.submit":
+                    if (confirmAcceptButton.enabled && destructiveConfirm.action)
+                        confirmAcceptButton.clicked()
+                    break
+                case "dialog.activate":
+                    if (confirmCancelButton.activeFocus)
+                        confirmCancelButton.clicked()
+                    else if (confirmAcceptButton.activeFocus)
+                        confirmAcceptButton.clicked()
+                    break
+                }
+            }
+
             contentItem: ColumnLayout {
+                Keys.onShortcutOverride: (event) => {
+                    if (destructiveConfirm.dialogAction(event) !== "")
+                        event.accepted = true
+                }
+                Keys.onPressed: (event) => destructiveConfirm.handleDialogKey(event)
                 spacing: AppTheme.spacing12
+                Item {
+                    id: confirmDialogKeys
+                    parent: destructiveConfirm.background
+                    Keys.onPressed: (event) => destructiveConfirm.handleDialogKey(event)
+                }
                 Label {
                     font.pixelSize: AppTheme.textBody
                     Layout.fillWidth: true
@@ -4483,6 +4580,7 @@ Item {
                 AppTextField {
                     id: reasonField
                     objectName: "messageRedactionReason"
+                    Keys.forwardTo: [confirmDialogKeys]
                     visible: destructiveConfirm.askReason
                     Layout.fillWidth: true
                     Layout.preferredHeight: visible ? implicitHeight : 0
@@ -4496,14 +4594,24 @@ Item {
                     AppButton {
                         id: confirmCancelButton
                         objectName: "messageDestructiveConfirmCancel"
+                        Keys.forwardTo: [confirmDialogKeys]
                         kind: "secondary"
                         text: qsTr("Cancel")
                         onClicked: destructiveConfirm.close()
                     }
+                    MenuKeycap {
+                        objectName: "messageDestructiveSubmitHint"
+                        visible: keys.length > 0
+                        keys: destructiveConfirm.submitHint
+                        storm: false
+                    }
                     AppButton {
+                        id: confirmAcceptButton
                         objectName: "messageDestructiveConfirmAccept"
+                        Keys.forwardTo: [confirmDialogKeys]
                         kind: "dangerPrimary"
                         text: destructiveConfirm.acceptText
+                        Accessible.description: destructiveConfirm.submitHint
                         onClicked: {
                             var reason = destructiveConfirm.askReason
                                          ? reasonField.text.trim() : ""
@@ -4550,6 +4658,11 @@ Item {
         AppMenu {
             id: moreMenu
             objectName: "messageContextMenu"
+            dialogShortcuts: app.appLock.locked ? null : app.shortcuts
+            ownsLocalShortcut: (event) => {
+                const key = app.shortcuts.sequenceFromKeyEvent(event.key, event.modifiers)
+                return key !== "" && Object.values(moreMenu.menuKeys).includes(key)
+            }
             menuWidth: AppTheme.menuWidthMessage
             contextLabel: qsTr("Message · %1 · %2")
                 .arg(model.senderDisplayName || model.sender || "")
@@ -5325,55 +5438,32 @@ Item {
     property var detailsDialogItem: null
     Component {
         id: detailsDialogComponent
-        AppDialog {
+        MessageDetailsDialog {
                 id: messageDetailsDialog
-                objectName: "messageDetailsDialog"
+                title: qsTr("Message details")
                 parent: Overlay.overlay
                 anchors.centerIn: parent
-                modal: true
-                title: qsTr("Message details")
-                standardButtons: Dialog.Ok
-                storm: false
-                property var details: ({})
-                width: Math.min(520, parent ? parent.width - 32 : 520)
-                contentItem: ColumnLayout {
-                    spacing: AppTheme.spacingS
-                    Repeater {
-                        model: [
-                            [qsTr("Sender"), messageDetailsDialog.details.senderName || ""],
-                            [qsTr("Sender ID"), messageDetailsDialog.details.senderId || ""],
-                            [qsTr("Timestamp"), messageDetailsDialog.details.timestamp || ""],
-                            [qsTr("Room ID"), messageDetailsDialog.details.roomId || ""],
-                            [qsTr("Event ID"), messageDetailsDialog.details.eventId || ""],
-                            [qsTr("Type"), messageDetailsDialog.details.eventType || ""],
-                            [qsTr("Delivery"), messageDetailsDialog.details.delivery || ""],
-                            [qsTr("Encryption"), messageDetailsDialog.details.encryption || ""],
-                            [qsTr("Decryption"), messageDetailsDialog.details.decryption || ""],
-                            [qsTr("Edited"), messageDetailsDialog.details.edited ? qsTr("Yes") : qsTr("No")],
-                            [qsTr("Redacted"), messageDetailsDialog.details.redacted ? qsTr("Yes") : qsTr("No")],
-                            [qsTr("Reply target"), messageDetailsDialog.details.replyTargetId || ""]
-                        ]
-                        RowLayout {
-                            visible: modelData[1] !== ""
-                            Layout.fillWidth: true
-                            Label {
-                                font.pixelSize: AppTheme.textBody
-                                text: modelData[0]
-                                color: AppTheme.textMuted
-                                Layout.preferredWidth: 110
-                            }
-                            Label {
-                                font.pixelSize: AppTheme.textBody
-                                text: modelData[1]
-                                color: AppTheme.text
-                                wrapMode: Text.WrapAnywhere
-                                textFormat: Text.PlainText
-                                Layout.fillWidth: true
-                            }
-                        }
-                    }
-                }
-            }
+                labels: [
+                    qsTr("Sender"), qsTr("Sender ID"), qsTr("Timestamp"),
+                    qsTr("Room ID"), qsTr("Event ID"), qsTr("Type"),
+                    qsTr("Delivery"), qsTr("Encryption"), qsTr("Decryption"),
+                    qsTr("Edited"), qsTr("Redacted"), qsTr("Reply target")
+                ]
+                values: [
+                    messageDetailsDialog.details.senderName || "",
+                    messageDetailsDialog.details.senderId || "",
+                    messageDetailsDialog.details.timestamp || "",
+                    messageDetailsDialog.details.roomId || "",
+                    messageDetailsDialog.details.eventId || "",
+                    messageDetailsDialog.details.eventType || "",
+                    messageDetailsDialog.details.delivery || "",
+                    messageDetailsDialog.details.encryption || "",
+                    messageDetailsDialog.details.decryption || "",
+                    messageDetailsDialog.details.edited ? qsTr("Yes") : qsTr("No"),
+                    messageDetailsDialog.details.redacted ? qsTr("Yes") : qsTr("No"),
+                    messageDetailsDialog.details.replyTargetId || ""
+                ]
+        }
     }
 
     Connections {
@@ -8557,7 +8647,8 @@ Item {
                 const action = dialogAction(event)
                 if (action === "replies.close") {
                     event.accepted = true
-                    close()
+                    if (!event.isAutoRepeat)
+                        close()
                     return
                 }
                 const key = event.modifiers === Qt.NoModifier ? event.key : 0
@@ -8570,11 +8661,14 @@ Item {
                     row = 0
                 else if (key === Qt.Key_End)
                     row = rows.length - 1
-                else if (key === Qt.Key_Return || key === Qt.Key_Space
+                else if (action === "dialog.activate"
+                         || key === Qt.Key_Return || key === Qt.Key_Space
                          || (event.key === Qt.Key_Enter
                              && (event.modifiers & ~Qt.KeypadModifier) === Qt.NoModifier)) {
                     event.accepted = true
-                    if (!event.isAutoRepeat && row >= 0 && row < rows.length)
+                    if (!event.isAutoRepeat && row >= 0 && row < rows.length
+                            && (action !== "dialog.activate"
+                                || DialogListKeys.visibleOrRevealCurrent(repliesPopupList)))
                         root.navigateToReplyEvent(rows[row].eventId, true)
                     return
                 } else {

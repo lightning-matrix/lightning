@@ -125,6 +125,10 @@ AiController::AiController(QObject *parent, AiRuntimeFactory *runtimeFactory,
         return m_settings->enabled()
             && m_settings->capabilityEnabled(capability);
     });
+    for (Capability capability : kAllCapabilities) {
+        m_jobs->setCapabilityEnabled(capability,
+                                     m_settings->capabilityEnabled(capability));
+    }
 
     connect(m_settings, &AiSettings::changed, this, [this] {
         if (m_policy)

@@ -202,6 +202,7 @@ public:
     AiModelManager *modelManager() const { return m_models; }
     AiSettings *settings() const { return m_settings; }
     int revision() const { return m_revision; }
+    quint64 sessionGeneration() const { return m_generation; }
     int spawnCountForTest() const;
 
     // Lifecycle: account change, logout, app lock and source invalidation.
