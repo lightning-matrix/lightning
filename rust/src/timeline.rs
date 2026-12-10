@@ -44,7 +44,8 @@ use matrix_sdk::{
             },
             AnyMessageLikeEventContent, Mentions,
         },
-        EventId, OwnedEventId, OwnedUserId, RoomId, UserId,
+        EventId, OwnedEventId, OwnedTransactionId, OwnedUserId, RoomId,
+        TransactionId, UserId,
     },
     Client,
 };
@@ -100,6 +101,9 @@ impl OutgoingSource {
     /// blocks hold one named future instead of two inlined ones — a generator
     /// layout with both inlined overflowed rustc's depth limit. Unwedges here,
     /// immediately before the queue-backed send.
+    ///
+    /// Returns the queue's transaction id only once it has accepted the
+    /// payload; the caller releases its own copy on that, not on delivery.
     async fn send_on(
         self,
         timeline: &Timeline,
@@ -3154,7 +3158,7 @@ impl TimelineRegistry {
                 let registry = Arc::clone(&registry);
                 let room_id = room_id.clone();
                 let root = root.clone();
-                move |sent: bool| {
+                move |accepted: bool, transaction_id: Option<OwnedTransactionId>| {
                     if !registry.lifecycle_current(lifecycle) {
                         return;
                     }
@@ -3163,8 +3167,12 @@ impl TimelineRegistry {
                         "op_id": op_id,
                         "room_id": room_id,
                         "lifecycle": lifecycle,
-                        "ok": sent,
-                        "category": if sent { "" } else { "rejected" },
+                        "ok": accepted,
+                        "accepted": accepted,
+                        "transaction_id": transaction_id
+                            .map(|txn| txn.to_string())
+                            .unwrap_or_default(),
+                        "category": if accepted { "" } else { "rejected" },
                     });
                     if !root.is_empty() {
                         result["thread_root_id"] = root.into();
@@ -3180,7 +3188,7 @@ impl TimelineRegistry {
             let content = match prepared {
                 Ok(Ok(content)) if registry.lifecycle_current(lifecycle) => content,
                 _ => {
-                    report(false);
+                    report(false, None);
                     return;
                 }
             };
@@ -3192,14 +3200,21 @@ impl TimelineRegistry {
                 } else {
                     bounded(watch_thread_send(&client, &room_id)).await.flatten()
                 };
-                let sent = lane_registry.lifecycle_current(lifecycle)
-                    && crate::spoiler::queue_spoiler(&room, content).await.is_ok();
-                if sent && !root.is_empty() {
+                let (accepted, transaction_id) =
+                    if lane_registry.lifecycle_current(lifecycle) {
+                        match crate::spoiler::queue_spoiler(&room, content).await {
+                            Ok(transaction_id) => (true, transaction_id),
+                            Err(_) => (false, None),
+                        }
+                    } else {
+                        (false, None)
+                    };
+                if accepted && !root.is_empty() {
                     lane_registry.subscribe_after_thread_send(
                         client.clone(), &room_id, &root, watcher, lifecycle,
                     );
                 }
-                report(sent);
+                report(accepted, transaction_id);
             });
         });
         Ok(())
@@ -12430,6 +12445,115 @@ mod attachment_handoff_tests {
             .expect("the attachment must produce a local echo and a result")
         });
         assert_eq!(reported.len(), 1);
+        let result = &reported[0];
+        assert_eq!(result["op_id"], 9);
+        assert_eq!(result["accepted"], true);
+        assert_eq!(result["ok"], true);
+        assert_eq!(result["transaction_id"], echoed);
+        assert_eq!(result["category"], "");
+        registry.shutdown(&runtime);
+        let _ = client;
+    }
+}
+
+#[cfg(test)]
+mod attachment_handoff_tests {
+    use super::{ActiveTimeline, TimelineRegistry};
+    use matrix_sdk::ruma::room_id;
+    use matrix_sdk::test_utils::mocks::MatrixMockServer;
+    use matrix_sdk_ui::timeline::{AttachmentSource, TimelineBuilder};
+    use serde_json::Value;
+    use std::collections::VecDeque;
+    use std::sync::atomic::AtomicBool;
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    const ROOM: &str = "!attach:localhost";
+
+    fn results(events: &Mutex<VecDeque<String>>, kind: &str) -> Vec<Value> {
+        events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|e| serde_json::from_str::<Value>(e).ok())
+            .filter(|e| e["type"] == kind)
+            .collect()
+    }
+
+    #[test]
+    fn attachment_send_result_carries_the_local_echo_transaction_id() {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let (_server, client, room, timeline) = runtime.block_on(async {
+            let server = MatrixMockServer::new().await;
+            let client = server.client_builder().build().await;
+            client.event_cache().subscribe().unwrap();
+            let room = server
+                .sync_joined_room(&client, room_id!("!attach:localhost"))
+                .await;
+            server.mock_room_state_encryption().plain().mount().await;
+            room.latest_encryption_state().await.unwrap();
+            let timeline = TimelineBuilder::new(&room)
+                .build()
+                .await
+                .expect("timeline");
+            (server, client, room, Arc::new(timeline))
+        });
+        let events = Arc::new(Mutex::new(VecDeque::new()));
+        let registry = Arc::new(TimelineRegistry::new(Arc::clone(&events)));
+        *registry.active.lock().unwrap() = Some(ActiveTimeline {
+            room_id: ROOM.to_owned(),
+            room_gen: 0,
+            timeline: Some(timeline),
+            task: None,
+            pagination_busy: Arc::new(AtomicBool::new(false)),
+            reached_start: Arc::new(AtomicBool::new(false)),
+        });
+        let (_, mut updates) =
+            runtime.block_on(room.send_queue().subscribe()).unwrap();
+        registry
+            .send_attachment(
+                &runtime,
+                ROOM.to_owned(),
+                AttachmentSource::Data {
+                    bytes: b"reviewed bytes".to_vec(),
+                    filename: "note.txt".to_owned(),
+                },
+                "text/plain".to_owned(),
+                None,
+                None,
+                None,
+                None,
+                9,
+            )
+            .expect("a live timeline takes the attachment");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut echo_txn = None;
+        loop {
+            if echo_txn.is_none() {
+                let update = runtime.block_on(async {
+                    tokio::time::timeout(Duration::from_millis(20), updates.recv()).await
+                });
+                if let Ok(Ok(update)) = update {
+                    if let matrix_sdk::send_queue::RoomSendQueueUpdate::NewLocalEvent(echo) = update {
+                        echo_txn = Some(echo.transaction_id.to_string());
+                    }
+                }
+            }
+            if echo_txn.is_some() && !results(&events, "attachment_send_result").is_empty() {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the attachment send was never answered"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let echoed = echo_txn.expect("the queue emitted no local echo");
+        let reported = results(&events, "attachment_send_result");
         let result = &reported[0];
         assert_eq!(result["op_id"], 9);
         assert_eq!(result["accepted"], true);
