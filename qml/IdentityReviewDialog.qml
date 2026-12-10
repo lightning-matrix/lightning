@@ -43,7 +43,10 @@ AppDialog {
         root.confirmingUser = ""
         root.actionUser = ""
         reviewAgain()
-        open()
+        if (opened)
+            Qt.callLater(focusReviewedMember)
+        else
+            open()
     }
 
     function reviewAgain() {
@@ -71,7 +74,9 @@ AppDialog {
             root.reviewAgain()
     }
 
-    onOpened: {
+    function focusReviewedMember() {
+        if (!opened)
+            return
         for (let index = 0; index < warningRows.count; ++index) {
             const row = warningRows.itemAt(index)
             if (row && row.userId === root.focusUserId) {
@@ -80,6 +85,8 @@ AppDialog {
             }
         }
     }
+
+    onOpened: Qt.callLater(focusReviewedMember)
 
     onClosed: {
         roomId = ""

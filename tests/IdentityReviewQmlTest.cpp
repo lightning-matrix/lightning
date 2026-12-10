@@ -40,6 +40,7 @@ class TestApp : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(IdentityChangeModel* identityChanges READ identityChanges CONSTANT)
+    Q_PROPERTY(QObject* mediaBridge READ mediaBridge CONSTANT)
 
 public:
     explicit TestApp(IdentityChangeModel *model, QObject *parent = nullptr)
@@ -48,6 +49,7 @@ public:
     }
 
     IdentityChangeModel *identityChanges() const { return m_model; }
+    QObject *mediaBridge() const { return nullptr; }
 
     Q_INVOKABLE void beginUserVerification(const QString &userId,
                                            const QString &displayName)
@@ -397,11 +399,18 @@ private slots:
     void theOpenedMemberReceivesKeyboardFocus()
     {
         QVERIFY(openReview(QStringLiteral("@bob:example.org")));
-        auto *verify = m_window->activeFocusItem();
-        QVERIFY(verify);
-        QCOMPARE(verify->objectName(), QStringLiteral("identityVerifyButton"));
+        const auto focusedName = [this] {
+            auto *item = m_window->activeFocusItem();
+            return item ? item->objectName() : QString();
+        };
+        QTRY_COMPARE(focusedName(), QStringLiteral("identityVerifyButton"));
         QTest::keyClick(m_window, Qt::Key_Return);
         QTRY_COMPARE(m_app->lastVerifyUser, QStringLiteral("@bob:example.org"));
+
+        QVERIFY(openReview(QStringLiteral("@alice:example.org")));
+        QTRY_COMPARE(focusedName(), QStringLiteral("identityVerifyButton"));
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTRY_COMPARE(m_app->lastVerifyUser, QStringLiteral("@alice:example.org"));
     }
 
     void verifyIsSeparateAndExplicit()
@@ -540,6 +549,14 @@ private slots:
         const QString dialogText = QString::fromUtf8(dialogFile.readAll());
         QVERIFY(dialogText.contains(
             QStringLiteral("Accessible.name: qsTr(\"Acknowledge the new identity and pin it\")")));
+    }
+
+    void cleanup()
+    {
+        auto *review = dialog();
+        QVERIFY(review);
+        QVERIFY(QMetaObject::invokeMethod(review, "close"));
+        QTRY_VERIFY(!review->property("visible").toBool());
     }
 
     void cleanupTestCase()
