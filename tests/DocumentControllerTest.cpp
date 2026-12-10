@@ -2,8 +2,11 @@
 #include "matrix/MockMatrixClient.h"
 
 #include <QByteArray>
+#include <QHash>
 #include <QSignalSpy>
 #include <QtTest>
+
+#include <functional>
 
 namespace {
 
@@ -18,6 +21,19 @@ const QString kNonce = QStringLiteral("fedcba9876543210fedcba9876543210");
 QString change(const QByteArray &bytes)
 {
     return QString::fromLatin1(bytes.toBase64());
+}
+
+QString head64(QChar fill)
+{
+    return QString(64, fill);
+}
+
+QVariantMap versionContent(const QString &label, const QStringList &heads)
+{
+    return QVariantMap{
+        { QStringLiteral("label"), label },
+        { QStringLiteral("heads"), heads },
+    };
 }
 
 class FakeDocumentClient : public MockMatrixClient
@@ -86,6 +102,63 @@ public:
         return sendOp;
     }
 
+    quint64 saveDocumentVersion(const QString &roomId,
+                                const QString &documentEventId,
+                                const QString &label,
+                                const QStringList &heads,
+                                quint64 viewGeneration) override
+    {
+        Q_UNUSED(viewGeneration);
+        ++versionCalls;
+        lastVersionRoom = roomId;
+        lastVersionRoot = documentEventId;
+        lastVersionLabel = label;
+        lastVersionHeads = heads;
+        versionOp = nextOp++;
+        return versionOp;
+    }
+
+    QVariantList namedDocumentVersions(const QString &roomId,
+                                       const QString &documentEventId) override
+    {
+        Q_UNUSED(roomId);
+        Q_UNUSED(documentEventId);
+        return versionSnapshot;
+    }
+
+    bool documentVersionText(const QString &roomId,
+                             const QString &documentEventId,
+                             const QString &versionEventId,
+                             QString *text, QString *category) override
+    {
+        Q_UNUSED(roomId);
+        Q_UNUSED(documentEventId);
+        ++versionTextCalls;
+        if (onVersionText) {
+            auto callback = onVersionText;
+            onVersionText = nullptr;
+            callback();
+        }
+        const auto it = versionTexts.constFind(versionEventId);
+        if (it == versionTexts.constEnd()) {
+            if (category)
+                *category = QStringLiteral("unknown_head");
+            return false;
+        }
+        if (text)
+            *text = it.value();
+        return true;
+    }
+
+    void emitVersion(const QString &roomId, const QString &documentId,
+                     const QString &eventId, const QString &senderId,
+                     const QVariantMap &content, quint64 viewGeneration)
+    {
+        Q_EMIT productEventReceived(
+            int(MatrixClient::ProductEventKind::DocumentVersion), roomId,
+            documentId, QString(), eventId, senderId, content, viewGeneration);
+    }
+
     void finish(quint64 op, MatrixClient::ProductEventKind kind, bool ok,
                 bool shared, const QString &stage,
                 const QString &eventId = QString(),
@@ -98,6 +171,16 @@ public:
 
     int createCalls = 0;
     int sendCalls = 0;
+    int versionCalls = 0;
+    int versionTextCalls = 0;
+    quint64 versionOp = 0;
+    QString lastVersionRoom;
+    QString lastVersionRoot;
+    QString lastVersionLabel;
+    QStringList lastVersionHeads;
+    QVariantList versionSnapshot;
+    QHash<QString, QString> versionTexts;
+    std::function<void()> onVersionText;
     int subscribeCalls = 0;
     quint64 nextViewGeneration = 0;
     quint64 nextOp = 1;
@@ -418,6 +501,241 @@ private Q_SLOTS:
         QVERIFY(controller.text().isEmpty());
         QCOMPARE(controller.error(), QStringLiteral("account_retired"));
         QCOMPARE(controller.accountId(), QString());
+    }
+
+    bool openWithHeads(DocumentController &controller, const QString &text,
+                       const QStringList &heads)
+    {
+        return controller.openDocument(kAccount, kRoom, kRoot, kDocUuid,
+                                       kNonce)
+            && controller.applyRemotePatch(
+                   text, heads, controller.viewGeneration());
+    }
+
+    void saveVersionSendsKnownHeadsAndRegistersOnSent()
+    {
+        FakeDocumentClient client;
+        DocumentController controller;
+        controller.setClient(&client);
+        const QStringList heads{ head64(QLatin1Char('a')),
+                                  head64(QLatin1Char('b')) };
+        QVERIFY(openWithHeads(controller, QStringLiteral("current"), heads));
+
+        QVERIFY(!controller.saveVersion(QString()));
+        QCOMPARE(controller.versionError(), QStringLiteral("invalid_label"));
+        QCOMPARE(client.versionCalls, 0);
+
+        QVERIFY(controller.saveVersion(QStringLiteral("Before review")));
+        QCOMPARE(client.versionCalls, 1);
+        QCOMPARE(client.sendCalls, 0);
+        QCOMPARE(client.lastVersionRoom, kRoom);
+        QCOMPARE(client.lastVersionRoot, kRoot);
+        QCOMPARE(client.lastVersionLabel, QStringLiteral("Before review"));
+        QCOMPARE(client.lastVersionHeads, heads);
+        QCOMPARE(controller.versions()->rowCount(), 0);
+
+        client.finish(client.versionOp,
+                      MatrixClient::ProductEventKind::DocumentVersion, true,
+                      true, QStringLiteral("sent"),
+                      QStringLiteral("$v1:example.org"));
+        QCOMPARE(controller.versions()->rowCount(), 1);
+        const DocumentVersionEntry *entry =
+            controller.versions()->entryFor(QStringLiteral("$v1:example.org"));
+        QVERIFY(entry);
+        QCOMPARE(entry->label, QStringLiteral("Before review"));
+        QCOMPARE(entry->sender, kAccount);
+        QCOMPARE(entry->heads, heads);
+        QCOMPARE(controller.text(), QStringLiteral("current"));
+        QCOMPARE(controller.heads(), heads);
+    }
+
+    void versionEventPopulatesModelWithoutTouchingCurrent()
+    {
+        FakeDocumentClient client;
+        DocumentController controller;
+        controller.setClient(&client);
+        QSignalSpy localEdits(&controller,
+                              &DocumentController::localEditRequested);
+        const QStringList heads{ head64(QLatin1Char('a')) };
+        QVERIFY(openWithHeads(controller, QStringLiteral("current"), heads));
+
+        client.emitVersion(kRoom, kRoot, QStringLiteral("$v1:example.org"),
+                           QStringLiteral("@bob:example.org"),
+                           versionContent(QStringLiteral("Bob checkpoint"),
+                                          { head64(QLatin1Char('c')) }),
+                           controller.viewGeneration());
+
+        QCOMPARE(controller.versions()->rowCount(), 1);
+        const DocumentVersionEntry *entry =
+            controller.versions()->entryFor(QStringLiteral("$v1:example.org"));
+        QVERIFY(entry);
+        QCOMPARE(entry->sender, QStringLiteral("@bob:example.org"));
+        QCOMPARE(controller.text(), QStringLiteral("current"));
+        QCOMPARE(controller.heads(), heads);
+        QCOMPARE(localEdits.count(), 0);
+        QCOMPARE(client.sendCalls, 0);
+        QCOMPARE(client.versionCalls, 0);
+    }
+
+    void foreignDuplicateAndMalformedVersionEventsAreIgnored()
+    {
+        FakeDocumentClient client;
+        DocumentController controller;
+        controller.setClient(&client);
+        QVERIFY(openWithHeads(controller, QStringLiteral("current"),
+                              { head64(QLatin1Char('a')) }));
+        const quint64 generation = controller.viewGeneration();
+        const QVariantMap good = versionContent(QStringLiteral("One"),
+                                                { head64(QLatin1Char('b')) });
+
+        QVERIFY(controller.handleVersionEvent(
+            kRoom, kRoot2, QStringLiteral("$foreign:example.org"),
+            QStringLiteral("@bob:example.org"), good, generation) == false);
+        QCOMPARE(controller.versions()->rowCount(), 0);
+
+        QVERIFY(controller.handleVersionEvent(
+            kRoom, kRoot, QStringLiteral("$v1:example.org"),
+            QStringLiteral("@bob:example.org"), good, generation));
+        QVERIFY(!controller.handleVersionEvent(
+            kRoom, kRoot, QStringLiteral("$v1:example.org"),
+            QStringLiteral("@mallory:example.org"),
+            versionContent(QStringLiteral("Forged"),
+                           { head64(QLatin1Char('d')) }),
+            generation));
+        QCOMPARE(controller.versions()->rowCount(), 1);
+        QCOMPARE(controller.versions()->entryFor(
+                     QStringLiteral("$v1:example.org"))
+                     ->sender,
+                 QStringLiteral("@bob:example.org"));
+
+        QVERIFY(!controller.handleVersionEvent(
+            kRoom, kRoot, QStringLiteral("$v2:example.org"),
+            QStringLiteral("@bob:example.org"),
+            versionContent(QStringLiteral("Bad head"), { QStringLiteral("zz") }),
+            generation));
+        QVERIFY(!controller.handleVersionEvent(
+            kRoom, kRoot, QStringLiteral("$v3:example.org"),
+            QStringLiteral("@bob:example.org"), good, generation + 99));
+        QCOMPARE(controller.versions()->rowCount(), 1);
+        QCOMPARE(controller.text(), QStringLiteral("current"));
+        QCOMPARE(client.sendCalls, 0);
+    }
+
+    void selectVersionShowsExactHistoricalTextWithoutMutationOrSend()
+    {
+        FakeDocumentClient client;
+        DocumentController controller;
+        controller.setClient(&client);
+        QSignalSpy localEdits(&controller,
+                              &DocumentController::localEditRequested);
+        const QStringList heads{ head64(QLatin1Char('a')) };
+        QVERIFY(openWithHeads(controller, QStringLiteral("current text"), heads));
+        QVERIFY(controller.handleVersionEvent(
+            kRoom, kRoot, QStringLiteral("$v1:example.org"),
+            QStringLiteral("@bob:example.org"),
+            versionContent(QStringLiteral("Old"), { head64(QLatin1Char('b')) }),
+            controller.viewGeneration()));
+        client.versionTexts.insert(QStringLiteral("$v1:example.org"),
+                                   QStringLiteral("old text"));
+
+        QVERIFY(controller.selectVersion(QStringLiteral("$v1:example.org")));
+        QVERIFY(controller.viewingVersion());
+        QCOMPARE(controller.versionText(), QStringLiteral("old text"));
+        QCOMPARE(controller.versionLabel(), QStringLiteral("Old"));
+        QCOMPARE(controller.versionSender(),
+                 QStringLiteral("@bob:example.org"));
+        QCOMPARE(controller.text(), QStringLiteral("current text"));
+        QCOMPARE(controller.heads(), heads);
+        QCOMPARE(localEdits.count(), 0);
+        QCOMPARE(client.sendCalls, 0);
+        QCOMPARE(client.versionCalls, 0);
+        QCOMPARE(client.versionTextCalls, 1);
+
+        QVERIFY(controller.applyLocalEdit(7, 0, QStringLiteral("!")));
+        QCOMPARE(controller.text(), QStringLiteral("current! text"));
+        QCOMPARE(controller.versionText(), QStringLiteral("old text"));
+
+        controller.closeVersionView();
+        QVERIFY(!controller.viewingVersion());
+        QVERIFY(controller.versionText().isEmpty());
+        QCOMPARE(controller.text(), QStringLiteral("current! text"));
+    }
+
+    void missingHistoryIsExplicitNotCurrentText()
+    {
+        FakeDocumentClient client;
+        DocumentController controller;
+        controller.setClient(&client);
+        QVERIFY(openWithHeads(controller, QStringLiteral("current"),
+                              { head64(QLatin1Char('a')) }));
+
+        QVERIFY(!controller.selectVersion(QStringLiteral("$nope:example.org")));
+        QCOMPARE(controller.versionError(), QStringLiteral("unknown_version"));
+        QVERIFY(controller.versionText().isEmpty());
+        QCOMPARE(controller.text(), QStringLiteral("current"));
+
+        QVERIFY(controller.handleVersionEvent(
+            kRoom, kRoot, QStringLiteral("$v1:example.org"),
+            QStringLiteral("@bob:example.org"),
+            versionContent(QStringLiteral("Old"), { head64(QLatin1Char('b')) }),
+            controller.viewGeneration()));
+        QVERIFY(!controller.selectVersion(QStringLiteral("$v1:example.org")));
+        QCOMPARE(controller.versionError(), QStringLiteral("unknown_head"));
+        QVERIFY(!controller.viewingVersion());
+        QVERIFY(controller.versionText().isEmpty());
+        QCOMPARE(controller.text(), QStringLiteral("current"));
+    }
+
+    void staleVersionSelectionIsDiscarded()
+    {
+        FakeDocumentClient client;
+        DocumentController controller;
+        controller.setClient(&client);
+        QVERIFY(openWithHeads(controller, QStringLiteral("current"),
+                              { head64(QLatin1Char('a')) }));
+        QVERIFY(controller.handleVersionEvent(
+            kRoom, kRoot, QStringLiteral("$v1:example.org"),
+            QStringLiteral("@bob:example.org"),
+            versionContent(QStringLiteral("Old"), { head64(QLatin1Char('b')) }),
+            controller.viewGeneration()));
+        client.versionTexts.insert(QStringLiteral("$v1:example.org"),
+                                   QStringLiteral("old text"));
+        client.onVersionText = [&controller] { controller.close(); };
+
+        QVERIFY(!controller.selectVersion(QStringLiteral("$v1:example.org")));
+        QVERIFY(!controller.viewingVersion());
+        QVERIFY(controller.versionText().isEmpty());
+        QCOMPARE(controller.versions()->rowCount(), 0);
+        QCOMPARE(client.sendCalls, 0);
+    }
+
+    void versionCapRefusesBeyondLimitWithoutSend()
+    {
+        FakeDocumentClient client;
+        DocumentController controller;
+        controller.setClient(&client);
+        QVERIFY(openWithHeads(controller, QStringLiteral("current"),
+                              { head64(QLatin1Char('a')) }));
+        const quint64 generation = controller.viewGeneration();
+        for (int i = 0; i < DocumentVersionsModel::kMaxVersions; ++i) {
+            QVERIFY(controller.handleVersionEvent(
+                kRoom, kRoot, QStringLiteral("$v%1:example.org").arg(i),
+                QStringLiteral("@bob:example.org"),
+                versionContent(QStringLiteral("Checkpoint"),
+                               { head64(QLatin1Char('b')) }),
+                generation));
+        }
+        QCOMPARE(controller.versions()->rowCount(),
+                 DocumentVersionsModel::kMaxVersions);
+        QVERIFY(!controller.handleVersionEvent(
+            kRoom, kRoot, QStringLiteral("$overflow:example.org"),
+            QStringLiteral("@bob:example.org"),
+            versionContent(QStringLiteral("Checkpoint"),
+                           { head64(QLatin1Char('b')) }),
+            generation));
+        QVERIFY(!controller.saveVersion(QStringLiteral("One more")));
+        QCOMPARE(controller.versionError(), QStringLiteral("limit_exceeded"));
+        QCOMPARE(client.versionCalls, 0);
     }
 };
 

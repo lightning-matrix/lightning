@@ -11392,6 +11392,76 @@ quint64 RustSdkMatrixClient::saveDocumentVersion(
     return opId;
 }
 
+QVariantList RustSdkMatrixClient::namedDocumentVersions(
+    const QString &roomId, const QString &documentEventId)
+{
+    if (!m_rustHandle || roomId.isEmpty() || documentEventId.isEmpty())
+        return {};
+    const QByteArray room = roomId.toUtf8();
+    const QByteArray root = documentEventId.toUtf8();
+    const QString result = takeRustString(mx_rust_document_versions(
+        m_rustHandle, room.constData(), root.constData()));
+    if (result.isEmpty() || result.startsWith(QStringLiteral("error:")))
+        return {};
+    const QJsonDocument parsed =
+        QJsonDocument::fromJson(result.toUtf8());
+    if (!parsed.isArray())
+        return {};
+    QVariantList versions;
+    for (const QJsonValue &value : parsed.array()) {
+        if (!value.isObject())
+            continue;
+        const QJsonObject object = value.toObject();
+        QStringList heads;
+        for (const QJsonValue &head : object.value(QStringLiteral("heads")).toArray())
+            heads.append(head.toString());
+        versions.append(QVariantMap{
+            { QStringLiteral("event_id"), object.value(QStringLiteral("event_id")).toString() },
+            { QStringLiteral("label"), object.value(QStringLiteral("label")).toString() },
+            { QStringLiteral("sender"), object.value(QStringLiteral("sender")).toString() },
+            { QStringLiteral("origin_server_ts_ms"),
+              object.value(QStringLiteral("origin_server_ts_ms")).toVariant() },
+            { QStringLiteral("heads"), heads },
+        });
+    }
+    return versions;
+}
+
+bool RustSdkMatrixClient::documentVersionText(const QString &roomId,
+                                              const QString &documentEventId,
+                                              const QString &versionEventId,
+                                              QString *text, QString *category)
+{
+    if (text)
+        text->clear();
+    if (category)
+        *category = QStringLiteral("unavailable");
+    if (!m_rustHandle || roomId.isEmpty() || documentEventId.isEmpty()
+        || versionEventId.isEmpty())
+        return false;
+    const QByteArray room = roomId.toUtf8();
+    const QByteArray root = documentEventId.toUtf8();
+    const QByteArray version = versionEventId.toUtf8();
+    const QString result = takeRustString(mx_rust_document_version_text(
+        m_rustHandle, room.constData(), root.constData(), version.constData()));
+    if (result.isEmpty() || result.startsWith(QStringLiteral("error:")))
+        return false;
+    const QJsonDocument parsed =
+        QJsonDocument::fromJson(result.toUtf8());
+    if (!parsed.isObject())
+        return false;
+    if (!parsed.object().value(QStringLiteral("ok")).toBool(false)) {
+        const QString failure =
+            parsed.object().value(QStringLiteral("category")).toString();
+        if (category && !failure.isEmpty())
+            *category = failure;
+        return false;
+    }
+    if (text)
+        *text = parsed.object().value(QStringLiteral("text")).toString();
+    return true;
+}
+
 quint64 RustSdkMatrixClient::startPlaybackSession(
     const QString &roomId, const QString &sourceEventId,
     const QString &sourceRevision, quint64 maxDurationMs,

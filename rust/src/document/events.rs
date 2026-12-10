@@ -25,6 +25,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 pub use crate::document::engine::ConflictTombstone;
+use crate::document::versions::{NamedVersion, VersionRefusal, VersionRegistry};
 use crate::document::worker::{ApplyOutcome, DocumentWorker, WorkerError};
 use crate::productevents::{admit_incoming, ProductEventKind, Refusal as ProductRefusal};
 
@@ -54,6 +55,7 @@ struct IncomingEvent<'a> {
     pub room_encrypted: bool,
     pub event_encrypted: bool,
     pub redacted: bool,
+    pub origin_server_ts_ms: Option<i64>,
     pub content: &'a Value,
     #[cfg(test)]
     pub path: DeliveryPath,
@@ -138,10 +140,13 @@ pub trait DocumentSink {
         authenticated_actor: &ActorId,
     ) -> Result<(ApplyOutcome, Option<ConflictTombstone>), Self::Error>;
     /// Every head must resolve in this document; an unknown head is an error.
+    /// `sender` is the SDK-authenticated event sender, never content input.
     fn save_version(
         &mut self,
         event_id: &str,
         label: &str,
+        sender: &str,
+        origin_server_ts_ms: Option<i64>,
         heads: &[ChangeHash],
     ) -> Result<(), Self::Error>;
     fn splice(
@@ -473,7 +478,13 @@ impl<S: DocumentSink> DocumentEventReducer<S> {
         }
         if self
             .sink
-            .save_version(event.event_id, label, &heights)
+            .save_version(
+                event.event_id,
+                label,
+                event.sender,
+                event.origin_server_ts_ms,
+                &heights,
+            )
             .is_err()
         {
             return Delivery::Rejected(Refusal::Malformed);
@@ -704,6 +715,7 @@ impl<S: DocumentSink> DocumentInput<S> {
                 room_encrypted: encryption.is_encrypted() || encryption.is_unknown(),
                 event_encrypted: event.encryption_info().is_some(),
                 redacted,
+                origin_server_ts_ms: i64::try_from(event.origin_server_ts().get()).ok(),
                 content: &content,
                 #[cfg(test)]
                 path: match source {
@@ -881,7 +893,7 @@ pub(crate) struct WorkerSink {
     account_id: String,
     room_id: String,
     actor_nonce: String,
-    versions: HashMap<String, Vec<ChangeHash>>,
+    versions: VersionRegistry,
 }
 
 impl WorkerSink {
@@ -891,7 +903,7 @@ impl WorkerSink {
             account_id: room.own_user_id().to_string(),
             room_id: room.room_id().to_string(),
             actor_nonce,
-            versions: HashMap::new(),
+            versions: VersionRegistry::default(),
         }
     }
 
@@ -924,10 +936,59 @@ impl DocumentInput<WorkerSink> {
                 return None;
             }
             let sink = &mut scope.reducer.sink;
-            let heads = sink.versions.get(version_id.as_str())?.clone();
+            let heads = sink.versions.get(version_id.as_str())?.heads.clone();
             sink.worker().ok()?.restore_text(&heads).ok()
         })
         .flatten()
+    }
+
+    pub(crate) fn named_versions(&self) -> Vec<NamedVersion> {
+        self.with_scope(|scope| scope.reducer.sink.versions.list().to_vec())
+            .unwrap_or_default()
+    }
+}
+
+impl DocumentEvents<WorkerSink> {
+    fn with_active<T>(&self, room_id: &str, root_id: &EventId, f: impl FnOnce(&mut WorkerSink) -> T) -> Option<T> {
+        let mut active = self.0.lock().ok()?;
+        let scope = active.as_mut()?;
+        if scope.identity.root_id.as_str() != root_id.as_str()
+            || scope.reducer.room_id != room_id
+            || scope.reducer.is_retired()
+        {
+            return None;
+        }
+        Some(f(&mut scope.reducer.sink))
+    }
+
+    pub(crate) fn named_versions_for(
+        &self,
+        room_id: &str,
+        root_id: &EventId,
+    ) -> Vec<NamedVersion> {
+        self.with_active(room_id, root_id, |sink| sink.versions.list().to_vec())
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn named_version_text(
+        &self,
+        room_id: &str,
+        root_id: &EventId,
+        version_id: &EventId,
+    ) -> Result<String, VersionRefusal> {
+        self.with_active(room_id, root_id, |sink| {
+            let heads = sink
+                .versions
+                .get(version_id.as_str())
+                .ok_or(VersionRefusal::UnknownVersion)?
+                .heads
+                .clone();
+            sink.worker()
+                .map_err(|_| VersionRefusal::Unavailable)?
+                .restore_text(&heads)
+                .map_err(|_| VersionRefusal::UnknownHead)
+        })
+        .ok_or(VersionRefusal::Unavailable)?
     }
 }
 
@@ -965,12 +1026,22 @@ impl DocumentSink for WorkerSink {
     fn save_version(
         &mut self,
         event_id: &str,
-        _label: &str,
+        label: &str,
+        sender: &str,
+        origin_server_ts_ms: Option<i64>,
         heads: &[ChangeHash],
     ) -> Result<(), WorkerError> {
-        self.worker()?.restore_text(heads)?;
-        self.versions.insert(event_id.to_owned(), heads.to_vec());
-        Ok(())
+        let mut worker = self.worker.take().ok_or(WorkerError::NoDocument)?;
+        let saved = match worker.restore_text(heads) {
+            Ok(_) => self
+                .versions
+                .save(event_id, label, sender, origin_server_ts_ms, heads, &|_| Ok(()))
+                .map(|_| ())
+                .map_err(|_| WorkerError::BadHeader),
+            Err(error) => Err(error),
+        };
+        self.worker = Some(worker);
+        saved
     }
 
     fn splice(
@@ -1155,6 +1226,7 @@ mod tests {
             room_encrypted: true,
             event_encrypted: true,
             redacted: false,
+            origin_server_ts_ms: None,
             content,
             path: DeliveryPath::Live,
         }
@@ -1207,6 +1279,8 @@ mod tests {
             &mut self,
             event_id: &str,
             _label: &str,
+            _sender: &str,
+            _origin_server_ts_ms: Option<i64>,
             heads: &[ChangeHash],
         ) -> Result<(), ()> {
             self.versions += 1;
@@ -1278,6 +1352,8 @@ mod tests {
             &mut self,
             _event_id: &str,
             _label: &str,
+            _sender: &str,
+            _origin_server_ts_ms: Option<i64>,
             _heads: &[ChangeHash],
         ) -> Result<(), ()> {
             Ok(())

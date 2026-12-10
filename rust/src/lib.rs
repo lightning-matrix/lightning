@@ -9867,6 +9867,63 @@ pub unsafe extern "C" fn mx_rust_save_document_version(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn mx_rust_document_versions(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    document_event_id: *const c_char,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        let root = unsafe { cstr_arg(document_event_id) }?;
+        let Ok(root_id) = EventId::parse(root) else {
+            return Ok("[]".to_owned());
+        };
+        let versions = bridge.document_events.named_versions_for(room_id, &root_id);
+        let array: Vec<serde_json::Value> = versions
+            .iter()
+            .map(|version| {
+                json!({
+                    "event_id": version.event_id,
+                    "label": version.label,
+                    "sender": version.sender,
+                    "origin_server_ts_ms": version.origin_server_ts_ms,
+                    "heads": version.heads.iter().map(|head| head.to_string()).collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        Ok(serde_json::Value::Array(array).to_string())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_document_version_text(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    document_event_id: *const c_char,
+    version_event_id: *const c_char,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        let root = unsafe { cstr_arg(document_event_id) }?;
+        let version = unsafe { cstr_arg(version_event_id) }?;
+        let (Ok(root_id), Ok(version_id)) = (EventId::parse(root), EventId::parse(version))
+        else {
+            return Ok(json!({"ok": false, "category": "unknown_version"}).to_string());
+        };
+        let result = bridge
+            .document_events
+            .named_version_text(room_id, &root_id, &version_id);
+        Ok(match result {
+            Ok(text) => json!({"ok": true, "text": text}),
+            Err(refusal) => json!({"ok": false, "category": refusal.label()}),
+        }
+        .to_string())
+    })
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn mx_rust_start_playback_session(
     ptr: *mut c_void,
     room_id: *const c_char,

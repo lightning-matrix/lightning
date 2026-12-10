@@ -837,6 +837,8 @@ mod tests {
             &mut self,
             _event_id: &str,
             _label: &str,
+            _sender: &str,
+            _origin_server_ts_ms: Option<i64>,
             _heads: &[automerge::ChangeHash],
         ) -> Result<(), ()> {
             Ok(())
@@ -907,6 +909,8 @@ mod tests {
             &mut self,
             _event_id: &str,
             _label: &str,
+            _sender: &str,
+            _origin_server_ts_ms: Option<i64>,
             _heads: &[automerge::ChangeHash],
         ) -> Result<(), ()> {
             Ok(())
@@ -966,6 +970,8 @@ mod tests {
             &mut self,
             _event_id: &str,
             _label: &str,
+            _sender: &str,
+            _origin_server_ts_ms: Option<i64>,
             _heads: &[automerge::ChangeHash],
         ) -> Result<(), ()> {
             Ok(())

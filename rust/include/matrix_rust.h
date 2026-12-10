@@ -1934,6 +1934,18 @@ char *mx_rust_save_document_version(void *client,
                                     const char *label,
                                     const char *heads,
                                     unsigned long long op_id);
+/* Named-version snapshot for one document root: a JSON array of
+   {event_id, label, sender, origin_server_ts_ms, heads}; empty when no
+   document with that identity is active. The text lookup answers a JSON
+   {ok, text} or {ok:false, category} object and never falls back to the
+   current document text. */
+char *mx_rust_document_versions(void *client,
+                                const char *room_id,
+                                const char *document_event_id);
+char *mx_rust_document_version_text(void *client,
+                                    const char *room_id,
+                                    const char *document_event_id,
+                                    const char *version_event_id);
 char *mx_rust_start_playback_session(void *client,
                                      const char *room_id,
                                      const char *source_event_id,

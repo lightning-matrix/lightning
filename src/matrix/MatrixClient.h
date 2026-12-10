@@ -1013,6 +1013,27 @@ public:
         Q_UNUSED(heads); Q_UNUSED(viewGeneration);
         return 0;
     }
+    // Named-version snapshot for one captured document root.
+    virtual QVariantList namedDocumentVersions(const QString &roomId,
+                                               const QString &documentEventId)
+    {
+        Q_UNUSED(roomId); Q_UNUSED(documentEventId);
+        return {};
+    }
+    // Exact historical text for one named version; false with a category
+    // when the version or its history is unavailable.
+    virtual bool documentVersionText(const QString &roomId,
+                                     const QString &documentEventId,
+                                     const QString &versionEventId,
+                                     QString *text, QString *category)
+    {
+        Q_UNUSED(roomId); Q_UNUSED(documentEventId); Q_UNUSED(versionEventId);
+        if (text)
+            text->clear();
+        if (category)
+            *category = QStringLiteral("unavailable");
+        return false;
+    }
     virtual quint64 startPlaybackSession(const QString &roomId,
                                          const QString &sourceEventId,
                                          const QString &sourceRevision,
