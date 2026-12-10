@@ -1967,7 +1967,7 @@ private Q_SLOTS:
         mutated = control(6, MID_ID, 9'000, true);
         mutated.insert(QStringLiteral("clock"), QStringLiteral("6"));
         rejected.append(mutated);
-        rejected.append(control(6, MID_ID.toUpper(), 9'000, true));
+        rejected.append(control(6, QString(32, QLatin1Char('A')), 9'000, true));
         mutated = control(6, MID_ID, 9'000, true);
         mutated.insert(QStringLiteral("rate_milli"), 999);
         rejected.append(mutated);
