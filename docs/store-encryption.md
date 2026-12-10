@@ -322,19 +322,20 @@ marker is allowed to create, recreate or delete a store. No retry path calls
 cache cleanup before classifying ownership. The fresh-account path writes and
 confirms keys before creating any protected database.
 
-Search is a derived-data exception to the SDK store open plan: before any
-keyed index is created or replaces a plaintext projection, record
-`sqlcipher-v4-v1` and the domain-separated search key id in the account marker.
-For legacy accounts without an account marker, persist the same key id in
-`lightning-search-key-id` beside the index, without converting SDK stores.
-If both records exist, their keyed ids must agree. A missing or wrong key
-refuses search even if the derived database is absent; the matching key may
-rebuild only the derived index. An older encrypted index without a key record
-must first open read-only with the supplied key before recording its id.
-Record writes precede index mutation; a failure refuses search. An existing
-plain account without keyed search intent remains eligible for plain search.
-Actual keyed-index status is reported by search statistics; the SDK account
-state remains conservative rather than claiming full protection.
+Search protection is decided per handle, not by the SDK store marker, whose
+search record stays plain. `applySearchStoreKey` classifies the account from
+the protection plan and marker, creates the Search secret only for a proven
+fresh owner (a confirmed miss plus an available secure store), reads it
+otherwise, and `decideSearchKey` admits plaintext only for an unprotected
+account with a confirmed miss; a protected account without a usable key is
+locked. The bridge stores plain, keyed or locked access before the first
+search. A keyed open stages the encrypted rebuild beside the plaintext
+projection, validates it and activates it by rename with the plaintext kept
+as a backup until activation; without an SDK source the rebuild stays
+pending and the plaintext index is not converted. Interrupted rebuilds are
+recovered on the next open and their state is persisted for the UI. Search
+statistics report the established protection and rebuild state; the SDK
+account state stays partial rather than claiming full protection.
 
 ### 4.4 No secret-bearing QML state
 
@@ -471,9 +472,10 @@ the same single `libsqlite3-sys` crate with the SQLCipher feature set removed.
 
 ### 6.2 Measured resource and package gate (PJ-EHM-18)
 
-Source SHA `0694ee72` (branch `oc/pj-ehm-18`), pipeline `3148406023`,
-gitlab.com `saas-linux-2xlarge-amd64` runner (NixOS), jobs test-rust
-`18608981286` and test-nixos `18608981285`. Build:
+Source SHA `7b5287f0` (branch `oc/pj-ehm-18`), pipeline `3180487694`,
+gitlab.com `saas-linux-2xlarge-amd64` runner (NixOS), job test-rust
+`18843325939`. The Rust code measured here is unchanged by the follow-up
+C++ test fix. Build:
 `cmake -S . -B build-test -G Ninja -DENABLE_RUST_SDK_BACKEND=ON
 -DCMAKE_CXX_FLAGS=-g0 -DCMAKE_C_FLAGS=-g0
 -DCMAKE_EXE_LINKER_FLAGS=-Wl,--strip-debug -DCMAKE_JOB_POOLS=lk=12
@@ -487,56 +489,59 @@ mode. Cold is the first build after the directory is created; warm is the same
 rows rebuilt in the same process after the directory is deleted and recreated;
 neither is an incremental update. The 100 individual query durations per phase
 are retained; the seven reopen observations and 30 idle observations per mode
-are represented by aggregate statistics, not individual samples. No exclusion
-was reported. Recorded values:
-`tests/fixtures/store-encryption/search-resource-gate-0694ee72.json`.
+are represented by aggregate statistics, not individual samples. Index
+creation wall time and indexing CPU are single-sample indicators, not
+distributions. No exclusion was reported. Recorded values:
+`tests/fixtures/store-encryption/search-resource-gate-7b5287f0.json`.
 
 | Metric | Plain | SQLCipher | Ratio or delta |
 |---|---:|---:|---:|
-| Index creation, cold (wall, 1 sample) | 25,455 ms | 26,988 ms | 1.06× |
-| Index creation, warm (wall, 1 sample) | 25,607 ms | 27,004 ms | 1.05× |
-| Indexing CPU, cold (1 sample) | 24,790 ms | 26,340 ms | 1.06× |
-| Indexing CPU, warm (1 sample) | 25,020 ms | 26,360 ms | 1.05× |
-| Peak RSS, cold | 78,946,304 B | 82,616,320 B | +3.50 MiB (+4.6%) |
-| Peak RSS, warm | 86,650,880 B | 86,650,880 B | 0 |
-| Query cold p50 / p95, 100 samples | 60.2 / 102.1 ms | 111.1 / 151.4 ms | p50 1.84×, p95 1.48× |
-| Query warm p50 / p95, 100 samples | 59.8 / 100.8 ms | 111.2 / 152.2 ms | p50 1.86×, p95 1.51× |
-| Reopen p50, 7 samples | 1.064 ms | 1.265 ms | 1.19× |
-| Reopen p95, 7 samples | 1.109 ms | 1.297 ms | 1.17× |
-| First search after reopen p95 | 105.0 ms | 154.6 ms | 1.47× |
+| Index creation, cold (wall, 1 sample) | 29,882 ms | 29,953 ms | 1.00× |
+| Index creation, warm (wall, 1 sample) | 28,533 ms | 30,204 ms | 1.06× |
+| Indexing CPU, cold (1 sample) | 27,580 ms | 29,300 ms | 1.06× |
+| Indexing CPU, warm (1 sample) | 27,940 ms | 29,510 ms | 1.06× |
+| Peak RSS, cold | 83,693,568 B | 89,587,712 B | +5.62 MiB (+7.0%) |
+| Peak RSS, warm | 93,913,088 B | 93,913,088 B | 0 |
+| Query cold p50 / p95, 100 samples | 64.5 / 105.5 ms | 117.5 / 159.4 ms | p50 1.82×, p95 1.51× |
+| Query warm p50 / p95, 100 samples | 63.5 / 104.8 ms | 116.9 / 159.7 ms | p50 1.84×, p95 1.52× |
+| Reopen p50, 7 samples | 1.156 ms | 1.481 ms | 1.28× |
+| Reopen p95, 7 samples | 1.197 ms | 1.496 ms | 1.25× |
+| First search after reopen p95 | 105.8 ms | 159.4 ms | 1.51× |
 | Database bytes | 57,106,432 | 61,251,584 | +4.15 MB (+7.3%) |
 | WAL bytes during bulk load | 57,511,112 | 61,680,552 | +4.17 MB |
 | Post-workload rows / WAL | 101,000 / 0 | 101,000 / 0 | equal after deletion and concurrent write |
-| Idle RSS, 30 s, 30 samples | +64 KiB | 0 | within 4 MiB |
+| Idle RSS, 30 s in-process, 30 samples | 0 | 0 | within 4 MiB |
 
 Gates from section 6, applied to those paired samples:
 
 | Gate | Limit | Measured | Result |
 |---|---|---|---|
-| Query p95, cold | 1.5× matching plain phase + 20 ms (173.2 ms) | 151.4 ms | pass |
-| Query p95, warm | 1.5× matching plain phase + 20 ms (171.2 ms) | 152.2 ms | pass |
-| Reopen p95 | 1.5× plain + 20 ms (21.66 ms) | 1.30 ms | pass |
-| Indexing CPU, cold | 1.5× plain (37.19 s) | 26.34 s | pass |
-| Indexing CPU, warm | 1.5× plain (37.53 s) | 26.36 s | pass |
-| Peak RSS increase, cold | max(32 MiB, 20%) (112.5 MB total) | +3.50 MiB (82.62 MB total) | pass |
-| Peak RSS increase, warm | max(32 MiB, 20%) (120.2 MB total) | 0 (86.65 MB total) | pass |
-| Idle RSS, 30 s in-process | no growth over 4 MiB | +64 KiB plain, 0 keyed | pass |
-| Idle RSS, packaged flatpak, 30 min | no growing allocation | 504,544 → 506,632 KiB (+2.04 MiB, 0.41%) | pass |
-| Native package delta | 15 MiB | +23,672 B (0.023 MiB) | pass |
+| Query p95, cold (1 sample build context; 100 samples) | 1.5× matching plain phase + 20 ms (178.3 ms) | 159.4 ms | pass |
+| Query p95, warm (100 samples) | 1.5× matching plain phase + 20 ms (177.2 ms) | 159.7 ms | pass |
+| Reopen p95 (7 samples) | 1.5× plain + 20 ms (21.80 ms) | 1.50 ms | pass |
+| Indexing CPU, cold (single sample) | 1.5× plain (41.37 s) | 29.30 s | pass |
+| Indexing CPU, warm (single sample) | 1.5× plain (41.91 s) | 29.51 s | pass |
+| Peak RSS increase, cold (single sample) | max(32 MiB, 20%) (117.2 MB total) | +5.62 MiB (89.59 MB total) | pass |
+| Peak RSS increase, warm (single sample) | max(32 MiB, 20%) (127.5 MB total) | 0 (93.91 MB total) | pass |
+| Idle RSS, 30 s in-process (30 samples) | no growth over 4 MiB | 0 plain, 0 keyed | pass |
+| Idle RSS, packaged flatpak, 30 min (historical, `1956c79d`) | no growing allocation | 504,544 → 506,632 KiB (+2.04 MiB, 0.41%) | historical, not this SHA |
+| Native package delta (historical, `1956c79d`) | 15 MiB | +23,672 B (0.023 MiB) | historical, not this SHA |
 
-The historical `search-resource-gate-5dc8c404.json` is retained as a
-historical record. It is not used for this gate: it did not retain per-phase
-query samples or reopen p50, and its idle workloads differed.
+The earlier `search-resource-gate-0694ee72.json` and
+`search-resource-gate-5dc8c404.json` are retained as historical records. They
+are not used for this gate.
 
-The flatpak gate compared two artifacts from the same lane: the default build
+The historical flatpak gate compared two artifacts from the same lane: the default build
 at `1956c79d` (57,648,440 B) and a plain-provider build at `e66a4040`
 (`default = ["deepfilternet"]`, 57,624,768 B). The installed binary delta is
 41,344 B. The default binary contains `PRAGMA cipher_version`; the baseline does
 not. Qt 6.11.2, GStreamer 1.26.11, runtime `org.kde.Platform/x86_64/6.11`.
 
-Packaged checks on the `1956c79d` flatpak with a private Secret Service:
+Historical packaged checks on the `1956c79d` flatpak with a private Secret
+Service (a test fixture with a seeded `searchStoreKey`, not the production
+key-creation path and not integrated evidence for this SHA):
 
-- Correct key: a seeded `searchStoreKey` made the existing plaintext index
+- Correct key: the seeded `searchStoreKey` made the existing plaintext index
   rebuild as SQLCipher; the main file has no `SQLite format 3` header and the
   search dialog uses the Indexed tab.
 - Wrong key: search reported "The search could not be completed", the log
@@ -553,16 +558,12 @@ Packaged checks on the `1956c79d` flatpak with a private Secret Service:
 
 Windows, macOS, and the Debian/Ubuntu/RPM/AppImage/snap lanes are **NOT
 TESTED** for this measurement and stay blocked for protected-storage
-availability. These numbers apply only to the SHAs and runner above. The
-port integrates a newer account-protection marker/open-plan and key-custody
-path; the historical package did not exercise that integrated path. The
-derived-index resource gate was re-run on the integrated port at `2c4b6831`
-(focused pipeline `3177805455`, same workload and budgets) and passed with the
-durable search-intent record in place; per-sample values were not retained, so
-the table above remains the recorded measurement. Integrated package linkage
-and packaged restore/key-refusal gates are not measured at this tip.
-Protected-search availability remains blocked until that combination is
-verified.
+availability. These numbers apply only to the SHA and runner above. Package
+linkage, packaged restore/key-refusal and the 30-minute packaged idle gate
+were not run on this SHA and stay NOT TESTED; the production key-creation
+path is covered by the fresh-protected-account test in the suite, not by a
+packaged run. Protected-search availability remains blocked until the
+package gates are verified.
 
 ## 7. Existing-store migration is an unresolved feasibility gate
 
@@ -777,7 +778,7 @@ assumed from another platform's result.
 | Gate | Owner | Status at this SHA | Blocks |
 |---|---|---|---|
 | SQLCipher-capable provider selection, single SQLite provider, FTS5 parity, package linkage and byte delta per platform | PJ-EHM-08 | Provider, FTS5 parity and Linux linkage proved (section 6.1); flatpak amd64 package delta and smoke proved (section 6.2); Windows/macOS and the other Linux formats remain blocked; Opus review pending | search encryption, migration, any package claim |
-| Search A/B resource measurement against the section 6 thresholds | PJ-EHM-18 | Historical measured pass at `0694ee72` and an integrated resource-gate pass at `2c4b6831` (Linux test build); flatpak amd64 package delta and smoke at `1956c79d`/`e66a4040` (section 6.2). Integrated package linkage/restore evidence missing; other lanes NOT TESTED | enabling SQLCipher search on any lane |
+| Search A/B resource measurement against the section 6 thresholds | PJ-EHM-18 | Measured pass at `7b5287f0` (Linux test build, section 6.2); earlier passes retained as historical records. Integrated package linkage/restore evidence missing; other lanes NOT TESTED | enabling SQLCipher search on any lane |
 | Preservation prerequisite: rel-2/rel-3 (or an equivalent account-scoped mode) must stop destructive legacy/key-mismatch/layout cleanup before preflight | rel-2, rel-3, migration cards | BASELINE BEHAVIOUR IS DESTRUCTIVE; not in force at `83f82652` | every existing-store migration card |
 | Upstream-compatible connection hook in the pinned SDK SQLite crate, with Opus-approved patch/licence/provenance and negative tests | PJ-EHM-09 | NOT STARTED / UNRESOLVED | every existing-store migration card |
 | `age` release pin, source/lock hashes, licence and KDF bounds for the passphrase vault | PJ-EHM-12 | PINNED: `age 0.12.1`, see section 11; envelope module and tests landed | keyringless protected path (the pin itself does not unlock anything until the dependent cards wire it up) |

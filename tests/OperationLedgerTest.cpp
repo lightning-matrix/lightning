@@ -18,6 +18,7 @@
 #include "matrix/RustSdkMatrixClient.h"
 #include "matrix_rust.h"
 #include "models/MessageSearchController.h"
+#include "storage/AppDataPaths.h"
 #include "storage/InMemorySecretStore.h"
 #include "storage/StoreKeyCustody.h"
 #endif
@@ -1258,11 +1259,13 @@ private Q_SLOTS:
             QVERIFY(RustSdkMatrixClient::waitForRustRetirement(
                 RustSdkMatrixClient::kStoreCloseBudgetMs));
         });
-        const QString slug = QStringLiteral("acct");
-        const QString owner = QStringLiteral("@rokas:example.org");
-        client.m_openingIdentity.homeserver = QStringLiteral("https://example.org");
-        client.m_openingIdentity.userId = owner;
-        client.m_openingIdentity.slug = slug;
+        matrix::app_data::AccountIdentity identity;
+        QVERIFY(matrix::app_data::resolveAccountIdentity(
+            QStringLiteral("https://example.org"),
+            QStringLiteral("@rokas:example.org"), &identity));
+        const QString slug = identity.effectiveStoreSlug();
+        const QString owner = identity.userId;
+        client.m_openingIdentity = identity;
         client.m_storeProtectionRequested = true;
         client.applySearchStoreKey(slug, path);
         namespace stk = matrix::store_key;

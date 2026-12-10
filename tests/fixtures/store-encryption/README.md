@@ -18,7 +18,8 @@ directory is created; warm is the rebuild in the same process. Per mode it
 prints `SEARCH_RESOURCE_GATE metrics {...}` with p50/p95 query and reopen
 wall time, indexing CPU, peak RSS, database/WAL bytes and idle RSS.
 
-Measured evidence is in `search-resource-gate-0694ee72.json`,
+Measured evidence is in `search-resource-gate-7b5287f0.json`,
+`search-resource-gate-0694ee72.json`,
 `flatpak-package-smoke-1956c79d.json` and the historical
 `search-resource-gate-5dc8c404.json`. Each record is for its source SHA and
 runner; it is not a claim for other hardware or platforms.
@@ -28,10 +29,9 @@ cold and warm query distributions (100 retained samples each), reopen p50 and
 p95 (7 samples), the same deletion/prune/concurrent-write workload in both
 modes, post-workload row counts, and RSS extrema from 30 one-second idle samples
 per mode. Reopen and idle values are aggregates; their individual samples
-are not retained. These records predate the integrated marker/key-custody port.
-The same gate was re-run on the integrated port at `2c4b6831` (focused pipeline
-`3177805455`) and passed; per-sample values for that run were not retained, so
-the JSON above remains the recorded numeric source.
-`search-resource-gate-5dc8c404.json` is historical: it omits reopen p50 and
-separate warm query samples and its idle workloads differ. Keep it as a
-historical record; it does not establish the paired gate.
+are not retained. Index creation wall time and indexing CPU are single-sample
+indicators. `search-resource-gate-7b5287f0.json` is the current paired record
+on the integrated port; the earlier records are historical. The packaged
+checks in `flatpak-package-smoke-1956c79d.json` used a seeded `searchStoreKey`
+test fixture, not the production key-creation path, and do not certify the
+integrated port.
