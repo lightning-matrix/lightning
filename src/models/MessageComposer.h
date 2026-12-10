@@ -368,7 +368,7 @@ private:
     void pumpParked(const QString &key);
     void parkAttachments();
     void unparkAttachments();
-    bool finishParkedAttachment(quint64 opId, bool ok);
+    bool finishParkedAttachment(quint64 opId, bool settled);
     bool takeTextAsCaption(const QString &body, const QStringList &mentionIds);
     QString emptyEditError() const;
 
