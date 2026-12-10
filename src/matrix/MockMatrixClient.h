@@ -2,6 +2,7 @@
 
 #include "matrix/MatrixClient.h"
 
+#include <functional>
 #include <tuple>
 #include <utility>
 #include <QHash>
@@ -719,6 +720,11 @@ public:
     bool supportsEventReporting() const override { return true; }
     quint64 reportMessage(const QString &roomId, const QString &eventId,
                           const QString &reason) override;
+    bool supportsRoomReporting() const override { return true; }
+    quint64 reportRoom(const QString &roomId, const QString &reason) override;
+    bool supportsUserReporting() const override { return true; }
+    quint64 reportUser(const QString &userId, const QString &reason) override;
+    void releaseHeldReportResultForTest();
 
     // ── Own profile. The mock answers both the write and the read-back the
     // account registry caches, so the surface is testable offline.
@@ -744,6 +750,10 @@ public:
     QString mockDeleteFailCategory;
     QString mockManagementUrl;
     QString mockReportFailCategory;
+    int mockReportCallCount = 0;
+    QStringList mockReportReasons;
+    bool mockHoldReportResultsForTest = false;
+    QList<std::function<void()>> m_heldReportResults;
     QStringList mockIgnoredUsers;
     // The mock account's push rules, in PushRulesSnapshot's shape; writes
     // follow the same command grammar as rust/src/pushrules.rs. A non-empty

@@ -1904,6 +1904,16 @@ Rectangle {
                             onTriggered: threadRepliesToggleButton.clicked()
                         }
                         AppMenuItem {
+                            objectName: "roomHeaderReportRoom"
+                            visible: pane.roomId !== ""
+                                     && app.moderation.roomReportSupported
+                            danger: true
+                            iconName: "flag"
+                            text: qsTr("Report room…")
+                            onTriggered: app.moderation.beginRoomReport(
+                                             pane.roomId)
+                        }
+                        AppMenuItem {
                             objectName: "roomHeaderChatBackground"
                             visible: !!app.backdrops
                             iconName: "image"
@@ -6271,6 +6281,8 @@ Rectangle {
                 isSpace: root.currentRoom.isSpace === true
                 pending: root.currentRoom.invitePending === true
                 errorText: root.currentRoom.inviteError || ""
+                reportRoomSupported: app.moderation.roomReportSupported
+                onReportRoomRequested: app.moderation.beginRoomReport(pane.roomId)
                 onAcceptRequested: app.roomList.acceptInvite(pane.roomId)
                 onDeclineRequested: app.roomList.rejectInvite(pane.roomId)
                 onInviterProfileRequested: (anchor) => {

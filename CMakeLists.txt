@@ -647,6 +647,10 @@ set(APP_SOURCES
     src/app/RoomKeyExportController.cpp
     src/app/ModerationController.h
     src/app/ModerationController.cpp
+    src/app/ReportComposer.h
+    src/app/ReportComposer.cpp
+    src/app/ReportEvidence.h
+    src/app/ReportEvidence.cpp
     src/app/PushRulesController.h
     src/app/PushRulesController.cpp
     src/app/NotificationTroubleshooter.h
@@ -1570,7 +1574,7 @@ set(APP_QML_FILES
     qml/StickerPacksSettings.qml
     qml/RoomPackCreateRow.qml
     qml/RoomKeyExportSection.qml
-    qml/ReportMessageDialog.qml
+    qml/ReportDialog.qml
     qml/ForwardMessageDialog.qml
     qml/UpdateAvailablePrompt.qml
     qml/IncomingCallPrompt.qml
@@ -5543,6 +5547,8 @@ if(BUILD_TESTING)
         tests/ModerationTest.cpp
         src/app/ModerationController.h
         src/app/ModerationController.cpp
+        src/app/ReportComposer.h
+        src/app/ReportComposer.cpp
         src/notifications/NotificationManager.h
         src/notifications/NotificationManager.cpp
         src/app/TrayIcon.h
@@ -5575,6 +5581,40 @@ if(BUILD_TESTING)
         target_compile_definitions(moderation-test PRIVATE HAVE_QT_DBUS=1)
     endif()
     add_test(NAME moderation COMMAND moderation-test)
+
+    # A report's evidence must come from whichever loaded timeline holds the
+    # event, including a thread reply absent from the main timeline.
+    qt_add_executable(report-evidence-test
+        tests/ReportEvidenceTest.cpp
+        src/app/ReportEvidence.h
+        src/app/ReportEvidence.cpp
+        src/app/ReportComposer.h
+        src/app/ReportComposer.cpp
+        src/models/TimelineModel.h
+        src/models/TimelineModel.cpp
+        src/profile/UserProfileResolver.h
+        src/profile/UserProfileResolver.cpp
+        src/models/MessageHtml.h
+        src/models/MessageHtml.cpp
+        src/models/UserLookup.h
+        src/models/UserLookup.cpp
+        src/matrix/MatrixClient.h
+        src/matrix/MatrixClient.cpp
+    )
+    target_include_directories(report-evidence-test PRIVATE src)
+    target_link_libraries(report-evidence-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME report-evidence COMMAND report-evidence-test)
+
+    # The report reason string is the one free-form value that reaches a
+    # homeserver administrator: exact format, per-quote cap, total cap.
+    qt_add_executable(report-composer-test
+        tests/ReportComposerTest.cpp
+        src/app/ReportComposer.h
+        src/app/ReportComposer.cpp
+    )
+    target_include_directories(report-composer-test PRIVATE src)
+    target_link_libraries(report-composer-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME report-composer COMMAND report-composer-test)
 
     # Drafts: scoping, encrypted-room memory-only policy, debounce staleness,
     # retirement on send/clear, account isolation.
@@ -8180,6 +8220,18 @@ if(BUILD_TESTING)
     # Labs activity settings loaded for real: Escape on a draft, the Remove
     # double click, focus hand-off, and the checkbox focus ring on every
     # palette. Run from the source directory (one case reads a QML file).
+    # The guided report dialog: review text equals the controller's exact
+    # preview, Back/Next drive the steps, and no binding loop is emitted.
+    qt_add_executable(report-dialog-qml-test
+        tests/ReportDialogQmlTest.cpp
+    )
+    lightning_configure_qml_test(report-dialog-qml-test)
+    target_include_directories(report-dialog-qml-test PRIVATE src)
+    add_test(NAME report-dialog-qml COMMAND report-dialog-qml-test)
+    set_tests_properties(report-dialog-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+
     qt_add_executable(activity-settings-qml-test
         tests/ActivitySettingsQmlTest.cpp
     )
