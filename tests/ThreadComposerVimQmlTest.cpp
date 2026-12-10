@@ -458,20 +458,15 @@ ApplicationWindow {
     void threadUsesTheRebindableNormalModeEntry()
     {
         m_controller->settings()->setVimComposer(true);
-        QCOMPARE(m_controller->shortcuts()->setBinding(
-                     QStringLiteral("composer.vimInsertEscape"),
-                     QStringLiteral("J, K")), QString());
         m_controller->settings()->setComposerMode(QStringLiteral("markdown"));
         openThreadPanel();
         auto *editor = item("threadComposerInput");
         QVERIFY(editor);
         editor->forceActiveFocus();
         QTRY_VERIFY(editor->hasActiveFocus());
-        QTest::qWait(300);
-        editor->forceActiveFocus();
-        QTRY_VERIFY(editor->hasActiveFocus());
-        qDebug() << "fu200 focus" << m_window->activeFocusItem()
-                 << m_window->activeFocusItem()->objectName();
+        QCOMPARE(m_controller->shortcuts()->setBinding(
+                     QStringLiteral("composer.vimInsertEscape"),
+                     QStringLiteral("J, K")), QString());
         QTest::keyClick(m_window, Qt::Key_Escape);
         QVERIFY(!vim()->normal());
         QTest::keyClick(m_window, Qt::Key_J);
