@@ -365,6 +365,16 @@ QtObject {
     property string roomKeyImportLastMessage: ""
     property url lastImportUrl: ""
     property string lastImportPassphrase: ""
+    property QtObject accounts: QtObject {
+        property string activeUserId: "account-a"
+    }
+    property QtObject files: QtObject {
+        property int nextRequestId: 0
+        signal finished(int id, bool ok, var urls, string filter)
+        function open(options) { return ++nextRequestId }
+    }
+    function finishChoosing(id, url) { files.finished(id, true, [url], "") }
+    function switchAccount() { accounts.activeUserId = "account-b" }
     function defaultFileDialogFolder() { return "" }
     function importRoomKeys(url, passphrase) {
         lastImportUrl = url
@@ -639,8 +649,11 @@ private Q_SLOTS:
             QStringLiteral("roomKeyImportStatus"));
         QObject *fileName = panel->findChild<QObject *>(
             QStringLiteral("roomKeyImportFileName"));
+        QObject *chooser = panel->findChild<QObject *>(
+            QStringLiteral("roomKeyImportFileDialog"));
         QVERIFY(status);
         QVERIFY(fileName);
+        QVERIFY(chooser);
 
         fakeApp->setProperty("roomKeyImportImportedCount", 5);
         fakeApp->setProperty("roomKeyImportAffectedRoomCount", 2);
@@ -656,6 +669,8 @@ private Q_SLOTS:
                            QStringLiteral("account-a-keys.txt"));
         QCOMPARE(fileName->property("text").toString(),
                  QStringLiteral("account-a-keys.txt"));
+        QVERIFY(QMetaObject::invokeMethod(chooser, "open"));
+        QCOMPARE(chooser->property("requestId").toInt(), 1);
 
         fakeApp->setProperty("roomKeyImportState", QString());
         QVERIFY(QMetaObject::invokeMethod(fakeApp, "roomKeyImportStateChanged"));
@@ -664,6 +679,37 @@ private Q_SLOTS:
         QVERIFY(panel->property("selectedFileUrl").toUrl().isEmpty());
         QCOMPARE(fileName->property("text").toString(),
                  QStringLiteral("(no file selected)"));
+        QVERIFY(QMetaObject::invokeMethod(fakeApp, "finishChoosing",
+            Q_ARG(QVariant, QVariant(1)), Q_ARG(QVariant, QVariant(QUrl::fromLocalFile(
+                QStringLiteral("/tmp/late-a-keys.txt"))))));
+        QVERIFY(panel->property("selectedFileUrl").toUrl().isEmpty());
+    }
+
+    void recoveryBundleIgnoresAChooserReplyFromThePreviousAccount()
+    {
+        QQmlApplicationEngine engine;
+        QObject *fakeApp = createFake(&engine, QByteArray(kLegacyImportAppFake));
+        QVERIFY(fakeApp);
+        engine.rootContext()->setContextProperty(QStringLiteral("app"), fakeApp);
+        LoadedDialog dialog(&engine);
+        QVERIFY(dialog.root());
+        QObject *restore = createFake(&engine, QByteArray(kRestoreFake));
+        QVERIFY(restore);
+        dialog.root()->setProperty("restore", QVariant::fromValue(restore));
+        QVERIFY(QMetaObject::invokeMethod(dialog.root(), "openRestore"));
+        QTRY_VERIFY(dialog.root()->property("opened").toBool());
+        QObject *chooser = dialog.find(QStringLiteral("recoveryBundleOpenDialog"));
+        QVERIFY(chooser);
+        QVERIFY(QMetaObject::invokeMethod(chooser, "open"));
+        QCOMPARE(chooser->property("requestId").toInt(), 1);
+
+        QVERIFY(QMetaObject::invokeMethod(fakeApp, "switchAccount"));
+        QVERIFY(QMetaObject::invokeMethod(fakeApp, "finishChoosing",
+            Q_ARG(QVariant, QVariant(1)), Q_ARG(QVariant, QVariant(QUrl::fromLocalFile(
+                QStringLiteral("/tmp/late-a-bundle.zip"))))));
+        QTRY_VERIFY(!dialog.root()->property("visible").toBool());
+        QVERIFY(!restore->property("previewReady").toBool());
+        QCOMPARE(dialog.root()->property("chosenFileName").toString(), QString());
     }
 
     void restoreConfirmsTheChosenOperationsAndClearsThePassphrase()

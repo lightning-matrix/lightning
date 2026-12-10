@@ -155,6 +155,7 @@ ColumnLayout {
     }
     NativeFileDialog {
         id: importFileDialog
+        objectName: "roomKeyImportFileDialog"
         purpose: "keys"
         currentFolder: app.defaultFileDialogFolder()
         title: qsTr("Select encrypted Matrix room-key export")
@@ -198,6 +199,7 @@ ColumnLayout {
                 root.running = false
                 root.statusText = ""
                 root.statusColor = AppTheme.stormTextMuted
+                importFileDialog.discardSelection()
                 root.clearSelection()
             }
         }
