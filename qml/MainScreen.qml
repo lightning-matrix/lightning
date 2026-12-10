@@ -904,6 +904,10 @@ Item {
                 (query) => messageSearchDialog.openDialog(query)
             onDiscoverAddressRequested: roomsPanel.openDiscover("address")
             onDiscoverRoomsRequested: roomsPanel.openDiscover("browse")
+            onReplacePaneRequested: (paneId) => {
+                quickSwitcher.replacePaneId = paneId
+                quickSwitcher.open()
+            }
         }
     }
 

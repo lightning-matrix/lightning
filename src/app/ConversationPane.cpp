@@ -98,6 +98,16 @@ void ConversationPane::setVisible(bool visible)
     Q_EMIT visibleChanged();
 }
 
+void ConversationPane::setAvailability(int availability,
+                                      const QString &reason)
+{
+    if (m_availability == availability && m_unavailableReason == reason)
+        return;
+    m_availability = availability;
+    m_unavailableReason = reason;
+    Q_EMIT availabilityChanged();
+}
+
 void ConversationPane::setTarget(const QString &roomId,
                                  const QString &threadRootId,
                                  bool applyLocalEffects)

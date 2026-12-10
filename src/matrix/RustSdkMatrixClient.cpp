@@ -8137,10 +8137,12 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
             return;
         const QString loss = event.value(QStringLiteral("loss")).toString();
         QString name = event.value(QStringLiteral("name")).toString();
-        if (name.isEmpty()) {
-            const auto listed = m_rooms.constFind(roomId);
-            if (listed != m_rooms.cend())
+        auto listed = m_rooms.find(roomId);
+        if (listed != m_rooms.end()) {
+            if (name.isEmpty())
                 name = listed->name;
+            listed->membership = loss == QLatin1String("banned")
+                ? RoomInfo::Banned : RoomInfo::Left;
         }
         qCInfo(lcRust) << "room membership lost room="
                        << matrix::e2ee::redactId(roomId) << "loss=" << loss;

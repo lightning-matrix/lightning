@@ -1406,6 +1406,7 @@ set(APP_QML_FILES
     qml/LeaveRoomConfirmDialog.qml
     qml/TimelinePane.qml
     qml/WorkspacePanes.qml
+    qml/PaneUnavailable.qml
     qml/SplitHandleLine.qml
     qml/RoomDelegate.qml
     # The room row context menu, shared by both navigation layouts.
@@ -8775,6 +8776,19 @@ if(BUILD_TESTING)
     target_link_libraries(workspace-panes-qml-test PRIVATE Qt6::Test)
     add_test(NAME workspace-panes-qml COMMAND workspace-panes-qml-test)
     set_tests_properties(workspace-panes-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/lightning-no-daemon")
+
+    # End-to-end workspace state: sending, restart, account switching,
+    # unavailable targets, narrow mode and per-pane thread placement.
+    qt_add_executable(workspace-integration-test
+        tests/WorkspaceIntegrationTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(workspace-integration-test)
+    target_link_libraries(workspace-integration-test PRIVATE Qt6::Test)
+    target_include_directories(workspace-integration-test PRIVATE src tests)
+    add_test(NAME workspace-integration COMMAND workspace-integration-test)
+    set_tests_properties(workspace-integration PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/lightning-no-daemon")
 
     # Small windows (a quarter of a screen): every Settings section and the

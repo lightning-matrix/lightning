@@ -320,7 +320,7 @@ Rectangle {
                 replyList.noteNewestReply()
                 panel.restoreThreadScrollPosition()
                 Qt.callLater(function() {
-                    if (pane.thread.active)
+                    if (pane.thread.active && panel.pane === app.focusedPane)
                         panel.activeThreadEditor().forceActiveFocus()
                 })
             }
@@ -441,8 +441,7 @@ Rectangle {
             closeLabel: qsTr("Close thread")
             closeButton.objectName: "threadCloseButton"
             onCloseClicked: panel.closeRequested()
-            readonly property bool canOpenInNewPane: pane.thread.active
-                                                    && app.workspaces.canOpenPane
+            readonly property bool canOpenInNewPane: pane.thread.active && app.workspaces.canOpenPane
             // Every visible part at its own width, the room name at none.
             readonly property real inlineWidth: leadingInset
                 + AppTheme.headerActionGutter + AppTheme.headerActionSize

@@ -9350,9 +9350,13 @@ mod tests {
             .find("\n    }\n")
             .unwrap_or_else(|| panic!("{import_def} has no end"));
         let after_import = &after[..cut];
+        let threads = after_import
+            .split("for (room_id, timeline) in threads {")
+            .nth(1)
+            .expect("retry_decryption_after_import has no thread retry loop");
         assert!(
             after_import.contains("thread_views")
-                && after_import.contains("timeline.retry_decryption("),
+                && threads.contains("timeline.retry_decryption("),
             "retry_decryption_after_import no longer retries the open thread",
         );
     }

@@ -153,6 +153,7 @@ constexpr const char *kComponents[] = {
     "SettingsNavOutline",
     "LeaveRoomConfirmDialog",
     "WorkspacePanes",
+    "PaneUnavailable",
     "WorkspaceNameDialog",
     "WorkspaceDeleteDialog",
     "InvitePreviewCard",

@@ -315,6 +315,20 @@ private Q_SLOTS:
         QVERIFY(!map.contains(roomId(1)));
     }
 
+    void aSnapshotPreservesBannedAndLeftMembership()
+    {
+        QHash<QString, RoomInfo> map;
+        QStringList order;
+        Registry registry{map, order};
+        QJsonObject banned = roomJson(roomId(0));
+        banned.insert(QStringLiteral("membership"), QStringLiteral("banned"));
+        QJsonObject left = roomJson(roomId(1));
+        left.insert(QStringLiteral("membership"), QStringLiteral("left"));
+        applySnapshot(registry, QJsonArray{banned, left});
+        QCOMPARE(map.value(roomId(0)).membership, RoomInfo::Banned);
+        QCOMPARE(map.value(roomId(1)).membership, RoomInfo::Left);
+    }
+
     void aRefreshUpdatesOneKnownRoomAndNothingElse()
     {
         QHash<QString, RoomInfo> map;

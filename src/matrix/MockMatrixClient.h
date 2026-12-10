@@ -121,14 +121,24 @@ public:
     void setRoomSuccessorForTest(const QString &roomId,
                                  const QString &successorRoomId);
     QString lastSentBodyForTest() const { return m_lastSentBody; }
+    int roomTextSendsForTest() const { return m_roomTextSends; }
     QStringList lastMentionIdsForTest() const { return m_lastMentionIds; }
     bool supportsThreadTimelines() const override { return true; }
     void openThread(const QString &roomId, const QString &rootEventId) override;
     void closeThread() override;
     int maxRoomViews() const override { return m_maxRoomViewsForTest; }
     void setMaxRoomViewsForTest(int count) { m_maxRoomViewsForTest = count; }
+    bool initialSyncDone() const override { return m_initialSyncDone; }
+    void setInitialSyncDoneForTest(bool done)
+    {
+        if (m_initialSyncDone == done)
+            return;
+        m_initialSyncDone = done;
+        Q_EMIT initialSyncDoneChanged();
+    }
     bool openRoomView(const QString &roomId) override;
     void closeRoomView(const QString &roomId) override;
+    void closeRoomTimeline() override;
     bool openThreadView(const QString &roomId, const QString &rootEventId) override;
     void closeThreadView(const QString &roomId, const QString &rootEventId) override;
     QStringList openRoomViews() const override { return m_openRoomViews; }
@@ -136,9 +146,11 @@ public:
     {
         m_roomViewOpens = m_roomViewCloses = 0;
         m_threadViewOpens = m_threadViewCloses = 0;
+        m_roomTimelineCloses = 0;
     }
     int roomViewOpensForTest() const { return m_roomViewOpens; }
     int roomViewClosesForTest() const { return m_roomViewCloses; }
+    int roomTimelineClosesForTest() const { return m_roomTimelineCloses; }
     int threadViewOpensForTest() const { return m_threadViewOpens; }
     int threadViewClosesForTest() const { return m_threadViewCloses; }
     QStringList openThreadViewsForTest() const
@@ -289,6 +301,19 @@ public:
         }
         Q_EMIT roomsChanged();
     }
+    void removeRoomForTest(const QString &roomId)
+    {
+        m_rooms.removeIf([&roomId](const RoomInfo &room) { return room.id == roomId; });
+        Q_EMIT roomsChanged();
+    }
+    void setRoomNameForTest(const QString &roomId, const QString &name)
+    {
+        for (auto &r : m_rooms) {
+            if (r.id == roomId)
+                r.name = name;
+        }
+        Q_EMIT roomsChanged();
+    }
     void addRoomForTest(const QString &roomId,
                         RoomInfo::Membership membership = RoomInfo::Joined)
     {
@@ -362,6 +387,15 @@ public:
                         const QString &key) override;
     void sendTyping(const QString &roomId, bool isTyping, int timeoutMs) override;
     void sendReadReceipt(const QString &roomId, const QString &eventId) override;
+    void setFullyReadMarker(const QString &roomId,
+                            const QString &eventId) override;
+    int readReceiptsSentForTest() const { return m_readReceiptsSent; }
+    int fullyReadMarkersForTest() const { return m_fullyReadMarkers; }
+    void resetReceiptCountersForTest()
+    {
+        m_readReceiptsSent = 0;
+        m_fullyReadMarkers = 0;
+    }
     void sendImage(const QString &roomId, const QString &localPath) override;
     void sendFile(const QString &roomId, const QString &localPath) override;
 
@@ -543,8 +577,12 @@ private:
     QHash<QString, quint64> m_openRoomViewGenerations;
     QHash<QString, int> m_openRoomViewRefs;
     int m_maxRoomViewsForTest = 4;
+    bool m_initialSyncDone = true;
+    int m_readReceiptsSent = 0;
+    int m_fullyReadMarkers = 0;
     int m_roomViewOpens = 0;
     int m_roomViewCloses = 0;
+    int m_roomTimelineCloses = 0;
     int m_threadViewOpens = 0;
     int m_threadViewCloses = 0;
     bool m_eventContextEnabled = false;

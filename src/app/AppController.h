@@ -688,6 +688,11 @@ public:
     { return m_paneLifecycleGeneration; }
     // Test-only: a second pane sharing the live client, settings and drafts.
     Q_INVOKABLE ConversationPane *createDetachedPaneForTest();
+    // Test-only: the mock backend keeps anchors in memory otherwise, so a
+    // restart test cannot prove the file round-trip.
+    void setAnchorPersistenceForTest(bool on);
+    bool anchorPersistenceEnabled() const
+    { return m_backend == RustBackend || m_anchorPersistenceForTest; }
     TimelineModel *timeline() const { return focusedPane()->timeline(); }
     QAbstractItemModel *timelineView() const
     { return focusedPane()->timelineView(); }
@@ -1680,6 +1685,7 @@ private:
     std::unique_ptr<SpaceChannelModel> m_spaceChannels;
     std::unique_ptr<WidgetController> m_widgets;
     std::unique_ptr<QuickSwitcherModel> m_quickSwitcher;
+    bool m_anchorPersistenceForTest = false;
     // The anchor store outlives the pane: its PaginationController flushes it
     // on destruction.
     std::unique_ptr<ScrollAnchorStore> m_primaryAnchorStore;
@@ -1687,7 +1693,7 @@ private:
     std::vector<std::unique_ptr<ConversationPane>> m_testPanes;
     std::unique_ptr<PaneManager> m_panes;
     std::unique_ptr<WorkspaceController> m_workspaces;
-    ConversationPane *m_lastFocusedPane = nullptr;
+    QPointer<ConversationPane> m_lastFocusedPane;
     bool m_workspaceLoading = false;
     std::unique_ptr<DraftStore> m_draftStore;
     std::unique_ptr<class ScratchpadController> m_scratchpad;

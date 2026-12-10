@@ -519,6 +519,17 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     });
     connect(m_panes.get(), &PaneManager::focusedPaneChanged, this,
             &AppController::onFocusedPaneChanged);
+    const auto reopenPrimaryPane = [this] {
+        if (m_panes->rowCount() == 1 && m_primaryPane->isVisible()
+            && !m_accountSwitching && !m_workspaceLoading
+            && m_currentScreen == MainScreen
+            && m_primaryPane->availability() == ConversationPane::Available)
+            onFocusedPaneChanged();
+    };
+    connect(m_primaryPane.get(), &ConversationPane::availabilityChanged,
+            this, reopenPrimaryPane);
+    connect(m_primaryPane.get(), &ConversationPane::visibleChanged,
+            this, reopenPrimaryPane);
     m_lastFocusedPane = m_primaryPane.get();
     connect(AppLocale::instance(), &AppLocale::changed,
             primaryPane()->timeline(), &TimelineModel::retranslate);
@@ -2228,7 +2239,8 @@ AppController::AppController(Backend backend, bool screenshotDemo,
         if (listed != rooms.cend() && listed->membership != RoomInfo::Left) {
             m_currentRoomListed = true;
         } else if (listed != rooms.cend()) {
-            closeCurrentRoomNoLongerIn(m_currentRoomId);
+            if (!m_panes || !m_panes->paneForRoom(m_currentRoomId))
+                closeCurrentRoomNoLongerIn(m_currentRoomId);
         } else if (m_currentRoomListed) {
             // Keyed to this opening and this account: after a switch or a
             // sign-out the next session may open the same id before its own
@@ -2243,7 +2255,8 @@ AppController::AppController(Backend backend, bool screenshotDemo,
                     || m_client->currentUserId() != account)
                     return;
                 const RoomInfo info = m_client->roomInfo(gone);
-                if (info.id.isEmpty() || info.membership == RoomInfo::Left)
+                if ((info.id.isEmpty() || info.membership == RoomInfo::Left)
+                    && (!m_panes || !m_panes->paneForRoom(gone)))
                     closeCurrentRoomNoLongerIn(gone);
             });
         }
@@ -3401,7 +3414,7 @@ true, ringSeconds, acceptOffered,
     primaryPane()->pagination()->setAnchorFileResolver([this](const QString &userId) {
         return matrix::app_data::scrollPositionsFile(accountRootFor(userId));
     });
-    primaryPane()->pagination()->setAnchorPersistence(m_backend == RustBackend);
+    primaryPane()->pagination()->setAnchorPersistence(anchorPersistenceEnabled());
     primaryPane()->pagination()->setContextOpener([this](const QString &eventId,
                                           qreal restoreOffset) {
         return m_eventContext->open(m_currentRoomId, eventId, restoreOffset);
@@ -3784,6 +3797,8 @@ true, ringSeconds, acceptOffered,
             [this](const QString &roomId, const QString &loss,
                    const QString &roomName) {
                 const bool wasOpen = !roomId.isEmpty() && roomId == m_currentRoomId;
+                if (m_panes)
+                    m_panes->noteMembershipLoss(roomId, loss);
                 if (wasOpen)
                     closeCurrentRoomNoLongerIn(roomId);
                 else if (m_voicePlayback->active()
@@ -4622,6 +4637,13 @@ WorkspaceController *AppController::workspaces() const
     return m_workspaces.get();
 }
 
+void AppController::setAnchorPersistenceForTest(bool on)
+{
+    m_anchorPersistenceForTest = on;
+    if (m_primaryAnchorStore)
+        m_primaryAnchorStore->setPersistence(anchorPersistenceEnabled());
+}
+
 ConversationPane *AppController::createExtraPane(const QString &paneId)
 {
     auto *pane = new ConversationPane(this);
@@ -4797,7 +4819,7 @@ void AppController::wireExtraPane(ConversationPane *pane)
     pagination->setAnchorStore(m_primaryAnchorStore.get());
     pagination->setClient(m_client.get());
     pagination->setTimelineModel(timeline);
-    pagination->setAnchorPersistence(m_backend == RustBackend);
+    pagination->setAnchorPersistence(anchorPersistenceEnabled());
     pagination->setAnchorFileResolver([this](const QString &userId) {
         return matrix::app_data::scrollPositionsFile(accountRootFor(userId));
     });
@@ -7432,7 +7454,9 @@ void AppController::closeCurrentRoomNoLongerIn(const QString &roomId)
     if (m_voicePlayback && m_voicePlayback->active()
         && m_voicePlayback->roomId() == roomId)
         m_voicePlayback->stop();
-    if (m_currentRoomId == roomId) {
+    if (m_panes && m_panes->paneForRoom(roomId)) {
+        m_panes->refreshAvailability();
+    } else if (m_currentRoomId == roomId) {
         qCInfo(lcApp) << "open room closed: no longer joined or invited";
 #ifdef ENABLE_RUST_SDK_BACKEND
         if (auto *rust = qobject_cast<RustSdkMatrixClient *>(m_client.get()))
@@ -7583,7 +7607,7 @@ ConversationPane *AppController::createDetachedPaneForTest()
     pane->pagination()->setAnchorStore(m_primaryAnchorStore.get());
     pane->pagination()->setClient(m_client.get());
     pane->pagination()->setTimelineModel(timeline);
-    pane->pagination()->setAnchorPersistence(m_backend == RustBackend);
+    pane->pagination()->setAnchorPersistence(anchorPersistenceEnabled());
     pane->readReceipts()->setClient(m_client.get());
     pane->readReceipts()->setTimelineModel(timeline);
     pane->pinned()->setClient(m_client.get());
@@ -7609,6 +7633,7 @@ void AppController::onFocusedPaneChanged()
     if (m_backend == RustBackend && m_currentScreen == MainScreen && m_panes
         && m_panes->visiblePaneCount() == 1
         && m_panes->isPaneVisible(focusedPane()->paneId())
+        && focusedPane()->availability() == ConversationPane::Available
         && !m_currentRoomId.isEmpty()) {
         if (auto *rust = qobject_cast<RustSdkMatrixClient *>(m_client.get());
             rust && !rust->openRoomViews().contains(m_currentRoomId))
@@ -8315,9 +8340,13 @@ void AppController::openRoom(const QString &roomId)
     if (m_currentScreen == SettingsScreen)
         setCurrentScreen(MainScreen);
 #ifdef ENABLE_RUST_SDK_BACKEND
-    if (m_backend == RustBackend && !roomId.isEmpty() && !alreadyOpen) {
-        if (auto *rust = qobject_cast<RustSdkMatrixClient *>(m_client.get())) {
-            if (m_panes && m_panes->visiblePaneCount() > 1)
+    ConversationPane *pane = focusedPane();
+    if (m_backend == RustBackend && !roomId.isEmpty() && !alreadyOpen
+        && pane && pane->roomId() == roomId && pane->isVisible()
+        && pane->availability() == ConversationPane::Available) {
+        if (auto *rust = qobject_cast<RustSdkMatrixClient *>(m_client.get());
+            rust && !rust->openRoomViews().contains(roomId)) {
+            if (m_panes && m_panes->rowCount() > 1)
                 rust->openRoomView(roomId);
             else
                 rust->openRoomTimeline(roomId);
@@ -10219,6 +10248,8 @@ void AppController::onLoginSucceeded()
     m_addAccountReturnTo.clear();
     Q_EMIT errorReported(QString{});
     setCurrentScreen(MainScreen);
+    if (focusedPane() && m_currentRoomId != focusedPane()->roomId())
+        onFocusedPaneChanged();
     Q_EMIT loggedInChanged();
 }
 

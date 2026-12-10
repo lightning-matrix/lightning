@@ -1100,6 +1100,25 @@ void MockMatrixClient::closeRoomView(const QString &roomId)
     Q_EMIT roomViewClosed(roomId);
 }
 
+void MockMatrixClient::closeRoomTimeline()
+{
+    ++m_roomTimelineCloses;
+    const QStringList rooms = m_openRoomViews;
+    m_openRoomViews.clear();
+    m_openRoomViewRefs.clear();
+    m_openRoomViewGenerations.clear();
+    for (const QString &room : rooms) {
+        const QStringList threadIds = openThreadViewsForTest();
+        for (const QString &timelineId : threadIds) {
+            if (threadTimelineRoomId(timelineId) != room)
+                continue;
+            m_openThreadTimelineIds.remove(timelineId);
+            m_timelines.remove(timelineId);
+        }
+        Q_EMIT roomViewClosed(room);
+    }
+}
+
 bool MockMatrixClient::openThreadView(const QString &roomId,
                                       const QString &rootEventId)
 {
@@ -1475,6 +1494,7 @@ void MockMatrixClient::sendReadReceipt(const QString &roomId, const QString &eve
 {
     if (roomId.isEmpty() || eventId.isEmpty())
         return;
+    ++m_readReceiptsSent;
     // Answer like a homeserver that accepted it: later, through the event
     // loop, never inside the call. ReadReceiptCoordinator announces a receipt
     // (receiptSent: the Activity bell, notification withdrawal) only on this
@@ -1484,6 +1504,14 @@ void MockMatrixClient::sendReadReceipt(const QString &roomId, const QString &eve
         this,
         [this, roomId, eventId] { Q_EMIT readReceiptAccepted(roomId, eventId); },
         Qt::QueuedConnection);
+}
+
+void MockMatrixClient::setFullyReadMarker(const QString &roomId,
+                                          const QString &eventId)
+{
+    Q_UNUSED(roomId);
+    Q_UNUSED(eventId);
+    ++m_fullyReadMarkers;
 }
 
 void MockMatrixClient::sendImage(const QString &roomId, const QString &localPath)
