@@ -387,45 +387,116 @@ bool SessionScheduler::fdHeadroomFor(int hostsAfterStart) const
     return double(needed) <= double(soft) * (1.0 - kFdSpare);
 }
 
-bool SessionScheduler::memoryGuardWouldPause()
+MemorySample SessionScheduler::sampleSystemMemory()
 {
 #ifdef Q_OS_LINUX
-    qint64 rssBytes = 0;
+    MemorySample sample;
+    const long pageSize = sysconf(_SC_PAGESIZE);
+    if (pageSize <= 0)
+        return sample;
     QFile statm(QStringLiteral("/proc/self/statm"));
-    if (statm.open(QIODevice::ReadOnly)) {
-        const QList<QByteArray> fields = statm.readAll().simplified().split(' ');
-        if (fields.size() >= 2)
-            rssBytes = fields.at(1).toLongLong() * qint64(sysconf(_SC_PAGESIZE));
-    }
+    if (!statm.open(QIODevice::ReadOnly))
+        return sample;
+    const QList<QByteArray> statmFields = statm.readAll().simplified().split(' ');
+    if (statmFields.size() < 2)
+        return sample;
+    bool pagesOk = false;
+    const qint64 pages = statmFields.at(1).toLongLong(&pagesOk);
+    QFile meminfo(QStringLiteral("/proc/meminfo"));
+    if (!meminfo.open(QIODevice::ReadOnly))
+        return sample;
     qint64 totalKb = 0;
     qint64 availableKb = 0;
-    QFile meminfo(QStringLiteral("/proc/meminfo"));
-    if (meminfo.open(QIODevice::ReadOnly)) {
-        for (const QByteArray &line : meminfo.readAll().split('\n')) {
-            const QList<QByteArray> parts = line.simplified().split(' ');
-            if (parts.size() < 2)
-                continue;
-            if (parts.at(0) == "MemTotal:")
-                totalKb = parts.at(1).toLongLong();
-            else if (parts.at(0) == "MemAvailable:")
-                availableKb = parts.at(1).toLongLong();
+    bool totalOk = false;
+    bool availableOk = false;
+    for (const QByteArray &line : meminfo.readAll().split('\n')) {
+        const QList<QByteArray> parts = line.simplified().split(' ');
+        if (parts.size() < 2)
+            continue;
+        bool parsed = false;
+        const qint64 value = parts.at(1).toLongLong(&parsed);
+        if (!parsed)
+            continue;
+        if (parts.at(0) == "MemTotal:") {
+            totalKb = value;
+            totalOk = true;
+        } else if (parts.at(0) == "MemAvailable:") {
+            availableKb = value;
+            availableOk = true;
         }
     }
-    if (rssBytes <= 0 || totalKb <= 0)
-        return false;
-    const qint64 rssCeiling = std::max<qint64>(qint64(1536) * 1024 * 1024, totalKb * 1024 / 4);
-    const bool over = rssBytes > rssCeiling || availableKb * 10 < totalKb;
-    if (over != m_memoryReported) {
-        m_memoryReported = over;
-        qCInfo(lcScheduler) << "memory guard (report-only)"
-                            << "would_pause=" << over
-                            << "rss_mb=" << rssBytes / (1024 * 1024)
-                            << "available_pct=" << (availableKb * 100 / totalKb);
-    }
-    return over;
+    if (!pagesOk || !totalOk || !availableOk)
+        return sample;
+    sample.rssBytes = pages * qint64(pageSize);
+    sample.totalBytes = totalKb * 1024;
+    sample.availableBytes = availableKb * 1024;
+    sample.valid = sample.rssBytes > 0 && sample.totalBytes > 0 && sample.availableBytes >= 0;
+    return sample;
 #else
-    return false;
+    return MemorySample{};
 #endif
+}
+
+void SessionScheduler::setMemorySampler(std::function<MemorySample()> sampler)
+{
+    m_memorySampler = std::move(sampler);
+}
+
+MemoryState SessionScheduler::memoryState() const
+{
+    if (!m_memorySampleValid)
+        return MemoryState::Unknown;
+    return m_memoryPressure ? MemoryState::Pressure : MemoryState::Clear;
+}
+
+MemoryState SessionScheduler::refreshMemoryState()
+{
+    const MemorySample sample = m_memorySampler ? m_memorySampler() : sampleSystemMemory();
+    if (!sample.valid || sample.totalBytes <= 0 || sample.rssBytes < 0
+        || sample.availableBytes < 0) {
+        m_memorySampleValid = false;
+        m_memoryReleaseSamples = 0;
+        return memoryState();
+    }
+    m_memorySampleValid = true;
+    const qint64 rssCeiling = std::max(kMemoryRssFloorBytes, sample.totalBytes / 4);
+    const bool over = sample.rssBytes > rssCeiling
+        || sample.availableBytes * 100
+            < sample.totalBytes * kMemoryAvailableEnterPercent;
+    if (!m_memoryPressure) {
+        if (over) {
+            m_memoryPressure = true;
+            m_memoryReleaseSamples = 0;
+            qCInfo(lcScheduler) << "memory pressure entered"
+                                << "rss_mb=" << sample.rssBytes / (1024 * 1024)
+                                << "available_pct="
+                                << (sample.availableBytes * 100 / sample.totalBytes);
+        }
+        return memoryState();
+    }
+    const bool releaseReady = sample.rssBytes * 100
+            < rssCeiling * kMemoryReleaseRssPercent
+        && sample.availableBytes * 100
+            > sample.totalBytes * kMemoryReleaseAvailablePercent;
+    if (!releaseReady) {
+        m_memoryReleaseSamples = 0;
+        return memoryState();
+    }
+    if (++m_memoryReleaseSamples >= kMemoryReleaseSamples) {
+        m_memoryPressure = false;
+        m_memoryReleaseSamples = 0;
+        qCInfo(lcScheduler) << "memory pressure cleared"
+                            << "rss_mb=" << sample.rssBytes / (1024 * 1024)
+                            << "available_pct="
+                            << (sample.availableBytes * 100 / sample.totalBytes);
+    }
+    return memoryState();
+}
+
+bool SessionScheduler::memoryGuardWouldPause()
+{
+    refreshMemoryState();
+    return m_memoryPressure;
 }
 
 }

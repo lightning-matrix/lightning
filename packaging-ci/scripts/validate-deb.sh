@@ -85,6 +85,13 @@ call_media_status=$?
 set -e
 assert_call_media_engine DEB "$ROOT/dist/deb-call-media-status.txt" "$call_media_status"
 
+set +e
+(cd /tmp && timeout 60s /usr/bin/lightning-matrix --sound-formats-status) \
+    >"$ROOT/dist/deb-sound-formats-status.txt" 2>&1
+sound_formats_status=$?
+set -e
+assert_sound_formats DEB "$ROOT/dist/deb-sound-formats-status.txt" "$sound_formats_status"
+
 # Voice-delay self-test; see assert_queue_selftest in lib.sh.
 set +e
 (cd /tmp && timeout 180s /usr/bin/lightning-matrix --call-queue-selftest) \

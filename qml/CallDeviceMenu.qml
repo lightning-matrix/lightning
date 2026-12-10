@@ -9,6 +9,38 @@ AppMenu {
     property string kind: "microphone"
 
     readonly property bool isMicrophone: kind === "microphone"
+    readonly property bool isCamera: kind === "camera"
+    readonly property var captions: (typeof app !== "undefined" && app
+                                     && typeof app.callCaptions !== "undefined")
+                                    ? app.callCaptions : null
+    readonly property string captionsState: root.captions
+                                            ? root.captions.state
+                                            : "unavailable"
+    readonly property bool captionsActive: root.captions
+                                           ? root.captions.active : false
+    readonly property bool captionsUnavailable: root.captions
+            ? (root.captionsState === "unavailable"
+               || root.captionsState === "model_missing")
+            : true
+    property bool captionsExplanation: false
+    readonly property string cameraPhase: app.callDevices.cameraSwitchPhase
+    readonly property bool cameraCaptureLive: app.groupCall.cameraOn
+                                              || app.calls.cameraOn
+    readonly property bool cameraSwitching: root.isCamera
+                                             && cameraPhase === "switching"
+    readonly property bool cameraFailed: root.isCamera
+                                         && cameraPhase === "failed"
+
+    function cameraName(id) {
+        if (id === "")
+            return qsTr("System default")
+        var rows = app.callDevices.cameras
+        for (var i = 0; i < rows.length; ++i) {
+            if (rows[i].id === id)
+                return rows[i].description
+        }
+        return qsTr("The chosen camera")
+    }
 
     readonly property var _entries: {
         var _ = root.refreshTick
@@ -27,12 +59,16 @@ AppMenu {
     }
 
     function selectDevice(id) {
-        if (root.kind === "speaker")
-            app.callDevices.selectSpeaker(id)
-        else if (root.kind === "camera")
-            app.callDevices.selectCamera(id)
-        else
-            app.callDevices.selectMicrophone(id)
+        // The selection rebuilds this menu's rows; doing it inside the item's
+        // triggered signal destroys the item before the menu can dismiss.
+        Qt.callLater(function() {
+            if (root.kind === "speaker")
+                app.callDevices.selectSpeaker(id)
+            else if (root.kind === "camera")
+                app.callDevices.selectCamera(id)
+            else
+                app.callDevices.selectMicrophone(id)
+        })
     }
 
     MenuSectionLabel {
@@ -42,7 +78,12 @@ AppMenu {
     }
 
     AppMenuItem {
+        objectName: root.isCamera ? "callMenuCameraSystemDefault" : ""
         text: qsTr("System default")
+              + (root.isCamera && root.cameraCaptureLive
+                 && root.cameraPhase === "active"
+                 && app.callDevices.appliedCameraId === ""
+                 ? " " + qsTr("(in use)") : "")
         radio: true
         radioSelected: {
             var _ = root.refreshTick
@@ -59,15 +100,67 @@ AppMenu {
     AppMenuSeparator {}
 
     Repeater {
+        objectName: root.isCamera ? "callMenuCameraRows" : ""
         model: root._entries
         delegate: AppMenuItem {
             required property var modelData
             text: modelData.description
                   + (modelData.isDefault ? " " + qsTr("(default)") : "")
+                  + (root.isCamera && root.cameraCaptureLive
+                     && modelData.id === app.callDevices.appliedCameraId
+                     ? " " + qsTr("(in use)") : "")
             radio: true
             radioSelected: modelData.chosen
             onTriggered: root.selectDevice(modelData.id)
         }
+    }
+
+    Loader {
+        objectName: "callMenuCameraApplied"
+        active: root.isCamera && root.cameraCaptureLive
+                && root.cameraPhase === "active"
+        visible: active
+        sourceComponent: AppMenuItem {
+            objectName: "callMenuCameraAppliedRow"
+            enabled: false
+            text: qsTr("Camera in use: %1")
+                  .arg(root.cameraName(app.callDevices.appliedCameraId))
+        }
+    }
+
+    Loader {
+        objectName: "callMenuCameraSwitching"
+        active: root.cameraSwitching
+        visible: active
+        sourceComponent: AppMenuItem {
+            objectName: "callMenuCameraSwitchingRow"
+            enabled: false
+            text: app.callDevices.camerasChosenByDesktop
+                  ? qsTr("Switching camera… Your desktop picks which camera.")
+                  : qsTr("Switching camera…")
+        }
+    }
+
+    Loader {
+        objectName: "callMenuCameraFailed"
+        active: root.cameraFailed
+        visible: active
+        sourceComponent: AppMenuItem {
+            objectName: "callMenuCameraFailureText"
+            enabled: false
+            text: {
+                var _phase = app.callDevices.cameraSwitchPhase
+                var _failure = app.callDevices.cameraSwitchFailure
+                return app.callDevices.cameraSwitchFailureText()
+            }
+        }
+    }
+
+    AppMenuItem {
+        objectName: "callMenuCameraRetry"
+        visible: root.cameraFailed
+        text: qsTr("Try again")
+        onTriggered: app.callDevices.retryCameraSwitch()
     }
 
     AppMenuItem {
@@ -308,8 +401,11 @@ AppMenu {
 
     // A Q_INVOKABLE read is not a binding dependency: refreshed on open.
     property var _noiseChoices: []
-    onAboutToShow: if (root.isMicrophone && app.groupCall)
-                       root._noiseChoices = app.groupCall.noiseSuppressionChoices()
+    onAboutToShow: {
+        if (root.isMicrophone && app.groupCall)
+            root._noiseChoices = app.groupCall.noiseSuppressionChoices()
+        captionToggle.checked = root.captionsActive
+    }
 
     function noiseTitle(key) {
         if (key === "off") return qsTr("Off")
@@ -370,6 +466,70 @@ AppMenu {
         iconName: "settings"
         text: qsTr("More about these in Settings → Labs…")
         onTriggered: app.showSettingsSection("labs")
+    }
+
+    AppMenuSeparator {
+        visible: root.kind === "speaker" && app.groupCall
+                 && app.groupCall.active
+    }
+
+    AppMenuItem {
+        id: captionToggle
+        objectName: "callMenuCaptionsToggle"
+        visible: root.kind === "speaker" && app.groupCall
+                 && app.groupCall.active
+        checkable: true
+        checked: false
+        text: qsTr("Live captions (experimental)")
+        onTriggered: {
+            if (root.captionsUnavailable) {
+                root.captionsExplanation = true
+                checked = false
+                // The menu dismisses itself on a row trigger; reopening keeps
+                // the explanation in front of the user instead of pretending
+                // captions were enabled.
+                Qt.callLater(function() {
+                    if (!root.opened)
+                        root.open()
+                })
+                return
+            }
+            if (root.captions)
+                root.captions.setEnabledForCall(!root.captionsActive)
+            checked = root.captions
+                      ? root.captions.active : false
+        }
+    }
+
+    Loader {
+        objectName: "callMenuCaptionsExplanationHost"
+        active: root.kind === "speaker" && root.captionsExplanation
+                && root.captionsUnavailable
+        visible: active
+        sourceComponent: AppMenuItem {
+            objectName: "callMenuCaptionsExplanation"
+            enabled: false
+            text: qsTr("Live captions need Local AI transcription. Turn it on in Settings › Labs › Local AI.")
+        }
+    }
+
+    AppMenuItem {
+        objectName: "callMenuCaptionsSettings"
+        visible: root.kind === "speaker" && root.captionsExplanation
+                 && root.captionsUnavailable
+        iconName: "settings"
+        text: qsTr("Open Local AI settings")
+        onTriggered: {
+            root.close()
+            app.showSettingsSection("labs")
+        }
+    }
+
+    Connections {
+        target: root.captions
+        function onStateChanged() {
+            captionToggle.checked = root.captionsActive
+        }
     }
 
     AppMenuSeparator {}

@@ -157,6 +157,7 @@ run_vendored() { # vendor home target log
     sed "s#^directory = .*#directory = \"$vendor\"#" \
         "$work/vendor-config.toml" >"$home/config.toml"
     CARGO_HOME="$home" CARGO_TARGET_DIR="$target" CARGO_NET_OFFLINE=true \
+        CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0 \
         "$cargo_bin" test --offline --locked --manifest-path "$work/crate/Cargo.toml" \
         --test automerge_contract -- --test-threads=1 >"$log" 2>&1
 }
@@ -172,6 +173,7 @@ for case in automerge_contract_utf16_indices_and_cursors \
         fail "smoke case $case did not pass"
 done
 say "offline smoke: 3 passed with vendored sources, fresh CARGO_HOME, --offline --locked"
+rm -rf "$work/target"
 
 # 3. Negative controls: Cargo, not the fixture network, must reject the source.
 cp -a "$work/vendor" "$work/vendor-missing"
@@ -183,6 +185,7 @@ fi
 grep -qi 'automerge' "$work/missing.log" ||
     fail "missing-source failure does not name automerge"
 say "negative: removing the Automerge source makes Cargo fail"
+rm -rf "$work/vendor-missing" "$work/target-missing"
 
 cp -a "$work/vendor" "$work/vendor-bad"
 checksum_file="$work/vendor-bad/$automerge_dir/.cargo-checksum.json"
@@ -198,6 +201,7 @@ fi
 grep -qi 'checksum' "$work/bad-checksum.log" ||
     fail "checksum failure does not report a checksum problem"
 say "negative: changing the Automerge checksum makes Cargo fail"
+rm -rf "$work/vendor-bad" "$work/target-bad"
 
 # 4. Shipping feature trees, dev-dependency activation excluded. The two
 #    production configurations are the CMake default (deepfilternet on) and

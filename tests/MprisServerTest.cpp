@@ -157,6 +157,19 @@ private Q_SLOTS:
     }
     void onSeeked(qlonglong positionUs) { m_seeked.append(positionUs); }
 
+    void aLockCanMakeThePreviewPolicyPrivate()
+    {
+        MprisServer server(nullptr);
+        bool locked = false;
+        server.setPreviewPolicy([&locked](const QString &) {
+            return locked ? 2 : 0;
+        });
+        QCOMPARE(server.previewLevelFor(QStringLiteral("!room:example.org")), 0);
+        locked = true;
+        server.refreshMetadata();
+        QCOMPARE(server.previewLevelFor(QStringLiteral("!room:example.org")), 2);
+    }
+
     void initTestCase()
     {
         qunsetenv("LIGHTNING_DISABLE_MPRIS");

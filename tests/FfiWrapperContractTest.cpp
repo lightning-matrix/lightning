@@ -409,6 +409,7 @@ private Q_SLOTS:
     void everyAsyncRowDeclaresOutcomeContract();
     void everySyncOrControlRowHasAnExclusionReason();
     void ignoredReturnSitesMatchTheDocumentedList();
+    void namedRefusalWrappersNoLongerDiscardStartErrors();
     void theIgnoredReturnDetectorRejectsNewDiscards();
     void movingAnIgnoredReturnExceptionIsRejected();
     void theCoverageCheckerRejectsMissingAndOrphanRows();
@@ -532,6 +533,61 @@ void FfiWrapperContractTest::ignoredReturnSitesMatchTheDocumentedList()
     QVERIFY2(issues.isEmpty(), qPrintable(issues.join(QLatin1Char('\n'))));
     QVERIFY2(!sites.isEmpty(),
              "the detector found no discarded results: it would guard nothing");
+}
+
+void FfiWrapperContractTest::namedRefusalWrappersNoLongerDiscardStartErrors()
+{
+    if (sourceRoot().isEmpty())
+        QFAIL("LIGHTNING_SOURCE_DIR not defined for this target: the scan cannot run");
+    const QString header = readSource(QStringLiteral("rust/include/matrix_rust.h"));
+    const QString source = readSource(QStringLiteral("src/matrix/RustSdkMatrixClient.cpp"));
+    QVERIFY2(!header.isEmpty() && !source.isEmpty(), "header or wrapper source is unreadable");
+    static const QSet<QString> named = {
+        QStringLiteral("mx_rust_request_event_source"),
+        QStringLiteral("mx_rust_event_at_timestamp"),
+        QStringLiteral("mx_rust_local_search"),
+        QStringLiteral("mx_rust_set_room_member_display_name"),
+        QStringLiteral("mx_rust_set_room_member_avatar"),
+        QStringLiteral("mx_rust_media_history_page"),
+        QStringLiteral("mx_rust_room_widgets"),
+        QStringLiteral("mx_rust_room_bridges"),
+        QStringLiteral("mx_rust_search_index_stats"),
+        QStringLiteral("mx_rust_search_index_all_pause"),
+        QStringLiteral("mx_rust_search_index_all_cancel"),
+        QStringLiteral("mx_rust_search_index_all_status"),
+        QStringLiteral("mx_rust_request_backup_progress"),
+    };
+    QCOMPARE(named.size(), 13);
+
+    QStringList issues;
+    for (const DiscardSite &site : discardedStringCalls(
+             source, stringReturningFunctions(header))) {
+        if (named.contains(site.ffi)) {
+            issues.append(QStringLiteral("%1 still discards %2")
+                              .arg(site.wrapper, site.ffi));
+        }
+    }
+
+    const QString doc = readSource(QStringLiteral("docs/ffi-operation-inventory.md"));
+    QVERIFY2(!doc.isEmpty(), "inventory is unreadable");
+    QSet<QString> documented;
+    for (const QString &line : tsvRows(blockBetween(
+             doc, QStringLiteral("<!-- ffi-inventory:begin -->"),
+             QStringLiteral("<!-- ffi-inventory:end -->")))) {
+        const InventoryRow row = rowFromCells(line.split(QLatin1Char('\t')));
+        if (!named.contains(row.name()))
+            continue;
+        documented.insert(row.name());
+        if (!row.refusal().startsWith(QLatin1String("checked"))) {
+            issues.append(QStringLiteral("%1 does not document a checked refusal: %2")
+                              .arg(row.name(), row.refusal()));
+        }
+    }
+    for (const QString &name : named) {
+        if (!documented.contains(name))
+            issues.append(QStringLiteral("%1 has no inventory row").arg(name));
+    }
+    QVERIFY2(issues.isEmpty(), qPrintable(issues.join(QLatin1Char('\n'))));
 }
 
 void FfiWrapperContractTest::theIgnoredReturnDetectorRejectsNewDiscards()

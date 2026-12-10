@@ -15,7 +15,6 @@ const MAX_HEADS: usize = 256;
 const MAX_TITLE_CHARS: usize = 120;
 const MAX_LABEL_CHARS: usize = 80;
 const MAX_PLAYBACK_MS: u64 = 4 * 60 * 60 * 1000;
-const MAX_SAMPLE_BYTES: usize = 4096;
 const MAX_TRANSACTION_ID_BYTES: usize = 255;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -263,6 +262,59 @@ pub(crate) fn admit_incoming(
     Ok(kind)
 }
 
+/// One validated incoming event, ready for the Qt product-event view. The
+/// caller supplies only SDK-authenticated event facts and delivery provenance.
+pub(crate) fn delivery_from_raw(
+    event_type: &str,
+    room_id: &str,
+    raw_json: &str,
+    room_encrypted: bool,
+    event_encrypted: bool,
+    from_history: bool,
+) -> Result<Value, Refusal> {
+    let raw: Value = serde_json::from_str(raw_json).map_err(|_| Refusal::InvalidContent)?;
+    let object = raw.as_object().ok_or(Refusal::InvalidContent)?;
+    let content = object
+        .get("content")
+        .cloned()
+        .ok_or(Refusal::InvalidContent)?;
+    let kind = admit_incoming(event_type, room_encrypted, event_encrypted, &content)?;
+    let event_id = object
+        .get("event_id")
+        .and_then(Value::as_str)
+        .ok_or(Refusal::InvalidEventId)?;
+    EventId::parse(event_id).map_err(|_| Refusal::InvalidEventId)?;
+    let sender = object
+        .get("sender")
+        .and_then(Value::as_str)
+        .ok_or(Refusal::InvalidContent)?;
+    let relation = content
+        .get("m.relates_to")
+        .and_then(Value::as_object)
+        .and_then(|relation| relation.get("event_id"))
+        .and_then(Value::as_str);
+    let (document_id, session_id) = match kind {
+        ProductEventKind::Document => (event_id, ""),
+        ProductEventKind::DocumentChange | ProductEventKind::DocumentVersion => {
+            (relation.unwrap_or(""), "")
+        }
+        ProductEventKind::PlaybackSession => ("", event_id),
+        ProductEventKind::Playback => ("", relation.unwrap_or("")),
+    };
+    Ok(serde_json::json!({
+        "type": "product_event",
+        "kind": event_type,
+        "room_id": room_id,
+        "document_id": document_id,
+        "session_id": session_id,
+        "event_id": event_id,
+        "sender": sender,
+        "content": content,
+        "encrypted": event_encrypted,
+        "from_history": from_history,
+    }))
+}
+
 fn is_state_event_type(event_type: &str) -> bool {
     (event_type.starts_with("m.room.") || event_type.starts_with("m.space."))
         && !matches!(
@@ -283,7 +335,10 @@ fn validate_playback(object: &serde_json::Map<String, Value>) -> Result<(), Refu
             allowed.extend_from_slice(&["position_ms", "playing", "rate_milli", "m.relates_to"])
         }
         "sample" => {
-            allowed.extend_from_slice(&["position_ms", "playing", "sample_seq", "m.relates_to"])
+            crate::playback::validate_sample_size(object)?;
+            allowed.extend_from_slice(&[
+                "position_ms", "playing", "sample_seq", "replies", "m.relates_to",
+            ]);
         }
         "request_sample" => allowed.extend_from_slice(&["nonce", "m.relates_to"]),
         "end" => allowed.push("m.relates_to"),
@@ -315,11 +370,10 @@ fn validate_playback(object: &serde_json::Map<String, Value>) -> Result<(), Refu
                 .get("playing")
                 .and_then(Value::as_bool)
                 .ok_or(Refusal::InvalidContent)?;
-            let serialized = serde_json::to_vec(&Value::Object(object.clone()))
-                .map_err(|_| Refusal::InvalidContent)?;
-            if serialized.len() > MAX_SAMPLE_BYTES {
-                return Err(Refusal::Oversized);
-            }
+            crate::playback::sample_replies(object).map_err(|error| match error {
+                crate::playback::PlaybackError::Schema(refusal) => refusal,
+                _ => Refusal::InvalidContent,
+            })?;
         }
         "request_sample" => {
             stamp(object)?;
@@ -824,6 +878,156 @@ mod tests {
             ),
             Err(Refusal::Oversized),
             "an oversized invalid payload was decoded before the envelope check"
+        );
+    }
+
+    fn raw_event(event_type: &str, event_id: &str, sender: &str, content: Value) -> String {
+        json!({
+            "type": event_type,
+            "event_id": event_id,
+            "sender": sender,
+            "origin_server_ts": 1_700_000_000_000u64,
+            "content": content,
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn a_live_control_reaches_the_view_with_its_source_identity() {
+        let content = content(ProductEventKind::Playback);
+        let raw = raw_event(
+            ProductEventKind::Playback.event_type(),
+            "$control:localhost",
+            "@bob:localhost",
+            content.clone(),
+        );
+        let delivery = delivery_from_raw(
+            ProductEventKind::Playback.event_type(),
+            ROOM,
+            &raw,
+            false,
+            false,
+            false,
+        )
+        .unwrap();
+        assert_eq!(delivery["kind"], ProductEventKind::Playback.event_type());
+        assert_eq!(delivery["room_id"], ROOM);
+        assert_eq!(delivery["session_id"], "$session:localhost");
+        assert_eq!(delivery["document_id"], "");
+        assert_eq!(delivery["event_id"], "$control:localhost");
+        assert_eq!(delivery["sender"], "@bob:localhost");
+        assert_eq!(delivery["content"], content);
+        assert_eq!(delivery["encrypted"], false);
+        assert_eq!(delivery["from_history"], false);
+    }
+
+    #[test]
+    fn a_plaintext_control_in_an_encrypted_room_is_not_delivered() {
+        let content = content(ProductEventKind::Playback);
+        let raw = raw_event(
+            ProductEventKind::Playback.event_type(),
+            "$injected:localhost",
+            "@mallory:localhost",
+            content.clone(),
+        );
+        assert_eq!(
+            delivery_from_raw(
+                ProductEventKind::Playback.event_type(),
+                ROOM,
+                &raw,
+                true,
+                false,
+                false,
+            ),
+            Err(Refusal::PlaintextInEncryptedRoom)
+        );
+        let encrypted = delivery_from_raw(
+            ProductEventKind::Playback.event_type(),
+            ROOM,
+            &raw,
+            true,
+            true,
+            false,
+        )
+        .unwrap();
+        assert_eq!(encrypted["encrypted"], true);
+    }
+
+    #[test]
+    fn fetched_history_keeps_its_provenance_and_cannot_claim_liveness() {
+        let content = content(ProductEventKind::Playback);
+        let raw = raw_event(
+            ProductEventKind::Playback.event_type(),
+            "$old:localhost",
+            "@bob:localhost",
+            content,
+        );
+        let delivery = delivery_from_raw(
+            ProductEventKind::Playback.event_type(),
+            ROOM,
+            &raw,
+            false,
+            false,
+            true,
+        )
+        .unwrap();
+        assert_eq!(delivery["from_history"], true);
+    }
+
+    #[test]
+    fn a_document_change_reaches_its_root_identity_only() {
+        let content = content(ProductEventKind::DocumentChange);
+        let raw = raw_event(
+            ProductEventKind::DocumentChange.event_type(),
+            "$change:localhost",
+            "@bob:localhost",
+            content,
+        );
+        let delivery = delivery_from_raw(
+            ProductEventKind::DocumentChange.event_type(),
+            "!other:localhost",
+            &raw,
+            false,
+            false,
+            false,
+        )
+        .unwrap();
+        assert_eq!(delivery["document_id"], DOC);
+        assert_eq!(delivery["session_id"], "");
+        assert_eq!(delivery["room_id"], "!other:localhost");
+    }
+
+    #[test]
+    fn an_unknown_event_type_or_missing_encryption_is_not_delivered() {
+        let content = content(ProductEventKind::Playback);
+        let raw = raw_event(
+            "org.lightning.arbitrary",
+            "$control:localhost",
+            "@bob:localhost",
+            content.clone(),
+        );
+        assert_eq!(
+            delivery_from_raw(
+                "org.lightning.arbitrary",
+                ROOM,
+                &raw,
+                false,
+                false,
+                false,
+            ),
+            Err(Refusal::UnknownType)
+        );
+        let raw = json!({ "content": content }).to_string();
+        assert_eq!(
+            delivery_from_raw(
+                ProductEventKind::Playback.event_type(),
+                ROOM,
+                &raw,
+                false,
+                false,
+                false,
+            ),
+            Err(Refusal::InvalidEventId)
         );
     }
 }

@@ -162,6 +162,7 @@ config-tests:
       bash build-essential ca-certificates cmake git jq openssl python3 python3-yaml
   script:
     - ./packaging-ci/tests/test-version.sh
+    - ./packaging-ci/tests/test-macos-floor.sh
     - ./packaging-ci/tests/test-publication.sh
     # The collector of the gitlab.com package lane, against a fake API.
     - ./packaging-ci/tests/test-gitlab-com-lane.sh
