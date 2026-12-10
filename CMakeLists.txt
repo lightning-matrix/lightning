@@ -1312,6 +1312,8 @@ if(LIGHTNING_ENABLE_LOCAL_AI)
         src/ai/UtteranceSegmenter.cpp
         src/ai/TranslationPairs.h
         src/ai/TranslationPairs.cpp
+        src/summaries/SummaryController.h
+        src/summaries/SummaryController.cpp
     )
 endif()
 
@@ -2392,6 +2394,23 @@ if(BUILD_TESTING)
         add_dependencies(ai-dictation-test lightning-ai-mock)
         add_test(NAME ai-dictation COMMAND ai-dictation-test)
         set_tests_properties(ai-dictation PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(summary-controller-test tests/SummaryControllerTest.cpp)
+        target_include_directories(summary-controller-test PRIVATE src)
+        qt_add_resources(summary-controller-test "ai_catalog"
+            PREFIX "/ai/catalog"
+            BASE "data/ai/catalog"
+            FILES
+                data/ai/catalog/transcription.json
+                data/ai/catalog/ocr.json
+                data/ai/catalog/translation.json
+                data/ai/catalog/dictation.json
+                data/ai/catalog/summarization.json)
+        target_link_libraries(summary-controller-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME summary-controller COMMAND summary-controller-test)
+        set_tests_properties(summary-controller PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
         qt_add_executable(local-ai-settings-qml-test
