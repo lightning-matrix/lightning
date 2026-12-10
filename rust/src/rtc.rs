@@ -4255,8 +4255,7 @@ pub(crate) fn set_hand_raised(
             target,
             HAND_RAISED_KEY.to_owned(),
         ));
-        if !bridge.spawn_correlated_action(
-            "rtc_hand_raise",
+        if !bridge.spawn_correlated_action_emitting(
             crate::opoutcome::Family::Calls,
             op_id,
             async move {
@@ -4297,8 +4296,7 @@ pub(crate) fn set_hand_raised(
             .map_err(|_| "invalid reaction event id".to_owned())?,
         None => return Err("no raised hand to lower".to_owned()),
     };
-    if !bridge.spawn_correlated_action(
-        "rtc_hand_lower",
+    if !bridge.spawn_correlated_action_emitting(
         crate::opoutcome::Family::Calls,
         op_id,
         async move {
@@ -4546,8 +4544,7 @@ pub(crate) fn send_call_reaction(
     let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    if !bridge.spawn_correlated_action(
-        "rtc_call_reaction",
+    if !bridge.spawn_correlated_action_emitting(
         crate::opoutcome::Family::Calls,
         op_id,
         async move {
@@ -4969,8 +4966,7 @@ where
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
 
-    if !bridge.spawn_correlated_action(
-        "rtc_media_key",
+    if !bridge.spawn_correlated_action_emitting(
         crate::opoutcome::Family::Calls,
         op_id,
         async move {

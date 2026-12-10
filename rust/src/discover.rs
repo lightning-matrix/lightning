@@ -448,8 +448,8 @@ pub(crate) fn knock_room(
             }
         }
     };
-    if !bridge.spawn_correlated_action(
-        "knock_room", opoutcome::Family::Rooms, op_id, action) {
+    if !bridge.spawn_correlated_action_emitting(
+        opoutcome::Family::Rooms, op_id, action) {
         return Err("the operation queue is busy".to_owned());
     }
     Ok(())
@@ -505,8 +505,8 @@ pub(crate) fn cancel_knock(
             }
         }
     };
-    if !bridge.spawn_correlated_action(
-        "cancel_knock", opoutcome::Family::Rooms, op_id, action) {
+    if !bridge.spawn_correlated_action_emitting(
+        opoutcome::Family::Rooms, op_id, action) {
         return Err("the operation queue is busy".to_owned());
     }
     Ok(())
