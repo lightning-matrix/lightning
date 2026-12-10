@@ -1046,8 +1046,11 @@ ApplicationWindow {
         QCOMPARE(chip->property("text").toString(), QStringLiteral("Room"));
 
         QVERIFY(testsupport::clickWhenSettled(m_window, chip));
-        QTRY_VERIFY(objectNamed(QStringLiteral("composerThreadTargetMenu")));
-        auto *menu = objectNamed(QStringLiteral("composerThreadTargetMenu"));
+        auto *paneRoot = item("timelinePane");
+        QVERIFY(paneRoot);
+        QObject *menu = nullptr;
+        QTRY_VERIFY((menu = paneRoot->findChild<QObject *>(
+                         QStringLiteral("composerThreadTargetMenu"))) != nullptr);
         QTRY_VERIFY(menu->property("opened").toBool());
         QTRY_VERIFY(item("composerThreadTargetRoom"));
         QTRY_VERIFY(item("composerThreadTargetEntry"));
