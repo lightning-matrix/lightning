@@ -6714,19 +6714,20 @@ quint64 SfuCallController::beginHandoffTargetJoin(bool microphone, bool camera)
 void SfuCallController::applyHandoffTargetRelease(
     const HandoffIntentState &intent)
 {
+    const HandoffIntentState effective = intent;
     m_handoffFence = HandoffFence::None;
     m_targetReleasePending = false;
     m_targetPendingIntent = {};
-    m_micMuted = !intent.microphone;
-    m_cameraOn = intent.camera;
+    m_micMuted = !effective.microphone;
+    m_cameraOn = effective.camera;
     applyAudioState();
 #ifdef HAVE_LIGHTNING_WEBRTC
     if (m_audioCid.isEmpty() && sfuSessionLive())
         publishTracks();
-    else if (m_cameraOn)
+    else if (effective.camera)
         startCameraCapture();
 #else
-    if (m_cameraOn)
+    if (effective.camera)
         startCameraCapture();
 #endif
     Q_EMIT mediaStateChanged();
