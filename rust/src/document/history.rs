@@ -1195,6 +1195,7 @@ mod tests {
             CountSink(old_counts.clone()),
         );
         let replacement_counts = Counts::default();
+        let replacement_in_closure = replacement_counts.clone();
         let cancel_scopes = scopes.clone();
         let cancel_room = room.clone();
         let mut source = CancelSource {
@@ -1207,7 +1208,7 @@ mod tests {
                     &cancel_room,
                     EventId::parse(ROOT_ID).unwrap(),
                     7,
-                    CountSink(replacement_counts.clone()),
+                    CountSink(replacement_in_closure.clone()),
                 );
             })),
             calls: 0,
