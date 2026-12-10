@@ -3769,8 +3769,8 @@ private Q_SLOTS:
         QCOMPARE(calls.state(), CallController::State::Idle);
 
         client.flushRoomMembers();
-        QCOMPARE(started.size(), 0);
-        QCOMPARE(calls.state(), CallController::State::Idle);
+        QCOMPARE(started.size(), 1);
+        QCOMPARE(calls.state(), CallController::State::Ringing);
         QVERIFY(client.sent.isEmpty());
     }
 

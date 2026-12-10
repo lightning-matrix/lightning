@@ -60,7 +60,9 @@ void CallController::onLifetimeExpired()
     if (!sessionLive())
         return;
     // The answer-production deadline can fire before the invite expires; fail the accepted call, not re-arm the ring.
-    if (m_state == State::Ringing && m_session.answerPending) {
+    if (m_state == State::Ringing && m_session.answerPending
+        && m_session.ringDeadlineMs
+               > QDateTime::currentMSecsSinceEpoch()) {
         onMediaFailed(m_session.callId, QStringLiteral("media_connection"));
         return;
     }
