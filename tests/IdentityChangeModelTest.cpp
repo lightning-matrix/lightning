@@ -72,6 +72,7 @@ private slots:
     void retiringOneViewLeavesTheRetainedRoomAlone();
     void accountResetDropsOldWarningsUntilTheRoomReopens();
     void warningsCarryOnlySafeDisplayFieldsForThatRoom();
+    void pendingActionClearsOnFailureOutcome();
 
 private:
     static int state(const IdentityChangeModel &model, const QString &roomId)
@@ -423,6 +424,32 @@ void IdentityChangeModelTest::warningsCarryOnlySafeDisplayFieldsForThatRoom()
     QVERIFY(entry.contains(QStringLiteral("avatarUrl")));
     QVERIFY(!entry.contains(QStringLiteral("trusted")));
     QVERIFY(!entry.contains(QStringLiteral("verified")));
+}
+
+void IdentityChangeModelTest::pendingActionClearsOnFailureOutcome()
+{
+    IdentityMock client;
+    IdentityChangeModel model;
+    model.setClient(&client);
+    model.roomViewOpened(kRoom, 1, 1);
+    QVariantList warnings;
+    QVariantMap entry = warning(QStringLiteral("@bob:mock.local"),
+                                QStringLiteral("pin_violation"));
+    entry.insert(QStringLiteral("fingerprint"), QStringLiteral("FP-BOB"));
+    warnings.append(entry);
+    client.deliver(change(kRoom, 1, 1, 1, QStringLiteral("ready"), warnings));
+    client.setIdentityActionsCompleteForTest(false);
+
+    QSignalSpy finished(&model, &IdentityChangeModel::identityActionFinished);
+    QVERIFY(model.acknowledgePin(kRoom, QStringLiteral("@bob:mock.local"),
+                                 QStringLiteral("FP-BOB"), 1));
+    QVERIFY(model.isActionPending(kRoom, QStringLiteral("@bob:mock.local")));
+
+    client.completeIdentityActionForTest(false, QStringLiteral("network"));
+    QVERIFY(!model.isActionPending(kRoom, QStringLiteral("@bob:mock.local")));
+    QCOMPARE(finished.count(), 1);
+    QCOMPARE(finished.at(0).at(3).toBool(), false);
+    QCOMPARE(finished.at(0).at(4).toString(), QStringLiteral("network"));
 }
 
 QTEST_MAIN(IdentityChangeModelTest)

@@ -335,7 +335,19 @@ private slots:
         QMetaObject::invokeMethod(m_client.get(),
                                   "completeIdentityActionForTest",
                                   Q_ARG(bool, true), Q_ARG(QString, QString()));
-        QTRY_VERIFY(pin->isEnabled());
+        QVERIFY(!pin->isEnabled());
+
+        QVariantList entries;
+        entries.append(warningEntry(QStringLiteral("@alice:example.org"),
+                                    QStringLiteral("pin_violation"),
+                                    QStringLiteral("FP-ALICE")));
+        QMetaObject::invokeMethod(
+            m_client.get(), "identityWarningsChanged",
+            Q_ARG(QVariantMap,
+                  warningEvent(m_room, m_lifecycle, m_generation, 2, entries)));
+        QTRY_VERIFY(visibleItem("identityPinButton") != nullptr);
+        auto *refreshed = visibleItem("identityPinButton");
+        QTRY_VERIFY(refreshed->isEnabled());
         QCOMPARE(intResult(m_client.get(), "identityPinCallsForTest"), 1);
     }
 
@@ -393,6 +405,36 @@ private slots:
         auto *again = visibleItem("identityReviewAgainButton");
         click(again);
         QTRY_VERIFY(pin->isEnabled());
+
+        click(pin);
+        QCOMPARE(intResult(m_client.get(), "identityPinCallsForTest"), 1);
+        QCOMPARE(stringResult(m_client.get(), "lastIdentityFingerprintForTest"),
+                 QStringLiteral("FP-ALICE-2"));
+    }
+
+    void warningsAppearWhileTheDialogIsOpen()
+    {
+        QMetaObject::invokeMethod(m_client.get(), "resetIdentityActionsForTest");
+        m_model->resetForAccount();
+        m_model->roomViewOpened(m_room, m_lifecycle, m_generation);
+        QMetaObject::invokeMethod(
+            m_client.get(), "identityWarningsChanged",
+            Q_ARG(QVariantMap,
+                  warningEvent(m_room, m_lifecycle, m_generation, 1, {})));
+        QVERIFY(openReview());
+        QTRY_COMPARE(itemCount(m_window, "identityReviewName"), 0);
+
+        QVariantList entries;
+        entries.append(warningEntry(QStringLiteral("@carol:example.org"),
+                                    QStringLiteral("verification_violation"),
+                                    QStringLiteral("FP-CAROL")));
+        QMetaObject::invokeMethod(
+            m_client.get(), "identityWarningsChanged",
+            Q_ARG(QVariantMap,
+                  warningEvent(m_room, m_lifecycle, m_generation, 2, entries)));
+        QTRY_COMPARE(itemCount(m_window, "identityReviewName"), 1);
+        QCOMPARE(visibleItem("identityWithdrawButton")->property("text").toString(),
+                 QStringLiteral("Forget verification…"));
     }
 
     void bannerAndPeopleBadgeAreWiredToTheSameModel()
@@ -400,6 +442,8 @@ private slots:
         QFile timeline(QStringLiteral(LIGHTNING_SOURCE_DIR "/qml/TimelinePane.qml"));
         QVERIFY(timeline.open(QIODevice::ReadOnly | QIODevice::Text));
         const QString timelineText = QString::fromUtf8(timeline.readAll());
+        QVERIFY(timelineText.contains(
+            QStringLiteral("app.identityChanges.warningsRevision")));
         QVERIFY(timelineText.contains(
             QStringLiteral("app.identityChanges.warningCount(root.pane.roomId)")));
 
@@ -409,7 +453,11 @@ private slots:
         QVERIFY(panelText.contains(
             QStringLiteral("app.identityChanges.warningKind(")));
         QVERIFY(panelText.contains(
+            QStringLiteral("app.identityChanges.warningsRevision")));
+        QVERIFY(panelText.contains(
             QStringLiteral("app.roomInfo.roomId,")));
+        QVERIFY(panelText.contains(
+            QStringLiteral("Accessible.role: Accessible.Button")));
         QFile dialogFile(QStringLiteral(LIGHTNING_SOURCE_DIR
                                         "/qml/IdentityReviewDialog.qml"));
         QVERIFY(dialogFile.open(QIODevice::ReadOnly | QIODevice::Text));

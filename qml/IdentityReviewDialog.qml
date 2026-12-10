@@ -16,6 +16,7 @@ AppDialog {
     property bool awaitingOutcomeUpdate: false
     property string confirmingUser: ""
     property string actionError: ""
+    property int actionRevision: 0
 
     title: qsTr("Identity warnings")
     modal: true
@@ -24,8 +25,11 @@ AppDialog {
     width: Math.min(520, parent ? parent.width - AppTheme.spacing24 * 2 : 520)
     standardButtons: Dialog.NoButton
 
+    readonly property int warningsRevision:
+        app.identityChanges.warningsRevision
     readonly property var entries:
-        roomId.length > 0 ? app.identityChanges.warnings(roomId) : []
+        warningsRevision >= 0 && roomId.length > 0
+        ? app.identityChanges.warnings(roomId) : []
 
     function openFor(roomId, userId) {
         if (!roomId || roomId.length === 0)
@@ -37,6 +41,7 @@ AppDialog {
         root.awaitingOutcomeUpdate = false
         root.confirmingUser = ""
         root.actionError = ""
+        root.actionRevision = 0
         open()
     }
 
@@ -44,6 +49,7 @@ AppDialog {
         root.reviewRevision = app.identityChanges.warningRevision(root.roomId)
         root.changedSinceOpen = false
         root.actionError = ""
+        root.actionRevision = 0
     }
 
     onClosed: {
@@ -74,8 +80,15 @@ AppDialog {
             if (ok) {
                 root.confirmingUser = ""
                 root.actionError = ""
-                root.awaitingOutcomeUpdate = true
                 root.changedSinceOpen = false
+                if (app.identityChanges.warningRevision(root.roomId)
+                        === root.actionRevision) {
+                    root.awaitingOutcomeUpdate = true
+                } else {
+                    root.awaitingOutcomeUpdate = false
+                    root.reviewRevision =
+                        app.identityChanges.warningRevision(root.roomId)
+                }
             } else {
                 root.actionError = category === "invalid"
                     ? qsTr("That identity changed after you opened this review. Review it again before acting.")
@@ -246,8 +259,12 @@ AppDialog {
                                 kind: "secondary"
                                 visible: warningRow.isPin
                                 enabled: !root.changedSinceOpen
+                                         && !root.awaitingOutcomeUpdate
                                          && !warningRow.pending
                                 onClicked: {
+                                    root.actionRevision =
+                                        app.identityChanges.warningRevision(
+                                            root.roomId)
                                     if (app.identityChanges.acknowledgePin(
                                             root.roomId, warningRow.userId,
                                             warningRow.fingerprint,
@@ -263,6 +280,7 @@ AppDialog {
                                 text: qsTr("Verify…")
                                 kind: "primary"
                                 enabled: !root.changedSinceOpen
+                                         && !root.awaitingOutcomeUpdate
                                          && !warningRow.pending
                                 onClicked: {
                                     app.beginUserVerification(
@@ -279,6 +297,7 @@ AppDialog {
                                 kind: "secondary"
                                 visible: !warningRow.isPin
                                 enabled: !root.changedSinceOpen
+                                         && !root.awaitingOutcomeUpdate
                                          && !warningRow.pending
                                 onClicked: root.confirmingUser = warningRow.userId
                                 Accessible.name: qsTr("Forget that this identity was verified")
@@ -316,7 +335,11 @@ AppDialog {
                                     storm: true
                                     text: qsTr("Forget verification")
                                     kind: "dangerPrimary"
+                                    enabled: !root.awaitingOutcomeUpdate
                                     onClicked: {
+                                        root.actionRevision =
+                                            app.identityChanges.warningRevision(
+                                                root.roomId)
                                         app.identityChanges.withdrawVerification(
                                             root.roomId, warningRow.userId,
                                             warningRow.fingerprint,

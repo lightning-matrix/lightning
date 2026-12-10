@@ -16,6 +16,8 @@ class IdentityChangeModel : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(int pendingRevision READ pendingRevision NOTIFY pendingActionsChanged)
+    // QML bindings that call warningCount()/warnings() refresh on each change.
+    Q_PROPERTY(int warningsRevision READ warningsRevision NOTIFY warningsRevisionChanged)
 
 public:
     enum LoadState {
@@ -61,9 +63,11 @@ public:
                                           quint64 lifecycle);
 
     int pendingRevision() const { return m_pendingRevision; }
+    int warningsRevision() const { return m_warningsRevision; }
 
 Q_SIGNALS:
     void warningsChanged(const QString &roomId);
+    void warningsRevisionChanged();
     void pendingActionChanged(const QString &roomId, const QString &userId);
     void pendingActionsChanged();
     void identityActionFinished(const QString &roomId, const QString &userId,
@@ -91,6 +95,7 @@ private:
                      quint64 lifecycle, const QString &action);
     void finishAction(quint64 opId, bool ok, const QString &category);
     void applyEvent(const QVariantMap &event);
+    void notifyWarningsChanged(const QString &roomId);
     static bool isWarningKind(const QString &kind);
     static bool isFailureCategory(const QString &category);
 
@@ -98,6 +103,7 @@ private:
     quint64 m_lifecycle = 0;
     quint64 m_nextOpId = 0;
     int m_pendingRevision = 0;
+    int m_warningsRevision = 0;
     QHash<QString, Room> m_rooms;
     QHash<quint64, PendingAction> m_pending;
 };

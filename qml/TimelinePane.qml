@@ -2230,8 +2230,11 @@ Rectangle {
         Rectangle {
             id: identityWarningBanner
             objectName: "identityWarningBanner"
+            readonly property int warningsRevision:
+                app.identityChanges.warningsRevision
             readonly property int warningCount:
-                root.pane && root.pane.roomId.length > 0
+                warningsRevision >= 0 && root.pane
+                && root.pane.roomId.length > 0
                 ? app.identityChanges.warningCount(root.pane.roomId) : 0
             Layout.fillWidth: true
             Layout.leftMargin: AppTheme.spacing16

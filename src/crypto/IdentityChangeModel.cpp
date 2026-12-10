@@ -40,8 +40,18 @@ void IdentityChangeModel::resetForAccount()
     ++m_pendingRevision;
     Q_EMIT pendingActionsChanged();
     m_lifecycle = 0;
-    for (const QString &roomId : rooms)
-        Q_EMIT warningsChanged(roomId);
+    if (rooms.isEmpty())
+        notifyWarningsChanged(QString());
+    else
+        for (const QString &roomId : rooms)
+            notifyWarningsChanged(roomId);
+}
+
+void IdentityChangeModel::notifyWarningsChanged(const QString &roomId)
+{
+    ++m_warningsRevision;
+    Q_EMIT warningsChanged(roomId);
+    Q_EMIT warningsRevisionChanged();
 }
 
 void IdentityChangeModel::roomViewOpened(const QString &roomId,
@@ -54,7 +64,7 @@ void IdentityChangeModel::roomViewOpened(const QString &roomId,
         // Still loading, but with no subscription identity to accept yet.
         if (!m_rooms.contains(roomId)) {
             m_rooms.insert(roomId, Room{});
-            Q_EMIT warningsChanged(roomId);
+            notifyWarningsChanged(roomId);
         }
         return;
     }
@@ -75,7 +85,7 @@ void IdentityChangeModel::roomViewOpened(const QString &roomId,
         // A duplicate pane repeats the same subscription binding.
         retired.removeAll(roomId);
         for (const QString &room : retired)
-            Q_EMIT warningsChanged(room);
+            notifyWarningsChanged(room);
         return;
     }
 
@@ -84,16 +94,16 @@ void IdentityChangeModel::roomViewOpened(const QString &roomId,
     room.lifecycle = lifecycle;
     room.generation = generation;
     room.state = Loading;
-    Q_EMIT warningsChanged(roomId);
+    notifyWarningsChanged(roomId);
     retired.removeAll(roomId);
     for (const QString &room : retired)
-        Q_EMIT warningsChanged(room);
+        notifyWarningsChanged(room);
 }
 
 void IdentityChangeModel::roomViewClosed(const QString &roomId)
 {
     if (m_rooms.remove(roomId))
-        Q_EMIT warningsChanged(roomId);
+        notifyWarningsChanged(roomId);
 }
 
 int IdentityChangeModel::warningCount(const QString &roomId) const
@@ -199,7 +209,10 @@ bool IdentityChangeModel::startAction(const QString &roomId,
                                       QStringLiteral("invalid"));
         return false;
     }
-    const quint64 opId = ++m_nextOpId;
+    // Keep model ids out of the client's small sequential operation range so
+    // a generic identity envelope cannot be mistaken for display-name work.
+    constexpr quint64 kOpIdBase = quint64(1) << 40;
+    const quint64 opId = kOpIdBase + (++m_nextOpId);
     m_pending.insert(opId, PendingAction{roomId, userId, action});
     ++m_pendingRevision;
     Q_EMIT pendingActionChanged(roomId, userId);
@@ -330,5 +343,5 @@ void IdentityChangeModel::applyEvent(const QVariantMap &event)
         room.failureCategory.clear();
         room.state = Ready;
     }
-    Q_EMIT warningsChanged(roomId);
+    notifyWarningsChanged(roomId);
 }

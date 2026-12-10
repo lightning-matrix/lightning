@@ -1280,6 +1280,12 @@ private:
         handleRustEvent(event, m_lifecycle.activeGeneration());
     }
 
+    void markPendingIdentityActionForTest(quint64 opId)
+    {
+        if (opId != 0)
+            m_pendingIdentityActions.insert(opId);
+    }
+
     // Drives the same admission/terminal path as the wrappers without a live
     // Rust handle; typed and generic events still enter through handleRustEvent.
     quint64 admitOperationForTest(quint64 opId,
@@ -1583,6 +1589,9 @@ private:
     // close. The Rust registry also ref-counts view_open/view_close calls.
     QHash<QString, int> m_roomViewRefs;
     QHash<QString, QPair<quint64, quint64>> m_identityWarningsBindings;
+    // Pin/withdraw ids come from the model and are not ledger operations, so
+    // a generic failure envelope must still be routed to their outcome.
+    QSet<quint64> m_pendingIdentityActions;
     quint64 m_staleDiffGeneration = 0;
     int m_staleDiffCount = 0;
     static constexpr int kMaxRecentRedactions = 512;

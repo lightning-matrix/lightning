@@ -2101,27 +2101,31 @@ Rectangle {
                                     tone: "danger"
                                     label: qsTr("Banned")
                                 }
-                                StatusChip {
+                                AppButton {
                                     objectName: "memberIdentityWarningChip"
+                                    readonly property int warningsRevision:
+                                        app.identityChanges.warningsRevision
                                     readonly property string warningKind:
-                                        app.roomInfo.roomId.length > 0
+                                        warningsRevision >= 0
+                                        && app.roomInfo.roomId.length > 0
                                         ? app.identityChanges.warningKind(
                                               app.roomInfo.roomId,
                                               member.userId || "")
                                         : ""
                                     visible: warningKind.length > 0
-                                    tone: "warning"
-                                    label: warningKind === "pin_violation"
+                                    size: "sm"
+                                    storm: true
+                                    kind: "secondary"
+                                    text: warningKind === "pin_violation"
                                         ? qsTr("Identity changed")
                                         : qsTr("Verification warning")
-                                    Accessible.name: label
-                                    TapHandler {
-                                        onTapped: {
-                                            if (root.identityReview)
-                                                root.identityReview.openFor(
-                                                    app.roomInfo.roomId,
-                                                    member.userId)
-                                        }
+                                    Accessible.role: Accessible.Button
+                                    Accessible.name: text
+                                    onClicked: {
+                                        if (root.identityReview)
+                                            root.identityReview.openFor(
+                                                app.roomInfo.roomId,
+                                                member.userId)
                                     }
                                 }
                             }
