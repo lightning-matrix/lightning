@@ -96,9 +96,7 @@ public:
         QJsonObject entries;
         for (auto it = secrets.constBegin(); it != secrets.constEnd(); ++it)
             entries.insert(it.key(), it.value());
-        QJsonObject root;
-        root.insert(QLatin1String("secrets"), entries);
-        QByteArray payload = QJsonDocument(root).toJson(QJsonDocument::Compact);
+        QByteArray payload = QJsonDocument(entries).toJson(QJsonDocument::Compact);
 
         const QByteArray pathBytes = path.toUtf8();
         const QByteArray passBytes = passphrase.toUtf8();

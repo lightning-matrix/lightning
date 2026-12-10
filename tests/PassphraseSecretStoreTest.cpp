@@ -393,9 +393,11 @@ void PassphraseSecretStoreTest::theRealVaultCodecIsNotPlaintextAndOnlyOpensWithI
     const QString path = vaultPathIn(root, QStringLiteral("alice"));
     PassphraseSecretStore store(path, accountFor(QStringLiteral("acct-alice"), user));
 
-    QVERIFY(store.enroll(QStringLiteral("real vault passphrase")));
-    QVERIFY(store.storeSecret(user, QStringLiteral("accessToken"),
-                              QStringLiteral("very-secret-access-token")));
+    QVERIFY2(store.enroll(QStringLiteral("real vault passphrase")),
+             qPrintable(store.lastError()));
+    QVERIFY2(store.storeSecret(user, QStringLiteral("accessToken"),
+                               QStringLiteral("very-secret-access-token")),
+             qPrintable(store.lastError()));
     QVERIFY(store.storeSecret(user, QStringLiteral("mediaStoreKey"),
                               QString(64, QLatin1Char('a'))));
     QVERIFY(store.lock());
