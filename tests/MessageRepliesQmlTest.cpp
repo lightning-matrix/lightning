@@ -181,11 +181,15 @@ QtObject {
         property bool hideThreadReplies: false
         property string threadFilterRootId: ""
         function repliesForEvent(eventId) {
-            return [ { eventId: "$r1", sender: "@bob:example.org",
-                       senderDisplayName: "Bob", preview: "hello",
-                       timestamp: new Date(1700000000000) },
-                     { eventId: "$r2", senderDisplayName: "Carol", preview: "second",
-                       timestamp: new Date(1700000001000) } ].slice(0, replyCount)
+            const replies = [ { eventId: "$r1", sender: "@bob:example.org",
+                                senderDisplayName: "Bob", preview: "hello",
+                                timestamp: new Date(1700000000000) },
+                              { eventId: "$r2", senderDisplayName: "Carol", preview: "second",
+                                timestamp: new Date(1700000001000) } ]
+            for (let i = replies.length; i < replyCount; ++i)
+                replies.push({ eventId: "$r" + (i + 1), senderDisplayName: "Bob",
+                               preview: "another reply", timestamp: new Date(1700000002000) })
+            return replies.slice(0, replyCount)
         }
         function realRoomIdForEvent(id) { return "!fixture:mock.local" }
         function canRedactEvent(id, canOthers) { return false }
@@ -413,9 +417,23 @@ private Q_SLOTS:
         QTRY_VERIFY(repliesPopup(d) == nullptr);
     }
 
+    void keyboardActivatesARepliesRow_data()
+    {
+        QTest::addColumn<bool>("rebound");
+        QTest::addColumn<bool>("scrollAway");
+        QTest::newRow("native") << false << false;
+        QTest::newRow("shared") << true << false;
+        QTest::newRow("shared-offscreen") << true << true;
+    }
+
     void keyboardActivatesARepliesRow()
     {
+        QFETCH(bool, rebound);
+        QFETCH(bool, scrollAway);
         AppController controller(AppController::MockBackend);
+        if (rebound)
+            QCOMPARE(controller.shortcuts()->setBinding(QStringLiteral("dialog.activate"),
+                                                         QStringLiteral("Ctrl+Return")), QString());
         QVariantMap fixture = baseFixture(controller);
         fixture.insert(QStringLiteral("repliesCount"), 1);
         Delegate d;
@@ -423,6 +441,8 @@ private Q_SLOTS:
         QVERIFY(settle());
         QObject *stub = installTimelineStub(d);
         QVERIFY(stub);
+        if (scrollAway)
+            QVERIFY(stub->setProperty("replyCount", 24));
         QQuickItem *chip = find(d, "messageRepliesChip");
         QVERIFY(chip);
         d.window->requestActivate();
@@ -438,7 +458,26 @@ private Q_SLOTS:
         QTRY_VERIFY(list->hasActiveFocus());
         QCOMPARE(list->property("currentIndex").toInt(), 0);
         QVERIFY(stub->property("navigatedEventId").toString().isEmpty());
-        QTest::keyClick(d.window.get(), Qt::Key_Return);
+        const auto rowVisible = [&] {
+            auto *row = list->property("currentItem").value<QQuickItem *>();
+            if (!row || row->height() <= 0 || list->height() <= 0)
+                return false;
+            const qreal top = row->mapToItem(list, QPointF()).y();
+            return top < list->height() && top + row->height() > 0;
+        };
+        QTRY_VERIFY(rowVisible());
+        if (scrollAway) {
+            const qreal end = list->property("contentHeight").toReal() - list->height();
+            QVERIFY(end > list->height());
+            QVERIFY(list->setProperty("contentY", end));
+            QTRY_VERIFY(!rowVisible());
+            QCOMPARE(list->property("currentIndex").toInt(), 0);
+            QTest::keyClick(d.window.get(), Qt::Key_Return, Qt::ControlModifier);
+            QVERIFY(stub->property("navigatedEventId").toString().isEmpty());
+            QTRY_VERIFY(rowVisible());
+        }
+        QTest::keyClick(d.window.get(), Qt::Key_Return,
+                        rebound ? Qt::ControlModifier : Qt::NoModifier);
         QTRY_COMPARE(stub->property("navigatedEventId").toString(),
                      QStringLiteral("$r1"));
         QTRY_VERIFY(repliesPopup(d) == nullptr);
