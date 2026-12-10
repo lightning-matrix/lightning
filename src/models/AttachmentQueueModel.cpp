@@ -509,6 +509,10 @@ QString AttachmentQueueModel::preparedSourcePath(const Entry &entry) const
 {
     if (entry.localPath.isEmpty())
         return {};
+    // An owned rendition (edit, conversion, size choice) is authoritative:
+    // the admission snapshot still describes the pre-rendition bytes.
+    if (entry.converted)
+        return entry.localPath;
     return entry.artifactPath.isEmpty() ? entry.localPath : entry.artifactPath;
 }
 

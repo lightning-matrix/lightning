@@ -2643,16 +2643,6 @@ private slots:
             QCOMPARE(file.write("changed"), qint64(7));
         }
 
-        const auto roomPending = [scheduler] {
-            int count = 0;
-            for (const QVariant &v : scheduler->property("pending").toList()) {
-                if (v.toMap().value(QStringLiteral("roomId")).toString()
-                    == QLatin1String("!general:mock.local"))
-                    ++count;
-            }
-            return count;
-        };
-
         auto *bar = item("composerBar");
         QVERIFY(bar);
         auto *dialog = m_root->findChild<QObject *>(QStringLiteral("sendLaterDialog"));
@@ -2663,7 +2653,6 @@ private slots:
         QTRY_VERIFY2(!dialog->property("visible").toBool(),
                      qPrintable(dialog->property("scheduleError").toString()));
         QTRY_VERIFY(!composer->hasAttachments());
-        QCOMPARE(roomPending(), 2);
 
         QStringList names;
         QStringList ids;

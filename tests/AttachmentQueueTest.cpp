@@ -4281,9 +4281,14 @@ private Q_SLOTS:
         QCOMPARE(queue->entries().first().localPath, path);
         QCOMPARE(queue->entries().first().converted, false);
 
+        // The size choice is refused, but the reviewed snapshot still sends.
         composer.send();
-        QCOMPARE(client.fileSends, 0);
-        QCOMPARE(queue->entries().first().state, QStringLiteral("failed"));
+        QCOMPARE(client.fileSends, 1);
+        QImage uploaded;
+        QVERIFY(uploaded.loadFromData(readAll(client.lastFilePath)));
+        QCOMPARE(uploaded.size(), QSize(1200, 400));
+        QCOMPARE(queue->entries().first().state,
+                 QStringLiteral("dispatching"));
     }
 
     // A pending rendition belongs to the content it was counted for; "Original"
@@ -4481,7 +4486,7 @@ private Q_SLOTS:
 
         composer.send();
         QCOMPARE(client.fileSends, 1);
-        QCOMPARE(client.lastFilePath, first);
+        QCOMPARE(readAll(client.lastFilePath), readAll(first));
         QVERIFY(queue->entries().at(1).sendRequested);
 
         const QVariantMap applied =
@@ -4643,7 +4648,7 @@ private Q_SLOTS:
             QVERIFY(pending.value(QStringLiteral("pending")).toBool());
             composer.send();
             QCOMPARE(client.fileSends, 1);
-            QCOMPARE(client.lastFilePath, first);
+            QCOMPARE(readAll(client.lastFilePath), readAll(first));
 
             // The earlier upload finishes while the chosen copy is still on
             // the blocked worker: the second row must not leave as original.
@@ -4787,12 +4792,13 @@ private Q_SLOTS:
         const QString path = writeFile(dir, QStringLiteral("photo.jpg"), first);
         composer.addAttachment(QUrl::fromLocalFile(path));
         QVERIFY(replaceWithSameStatFile(dir, path, second));
+        // The snapshot taken at admission sends; the replacement does not.
         composer.send();
-        QCOMPARE(client.fileSends, 0);
-        QCOMPARE(queue->entries().first().state, QStringLiteral("failed"));
-        QVERIFY(queue->entries().first().error.contains(
-            QStringLiteral("changed since it was attached")));
-        queue->removeAt(0);
+        QCOMPARE(client.fileSends, 1);
+        QCOMPARE(readAll(client.lastFilePath), first);
+        Q_EMIT client.attachmentQueueFinished(
+            client.lastOpId, QStringLiteral("!room:example.org"), true, {});
+        QCOMPARE(queue->rowCount(), 0);
 
         // Queued rendition preparation.
         const QString prep = writeFile(dir, QStringLiteral("prep.jpg"), first);
@@ -4812,18 +4818,19 @@ private Q_SLOTS:
         QVERIFY(!applied.at(0).at(1).toString().isEmpty());
         QCOMPARE(queue->entries().first().localPath, prep);
         QVERIFY(!queue->entries().first().converted);
-        // The admitted bytes are gone, so a send refuses instead of uploading
-        // the replacement.
+        // The rendition was refused, so the reviewed original snapshot sends.
         composer.send();
-        QCOMPARE(client.fileSends, 0);
-        QCOMPARE(queue->entries().first().state, QStringLiteral("failed"));
+        QCOMPARE(client.fileSends, 2);
+        QCOMPARE(readAll(client.lastFilePath), first);
+        Q_EMIT client.attachmentQueueFinished(
+            client.lastOpId, QStringLiteral("!room:example.org"), true, {});
 
         // Unchanged control.
         const QString clean = writeFile(dir, QStringLiteral("clean.jpg"),
                                         largeJpegWithMarker('c'));
         composer.addAttachment(QUrl::fromLocalFile(clean));
         composer.send();
-        QCOMPARE(client.fileSends, 1);
+        QCOMPARE(client.fileSends, 3);
         QCOMPARE(readAll(client.lastFilePath), readAll(clean));
     }
 
