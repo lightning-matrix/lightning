@@ -903,6 +903,20 @@ impl RustClient {
         true
     }
 
+    /// Runs an already-admitted wrapper that publishes its typed result.
+    fn spawn_admitted_correlated_action<F>(
+        &self, mut action: CorrelatedAction, future: F,
+    ) -> bool
+    where
+        F: std::future::Future<Output = ()> + Send + 'static,
+    {
+        self.try_spawn_room_action(async move {
+            if CatchPanic::new(future).await.is_ok() {
+                action.finish_emitted();
+            }
+        })
+    }
+
     /// The download stays abortable after command-lane admission.
     // Scoped actions deliver the typed result before any additional work.
     fn spawn_scoped_correlated_action<F>(
@@ -34583,6 +34597,96 @@ mod rtc_send_outcome_tests {
         assert!(generic_terminals(&bridge).is_empty());
         assert_eq!(bridge.completions.reserved(), 0);
         assert_protected_flow_terminal(&bridge, "rtc_hands", op);
+    }
+
+    #[test]
+    fn rtc_publish_busy_refusal_leaves_no_registration_then_refresh_publishes() {
+        let rt = test_runtime();
+        let room = room_id!("!rtc-publish-rollback:localhost");
+        let (server, bridge) = mock_fixture(&rt, room);
+        rt.block_on(server.mock_room_send_state().ok(event_id!("$sent")).mount());
+        for op in 1..=COMMAND_QUEUE_CAP as u64 {
+            assert!(reserve_terminal(&bridge.command_events, op));
+        }
+        assert_eq!(
+            crate::rtc::publish_membership(
+                &bridge, room.to_string(), String::new(), "audio".to_owned(),
+                false, true, "", 94_001),
+            Err("the operation queue is busy".to_owned())
+        );
+        assert!(
+            bridge.room_action_tasks.lock().expect("pool").is_empty(),
+            "a busy publish still started its worker"
+        );
+        for op in 1..=COMMAND_QUEUE_CAP as u64 {
+            super::abandon_terminal(&bridge.command_events, op);
+        }
+        crate::rtc::publish_membership(
+            &bridge, room.to_string(), String::new(), "audio".to_owned(),
+            false, false, "", 94_002)
+            .expect("accepted refresh publish");
+        await_send(&rt, &bridge);
+        let events: Vec<_> = typed_events(&bridge, "rtc_membership_published")
+            .into_iter()
+            .filter(|event| event["op_id"].as_u64() == Some(94_002))
+            .collect();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["ok"], true);
+        assert_ne!(events[0]["category"], "cancelled");
+        assert!(generic_terminals(&bridge).is_empty());
+        assert_eq!(bridge.completions.reserved(), 0);
+    }
+
+    #[test]
+    fn rtc_publish_not_joined_preamble_survives_saturation() {
+        let rt = test_runtime();
+        let room = room_id!("!rtc-publish-joined:localhost");
+        let (_server, bridge) = mock_fixture(&rt, room);
+        let op = 94_010;
+        crate::rtc::publish_membership(
+            &bridge, "!absent:localhost".to_owned(), String::new(),
+            "audio".to_owned(), false, false, "", op)
+            .expect("queued not-joined refusal");
+        assert_protected_flow_terminal(&bridge, "rtc_membership_published", op);
+        let queued: Vec<_> = bridge.command_events.lock().expect("command events")
+            .iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .filter(|event| event["op_id"].as_u64() == Some(op)
+                      && event["type"] == "rtc_membership_published")
+            .collect();
+        assert_eq!(queued.len(), 1);
+        assert_eq!(queued[0]["ok"], false);
+        assert_eq!(queued[0]["category"], "not_joined");
+        assert_eq!(bridge.completions.reserved(), 0);
+    }
+
+    #[test]
+    fn rtc_publish_superseded_preamble_survives_saturation() {
+        let rt = test_runtime();
+        let room = room_id!("!rtc-publish-superseded:localhost");
+        let (server, bridge) = mock_fixture(&rt, room);
+        rt.block_on(server.mock_room_send_state().ok(event_id!("$sent")).mount());
+        let room_id = room.to_string();
+        crate::rtc::publish_membership(
+            &bridge, room_id.clone(), String::new(), "audio".to_owned(),
+            false, true, "", 94_020)
+            .expect("accepted fresh publish");
+        let op = 94_021;
+        crate::rtc::publish_membership(
+            &bridge, room_id, String::new(), "audio".to_owned(),
+            false, false, "", op)
+            .expect("queued superseded refusal");
+        assert_protected_flow_terminal(&bridge, "rtc_membership_published", op);
+        let queued: Vec<_> = bridge.command_events.lock().expect("command events")
+            .iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .filter(|event| event["op_id"].as_u64() == Some(op)
+                      && event["type"] == "rtc_membership_published")
+            .collect();
+        assert_eq!(queued.len(), 1);
+        assert_eq!(queued[0]["ok"], false);
+        assert_eq!(queued[0]["category"], "cancelled");
+        await_send(&rt, &bridge);
     }
 }
 

@@ -68,6 +68,8 @@ void RtcController::setClient(MatrixClient *client)
     if (m_client) {
         connect(m_client, &MatrixClient::rtcSessionReceived, this,
                 &RtcController::onSessionReceived);
+        connect(m_client, &MatrixClient::rtcSessionReadFailed, this,
+                &RtcController::onSessionReadFailed);
         connect(m_client, &MatrixClient::rtcSessionChanged, this,
                 &RtcController::onSessionPoked);
         connect(m_client, &MatrixClient::rtcTransportsReceived, this,
@@ -527,6 +529,19 @@ void RtcController::flushPokes()
     }
     if (!m_pokedRooms.isEmpty() && m_pokeCoalesceMs > 0)
         m_pokeTimer.start(m_pokeCoalesceMs);
+}
+
+void RtcController::onSessionReadFailed(quint64 opId, const QString &roomId,
+                                        const QString &category)
+{
+    Q_UNUSED(roomId)
+    Q_UNUSED(category)
+    const auto pending = m_pendingReads.find(opId);
+    if (pending != m_pendingReads.end()) {
+        const QString pendingRoom = pending->roomId;
+        m_pendingReads.erase(pending);
+        m_roomsBeingRead.remove(pendingRoom);
+    }
 }
 
 void RtcController::onSessionReceived(quint64 opId,

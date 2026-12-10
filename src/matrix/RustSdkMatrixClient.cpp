@@ -7057,7 +7057,10 @@ void RustSdkMatrixClient::dispatchGenericOperationTerminal(
                    || settled.context.kind == QLatin1String("rtc_retract")) {
             Q_EMIT rtcMembershipRetracted(opId, false, error);
         } else if (settled.context.kind == QLatin1String("rtc_session")) {
-            qCInfo(lcRust) << "RTC session read ended without a typed answer";
+            Q_EMIT rtcSessionReadFailed(
+                opId, settled.context.roomId,
+                ok ? matrix::operations::categoryLabel(
+                         matrix::operations::Category::Unknown) : error);
         } else if (settled.context.kind == QLatin1String("rtc_media_key")) {
             Q_EMIT rtcMediaKeySent(opId, false, error, 0, 0, {});
         } else if (settled.context.kind == QLatin1String("rtc_call_reaction")) {

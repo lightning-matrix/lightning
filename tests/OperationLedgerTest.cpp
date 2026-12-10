@@ -2827,6 +2827,30 @@ private Q_SLOTS:
         QCOMPARE(sendFinished.count(), 1);
     }
 
+    void rtcSessionReadFailedUsesTheAdmittedRoom()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QCOMPARE(client.admitOperationForTest(
+                     88, matrix::operations::Family::Calls,
+                     QStringLiteral("rtc_session"),
+                     QStringLiteral("!room:example.org")),
+                 88ull);
+        QSignalSpy failed(&client, &MatrixClient::rtcSessionReadFailed);
+        deliver(client, genericOutcome(88, QStringLiteral("calls"),
+                                       QStringLiteral("panicked")));
+        QCOMPARE(failed.count(), 1);
+        QCOMPARE(failed.at(0).at(0).toULongLong(), 88ull);
+        QCOMPARE(failed.at(0).at(1).toString(),
+                 QStringLiteral("!room:example.org"));
+        QCOMPARE(failed.at(0).at(2).toString(), QStringLiteral("panicked"));
+        deliver(client, genericOutcome(88, QStringLiteral("calls"),
+                                       QStringLiteral("panicked")));
+        QCOMPARE(failed.count(), 1);
+        QCOMPARE(client.operationDiagnosticsForTest().duplicate, 1ull);
+    }
+
     void rtcGenericFailureUsesTheFamilySignal()
     {
         SettingsManager settings;

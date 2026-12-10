@@ -2170,6 +2170,8 @@ Q_SIGNALS:
                           const QVariantList &hands);
     void rtcHandsReadFailed(quint64 opId, const QString &roomId,
                             const QString &category);
+    void rtcSessionReadFailed(quint64 opId, const QString &roomId,
+                              const QString &category);
     void rtcMembershipPublished(quint64 opId, bool ok, const QString &category,
                                 const QString &eventId,
                                 const QString &delayId,

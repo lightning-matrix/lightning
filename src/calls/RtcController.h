@@ -167,6 +167,8 @@ Q_SIGNALS:
 
 private Q_SLOTS:
     void onSessionReceived(quint64 opId, const RtcSessionData &session);
+    void onSessionReadFailed(quint64 opId, const QString &roomId,
+                             const QString &category);
     void onSessionPoked(const QString &roomId);
     void onTransportsReceived(quint64 opId, bool serverAnswered,
                               const QString &category,
