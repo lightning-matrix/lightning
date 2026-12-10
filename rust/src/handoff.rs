@@ -2005,9 +2005,18 @@ mod tests {
                 .bootstrap_cross_signing(None)
                 .await
                 .expect("bootstrap the owner identity");
-            for client in [&src, &tgt, &src, &tgt] {
+            for client in [&src, &tgt] {
                 server.mock_sync().ok_and_run(client, |_| {}).await;
             }
+            for client in [&tgt, &src, &tgt, &src] {
+                server
+                    .mock_sync()
+                    .ok_and_run(client, |builder| {
+                        builder.add_change_device(user);
+                    })
+                    .await;
+            }
+            let _ = src.encryption().request_user_identity(user).await;
             let tgt_device = src
                 .encryption()
                 .get_device(user, device_id!("TARGET"))
@@ -2023,6 +2032,7 @@ mod tests {
                     })
                     .await;
             }
+            let _ = tgt.encryption().request_user_identity(user).await;
             let (_, src_own, src_peer) =
                 cross_signed_devices(&src, user.as_str(), "SOURCE", "TARGET")
                     .await
