@@ -1256,7 +1256,9 @@ mod tests {
         let mut evicted = None;
         for i in 0..MAX_PENDING_UTDS {
             let newer = EventId::parse(format!("$new{i}:hs")).unwrap();
-            if let Some((evicted_room, evicted_id)) = notify.remember_utd(room, &newer, false) {
+            if let (_, Some((evicted_room, evicted_id))) =
+                notify.remember_utd(room, &newer, false)
+            {
                 evicted = Some((evicted_room, evicted_id));
             }
         }
