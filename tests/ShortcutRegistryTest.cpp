@@ -376,10 +376,13 @@ private Q_SLOTS:
                 == ShortcutRegistry::MessageSelectionContext)
                 selection.append(id);
         }
-        QCOMPARE(selection.size(), 20);
+        QCOMPARE(selection.size(), 21);
         for (const QString &id : selection) {
             const QString seq = registry.sequenceFor(id);
-            QCOMPARE(bySequence.value(seq).size(), 1);
+            if (id == QStringLiteral("timeline.focusComposerFromSelection"))
+                QCOMPARE(bySequence.value(seq).size(), 3);
+            else
+                QCOMPARE(bySequence.value(seq).size(), 1);
             if (id != QStringLiteral("timeline.copyMessageText")
                 && !seq.startsWith(QStringLiteral("Shift+")))
                 QVERIFY2(!seq.contains(QLatin1Char('+')), qPrintable(id + QStringLiteral(" ") + seq));
@@ -603,6 +606,13 @@ private Q_SLOTS:
             if (id == QStringLiteral("dialog.close"))
                 continue;
             const int ctx = registry.data(idx, ShortcutRegistry::ContextRole).toInt();
+            // Esc is mode-scoped in the composers and on the timeline: the
+            // find bar and panels are not listening there.
+            if (seq == QStringLiteral("Esc")
+                && (ctx == ShortcutRegistry::ComposerInsertContext
+                    || ctx == ShortcutRegistry::ComposerNormalContext
+                    || id == QStringLiteral("timeline.focusComposerFromSelection")))
+                continue;
             if ((ctx == ShortcutRegistry::MessageSelectionContext
                  || ctx == ShortcutRegistry::MessageMenuContext)
                 && (seq == QStringLiteral("R") || seq == QStringLiteral("T")
@@ -766,6 +776,14 @@ private Q_SLOTS:
                 continue;
             }
             ++checkedRows;
+            if (registry.data(idx, ShortcutRegistry::ContextRole).toInt()
+                    == ShortcutRegistry::ComposerInsertContext
+                || registry.data(idx, ShortcutRegistry::ContextRole).toInt()
+                       == ShortcutRegistry::ComposerNormalContext) {
+                QCOMPARE(seq, QStringLiteral("Esc"));
+                QVERIFY(registry.validationError(id, seq).isEmpty());
+                continue;
+            }
             const QKeySequence parsed =
                 QKeySequence::fromString(seq, QKeySequence::PortableText);
             QVERIFY2(parsed.count() == 1,
@@ -1028,7 +1046,9 @@ private Q_SLOTS:
                                QStringLiteral("Ctrl+C"),
                                QStringLiteral("Ctrl+K"),
                                QStringLiteral("Ctrl+Shift+G"),
-                               QStringLiteral("Ctrl+U") }));
+                               QStringLiteral("Ctrl+U"),
+                               QStringLiteral("Esc") }));
+        QCOMPARE(idsBySequence.value(QStringLiteral("Esc")).size(), 3);
         QCOMPARE(idsBySequence.value(QStringLiteral("Ctrl+U")).size(), 2);
         QCOMPARE(idsBySequence.value(QStringLiteral("Ctrl+C")).size(), 2);
         QCOMPARE(idsBySequence.value(QStringLiteral("Ctrl+K")).size(), 2);
@@ -1949,11 +1969,11 @@ private Q_SLOTS:
         QCOMPARE(registry.sequenceFor(normal), QStringLiteral("Ctrl+["));
         QCOMPARE(registry.conflictCount(), 0);
 
-        // Inside one mode a chosen key is still unique.
-        QCOMPARE(registry.setBinding(insert, QStringLiteral("Ctrl+]")),
+        // The modes are exclusive, so the same key is still allowed there.
+        QCOMPARE(registry.setBinding(normal, QStringLiteral("Ctrl+]")),
                  QString());
-        QVERIFY(!registry.validationError(normal, QStringLiteral("Ctrl+]"))
-                     .isEmpty());
+        QCOMPARE(registry.validationError(insert, QStringLiteral("Ctrl+]")),
+                 QString());
 
         // Only Insert supports the two-key entry sequence.
         QCOMPARE(registry.validationError(insert, QStringLiteral("J, K")),
@@ -1973,6 +1993,8 @@ private Q_SLOTS:
         QCOMPARE(registry.setBinding(QStringLiteral("composer.code"),
                                      QStringLiteral("Ctrl+Alt+B")), QString());
         QVERIFY(!registry.validationError(insert, QStringLiteral("Ctrl+Alt+B"))
+                     .isEmpty());
+        QVERIFY(!registry.validationError(normal, QStringLiteral("Ctrl+Alt+B"))
                      .isEmpty());
     }
 

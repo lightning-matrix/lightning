@@ -227,6 +227,8 @@ ApplicationWindow {
 
     void cleanup()
     {
+        m_controller->settings()->setVimShowModeBadge(true);
+        m_controller->shortcuts()->resetAll();
         delete m_window;
         delete m_engine;
         delete m_controller;
@@ -434,6 +436,7 @@ ApplicationWindow {
     {
         m_controller->settings()->setVimComposer(true);
         m_controller->settings()->setVimShowModeBadge(false);
+        m_controller->settings()->setComposerMode(QStringLiteral("markdown"));
         openThreadPanel();
         auto *editor = item("threadComposerInput");
         auto *badge = item("threadVimMode");
@@ -458,6 +461,7 @@ ApplicationWindow {
         QCOMPARE(m_controller->shortcuts()->setBinding(
                      QStringLiteral("composer.vimInsertEscape"),
                      QStringLiteral("Ctrl+[")), QString());
+        m_controller->settings()->setComposerMode(QStringLiteral("markdown"));
         openThreadPanel();
         auto *editor = item("threadComposerInput");
         QVERIFY(editor);

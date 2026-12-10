@@ -111,11 +111,15 @@ private Q_SLOTS:
     void cleanup()
     {
         m_controller->settings()->setVimComposer(false);
+        m_controller->settings()->setVimShowModeBadge(true);
+        m_controller->shortcuts()->resetAll();
     }
 
     void cleanupTestCase()
     {
         m_controller->settings()->setVimComposer(false);
+        m_controller->settings()->setVimShowModeBadge(true);
+        m_controller->shortcuts()->resetAll();
         delete m_root;
         delete m_controller;
     }
