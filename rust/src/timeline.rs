@@ -1196,9 +1196,11 @@ impl TimelineRegistry {
         if event_id.is_empty() {
             return Ok(0);
         }
+        let edit_suffix = format!("#edit:{event_id}");
         let owned = |key: &str| {
             key == event_id
                 || key.strip_prefix(event_id).is_some_and(|rest| rest.starts_with('#'))
+                || key.ends_with(&edit_suffix)
         };
         let mut sources = self.media_sources.lock()
             .map_err(|_| "media registry unavailable".to_owned())?;
@@ -11633,6 +11635,20 @@ mod gallery_tests {
         for key in ["$ab", "$b"] {
             assert!(registry.media_source(key, false).is_some());
             assert!(registry.encrypted_room_media.lock().unwrap().private.contains(key));
+        }
+    }
+
+    #[test]
+    fn event_media_release_by_edit_id_drops_the_root_edit_key() {
+        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+        let uri = "mxc://sable.example/shared-edit";
+        for key in ["$root", "$root#item1", "$root#edit:$edit", "$ab"] {
+            registry.remember_media("!media:localhost", key.to_owned(), media_at(uri));
+        }
+        assert_eq!(registry.release_event_media("$edit").unwrap(), 1);
+        assert!(registry.media_source("$root#edit:$edit", false).is_none());
+        for key in ["$root", "$root#item1", "$ab"] {
+            assert!(registry.media_source(key, false).is_some());
         }
     }
 

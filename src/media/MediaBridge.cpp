@@ -87,10 +87,13 @@ QString mxcCacheKey(const QString &mxc, int size)
 // Media keys are event ids, sometimes with a `#itemN` or `#edit:<id>` suffix.
 bool mediaKeyBelongsToEvent(const QString &mediaKey, const QString &eventId)
 {
+    if (eventId.isEmpty())
+        return false;
     return mediaKey == eventId
         || (mediaKey.size() > eventId.size()
             && mediaKey.startsWith(eventId)
-            && mediaKey.at(eventId.size()) == QLatin1Char('#'));
+            && mediaKey.at(eventId.size()) == QLatin1Char('#'))
+        || mediaKey.endsWith(QStringLiteral("#edit:") + eventId);
 }
 
 // Save and copy take a timeline media key or, for a room or user picture, its
@@ -3090,13 +3093,17 @@ void MediaBridge::invalidateEvent(const QString &roomId, const QString &eventId)
         m_pinnedPlayables.remove(key);
     }
     QStringList failedScratch;
+    int removedScratch = 0;
     for (auto it = m_playableFiles.begin(); it != m_playableFiles.end();) {
         if (!cacheKeyBelongsToEvent(it.key(), eventId)) {
             ++it;
             continue;
         }
-        if (removePrivateScratchFile(it.value()) == ScratchRemoval::Failed)
+        const ScratchRemoval outcome = removePrivateScratchFile(it.value());
+        if (outcome == ScratchRemoval::Failed)
             failedScratch.append(it.value());
+        else if (outcome == ScratchRemoval::Removed)
+            ++removedScratch;
         m_playableSizes.remove(it.key());
         m_playableLru.removeAll(it.key());
         it = m_playableFiles.erase(it);
@@ -3106,8 +3113,11 @@ void MediaBridge::invalidateEvent(const QString &roomId, const QString &eventId)
             ++it;
             continue;
         }
-        if (removePrivateScratchFile(it.value()) == ScratchRemoval::Failed)
+        const ScratchRemoval outcome = removePrivateScratchFile(it.value());
+        if (outcome == ScratchRemoval::Failed)
             failedScratch.append(it.value());
+        else if (outcome == ScratchRemoval::Removed)
+            ++removedScratch;
         m_animatedSizes.remove(it.key());
         m_animatedLru.removeAll(it.key());
         it = m_animatedFiles.erase(it);
@@ -3131,7 +3141,9 @@ void MediaBridge::invalidateEvent(const QString &roomId, const QString &eventId)
         qCWarning(lcMedia) << "media eviction refused keys=" << report.keys
                            << "queued=" << report.queued
                            << "failures=" << report.failures;
-    } else {
+    } else if (report.keys > 0 || dropped > 0 || droppedArtwork > 0
+               || removedScratch > 0 || !claims.media.isEmpty()
+               || !claims.stars.isEmpty() || !claims.saves.isEmpty()) {
         qCInfo(lcMedia) << "media invalidated keys=" << report.keys
                         << "queued=" << report.queued << "cached=" << dropped
                         << "artwork=" << droppedArtwork;

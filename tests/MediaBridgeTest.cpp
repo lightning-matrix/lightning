@@ -5223,6 +5223,72 @@ true),
         QCOMPARE(after.readAll(), exported);
     }
 
+    void invalidateEventOfAnEditDropsTheRootEditKey()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        const QString root = QStringLiteral("$root");
+        const QString edit = QStringLiteral("$edit");
+        const QString editKey = root + QStringLiteral("#edit:") + edit;
+        const QString other = QStringLiteral("$other");
+        QSignalSpy cached(&bridge, &MediaBridge::mediaCached);
+        QSignalSpy star(&bridge, &MediaBridge::mediaBytesForStar);
+        QSignalSpy playable(&bridge, &MediaBridge::playableMediaReady);
+
+        QCOMPARE(bridge.mediaSource(editKey, QStringLiteral("full")), QString());
+        QCOMPARE(bridge.mediaSource(other, QStringLiteral("full")), QString());
+        const quint64 editOp = client.fetches.at(0).opId;
+        const quint64 otherOp = client.fetches.at(1).opId;
+        bridge.fetchFullForStar(editKey);
+        QCOMPARE(client.fetches.size(), 3);
+        const quint64 staleOp = client.fetches.at(2).opId;
+        QByteArray ogg = QByteArrayLiteral("OggS");
+        ogg.resize(2048, '\1');
+        client.succeed(editOp, ogg, QStringLiteral("audio/ogg"));
+        client.succeed(otherOp, pngBytes());
+        QVERIFY(!bridge.cachedBytes(QStringLiteral("full:") + editKey).isEmpty());
+        QVERIFY(!bridge.cachedBytes(QStringLiteral("full:") + other).isEmpty());
+
+        QImage artwork(16, 16, QImage::Format_RGB32);
+        artwork.fill(Qt::blue);
+        QVERIFY(!bridge.audioArtworkSource(editKey,
+                                           QVariant::fromValue(artwork))
+                     .isEmpty());
+        QVERIFY(!bridge.audioArtworkSource(other, QVariant::fromValue(artwork))
+                     .isEmpty());
+        const auto artworkKey = [](const QString &mediaKey) {
+            return QStringLiteral("artwork:")
+                + QString::fromLatin1(QCryptographicHash::hash(
+                      mediaKey.toUtf8(), QCryptographicHash::Sha256).toHex());
+        };
+        QVERIFY(!bridge.cachedArtwork(artworkKey(editKey)).isNull());
+        QVERIFY(!bridge.cachedArtwork(artworkKey(other)).isNull());
+
+        QCOMPARE(bridge.playableSource(editKey), QString());
+        QVERIFY(waitForPlayableCount(playable, 1));
+        const QString path =
+            QUrl(bridge.playableSource(editKey)).toLocalFile();
+        QVERIFY(QFileInfo::exists(path));
+
+        bridge.invalidateEvent(QStringLiteral("!room:mock"), edit);
+
+        QVERIFY(bridge.cachedBytes(QStringLiteral("full:") + editKey).isEmpty());
+        QVERIFY(bridge.cachedArtwork(artworkKey(editKey)).isNull());
+        QVERIFY(!QFileInfo::exists(path));
+        QCOMPARE(star.count(), 1);
+        QVERIFY(!star.first().at(1).toBool());
+        QCOMPARE(star.first().at(3).toString(), QStringLiteral("removed"));
+        QVERIFY(!bridge.cachedBytes(QStringLiteral("full:") + other).isEmpty());
+        QVERIFY(!bridge.cachedArtwork(artworkKey(other)).isNull());
+
+        cached.clear();
+        client.succeed(staleOp, pngBytes());
+        QCOMPARE(cached.count(), 0);
+        QCOMPARE(star.count(), 1);
+        QVERIFY(bridge.cachedBytes(QStringLiteral("full:") + editKey).isEmpty());
+    }
+
     void onlyTheBridgesOwnFilesCanBeHeld()
     {
         FakeClient client;

@@ -309,7 +309,8 @@ FocusScope {
             var key = root.mediaKey
             if (key === eventId
                     || (key.length > eventId.length
-                        && key.indexOf(eventId + "#") === 0))
+                        && key.indexOf(eventId + "#") === 0)
+                    || key.slice(-(6 + eventId.length)) === "#edit:" + eventId))
                 root.resetPlayback()
         }
     }
