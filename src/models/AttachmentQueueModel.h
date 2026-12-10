@@ -306,6 +306,6 @@ private:
     std::shared_ptr<lightning::WorkPermits> m_workPermits;
     quint64 m_folderPermitRequest = 0;
     quint64 m_archivePermitRequest = 0;
-    QHash<QString, quint64> m_stripPermitRequests;
+    QHash<QString, lightning::WorkPermits::QueuedRequest> m_stripPermitRequests;
     int m_nextEditRequest = 1;
 };

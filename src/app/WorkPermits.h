@@ -90,6 +90,26 @@ public:
     void promote(quint64 id);
     void cancel(quint64 id);
 
+    struct QueuedRequest
+    {
+        std::shared_ptr<WorkPermits> owner;
+        quint64 id = 0;
+
+        explicit operator bool() const { return bool(owner); }
+
+        void promote() const
+        {
+            if (owner)
+                owner->promote(id);
+        }
+
+        void cancel() const
+        {
+            if (owner)
+                owner->cancel(id);
+        }
+    };
+
 private:
     struct Waiter
     {

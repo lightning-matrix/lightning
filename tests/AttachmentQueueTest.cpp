@@ -3857,8 +3857,16 @@ private Q_SLOTS:
         QVERIFY(AttachmentQueueModel::clipboardImage(&empty).isNull());
     }
 
+    void pressingSendPromotesOnlyTheRequestedArtifact_data()
+    {
+        QTest::addColumn<bool>("clearPolicy");
+        QTest::newRow("same-owner") << false;
+        QTest::newRow("owner-detached") << true;
+    }
+
     void pressingSendPromotesOnlyTheRequestedArtifact()
     {
+        QFETCH(bool, clearPolicy);
         FakeClient client;
         MessageComposer composer;
         composer.setClient(&client);
@@ -3880,6 +3888,8 @@ private Q_SLOTS:
         QCOMPARE(permits->optionalQueued(), 2);
         QCOMPARE(client.fileSends, 0);
 
+        if (clearPolicy)
+            composer.attachments()->setWorkPermits(nullptr);
         composer.send();
         QTRY_COMPARE_WITH_TIMEOUT(client.fileSends, 1, 10000);
         QCOMPARE(client.payload(), bytes);

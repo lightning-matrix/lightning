@@ -2855,6 +2855,53 @@ false, rows, threshold));
         QCOMPARE(realWarnings(warnings), QStringList{});
     }
 
+    void offlinePaginationNamesTheServerInsteadOfOfferingRetry()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(!loginAndRoomIdAt(controller,0).isEmpty());
+        const QString roomId = QStringLiteral("!general:mock.local");
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock != nullptr);
+
+        QQmlApplicationEngine engine;
+        QQuickWindow window;
+        QQuickItem *timeline = nullptr;
+        QQuickItem *root = paneWithEvents(
+            controller, engine, window, roomId,
+            textFixture(roomId, 30, QStringLiteral("offline"),
+                        QStringLiteral("body")),
+            /*paginationPages=*/10, /*viewportHeight=*/600, &timeline);
+        QVERIFY(root != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.pagination()->busy(), 5000);
+
+        mock->setConnectionStateForTest(MatrixClient::Offline);
+        mock->failNextPaginationForTest(/*transient=*/true);
+        controller.pagination()->requestNearTop();
+        QTRY_VERIFY_WITH_TIMEOUT(controller.pagination()->failed(), 5000);
+        QVERIFY(controller.pagination()->offline());
+        QCOMPARE(controller.pagination()->presentationState(),
+                 PaginationController::Failed);
+
+        auto *label = root->findChild<QQuickItem *>(
+            QStringLiteral("paginationStatusLabel"));
+        auto *retry = root->findChild<QQuickItem *>(
+            QStringLiteral("paginationRetryButton"));
+        QVERIFY2(label && retry, "the pagination pill has no status or Retry");
+        QTRY_VERIFY_WITH_TIMEOUT(label->isVisible(), 5000);
+        QVERIFY2(label->property("text").toString().contains(
+                     QStringLiteral("Offline")),
+                 qPrintable(label->property("text").toString()));
+        QVERIFY2(label->property("text").toString().contains(
+                     QStringLiteral("need the server")),
+                 qPrintable(label->property("text").toString()));
+        QVERIFY2(!retry->isVisible(),
+                 "an offline page must not offer a Retry that cannot work");
+
+        mock->setConnectionStateForTest(MatrixClient::Syncing);
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.pagination()->offline(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(retry->isVisible(), 5000);
+    }
+
     void populatedEncryptedTimelineRemainsResponsive()
     {
         AppController controller(AppController::MockBackend);

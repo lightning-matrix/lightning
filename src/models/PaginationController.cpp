@@ -72,6 +72,8 @@ void PaginationController::setClient(MatrixClient *client)
                 this, &PaginationController::onTimelineReset);
         connect(m_client, &MatrixClient::loggedOut,
                 this, &PaginationController::onLoggedOut);
+        connect(m_client, &MatrixClient::connectionStateChanged, this,
+                [this] { emitStateChanged(); });
     }
     emitStateChanged();
 }
@@ -201,6 +203,12 @@ bool PaginationController::failed() const
     return m_client && !m_roomId.isEmpty()
         && !m_autoRetryTimer.isActive()
         && m_client->paginationFailed(m_roomId);
+}
+
+bool PaginationController::offline() const
+{
+    return failed() && m_client
+        && m_client->connectionState() == MatrixClient::Offline;
 }
 
 PaginationController::PresentationState PaginationController::presentationState() const
@@ -730,6 +738,7 @@ void PaginationController::handlePaginationStateChanged(const QString &roomId)
         if ((failedReason == Reason::ViewportFill
              || failedReason == Reason::AutomaticRetry)
             && m_initialHistoryRequested
+            && !offline()
             && m_client->paginationFailureTransient(m_roomId)
             && m_autoRetryAttempts < m_maxAutomaticRetries) {
             scheduleAutomaticRetry();

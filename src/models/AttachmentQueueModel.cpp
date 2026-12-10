@@ -97,8 +97,8 @@ void AttachmentQueueModel::prioritizeSendPreparation(const Entry &entry)
         m_artifacts->prioritize(entry.artifactId);
     if (!entry.posterPending)
         return;
-    if (const quint64 request = m_stripPermitRequests.value(entry.posterTag))
-        m_workPermits->promote(request);
+    if (const auto request = m_stripPermitRequests.value(entry.posterTag))
+        request.promote();
     else if (m_posterExtractor)
         m_posterExtractor->prioritize(entry.posterTag);
 }
@@ -742,10 +742,7 @@ void AttachmentQueueModel::cancelPosterJob(const Entry &entry)
     if (!entry.posterPending || entry.posterTag.isEmpty())
         return;
     if (!entry.stripMode.isEmpty()) {
-        if (m_workPermits) {
-            if (const quint64 request = m_stripPermitRequests.take(entry.posterTag))
-                m_workPermits->cancel(request);
-        }
+        m_stripPermitRequests.take(entry.posterTag).cancel();
         if (const auto flag = m_stripJobs.take(entry.posterTag))
             flag->store(true);
         return;
@@ -863,7 +860,7 @@ void AttachmentQueueModel::startStripJob(const Entry &entry)
     }
     const quint64 request = m_workPermits->request(entry.sendRequested, launch);
     if (m_workPermits->isQueued(request))
-        m_stripPermitRequests.insert(tag, request);
+        m_stripPermitRequests.insert(tag, {m_workPermits, request});
 }
 
 void AttachmentQueueModel::finishStrip(const QString &tag,

@@ -139,6 +139,9 @@ public:
     Q_INVOKABLE void retry(const QString &cacheKey);
     Q_INVOKABLE int failureRetrySeconds(const QString &cacheKey) const;
     void setFailureRetryMsForTest(qint64 ms) { m_failureRetryMs = ms; }
+    // kind: 1 thumb, 2 list_thumb, 0 full; same classes mediaSource() asks for.
+    void cacheMediaForTest(const QString &mediaKey, int kind,
+                           const QByteArray &bytes);
 
     Q_INVOKABLE void checkInflightTimeouts();
     void setInflightTimeoutMsForTest(qint64 ms) { m_inflightTimeoutMs = ms; }
@@ -289,6 +292,7 @@ private:
     void promoteQueuedRequest(const QString &cacheKey, int priority,
                               int timeoutClass);
     int heavyInflightCount() const;
+    int saveInflightCount() const;
     // A homeserver that cannot thumbnail may return the original media under
     // the parent's mimetype, so the bytes decide whether it may enter the image
     // path.
@@ -488,6 +492,7 @@ private:
     bool m_prefetchAllowed = true;
     static constexpr int kMaxConcurrent = 8;
     static constexpr int kMaxHeavyConcurrent = 6;
+    static constexpr int kMaxConcurrentSaves = 4;
     static constexpr int kInteractiveReserve = 1;
     static constexpr int kMaxFailureMarks = 512;
     static constexpr int kMaxParked = 512;

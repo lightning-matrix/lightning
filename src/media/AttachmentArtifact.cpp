@@ -365,7 +365,7 @@ void AttachmentArtifactStore::enqueueJob(const QString &id, quint64 revision,
     }
     const quint64 request = m_permits->request(false, dispatch);
     if (m_permits->isQueued(request))
-        m_permitRequests.insert(job.serial, request);
+        m_permitRequests.insert(job.serial, {m_permits, request});
 }
 
 void AttachmentArtifactStore::setWorkPermits(
@@ -376,13 +376,11 @@ void AttachmentArtifactStore::setWorkPermits(
 
 void AttachmentArtifactStore::prioritize(const QString &id)
 {
-    if (!m_permits || id.isEmpty())
+    if (id.isEmpty())
         return;
     for (auto task = m_liveTasks.cbegin(); task != m_liveTasks.cend(); ++task) {
-        if (task.value() == id) {
-            if (const quint64 request = m_permitRequests.value(task.key()))
-                m_permits->promote(request);
-        }
+        if (task.value() == id)
+            m_permitRequests.value(task.key()).promote();
     }
 }
 
@@ -516,8 +514,8 @@ bool AttachmentArtifactStore::discardEntry(const QString &id)
                 ++task;
                 continue;
             }
-            if (const quint64 request = m_permitRequests.take(task.key())) {
-                m_permits->cancel(request);
+            if (const auto request = m_permitRequests.take(task.key())) {
+                request.cancel();
                 task = m_liveTasks.erase(task);
             } else {
                 m_control->cancelled.insert(task.key());
@@ -546,8 +544,8 @@ void AttachmentArtifactStore::clearAccount()
     {
         QMutexLocker locker(&m_control->mutex);
         for (auto task = m_liveTasks.begin(); task != m_liveTasks.end();) {
-            if (const quint64 request = m_permitRequests.take(task.key())) {
-                m_permits->cancel(request);
+            if (const auto request = m_permitRequests.take(task.key())) {
+                request.cancel();
                 task = m_liveTasks.erase(task);
             } else {
                 m_control->cancelled.insert(task.key());

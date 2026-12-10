@@ -4,14 +4,18 @@
 #include "app/AutoMarkReadController.h"
 #include "app/ConversationPane.h"
 #include "app/PaneManager.h"
+#include "app/ResourcePolicy.h"
 #include "app/SettingsManager.h"
 #include "app/WorkspaceController.h"
 #include "matrix/MockMatrixClient.h"
+#include "models/AttachmentQueueModel.h"
 #include "models/MessageComposer.h"
 #include "models/ReadReceiptCoordinator.h"
 #include "models/TimelineModel.h"
 #include "notifications/NotificationContextBuilder.h"
+#include "threads/ThreadController.h"
 
+#include <QFile>
 #include <QPointer>
 #include <QQuickWindow>
 #include <QSettings>
@@ -87,6 +91,41 @@ private Q_SLOTS:
         app.setCurrentRoomId(QStringLiteral("invalid-room"));
         QCOMPARE(app.currentRoomId(), kRoomB);
         QCOMPARE(app.focusedPane()->roomId(), kRoomB);
+    }
+
+    void roomAndThreadAttachmentsInEveryPaneSharePreparationAdmission()
+    {
+        AppController app(AppController::MockBackend, false, inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        app.setCurrentRoomId(kRoomA);
+        app.workspaces()->openInNewPane(kRoomB);
+        QTRY_COMPARE(app.panes()->rowCount(), 2);
+
+        const auto permits = app.m_resourcePolicy->workPermits();
+        permits->setOptionalLimit(0);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        QFile media(directory.filePath(QStringLiteral("pending.bin")));
+        QVERIFY(media.open(QIODevice::WriteOnly));
+        QVERIFY(media.resize(17 * 1024 * 1024));
+        media.close();
+        const QUrl url = QUrl::fromLocalFile(media.fileName());
+
+        int queued = 0;
+        for (auto *pane : app.panes()->panes()) {
+            for (auto *attachments : {pane->composer()->attachments(),
+                                      pane->thread()->attachments()}) {
+                QCOMPARE(attachments->addFile(url), QString());
+                QCOMPARE(permits->optionalQueued(), ++queued);
+                QCOMPARE(permits->optionalActive(), 0);
+            }
+        }
+        QCOMPARE(queued, 4);
+        for (auto *pane : app.panes()->panes()) {
+            pane->composer()->attachments()->clearAll();
+            pane->thread()->attachments()->clearAll();
+        }
+        QCOMPARE(permits->optionalQueued(), 0);
     }
 
     void openInNewPaneOpensASecondViewAndFocusesIt()

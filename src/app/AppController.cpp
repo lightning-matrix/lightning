@@ -5636,6 +5636,7 @@ QObject *AppController::ai()
         context.client = m_client.get();
         context.media = m_mediaBridge.get();
         context.ai = m_ai.get();
+        context.localization = m_localization.get();
         context.modelFor = [this](const QString &roomId, const QString &eventId)
             -> TimelineModel * {
             ConversationPane *pane = paneForAiEvent(roomId, eventId);
@@ -5651,6 +5652,9 @@ QObject *AppController::ai()
                                         const QString &eventId)
             -> TimelineModel * {
             return aiModelForSource(scope, eventId);
+        };
+        context.isMediaHidden = [this](const QString &key) {
+            return m_mediaVisibility && m_mediaVisibility->isHidden(key);
         };
         lightning::ai::registerAvailablePreparers(*m_ai, context);
         configureDictation();

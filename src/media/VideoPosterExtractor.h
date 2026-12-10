@@ -50,7 +50,7 @@ private:
     QThread *m_thread = nullptr;
     VideoPosterWorker *m_worker = nullptr;
     std::shared_ptr<lightning::WorkPermits> m_permits;
-    QHash<QString, quint64> m_permitRequests;
+    QHash<QString, lightning::WorkPermits::QueuedRequest> m_permitRequests;
 };
 
 // The decoding half, living on the worker thread. Declared here only because

@@ -123,21 +123,20 @@ void VideoPosterExtractor::requestPoster(const QString &tag,
     }
     const quint64 request = m_permits->request(interactive, dispatch);
     if (m_permits->isQueued(request))
-        m_permitRequests.insert(tag, request);
+        m_permitRequests.insert(tag, {m_permits, request});
 }
 
 void VideoPosterExtractor::prioritize(const QString &tag)
 {
-    if (const quint64 request = m_permitRequests.value(tag))
-        m_permits->promote(request);
+    m_permitRequests.value(tag).promote();
 }
 
 void VideoPosterExtractor::cancel(const QString &tag)
 {
     if (!m_worker || tag.isEmpty())
         return;
-    if (const quint64 request = m_permitRequests.take(tag)) {
-        m_permits->cancel(request);
+    if (const auto request = m_permitRequests.take(tag)) {
+        request.cancel();
         return;
     }
     QMetaObject::invokeMethod(m_worker, [worker = m_worker, tag] {
@@ -147,8 +146,8 @@ void VideoPosterExtractor::cancel(const QString &tag)
 
 void VideoPosterExtractor::cancelPermits()
 {
-    for (const quint64 id : std::as_const(m_permitRequests))
-        m_permits->cancel(id);
+    for (const auto &request : std::as_const(m_permitRequests))
+        request.cancel();
     m_permitRequests.clear();
 }
 

@@ -1370,6 +1370,7 @@ private:
                                const QString &roomId, const QString &eventId,
                                const QString &threadRootId);
     friend class CrossAccountOpenTest;
+    friend class PaneManagerTest;
     void dispatchAccountAction(const ParkedOpen &action);
     void tryFireParkedOpen();
     void cancelParkedOpenFor(const QString &accountUserId);
