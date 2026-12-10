@@ -953,45 +953,13 @@ mod tests {
         ))
     }
 
-    fn stores_json() -> String {
-        StoreKind::ALL
-            .into_iter()
-            .map(|kind| {
-                let key = VaultStoreKey::from_key(kind, [kind as u8; 32]);
-                format!(
-                    "\"{}\":{{\"key_id\":\"{}\",\"key\":\"{}\"}}",
-                    secret_name(kind),
-                    key.key_id,
-                    encode_key_hex(&key.key)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(",")
+    fn serialized_json(account: &VaultAccount, provider: &str) -> String {
+        String::from_utf8(serialize_document(&document(account, provider)).expect("serialize"))
+            .expect("utf8")
     }
 
-    fn json_document(
-        account: &VaultAccount,
-        provider: &str,
-        stores: &str,
-        credentials: &str,
-    ) -> Vec<u8> {
-        format!(
-            concat!(
-                "{{\"format\":\"lightning-secret-vault\",\"version\":1,",
-                "\"provider_identity\":\"{}\",",
-                "\"account\":{{\"record_id\":\"{}\",\"homeserver\":\"{}\",",
-                "\"user_id\":\"{}\",\"device_id\":\"{}\"}},",
-                "\"stores\":{{{}}},\"credentials\":{{{}}}}}"
-            ),
-            provider,
-            account.record_id,
-            account.homeserver,
-            account.user_id,
-            account.device_id,
-            stores,
-            credentials
-        )
-        .into_bytes()
+    fn state_record(key_id: &str, key: &str) -> String {
+        format!("\"stateStoreKey\":{{\"key_id\":\"{key_id}\",\"key\":\"{key}\"}}")
     }
 
     #[test]
@@ -1035,7 +1003,7 @@ mod tests {
             Err(VaultError::Envelope(EnvelopeError::BindingMismatch))
         ));
 
-        let mismatched = json_document(&second, PROVIDER, &stores_json(), "{}");
+        let mismatched = serialize_document(&document(&second, PROVIDER)).expect("serialize");
         let binding = binding_for(&first).expect("binding");
         let mut inner = Vec::new();
         secretenvelope::encrypt(
@@ -1045,10 +1013,11 @@ mod tests {
             &mut inner,
         )
         .expect("inner seal");
-        assert!(matches!(
-            opened(PASSPHRASE, &first, PROVIDER, &inner),
-            Err(VaultError::AccountMismatch)
-        ));
+        let err = opened(PASSPHRASE, &first, PROVIDER, &inner).err();
+        assert!(
+            matches!(&err, Some(VaultError::AccountMismatch)),
+            "unexpected {err:?}"
+        );
     }
 
     #[test]
@@ -1064,122 +1033,134 @@ mod tests {
     #[test]
     fn unsupported_versions_and_formats_are_refused() {
         let account = account("acct-version", PROVIDER);
-        let stores = stores_json();
-        let mut version = json_document(&account, PROVIDER, &stores, "{}");
-        let offset = version
-            .windows(b"\"version\":1".len())
-            .position(|window| window == b"\"version\":1")
-            .expect("version field");
-        version[offset + b"\"version\":".len()] = b'2';
-        assert!(matches!(
-            parse_document(&version),
-            Err(VaultError::UnsupportedVersion(2))
-        ));
+        let base = serialized_json(&account, PROVIDER);
 
-        let mut format = json_document(&account, PROVIDER, &stores, "{}");
-        let offset = format
-            .windows(b"lightning-secret-vault".len())
-            .position(|window| window == b"lightning-secret-vault")
-            .expect("format field");
-        format[offset] = b'L';
-        assert!(matches!(
-            parse_document(&format),
-            Err(VaultError::UnsupportedFormat)
-        ));
+        let version = base.replacen("\"version\":1", "\"version\":2", 1);
+        let err = parse_document(version.as_bytes()).err();
+        assert!(
+            matches!(&err, Some(VaultError::UnsupportedVersion(2))),
+            "unexpected {err:?}"
+        );
+
+        let format = base.replacen(
+            "\"format\":\"lightning-secret-vault\"",
+            "\"format\":\"Lightning-secret-vault\"",
+            1,
+        );
+        let err = parse_document(format.as_bytes()).err();
+        assert!(
+            matches!(&err, Some(VaultError::UnsupportedFormat)),
+            "unexpected {err:?}"
+        );
     }
 
     #[test]
     fn duplicate_and_unknown_critical_fields_are_refused() {
         let account = account("acct-duplicates", PROVIDER);
-        let stores = stores_json();
+        let base = serialized_json(&account, PROVIDER);
+        let state = VaultStoreKey::from_key(StoreKind::State, [0u8; 32]);
+        let record = state_record(&state.key_id, &encode_key_hex(&state.key));
 
-        let duplicate_root = String::from_utf8(json_document(&account, PROVIDER, &stores, "{}"))
-            .unwrap()
-            .replacen(
-                "\"format\":\"lightning-secret-vault\"",
-                "\"format\":\"lightning-secret-vault\",\"format\":\"lightning-secret-vault\"",
-                1,
-            );
-        assert!(matches!(
-            parse_document(duplicate_root.as_bytes()),
-            Err(VaultError::InvalidDocument)
-        ));
-
-        let duplicate_store = format!("{stores},{stores}");
-        assert!(matches!(
-            parse_document(&json_document(&account, PROVIDER, &duplicate_store, "{}")),
-            Err(VaultError::InvalidDocument)
-        ));
-
-        let unknown_root = String::from_utf8(json_document(&account, PROVIDER, &stores, "{}"))
-            .unwrap()
-            .replacen("\"format\":", "\"unknown_critical\":true,\"format\":", 1);
-        assert!(matches!(
-            parse_document(unknown_root.as_bytes()),
-            Err(VaultError::InvalidDocument)
-        ));
-
-        let unknown_credential = json_document(
-            &account,
-            PROVIDER,
-            &stores,
-            "\"accessToken\":\"a\",\"unknownSecret\":\"b\"",
+        let duplicate_root = base.replacen(
+            "\"format\":\"lightning-secret-vault\"",
+            "\"format\":\"lightning-secret-vault\",\"format\":\"lightning-secret-vault\"",
+            1,
         );
-        assert!(matches!(
-            parse_document(&unknown_credential),
-            Err(VaultError::InvalidDocument)
-        ));
+        let err = parse_document(duplicate_root.as_bytes()).err();
+        assert!(
+            matches!(&err, Some(VaultError::InvalidDocument)),
+            "unexpected {err:?}"
+        );
+
+        let duplicate_store =
+            base.replacen(record.as_str(), format!("{record},{record}").as_str(), 1);
+        let err = parse_document(duplicate_store.as_bytes()).err();
+        assert!(
+            matches!(&err, Some(VaultError::InvalidDocument)),
+            "unexpected {err:?}"
+        );
+
+        let unknown_root = base.replacen("\"format\":", "\"unknown_critical\":true,\"format\":", 1);
+        let err = parse_document(unknown_root.as_bytes()).err();
+        assert!(
+            matches!(&err, Some(VaultError::InvalidDocument)),
+            "unexpected {err:?}"
+        );
+
+        let unknown_store = base.replacen(
+            "\"stores\":{",
+            format!(
+                "\"stores\":{{\"unknownStoreKey\":{{\"key_id\":\"{}\",\"key\":\"{}\"}},",
+                "00".repeat(16),
+                "11".repeat(32)
+            )
+            .as_str(),
+            1,
+        );
+        let err = parse_document(unknown_store.as_bytes()).err();
+        assert!(
+            matches!(&err, Some(VaultError::InvalidDocument)),
+            "unexpected {err:?}"
+        );
+
+        let unknown_credential = base.replacen(
+            "\"credentials\":{",
+            "\"credentials\":{\"unknownSecret\":\"b\",",
+            1,
+        );
+        let err = parse_document(unknown_credential.as_bytes()).err();
+        assert!(
+            matches!(&err, Some(VaultError::InvalidDocument)),
+            "unexpected {err:?}"
+        );
     }
 
     #[test]
     fn invalid_store_key_lengths_and_fingerprints_are_refused() {
         let account = account("acct-keys", PROVIDER);
-        let stores = stores_json();
+        let base = serialized_json(&account, PROVIDER);
+        let state = VaultStoreKey::from_key(StoreKind::State, [0u8; 32]);
+        let original = state_record(&state.key_id, &encode_key_hex(&state.key));
         let key_id = "00".repeat(16);
 
-        let short = json_document(
-            &account,
-            PROVIDER,
-            &format!("\"stateStoreKey\":{{\"key_id\":\"{key_id}\",\"key\":\"abcd\"}}"),
-            "{}",
-        );
+        let short = base.replacen(original.as_str(), state_record(&key_id, "abcd").as_str(), 1);
         assert!(matches!(
             parse_document(&short),
             Err(VaultError::InvalidKey)
         ));
 
-        let wrong_fingerprint = json_document(
-            &account,
-            PROVIDER,
-            &format!(
-                "\"stateStoreKey\":{{\"key_id\":\"{key_id}\",\"key\":\"{}\"}}",
-                "11".repeat(32)
-            ),
-            "{}",
+        let wrong_fingerprint = base.replacen(
+            original.as_str(),
+            state_record(&key_id, &encode_key_hex(&state.key)).as_str(),
+            1,
         );
-        assert!(matches!(
-            parse_document(&wrong_fingerprint),
-            Err(VaultError::InvalidKey)
-        ));
+        let err = parse_document(&wrong_fingerprint).err();
+        assert!(
+            matches!(&err, Some(VaultError::InvalidKey)),
+            "unexpected {err:?}"
+        );
 
-        let wrong_kind = {
-            let state = VaultStoreKey::from_key(StoreKind::State, [7u8; 32]);
-            let crypto = VaultStoreKey::from_key(StoreKind::Crypto, [7u8; 32]);
-            json_document(
-                &account,
-                PROVIDER,
-                &format!(
-                    "\"cryptoStoreKey\":{{\"key_id\":\"{}\",\"key\":\"{}\"}}",
-                    state.key_id,
-                    encode_key_hex(&crypto.key)
-                ),
-                "{}",
+        let crypto = VaultStoreKey::from_key(StoreKind::Crypto, [1u8; 32]);
+        let crypto_record = format!(
+            "\"cryptoStoreKey\":{{\"key_id\":\"{}\",\"key\":\"{}\"}}",
+            crypto.key_id,
+            encode_key_hex(&crypto.key)
+        );
+        let wrong_kind = base.replacen(
+            crypto_record.as_str(),
+            format!(
+                "\"cryptoStoreKey\":{{\"key_id\":\"{}\",\"key\":\"{}\"}}",
+                state.key_id,
+                encode_key_hex(&state.key)
             )
-        };
-        assert!(matches!(
-            parse_document(&wrong_kind),
-            Err(VaultError::InvalidKey)
-        ));
+            .as_str(),
+            1,
+        );
+        let err = parse_document(&wrong_kind).err();
+        assert!(
+            matches!(&err, Some(VaultError::InvalidKey)),
+            "unexpected {err:?}"
+        );
     }
 
     #[test]
