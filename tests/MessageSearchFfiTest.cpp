@@ -81,6 +81,7 @@ private slots:
             mx_rust_destroy(client.m_rustHandle);
             client.m_rustHandle = nullptr;
         });
+        client.m_handleGeneration = client.m_lifecycle.beginSession();
 
         QSignalSpy search(&client, &MatrixClient::localSearchFinished);
         const quint64 opId = client.localSearch(
