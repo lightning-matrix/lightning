@@ -2382,6 +2382,264 @@ mod tests {
         }
         r.state()
     }
+
+    #[test]
+    fn an_end_and_a_newer_control_converge_in_either_order() {
+        for reverse in [false, true] {
+            let mut r = reducer(ALICE);
+            winner_control(&mut r, 5, BOB, MID_ID);
+            r.arm_follow();
+            let nonce = hex32(120);
+            request_nonce(&mut r, &nonce, 0);
+            let lease = sample_json(5, MID_ID, 1, 1_000, true, Some(reply(&nonce, ALICE)));
+            assert!(r.ingest(live(&lease, BOB, "$lease:localhost"), 100).unwrap().renewed_lease);
+            assert!(r.state().playing);
+
+            let end = end_json(6, HIGH_ID);
+            let newer = control_json(7, MID_ID, 3_000, true);
+            if reverse {
+                r.ingest(live(&newer, BOB, "$newer:localhost"), 200).unwrap();
+                r.ingest(live(&end, CAROL, "$end:localhost"), 200).unwrap();
+            } else {
+                r.ingest(live(&end, CAROL, "$end:localhost"), 200).unwrap();
+                r.ingest(live(&newer, BOB, "$newer:localhost"), 200).unwrap();
+            }
+            let state = r.state();
+            assert!(!state.ended);
+            assert_eq!(state.winning.unwrap().clock, 7);
+            assert_eq!(state.position_ms, 3_000);
+            assert!(!state.playing);
+            assert!(!state.lease_live);
+        }
+
+        for reverse in [false, true] {
+            let mut r = reducer(ALICE);
+            let end = end_json(8, MID_ID);
+            let older = control_json(7, MID_ID, 3_000, true);
+            if reverse {
+                r.ingest(live(&end, BOB, "$end:localhost"), 0).unwrap();
+                r.ingest(live(&older, BOB, "$older:localhost"), 0).unwrap();
+            } else {
+                r.ingest(live(&older, BOB, "$older:localhost"), 0).unwrap();
+                r.ingest(live(&end, BOB, "$end:localhost"), 0).unwrap();
+            }
+            assert!(r.state().ended);
+            assert_eq!(r.state().winning.unwrap().clock, 8);
+            assert!(!r.state().playing);
+        }
+    }
+
+    #[test]
+    fn malformed_playback_fields_are_rejected_without_state_change() {
+        let mut r = reducer(ALICE);
+        winner_control(&mut r, 5, BOB, MID_ID);
+        let before = r.state();
+        let seen_before = r.seen_count();
+
+        let mut mutations: Vec<Value> = Vec::new();
+        let mut control = control_json(6, MID_ID, 9_000, true);
+        control["clock"] = json!(0);
+        mutations.push(control);
+        let mut control = control_json(6, MID_ID, 9_000, true);
+        control["clock"] = json!(u64::MAX);
+        mutations.push(control);
+        let mut control = control_json(6, MID_ID, 9_000, true);
+        control["control_id"] = json!("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+        mutations.push(control);
+        let mut control = control_json(6, MID_ID, 9_000, true);
+        control["control_id"] = json!("not-hex");
+        mutations.push(control);
+        let mut control = control_json(6, MID_ID, 9_000, true);
+        control["rate_milli"] = json!(999);
+        mutations.push(control);
+        let mut control = control_json(6, MID_ID, 9_000, true);
+        control["rate_milli"] = json!("1000");
+        mutations.push(control);
+        let mut control = control_json(6, MID_ID, 9_000, true);
+        control["position_ms"] = json!(-1);
+        mutations.push(control);
+        let mut control = control_json(6, MID_ID, 9_000, true);
+        control["position_ms"] = json!(u64::MAX);
+        mutations.push(control);
+        let mut control = control_json(6, MID_ID, 9_000, true);
+        control["position_ms"] = json!(SESSION_MAX_MS + 1);
+        mutations.push(control);
+        let mut control = control_json(6, MID_ID, 9_000, true);
+        control["playing"] = json!("true");
+        mutations.push(control);
+        let mut control = control_json(6, MID_ID, 9_000, true);
+        control["source"] = json!("https://example.org/media.wav");
+        mutations.push(control);
+        let mut sample = sample_json(5, MID_ID, 1, 9_000, true, None);
+        sample["sample_seq"] = json!(-1);
+        mutations.push(sample);
+        let mut sample = sample_json(5, MID_ID, 1, 9_000, true, None);
+        sample.as_object_mut().unwrap().remove("sample_seq");
+        mutations.push(sample);
+        let mut sample = sample_json(5, MID_ID, 1, 9_000, true, None);
+        sample["position_ms"] = json!(-500);
+        mutations.push(sample);
+        let mut sample = sample_json(5, MID_ID, 1, 9_000, true, None);
+        sample["playing"] = json!(1);
+        mutations.push(sample);
+        let mut many_replies = Vec::new();
+        for index in 0..9 {
+            many_replies.push(json!({
+                "request_id": hex32(200 + index),
+                "requester_user_id": BOB,
+            }));
+        }
+        mutations.push(sample_json(5, MID_ID, 2, 9_000, true, Some(json!(many_replies))));
+        mutations.push(sample_json(
+            5,
+            MID_ID,
+            3,
+            9_000,
+            true,
+            Some(json!([{ "request_id": hex32(300), "requester_user_id": "alice" }])),
+        ));
+        mutations.push(sample_json(
+            5,
+            MID_ID,
+            4,
+            9_000,
+            true,
+            Some(json!([{ "request_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "requester_user_id": ALICE }])),
+        ));
+        mutations.push(sample_json(
+            5,
+            MID_ID,
+            5,
+            9_000,
+            true,
+            Some(json!([{ "request_id": hex32(301), "requester_user_id": ALICE, "extra": 1 }])),
+        ));
+
+        for (index, content) in mutations.iter().enumerate() {
+            let event_id = format!("$malformed-{index}:localhost");
+            assert!(
+                r.ingest(live(content, BOB, &event_id), 100).is_err(),
+                "mutation {index} was accepted"
+            );
+            assert_eq!(r.state(), before, "mutation {index} changed state");
+            assert_eq!(r.seen_count(), seen_before);
+            assert_eq!(r.candidate_count(), 1);
+        }
+    }
+
+    #[test]
+    fn replayed_event_id_with_mutated_content_is_ignored() {
+        let mut r = reducer(ALICE);
+        let first = control_json(5, MID_ID, 1_000, false);
+        r.ingest(live(&first, BOB, "$duplicate:localhost"), 0).unwrap();
+        let mutated = control_json(6, MID_ID, 9_000, true);
+        let ingest = r.ingest(live(&mutated, BOB, "$duplicate:localhost"), 0).unwrap();
+        assert!(!ingest.applied);
+        assert_eq!(r.state().winning.unwrap().clock, 5);
+        assert_eq!(r.state().position_ms, 1_000);
+        assert_eq!(r.candidate_count(), 1);
+
+        let legit = control_json(6, MID_ID, 2_000, false);
+        r.ingest(live(&legit, BOB, "$legit:localhost"), 0).unwrap();
+        assert_eq!(r.state().position_ms, 2_000);
+        assert_eq!(r.candidate_count(), 2);
+    }
+
+    #[test]
+    fn content_supplied_author_fields_are_rejected() {
+        let mut r = reducer(ALICE);
+        winner_control(&mut r, 5, BOB, MID_ID);
+        let mut control = control_json(6, MID_ID, 9_000, true);
+        control["sender"] = json!(CAROL);
+        assert!(r.ingest(live(&control, BOB, "$spoof-control:localhost"), 0).is_err());
+        let mut sample = sample_json(5, MID_ID, 1, 9_000, true, None);
+        sample["sender"] = json!(BOB);
+        sample["author"] = json!(BOB);
+        assert_eq!(
+            r.ingest(live(&sample, CAROL, "$spoof-sample:localhost"), 100),
+            Err(PlaybackError::Schema(Refusal::InvalidContent))
+        );
+        assert_eq!(r.state().winning.unwrap().sender, BOB);
+        assert_eq!(r.state().last_sample_seq, None);
+    }
+
+    #[test]
+    fn a_maximum_sample_sequence_cannot_wrap_back_to_zero() {
+        let mut r = reducer(ALICE);
+        winner_control(&mut r, 5, BOB, MID_ID);
+        let max = sample_json(5, MID_ID, u64::MAX, 1_000, true, None);
+        assert!(r.ingest(live(&max, BOB, "$max:localhost"), 100).unwrap().applied);
+        assert_eq!(r.state().last_sample_seq, Some(u64::MAX));
+
+        let wrapped = sample_json(5, MID_ID, 0, 9_000, true, None);
+        assert!(!r.ingest(live(&wrapped, BOB, "$wrapped:localhost"), 100).unwrap().applied);
+        assert_eq!(r.state().position_ms, 1_000);
+        assert_eq!(r.state().last_sample_seq, Some(u64::MAX));
+    }
+
+    #[test]
+    fn an_oversized_envelope_is_rejected_before_the_event_id_is_seen() {
+        let mut r = reducer(ALICE);
+        winner_control(&mut r, 5, BOB, MID_ID);
+        let mut over = control_json(6, MID_ID, 9_000, true);
+        over["pad"] = json!("x".repeat(61 * 1024));
+        assert_eq!(
+            r.ingest(live(&over, BOB, "$over:localhost"), 0),
+            Err(PlaybackError::Schema(Refusal::Oversized))
+        );
+        assert_eq!(r.seen_count(), 1);
+
+        let legit = control_json(6, MID_ID, 2_000, true);
+        assert!(r.ingest(live(&legit, BOB, "$over:localhost"), 0).unwrap().applied);
+        assert_eq!(r.state().position_ms, 2_000);
+    }
+
+    #[test]
+    fn shuffled_samples_converge_on_the_same_state() {
+        let samples: Vec<Value> = (1..=5u64)
+            .map(|seq| sample_json(5, MID_ID, seq, seq * 1_000, seq % 2 == 1, None))
+            .collect();
+        let mut forward = reducer(ALICE);
+        winner_control(&mut forward, 5, BOB, MID_ID);
+        for (index, sample) in samples.iter().enumerate() {
+            let event_id = format!("$s{}:localhost", index + 1);
+            forward.ingest(live(sample, BOB, &event_id), 100).unwrap();
+        }
+        let mut reversed = reducer(ALICE);
+        winner_control(&mut reversed, 5, BOB, MID_ID);
+        for (index, sample) in samples.iter().enumerate().rev() {
+            let event_id = format!("$s{}:localhost", index + 1);
+            reversed.ingest(live(sample, BOB, &event_id), 100).unwrap();
+        }
+        assert_eq!(reversed.state(), forward.state());
+        assert_eq!(forward.state().position_ms, 5_000);
+        assert_eq!(forward.state().last_sample_seq, Some(5));
+    }
+
+    #[test]
+    fn switch_account_retires_consent_candidates_and_seen_state() {
+        let mut r = reducer(ALICE);
+        winner_control(&mut r, 5, BOB, MID_ID);
+        r.arm_follow();
+        let nonce = hex32(400);
+        request_nonce(&mut r, &nonce, 0);
+
+        r.switch_account(BOB, 2);
+        let state = r.state();
+        assert!(state.winning.is_none());
+        assert!(!state.follow_armed);
+        assert!(!state.lease_live);
+        assert!(!state.playing);
+        assert_eq!(r.candidate_count(), 0);
+        assert_eq!(r.seen_count(), 0);
+        assert_eq!(r.lease_deadline_ms(), None);
+
+        let sample = sample_json(5, MID_ID, 1, 1_000, true, Some(reply(&nonce, BOB)));
+        assert_eq!(
+            r.ingest(live(&sample, BOB, "$after-switch:localhost"), 100),
+            Err(PlaybackError::NoWinner)
+        );
+    }
 }
 
 #[cfg(test)]

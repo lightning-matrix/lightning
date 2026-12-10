@@ -96,6 +96,7 @@ public:
     QString lastError() const { return m_lastError; }
     QString pendingNonce() const;
     quint64 viewGeneration() const { return m_viewGeneration; }
+    quint64 sessionGeneration() const { return m_sessionGeneration; }
     QString localControlId() const { return m_localControlId; }
     quint64 nextLocalClock() const;
     int pendingChallengeCount() const;
@@ -207,6 +208,7 @@ private:
     };
 
     qint64 now() const;
+    bool isEnded() const;
     void startTimer();
     void refreshState();
     void updatePlayback();
@@ -257,6 +259,7 @@ private:
     qint64 m_joinedAt = 0;
     bool m_loading = false;
     bool m_ended = false;
+    bool m_terminalEnded = false;
     bool m_error = false;
     bool m_disconnected = false;
     bool m_localPaused = false;
