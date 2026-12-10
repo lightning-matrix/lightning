@@ -8923,12 +8923,36 @@ pub unsafe extern "C" fn mx_rust_stickers_edit_pack(
             }
             "set_name" => stickers::PackEdit::SetName { name: arg_a },
             "set_usage" => stickers::PackEdit::SetUsage { usage: arg_a },
+            "create_user_pack" => {
+                stickers::PackEdit::CreateUserPack { name: arg_a, usage: arg_b }
+            }
             "set_body" => stickers::PackEdit::SetBody { key: arg_a, body: arg_b },
             "delete_pack" => stickers::PackEdit::DeletePack,
             "remove_pack" => stickers::PackEdit::RemovePack,
             _ => return Err("unknown pack edit".to_owned()),
         };
         stickers::edit_pack(bridge, op_id, room_id, state_key, edit, namespace)
+            .map(|_| String::new())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_stickers_save_room_pack(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    state_key: *const c_char,
+    ns: *const c_char,
+    payload_json: *const c_char,
+    op_id: u64,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        let state_key = unsafe { cstr_arg(state_key) }?;
+        let namespace_text = unsafe { cstr_arg(ns) }?;
+        let namespace = pack_namespace(&namespace_text)?;
+        let payload = unsafe { cstr_arg(payload_json) }?;
+        stickers::save_room_pack(bridge, op_id, room_id, state_key, namespace, payload)
             .map(|_| String::new())
     })
 }
