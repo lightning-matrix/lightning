@@ -2070,23 +2070,23 @@ mod tests {
 
             let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
             loop {
-                let found = bridge
+                let seen: Vec<Value> = bridge
                     .events
                     .lock()
                     .expect("bridge events")
                     .iter()
                     .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
-                    .any(|value| {
-                        value["type"] == "call_handoff_sent"
-                            && value["op_id"] == 42
-                            && value["ok"] == true
-                    });
-                if found {
+                    .collect();
+                if let Some(sent) = seen
+                    .iter()
+                    .find(|value| value["type"] == "call_handoff_sent" && value["op_id"] == 42)
+                {
+                    assert_eq!(sent["ok"], true, "the send outcome: {sent}");
                     break;
                 }
                 assert!(
                     tokio::time::Instant::now() < deadline,
-                    "the send never reported ok"
+                    "the send never reported; bridge events so far: {seen:?}"
                 );
                 tokio::time::sleep(Duration::from_millis(25)).await;
             }
