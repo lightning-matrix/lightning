@@ -89,17 +89,25 @@ QString buildModel(const QString &root, const QString &name,
     if (!QDir().mkpath(dir))
         return {};
 
+    const QString configFile = configName(real);
     const QFileInfoList files =
         QDir(real).entryInfoList(QDir::Files, QDir::Name);
     for (const QFileInfo &file : files) {
         const QString fileName = file.fileName();
         if (fileName == QLatin1String("model.json") || skip.contains(fileName))
             continue;
-        if (!QFile::link(file.absoluteFilePath(), dir + QLatin1Char('/') + fileName))
+        const QString target = dir + QLatin1Char('/') + fileName;
+        // A copied config keeps relative model paths inside this temp dir; a
+        // symlink would resolve them against the pinned store directory.
+        if (fileName == configFile) {
+            if (!QFile::copy(file.absoluteFilePath(), target))
+                return {};
+            continue;
+        }
+        if (!QFile::link(file.absoluteFilePath(), target))
             return {};
     }
 
-    const QString configFile = configName(real);
     if (!configOverride.isEmpty() && !configFile.isEmpty()) {
         QFile::remove(dir + QLatin1Char('/') + configFile);
         QFile file(dir + QLatin1Char('/') + configFile);
