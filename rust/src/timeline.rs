@@ -2929,6 +2929,9 @@ impl TimelineRegistry {
                 "state": "loading",
             }),
         );
+        let trace = crate::pagewalk::pagination_trace_enabled().then(|| {
+            crate::pagewalk::PageTrace { events: Arc::clone(&events), room_gen }
+        });
         runtime.spawn(async move {
             let walk = crate::pagewalk::walk_backwards(
                 &timeline,
@@ -2936,6 +2939,7 @@ impl TimelineRegistry {
                 crate::pagewalk::FILTERED_RUN_WALK,
                 || registry.view_current(&room_id, room_gen, lifecycle),
                 &registry.start_check_claim(&room_id, lifecycle),
+                trace.as_ref(),
             )
             .await;
             let walked_pages = walk.as_ref().map(|walk| walk.outcome.pages).unwrap_or(0);

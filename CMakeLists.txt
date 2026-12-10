@@ -213,7 +213,7 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS
     Widgets
     # Inline video/audio playback.
     Multimedia
-    # Off-thread audio preparation for local transcription.
+    # Off-GUI audio and image preparation for local AI.
     Concurrent
 )
 # Qt SVG library to rasterise SVGs the user picks to upload. Linking it makes the
@@ -1302,6 +1302,8 @@ if(LIGHTNING_ENABLE_LOCAL_AI)
         src/ai/DictationController.cpp
         src/ai/AiPreparers.h
         src/ai/AiPreparers.cpp
+        src/ai/OcrPreparer.h
+        src/ai/OcrPreparer.cpp
         src/ai/AudioPcm.h
         src/ai/AudioPcm.cpp
         src/ai/TranscriptionPreparer.h
@@ -1561,6 +1563,7 @@ set(APP_QML_FILES
     qml/ChangePasswordSection.qml
     qml/PhotoMetadataSetting.qml
     qml/StickerPacksSettings.qml
+    qml/RoomPackCreateRow.qml
     qml/RoomKeyExportSection.qml
     qml/ReportMessageDialog.qml
     qml/ForwardMessageDialog.qml
@@ -2178,6 +2181,12 @@ if(BUILD_TESTING)
                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/ai/bergamot-smoke/bergamot_smoke.py")
         set_tests_properties(bergamot-smoke PROPERTIES
             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" TIMEOUT 600)
+        # PKG-AI-03: compile/link/run against the installed library prefix.
+        add_test(NAME bergamot-link-smoke
+            COMMAND "${_bergamot_python}" -B
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/ai/bergamot-smoke/link_smoke.py")
+        set_tests_properties(bergamot-link-smoke PROPERTIES
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" TIMEOUT 1800 RUN_SERIAL TRUE)
         if(ENABLE_RUST_SDK_BACKEND)
             add_test(NAME bergamot-source-build
                 COMMAND "${_bergamot_python}" -B
@@ -2357,6 +2366,14 @@ if(BUILD_TESTING)
         set_tests_properties(ai-controller PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+        qt_add_executable(ai-ocr-test tests/AiOcrTest.cpp)
+        target_include_directories(ai-ocr-test PRIVATE src tests)
+        target_link_libraries(ai-ocr-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-ocr COMMAND ai-ocr-test)
+        set_tests_properties(ai-ocr PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
         qt_add_executable(ai-audio-pcm-test tests/AudioPcmTest.cpp)
         target_include_directories(ai-audio-pcm-test PRIVATE src)
         target_link_libraries(ai-audio-pcm-test
@@ -2477,6 +2494,18 @@ if(BUILD_TESTING)
         add_test(NAME local-ai-dictation-qml
             COMMAND local-ai-dictation-qml-test)
         set_tests_properties(local-ai-dictation-qml PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(local-ai-ocr-qml-test
+            tests/LocalAiOcrQmlTest.cpp)
+        lightning_configure_qml_test(local-ai-ocr-qml-test)
+        target_include_directories(local-ai-ocr-qml-test PRIVATE src)
+        target_compile_definitions(local-ai-ocr-qml-test PRIVATE
+            AI_MOCK_RUNTIME="$<TARGET_FILE:lightning-ai-mock>")
+        target_link_libraries(local-ai-ocr-qml-test PRIVATE Qt6::Test)
+        add_dependencies(local-ai-ocr-qml-test lightning-ai-mock)
+        add_test(NAME local-ai-ocr-qml COMMAND local-ai-ocr-qml-test)
+        set_tests_properties(local-ai-ocr-qml PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
         if(TARGET lightning-ai-tesseract-backend)
