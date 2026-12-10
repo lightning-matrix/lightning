@@ -49,6 +49,9 @@ public:
                                   const QAudioFormat &format, QObject *parent)>
             open;
         std::function<std::optional<QByteArray>(const QString &sound)> wav;
+        /// The bundled WAV, tried when the configured source cannot decode.
+        std::function<std::optional<QByteArray>(const QString &sound)>
+            bundledWav;
         std::function<void(const QString &sound, bool ready)> setReady;
         /// Whether a new stream may be opened now as far as the sound server
         /// goes (the app: PulseAudio's socket accepts and Qt is connected to
@@ -77,6 +80,7 @@ public:
     void play(const QString &sound, float gain, const QString &wanted);
     void loop(const QString &sound, float gain, const QString &wanted);
     int reloadUnusable();
+    void reloadSources();
     void stopAll();
 
     void setIdleSuspendMsForTest(int ms) { m_idleSuspendMs = ms; }

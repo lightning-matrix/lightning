@@ -7,6 +7,7 @@
 #include <QString>
 #include <QStringList>
 #include <QPair>
+#include <QVariantList>
 #include <QVector>
 
 #include <functional>
@@ -72,6 +73,7 @@ public:
         /// fine and only another menu key conflicts; window shortcuts are
         /// blocked while a popup is open, app-wide ones are not.
         MessageMenuContext = 6,
+        RepliesPopupContext = 7,
     };
     Q_ENUM(ActionContext)
 
@@ -99,6 +101,7 @@ public:
     bool anyCustomised() const;
 
     Q_INVOKABLE QString sequenceFor(const QString &actionId) const;
+    QString actionForSequence(const QString &sequence) const;
     Q_INVOKABLE QString defaultSequenceFor(const QString &actionId) const;
     Q_INVOKABLE QString descriptionFor(const QString &actionId) const;
 
@@ -125,6 +128,8 @@ public:
     Q_INVOKABLE QString dialogActionForKey(int key, int modifiers,
                                           bool copyingSelectedText = false) const;
 
+    Q_INVOKABLE QString repliesPopupActionForKey(int key, int modifiers) const;
+
     QString settingsActionForKey(int key, int modifiers,
                                  bool copyingSelectedText = false) const;
 
@@ -141,6 +146,12 @@ public:
     Q_INVOKABLE void reload();
 
     Q_INVOKABLE QStringList categories() const;
+    Q_INVOKABLE QString categoryFor(const QString &actionId) const;
+    Q_INVOKABLE QVariantList categoryOutline() const;
+
+    /// One map per action for the Settings search index, in the same order as
+    /// the model rows. Unlike the roles this is readable from JavaScript.
+    Q_INVOKABLE QVariantList searchEntries() const;
 
     /// How the windowing system numbers physical keys: xkb keycodes (X11 and
     /// Wayland), Windows set-1 scan codes, or macOS virtual key codes.

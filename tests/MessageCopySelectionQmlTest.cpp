@@ -127,6 +127,7 @@ private:
         out.root->setParentItem(out.window->contentItem());
         out.root->setWidth(640);
         out.window->show();
+        out.window->requestActivate();
         QTest::qWaitForWindowExposed(out.window.get());
         return true;
     }
@@ -255,6 +256,91 @@ private Q_SLOTS:
         QGuiApplication::clipboard()->setText(QStringLiteral("untouched"));
         QMetaObject::invokeMethod(whole, "triggered");
         QCOMPARE(QGuiApplication::clipboard()->text(), kBody);
+    }
+
+    void shiftArrowsAdjustTheSelectedTextAndCtrlCCopiesIt()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(seedTimeline(controller));
+        Delegate d;
+        QVERIFY(createDelegate(controller, d));
+        QQuickItem *body = bodyOf(d);
+        QVERIFY(body);
+        body->forceActiveFocus();
+        QTRY_VERIFY(body->hasActiveFocus());
+        QVERIFY(QMetaObject::invokeMethod(body, "select", Q_ARG(int, 6),
+                                          Q_ARG(int, 11)));
+        QCOMPARE(body->property("selectedText").toString(),
+                 QStringLiteral("brave"));
+
+        QTest::keyClick(d.window.get(), Qt::Key_Right, Qt::ShiftModifier);
+        QTRY_COMPARE(body->property("selectionEnd").toInt(), 12);
+        QCOMPARE(body->property("selectionStart").toInt(), 6);
+        QCOMPARE(body->property("selectedText").toString(),
+                 QStringLiteral("brave "));
+
+        QTest::keyClick(d.window.get(), Qt::Key_Left, Qt::ShiftModifier);
+        QTRY_COMPARE(body->property("selectionEnd").toInt(), 11);
+        QCOMPARE(body->property("selectedText").toString(),
+                 QStringLiteral("brave"));
+
+        QVERIFY(QMetaObject::invokeMethod(body, "select", Q_ARG(int, 6),
+                                          Q_ARG(int, 6)));
+        QTest::keyClick(d.window.get(), Qt::Key_Right,
+                        Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_COMPARE(body->property("selectionEnd").toInt(), 12);
+        QCOMPARE(body->property("selectionStart").toInt(), 6);
+        QCOMPARE(body->property("selectedText").toString(),
+                 QStringLiteral("brave "));
+
+        QTest::keyClick(d.window.get(), Qt::Key_Left, Qt::ShiftModifier);
+        QTRY_COMPARE(body->property("selectionEnd").toInt(), 11);
+        QCOMPARE(body->property("selectedText").toString(),
+                 QStringLiteral("brave"));
+
+        QGuiApplication::clipboard()->clear();
+        QTest::keyClick(d.window.get(), Qt::Key_C, Qt::ControlModifier);
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(),
+                     QStringLiteral("brave"));
+
+        QTest::keyClick(d.window.get(), Qt::Key_Escape);
+        QTRY_VERIFY(body->property("selectedText").toString().isEmpty());
+    }
+
+    void shiftClickExtendsTheSelectionToTheClickPoint()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(seedTimeline(controller));
+        Delegate d;
+        QVERIFY(createDelegate(controller, d));
+        QQuickItem *body = bodyOf(d);
+        QVERIFY(body);
+        QVERIFY(body->property("length").toInt() > 17);
+        body->forceActiveFocus();
+        QTRY_VERIFY(body->hasActiveFocus());
+        QVERIFY(QMetaObject::invokeMethod(body, "select", Q_ARG(int, 0),
+                                          Q_ARG(int, 5)));
+        QCOMPARE(body->property("selectedText").toString(),
+                 QStringLiteral("hello"));
+
+        QRectF targetRect;
+        QVERIFY(QMetaObject::invokeMethod(body, "positionToRectangle",
+                                          Q_RETURN_ARG(QRectF, targetRect),
+                                          Q_ARG(int, 16)));
+        const QPointF scenePoint = body->mapToScene(targetRect.center());
+        const QPointF local = body->mapFromScene(scenePoint);
+        int expected = 0;
+        QVERIFY(QMetaObject::invokeMethod(body, "positionAt",
+                                          Q_RETURN_ARG(int, expected),
+                                          Q_ARG(qreal, local.x()),
+                                          Q_ARG(qreal, local.y())));
+        QVERIFY(expected > 5);
+        QTest::mouseClick(d.window.get(), Qt::LeftButton, Qt::ShiftModifier,
+                          scenePoint.toPoint());
+        QTRY_COMPARE(body->property("selectionStart").toInt(), 0);
+        QTRY_COMPARE(body->property("selectionEnd").toInt(), expected);
+        QVERIFY(body->property("selectedText").toString()
+                    .startsWith(QStringLiteral("hello ")));
     }
 };
 

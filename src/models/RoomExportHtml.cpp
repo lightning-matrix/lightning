@@ -476,7 +476,7 @@ qsizetype HtmlWriter::beginEvent(const TimelineEvent &event,
 
     QString h;
     const QDateTime when = event.timestamp.toLocalTime();
-    if (when.isValid() && when.date() != m_lastDate) {
+    if (when.isValid() && (!m_lastDate.isValid() || when.date() > m_lastDate)) {
         if (m_dayOpen)
             h += QStringLiteral("</section>\n");
         m_lastDate = when.date();
@@ -488,9 +488,16 @@ qsizetype HtmlWriter::beginEvent(const TimelineEvent &event,
     const QString timeFormat = m_options.use24HourClock
         ? QStringLiteral("HH:mm")
         : QStringLiteral("h:mm AP");
-    const QString stamp = when.isValid()
-        ? QLocale::c().toString(when.time(), timeFormat)
-                                         : QStringLiteral("--:--");
+    const bool outOfOrder =
+        when.isValid() && m_lastDate.isValid() && when.date() < m_lastDate;
+    QString stamp = QStringLiteral("--:--");
+    if (when.isValid()) {
+        const QString clock = QLocale::c().toString(when.time(), timeFormat);
+        stamp = outOfOrder
+            ? QLocale::c().toString(when.date(), QStringLiteral("d MMM"))
+                  + QStringLiteral(", ") + clock
+            : clock;
+    }
 
     h += QStringLiteral("<article class=\"msg\" id=\"e-") + esc(event.eventId)
         + QStringLiteral("\">\n<div class=\"meta\">");

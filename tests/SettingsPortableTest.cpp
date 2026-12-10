@@ -593,6 +593,23 @@ private Q_SLOTS:
         QVERIFY(r.afterApply.pending.isEmpty());
     }
 
+    void aLostChoiceKeepsBothValuesForReview()
+    {
+        QVariantMap local = allDefaults();
+        local.insert("textScale", 110);
+        State st;
+        st.lastSynced.insert("textScale", 100);
+        st.lastTs.insert("textScale", 10);
+        st.pending.insert("textScale", 2000);
+        const MergeResult r = merge(blobOf({ { "textScale", E(135, 3000) } }), local, st, 4000);
+        QCOMPARE(r.lostChoices.size(), 1);
+        const LostChoice c = r.lostChoices.first();
+        QCOMPARE(c.name, QStringLiteral("textScale"));
+        QCOMPARE(c.local.toInt(), 110);
+        QCOMPARE(c.server.toInt(), 135);
+        QCOMPARE(c.serverTs, 3000LL);
+    }
+
     void perKeyMergeKeepsBothDevicesEdits()
     {
         QVariantMap local = allDefaults();
@@ -762,6 +779,42 @@ private Q_SLOTS:
         State clean = st;
         clean.lastSynced.remove("strictDeviceTrust");
         QVERIFY(stateFromJson(stateToJson(clean)) == clean);
+    }
+
+    void deviceProfilesKeepDisplayChoicesAndNeverPrivacy()
+    {
+        const QStringList names = deviceProfileFieldNames();
+        QVERIFY(names.contains(QStringLiteral("interfaceZoom")));
+        QVERIFY(names.contains(QStringLiteral("smoothScrolling")));
+        QVERIFY(!names.contains(QStringLiteral("messageLayout")));
+        for (const char *blocked : {"strictDeviceTrust", "keepMediaOnDevice",
+                                    "loadPreviewsInEncryptedRooms",
+                                    "notificationPreview",
+                                    "notificationPreviewEncrypted"})
+            QVERIFY2(!names.contains(QLatin1String(blocked)), blocked);
+
+        QVariantMap raw;
+        raw.insert(QStringLiteral("interfaceZoom"), 120);
+        raw.insert(QStringLiteral("messageLayout"), 2);
+        raw.insert(QStringLiteral("strictDeviceTrust"), true);
+        raw.insert(QStringLiteral("notificationPreview"), 2);
+        raw.insert(QStringLiteral("accessToken"), QStringLiteral("syt_x"));
+        QStringList ignored;
+        const QVariantMap clean = sanitizeDeviceProfile(raw, &ignored);
+        QCOMPARE(clean.size(), 1);
+        QCOMPARE(clean.value(QStringLiteral("interfaceZoom")).toInt(), 120);
+        QVERIFY(ignored.contains(QStringLiteral("strictDeviceTrust")));
+        QVERIFY(ignored.contains(QStringLiteral("notificationPreview")));
+        QVERIFY(ignored.contains(QStringLiteral("accessToken")));
+
+        QVERIFY(isProfileNameValid(QStringLiteral("Work desk")));
+        QVERIFY(!isProfileNameValid(QStringLiteral("a/b")));
+        QVERIFY(!isProfileNameValid(QString()));
+        QCOMPARE(restartRequirement(QStringLiteral("interfaceZoom")),
+                 QStringLiteral("restart"));
+        QCOMPARE(restartRequirement(QStringLiteral("theme")), QString());
+        QCOMPARE(scopeFor(QStringLiteral("interfaceZoom")), QStringLiteral("device"));
+        QCOMPARE(scopeFor(QStringLiteral("messageLayout")), QStringLiteral("account"));
     }
 
 private:

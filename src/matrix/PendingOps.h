@@ -139,10 +139,14 @@ public:
         return true;
     }
 
-    bool progress(quint64 opId)
+    // Async updates carry the bridge and lifecycle captured at admission.
+    bool progress(quint64 bridge, quint64 opId, quint64 lifecycle)
     {
+        if (bridge != m_bridge)
+            return false;
         const auto it = m_entries.find(opId);
-        if (it == m_entries.end() || it->state != State::Pending)
+        if (it == m_entries.end() || it->lifecycle != lifecycle
+            || it->state != State::Pending)
             return false;
         if (it->timing.mode == Timing::Mode::LongJob) {
             const qint64 now = clockNow();
@@ -165,9 +169,13 @@ public:
         return expired;
     }
 
-    Settled settle(quint64 opId, quint64 lifecycle, Outcome outcome)
+    Settled settle(quint64 bridge, quint64 opId, quint64 lifecycle, Outcome outcome)
     {
         Settled result;
+        if (bridge != m_bridge) {
+            result.verdict = Settlement::Stale;
+            return result;
+        }
         if (opId == 0)
             return result;
         if (m_retiredLifecycle > 0 && lifecycle <= m_retiredLifecycle) {
@@ -178,6 +186,10 @@ public:
         if (it == m_entries.end()) {
             const auto tomb = m_tombstones.constFind(opId);
             if (tomb != m_tombstones.cend()) {
+                if (tomb->lifecycle != lifecycle) {
+                    result.verdict = Settlement::Stale;
+                    return result;
+                }
                 result.verdict = tomb->state == State::Superseded
                     ? Settlement::Superseded
                     : Settlement::Duplicate;
@@ -215,10 +227,13 @@ public:
         return it->state == State::CancelRequested;
     }
 
-    bool confirmCancelled(quint64 opId)
+    bool confirmCancelled(quint64 bridge, quint64 opId, quint64 lifecycle)
     {
+        if (bridge != m_bridge)
+            return false;
         const auto it = m_entries.find(opId);
-        if (it == m_entries.end() || it->state != State::CancelRequested)
+        if (it == m_entries.end() || it->lifecycle != lifecycle
+            || it->state != State::CancelRequested)
             return false;
         const Entry entry = *it;
         m_entries.erase(it);

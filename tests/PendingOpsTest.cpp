@@ -41,7 +41,7 @@ private Q_SLOTS:
         QVERIFY(tracker.accept(1));
 
         m_now = 29999;
-        QCOMPARE(tracker.settle(1, 1, operations::Outcome::Succeeded).verdict,
+        QCOMPARE(tracker.settle(tracker.bridge(), 1, 1, operations::Outcome::Succeeded).verdict,
                  pending::Settlement::Won);
         m_now = 30000;
         QVERIFY(tracker.expire().isEmpty());
@@ -83,7 +83,7 @@ private Q_SLOTS:
         QCOMPARE(tracker.expire().size(), 1);
 
         const pending::Settled late =
-            tracker.settle(3, 4, operations::Outcome::Succeeded);
+            tracker.settle(tracker.bridge(), 3, 4, operations::Outcome::Succeeded);
         QCOMPARE(late.verdict, pending::Settlement::Late);
         QCOMPARE(late.state, pending::State::Succeeded);
         QCOMPARE(late.context.kind, QStringLiteral("link_preview"));
@@ -91,7 +91,7 @@ private Q_SLOTS:
         QCOMPARE(tracker.stateOf(3), pending::State::Succeeded);
 
         const pending::Settled duplicate =
-            tracker.settle(3, 4, operations::Outcome::Succeeded);
+            tracker.settle(tracker.bridge(), 3, 4, operations::Outcome::Succeeded);
         QCOMPARE(duplicate.verdict, pending::Settlement::Duplicate);
         QCOMPARE(tracker.stateOf(3), pending::State::Succeeded);
         QVERIFY(tracker.expire().isEmpty());
@@ -104,7 +104,7 @@ private Q_SLOTS:
         QVERIFY(tracker.accept(4));
 
         m_now = 4999;
-        QVERIFY(tracker.progress(4));
+        QVERIFY(tracker.progress(tracker.bridge(), 4, 1));
         m_now = 9998;
         QVERIFY(tracker.expire().isEmpty());
         m_now = 9999;
@@ -113,7 +113,7 @@ private Q_SLOTS:
         QCOMPARE(tracker.begin(5, 1, pending::Timing{}), pending::Admission::Accepted);
         QVERIFY(tracker.accept(5));
         m_now = 20000;
-        QVERIFY(tracker.progress(5));
+        QVERIFY(tracker.progress(tracker.bridge(), 5, 1));
         m_now = 39998;
         QVERIFY(tracker.expire().isEmpty());
         m_now = 39999;
@@ -131,7 +131,7 @@ private Q_SLOTS:
         QCOMPARE(tracker.expire().size(), 1);
         QCOMPARE(tracker.stateOf(7), pending::State::Indeterminate);
 
-        QVERIFY(!tracker.progress(7));
+        QVERIFY(!tracker.progress(tracker.bridge(), 7, 1));
         QCOMPARE(tracker.stateOf(7), pending::State::Indeterminate);
         m_now = 20000;
         QVERIFY(tracker.expire().isEmpty());
@@ -148,7 +148,7 @@ private Q_SLOTS:
         m_now = 120000;
         QVERIFY(tracker.expire().isEmpty());
         QCOMPARE(tracker.stateOf(8), pending::State::CancelRequested);
-        QVERIFY(tracker.confirmCancelled(8));
+        QVERIFY(tracker.confirmCancelled(tracker.bridge(), 8, 1));
         QCOMPARE(tracker.stateOf(8), pending::State::Cancelled);
         QVERIFY(!tracker.requestCancel(8));
 
@@ -159,16 +159,16 @@ private Q_SLOTS:
         QCOMPARE(tracker.stateOf(9), pending::State::Indeterminate);
         QVERIFY(tracker.requestCancel(9));
         QCOMPARE(tracker.stateOf(9), pending::State::CancelRequested);
-        QVERIFY(tracker.confirmCancelled(9));
+        QVERIFY(tracker.confirmCancelled(tracker.bridge(), 9, 1));
         QCOMPARE(tracker.stateOf(9), pending::State::Cancelled);
 
         QCOMPARE(tracker.begin(10, 1, pending::Timing{}), pending::Admission::Accepted);
         QVERIFY(tracker.accept(10));
-        QVERIFY(!tracker.confirmCancelled(10));
+        QVERIFY(!tracker.confirmCancelled(tracker.bridge(), 10, 1));
         QCOMPARE(tracker.stateOf(10), pending::State::Pending);
         QVERIFY(tracker.requestCancel(10));
         const pending::Settled won =
-            tracker.settle(10, 1, operations::Outcome::Succeeded);
+            tracker.settle(tracker.bridge(), 10, 1, operations::Outcome::Succeeded);
         QCOMPARE(won.verdict, pending::Settlement::Won);
         QCOMPARE(won.state, pending::State::Succeeded);
         QCOMPARE(tracker.stateOf(10), pending::State::Succeeded);
@@ -185,20 +185,20 @@ private Q_SLOTS:
         QVERIFY(tracker.supersedeRead(11));
         QCOMPARE(tracker.stateOf(11), pending::State::Superseded);
         const pending::Settled late =
-            tracker.settle(11, 2, operations::Outcome::Succeeded);
+            tracker.settle(tracker.bridge(), 11, 2, operations::Outcome::Succeeded);
         QCOMPARE(late.verdict, pending::Settlement::Superseded);
         QCOMPARE(tracker.stateOf(11), pending::State::Superseded);
 
         QCOMPARE(tracker.begin(12, 2, pending::Timing{}), pending::Admission::Accepted);
         QVERIFY(tracker.accept(12));
-        QCOMPARE(tracker.settle(12, 2, operations::Outcome::Succeeded).verdict,
+        QCOMPARE(tracker.settle(tracker.bridge(), 12, 2, operations::Outcome::Succeeded).verdict,
                  pending::Settlement::Won);
         QCOMPARE(tracker.stateOf(12), pending::State::Succeeded);
 
         QCOMPARE(tracker.begin(13, 2, longJob(5000)), pending::Admission::Accepted);
         QVERIFY(tracker.accept(13));
         QVERIFY(!tracker.supersedeRead(13));
-        QCOMPARE(tracker.settle(13, 2, operations::Outcome::Succeeded).verdict,
+        QCOMPARE(tracker.settle(tracker.bridge(), 13, 2, operations::Outcome::Succeeded).verdict,
                  pending::Settlement::Won);
         QCOMPARE(tracker.begin(14, 2, pending::Timing{}), pending::Admission::Accepted);
         QVERIFY(!tracker.supersedeRead(14));
@@ -210,7 +210,7 @@ private Q_SLOTS:
         m_now = 60000;
         QCOMPARE(tracker.expire().size(), 1);
         QCOMPARE(tracker.stateOf(15), pending::State::Indeterminate);
-        QCOMPARE(tracker.settle(15, 2, operations::Outcome::Succeeded).verdict,
+        QCOMPARE(tracker.settle(tracker.bridge(), 15, 2, operations::Outcome::Succeeded).verdict,
                  pending::Settlement::Late);
     }
 
@@ -225,21 +225,91 @@ private Q_SLOTS:
         QCOMPARE(tracker.retireLifecycle(1), 1);
         QCOMPARE(tracker.stateOf(15), pending::State::Unknown);
         QCOMPARE(tracker.pending(), 1);
-        QCOMPARE(tracker.settle(15, 1, operations::Outcome::Succeeded).verdict,
+        QCOMPARE(tracker.settle(tracker.bridge(), 15, 1, operations::Outcome::Succeeded).verdict,
                  pending::Settlement::Stale);
         QCOMPARE(tracker.begin(17, 1, pending::Timing{}),
                  pending::Admission::Retired);
-        QCOMPARE(tracker.settle(16, 2, operations::Outcome::Succeeded).verdict,
+        QCOMPARE(tracker.settle(tracker.bridge(), 16, 2, operations::Outcome::Succeeded).verdict,
                  pending::Settlement::Won);
 
         tracker.retireBridge();
         QCOMPARE(tracker.pending(), 0);
         QCOMPARE(tracker.tombstones(), 0);
         QCOMPARE(tracker.stateOf(16), pending::State::Unknown);
-        QCOMPARE(tracker.settle(16, 2, operations::Outcome::Succeeded).verdict,
+        QCOMPARE(tracker.settle(tracker.bridge(), 16, 2, operations::Outcome::Succeeded).verdict,
                  pending::Settlement::Unknown);
         QCOMPARE(tracker.begin(18, 3, pending::Timing{}),
                  pending::Admission::Accepted);
+    }
+
+    void retiredBridgeCannotUpdateReusedOperationIds()
+    {
+        pending::PendingTracker tracker = makeTracker();
+        const quint64 retiredBridge = tracker.bridge();
+        QCOMPARE(tracker.begin(23, 1, pending::Timing{}), pending::Admission::Accepted);
+        QVERIFY(tracker.accept(23));
+        QVERIFY(tracker.requestCancel(23));
+        QCOMPARE(tracker.begin(24, 1, longJob(5000)), pending::Admission::Accepted);
+        QVERIFY(tracker.accept(24));
+
+        tracker.setBridge(retiredBridge + 1);
+        QCOMPARE(tracker.begin(23, 1, pending::Timing{}), pending::Admission::Accepted);
+        QVERIFY(tracker.accept(23));
+        QVERIFY(tracker.requestCancel(23));
+        QCOMPARE(tracker.begin(24, 1, longJob(5000),
+                               context(QStringLiteral("current"))),
+                 pending::Admission::Accepted);
+        QVERIFY(tracker.accept(24));
+
+        m_now = 4000;
+        QVERIFY(!tracker.progress(retiredBridge, 24, 1));
+        QVERIFY(!tracker.confirmCancelled(retiredBridge, 23, 1));
+        const pending::Settled stale =
+            tracker.settle(retiredBridge, 24, 1, operations::Outcome::Succeeded);
+        QCOMPARE(stale.verdict, pending::Settlement::Stale);
+        QVERIFY(stale.context.kind.isEmpty());
+        QCOMPARE(tracker.stateOf(23), pending::State::CancelRequested);
+        QCOMPARE(tracker.stateOf(24), pending::State::Pending);
+        m_now = 5000;
+        const auto expired = tracker.expire();
+        QCOMPARE(expired.size(), 1);
+        QCOMPARE(expired.first().opId, quint64(24));
+        QVERIFY(tracker.confirmCancelled(tracker.bridge(), 23, 1));
+        const pending::Settled current = tracker.settle(
+            tracker.bridge(), 24, 1, operations::Outcome::Succeeded);
+        QCOMPARE(current.verdict, pending::Settlement::Late);
+        QCOMPARE(current.context.kind, QStringLiteral("current"));
+    }
+
+    void retiredLifecycleCannotUpdateReusedOperationIds()
+    {
+        pending::PendingTracker tracker = makeTracker();
+        QCOMPARE(tracker.begin(25, 1, pending::Timing{}), pending::Admission::Accepted);
+        QVERIFY(tracker.accept(25));
+        QVERIFY(tracker.requestCancel(25));
+        QCOMPARE(tracker.begin(26, 1, longJob(5000)), pending::Admission::Accepted);
+        QVERIFY(tracker.accept(26));
+        QCOMPARE(tracker.retireLifecycle(1), 2);
+        QCOMPARE(tracker.begin(25, 2, pending::Timing{}), pending::Admission::Accepted);
+        QVERIFY(tracker.accept(25));
+        QVERIFY(tracker.requestCancel(25));
+        QCOMPARE(tracker.begin(26, 2, longJob(5000)), pending::Admission::Accepted);
+        QVERIFY(tracker.accept(26));
+
+        m_now = 4000;
+        QVERIFY(!tracker.progress(tracker.bridge(), 26, 1));
+        QVERIFY(!tracker.confirmCancelled(tracker.bridge(), 25, 1));
+        QCOMPARE(tracker.stateOf(25), pending::State::CancelRequested);
+        m_now = 5000;
+        QCOMPARE(tracker.expire().size(), 1);
+        QCOMPARE(tracker.stateOf(26), pending::State::Indeterminate);
+        QVERIFY(tracker.confirmCancelled(tracker.bridge(), 25, 2));
+        QCOMPARE(tracker.settle(tracker.bridge(), 26, 2,
+                                operations::Outcome::Succeeded).verdict,
+                 pending::Settlement::Late);
+        QCOMPARE(tracker.settle(tracker.bridge(), 26, 3,
+                                operations::Outcome::Succeeded).verdict,
+                 pending::Settlement::Stale);
     }
 
     void capacityCountsIndeterminateReservations()
@@ -255,7 +325,7 @@ private Q_SLOTS:
         QCOMPARE(tracker.begin(19, 1, pending::Timing{}),
                  pending::Admission::Duplicate);
 
-        QCOMPARE(tracker.settle(19, 1, operations::Outcome::Succeeded).verdict,
+        QCOMPARE(tracker.settle(tracker.bridge(), 19, 1, operations::Outcome::Succeeded).verdict,
                  pending::Settlement::Late);
         QCOMPARE(tracker.begin(21, 1, pending::Timing{}), pending::Admission::Accepted);
     }
@@ -264,13 +334,13 @@ private Q_SLOTS:
     {
         pending::PendingTracker tracker = makeTracker();
         QCOMPARE(tracker.begin(22, 1, pending::Timing{}), pending::Admission::Accepted);
-        QCOMPARE(tracker.settle(22, 1, operations::Outcome::Succeeded).verdict,
+        QCOMPARE(tracker.settle(tracker.bridge(), 22, 1, operations::Outcome::Succeeded).verdict,
                  pending::Settlement::Tentative);
         QVERIFY(tracker.refuse(22));
         QCOMPARE(tracker.stateOf(22), pending::State::Rejected);
         m_now = 40000;
         QVERIFY(tracker.expire().isEmpty());
-        QCOMPARE(tracker.settle(22, 1, operations::Outcome::Succeeded).verdict,
+        QCOMPARE(tracker.settle(tracker.bridge(), 22, 1, operations::Outcome::Succeeded).verdict,
                  pending::Settlement::Duplicate);
         QVERIFY(!tracker.accept(22));
     }

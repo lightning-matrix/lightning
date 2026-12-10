@@ -1,0 +1,57 @@
+{
+  "engine": {
+    "nixpkgs_revision": "44a91898084f46797b5fac650c7e8c9ac38c43d4",
+    "nixpkgs_attribute": "translatelocally",
+    "translate_locally_revision": "27771d884d3607cf6331da16b15e27aba819573d",
+    "bergamot_revision": "9271618ebbdc5d21ac4dc4df9e72beb7ce644774",
+    "build_arch": "x86-64",
+    "cpu_floor": "sse4_1",
+    "api_files": {
+      "3rd_party/bergamot-translator/src/translator/service.h": "efd9a11064ec11782b2fd897cd7d5b638443ccd25ae7562541a9e4946c8e61d7",
+      "3rd_party/bergamot-translator/src/translator/service.cpp": "29c7c21c5ff1a1adc4fb00b7e0d169a0b029fb0455cd84ffac938b69836f3aad",
+      "3rd_party/bergamot-translator/src/translator/translation_model.h": "3ff43b28a95970741a3f3da537639ae721be6b77daaedbfd3ec3a6cbef3c78f2",
+      "3rd_party/bergamot-translator/src/translator/request.h": "0360450835a82de62e0c9f403d840d4679e2cd5701825f0257db9e760d71a3b6",
+      "3rd_party/bergamot-translator/src/translator/response.h": "19d7b5d84b165b3b324edb5bbb4d3b6c5b9313520f4f2b97a7b336cabdfe6dcb",
+      "3rd_party/bergamot-translator/src/translator/parser.h": "51e1b2e09aad3ff8e789be92bd5fb8d5efd324dcd02a40611e2ae46efeb1b6ba"
+    }
+  },
+  "model": {
+    "short_name": "fr-en-tiny",
+    "type": "tiny",
+    "license": "CC-BY-SA-4.0",
+    "url": "https://data.statmt.org/bergamot/models/fren/fren.student.tiny11.v1.dccea16d03c0a389.tar.gz",
+    "compressed_size": 17819692,
+    "compressed_sha256": "dccea16d03c0a3897b4ce085db676ae4bb2777f7e2b1755c04c0f92efa894b01",
+    "nixpkgs_attribute": "translatelocally-models.fr-en-tiny",
+    "files": {
+      "model.intgemm.alphas.bin": {
+        "size": 17140961,
+        "sha256": "185f76d24c2d400fe4ea0cb2487df77722641b97a3ef10633872e8a7fdf40e09"
+      },
+      "lex.s2t.bin": {
+        "size": 8818768,
+        "sha256": "3148abf21ea98a4d69d0e4504e0d68a6c060204a9b9a39b76855aee1d5b2c8ea"
+      },
+      "vocab.fren.spm": {
+        "size": 831382,
+        "sha256": "4c84b95b62c930f0791466d73eb996841eef474c96d0c2f0e6c6d80640f2005a"
+      },
+      "config.intgemm8bitalpha.yml": {
+        "size": 315,
+        "sha256": "2642e528c985ea0d65d173e9eb8ad5abd8aabe71a93791ba26db88e8bfbd7ba9"
+      },
+      "model_info.json": {
+        "size": 262,
+        "sha256": "dd355d09a31ec2e11afff1511b4fca32310a2419fa6b71232fa3636dfb7a1bb9"
+      },
+      "catalog-entry.yml": {
+        "size": 257,
+        "sha256": "af4f288a9d16daa3ed4f787527b62f351a635e8210215cd45a1a454ef3c6d5ea"
+      },
+      "speed.cpu.intgemm8bitalpha.sh": {
+        "size": 1759,
+        "sha256": "0ad4e1bacb46255eaee268f134c58fbcd9c0cf67c8d285db81dd47d3b709d12f"
+      }
+    }
+  }
+}

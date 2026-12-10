@@ -167,7 +167,10 @@ private:
                 qint64 scannedTotal, qint64 undecryptable, bool complete,
                 bool encryptedRoom);
     void onFailed(quint64 opId, const QString &roomId, const QString &message);
-    void onEventRedacted(const QString &roomId, const QString &eventId);
+    void onRedacted(const QString &roomId, const QString &eventId);
+    void rememberRedacted(const QString &eventId);
+    void pruneRedacted();
+    void forgetRedacted();
     void rebuild();
     bool matches(const Entry &entry) const;
     void clearAll();
@@ -202,4 +205,7 @@ private:
     quint64 m_lifecycle = 1;
     int m_readDeadlineMs = matrix::pending::kReadDefaultMs;
     bool m_noAnswer = false;
+    QSet<QString> m_redactedIds;
+    QVector<QString> m_redactedOrder;
+    static constexpr int kMaxRedactedIds = 2048;
 };
