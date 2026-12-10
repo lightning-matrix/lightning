@@ -67,6 +67,10 @@ Rectangle {
         onTriggered: panel.vimLeaderArmed = false
     }
     function vimInsertEscape(event, editor) {
+        console.log("fu200-entry", event.key, event.modifiers,
+                    VimEditing.pressedSequence(app, event),
+                    VimEditing.actionChords(app, "composer.vimInsertEscape"),
+                    panel.vimEnabled, panel.vimNormal)
         if (!panel.vimEnabled || panel.vimNormal)
             return false
         var step = VimEditing.entryStep(app, "composer.vimInsertEscape", event,
