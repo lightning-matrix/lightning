@@ -813,7 +813,8 @@ void StickerPackManager::createRoomPack(const QString &roomId,
 
 bool StickerPackManager::canCreateUserPack() const
 {
-    return m_client && available() && m_editOp == 0;
+    return m_client && available() && m_editOp == 0 && m_saveOp == 0
+        && !m_transfer.active;
 }
 
 void StickerPackManager::createUserPack(const QString &name,
@@ -842,34 +843,97 @@ bool StickerPackManager::stageRoomPackEdit(const QString &packId,
     const int row = m_packs->indexOfPack(packId);
     if (row < 0 || m_packs->packs().at(row).source != QLatin1String("room"))
         return false;
+    const bool remove = action == QLatin1String("remove_image");
+    const bool rename = action == QLatin1String("rename_image");
+    const bool body = action == QLatin1String("set_body");
+    const bool name = action == QLatin1String("set_name");
+    const bool usage = action == QLatin1String("set_usage");
+    if (!remove && !rename && !body && !name && !usage)
+        return false;
+    if (rename && argB.isEmpty())
+        return false;
+    if (usage && argA != QLatin1String("emoticon")
+        && argA != QLatin1String("sticker") && argA != QLatin1String("both"))
+        return false;
+
     PendingRoomEdits &pending = m_pendingRoomEdits[packId];
-    if (action == QLatin1String("remove_image")) {
-        pending.edits.append(QVariantMap{ { QStringLiteral("op"),
-                                            QStringLiteral("remove") },
-                                          { QStringLiteral("key"), argA } });
-    } else if (action == QLatin1String("rename_image")) {
-        if (argB.isEmpty())
-            return false;
-        pending.edits.append(QVariantMap{ { QStringLiteral("op"),
-                                            QStringLiteral("rename") },
-                                          { QStringLiteral("from"), argA },
-                                          { QStringLiteral("to"), argB } });
-    } else if (action == QLatin1String("set_body")) {
-        pending.edits.append(QVariantMap{ { QStringLiteral("op"),
-                                            QStringLiteral("body") },
-                                          { QStringLiteral("key"), argA },
-                                          { QStringLiteral("body"), argB } });
-    } else if (action == QLatin1String("set_name")) {
+    if (remove || rename || body) {
+        const QString original = argA;
+        const QString current = pending.rowKeys.value(original, original);
+        if (rename) {
+            qsizetype renameAt = -1;
+            for (qsizetype i = 0; i < pending.edits.size(); ++i) {
+                const QVariantMap edit = pending.edits.at(i).toMap();
+                if (edit.value(QStringLiteral("op")).toString()
+                        == QLatin1String("rename")
+                    && edit.value(QStringLiteral("from")).toString()
+                        == original) {
+                    renameAt = i;
+                    break;
+                }
+            }
+            if (renameAt >= 0) {
+                QVariantMap edit = pending.edits.at(renameAt).toMap();
+                edit.insert(QStringLiteral("to"), argB);
+                pending.edits[renameAt] = edit;
+            } else {
+                pending.edits.append(QVariantMap{
+                    { QStringLiteral("op"), QStringLiteral("rename") },
+                    { QStringLiteral("from"), current },
+                    { QStringLiteral("to"), argB } });
+            }
+            // A description or removal staged after the rename names the new key.
+            for (qsizetype i = renameAt >= 0 ? renameAt + 1 : pending.edits.size();
+                 i < pending.edits.size(); ++i) {
+                QVariantMap edit = pending.edits.at(i).toMap();
+                if (edit.value(QStringLiteral("key")).toString() == current) {
+                    edit.insert(QStringLiteral("key"), argB);
+                    pending.edits[i] = edit;
+                }
+            }
+            pending.rowKeys.insert(original, argB);
+        } else if (remove) {
+            for (qsizetype i = pending.edits.size(); i-- > 0;) {
+                const QVariantMap edit = pending.edits.at(i).toMap();
+                if (edit.value(QStringLiteral("op")).toString()
+                        == QLatin1String("body")
+                    && edit.value(QStringLiteral("key")).toString() == current)
+                    pending.edits.removeAt(i);
+            }
+            bool staged = false;
+            for (const QVariant &value : pending.edits) {
+                const QVariantMap edit = value.toMap();
+                if (edit.value(QStringLiteral("op")).toString()
+                        == QLatin1String("remove")
+                    && edit.value(QStringLiteral("key")).toString() == current) {
+                    staged = true;
+                    break;
+                }
+            }
+            if (!staged) {
+                pending.edits.append(QVariantMap{
+                    { QStringLiteral("op"), QStringLiteral("remove") },
+                    { QStringLiteral("key"), current } });
+            }
+        } else {
+            for (qsizetype i = pending.edits.size(); i-- > 0;) {
+                const QVariantMap edit = pending.edits.at(i).toMap();
+                if (edit.value(QStringLiteral("op")).toString()
+                        == QLatin1String("body")
+                    && edit.value(QStringLiteral("key")).toString() == current)
+                    pending.edits.removeAt(i);
+            }
+            pending.edits.append(QVariantMap{
+                { QStringLiteral("op"), QStringLiteral("body") },
+                { QStringLiteral("key"), current },
+                { QStringLiteral("body"), argB } });
+        }
+    } else if (name) {
         pending.name = argA;
         pending.hasName = true;
-    } else if (action == QLatin1String("set_usage")) {
-        if (argA != QLatin1String("emoticon") && argA != QLatin1String("sticker")
-            && argA != QLatin1String("both"))
-            return false;
+    } else {
         pending.usage = argA;
         pending.hasUsage = true;
-    } else {
-        return false;
     }
     emitStateChanged();
     return true;
@@ -883,20 +947,46 @@ void StickerPackManager::stageRoomPackUploads(const QString &packId,
     const int row = m_packs->indexOfPack(packId);
     if (row < 0 || m_packs->packs().at(row).source != QLatin1String("room"))
         return;
-    PendingRoomEdits &pending = m_pendingRoomEdits[packId];
+    QSet<QString> reserved;
+    for (const stickers::PackImage &image : m_packs->packs().at(row).images)
+        reserved.insert(image.key);
+    const auto existing = m_pendingRoomEdits.constFind(packId);
+    if (existing != m_pendingRoomEdits.constEnd()) {
+        for (const QVariant &value : existing->uploads)
+            reserved.insert(value.toMap().value(QStringLiteral("shortcode"))
+                                .toString());
+        for (const QString &code : existing->rowKeys)
+            reserved.insert(code);
+    }
+    QVariantList staged;
     for (const QVariant &value : fileUrls) {
-        const QUrl url = value.toUrl();
+        const QUrl url = value.toUrl().isValid() ? value.toUrl()
+                                                 : QUrl(value.toString());
         if (!url.isLocalFile())
             continue;
-        pending.uploads.append(QVariantMap{
-            { QStringLiteral("path"), url.toLocalFile() } });
+        const QString path = url.toLocalFile();
+        const QString base =
+            QFileInfo(path).completeBaseName().normalized(
+                QString::NormalizationForm_C);
+        QString code = stickers::archive::proposeShortcode(base);
+        if (code.isEmpty())
+            code = QStringLiteral("image");
+        code = reserveShortcode(code, reserved);
+        staged.append(QVariantMap{
+            { QStringLiteral("path"), path },
+            { QStringLiteral("shortcode"), code },
+            { QStringLiteral("body"), base } });
     }
+    if (staged.isEmpty())
+        return;
+    m_pendingRoomEdits[packId].uploads.append(staged);
     emitStateChanged();
 }
 
 void StickerPackManager::saveRoomPackEdits(const QString &packId)
 {
-    if (m_editOp != 0 || !canManagePack(packId))
+    if (m_editOp != 0 || !canManagePack(packId)
+        || !hasRoomPackEdits(packId))
         return;
     auto it = m_pendingRoomEdits.find(packId);
     if (it == m_pendingRoomEdits.end())
@@ -1218,6 +1308,8 @@ void StickerPackManager::onLoggedOut()
     m_saveOp = 0;
     m_editOp = 0;
     m_saveScope.clear();
+    m_pendingRoomEdits.clear();
+    m_savingRoomPackId.clear();
     m_roomsOp = 0;
     m_migrateOp = 0;
     m_republishKey.clear();

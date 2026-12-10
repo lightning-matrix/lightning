@@ -324,6 +324,7 @@ private:
     struct PendingRoomEdits {
         QVariantList edits;
         QVariantList uploads;
+        QHash<QString, QString> rowKeys;
         QString name;
         QString usage;
         bool hasName = false;
