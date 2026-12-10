@@ -15,7 +15,9 @@ const QString kTxn = QStringLiteral("txn-outbox-1");
 QVariantMap outboxRow(const QString &roomId = kRoom,
                       const QString &txn = kTxn,
                       const QString &state = QStringLiteral("queued"),
-                      bool retryable = false, bool cancelable = true)
+                      bool retryable = false, bool cancelable = true,
+                      bool progressRestarted = false,
+                      const QVariantMap &progress = {})
 {
     return {
         { QStringLiteral("roomId"), roomId },
@@ -24,6 +26,9 @@ QVariantMap outboxRow(const QString &roomId = kRoom,
         { QStringLiteral("kind"), QStringLiteral("text") },
         { QStringLiteral("preview"), QStringLiteral("hello outbox") },
         { QStringLiteral("state"), state },
+        { QStringLiteral("progressRestarted"), progressRestarted },
+        { QStringLiteral("progress"),
+          progress.isEmpty() ? QVariant() : QVariant(progress) },
         { QStringLiteral("retryable"), retryable },
         { QStringLiteral("cancelable"), cancelable },
         { QStringLiteral("errorCategory"), QString() },
@@ -83,6 +88,102 @@ private Q_SLOTS:
         QTRY_COMPARE(m_client->outboxRetriesForTest().size(), 1);
         QCOMPARE(m_client->outboxRetriesForTest().first().first, kRoom);
         QCOMPARE(m_client->outboxRetriesForTest().first().second, kTxn);
+    }
+
+    void retryResultKeepsTheProjectedTransferState_data()
+    {
+        QTest::addColumn<QString>("state");
+        QTest::newRow("uploaded") << QStringLiteral("uploaded");
+        QTest::newRow("sending") << QStringLiteral("sending");
+        QTest::newRow("sent") << QStringLiteral("sent");
+    }
+
+    void retryResultKeepsTheProjectedTransferState()
+    {
+        QFETCH(QString, state);
+        m_client->setOutboxRowsForTest(
+            { outboxRow(kRoom, kTxn, QStringLiteral("waiting_retry"), true) });
+        const bool sending = state == QLatin1String("sending");
+        const bool cancelable = state != QLatin1String("sent");
+        const QVariantMap progress = sending
+            ? QVariantMap{ { QStringLiteral("current"), 5 },
+                           { QStringLiteral("total"), 100 } }
+            : QVariantMap{};
+        connect(m_client.get(), &MatrixClient::outboxActionResult,
+                m_model.get(), [this, state, sending, cancelable, progress](
+                                   quint64 opId, const QString &) {
+                    Q_EMIT m_client->outboxUpdated(
+                        opId, 100, QStringLiteral("healthy"),
+                        { outboxRow(kRoom, kTxn, state, false, cancelable,
+                                    sending, progress) });
+                });
+        m_model->setClient(m_client.get());
+        QTRY_COMPARE(m_model->rowCount(), 1);
+        QSignalSpy results(m_client.get(), &MatrixClient::outboxActionResult);
+        QVERIFY(m_model->retry(kRoom, kTxn));
+        QTRY_COMPARE(results.size(), 1);
+        const QModelIndex row = m_model->index(0, 0);
+        QCOMPARE(m_model->data(row, OutboxModel::StateRole).toString(), state);
+        QCOMPARE(m_model->data(row, OutboxModel::ProgressRole).toMap(), progress);
+        QCOMPARE(m_model->data(row, OutboxModel::ProgressRestartedRole).toBool(),
+                 sending);
+        QCOMPARE(m_model->data(row, OutboxModel::CancelableRole).toBool(),
+                 cancelable);
+    }
+
+    void progressAfterCancelKeepsCancelling()
+    {
+        m_client->setOutboxRowsForTest({ outboxRow() });
+        m_model->setClient(m_client.get());
+        QTRY_COMPARE(m_model->rowCount(), 1);
+
+        QStringList seen;
+        connect(m_model.get(), &QAbstractItemModel::modelReset, m_model.get(),
+                [this, &seen] {
+                    if (m_model->rowCount() > 0) {
+                        seen << m_model->data(m_model->index(0, 0),
+                                              OutboxModel::StateRole)
+                                    .toString();
+                    }
+                });
+
+        m_client->setOutboxRowsForTest(
+            { outboxRow(kRoom, kTxn, QStringLiteral("sending"), false, true,
+                        false,
+                        QVariantMap{ { QStringLiteral("current"), 3 },
+                                     { QStringLiteral("total"), 4 } }) });
+        m_client->retryOutboxItem(kRoom, kTxn);
+        QVERIFY(m_model->cancel(kRoom, kTxn));
+        QCOMPARE(m_model->data(m_model->index(0, 0), OutboxModel::StateRole)
+                     .toString(),
+                 QStringLiteral("cancelling"));
+        QTRY_COMPARE(m_model->rowCount(), 0);
+        QVERIFY2(!seen.contains(QStringLiteral("sending")),
+                 "a late progress update replaced cancelling");
+    }
+
+    void lateUpdateAfterAccountSwitchIsIgnored()
+    {
+        m_client->setOutboxRowsForTest({ outboxRow() });
+        m_model->setClient(m_client.get());
+        QTRY_COMPARE(m_model->rowCount(), 1);
+
+        m_model->clear();
+        QCOMPARE(m_model->rowCount(), 0);
+
+        // The previous session's update arrives after the switch.
+        m_client->retryOutboxItem(kRoom, kTxn);
+        QTest::qWait(50);
+        QCOMPARE(m_model->rowCount(), 0);
+
+        m_client->setOutboxRowsForTest(
+            { outboxRow(kRoom, QStringLiteral("txn-new")) });
+        m_model->refresh();
+        QTRY_COMPARE(m_model->rowCount(), 1);
+        QCOMPARE(m_model->data(m_model->index(0, 0),
+                               OutboxModel::TransactionIdRole)
+                     .toString(),
+                 QStringLiteral("txn-new"));
     }
 
     void staleRetryAfterAccountSwitchNeverReachesTheNewAccount()
@@ -150,6 +251,20 @@ private Q_SLOTS:
                          .toString(),
                      QStringLiteral("unknown"));
         QCOMPARE(m_model->pendingCount(), 0);
+    }
+
+    void retryAfterRoleCarriesTheHint()
+    {
+        QVariantMap row = outboxRow(kRoom, kTxn, QStringLiteral("waiting_retry"), true);
+        row.insert(QStringLiteral("retryAfterMs"), 2500);
+        m_client->setOutboxRowsForTest({ row });
+        m_model->setClient(m_client.get());
+        QTRY_COMPARE(m_model->rowCount(), 1);
+        const QModelIndex index = m_model->index(0, 0);
+        QCOMPARE(m_model->data(index, OutboxModel::RetryAfterRole).toLongLong(),
+                 2500);
+        QCOMPARE(m_model->data(index, OutboxModel::StateRole).toString(),
+                 QStringLiteral("waiting_retry"));
     }
 
     void unavailableHealthKeepsPreviousRows()

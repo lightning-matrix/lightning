@@ -1619,6 +1619,7 @@ set(APP_QML_FILES
     qml/UnifiedInboxSection.qml
     qml/CatchUpCard.qml
     qml/FollowUpsList.qml
+    qml/OutboxList.qml
     qml/CallAgendaPanel.qml
     qml/LabsConcurrentAccountsCard.qml
     qml/LocalAiSettings.qml
@@ -7581,6 +7582,19 @@ if(BUILD_TESTING)
     target_link_libraries(activity-center-panel-qml-test PRIVATE Qt6::Test)
     add_test(NAME activity-center-panel-qml COMMAND activity-center-panel-qml-test)
     set_tests_properties(activity-center-panel-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # The account-wide outbox surface: every state label, the durability
+    # wording, actions only where the model allows them, and the Activity
+    # Center's Unsent filter appearing only when there is something to show.
+    qt_add_executable(outbox-list-qml-test
+        tests/OutboxListQmlTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(outbox-list-qml-test)
+    target_link_libraries(outbox-list-qml-test PRIVATE Qt6::Test)
+    add_test(NAME outbox-list-qml COMMAND outbox-list-qml-test)
+    set_tests_properties(outbox-list-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # The saved-messages panel: the backdrop close is withheld while a row is edited.
