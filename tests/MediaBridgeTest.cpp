@@ -4253,6 +4253,29 @@ true),
         QCOMPARE(bounded.height(), 427);
     }
 
+    void aBlurhashContainingARevisionMarkerStillDecodes()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        MediaImageProvider provider(&bridge);
+
+        // 3x3 components, 22 chars; "?r=" sits inside the hash itself, so
+        // revision stripping must not run before the blurhash branch.
+        const QString hash =
+            QStringLiteral("K00000?r=0") + QString(12, QLatin1Char('0'));
+        QCOMPARE(hash.size(), 22);
+        QSize reported;
+        const QImage image = provider.requestImage(
+            QStringLiteral("blurhash:")
+                + QString::fromUtf8(QUrl::toPercentEncoding(hash)),
+            &reported, QSize());
+        QVERIFY2(!image.isNull(),
+                 "a hash containing ?r= was truncated as a cache revision");
+        QCOMPARE(image.size(), QSize(32, 32));
+        QCOMPARE(reported, QSize(32, 32));
+    }
+
     void noSourceSizeDecodesNaturally()
     {
         FakeClient client;

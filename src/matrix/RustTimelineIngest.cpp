@@ -409,6 +409,9 @@ TimelineEvent eventFromItemJson(const QJsonObject &item, const QString &roomId)
             obj.value(QStringLiteral("duration_ms")).toDouble(0)));
         g.thumbAvailable =
             obj.value(QStringLiteral("thumb_available")).toBool(false);
+        const QString rawBlurhash =
+            obj.value(QStringLiteral("blurhash")).toString();
+        g.blurhash = rawBlurhash.size() <= 256 ? rawBlurhash : QString{};
         e.galleryItems.append(g);
     }
     if (e.galleryItems.size() < 2)

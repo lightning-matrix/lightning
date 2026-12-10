@@ -38,6 +38,7 @@ struct GalleryItem {
     int height = 0;
     qint64 durationMs = 0;
     bool thumbAvailable = false;
+    QString blurhash;
 };
 
 struct TimelineEvent {

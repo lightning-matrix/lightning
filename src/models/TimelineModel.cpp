@@ -318,6 +318,7 @@ QVariantMap galleryItemVariant(const GalleryItem &g)
     item.insert(QStringLiteral("height"), g.height);
     item.insert(QStringLiteral("durationMs"), g.durationMs);
     item.insert(QStringLiteral("thumbAvailable"), g.thumbAvailable);
+    item.insert(QStringLiteral("blurhash"), g.blurhash);
     return item;
 }
 }

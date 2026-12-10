@@ -134,10 +134,6 @@ QImage MediaImageProvider::requestImage(const QString &id, QSize *size,
         }
     }
 
-    const int revisionPos = cacheKey.lastIndexOf(QLatin1String("?r="));
-    if (revisionPos >= 0)
-        cacheKey.truncate(revisionPos);
-
     if (cacheKey.startsWith(QLatin1String("blurhash:"))) {
         QImage image =
             lightning::blurhash::decode(cacheKey.mid(9));
@@ -151,6 +147,10 @@ QImage MediaImageProvider::requestImage(const QString &id, QSize *size,
             *size = image.size();
         return image;
     }
+
+    const int revisionPos = cacheKey.lastIndexOf(QLatin1String("?r="));
+    if (revisionPos >= 0)
+        cacheKey.truncate(revisionPos);
 
     if (cacheKey.startsWith(QLatin1String("artwork:"))) {
         QImage image = m_bridge->cachedArtwork(cacheKey);
