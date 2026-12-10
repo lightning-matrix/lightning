@@ -461,6 +461,23 @@ private Q_SLOTS:
         }
     }
 
+    void errorStateDisablesControlsAndExplains()
+    {
+        Harness h(m_wav);
+        Scene scene;
+        QVERIFY(makeScene(h, eligibleSource(QStringLiteral("audio")), scene));
+        const quint64 generation =
+            h.controller.join(ROOM, SESSION, SOURCE, REV, MAX_MS);
+        QVERIFY(generation != 0);
+        h.controller.sourceFailed(generation, QStringLiteral("decode"));
+        QCOMPARE(h.controller.state(), SharedPlaybackController::State::Error);
+        QCOMPARE(propBool(scene.bar, "playEnabled"), false);
+        QCOMPARE(propBool(scene.bar, "followEnabled"), false);
+        QCOMPARE(propBool(scene.bar, "usable"), false);
+        QVERIFY(scene.bar->property("statusText").toString().contains(
+            QStringLiteral("could not be played")));
+    }
+
     void messageDelegateOffersTheDescriptorDrivenMenu()
     {
         QFile file(QStringLiteral(QML_DIR "/MessageDelegate.qml"));
