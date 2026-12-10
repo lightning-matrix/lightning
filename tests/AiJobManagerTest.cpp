@@ -14,6 +14,7 @@
 
 using lightning::ai::AiJobManager;
 using lightning::ai::AiRuntime;
+using lightning::ai::AiRuntimeClient;
 using lightning::ai::AiRuntimeFactory;
 using lightning::ai::Capability;
 using lightning::ai::EngineInfo;
@@ -164,6 +165,21 @@ public:
     int calls = 0;
 };
 
+class AiClientFactory : public AiRuntimeFactory
+{
+public:
+    explicit AiClientFactory(AiRuntime *runtime) : m_runtime(runtime) {}
+
+    AiRuntime *runtimeFor(const QString &, const QString &) override
+    {
+        ++calls;
+        return m_runtime;
+    }
+
+    AiRuntime *m_runtime = nullptr;
+    int calls = 0;
+};
+
 namespace {
 
 QString mockRuntimePath()
@@ -231,6 +247,7 @@ private Q_SLOTS:
     void reloadsAfterTheProcessExits();
     void reloadsWhenTheRuntimeNoLongerHasTheModel();
     void exitedWhileStoppingClearsTheLoadedModel();
+    void reloadsAfterShutdownBeforeTheProcessExits();
     void switchingModelReloads();
     void lateSuccessAfterInvalidationIsFenced();
     void latePartialAndSuccessAfterCancelAreFenced();
@@ -601,6 +618,51 @@ void AiJobManagerTest::exitedWhileStoppingClearsTheLoadedModel()
     QCOMPARE(factory.runtime.loadCalls, loadsBeforeRespawn + 1);
     factory.runtime.completeLastLoad();
     QCOMPARE(factory.runtime.runs.last().first, third);
+}
+
+void AiJobManagerTest::reloadsAfterShutdownBeforeTheProcessExits()
+{
+    const QString runtimePath = mockRuntimePath();
+    const QFileInfo runtimeFile(runtimePath);
+    if (!runtimeFile.exists())
+        QSKIP("mock AI runtime is not built");
+
+    AiRuntimeClient client(runtimePath);
+    AiClientFactory factory(&client);
+    AiJobManager manager(&factory, [runtimePath](Capability capability) {
+        EngineInfo info;
+        info.id = QStringLiteral("mock");
+        info.path = runtimePath;
+        info.installed = true;
+        info.capabilities = { capability };
+        return std::make_optional(
+            std::make_pair(info, QStringLiteral("/models/a")));
+    });
+    manager.setCapabilityEnabled(Capability::Transcription, true);
+    QSignalSpy finished(&manager, &AiJobManager::jobFinished);
+    QSignalSpy loaded(&client, &AiRuntime::loadFinished);
+
+    const quint64 first = manager.submit(makeRequest(Capability::Transcription));
+    QVERIFY(finished.wait(20000));
+    QCOMPARE(takeResult(finished).jobId, first);
+    const int loadsAfterFirst = loaded.count();
+
+    client.shutdown();
+    const quint64 second = manager.submit(makeRequest(Capability::Transcription));
+    QVERIFY(finished.wait(30000));
+    const JobResult secondResult = takeResult(finished);
+    QCOMPARE(secondResult.jobId, second);
+    QVERIFY(secondResult.error == ErrorCode::None);
+    QVERIFY(loaded.count() > loadsAfterFirst);
+
+    client.shutdown();
+    const int loadsAfterSecond = loaded.count();
+    const quint64 third = manager.submit(makeRequest(Capability::Transcription));
+    QVERIFY(finished.wait(30000));
+    const JobResult thirdResult = takeResult(finished);
+    QCOMPARE(thirdResult.jobId, third);
+    QVERIFY(thirdResult.error == ErrorCode::None);
+    QVERIFY(loaded.count() > loadsAfterSecond);
 }
 
 void AiJobManagerTest::reloadsWhenTheRuntimeNoLongerHasTheModel()
