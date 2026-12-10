@@ -1335,6 +1335,8 @@ private Q_SLOTS:
         QJsonObject ready = handoffControlEvent(QStringLiteral("ready"));
         ready.insert(QStringLiteral("handoff_id"),
                      pair.target.activeHandoffId());
+        ready.insert(QStringLiteral("room_id"),
+                     QStringLiteral("!handoff:test"));
         ready.insert(QStringLiteral("source_epoch"), handoffEpoch());
         ready.insert(QStringLiteral("previous_intent"), QJsonObject{
             { QStringLiteral("mic_enabled"), true },
