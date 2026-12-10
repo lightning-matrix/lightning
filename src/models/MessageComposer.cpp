@@ -791,24 +791,6 @@ void MessageComposer::dispatchEntry(AttachmentQueueModel::Entry &entry,
     if (entry.state != QLatin1String("queued") || !entry.sendRequested
         || entry.posterPending || entry.artifactPending)
         return;
-    // The preview's size and dimensions were read when the file was attached.
-    // The SDK reads the path again at upload time, so a changed file would be
-    // sent with stale metadata. A reviewed copy is the bytes the user saw.
-    const bool reviewed = !entry.reviewedMode.isEmpty()
-        && entry.reviewedMode == m_imageMetadataMode;
-    if (!reviewed && entry.attachedModifiedMs != 0
-        && entry.sourcePath.isEmpty() && !entry.localPath.isEmpty()) {
-        const QFileInfo current(entry.localPath);
-        if (!current.isFile() || current.size() != entry.sizeBytes
-            || current.lastModified().toMSecsSinceEpoch()
-                   != entry.attachedModifiedMs) {
-            entry.state = QStringLiteral("failed");
-            entry.error = tr("The file changed after you attached it. Remove "
-                             "it and attach it again to send this version.");
-            entry.retryable = false;
-            return;
-        }
-    }
     // An authored accessible description travels as the caption when the
     // composer carries no text of its own; the filename is never replaced.
     const QString caption =
