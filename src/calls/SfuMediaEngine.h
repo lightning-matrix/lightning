@@ -410,6 +410,13 @@ public:
                                               const DeviceChoice &camera);
     void unpublish(const QString &cid);
 
+    /// Handoff publishing fence. No outbound track is accepted while it is
+    /// engaged, and handoffQuiesced is emitted only after every published bin
+    /// has been torn down and its idle probe has let the last push finish.
+    quint64 beginHandoffQuiesce();
+    void cancelHandoffQuiesce();
+    bool handoffQuiesceActive() const { return m_handoffQuiesce; }
+
     /// `captureEpoch` -1 is the current attempt.
     void handleCaptureEnded(const QString &cid, int captureEpoch = -1);
 
@@ -693,6 +700,7 @@ public:
 
     void noteTeardownComplete(const QString &cid, quint64 generation);
     void noteAbandonedStartFinished(const QString &cid);
+    void maybeEmitHandoffQuiesced();
     void holdCameraCaptureReleaseForTest(bool hold)
     {
         m_holdCameraCaptureReleaseForTest = hold;
@@ -817,6 +825,7 @@ Q_SIGNALS:
     void connectionStateChanged(const QString &state);
     void transportStateChanged(int target, const QString &state);
     void failed(const QString &category);
+    void handoffQuiesced(quint64 generation);
     void publishFailed(const QString &cid, const QString &category);
     void microphoneRecovered(const QString &cid);
     void microphoneBound(const QString &chosenId, bool fellBack);
@@ -1182,6 +1191,9 @@ private:
     bool m_cameraEverLive = false;
     std::shared_ptr<std::atomic<int>> m_pendingTeardowns
         = std::make_shared<std::atomic<int>>(0);
+    bool m_handoffQuiesce = false;
+    bool m_handoffQuiesceEmitted = false;
+    quint64 m_handoffQuiesceGeneration = 0;
     bool m_failNextPublishLink = false;
     bool m_failNextShareBackup = false;
     bool m_holdCameraCaptureReleaseForTest = false;

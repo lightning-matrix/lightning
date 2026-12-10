@@ -1338,6 +1338,9 @@ void SfuMediaEngine::start()
     m_publisherEverPublished = false;
     m_cameraEverLive = false;
     m_cameraPublishCids.clear();
+    m_handoffQuiesce = false;
+    m_handoffQuiesceEmitted = false;
+    m_handoffQuiesceGeneration = 0;
     Q_EMIT connectionStateChanged(QStringLiteral("connecting"));
 }
 
@@ -1354,6 +1357,9 @@ void SfuMediaEngine::suspend()
 
 void SfuMediaEngine::teardown(bool endOfCall)
 {
+    m_handoffQuiesce = false;
+    m_handoffQuiesceEmitted = false;
+    m_handoffQuiesceGeneration = 0;
     if (endOfCall)
         clearKeys();
     else
@@ -2825,7 +2831,9 @@ void SfuMediaEngine::publishShareAudio(
     const QString &cid, const lightning::shareaudio::Selection &selection)
 {
     using lightning::shareaudio::Mode;
-    if (!ensurePeer(Target::Publisher) || cid.isEmpty())
+    if (m_handoffQuiesce || cid.isEmpty())
+        return;
+    if (!ensurePeer(Target::Publisher))
         return;
     if (m_publishedBins.contains(cid))
         return;
@@ -4145,7 +4153,9 @@ void SfuMediaEngine::runMicrophoneStartDeferrals(const QString &cid,
 
 void SfuMediaEngine::publishAudio(const QString &cid)
 {
-    if (!ensurePeer(Target::Publisher) || cid.isEmpty())
+    if (m_handoffQuiesce || cid.isEmpty())
+        return;
+    if (!ensurePeer(Target::Publisher))
         return;
     if (m_publishedBins.contains(cid))
         return;
@@ -5826,7 +5836,9 @@ void SfuMediaEngine::publishVideo(const QString &cid, bool screenShare,
         }
         void release() { fd = -1; }
     } portalFd{pipewireFd};
-    if (!ensurePeer(Target::Publisher) || cid.isEmpty())
+    if (m_handoffQuiesce || cid.isEmpty())
+        return;
+    if (!ensurePeer(Target::Publisher))
         return;
     if (m_publishedBins.contains(cid))
         return;
@@ -7028,6 +7040,48 @@ GstPadProbeReturn publishTeardownProbe(GstPad *pad, GstPadProbeInfo *,
 
 }
 
+quint64 SfuMediaEngine::beginHandoffQuiesce()
+{
+    if (m_handoffQuiesce)
+        return m_handoffQuiesceGeneration;
+    m_handoffQuiesce = true;
+    m_handoffQuiesceEmitted = false;
+    m_handoffQuiesceGeneration = m_generation.load();
+    if (!m_active) {
+        maybeEmitHandoffQuiesced();
+        return m_handoffQuiesceGeneration;
+    }
+    const QList<QString> cids = m_publishedBins.keys();
+    for (const QString &cid : cids)
+        unpublish(cid);
+    maybeEmitHandoffQuiesced();
+    return m_handoffQuiesceGeneration;
+}
+
+void SfuMediaEngine::cancelHandoffQuiesce()
+{
+    m_handoffQuiesce = false;
+    m_handoffQuiesceEmitted = false;
+    m_handoffQuiesceGeneration = 0;
+}
+
+void SfuMediaEngine::maybeEmitHandoffQuiesced()
+{
+    if (!m_handoffQuiesce || m_handoffQuiesceEmitted
+        || m_handoffQuiesceGeneration == 0) {
+        return;
+    }
+    if (!m_publishedBins.isEmpty() || !m_asyncStarts.isEmpty()
+        || m_pendingTeardowns->load() > 0) {
+        return;
+    }
+    m_handoffQuiesceEmitted = true;
+    const quint64 generation = m_handoffQuiesceGeneration;
+    marshal(this, [this, generation] {
+        Q_EMIT handoffQuiesced(generation);
+    });
+}
+
 void SfuMediaEngine::unpublish(const QString &cid)
 {
     if (const QString backup = m_shareBackups.take(cid); !backup.isEmpty())
@@ -7203,6 +7257,7 @@ void SfuMediaEngine::noteTeardownComplete(const QString &cid,
     if (m_cameraPublishCids.remove(cid))
         emitCameraCaptureReleased(cid);
     renegotiatePublisher();
+    maybeEmitHandoffQuiesced();
 }
 
 void SfuMediaEngine::emitCameraCaptureReleased(const QString &cid)
@@ -7229,6 +7284,7 @@ void SfuMediaEngine::noteAbandonedStartFinished(const QString &cid)
     Q_EMIT cameraPortalReleased(cid);
     if (m_cameraPublishCids.remove(cid))
         emitCameraCaptureReleased(cid);
+    maybeEmitHandoffQuiesced();
 }
 
 void SfuMediaEngine::renegotiateAfterResume()
