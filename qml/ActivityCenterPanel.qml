@@ -19,7 +19,13 @@ Dialog {
     padding: AppTheme.spacing16
 
     readonly property var activity: app.activity
+    readonly property var outbox: (typeof app !== "undefined" && app && app.outbox)
+                                  ? app.outbox : null
     property string threadScope: "unread"
+    property bool unsentFilter: false
+    readonly property bool unsentAvailable: !!outbox
+        && (outbox.count > 0 || outbox.health !== "healthy")
+    readonly property bool showingUnsent: unsentFilter && unsentAvailable
     property Item pointerResult: null
     property point lastResultPointerPosition: Qt.point(-1, -1)
     readonly property bool showingThreads: !!activity && activity.filter === "threads"
@@ -35,7 +41,9 @@ Dialog {
     onShowingFollowUpsChanged: pointerResult = null
     onOpened: {
         pointerResult = null
-        if (showingFollowUps) {
+        if (showingUnsent) {
+            unsentList.forceActiveFocus(Qt.PopupFocusReason)
+        } else if (showingFollowUps) {
             followUpList.forceActiveFocus(Qt.PopupFocusReason)
         } else if (showingThreads) {
             if (activity.refreshThreadFollowing)
@@ -61,6 +69,7 @@ Dialog {
         openOnFilter("threads")
     }
     function openOnFilter(filter) {
+        unsentFilter = false
         if (activity)
             activity.filter = filter
         open()
@@ -98,7 +107,8 @@ Dialog {
         activitySearch.selectAll()
     }
     function activeResults() {
-        return root.showingFollowUps ? followUpList
+        return root.showingUnsent ? unsentList
+             : root.showingFollowUps ? followUpList
              : root.showingThreads ? threadList : listView
     }
     function pointAtResult(position) {
@@ -435,14 +445,26 @@ Dialog {
                 if (root.followUps)
                     tabs.push({ value: "todo", label: qsTr("To do"),
                                 tip: qsTr("Messages you marked as needing a reply or waiting") })
+                if (root.unsentAvailable)
+                    tabs.push({ value: "unsent", label: qsTr("Unsent"),
+                                tip: qsTr("Messages and files that have not reached the server yet") })
                 if (!root.activity || root.activity.reactionsVisible !== false)
                     tabs.push({ value: "reactions", label: qsTr("Reactions") })
                 tabs.push({ value: "invites", label: qsTr("Invites") },
                           { value: "keywords", label: qsTr("Keywords") })
                 return tabs
             }
-            current: root.activity ? root.activity.filter : "all"
+            current: root.showingUnsent ? "unsent"
+                                       : (root.activity ? root.activity.filter : "all")
             onActivated: (value) => {
+                if (value === "unsent") {
+                    root.unsentFilter = true
+                    Qt.callLater(function() {
+                        unsentList.forceActiveFocus(Qt.ShortcutFocusReason)
+                    })
+                    return
+                }
+                root.unsentFilter = false
                 if (!root.activity) return
                 root.activity.filter = value
                 if (value === "threads" && root.activity.refreshThreadFollowing)
@@ -514,10 +536,11 @@ Dialog {
             && root.activity.filter !== "invites"
             && root.activity.filter !== "keywords"
             && !root.showingThreads
+            && !root.showingUnsent
 
         RowLayout {
             objectName: "activitySearchRow"
-            visible: !root.showingFollowUps
+            visible: !root.showingFollowUps && !root.showingUnsent
             Layout.fillWidth: true
             spacing: AppTheme.spacing8
             TextField {
@@ -552,7 +575,7 @@ Dialog {
             IconButton {
                 objectName: "activityUnseenOnly"
                 Keys.forwardTo: [dialogKeySink]
-                visible: !root.showingThreads
+                visible: !root.showingThreads && !root.showingUnsent
                 storm: true
                 size: "sm"
                 id: unseenOnlyButton
@@ -581,7 +604,8 @@ Dialog {
             IconButton {
                 objectName: "activityFavouritesOnly"
                 Keys.forwardTo: [dialogKeySink]
-                visible: !!app.roomList && app.roomList.roomFavouritesSupported === true
+                visible: !root.showingUnsent && !!app.roomList
+                         && app.roomList.roomFavouritesSupported === true
                 storm: true
                 size: "sm"
                 iconName: "star"
@@ -602,14 +626,16 @@ Dialog {
         CatchUpCard {
             Layout.fillWidth: true
             activity: root.activity
-            visible: hasContent && !!root.activity && root.activity.filter === "all"
+            visible: hasContent && !root.showingUnsent && !!root.activity
+                     && root.activity.filter === "all"
                      && root.activity.searchQuery.length === 0
             onEntryOpened: root.close()
         }
 
         UnifiedInboxSection {
             Layout.fillWidth: true
-            visible: hasContent && !!root.activity && root.activity.filter === "all"
+            visible: hasContent && !root.showingUnsent && !!root.activity
+                     && root.activity.filter === "all"
                      && root.activity.searchQuery.length === 0
             onEntryOpened: root.close()
             onSettingsOpened: root.close()
@@ -627,7 +653,8 @@ Dialog {
 
         Label {
             objectName: "activityEmptyState"
-            visible: root.showingFollowUps ? followUpList.count === 0
+            visible: root.showingUnsent ? false
+                     : root.showingFollowUps ? followUpList.count === 0
                      : root.showingThreads ? threadList.count === 0
                                            : listView.count === 0
             Layout.fillWidth: true
@@ -705,6 +732,7 @@ Dialog {
                 spacing: AppTheme.spacing4
                 model: root.activity
                 visible: !root.showingThreads && !root.showingFollowUps
+                         && !root.showingUnsent
                 activeFocusOnTab: true
                 keyNavigationEnabled: true
                 currentIndex: 0
@@ -1040,11 +1068,20 @@ Dialog {
                 Keys.forwardTo: [dialogKeySink]
                 onEntryOpened: root.close()
             }
+            OutboxList {
+                id: unsentList
+                anchors.fill: parent
+                visible: root.showingUnsent
+                outbox: root.outbox
+                Keys.forwardTo: [dialogKeySink]
+                onConversationOpened: root.close()
+            }
             MiddleClickScroller {
                 objectName: "activityMiddleClickScroller"
                 anchors.fill: parent
                 z: 1
                 visible: !root.showingThreads && !root.showingFollowUps
+                         && !root.showingUnsent
                 view: listView
             }
         }
