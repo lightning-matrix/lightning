@@ -403,6 +403,7 @@ Rectangle {
         // profile resolution arrive as in-place changes with no row-count
         // change, so the controller signals them explicitly.
         function onRootInfoChanged() { panel.refreshRoot() }
+        function onQuoteInsertRequested(text) { panel.insertQuoteText(text) }
     }
     Connections {
         target: pane.thread
@@ -1818,6 +1819,7 @@ Rectangle {
                     case "timeline.reactToMessage":
                     case "timeline.copyMessageText":
                     case "timeline.copyMessageLink":
+                    case "timeline.quoteMessage":
                     case "timeline.copyMessages":
                         if (action === "timeline.forwardMessage" && messageRangeIds.length > 1) {
                             panel.forwardRangeRequested(messageRangeIds)
@@ -3908,6 +3910,18 @@ Rectangle {
 
     function activeThreadEditor() {
         return panel.richMode ? threadRichInput : threadComposerInput
+    }
+    function insertQuoteText(text) {
+        if (!pane.thread.active)
+            return false
+        var editor = panel.activeThreadEditor()
+        if (!editor)
+            return false
+        if (editor.selectionStart !== editor.selectionEnd)
+            editor.remove(editor.selectionStart, editor.selectionEnd)
+        editor.insert(editor.cursorPosition, text)
+        editor.forceActiveFocus()
+        return true
     }
     function captureThreadDictationCursor() {
         var editor = panel.activeThreadEditor()

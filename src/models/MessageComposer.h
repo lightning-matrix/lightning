@@ -248,6 +248,7 @@ public:
     Q_INVOKABLE int insertMention(const QString &userId,
                                   const QString &displayName,
                                   int tokenStart, int cursorPos);
+    Q_INVOKABLE void requestQuote(const QString &text);
 
     Q_INVOKABLE bool pollsSupported() const;
     // 0 when refused; pollVoteFinished reports queue admission ("queued") and
@@ -302,6 +303,7 @@ public:
 Q_SIGNALS:
     void textChanged();
     void mentionRangesChanged();
+    void quoteInsertRequested(const QString &text);
     void roomIdChanged();
     void canSendChanged();
     void commandErrorChanged();

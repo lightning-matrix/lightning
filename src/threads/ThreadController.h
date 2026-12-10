@@ -157,6 +157,7 @@ public:
     Q_INVOKABLE int insertMention(const QString &userId,
                                   const QString &displayName,
                                   int tokenStart, int cursorPos);
+    Q_INVOKABLE void requestQuote(const QString &text);
     Q_INVOKABLE void beginReply(const QString &eventId);
     Q_INVOKABLE void cancelReply();
     Q_INVOKABLE void addAttachment(const QUrl &fileUrl);
@@ -222,6 +223,7 @@ Q_SIGNALS:
     void composerModeToggleRequested();
     void displayNameChangeRequested(const QString &name);
     void mentionRangesChanged();
+    void quoteInsertRequested(const QString &text);
     void replyStateChanged();
     void followStateChanged();
     void listStateChanged();

@@ -779,6 +779,12 @@ int ThreadController::insertMention(const QString &userId,
     return res.cursorPos;
 }
 
+void ThreadController::requestQuote(const QString &text)
+{
+    if (!text.isEmpty())
+        Q_EMIT quoteInsertRequested(text);
+}
+
 bool ThreadController::pollsSupported() const
 {
     return m_client && m_client->supportsPolls() && supported();

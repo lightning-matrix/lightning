@@ -522,6 +522,24 @@ private slots:
         QCOMPARE(m_warnings, QStringList{});
     }
 
+    void aRequestedQuoteIsInsertedAtTheCaret()
+    {
+        const QString originalRoom = m_controller->currentRoomId();
+        const auto restoreRoom = qScopeGuard([&] {
+            m_controller->setCurrentRoomId(originalRoom);
+        });
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        QQuickItem *input = item("composerInput");
+        QVERIFY(input);
+        input->setProperty("text", QString());
+        QTest::qWait(50);
+        m_controller->composer()->requestQuote(
+            QStringLiteral("> quoted text\n\n"));
+        QTRY_VERIFY(input->property("text").toString()
+                        .contains(QStringLiteral("> quoted text")));
+        input->setProperty("text", QString());
+    }
+
     void oneCardWithToolbarAboveDividerAboveInput()
     {
         item("composerBar")->setProperty("toolbarExpanded", true);

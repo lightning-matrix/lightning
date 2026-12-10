@@ -382,6 +382,22 @@ private slots:
         QTRY_COMPARE(label->property("replies").toInt(), live);
     }
 
+    void aQuoteRequestedInAThreadLandsInTheThreadComposer()
+    {
+        QString root;
+        openThreadPanel(&root);
+        auto *input = item("threadComposerInput");
+        QVERIFY(input);
+        const QString mainBefore = m_controller->composer()->text();
+        m_controller->thread()->requestQuote(
+            QStringLiteral("> quoted in thread\n\n"));
+        QTRY_VERIFY(input->property("text").toString()
+                        .contains(QStringLiteral("> quoted in thread")));
+        QCOMPARE(m_controller->composer()->text(), mainBefore);
+        m_controller->thread()->setText(QString());
+        m_controller->thread()->close();
+    }
+
     void theSearchRowDoesNotRepeatTheRepliesHeading()
     {
         QString root;

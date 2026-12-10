@@ -10372,7 +10372,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../src/models/TimelineModel.cpp" line="+3761"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+3942"/>
         <source>Voice message</source>
         <translation>Sprachnachricht</translation>
     </message>
@@ -12483,7 +12483,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+6275"/>
+        <location filename="../qml/MessageDelegate.qml" line="+6320"/>
         <source>Image %1 of %2</source>
         <translation>Bild %1 von %2</translation>
     </message>
@@ -15856,7 +15856,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Diese Nachricht ist zu lang zum Senden (%1 KB; das Limit liegt bei etwa %2 KB). Kürze sie oder teile sie auf mehrere Nachrichten auf.</translation>
     </message>
     <message>
-        <location line="+901"/>
+        <location line="+907"/>
         <source>Part of this message is hidden as a spoiler, so it cannot be edited here.</source>
         <translation>Ein Teil dieser Nachricht ist als Spoiler verborgen, daher kann sie hier nicht bearbeitet werden.</translation>
     </message>
@@ -15884,7 +15884,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Sprachaufnahme ist nicht verfügbar.</translation>
     </message>
     <message>
-        <location line="+812"/>
+        <location line="+813"/>
         <location line="+33"/>
         <source>Add link</source>
         <translation>Link hinzufügen</translation>
@@ -16484,7 +16484,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-5636"/>
+        <location filename="../qml/MessageDelegate.qml" line="-5681"/>
         <source>%1 B</source>
         <translation>%1 B</translation>
     </message>
@@ -16508,14 +16508,14 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <location line="-687"/>
         <location line="+57"/>
         <location line="+627"/>
-        <location line="+5134"/>
+        <location line="+5179"/>
         <location line="+1069"/>
         <location line="+93"/>
         <source>Video</source>
         <translation>Video</translation>
     </message>
     <message>
-        <location line="-6978"/>
+        <location line="-7023"/>
         <source>Voice message</source>
         <translation>Sprachnachricht</translation>
     </message>
@@ -16528,24 +16528,24 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     <message>
         <location line="-680"/>
         <location line="+678"/>
-        <location line="+4243"/>
+        <location line="+4288"/>
         <location line="+468"/>
         <location line="+801"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-6190"/>
+        <location line="-6235"/>
         <location line="+53"/>
         <location line="+624"/>
-        <location line="+5136"/>
+        <location line="+5181"/>
         <source>Image</source>
         <translation>Bild</translation>
     </message>
     <message>
-        <location line="-5812"/>
+        <location line="-5857"/>
         <location line="+680"/>
-        <location line="+5238"/>
+        <location line="+5283"/>
         <location line="+1272"/>
         <location line="+2"/>
         <location line="+29"/>
@@ -16553,7 +16553,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Datei</translation>
     </message>
     <message>
-        <location line="-7220"/>
+        <location line="-7265"/>
         <source>Attachment</source>
         <translation>Anhang</translation>
     </message>
@@ -16665,13 +16665,13 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     <message>
         <location line="+91"/>
         <location line="+1026"/>
-        <location line="+1373"/>
-        <location line="+1566"/>
+        <location line="+1399"/>
+        <location line="+1585"/>
         <source>Reply</source>
         <translation>Antworten</translation>
     </message>
     <message>
-        <location line="-3952"/>
+        <location line="-3997"/>
         <source>Original message removed</source>
         <translation>Ursprüngliche Nachricht entfernt</translation>
     </message>
@@ -16812,20 +16812,20 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+14"/>
-        <location line="+2830"/>
+        <location line="+2875"/>
         <location line="+1317"/>
         <location line="+1282"/>
         <source>Retry</source>
         <translation>Wiederholen</translation>
     </message>
     <message>
-        <location line="-5412"/>
-        <location line="+1435"/>
+        <location line="-5457"/>
+        <location line="+1454"/>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
     </message>
     <message>
-        <location line="-1430"/>
+        <location line="-1449"/>
         <source>Cancel sending this message</source>
         <translation>Senden dieser Nachricht abbrechen</translation>
     </message>
@@ -16841,71 +16841,71 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+204"/>
-        <location line="+1793"/>
+        <location line="+1838"/>
         <source>Hide image</source>
         <translation>Bild ausblenden</translation>
     </message>
     <message>
-        <location line="-1793"/>
-        <location line="+1793"/>
+        <location line="-1838"/>
+        <location line="+1838"/>
         <source>Hidden image limit reached</source>
         <translation>Limit für ausgeblendete Bilder erreicht</translation>
     </message>
     <message>
-        <location line="-1789"/>
+        <location line="-1834"/>
         <source>Hide</source>
         <translation>Ausblenden</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+2955"/>
+        <location line="+3000"/>
         <source>React to message</source>
         <translation>Auf Nachricht reagieren</translation>
     </message>
     <message>
-        <location line="-2951"/>
-        <location line="+2952"/>
+        <location line="-2996"/>
+        <location line="+2997"/>
         <source>React</source>
         <translation>Reagieren</translation>
     </message>
     <message>
-        <location line="-2929"/>
-        <location line="+2942"/>
+        <location line="-2974"/>
+        <location line="+2987"/>
         <source>Reply to message</source>
         <translation>Auf Nachricht antworten</translation>
     </message>
     <message>
-        <location line="-2917"/>
+        <location line="-2962"/>
         <location line="+4"/>
-        <location line="+1361"/>
+        <location line="+1387"/>
         <source>Reply in thread</source>
         <translation>Im Thread antworten</translation>
     </message>
     <message>
-        <location line="-1344"/>
+        <location line="-1370"/>
         <source>Edit message</source>
         <translation>Nachricht bearbeiten</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1413"/>
+        <location line="+1439"/>
         <source>Edit</source>
         <translation>Bearbeiten</translation>
     </message>
     <message>
-        <location line="-1392"/>
-        <location line="+2884"/>
+        <location line="-1418"/>
+        <location line="+2929"/>
         <source>More message actions</source>
         <translation>Weitere Nachrichtenaktionen</translation>
     </message>
     <message>
-        <location line="-2880"/>
-        <location line="+2881"/>
+        <location line="-2925"/>
+        <location line="+2926"/>
         <source>More</source>
         <translation>Mehr</translation>
     </message>
     <message>
-        <location line="-2746"/>
+        <location line="-2791"/>
         <source>%1 and %2</source>
         <translation>%1 und %2</translation>
     </message>
@@ -16932,18 +16932,18 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+69"/>
-        <location line="+4843"/>
+        <location line="+4888"/>
         <source>Replies (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4831"/>
-        <location line="+946"/>
+        <location line="-4876"/>
+        <location line="+972"/>
         <source>View replies</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-884"/>
+        <location line="-910"/>
         <source>Sent</source>
         <translation>Gesendet</translation>
     </message>
@@ -16973,7 +16973,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Gelesen von %1, %2 und %3 weiteren</translation>
     </message>
     <message>
-        <location line="+612"/>
+        <location line="+631"/>
         <source>Reason (optional)</source>
         <translation type="unfinished">Grund (optional)</translation>
     </message>
@@ -16988,7 +16988,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Nachricht · %1 · %2</translation>
     </message>
     <message>
-        <location line="+136"/>
+        <location line="+143"/>
         <source>Copy selection</source>
         <translation>Auswahl kopieren</translation>
     </message>
@@ -17071,6 +17071,16 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <location line="+9"/>
         <source>Copy messages</source>
         <translation>Nachrichten kopieren</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Quote selection</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Quote</source>
+        <translation type="unfinished">Zitat</translation>
     </message>
     <message>
         <location line="+8"/>
@@ -17299,14 +17309,14 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Noch keine Position empfangen.</translation>
     </message>
     <message>
-        <location line="-4957"/>
+        <location line="-5002"/>
         <location line="+1155"/>
-        <location line="+1014"/>
+        <location line="+1059"/>
         <source>Delete</source>
         <translation>Löschen</translation>
     </message>
     <message>
-        <location line="-3110"/>
+        <location line="-3155"/>
         <source>Open this thread</source>
         <translation>Diesen Thread öffnen</translation>
     </message>
@@ -17346,7 +17356,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Entfernen</translation>
     </message>
     <message>
-        <location line="+1073"/>
+        <location line="+1118"/>
         <source>Message details</source>
         <translation>Nachrichtendetails</translation>
     </message>
@@ -36065,7 +36075,7 @@ Hinweis: Der Import von Schlüsseln verifiziert diese Sitzung nicht.</translatio
         <translation>Dialoge</translation>
     </message>
     <message>
-        <location line="+686"/>
+        <location line="+691"/>
         <source>Use a single key combination for dialog navigation.</source>
         <translation>Verwende eine einzelne Tastenkombination zur Dialognavigation.</translation>
     </message>
@@ -36075,12 +36085,12 @@ Hinweis: Der Import von Schlüsseln verifiziert diese Sitzung nicht.</translatio
         <translation>Verwende Ctrl, Alt oder Super. Dialogkürzel müssen normales Tippen und Navigationstasten verfügbar lassen.</translation>
     </message>
     <message>
-        <location line="-403"/>
+        <location line="-405"/>
         <source>Focus the message box</source>
         <translation>Nachrichtenfeld fokussieren</translation>
     </message>
     <message>
-        <location line="-142"/>
+        <location line="-145"/>
         <source>Select the latest message</source>
         <translation>Neueste Nachricht auswählen</translation>
     </message>
@@ -36115,7 +36125,7 @@ Hinweis: Der Import von Schlüsseln verifiziert diese Sitzung nicht.</translatio
         <translation>Auf die ausgewählte Nachricht antworten</translation>
     </message>
     <message>
-        <location line="+174"/>
+        <location line="+179"/>
         <source>closing the find bar, room information, a thread or Settings</source>
         <translation>Schließen der Suchleiste, der Rauminformationen, eines Threads oder der Einstellungen</translation>
     </message>
@@ -36135,7 +36145,7 @@ Hinweis: Der Import von Schlüsseln verifiziert diese Sitzung nicht.</translatio
         <translation>Solange die Zeitleiste den Fokus hat, wird stattdessen „%1“ ausgeführt.</translation>
     </message>
     <message>
-        <location line="-934"/>
+        <location line="-939"/>
         <source>Application</source>
         <translation>Anwendung</translation>
     </message>
@@ -36478,6 +36488,11 @@ Hinweis: Der Import von Schlüsseln verifiziert diese Sitzung nicht.</translatio
     </message>
     <message>
         <location line="+3"/>
+        <source>Quote the selected message</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Extend the selection to the older message</source>
         <translation>Auswahl auf die ältere Nachricht erweitern</translation>
     </message>
@@ -36487,12 +36502,12 @@ Hinweis: Der Import von Schlüsseln verifiziert diese Sitzung nicht.</translatio
         <translation>Auswahl auf die neuere Nachricht erweitern</translation>
     </message>
     <message>
-        <location line="-9"/>
+        <location line="-12"/>
         <source>Copy the selected messages with sender and time</source>
         <translation>Ausgewählte Nachrichten mit Absender und Uhrzeit kopieren</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+15"/>
         <source>View the selected message&apos;s source</source>
         <translation>Quelltext der ausgewählten Nachricht ansehen</translation>
     </message>
@@ -36653,11 +36668,12 @@ Hinweis: Der Import von Schlüsseln verifiziert diese Sitzung nicht.</translatio
     </message>
     <message>
         <location line="+2"/>
+        <location line="+28"/>
         <source>Quote</source>
         <translation>Zitat</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-26"/>
         <source>Underline</source>
         <translation>Unterstrichen</translation>
     </message>
@@ -36722,7 +36738,7 @@ Hinweis: Der Import von Schlüsseln verifiziert diese Sitzung nicht.</translatio
         <translation>Weiterleiten</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+13"/>
         <source>the emoji picker&apos;s skin-tone selector</source>
         <translation>die Hautfarbenauswahl der Emoji-Auswahl</translation>
     </message>
@@ -36904,7 +36920,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Solange %1, wird %2 stattdessen für %3 verwendet.</translation>
     </message>
     <message>
-        <location line="-965"/>
+        <location line="-970"/>
         <source>Settings navigation</source>
         <translation>Navigation in den Einstellungen</translation>
     </message>
@@ -36929,7 +36945,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Zum nächsten Unterabschnitt der Einstellungen springen</translation>
     </message>
     <message>
-        <location line="+555"/>
+        <location line="+560"/>
         <source>Use a single key combination for Settings navigation.</source>
         <translation>Verwende eine einzelne Tastenkombination zur Navigation in den Einstellungen.</translation>
     </message>
@@ -36949,7 +36965,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>In den Einstellungen wird stattdessen „%1“ ausgeführt.</translation>
     </message>
     <message>
-        <location line="-784"/>
+        <location line="-789"/>
         <source>Scroll Settings up half a page</source>
         <translation>Einstellungen eine halbe Seite nach oben scrollen</translation>
     </message>
@@ -36959,7 +36975,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Einstellungen eine halbe Seite nach unten scrollen</translation>
     </message>
     <message>
-        <location line="+560"/>
+        <location line="+565"/>
         <source>%1 moves focus, navigates or edits text, so it cannot be a shortcut on its own.</source>
         <translation>%1 verschiebt den Fokus, navigiert oder bearbeitet Text und kann daher allein kein Tastenkürzel sein.</translation>
     </message>
@@ -42188,7 +42204,7 @@ Vorgeschlagene Zielgruppe
 <context>
     <name>ThreadController</name>
     <message>
-        <location filename="../src/threads/ThreadController.cpp" line="+809"/>
+        <location filename="../src/threads/ThreadController.cpp" line="+815"/>
         <location line="+13"/>
         <source>Attachments are not supported on this backend.</source>
         <translation>Anhänge werden von diesem Backend nicht unterstützt.</translation>
@@ -42235,13 +42251,13 @@ Vorgeschlagene Zielgruppe
 <context>
     <name>ThreadPanel</name>
     <message>
-        <location filename="../qml/ThreadPanel.qml" line="+540"/>
+        <location filename="../qml/ThreadPanel.qml" line="+541"/>
         <location line="+48"/>
         <source>Mark this thread read</source>
         <translation>Diesen Thread als gelesen markieren</translation>
     </message>
     <message>
-        <location line="+1556"/>
+        <location line="+1557"/>
         <source>Jump to the newest reply</source>
         <translation>Zur neuesten Antwort springen</translation>
     </message>
@@ -42254,7 +42270,7 @@ Vorgeschlagene Zielgruppe
         </translation>
     </message>
     <message>
-        <location line="-2102"/>
+        <location line="-2104"/>
         <source>This room has been replaced.</source>
         <translation>Dieser Raum wurde ersetzt.</translation>
     </message>
@@ -42269,7 +42285,7 @@ Vorgeschlagene Zielgruppe
         <translation>Gestern</translation>
     </message>
     <message>
-        <location line="+201"/>
+        <location line="+202"/>
         <location line="+1"/>
         <source>Back to the room</source>
         <translation>Zurück zum Raum</translation>
@@ -42385,7 +42401,7 @@ Vorgeschlagene Zielgruppe
         <translation>Im Raum öffnen</translation>
     </message>
     <message>
-        <location line="-854"/>
+        <location line="-855"/>
         <source>Message deleted</source>
         <translation>Nachricht gelöscht</translation>
     </message>
@@ -42400,7 +42416,7 @@ Vorgeschlagene Zielgruppe
         <translation type="unfinished">Kopiert</translation>
     </message>
     <message>
-        <location line="+301"/>
+        <location line="+302"/>
         <location line="+90"/>
         <source>Open in new pane</source>
         <translation type="unfinished"></translation>
@@ -42548,7 +42564,7 @@ Vorgeschlagene Zielgruppe
         <translation>Noch keine Antworten. Beginne unten die Unterhaltung.</translation>
     </message>
     <message>
-        <location line="+630"/>
+        <location line="+631"/>
         <source>Loading older replies…</source>
         <translation>Ältere Antworten werden geladen …</translation>
     </message>
@@ -42942,7 +42958,7 @@ Vorgeschlagene Zielgruppe
 <context>
     <name>TimelineModel</name>
     <message>
-        <location filename="../src/models/TimelineModel.cpp" line="-2229"/>
+        <location filename="../src/models/TimelineModel.cpp" line="-2410"/>
         <source>%1 changed their display name from “%2” to “%3” and changed their avatar.</source>
         <translation>%1 hat den Anzeigenamen von „%2“ in „%3“ geändert und den Avatar geändert.</translation>
     </message>
@@ -43012,7 +43028,12 @@ Vorgeschlagene Zielgruppe
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+543"/>
+        <location line="+254"/>
+        <source>%1, linked to the message</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+470"/>
         <source>Unknown message</source>
         <translation type="unfinished"></translation>
     </message>
@@ -43084,7 +43105,7 @@ Vorgeschlagene Zielgruppe
     </message>
     <message>
         <location line="+21"/>
-        <location filename="../qml/TimelinePane.qml" line="+7754"/>
+        <location filename="../qml/TimelinePane.qml" line="+7755"/>
         <source>Remove</source>
         <translation>Entfernen</translation>
     </message>
@@ -43128,8 +43149,8 @@ Vorgeschlagene Zielgruppe
     </message>
     <message>
         <location line="+29"/>
-        <location filename="../qml/TimelinePane.qml" line="-6295"/>
-        <location line="+5803"/>
+        <location filename="../qml/TimelinePane.qml" line="-6296"/>
+        <location line="+5804"/>
         <source>Space</source>
         <translation>Space</translation>
     </message>
@@ -43153,8 +43174,8 @@ Vorgeschlagene Zielgruppe
     </message>
     <message>
         <location filename="../qml/SpaceLobby.qml" line="+142"/>
-        <location filename="../qml/TimelinePane.qml" line="-6728"/>
-        <location line="+7372"/>
+        <location filename="../qml/TimelinePane.qml" line="-6729"/>
+        <location line="+7373"/>
         <source>Room</source>
         <translation>Raum</translation>
     </message>
@@ -43208,7 +43229,7 @@ Vorgeschlagene Zielgruppe
         <translation>%1 auswählen</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-6908"/>
+        <location filename="../qml/TimelinePane.qml" line="-6909"/>
         <source>Seen by 1 person</source>
         <translation>Von 1 Person gesehen</translation>
     </message>
@@ -43334,12 +43355,12 @@ Vorgeschlagene Zielgruppe
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4203"/>
+        <location line="+4204"/>
         <source>Room information</source>
         <translation>Rauminformationen</translation>
     </message>
     <message>
-        <location line="-4192"/>
+        <location line="-4193"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Weitere Raumaktionen</translation>
@@ -43591,7 +43612,7 @@ Vorgeschlagene Zielgruppe
         <translation>Die Suche konnte nicht abgeschlossen werden.</translation>
     </message>
     <message>
-        <location line="+2927"/>
+        <location line="+2928"/>
         <location line="+28"/>
         <location line="+470"/>
         <source>Loading older messages…</source>
@@ -44000,7 +44021,7 @@ Vorgeschlagene Zielgruppe
         <translation>Dateien zum Anhängen hier ablegen</translation>
     </message>
     <message>
-        <location line="-5719"/>
+        <location line="-5720"/>
         <source>Join space</source>
         <translation>Space beitreten</translation>
     </message>

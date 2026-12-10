@@ -402,6 +402,7 @@ Item {
     Connections {
         target: pane.composer
         function onOwnMessageSent() { root.composerExpanded = false }
+        function onQuoteInsertRequested(text) { root.insertSnippetText(text) }
         function onTextChanged() {
             if (!root.richMode || root.richSyncing)
                 return

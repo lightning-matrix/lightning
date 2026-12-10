@@ -3620,6 +3620,7 @@ Rectangle {
                     case "timeline.copyMessageText":
                     case "timeline.copyMessageLink":
                     case "timeline.copyMessages":
+                    case "timeline.quoteMessage":
                     case "timeline.viewMessageSource":
                         if (action === "timeline.forwardMessage" && messageRangeIds.length > 1) {
                             root.forwardKeyboardRange(pane.timeline, messageRangeIds)

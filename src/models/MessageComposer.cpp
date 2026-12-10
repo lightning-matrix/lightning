@@ -2395,6 +2395,12 @@ int MessageComposer::insertMention(const QString &userId,
     return res.cursorPos;
 }
 
+void MessageComposer::requestQuote(const QString &text)
+{
+    if (!text.isEmpty())
+        Q_EMIT quoteInsertRequested(text);
+}
+
 void MessageComposer::beginReply(const QString &eventId,
                                   const QString &sender,
                                   const QString &preview,

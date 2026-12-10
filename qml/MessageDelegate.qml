@@ -4390,6 +4390,24 @@ Item {
         root.copyToClipboard(root.timelineModel.plainTextForMessages(
             root.messageIdsForCopy(fromKeyboard), app.settings.clockTimeFormat))
     }
+    function insertQuote(text) {
+        if (text === "")
+            return
+        if (root.inThreadPanel)
+            pane.thread.requestQuote(text)
+        else
+            pane.composer.requestQuote(text)
+    }
+    function quoteMessage() {
+        root.insertQuote(
+            root.timelineModel.quoteTextForEvent(root.menuEventId))
+    }
+    function quoteSelection() {
+        if (root.menuSelection === "")
+            return
+        root.insertQuote(root.timelineModel.quoteTextForParts([
+            { eventId: root.menuEventId, text: root.menuSelection }]))
+    }
     function copyMessageLink() {
         if (root.menuEventId !== "")
             root.copyToClipboard(
@@ -4465,6 +4483,7 @@ Item {
         case "timeline.copyMessageText": copyMessageText(true); return true
         case "timeline.copyMessageLink": copyMessageLink(); return true
         case "timeline.copyMessages": copyMessages(true); return true
+        case "timeline.quoteMessage": quoteMessage(); return true
         case "timeline.viewMessageSource":
             if (root.timelineModel.requestEventSource)
                 openEventSource(root.menuEventId)
@@ -4686,6 +4705,7 @@ Item {
                     save: app.shortcuts.sequenceFor("menu.save"),
                     copyText: app.shortcuts.sequenceFor("menu.copyText"),
                     copyMessages: app.shortcuts.sequenceFor("menu.copyMessages"),
+                    quote: app.shortcuts.sequenceFor("menu.quote"),
                     copyImage: app.shortcuts.sequenceFor("menu.copyImage"),
                     copyUserId: app.shortcuts.sequenceFor("menu.copyUserId"),
                     viewDetails: app.shortcuts.sequenceFor("menu.viewDetails"),
@@ -4710,6 +4730,12 @@ Item {
                 enabled: moreMenu.opened && !app.appLock.locked
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(replyInThreadMenuItem)
+            }
+            Shortcut {
+                sequence: moreMenu.menuKeys.quote
+                enabled: moreMenu.opened && !app.appLock.locked
+                context: Qt.ApplicationShortcut
+                onActivated: moreMenu.runItem(quoteMenuItem)
             }
             Shortcut {
                 sequence: moreMenu.menuKeys.edit
@@ -5041,6 +5067,25 @@ Item {
                 visible: root.inMessageRange || root.inDragSelection
                 enabled: visible
                 onTriggered: root.copyMessages()
+            }
+            AppMenuItem {
+                id: quoteSelectionMenuItem
+                objectName: "quoteSelectionMenuItem"
+                iconName: "format_quote"
+                text: qsTr("Quote selection")
+                visible: root.menuSelection !== ""
+                enabled: visible
+                onTriggered: root.quoteSelection()
+            }
+            AppMenuItem {
+                id: quoteMenuItem
+                objectName: "quoteMenuItem"
+                iconName: "format_quote"
+                text: qsTr("Quote")
+                accel: moreMenu.menuKeys.quote
+                enabled: root.menuEventId !== ""
+                         && root.timelineModel.canQuoteEvent(root.menuEventId)
+                onTriggered: root.quoteMessage()
             }
             AppMenuItem {
                 iconName: "link"
