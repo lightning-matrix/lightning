@@ -14,8 +14,18 @@ gap, as the send queue's are, keep upstream's behaviour. Second:
 `/messages` requests so the host's opt-in pagination trace can tell a network
 page that inserted nothing from a local start.
 
-Remove it, and the `[patch.crates-io]` entry in `rust/Cargo.toml`, when a
-matrix-sdk release includes that commit and the pagination change.
+`matrix-sdk-crypto-0.18.0-lightning/` is the crates.io `matrix-sdk-crypto`
+0.18.0 package with one local change: when a MatrixRTC call media key is refused
+because its sender device does not meet the trust requirement, the crypto layer
+reports the authenticated room, sender and device to a receipt hook the app
+registers, without exposing the key. Upstream drops the event before any handler
+can see its type or room. `rust/src/rtc.rs` turns a receipt for the live call
+registration into that call's media-block warning and never installs a refused
+key. No cryptography changes.
+
+Remove the local changes and both `[patch.crates-io]` entries in
+`rust/Cargo.toml` when a matrix-sdk release includes the commit, the pagination
+change and the call-key receipt hook.
 
 MSC4354 sticky events / the MSC4480 sliding-sync extension are NOT patched
 here. The 0.18 path has no receive or send seam; the supported implementation

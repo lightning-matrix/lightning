@@ -84,9 +84,11 @@ public:
     Q_INVOKABLE void refreshIfStale();
 
     Q_INVOKABLE void sendToRoom(const QString &roomId,
-                                const QVariantMap &image);
+                                const QVariantMap &image,
+                                const QString &replyToEventId = QString());
     Q_INVOKABLE void sendToThread(const QString &roomId, const QString &rootId,
-                                  const QVariantMap &image);
+                                  const QVariantMap &image,
+                                  const QString &replyToEventId = QString());
 
     Q_INVOKABLE void uploadSticker(const QUrl &fileUrl,
                                    const QString &shortcode);

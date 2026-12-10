@@ -133,6 +133,7 @@ Item {
             // playing. Required, so a model lacking it fails at load.
             required property string reactionEmoji
             required property string connectionQuality
+            required property string mediaBlockReason
 
             x: root.cellX(root.shareCount + personCell.index)
             y: root.cellY(root.shareCount + personCell.index)
@@ -159,6 +160,7 @@ Item {
                 handRaised: personCell.handRaised
                 reactionEmoji: personCell.reactionEmoji
                 connectionQuality: personCell.connectionQuality
+                mediaBlockReason: personCell.mediaBlockReason
                 bare: root.voiceOnly
                 compact: root.compact
                 focused: personCell.identity === root.focusedIdentity
