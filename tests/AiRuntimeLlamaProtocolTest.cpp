@@ -150,7 +150,7 @@ JobResult runFake(LlamaBackend &backend, const QJsonObject &params,
             if (partialCalled)
                 *partialCalled = true;
         }};
-    return backend.run(Capability::Summarization, params, 
+    return backend.run(Capability::Summarization, params,
                        QJsonObject{{QStringLiteral("kind"), QStringLiteral("text")}},
                        payload, context);
 }
