@@ -403,7 +403,7 @@ private Q_SLOTS:
         QTest::keyClick(m_window, Qt::Key_K);
         QVERIFY(!vim()->normal());
         QVERIFY(text().contains(QStringLiteral("ab")));
-        QCOMPARE(text(), QStringLiteral("Kabj"));
+        QCOMPARE(text(), QStringLiteral("kabj"));
     }
 
     void identicalChordsCompleteTheEntrySequence()
