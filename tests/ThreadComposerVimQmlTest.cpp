@@ -288,8 +288,8 @@ ApplicationWindow {
         editor->setProperty("cursorPosition", 1);
         QVERIFY(QMetaObject::invokeMethod(
             panel, "insertThreadRichMention",
-            Q_ARG(QString, QStringLiteral("@room")),
-            Q_ARG(QString, QStringLiteral("room"))));
+            Q_ARG(QVariant, QStringLiteral("@room")),
+            Q_ARG(QVariant, QStringLiteral("room"))));
         QTest::qWait(30);
         auto *doc = editor->property("textDocument").value<QQuickTextDocument *>();
         QVERIFY(doc && doc->textDocument());
