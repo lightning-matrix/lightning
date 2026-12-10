@@ -15673,11 +15673,11 @@ private Q_SLOTS:
     void identityWarningBannerAndChipReactToTheModel()
     {
         AppController controller(AppController::MockBackend);
-        const QString roomId = loginAndRoomIdAt(controller, 0);
-        QVERIFY(!roomId.isEmpty());
         auto *mock = controller.findChild<MockMatrixClient *>();
         QVERIFY(mock != nullptr);
         QSignalSpy warningSpy(mock, &MatrixClient::identityWarningsChanged);
+        QVERIFY(!loginAndRoomIdAt(controller, 0).isEmpty());
+        const QString roomId = QStringLiteral("!general:mock.local");
         controller.setCurrentRoomId(roomId);
 
         QQmlApplicationEngine engine;
