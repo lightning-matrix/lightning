@@ -2,6 +2,16 @@
 
 #include "matrix/MediaHelpers.h"
 
+#include <atomic>
+
+namespace {
+quint64 nextComposerGeneration()
+{
+    static std::atomic<quint64> serial{0};
+    return ++serial;
+}
+}
+
 ConversationPane::ConversationPane(QObject *parent)
     : QObject(parent)
     , m_timeline(std::make_unique<TimelineModel>(this))
@@ -17,6 +27,8 @@ ConversationPane::ConversationPane(QObject *parent)
     , m_timelineScroll(std::make_unique<TimelineScrollController>(this))
     , m_threadScroll(std::make_unique<TimelineScrollController>(this))
 {
+    m_composerGeneration = nextComposerGeneration();
+    m_threadComposerGeneration = nextComposerGeneration();
     m_timelineView->setSourceModel(m_timeline.get());
     m_richComposer->setComposer(m_composer.get());
     connect(m_timeline.get(), &TimelineModel::threadFilterRootIdChanged, this,
@@ -64,6 +76,24 @@ ConversationPane::ConversationPane(QObject *parent)
             });
 }
 
+void ConversationPane::advanceComposerGeneration()
+{
+    m_composerGeneration = nextComposerGeneration();
+}
+
+void ConversationPane::advanceThreadComposerGeneration()
+{
+    m_threadComposerGeneration = nextComposerGeneration();
+}
+
+void ConversationPane::setVisible(bool visible)
+{
+    if (m_visible == visible)
+        return;
+    m_visible = visible;
+    Q_EMIT visibleChanged();
+}
+
 void ConversationPane::setTarget(const QString &roomId,
                                  const QString &threadRootId,
                                  bool applyLocalEffects)
@@ -71,8 +101,11 @@ void ConversationPane::setTarget(const QString &roomId,
     const bool changed = roomId != m_roomId || threadRootId != m_threadRootId;
     m_roomId = roomId;
     m_threadRootId = threadRootId;
-    if (changed)
+    if (changed) {
+        advanceComposerGeneration();
+        advanceThreadComposerGeneration();
         Q_EMIT targetChanged();
+    }
     if (!applyLocalEffects)
         return;
     m_thread->handleCurrentRoomChanged(roomId);

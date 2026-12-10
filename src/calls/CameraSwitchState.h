@@ -37,7 +37,12 @@ public:
     bool fail(quint64 serial, quint64 callGeneration,
               const QString &category)
     {
-        if (!current(serial, callGeneration))
+        // An applied camera may still fail later; only its own serial and
+        // generation can clear it.
+        if (serial == 0 || serial != m_serial
+            || callGeneration != m_generation)
+            return false;
+        if (m_phase != Phase::Switching && m_phase != Phase::Active)
             return false;
         m_appliedId.clear();
         m_failure = normalisedFailure(category);

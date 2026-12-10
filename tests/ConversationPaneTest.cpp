@@ -157,15 +157,14 @@ private Q_SLOTS:
         mock->clearClientRequestLogForTest();
         app.setCurrentRoomId(kRoomB);
         QCOMPARE(app.primaryPane()->roomId(), kRoomB);
-        // Recorded on the base: thread list, thread, event context, then the
-        // room-scoped requests, in this order.
         const QStringList expected{ QStringLiteral("closeThreadList"),
-                                    QStringLiteral("closeThread"),
-                                    QStringLiteral("closeEventContext"),
+                                    QStringLiteral("closeThreadView"),
                                     QStringLiteral("requestRoomOwnPermissions"),
+                                    QStringLiteral("closeEventContext"),
                                     QStringLiteral("requestRoomMembers"),
                                     QStringLiteral("roomBridges") };
-        QCOMPARE(mock->clientRequestLogForTest(), expected);
+        QCOMPARE(mock->clientRequestLogForTest().join(QLatin1Char(' ')),
+                 expected.join(QLatin1Char(' ')));
     }
 
     void anchorStoreIsSharedAcrossControllers()

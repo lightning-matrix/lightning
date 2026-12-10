@@ -1,4 +1,5 @@
 #include "app/LogExportController.h"
+#include "app/ClipboardWriteNotifier.h"
 
 #include "app/AsyncLogSink.h"
 #include "app/LogExport.h"
@@ -259,7 +260,9 @@ void LogExportController::copyRecentLines(int count)
     const QString text = lx::lastLines(m_recent, count);
     if (text.isEmpty())
         return;
-    if (auto *clipboard = QGuiApplication::clipboard())
+    if (auto *clipboard = QGuiApplication::clipboard()) {
         clipboard->setText(text);
+        lightning::clipboard::noteWrite();
+    }
     Q_EMIT copied(int(text.count(QLatin1Char('\n'))) + 1);
 }

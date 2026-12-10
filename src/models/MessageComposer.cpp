@@ -16,6 +16,7 @@
 
 #include <QBuffer>
 #include <QClipboard>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -66,6 +67,14 @@ MessageComposer::MessageComposer(QObject *parent)
                         return &entry;
             return nullptr;
         });
+    m_attachments->setTakenArtifactLookup(
+        [this](const QString &id) -> AttachmentQueueModel::Entry * {
+            for (auto &entries : m_parkedAttachments)
+                for (auto &entry : entries)
+                    if (entry.artifactId == id)
+                        return &entry;
+            return nullptr;
+        });
     connect(m_attachments, &AttachmentQueueModel::takenEntryPrepared, this, [this] {
         const QStringList keys = m_parkedAttachments.keys();
         for (const QString &key : keys)
@@ -75,6 +84,12 @@ MessageComposer::MessageComposer(QObject *parent)
     m_draftDebounce.setInterval(kDraftSaveMs);
     connect(&m_draftDebounce, &QTimer::timeout, this,
             [this] { saveDraftNow(); });
+    m_undoTimer.setSingleShot(true);
+    connect(&m_undoTimer, &QTimer::timeout, this,
+            &MessageComposer::dispatchHeldSend);
+    m_undoTick.setInterval(200);
+    connect(&m_undoTick, &QTimer::timeout, this,
+            &MessageComposer::undoCountdownChanged);
 }
 
 void MessageComposer::saveDraftNow()
@@ -83,6 +98,12 @@ void MessageComposer::saveDraftNow()
         return;
     if (!m_editingEventId.isEmpty())
         return;
+    const QVariantMap draft = currentDraft();
+    m_drafts->save(draftKey(), m_roomId, draft);
+}
+
+QVariantMap MessageComposer::currentDraft() const
+{
     QVariantMap draft;
     draft.insert(QStringLiteral("text"), m_text);
     if (!m_replyingToEventId.isEmpty()) {
@@ -92,6 +113,8 @@ void MessageComposer::saveDraftNow()
         if (!m_replyingToMediaKey.isEmpty())
             draft.insert(QStringLiteral("replyToMediaKey"),
                          m_replyingToMediaKey);
+        // A reply to a thread event is an m.thread reply; without this the
+        // restored draft would send it as an ordinary room reply.
         if (!m_replyThreadRootId.isEmpty())
             draft.insert(QStringLiteral("replyThreadRootId"),
                          m_replyThreadRootId);
@@ -108,7 +131,7 @@ void MessageComposer::saveDraftNow()
         }
         draft.insert(QStringLiteral("mentions"), refs);
     }
-    m_drafts->save(draftKey(), m_roomId, draft);
+    return draft;
 }
 
 QString MessageComposer::draftKey() const
@@ -185,9 +208,11 @@ void MessageComposer::setClient(MatrixClient *client)
 {
     if (m_client)
         m_client->disconnect(this);
+    returnHeldSendToDraft();
     m_imagePrep.releaseAll();
     m_client = client;
     m_slashJoinOp = 0;
+    m_pendingPollVotes.clear();
     if (std::exchange(m_pendingPollOp, 0) != 0)
         Q_EMIT pollCreateFinished(false);
     ++m_dropGeneration;
@@ -207,8 +232,20 @@ void MessageComposer::setClient(MatrixClient *client)
         connect(m_client, &MatrixClient::attachmentQueueFinished,
                 this, &MessageComposer::onAttachmentQueueFinished);
         connect(m_client, &MatrixClient::roomSendFinished, this,
-                [this](quint64 opId, const QString &, bool ok, const QString &) {
-                    if (opId == 0 || opId != m_pendingPollOp)
+                [this](quint64 opId, const QString &, bool ok, const QString &category) {
+                    if (opId == 0)
+                        return;
+                    const auto vote = m_pendingPollVotes.constFind(opId);
+                    if (vote != m_pendingPollVotes.cend()) {
+                        const QString pollEventId = vote.value();
+                        // Admission keeps the op mapped: the definitive send
+                        // result still has to arrive for it.
+                        if (category != QLatin1String("queued"))
+                            m_pendingPollVotes.remove(opId);
+                        Q_EMIT pollVoteFinished(opId, pollEventId, ok, category);
+                        return;
+                    }
+                    if (opId != m_pendingPollOp)
                         return;
                     m_pendingPollOp = 0;
                     Q_EMIT pollCreateFinished(ok);
@@ -216,6 +253,18 @@ void MessageComposer::setClient(MatrixClient *client)
         connect(m_client, &MatrixClient::sendsAbandoned, this, [this] {
             if (std::exchange(m_pendingPollOp, 0) != 0)
                 Q_EMIT pollCreateFinished(false);
+            const auto votes = m_pendingPollVotes;
+            m_pendingPollVotes.clear();
+            for (auto it = votes.cbegin(); it != votes.cend(); ++it)
+                Q_EMIT pollVoteFinished(it.key(), it.value(), false,
+                                        QStringLiteral("abandoned"));
+        });
+        connect(m_client, &MatrixClient::roomsChanged, this, [this] {
+            if (!m_heldSend.valid || !m_heldSend.persistable)
+                return;
+            const RoomInfo info = m_client->roomInfo(m_heldSend.roomId);
+            if (!info.id.isEmpty() && info.encryptionKnown && info.encrypted)
+                m_heldSend.persistable = false;
         });
         connect(m_client, &MatrixClient::messageEditsRemoved, this,
                 [this](const QString &roomId, const QString &eventId, bool ok,
@@ -226,7 +275,9 @@ void MessageComposer::setClient(MatrixClient *client)
                                         truncated);
                 });
         connect(m_client, &MatrixClient::loggedOut, this, [this] {
+            returnHeldSendToDraft();
             ++m_dropGeneration;
+            m_pendingPollVotes.clear();
             if (std::exchange(m_pendingPollOp, 0) != 0)
                 Q_EMIT pollCreateFinished(false);
             m_imagePrep.releaseAll();
@@ -410,6 +461,152 @@ void MessageComposer::setImageMetadataMode(const QString &mode)
     Q_EMIT imageMetadataModeChanged();
 }
 
+void MessageComposer::setUndoSendSeconds(int seconds)
+{
+    const int value = qBound(0, seconds, 15);
+    if (m_undoSendSeconds == value)
+        return;
+    m_undoSendSeconds = value;
+    Q_EMIT undoSendSecondsChanged();
+}
+
+int MessageComposer::undoRemainingMs() const
+{
+    if (!m_heldSend.valid)
+        return 0;
+    return static_cast<int>(qMax<qint64>(
+        0, m_undoSendAtMs - QDateTime::currentMSecsSinceEpoch()));
+}
+
+void MessageComposer::beginHeldSend(const QString &body,
+                                    const QStringList &mentionIds,
+                                    const QVariantMap &bodySpec,
+                                    bool finalize)
+{
+    // A second Send while one is held is the user accepting the first now.
+    if (m_heldSend.valid)
+        dispatchHeldSend();
+    else
+        clearHeldSend();
+    QString outBody = body;
+    QVariantMap outSpec = bodySpec;
+    if (finalize)
+        prepareOutgoing(outBody, outSpec);
+    m_heldSend.valid = true;
+    m_heldSend.roomId = m_roomId;
+    m_heldSend.threadRootId = m_threadRootId;
+    m_heldSend.threadRoot = sendThreadRootId();
+    m_heldSend.replyToEventId = m_replyingToEventId;
+    m_heldSend.body = outBody;
+    m_heldSend.mentionIds = mentionIds;
+    m_heldSend.bodySpec = outSpec;
+    m_heldSend.accountId = m_client ? m_client->currentUserId() : QString();
+    const RoomInfo info = m_client ? m_client->roomInfo(m_roomId) : RoomInfo{};
+    m_heldSend.persistable = !m_roomId.isEmpty() && info.encryptionKnown
+        && !info.encrypted;
+    m_heldSend.draft = currentDraft();
+    m_heldSend.draftKey = draftKey();
+    m_heldSend.text = m_text;
+    m_heldSend.mentionRefs = m_mentionRefs;
+    m_heldSend.emoticonRefs = m_emoticonRefs;
+    m_heldSend.replySender = m_replyingToSender;
+    m_heldSend.replyPreview = m_replyingToPreview;
+    m_heldSend.replyMediaKey = m_replyingToMediaKey;
+    m_heldSend.replyThreadRootId = m_replyThreadRootId;
+    m_heldSend.threadPreview = m_threadPreview;
+    m_heldSend.threadTargetRootId = m_threadTargetRootId;
+    m_undoSendAtMs = QDateTime::currentMSecsSinceEpoch()
+        + qint64(m_undoSendSeconds) * 1000;
+    m_undoTimer.start(static_cast<int>(m_undoSendSeconds) * 1000);
+    m_undoTick.start();
+    Q_EMIT undoStateChanged();
+}
+
+void MessageComposer::dispatchHeldSend()
+{
+    if (!m_heldSend.valid)
+        return;
+    const HeldSend held = m_heldSend;
+    clearHeldSend();
+    if (!m_client || held.body.isEmpty())
+        return;
+    sendComposedTo(held.roomId, held.threadRootId, held.threadRoot,
+                   held.replyToEventId, held.body, held.mentionIds,
+                   held.bodySpec);
+    Q_EMIT ownMessageSent();
+}
+
+void MessageComposer::sendPendingNow()
+{
+    if (!m_heldSend.valid)
+        return;
+    m_undoTimer.stop();
+    dispatchHeldSend();
+}
+
+void MessageComposer::undoPendingSend()
+{
+    if (!m_heldSend.valid)
+        return;
+    const HeldSend held = m_heldSend;
+    clearHeldSend();
+    const bool sameConversation = held.roomId == m_roomId
+        && held.draftKey == draftKey();
+    if (sameConversation && (!m_text.isEmpty() || !m_replyingToEventId.isEmpty()
+                             || !m_threadRootId.isEmpty()
+                             || !m_replyThreadRootId.isEmpty()
+                             || !m_editingEventId.isEmpty()))
+        saveDraftNow();
+    if (m_drafts && !held.draftKey.isEmpty())
+        m_drafts->save(held.draftKey, held.roomId, held.draft);
+    if (!sameConversation)
+        return;
+    if (!m_editingEventId.isEmpty())
+        cancelReplyOrEdit();
+    m_text = held.text;
+    m_mentionRefs = held.mentionRefs;
+    m_emoticonRefs = held.emoticonRefs;
+    m_replyingToEventId = held.replyToEventId;
+    m_replyingToSender = held.replySender;
+    m_replyingToPreview = held.replyPreview;
+    m_replyingToMediaKey = held.replyMediaKey;
+    m_replyThreadRootId = held.replyThreadRootId;
+    m_threadRootId = held.threadRootId;
+    m_threadPreview = held.threadPreview;
+    m_threadTargetRootId = held.threadTargetRootId;
+    Q_EMIT textChanged();
+    Q_EMIT mentionRangesChanged();
+    Q_EMIT replyStateChanged();
+    Q_EMIT threadStateChanged();
+    updateCanSend();
+    refreshTypingState();
+}
+
+void MessageComposer::returnHeldSendToDraft()
+{
+    if (!m_heldSend.valid)
+        return;
+    if (m_heldSend.persistable && m_client) {
+        const RoomInfo info = m_client->roomInfo(m_heldSend.roomId);
+        if (!info.id.isEmpty() && info.encryptionKnown && info.encrypted)
+            m_heldSend.persistable = false;
+    }
+    if (m_drafts && !m_heldSend.draftKey.isEmpty())
+        m_drafts->saveOnLogout(m_heldSend.draftKey, m_heldSend.roomId,
+                               m_heldSend.draft, m_heldSend.accountId,
+                               m_heldSend.persistable);
+    clearHeldSend();
+}
+
+void MessageComposer::clearHeldSend()
+{
+    m_undoTimer.stop();
+    m_undoTick.stop();
+    m_undoSendAtMs = 0;
+    m_heldSend = HeldSend{};
+    Q_EMIT undoStateChanged();
+}
+
 bool MessageComposer::takeTextAsCaption(const QString &body,
                                         const QStringList &mentionIds)
 {
@@ -484,8 +681,26 @@ QVariantMap MessageComposer::prepareAttachmentsForSchedule(
     QVariantList media;
     bool captioned = false;
     bool captionDispatched = false;
+    const auto incomplete = [&media] {
+        return QVariantMap{
+            { QStringLiteral("ready"), false },
+            { QStringLiteral("captioned"), false },
+            { QStringLiteral("media"), media },
+        };
+    };
     // The dialog snapshot names the room; the composer may have moved since.
-    if (m_client && !m_roomId.isEmpty() && roomId == m_roomId) {
+    if (!m_client || m_roomId.isEmpty() || roomId != m_roomId)
+        return incomplete();
+    // Decide before uploading anything: a row still preparing, or one that
+    // failed, must keep the whole tray and draft for the user to finish.
+    for (const auto &entry : std::as_const(m_attachments->entries())) {
+        if (entry.sendRequested)
+            continue;
+        if (entry.artifactPending || entry.posterPending
+            || entry.state != QLatin1String("queued"))
+            return incomplete();
+    }
+    {
         const QString caption = captionBody.trimmed();
         m_preparingForSchedule = true;
         captioned = takeTextAsCaption(caption, mentionIds);
@@ -494,7 +709,7 @@ QVariantMap MessageComposer::prepareAttachmentsForSchedule(
             auto &entry = entries[row];
             // sendRequested: already queued behind an earlier Send.
             if (entry.state != QLatin1String("queued") || entry.posterPending
-                || entry.sendRequested)
+                || entry.artifactPending || entry.sendRequested)
                 continue;
             entry.sendRequested = true;
             entry.threadRootId = threadRootId;
@@ -523,6 +738,7 @@ QVariantMap MessageComposer::prepareAttachmentsForSchedule(
         m_preparingForSchedule = false;
     }
     return QVariantMap{
+        { QStringLiteral("ready"), true },
         { QStringLiteral("captioned"), captionDispatched },
         { QStringLiteral("media"), media },
     };
@@ -545,7 +761,7 @@ void MessageComposer::pumpAttachments()
             return;
         if (state != QLatin1String("queued") || !entries[row].sendRequested)
             continue;
-        if (entries[row].posterPending)
+        if (entries[row].posterPending || entries[row].artifactPending)
             return;
         dispatchAttachment(row);
         if (entries[row].state == QLatin1String("dispatching")
@@ -573,7 +789,7 @@ void MessageComposer::dispatchEntry(AttachmentQueueModel::Entry &entry,
     if (!m_client || roomId.isEmpty())
         return;
     if (entry.state != QLatin1String("queued") || !entry.sendRequested
-        || entry.posterPending)
+        || entry.posterPending || entry.artifactPending)
         return;
     // An authored accessible description travels as the caption when the
     // composer carries no text of its own; the filename is never replaced.
@@ -629,7 +845,7 @@ void MessageComposer::dispatchEntry(AttachmentQueueModel::Entry &entry,
                 entry.width, entry.height, entry.replyToEventId);
         else if (entry.isVideo)
             opId = m_client->sendThreadVideo(
-                roomId, root, entry.localPath, AttachmentQueueModel::outgoingName(entry, sendPath),
+                roomId, root, sendPath, AttachmentQueueModel::outgoingName(entry, sendPath),
                 entry.mime, caption, entry.width, entry.height,
                 entry.durationMs, entry.poster, entry.posterWidth,
                 entry.posterHeight, entry.replyToEventId);
@@ -653,7 +869,7 @@ void MessageComposer::dispatchEntry(AttachmentQueueModel::Entry &entry,
                                              entry.width, entry.height,
                                              entry.replyToEventId);
     } else if (entry.isVideo) {
-        opId = m_client->sendVideo(roomId, entry.localPath,
+        opId = m_client->sendVideo(roomId, sendPath,
                                    AttachmentQueueModel::outgoingName(entry, sendPath), entry.mime,
                                    caption, entry.width, entry.height,
                                    entry.durationMs, entry.poster,
@@ -838,7 +1054,8 @@ void MessageComposer::parkAttachments()
                 dispatchAttachment(row);
             // A row still preparing holds the rows behind it; pumpParked
             // sends them once it lands.
-            if (pending[row].posterPending && pending[row].sendRequested)
+            if ((pending[row].posterPending || pending[row].artifactPending)
+                && pending[row].sendRequested)
                 break;
         }
     }
@@ -859,7 +1076,7 @@ void MessageComposer::pumpParked(const QString &key)
     if (it == m_parkedAttachments.end() || roomId.isEmpty())
         return;
     for (auto &entry : it.value()) {
-        if (entry.posterPending)
+        if (entry.posterPending || entry.artifactPending)
             return;
         if (entry.state != QLatin1String("queued") || !entry.sendRequested)
             continue;
@@ -1063,9 +1280,18 @@ void MessageComposer::sendInternal(bool allowCommands)
                                   editBody, mentionIds, editSpec);
     } else {
         const bool captioned = takeTextAsCaption(body, mentionIds);
-        dispatchAttachments();
-        if (!body.isEmpty() && !captioned)
+        const bool hold = m_undoSendSeconds > 0 && !captioned
+            && !body.isEmpty() && !hasAttachments();
+        if (!hold)
+            dispatchAttachments();
+        if (!body.isEmpty() && !captioned) {
+            if (hold) {
+                beginHeldSend(body, mentionIds, QVariantMap(), true);
+                finishSuccessfulSend();
+                return;
+            }
             sendComposed(body, mentionIds, QVariantMap());
+        }
         Q_EMIT ownMessageSent();
     }
     finishSuccessfulSend();
@@ -1096,6 +1322,11 @@ void MessageComposer::sendPrepared(const QString &body, const QString &html,
         m_client->editMessage(editTargetTimelineId(), m_editingEventId, body,
                               mentionUserIds, spec);
     } else {
+        if (m_undoSendSeconds > 0 && !hasAttachments()) {
+            beginHeldSend(body, mentionUserIds, spec, true);
+            finishSuccessfulSend();
+            return;
+        }
         dispatchAttachments();
         sendComposed(body, mentionUserIds, spec);
         Q_EMIT ownMessageSent();
@@ -1186,6 +1417,26 @@ QString MessageComposer::convertUnicodeShortcodesForSend(const QString &text) co
     return out;
 }
 
+void MessageComposer::prepareOutgoing(QString &body, QVariantMap &bodySpec)
+{
+    applyOutgoingEmojiWith(body, bodySpec, selectedEmoticonMap());
+    if (!m_customEmojiUseRecorder)
+        return;
+    QSet<QString> recorded;
+    for (const EmoticonRef &ref : std::as_const(m_emoticonRefs)) {
+        if (recorded.contains(ref.url) || !body.contains(ref.displayText))
+            continue;
+        recorded.insert(ref.url);
+        m_customEmojiUseRecorder(QVariantMap{
+            { QStringLiteral("url"), ref.url },
+            { QStringLiteral("key"), ref.key },
+            { QStringLiteral("shortcode"), ref.key },
+            { QStringLiteral("body"), ref.body },
+            { QStringLiteral("isEmoticon"), true },
+        });
+    }
+}
+
 void MessageComposer::sendComposed(const QString &body,
                                    const QStringList &mentionIds,
                                    const QVariantMap &bodySpecIn)
@@ -1194,35 +1445,33 @@ void MessageComposer::sendComposed(const QString &body,
         return;
     QString outBody = body;
     QVariantMap bodySpec = bodySpecIn;
-    applyOutgoingEmojiWith(outBody, bodySpec, selectedEmoticonMap());
-    if (m_customEmojiUseRecorder) {
-        QSet<QString> recorded;
-        for (const EmoticonRef &ref : std::as_const(m_emoticonRefs)) {
-            if (recorded.contains(ref.url) || !outBody.contains(ref.displayText))
-                continue;
-            recorded.insert(ref.url);
-            m_customEmojiUseRecorder(QVariantMap{
-                { QStringLiteral("url"), ref.url },
-                { QStringLiteral("key"), ref.key },
-                { QStringLiteral("shortcode"), ref.key },
-                { QStringLiteral("body"), ref.body },
-                { QStringLiteral("isEmoticon"), true },
-            });
-        }
-    }
-    if (!m_threadRootId.isEmpty()) {
-        m_client->sendThreadReplyTo(m_roomId, m_threadRootId, QString(), outBody,
+    prepareOutgoing(outBody, bodySpec);
+    sendComposedTo(m_roomId, m_threadRootId, sendThreadRootId(),
+                   m_replyingToEventId, outBody, mentionIds, bodySpec);
+}
+
+void MessageComposer::sendComposedTo(const QString &roomId,
+                                     const QString &threadRootId,
+                                     const QString &threadRoot,
+                                     const QString &replyToEventId,
+                                     const QString &body,
+                                     const QStringList &mentionIds,
+                                     const QVariantMap &bodySpec)
+{
+    if (!m_client || body.isEmpty())
+        return;
+    if (!threadRootId.isEmpty()) {
+        m_client->sendThreadReplyTo(roomId, threadRootId, QString(), body,
                                     mentionIds, bodySpec);
-    } else if (const QString root = sendThreadRootId(); !root.isEmpty()) {
+    } else if (!threadRoot.isEmpty()) {
         const QString inReplyTo =
-            m_replyingToEventId == root ? QString() : m_replyingToEventId;
-        m_client->sendThreadReplyTo(m_roomId, root, inReplyTo, outBody,
+            replyToEventId == threadRoot ? QString() : replyToEventId;
+        m_client->sendThreadReplyTo(roomId, threadRoot, inReplyTo, body,
                                     mentionIds, bodySpec);
-    } else if (!m_replyingToEventId.isEmpty()) {
-        m_client->sendReply(m_roomId, m_replyingToEventId, outBody, mentionIds,
-                            bodySpec);
+    } else if (!replyToEventId.isEmpty()) {
+        m_client->sendReply(roomId, replyToEventId, body, mentionIds, bodySpec);
     } else {
-        m_client->sendTextMessage(m_roomId, outBody, mentionIds, bodySpec);
+        m_client->sendTextMessage(roomId, body, mentionIds, bodySpec);
     }
 }
 
@@ -2005,6 +2254,41 @@ void MessageComposer::clear()
     refreshTypingState();
 }
 
+void MessageComposer::reloadDraft()
+{
+    if (m_restoringDraft || m_roomId.isEmpty() || !m_drafts)
+        return;
+    m_draftDebounce.stop();
+    m_text.clear();
+    m_mentionRefs.clear();
+    restoreDraft();
+}
+
+void MessageComposer::preserveDraft()
+{
+    if (m_roomId.isEmpty() || !m_editingEventId.isEmpty())
+        return;
+    m_draftDebounce.stop();
+    saveDraftNow();
+}
+
+bool MessageComposer::restoreDraftVersion(const QString &draftKey,
+                                          int versionIndex)
+{
+    if (!m_drafts)
+        return false;
+    if (draftKey != this->draftKey())
+        return m_drafts->restoreVersion(draftKey, versionIndex);
+    if (!m_editingEventId.isEmpty())
+        return false;
+    m_draftDebounce.stop();
+    if (!m_drafts->restoreVersionPreserving(draftKey, m_roomId,
+                                            currentDraft(), versionIndex))
+        return false;
+    reloadDraft();
+    return true;
+}
+
 QVariantMap MessageComposer::mentionTokenAt(const QString &text,
                                             int cursorPos) const
 {
@@ -2272,12 +2556,16 @@ bool MessageComposer::pollsSupported() const
     return m_client && m_client->supportsPolls();
 }
 
-void MessageComposer::votePoll(const QString &pollEventId,
-                               const QStringList &answerIds,
-                               const QString &threadRootId)
+quint64 MessageComposer::votePoll(const QString &pollEventId,
+                                  const QStringList &answerIds,
+                                  const QString &threadRootId)
 {
-    if (!m_client || m_roomId.isEmpty() || pollEventId.isEmpty()) return;
-    m_client->sendPollResponse(m_roomId, threadRootId, pollEventId, answerIds);
+    if (!m_client || m_roomId.isEmpty() || pollEventId.isEmpty()) return 0;
+    const quint64 op = m_client->sendPollResponse(m_roomId, threadRootId,
+                                                  pollEventId, answerIds);
+    if (op != 0)
+        m_pendingPollVotes.insert(op, pollEventId);
+    return op;
 }
 
 void MessageComposer::endPoll(const QString &pollEventId,

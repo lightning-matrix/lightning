@@ -746,12 +746,16 @@ pub unsafe extern "C" fn mx_rust_oauth_restore(
         let token_task = Arc::clone(&bridge.token_task);
         let token_sink = bridge.token_sink();
         let events = Arc::clone(&bridge.events);
+        let timelines = Arc::clone(&bridge.timelines);
         let active_request = Arc::clone(&bridge.active_request);
         let active_sas = Arc::clone(&bridge.active_sas);
         let active_qr = Arc::clone(&bridge.active_qr);
         let sync_notify = Arc::clone(&bridge.sync_notify);
         let shared_runtime = Arc::clone(&bridge.runtime);
         let custody = Arc::clone(&bridge.custody);
+        let outbox_generation = bridge.stop_outbox();
+        let outbox_session = Arc::clone(&bridge.outbox_session);
+        let outbox_timelines = Arc::clone(&bridge.timelines);
         let open_context = bridge.open_context();
         crate::spawn_session_thread(bridge.op_thread_name(), move || {
             let runtime_events = Arc::clone(&events);
@@ -781,6 +785,7 @@ pub unsafe extern "C" fn mx_rust_oauth_restore(
                         install_event_handlers(
                             &client,
                             Arc::clone(&events),
+                            Arc::clone(&timelines),
                             Arc::clone(&active_request),
                             Arc::clone(&active_sas),
                             Arc::clone(&active_qr),
@@ -796,8 +801,12 @@ pub unsafe extern "C" fn mx_rust_oauth_restore(
                             }
                         }
                         if let Ok(mut guard) = client_slot.lock() {
-                            *guard = Some(client);
+                            *guard = Some(client.clone());
                         }
+                        crate::outbox::start(
+                            outbox_session, outbox_generation, client,
+                            Arc::clone(&events), outbox_timelines,
+                        );
                         enqueue(
                             &events,
                             crate::switchtrace::with_restore_trace(json!({
@@ -1017,6 +1026,7 @@ pub unsafe extern "C" fn mx_rust_oauth_logout(ptr: *mut c_void) -> *mut c_char {
 
         bridge.abandon_uia();
         bridge.stop_sync_and_wait();
+        bridge.stop_outbox();
 
         let client_slot = Arc::clone(&bridge.client);
         let events = Arc::clone(&bridge.events);
@@ -1775,6 +1785,50 @@ mod token_persistence_tests {
                        rotated.as_deref());
         });
         let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn a_fresh_restore_reads_the_persisted_rotated_refresh_token() {
+        let (homeserver, _) = serve();
+        let first = store_dir("restart-rotation-first");
+        let second = store_dir("restart-rotation-second");
+        runtime().block_on(async {
+            let events = Arc::new(Mutex::new(VecDeque::new()));
+            let (client, _) = crate::restore_client_with_session_then(
+                &homeserver,
+                &first,
+                MatrixSession { meta: meta(), tokens: tokens() },
+                &events,
+                None,
+                |client| async move {
+                    client.refresh_access_token().await.expect("refresh");
+                },
+            )
+            .await
+            .expect("first restore");
+            let persisted = client.session_tokens().expect("rotated session");
+            assert_ne!(persisted.refresh_token.as_deref(), Some("refresh-0"),
+                       "the fixture did not rotate the refresh token");
+            drop(client);
+
+            // A restart reads the pair the custody layer persisted, never the
+            // consumed one the first client started with.
+            let (restored, _) = crate::restore_client_with_session_then(
+                &homeserver,
+                &second,
+                MatrixSession { meta: meta(), tokens: persisted.clone() },
+                &events,
+                None,
+                |_| async {},
+            )
+            .await
+            .expect("fresh restore");
+            let read = restored.session_tokens().expect("restored session");
+            assert_eq!(read.refresh_token, persisted.refresh_token);
+            assert_eq!(read.access_token, persisted.access_token);
+        });
+        let _ = std::fs::remove_dir_all(&first);
+        let _ = std::fs::remove_dir_all(&second);
     }
 
     #[test]

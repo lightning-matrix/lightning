@@ -47,11 +47,11 @@ specification.
 
 ## Totals
 
-- Exported declarations: **332** (308 string/buffer-returning `char*`/`unsigned char*`, 24 handle/status/void/number returns).
-- Kinds: accepted 151, send 67, auth 35, sub 32, sync 26, control 11, job 10.
+- Exported declarations: **365** (337 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
+- Kinds: accepted 159, send 72, auth 35, sub 36, sync 35, control 15, job 13.
 - Asynchronous rows without a usable correlation key: **51** (recorded per row above).
-- Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **65**
-  (44 legacy-contract, 21 fire-and-forget).
+- Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **55**
+  (31 legacy-contract, 24 fire-and-forget).
 - Every row names `ffi-wrapper-contract` as its structural test; runtime behaviour belongs to
   the dependent cards.
 
@@ -68,6 +68,8 @@ mx_rust_profile_lock_held	auth	main	none	checked (error string)	n/a (synchronous
 mx_rust_create	auth	ensureRustHandleForStorePath	none	checked (error string)	n/a (returns handle)	lifecycle	none (no poll event)	ffi-wrapper-contract	Lifecycle/auth flow; completion is the named login/logout event or a synchronous lifetime action.
 mx_rust_destroy	auth	completeOAuthLogin/completeSsoLogin/ensureRustHandleForStorePath/finishSignOut/releaseAuthHandle/releaseProvidersHandle/releaseRevokeHandle/releaseWhoamiHandle/revokeRefusedSignIn	none	checked (error string)	n/a (releases handle)	lifecycle	none (no poll event)	ffi-wrapper-contract	Lifecycle/auth flow; completion is the named login/logout event or a synchronous lifetime action.
 mx_rust_destroy_and_report	sync	retireRustHandleAsync	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
+mx_rust_destroy_and_report_owned	sync	retireRustHandleAsync	none	n/a (synchronous)	n/a (synchronous status)	close_token	none (no poll event)	ffi-wrapper-contract	Retires the handle and keeps unconfirmed store probes under the owner token.
+mx_rust_store_release_state	sync	retireRustHandleAsync	none	checked (status)	n/a (synchronous status)	close_token	none (no poll event)	ffi-wrapper-contract	Checks the retired owner probes independently of the export result.
 mx_rust_set_session_file	auth	ensureRustHandleForStorePath/setPersistentSessionFile	none	checked (error string)	n/a (synchronous config)	lifecycle	none (no poll event)	ffi-wrapper-contract	Lifecycle/auth flow; completion is the named login/logout event or a synchronous lifetime action.
 mx_rust_login	auth	login	none	checked (error string)	login_ok, login_failed	lifecycle	handleRustEvent	ffi-wrapper-contract	Lifecycle/auth flow; completion is the named login/logout event or a synchronous lifetime action.
 mx_rust_restore_from_file	auth	restoreSessionFromFile	none	checked (error string)	login_ok, login_failed	lifecycle	handleRustEvent	ffi-wrapper-contract	Lifecycle/auth flow; completion is the named login/logout event or a synchronous lifetime action.
@@ -113,21 +115,31 @@ mx_rust_send_text	send	sendTextMessage	transaction_id	checked (error string)	sen
 mx_rust_probe_encrypted_send	send	probeEncryptedSend	transaction_id	checked (error string)	encrypted_send_ok, encrypted_send_failed	lifecycle+room	handleRustEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
 mx_rust_recover_from_backup	accepted	recoverFromBackup	none (bridge-global; additive entry point required)	checked (error string)	key_backup_status	lifecycle	handleRustEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_acknowledge_interrupted_setup	auth	acknowledgeInterruptedSetup	none	checked (error string)	account_pref_written	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	Lifecycle/auth flow; completion is the named login/logout event or a synchronous lifetime action.
+mx_rust_ack_recovery_key	accepted	ackRecoveryKey	op_id	checked (error string)	backup_action_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event; the saved-key record is bound to the displayed public key ID and the current setup attempt.
 mx_rust_accept_verification	accepted	acceptVerification	flow_id	checked (error string)	verification_ready / verification_qr_* / verification_done|_cancelled|_failed	lifecycle	handleRustEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_confirm_verification	accepted	confirmVerification	flow_id	checked (error string)	verification_done / verification_failed	lifecycle	handleRustEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_mismatch_verification	accepted	mismatchVerification	flow_id	checked (error string)	verification_cancelled / verification_failed	lifecycle	handleRustEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_cancel_verification	accepted	cancelVerification	flow_id	n/a (synchronous)	verification_cancelled	none	handleRustEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_confirm_qr_verification	accepted	confirmQrVerification	flow_id	checked (error string)	verification_qr_confirmed / verification_failed	lifecycle	handleRustEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_start_own_verification	accepted	startOwnVerification	flow_id (assigned by Rust)	checked (error string)	verification_request_started then verification_*	lifecycle	handleRustEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
+mx_rust_start_user_verification	accepted	startUserVerification	op_id (target user_id and expected lifecycle are explicit arguments)	checked (error string)	verification_request_started / verification_failed	lifecycle	handleRustEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event; never reuses the own-device path.
 mx_rust_query_own_device_status	sync	refreshOwnDeviceStatus	none	IGNORED (synchronous query; no terminal)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
 mx_rust_check_own_identity_key	accepted	checkOwnIdentityKey	none (bridge-global; additive entry point required)	checked (error string)	own_identity_key	lifecycle	handleRustEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_check_resumed_device_key	accepted	scheduleResumedDeviceCheck	none (bridge-global; additive entry point required)	checked (error string)	resumed_device_key	lifecycle	handleRustEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_query_crypto_health	accepted	queryCryptoHealth	none (bridge-global; additive entry point required)	IGNORED (legacy contract: crypto_health)	crypto_health	lifecycle	handleRustEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_request_missing_secrets	accepted	requestMissingSecrets	none (bridge-global; additive entry point required)	checked (error string)	crypto_bootstrap	lifecycle	handleRustEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_import_room_keys	job	importRoomKeys	none (bridge-global; additive entry point required)	checked (error string)	room_key_import_started/_progress/_done/_failed	lifecycle	handleRustEvent	ffi-wrapper-contract	Long-running job with progress events.
+mx_rust_validate_room_key_export	sync	validateRoomKeyExport	none	checked (rejection category)	n/a (synchronous preflight)	none	none (no poll event)	ffi-wrapper-contract	Checks the immutable encrypted bytes and work factor without acquiring the import slot.
+mx_rust_import_room_keys_op	job	importRoomKeys/authenticateRoomKeys	op_id	checked (error string); room_key_import_refused for competing requests	room_key_import_done / room_key_import_failed / room_key_auth_done / room_key_auth_failed	lifecycle + handle generation	handleRustEvent	ffi-wrapper-contract	A refusal names the rejected request and does not settle the admitted operation.
+mx_rust_import_room_key_terminal	sync	roomKeyImportTerminal	none	n/a (synchronous query)	n/a (stored terminal or empty)	handle generation + op_id	none (no poll event)	ffi-wrapper-contract	Reads an already-settled import or authentication result for reconciliation.
 mx_rust_room_key_import_active	sync	logout/roomKeyImportActive	none	IGNORED (synchronous query; no terminal)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
+mx_rust_import_receipt_complete	sync	importReceiptComplete	none	checked (status)	n/a (synchronous status)	retirement receipt token	none (no poll event)	ffi-wrapper-contract	Reports whether the retired import and its blocking reader have stopped.
+mx_rust_import_receipt_forget	control	forgetImportReceipt	none	n/a (synchronous control)	n/a (no terminal)	retirement receipt token	none (no poll event)	ffi-wrapper-contract	Releases the retired reader receipt by token.
 mx_rust_export_room_keys	job	exportRoomKeys	op_id	checked (error string)	room_key_export_progress, room_key_export_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	Long-running job with progress events.
 mx_rust_export_room_keys_scoped	job	exportRoomKeys	op_id	checked (error string)	room_key_export_progress, room_key_export_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	Long-running job with progress events; exports only the named rooms.
+mx_rust_export_room_keys_strict	job	startRoomKeyExport	op_id	checked (error string)	room_key_export_progress / room_key_export_result	lifecycle + handle generation	handleRoomCommandEvent	ffi-wrapper-contract	Exports all room keys into the private staging directory with strict publication.
+mx_rust_export_room_keys_scoped_strict	job	startRoomKeyExport	op_id	checked (error string)	room_key_export_progress / room_key_export_result	lifecycle + handle generation	handleRoomCommandEvent	ffi-wrapper-contract	Exports only the specified room keys into the private staging directory with strict publication.
+mx_rust_take_export_terminal	sync	takeRoomKeyExportTerminal	none	n/a (synchronous query)	n/a (stored terminal or empty)	op_id	none (no poll event)	ffi-wrapper-contract	Consumes a previously recorded export terminal after the writer stops.
 mx_rust_timeline_open	sub	openRoomTimeline	room_id	checked (error string)	timeline_reset, timeline_diff, timeline_pagination, timeline_error, timeline_closed	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
 mx_rust_timeline_reload_at_live	sub	reloadRoomTimelineAtLive	room_id	checked (error string)	timeline_reset (trimmed_from)	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
 mx_rust_timeline_set_threads_in_live	sub	applyPerHandleSettings/setThreadRepliesInLiveTimeline	none	IGNORED (legacy contract: n/a (synchronous config; applies to next timeline))	n/a (synchronous config; applies to next timeline)	lifecycle+room	none (no poll event)	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
@@ -149,7 +161,7 @@ mx_rust_send_text_acked	send	sendRoomTextAcked	op_id	checked (error string)	acke
 mx_rust_list_devices	accepted	requestDeviceList	none (bridge-global; additive entry point required)	IGNORED (legacy contract: device_list)	device_list	lifecycle	handleRustEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_rename_device	accepted	renameDevice	op_id	checked (error string)	device_renamed	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_backup_action	accepted	backupAction	op_id	checked (error string)	backup_action_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
-mx_rust_request_backup_progress	accepted	requestBackupProgress	request_id	IGNORED (legacy contract: backup_progress)	backup_progress	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
+mx_rust_request_backup_progress	accepted	requestBackupProgress	request_id	checked (error string)	backup_progress	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_cross_signing_action	accepted	crossSigningAction	op_id	checked (error string)	backup_action_result / uia_required / cross_signing_approval	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_timeline_retry_decryption	accepted	retryDecryption	room_id only (no op id; additive entry point required)	checked (error string)	timeline_retry_decryption	lifecycle	handleRustEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_thread_list_open	sub	openThreadList	room_id	checked (error string)	thread_list_reset, thread_list_error	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
@@ -175,8 +187,8 @@ mx_rust_member_join_date	accepted	fetchMemberJoinDate	op_id	checked (error strin
 mx_rust_set_own_avatar	accepted	setOwnAvatar	op_id	checked (error string)	own_avatar_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_clear_own_avatar	accepted	clearOwnAvatar	op_id	checked (error string)	own_avatar_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_set_display_name	accepted	setOwnDisplayName	op_id	checked (error string)	own_display_name_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
-mx_rust_set_room_member_display_name	accepted	setRoomDisplayName	op_id	IGNORED (legacy contract: room_profile_result)	room_profile_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
-mx_rust_set_room_member_avatar	accepted	setRoomMemberAvatar	op_id	IGNORED (legacy contract: room_profile_result)	room_profile_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
+mx_rust_set_room_member_display_name	accepted	setRoomDisplayName	op_id	checked (error string)	room_profile_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
+mx_rust_set_room_member_avatar	accepted	setRoomMemberAvatar	op_id	checked (error string)	room_profile_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_get_presence	accepted	requestPresence	op_id	checked (error string)	presence_batch	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_set_presence	sub	publishPresence	none	checked (error string)	presence_publish_failed (success emits nothing)	lifecycle+room	handleRoomCommandEvent	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
 mx_rust_fetch_profile_banner	accepted	fetchProfileBanner	op_id	checked (error string)	profile_banner	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
@@ -263,20 +275,25 @@ mx_rust_schedule_message	send	scheduleMessage	op_id	checked (error string)	sched
 mx_rust_prepare_scheduled_media	send	mediaUpload	op_id	checked (error string)	scheduled_media_prepared	lifecycle+room	handleRoomCommandEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
 mx_rust_schedule_content	send	scheduleContent	op_id	checked (error string)	scheduled_send_result	lifecycle+room	handleRoomCommandEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
 mx_rust_send_room_content	send	sendRoomContent	op_id	checked (error string)	room_send_result	lifecycle+room	handleRoomCommandEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
+mx_rust_create_document	send	createDocument	op_id	checked (error string)	product_event_result	lifecycle+room+document	handleRustEvent	ffi-wrapper-contract	Typed product event; "queued" is local admission, "published" is server acceptance.
+mx_rust_send_document_changes	send	sendDocumentChanges	op_id	checked (error string)	product_event_result	lifecycle+room+document	handleRustEvent	ffi-wrapper-contract	Typed product event; "queued" is local admission, "published" is server acceptance.
+mx_rust_save_document_version	send	saveDocumentVersion	op_id	checked (error string)	product_event_result	lifecycle+room+document	handleRustEvent	ffi-wrapper-contract	Typed product event; "queued" is local admission, "published" is server acceptance.
+mx_rust_start_playback_session	send	startPlaybackSession	op_id	checked (error string)	product_event_result	lifecycle+room+session	handleRustEvent	ffi-wrapper-contract	Bounded direct send; a timeout is indeterminate, not published.
+mx_rust_send_playback_control	send	sendPlaybackControl	op_id	checked (error string)	product_event_result	lifecycle+room+session	handleRustEvent	ffi-wrapper-contract	Bounded direct send; a timeout is indeterminate, not published.
 mx_rust_update_scheduled_message	send	updateScheduledMessage	op_id	checked (error string)	scheduled_update_result	lifecycle+room	handleRoomCommandEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
 mx_rust_send_room_message	send	sendRoomMessage	op_id	checked (error string)	room_send_result	lifecycle+room	handleRoomCommandEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
 mx_rust_request_activity_seed	accepted	requestActivitySeed	none (bridge-global; additive entry point required)	checked (error string)	activity_seed	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_fetch_unread_events	accepted	flushHighlightGaps	room_id only (no op id; additive entry point required)	IGNORED (legacy contract: unread_fetch_done)	unread_fetch_done	lifecycle	handleRustEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_request_activity_seed_page	accepted	requestActivitySeedPage	none (bridge-global; additive entry point required)	checked (error string)	activity_seed_page	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_request_edit_history	accepted	requestEditHistory	room_id only (no op id; additive entry point required)	IGNORED (legacy contract: message_edit_history)	message_edit_history	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
-mx_rust_request_event_source	accepted	requestEventSource	op_id	IGNORED (legacy contract: event_source)	event_source	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
-mx_rust_room_widgets	accepted	roomWidgets	op_id	IGNORED (legacy contract: room_widgets)	room_widgets	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
-mx_rust_room_bridges	accepted	roomBridges	op_id	IGNORED (legacy contract: room_bridges)	room_bridges	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
-mx_rust_media_history_page	job	requestMediaHistoryPage	op_id	IGNORED (legacy contract: media_history_page)	media_history_page, media_history_failed	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	Long-running job with progress events.
+mx_rust_request_event_source	accepted	requestEventSource	op_id	checked (error string)	event_source	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
+mx_rust_room_widgets	accepted	roomWidgets	op_id	checked (error string)	room_widgets	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
+mx_rust_room_bridges	accepted	roomBridges	op_id	checked (error string)	room_bridges	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
+mx_rust_media_history_page	job	requestMediaHistoryPage	op_id	checked (error string)	media_history_page, media_history_failed	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	Long-running job with progress events.
 mx_rust_room_export_start	job	startRoomExport	op_id	checked (error string)	room_export_page, room_export_failed	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	Long-running job with progress events.
 mx_rust_room_export_cancel	control	cancelRoomExport	op_id	n/a (no terminal)	n/a (cancel; no terminal)	none	none (no poll event)	ffi-wrapper-contract	Synchronous control; no terminal event by design.
-mx_rust_local_search	accepted	localSearch	op_id	IGNORED (legacy contract: local_search_result)	local_search_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
-mx_rust_search_index_stats	accepted	searchIndexStats	op_id	IGNORED (legacy contract: search_index_stats)	search_index_stats	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
+mx_rust_local_search	accepted	localSearch	op_id	checked (error string)	local_search_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
+mx_rust_search_index_stats	accepted	searchIndexStats	op_id	checked (error string)	search_index_stats	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_search_index_sweep	job	sweepSearchIndex	op_id	checked (error string)	search_index_swept	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	Long-running job with progress events.
 mx_rust_search_index_deep	job	deepenSearchIndex	op_id	checked (error string)	search_index_deepened	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	Long-running job with progress events.
 mx_rust_room_search_coverage	accepted	requestRoomSearchCoverage	op_id	checked (error string)	room_search_coverage	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
@@ -285,11 +302,11 @@ mx_rust_search_index_forget_event	control	forgetIndexedEvent	none (bridge-global
 mx_rust_search_index_forget_room	control	forgetIndexedRoom	room_id only (no op id; additive entry point required)	n/a (no terminal)	n/a (fire-and-forget index maintenance)	lifecycle	none (no poll event)	ffi-wrapper-contract	Synchronous control; no terminal event by design.
 mx_rust_search_index_clear	control	clearSearchIndex	none (bridge-global; additive entry point required)	n/a (no terminal)	n/a (fire-and-forget index maintenance)	lifecycle	none (no poll event)	ffi-wrapper-contract	Synchronous control; no terminal event by design.
 mx_rust_search_index_all_start	job	startIndexAll	op_id	checked (error string)	search_index_all	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	Long-running job with progress events.
-mx_rust_search_index_all_pause	accepted	pauseIndexAll	op_id	IGNORED (fire-and-forget; no terminal)	search_index_all	none	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
-mx_rust_search_index_all_cancel	accepted	cancelIndexAll	op_id	IGNORED (fire-and-forget; no terminal)	search_index_all	none	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
+mx_rust_search_index_all_pause	accepted	pauseIndexAll	op_id	checked (error string)	search_index_all	none	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
+mx_rust_search_index_all_cancel	accepted	cancelIndexAll	op_id	checked (error string)	search_index_all	none	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_search_index_all_hold	sub	applyPerHandleSettings/setIndexAllHold	none	IGNORED (legacy contract: n/a (synchronous config))	n/a (synchronous config)	lifecycle+room	none (no poll event)	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
-mx_rust_search_index_all_status	accepted	requestIndexAllStatus	op_id	IGNORED (legacy contract: search_index_all)	search_index_all	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
-mx_rust_event_at_timestamp	accepted	eventAtTimestamp	op_id	IGNORED (legacy contract: timestamp_event)	timestamp_event	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
+mx_rust_search_index_all_status	accepted	requestIndexAllStatus	op_id	checked (error string)	search_index_all	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
+mx_rust_event_at_timestamp	accepted	eventAtTimestamp	op_id	checked (error string)	timestamp_event	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_set_room_canonical_alias	accepted	setRoomCanonicalAlias	op_id	checked (error string)	room_edit_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_room_pinned	accepted	requestPinnedMessages	op_id	checked (error string)	room_pinned	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_set_room_pinned	accepted	setEventPinned	op_id	checked (error string)	room_pin_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
@@ -393,6 +410,22 @@ mx_rust_bg_promote	sync	adoptLiveSession	none	n/a (synchronous)	n/a (synchronous
 mx_rust_take_custody	sync	reconcileAdoptedTokens	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
 mx_rust_store_any_held	sync	RustBridgeApi	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
 mx_rust_space_community	accepted	spaceCommunityAction	op_id	checked (error string)	space_community_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
+mx_rust_timeline_view_open	sub	openRoomView	room_id	checked (error string)	timeline_reset, timeline_diff, timeline_pagination, timeline_error, timeline_closed, identity_warnings	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
+mx_rust_timeline_view_close	sub	closeRoomView/reopenRoomView	none	IGNORED (legacy contract: n/a (subscription drop; stale lists rejected by generation))	n/a (subscription drop; stale lists rejected by generation)	lifecycle+room	none (no poll event)	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
+mx_rust_thread_view_open	sub	openThreadView	room_id	checked (error string)	thread_reset, thread_diff, thread_pagination, thread_error	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
+mx_rust_thread_view_close	sub	closeThreadView	none	IGNORED (legacy contract: n/a (subscription drop; stale lists rejected by generation))	n/a (subscription drop; stale lists rejected by generation)	lifecycle+room	none (no poll event)	ffi-wrapper-contract	Continuous subscription; consumers reject stale generations after close/switch.
+mx_rust_identity_pin	accepted	ABSENT (dependent identity UI card)	op_id	checked (error string)	identity_action_result / op_outcome	lifecycle+user	ABSENT (dependent identity UI card reads identity_action_result)	identity-actions	One-shot accepted operation answered by its correlated outcome.
+mx_rust_identity_withdraw_verification	accepted	ABSENT (dependent identity UI card)	op_id	checked (error string)	identity_action_result / op_outcome	lifecycle+user	ABSENT (dependent identity UI card reads identity_action_result)	identity-actions	One-shot accepted operation answered by its correlated outcome.
+mx_rust_room_redact_own_scheduled	accepted	requestScheduledOwnRedaction	op_id	checked (status)	scheduled_redaction_finished	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Redacts one owned event after admission.
+mx_rust_outbox_snapshot	accepted	requestOutboxSnapshot	op_id	checked (error string)	outbox_update	lifecycle	handleRustEvent	ffi-wrapper-contract	Reads the active account queue.
+mx_rust_outbox_retry	accepted	retryOutboxItem	op_id	checked (error string)	outbox_update	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Retries an existing SDK queue item.
+mx_rust_outbox_cancel	accepted	cancelOutboxItem	op_id	checked (error string)	outbox_update	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Cancels an existing SDK queue item.
+mx_rust_set_store_protection	control	applyStoreProtection	none	checked (error string)	n/a (synchronous config)	lifecycle	none (no poll event)	ffi-wrapper-contract	Records the store protection preference before opening.
+mx_rust_set_store_key	control	applyStoreProtection	none	checked (error string)	n/a (synchronous config)	lifecycle	none (no poll event)	ffi-wrapper-contract	Copies one typed store key into the opening handle.
+mx_rust_store_protection_plan	sync	applyStoreProtection	none	n/a (synchronous)	n/a (synchronous value)	lifecycle	none (no poll event)	ffi-wrapper-contract	Describes the next store open without creating keys.
+mx_rust_store_protection_state	sync	storeProtectionState	none	n/a (synchronous)	n/a (synchronous value)	lifecycle	none (no poll event)	ffi-wrapper-contract	Describes protection established by the last store open.
+mx_rust_rtc_check_media_key_envelope	sync	RtcBridgePayloadTest	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Validates the shared Rust and C++ media-key envelope fixtures.
+mx_rust_drain_room_actions	control	drainShutdownActions	none	n/a (synchronous report)	n/a (synchronous report)	lifecycle	none (no poll event)	ffi-wrapper-contract	Drains the tracked room actions before stopping the session.
 ```
 <!-- ffi-inventory:end --><!-- ffi-inventory:end --><!-- ffi-inventory:end -->
 
@@ -433,6 +466,9 @@ src/matrix/RustSdkMatrixClient.cpp	mx_rust_thread_subscription_query	queryThread
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_thread_set_subscribed	setThreadSubscribed	legacy-contract	thread_subscription_result
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_context_close	closeEventContext	legacy-contract	context_closed
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_timeline_close	closeRoomTimeline	legacy-contract	timeline_closed
+src/matrix/RustSdkMatrixClient.cpp	mx_rust_timeline_view_close	closeRoomView	fire-and-forget	none (no poll event; subscription drop)
+src/matrix/RustSdkMatrixClient.cpp	mx_rust_timeline_view_close	reopenRoomView	fire-and-forget	none (no poll event; subscription drop)
+src/matrix/RustSdkMatrixClient.cpp	mx_rust_thread_view_close	closeThreadView	fire-and-forget	none (no poll event; subscription drop)
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_fetch_upload_limit	handleRustEvent	legacy-contract	upload_limit
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_resync_rooms	handleRustEvent	legacy-contract	room_list_reset
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_fetch_unread_events	flushHighlightGaps	legacy-contract	unread_fetch_done
@@ -440,23 +476,10 @@ src/matrix/RustSdkMatrixClient.cpp	mx_rust_resync_rooms	requestRoomListReset	leg
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_request_room_directory_visibility	requestRoomDirectoryVisibility	legacy-contract	room_directory_visibility
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_probe_delayed_events	probeDelayedEvents	legacy-contract	delayed_events_support
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_request_edit_history	requestEditHistory	legacy-contract	message_edit_history
-src/matrix/RustSdkMatrixClient.cpp	mx_rust_request_event_source	requestEventSource	legacy-contract	event_source
-src/matrix/RustSdkMatrixClient.cpp	mx_rust_event_at_timestamp	eventAtTimestamp	legacy-contract	timestamp_event
-src/matrix/RustSdkMatrixClient.cpp	mx_rust_local_search	localSearch	legacy-contract	local_search_result
-src/matrix/RustSdkMatrixClient.cpp	mx_rust_set_room_member_display_name	setRoomDisplayName	legacy-contract	room_profile_result
-src/matrix/RustSdkMatrixClient.cpp	mx_rust_set_room_member_avatar	setRoomMemberAvatar	legacy-contract	room_profile_result
-src/matrix/RustSdkMatrixClient.cpp	mx_rust_media_history_page	requestMediaHistoryPage	legacy-contract	media_history_page
-src/matrix/RustSdkMatrixClient.cpp	mx_rust_room_widgets	roomWidgets	legacy-contract	room_widgets
-src/matrix/RustSdkMatrixClient.cpp	mx_rust_room_bridges	roomBridges	legacy-contract	room_bridges
-src/matrix/RustSdkMatrixClient.cpp	mx_rust_search_index_stats	searchIndexStats	legacy-contract	search_index_stats
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_cancel_room_search_index	cancelRoomSearchIndex	fire-and-forget	none (no poll event; synchronous path)
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_search_index_forget_event	forgetIndexedEvent	fire-and-forget	none (no poll event; synchronous path)
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_search_index_forget_room	forgetIndexedRoom	fire-and-forget	none (no poll event; synchronous path)
-src/matrix/RustSdkMatrixClient.cpp	mx_rust_search_index_all_pause	pauseIndexAll	legacy-contract	search_index_all
-src/matrix/RustSdkMatrixClient.cpp	mx_rust_search_index_all_cancel	cancelIndexAll	legacy-contract	search_index_all
-src/matrix/RustSdkMatrixClient.cpp	mx_rust_search_index_all_status	requestIndexAllStatus	legacy-contract	search_index_all
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_search_index_all_hold	setIndexAllHold	fire-and-forget	none (no poll event; synchronous path)
-src/matrix/RustSdkMatrixClient.cpp	mx_rust_request_backup_progress	requestBackupProgress	legacy-contract	backup_progress
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_request_room_versions	requestRoomVersions	legacy-contract	room_versions
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_sfu_local_description_for	sfuLocalDescriptionFor	legacy-contract	sfu_remote_description
 src/matrix/RustSdkMatrixClient.cpp	mx_rust_sfu_local_candidate_for	sfuLocalCandidateFor	legacy-contract	sfu_remote_candidate

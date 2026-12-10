@@ -26,6 +26,15 @@ class MatrixClient;
 class PlayableFileWriter;
 class VideoPosterExtractor;
 
+struct MediaSaveHints
+{
+    bool hasSenderMetadata = false;
+    bool useSenderName = false;
+    QString rawName;
+    QString mime;
+    QString msgtype;
+};
+
 class MediaBridge : public QObject
 {
     Q_OBJECT
@@ -84,6 +93,8 @@ public:
     // The admission ceilings ResourcePolicy's idle defaults must match.
     static constexpr int maxConcurrent() { return kMaxConcurrent; }
     static constexpr int maxHeavyConcurrent() { return kMaxHeavyConcurrent; }
+    // Chrome and speculative work leave one total and heavy slot for interactive work.
+    void setAdmissionLimits(int max, int heavy, bool prefetchAllowed);
     // fetchMxcThumbnail(mxc, 0, kMotionProbeHeight) asks Rust for the original
     // under the motion-probe size class (rust/src/rooms.rs mxc_fetch_cap).
     static constexpr int kMotionProbeHeight = 1;
@@ -143,6 +154,16 @@ public:
     void setPlayablePendingBudgetForTest(qint64 bytes) { m_playablePendingBudget = bytes; }
     // Runs on the save-writing thread before each write.
     void setSaveWriteHookForTest(std::function<void()> hook) { m_saveWriteHook = std::move(hook); }
+    // Runs on the save-writing thread after the staged bytes exist and before
+    // the destination is published.
+    void setSavePublishHookForTest(std::function<void()> hook)
+    { m_savePublishHook = std::move(hook); }
+    // Forces publication through the no-replace rename fallback, or reports
+    // that the platform offers no atomic primitive at all.
+    void setSaveForceRenamePublishForTest(bool force)
+    { m_saveForceRenamePublish = force; }
+    void setSavePublishUnavailableForTest(bool unavailable)
+    { m_savePublishUnavailable = unavailable; }
     qint64 pendingPlayableWriteBytes() const;
 
     Q_INVOKABLE void pinPlayable(const QString &mediaKey);
@@ -150,9 +171,14 @@ public:
 
     Q_INVOKABLE void dropQueuedSpeculative();
 
+    using SaveHints = MediaSaveHints;
     Q_INVOKABLE void saveAs(const QString &mediaKey, const QUrl &destination);
+    void saveAs(const QString &mediaKey, const QUrl &destination,
+                const SaveHints &hints);
     void saveInto(const QString &mediaKey, const QString &folder,
                   const QString &leaf);
+    void saveInto(const QString &mediaKey, const QString &folder,
+                  const QString &leaf, const SaveHints &hints);
     QVariantList activeSaves() const;
     QStringList savingKeys() const;
     Q_INVOKABLE void cancelSave(const QString &mediaKey);
@@ -226,8 +252,9 @@ private:
         int size = 0;
         bool saveRequest = false;
         QUrl saveDestination;
-        bool saveUniquify = false;
+        SaveHints saveHints;
         bool starRequest = false;
+        bool speculative = false;
         int timeoutClass = 0;
         int priority = 2;
         qint64 enqueuedAtMs = 0;
@@ -250,6 +277,9 @@ private:
     void dispatch(const Pending &request);
     quint64 dispatchLinkMedia(Pending &request);
     void pump();
+    bool canDispatch(const Pending &request) const;
+    static bool isInteractiveRequest(const Pending &request);
+    void shedOptionalInflight();
     bool alreadyPending(const QString &cacheKey) const;
     void promoteQueuedRequest(const QString &cacheKey, int priority,
                               int timeoutClass);
@@ -263,13 +293,15 @@ public:
 private:
     static QString sanitizedFileName(const QString &name);
     void writeSaveFile(const QUrl &destination, const QByteArray &bytes,
-                       const QString &mediaKey, bool uniquify = false);
+                       const QString &mediaKey, const SaveHints &hints = MediaSaveHints{},
+                       const QString &hydratedName = {},
+                       const QString &hydratedMime = {});
 public:
     enum class SaveWriteOutcome { Saved, FolderUnavailable, NotWritable, WriteFailed, Cancelled };
 private:
     void finishSaveWrite(quint64 serial, SaveWriteOutcome outcome, const QString &path);
     void startSave(const QString &mediaKey, const QUrl &destination,
-                   bool uniquify);
+                   const SaveHints &hints);
     QString writeAnimatedFile(const QString &cacheKey, const QByteArray &bytes);
     QString writeMotionFile(const QString &cacheKey, const QByteArray &bytes,
                             qint64 maxPixels);
@@ -286,6 +318,8 @@ private:
     VideoPosterExtractor *ensurePosterExtractor();
     void startPosterExtraction(const QString &mediaKey,
                                const QString &filePath);
+    void prefetchPlayable(const QString &mediaKey, double sizeBytes,
+                          double capBytes, bool speculative);
     void warmMultimediaBackend();
     void onPosterReady(const QString &mediaKey, const QByteArray &jpeg);
 
@@ -419,6 +453,9 @@ private:
     QHash<quint64, SaveWrite> m_saveWrites;
     quint64 m_nextSaveWrite = 1;
     std::function<void()> m_saveWriteHook;
+    std::function<void()> m_savePublishHook;
+    bool m_saveForceRenamePublish = false;
+    bool m_savePublishUnavailable = false;
     void removeActiveSave(const QString &mediaKey);
 
     struct PendingPlayableWrite {
@@ -440,8 +477,12 @@ private:
     qint64 m_playablePendingBudget = kPlayablePendingBudget;
     qint64 m_statPlayableWritesRefused = 0;
     qint64 m_starvationMs = 15 * 1000;
+    int m_maxConcurrent = kMaxConcurrent;
+    int m_maxHeavyConcurrent = kMaxHeavyConcurrent;
+    bool m_prefetchAllowed = true;
     static constexpr int kMaxConcurrent = 8;
     static constexpr int kMaxHeavyConcurrent = 6;
+    static constexpr int kInteractiveReserve = 1;
     static constexpr int kMaxFailureMarks = 512;
     static constexpr int kMaxParked = 512;
     static constexpr int kAvatarCanonicalEdge = 224;

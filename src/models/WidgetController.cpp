@@ -308,7 +308,8 @@ void WidgetController::setOpenerForTest(Opener opener)
     m_opener = opener ? opener : Opener(&lightning::urls::openExternally);
 }
 
-QVariantMap WidgetController::buildReview(int row)
+QVariantMap WidgetController::buildReview(int row, bool armTicket,
+                                          bool requireOpenable)
 {
     if (row < 0 || row >= m_rows.size())
         return {};
@@ -318,13 +319,15 @@ QVariantMap WidgetController::buildReview(int row)
     const QStringList discloses =
         target.value(QStringLiteral("discloses")).toStringList();
     const QUrl url(address);
-    m_lastReviewKey = key;
-    m_lastReviewRoomId = m_roomId;
-    m_lastReviewGeneration = m_generation;
     const QString refusal = target.value(QStringLiteral("refusal")).toString();
     const bool adapted = target.value(QStringLiteral("adapted"), false).toBool();
     const QString origin = originOf(url);
-    if (!key.isEmpty() && !address.isEmpty()) {
+    const bool openable =
+        !address.isEmpty() && !key.isEmpty() && refusal.isEmpty()
+        && canOpenUrl(url);
+    const bool armed = armTicket && !key.isEmpty() && !address.isEmpty()
+        && (openable || !requireOpenable);
+    if (armed) {
         m_pending.ticket = m_nextTicket++;
         m_pending.roomId = m_roomId;
         m_pending.generation = m_generation;
@@ -334,14 +337,12 @@ QVariantMap WidgetController::buildReview(int row)
     }
     return {
         { QStringLiteral("ticket"),
-          m_pending.ticket ? QString::number(m_pending.ticket) : QString() },
+          armed ? QString::number(m_pending.ticket) : QString() },
         { QStringLiteral("name"), target.value(QStringLiteral("name")) },
         { QStringLiteral("creator"), target.value(QStringLiteral("creator")) },
         { QStringLiteral("origin"), origin },
         { QStringLiteral("discloses"), discloses },
-        { QStringLiteral("openable"),
-          !address.isEmpty() && !key.isEmpty() && refusal.isEmpty()
-              && canOpenUrl(url) },
+        { QStringLiteral("openable"), openable },
         { QStringLiteral("refusal"), refusal },
         { QStringLiteral("adapted"), adapted },
         { QStringLiteral("originalOrigin"),
@@ -359,7 +360,23 @@ QVariantMap WidgetController::prepareOpen(int row)
         m_lastReviewKey.clear();
         return {};
     }
-    return buildReview(row);
+    const QVariantMap &target = m_rows.at(row);
+    m_lastReviewKey = stableKey(target);
+    m_lastReviewRoomId = m_roomId;
+    m_lastReviewGeneration = m_generation;
+    return buildReview(row, true, false);
+}
+
+QVariantMap WidgetController::previewOpen()
+{
+    if (m_lastReviewKey.isEmpty() || m_lastReviewRoomId != m_roomId
+        || m_lastReviewGeneration != m_generation)
+        return {};
+    for (int row = 0; row < m_rows.size(); ++row) {
+        if (stableKey(m_rows.at(row)) == m_lastReviewKey)
+            return buildReview(row, false, false);
+    }
+    return {};
 }
 
 QVariantMap WidgetController::reprepareOpen()
@@ -370,7 +387,7 @@ QVariantMap WidgetController::reprepareOpen()
         return {};
     for (int row = 0; row < m_rows.size(); ++row) {
         if (stableKey(m_rows.at(row)) == m_lastReviewKey)
-            return buildReview(row);
+            return buildReview(row, true, true);
     }
     return {};
 }

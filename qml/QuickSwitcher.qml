@@ -271,6 +271,121 @@ Popup {
             enabled: true,
             run: function() { app.showSettingsSection("appearance") }
         })
+        if (app.workspaces) {
+            actions.push({
+                kind: "action", id: "workspace-new",
+                label: qsTr("New workspace"), subtitle: "",
+                iconName: "add",
+                keywords: "workspace new create",
+                enabled: true,
+                run: function() { app.workspaces.createWorkspace("") }
+            })
+            actions.push({
+                kind: "action", id: "workspace-rename",
+                label: qsTr("Rename workspace…"), subtitle: "",
+                iconName: "edit_square",
+                keywords: "workspace rename edit",
+                enabled: true,
+                run: function() {
+                    workspaceNameDialog.openFor(
+                        app.workspaces.activeWorkspaceId,
+                        switcher.workspaceNameFor(
+                            app.workspaces.activeWorkspaceId))
+                }
+            })
+            actions.push({
+                kind: "action", id: "workspace-duplicate",
+                label: qsTr("Duplicate workspace"), subtitle: "",
+                iconName: "content_copy",
+                keywords: "workspace duplicate copy",
+                enabled: true,
+                run: function() {
+                    app.workspaces.duplicateWorkspace(
+                        app.workspaces.activeWorkspaceId)
+                }
+            })
+            const workspaceRows = app.workspaces.workspaces
+            actions.push({
+                kind: "action", id: "workspace-delete",
+                label: qsTr("Delete workspace…"), subtitle: "",
+                iconName: "delete",
+                keywords: "workspace delete remove",
+                enabled: workspaceRows.length > 1,
+                run: function() {
+                    workspaceDeleteDialog.openFor(
+                        app.workspaces.activeWorkspaceId,
+                        switcher.workspaceNameFor(
+                            app.workspaces.activeWorkspaceId))
+                }
+            })
+            for (let w = 0; w < workspaceRows.length; ++w) {
+                const workspace = workspaceRows[w]
+                if (workspace.active)
+                    continue
+                actions.push({
+                    kind: "action", id: "switch-workspace-" + workspace.id,
+                    label: qsTr("Switch to workspace: %1")
+                        .arg(workspace.name),
+                    subtitle: "", iconName: "workspaces",
+                    keywords: "workspace switch " + workspace.name,
+                    enabled: true,
+                    run: function() {
+                        app.workspaces.switchWorkspace(workspace.id)
+                    }
+                })
+            }
+            actions.push({
+                kind: "action", id: "pane-open",
+                label: qsTr("Open current room in new pane"),
+                subtitle: app.workspaces.canOpenPane
+                          ? "" : app.workspaces.paneLimitReason,
+                iconName: "open_in_full",
+                keywords: "pane open new split",
+                enabled: app.workspaces.canOpenPane
+                         && app.currentRoomId !== "",
+                run: function() {
+                    app.workspaces.openInNewPane(app.currentRoomId, "")
+                }
+            })
+            if (app.panes.count > 1) {
+                actions.push({
+                    kind: "action", id: "pane-close",
+                    label: qsTr("Close pane"), subtitle: "",
+                    iconName: "close",
+                    keywords: "pane close remove",
+                    enabled: true,
+                    run: function() {
+                        app.workspaces.closePane(app.panes.focusedPaneId)
+                    }
+                })
+                actions.push({
+                    kind: "action", id: "pane-focus-next",
+                    label: qsTr("Focus next pane"), subtitle: "",
+                    iconName: "arrow_forward",
+                    keywords: "pane focus next",
+                    enabled: true,
+                    run: function() {
+                        if (app.panes.focusNextPane())
+                            Qt.callLater(function() {
+                                app.requestComposerFocus(app.currentRoomId)
+                            })
+                    }
+                })
+                actions.push({
+                    kind: "action", id: "pane-focus-prev",
+                    label: qsTr("Focus previous pane"), subtitle: "",
+                    iconName: "arrow_back",
+                    keywords: "pane focus previous",
+                    enabled: true,
+                    run: function() {
+                        if (app.panes.focusPreviousPane())
+                            Qt.callLater(function() {
+                                app.requestComposerFocus(app.currentRoomId)
+                            })
+                    }
+                })
+            }
+        }
         var sectionDefs = [
             { key: "account", title: qsTr("Account"), icon: "account_circle" },
             { key: "appearance", title: qsTr("Appearance"), icon: "palette" },
@@ -339,6 +454,14 @@ Popup {
         return actions
     }
     readonly property var commandActions: buildCommandActions()
+    function workspaceNameFor(id) {
+        const list = app.workspaces ? app.workspaces.workspaces : []
+        for (let i = 0; i < list.length; ++i) {
+            if (list[i].id === id)
+                return list[i].name
+        }
+        return ""
+    }
 
     property var labsAccountRows: null
     // A host starting, running or pausing also signals rowsChanged. While the
@@ -376,6 +499,16 @@ Popup {
         id: switcherBackgroundDialog
         objectName: "switcherChatBackgroundDialog"
     }
+    WorkspaceNameDialog {
+        id: workspaceNameDialog
+        objectName: "workspaceNameDialog"
+        parent: Overlay.overlay
+    }
+    WorkspaceDeleteDialog {
+        id: workspaceDeleteDialog
+        objectName: "workspaceDeleteDialog"
+        parent: Overlay.overlay
+    }
     readonly property int resultRowHeight: 48
     readonly property int commandRowHeight: 44
     // Names are untrusted (a room or invite name is chosen by a stranger), so
@@ -410,11 +543,9 @@ Popup {
             if (!list[i].isActive) return true
         return false
     }
+    // The native textfold policy, shared with Settings search and the models.
     function foldForSearch(text) {
-        var t = String(text || "").toLowerCase()
-        if (typeof t.normalize === "function")
-            t = t.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-        return t.replace(/[\s.,:;!?&|\/\\()\[\]{}<>"'`´“”„‟‘’‚‹›«»…·•\-–—_+=*#@~^%$]+/g, " ").trim()
+        return app.foldForSearch(text)
     }
     function queryTokens(text) {
         var folded = foldForSearch(text)
@@ -799,8 +930,40 @@ Popup {
                         event.accepted = true
                 }
                 Keys.onPressed: (event) => {
+                    if (event.matches(StandardKey.Copy)
+                            || event.matches(StandardKey.Cut)) {
+                        if (queryField.selectedText.length > 0) {
+                            if (event.matches(StandardKey.Cut))
+                                queryField.cut()
+                            else
+                                queryField.copy()
+                            if (typeof app !== "undefined"
+                                    && typeof app.noteClipboardCopy === "function")
+                                app.noteClipboardCopy()
+                            event.accepted = true
+                        }
+                        return
+                    }
                     if (switcher.handleDialogKey(event))
                         return
+                    if (!switcher.commandMode && app.workspaces
+                            && app.workspaces.canOpenPane
+                            && (event.modifiers & Qt.ControlModifier)
+                            && (event.key === Qt.Key_Return
+                                || event.key === Qt.Key_Enter)) {
+                        const current = resultList.currentIndex
+                        if (current >= 0
+                                && current < app.quickSwitcher.count) {
+                            const result = app.quickSwitcher.resultAt(current)
+                            if (result.roomId && !result.link
+                                    && !result.isSpace) {
+                                app.workspaces.openInNewPane(result.roomId, "")
+                                switcher.close()
+                                event.accepted = true
+                                return
+                            }
+                        }
+                    }
                     if (switcher.commandMode && event.key === Qt.Key_Backspace
                         && queryField.text.length === 0) {
                         switcher.commandMode = false
@@ -1335,6 +1498,20 @@ Popup {
                     }
                     Label {
                         text: qsTr("sections")
+                        color: AppTheme.stormTextMuted
+                        font.family: AppTheme.uiFont
+                        font.pixelSize: AppTheme.textMeta
+                    }
+                }
+                Row {
+                    objectName: "quickSwitcherNewPaneHint"
+                    visible: app.workspaces && app.workspaces.canOpenPane
+                    spacing: AppTheme.spacing4
+                    MenuKeycap {
+                        keys: "Ctrl+Enter"
+                    }
+                    Label {
+                        text: qsTr("Open in new pane")
                         color: AppTheme.stormTextMuted
                         font.family: AppTheme.uiFont
                         font.pixelSize: AppTheme.textMeta

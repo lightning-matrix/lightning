@@ -229,6 +229,42 @@ impl MatrixMockServer {
         oauth::OAuthMockServer::new(self)
     }
 
+    /// Store global account data in memory, with a hook for concurrent changes after a PUT.
+    pub async fn mock_global_account_data(
+        &self,
+        user_id: &UserId,
+        data: Arc<Mutex<BTreeMap<String, Value>>>,
+        after_write: impl Fn(&str, &mut BTreeMap<String, Value>) + Send + Sync + 'static,
+    ) {
+        let prefix = format!(r"^/_matrix/client/v3/user/{user_id}/account_data/");
+        let read_data = data.clone();
+        Mock::given(method("GET"))
+            .and(path_regex(prefix.clone()))
+            .respond_with(move |request: &Request| {
+                let event_type = request.url.path().rsplit('/').next().unwrap();
+                match read_data.lock().unwrap().get(event_type) {
+                    Some(content) => ResponseTemplate::new(200).set_body_json(content),
+                    None => ResponseTemplate::new(404).set_body_json(json!({
+                        "errcode": "M_NOT_FOUND", "error": "Account data not found"
+                    })),
+                }
+            })
+            .mount(&self.server)
+            .await;
+        Mock::given(method("PUT"))
+            .and(path_regex(prefix))
+            .respond_with(move |request: &Request| {
+                let event_type = request.url.path().rsplit('/').next().unwrap();
+                let content: Value = request.body_json().unwrap();
+                let mut data = data.lock().unwrap();
+                data.insert(event_type.to_owned(), content);
+                after_write(event_type, &mut data);
+                ResponseTemplate::new(200).set_body_json(json!({}))
+            })
+            .mount(&self.server)
+            .await;
+    }
+
     /// Mock the given endpoint.
     fn mock_endpoint<T>(&self, mock: MockBuilder, endpoint: T) -> MockEndpoint<'_, T> {
         MockEndpoint::new(&self.server, mock, endpoint)

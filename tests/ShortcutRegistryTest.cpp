@@ -41,14 +41,19 @@ QString roleFor(const ShortcutRegistry &registry, const QString &actionId,
 
 bool paletteOnly(const QString &id)
 {
+    if (id.startsWith(QStringLiteral("replies.")))
+        return true;
     static const QStringList ids = {
         QStringLiteral("nav.threadsActivity"),
         QStringLiteral("view.toggleLayoutPreset"),
         QStringLiteral("thread.togglePlacement"),
         QStringLiteral("thread.openRootInRoom"),
+        QStringLiteral("thread.close"),
         QStringLiteral("composer.toggleHeight"),
         QStringLiteral("timeline.jumpToLatestAndCompose"),
         QStringLiteral("call.toggleCamera"),
+        QStringLiteral("pane.close"),
+        QStringLiteral("pane.openInNew"),
     };
     return ids.contains(id);
 }
@@ -146,6 +151,51 @@ private Q_SLOTS:
                  QString());
     }
 
+    void closeThreadAcceptsCopyOnlyWhereTheMenuCannotBeOpen()
+    {
+        SettingsManager settings;
+        ShortcutRegistry registry(&settings);
+        const QString id = QStringLiteral("thread.close");
+        QCOMPARE(roleFor(registry, id, ShortcutRegistry::DescriptionRole),
+                 QStringLiteral("Close the thread"));
+        QCOMPARE(roleFor(registry, id, ShortcutRegistry::CategoryRole),
+                 roleFor(registry, QStringLiteral("thread.openRootInRoom"),
+                         ShortcutRegistry::CategoryRole));
+        QCOMPARE(roleFor(registry, id, ShortcutRegistry::ContextRole),
+                 QString::number(int(ShortcutRegistry::GlobalContext)));
+        QCOMPARE(registry.defaultSequenceFor(id), QString());
+        QCOMPARE(registry.sequenceFor(id), QString());
+        QVERIFY(!registry.validationError(id, QStringLiteral("Esc")).isEmpty());
+        QVERIFY(registry.isReserved(QStringLiteral("Esc")));
+
+        // The menu owns Ctrl+C only while its popup is open, which blocks a
+        // window shortcut: the thread may take the same key.
+        QCOMPARE(registry.setBinding(id, QStringLiteral("Ctrl+C")), QString());
+        QCOMPARE(registry.sequenceFor(id), QStringLiteral("Ctrl+C"));
+        QCOMPARE(registry.sequenceFor(QStringLiteral("menu.copyText")),
+                 QStringLiteral("Ctrl+C"));
+        QCOMPARE(registry.sequenceFor(QStringLiteral("timeline.copyMessageText")),
+                 QStringLiteral("Ctrl+C"));
+        QCOMPARE(registry.conflictCount(), 0);
+        QVERIFY2(roleFor(registry, id, ShortcutRegistry::OverlapNoteRole)
+                     .contains(QStringLiteral("menu is open")),
+                 qPrintable(roleFor(registry, id,
+                                    ShortcutRegistry::OverlapNoteRole)));
+
+        // A message-menu action may not take it from the menu's own Copy.
+        const QString refused = registry.setBinding(QStringLiteral("menu.reply"),
+                                                    QStringLiteral("Ctrl+C"));
+        QVERIFY2(refused.contains(QStringLiteral("already used for")), qPrintable(refused));
+        QVERIFY2(refused.contains(QStringLiteral("Ctrl+C")), qPrintable(refused));
+        QVERIFY2(refused.contains(QStringLiteral("Copy accelerator")), qPrintable(refused));
+        QCOMPARE(registry.sequenceFor(QStringLiteral("menu.reply")), QStringLiteral("R"));
+
+        // Another Global action still treats Ctrl+C as the hard-reserved key.
+        QVERIFY(!registry.setBinding(QStringLiteral("nav.savedMessages"),
+                                     QStringLiteral("Ctrl+C")).isEmpty());
+        QVERIFY(registry.isReserved(QStringLiteral("Ctrl+C")));
+    }
+
     void dialogBindingsAreScopedAndHaveNoFalseCopyConflict()
     {
         SettingsManager settings;
@@ -177,6 +227,30 @@ private Q_SLOTS:
                                            QStringLiteral("Ctrl+X, Ctrl+Y")).isEmpty());
         QVERIFY(!registry.validationError(QStringLiteral("dialog.close"),
                                            QStringLiteral("Esc")).isEmpty());
+    }
+
+    void repliesPopupInheritsDialogKeysUntilOverridden()
+    {
+        SettingsManager settings;
+        ShortcutRegistry registry(&settings);
+        QCOMPARE(registry.repliesPopupActionForKey(Qt::Key_J, Qt::ControlModifier),
+                 QStringLiteral("replies.nextItem"));
+        QCOMPARE(registry.setBinding(QStringLiteral("replies.nextItem"),
+                                     QStringLiteral("J")), QString());
+        QVERIFY(registry.repliesPopupActionForKey(Qt::Key_J, Qt::ControlModifier).isEmpty());
+        QCOMPARE(registry.repliesPopupActionForKey(Qt::Key_J, Qt::NoModifier),
+                 QStringLiteral("replies.nextItem"));
+        QCOMPARE(registry.messageSelectionActionForKey(Qt::Key_J, Qt::NoModifier),
+                 QStringLiteral("timeline.newerMessage"));
+        QCOMPARE(registry.dialogActionForKey(Qt::Key_J, Qt::ControlModifier),
+                 QStringLiteral("dialog.nextItem"));
+        QCOMPARE(registry.setBinding(QStringLiteral("replies.close"),
+                                     QStringLiteral("X")), QString());
+        const QString error = registry.setBinding(QStringLiteral("replies.close"),
+                                                  QStringLiteral("J"));
+        QVERIFY2(error.contains(QStringLiteral("Select the next reply")), qPrintable(error));
+        QCOMPARE(registry.repliesPopupActionForKey(Qt::Key_X, Qt::NoModifier),
+                 QStringLiteral("replies.close"));
     }
 
     void dialogRebindingsPersistAndLeaveOtherContextsAlone()
@@ -220,6 +294,8 @@ private Q_SLOTS:
                  QStringLiteral("timeline.reply"));
         QCOMPARE(registry.messageSelectionActionForKey(Qt::Key_T, Qt::NoModifier),
                  QStringLiteral("timeline.replyInThread"));
+        QCOMPARE(registry.messageSelectionActionForKey(Qt::Key_G, Qt::NoModifier),
+                 QStringLiteral("timeline.showReplies"));
         QCOMPARE(registry.messageSelectionActionForKey(Qt::Key_E, Qt::NoModifier),
                  QStringLiteral("timeline.editMessage"));
         QCOMPARE(registry.messageSelectionActionForKey(Qt::Key_A, Qt::NoModifier),
@@ -249,6 +325,37 @@ private Q_SLOTS:
         QCOMPARE(registry.conflictCount(), 0);
     }
 
+    void jumpToRepliedMessageCanBeReboundButNotToAConflictingKey()
+    {
+        SettingsManager settings;
+        ShortcutRegistry registry(&settings);
+        const QString id = QStringLiteral("timeline.jumpToRepliedMessage");
+        QCOMPARE(registry.sequenceFor(id), QStringLiteral("O"));
+        QCOMPARE(registry.messageSelectionActionForKey(Qt::Key_O, Qt::NoModifier), id);
+        QCOMPARE(registry.setBinding(QStringLiteral("timeline.reply"),
+                                     QStringLiteral("Y")), QString());
+        const QString error = registry.setBinding(id, QStringLiteral("Y"));
+        QVERIFY2(error.contains(QStringLiteral("Reply to the selected message")),
+                 qPrintable(error));
+        QCOMPARE(registry.sequenceFor(id), QStringLiteral("O"));
+        QCOMPARE(registry.setBinding(id, QStringLiteral("B")), QString());
+        QVERIFY(registry.messageSelectionActionForKey(Qt::Key_O, Qt::NoModifier).isEmpty());
+        QCOMPARE(registry.messageSelectionActionForKey(Qt::Key_B, Qt::NoModifier), id);
+        QVERIFY(registry.editorActionForKey(Qt::Key_B, Qt::NoModifier).isEmpty());
+    }
+
+    void timelineCopyFormatsAreAdjacentInSettings()
+    {
+        SettingsManager settings;
+        ShortcutRegistry registry(&settings);
+        QStringList ids;
+        for (int row = 0; row < registry.rowCount(); ++row)
+            ids.append(registry.data(registry.index(row), ShortcutRegistry::IdRole).toString());
+        const int bodies = ids.indexOf(QStringLiteral("timeline.copyMessageText"));
+        QVERIFY(bodies >= 0);
+        QCOMPARE(ids.value(bodies + 1), QStringLiteral("timeline.copyMessages"));
+    }
+
     void noSelectionDefaultTakesAKeyAnotherContextHolds()
     {
         SettingsManager settings;
@@ -269,7 +376,7 @@ private Q_SLOTS:
                 == ShortcutRegistry::MessageSelectionContext)
                 selection.append(id);
         }
-        QCOMPARE(selection.size(), 19);
+        QCOMPARE(selection.size(), 21);
         for (const QString &id : selection) {
             const QString seq = registry.sequenceFor(id);
             QCOMPARE(bySequence.value(seq).size(), 1);
@@ -676,7 +783,7 @@ private Q_SLOTS:
                                     .arg(id, seq)));
         }
         QVERIFY2(checkedRows > 0, "no rows at all — the sweep is inert");
-        QCOMPARE(selectionRows, 19);
+        QCOMPARE(selectionRows, 21);
     }
 
     void theDiscordStyleAdditionsShipOnExactlyTheseKeys()
@@ -1758,6 +1865,56 @@ private Q_SLOTS:
                  QStringLiteral("composer.bold"));
         QVERIFY(registry.editorActionForKey(Qt::Key_B, Qt::ControlModifier)
                     .isEmpty());
+    }
+
+    void paneActionsAreRegisteredRebindableAndConflictFree()
+    {
+        SettingsManager settings;
+        ShortcutRegistry registry(&settings);
+        const QStringList ids = {
+            QStringLiteral("pane.focusNext"),
+            QStringLiteral("pane.focusPrevious"),
+            QStringLiteral("pane.close"),
+            QStringLiteral("pane.openInNew"),
+        };
+        for (const QString &id : ids) {
+            QVERIFY2(!roleFor(registry, id, ShortcutRegistry::DescriptionRole)
+                          .isEmpty(), qPrintable(id));
+            QCOMPARE(roleFor(registry, id, ShortcutRegistry::ContextRole),
+                     QString::number(int(ShortcutRegistry::GlobalContext)));
+        }
+        QCOMPARE(registry.defaultSequenceFor(QStringLiteral("pane.focusNext")),
+                 QStringLiteral("Ctrl+F6"));
+        QCOMPARE(registry.defaultSequenceFor(QStringLiteral("pane.focusPrevious")),
+                 QStringLiteral("Ctrl+Shift+F6"));
+        QCOMPARE(registry.defaultSequenceFor(QStringLiteral("pane.close")),
+                 QString());
+        QCOMPARE(registry.defaultSequenceFor(QStringLiteral("pane.openInNew")),
+                 QString());
+        QCOMPARE(registry.conflictCount(), 0);
+
+        QCOMPARE(registry.setBinding(QStringLiteral("pane.focusNext"),
+                                     QStringLiteral("Ctrl+F7")), QString());
+        QCOMPARE(registry.sequenceFor(QStringLiteral("pane.focusNext")),
+                 QStringLiteral("Ctrl+F7"));
+        QVERIFY(!registry.validationError(QStringLiteral("pane.focusPrevious"),
+                                          QStringLiteral("Ctrl+F7")).isEmpty());
+        QCOMPARE(registry.setBinding(QStringLiteral("pane.close"),
+                                     QStringLiteral("Ctrl+Alt+F6")), QString());
+        QCOMPARE(registry.sequenceFor(QStringLiteral("pane.close")),
+                 QStringLiteral("Ctrl+Alt+F6"));
+        QCOMPARE(registry.setBinding(QStringLiteral("pane.openInNew"),
+                                     QStringLiteral("Ctrl+Meta+F6")), QString());
+        QCOMPARE(registry.sequenceFor(QStringLiteral("pane.openInNew")),
+                 QKeySequence(QKeyCombination(Qt::ControlModifier | Qt::MetaModifier,
+                                              Qt::Key_F6))
+                     .toString(QKeySequence::PortableText));
+        QCOMPARE(registry.conflictCount(), 0);
+
+        registry.resetAll();
+        QCOMPARE(registry.sequenceFor(QStringLiteral("pane.focusNext")),
+                 QStringLiteral("Ctrl+F6"));
+        QCOMPARE(registry.sequenceFor(QStringLiteral("pane.close")), QString());
     }
 
 private:

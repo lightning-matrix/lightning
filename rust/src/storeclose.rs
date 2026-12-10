@@ -217,6 +217,38 @@ pub(crate) fn any_held_path(path: &Path) -> i32 {
     }
 }
 
+/// Probe sets whose handle was retired before the store closed, keyed by the
+/// caller's owner token. A later check reports the exact owner released only
+/// when its own probes are gone; another owner's probes do not hold it open.
+static DEFERRED_RELEASES: Mutex<Vec<(u64, Vec<Arc<StoreProbe>>)>> = Mutex::new(Vec::new());
+
+pub(crate) fn defer_release(token: u64, probes: Vec<Arc<StoreProbe>>) {
+    if token == 0 || probes.is_empty() {
+        return;
+    }
+    if let Ok(mut list) = DEFERRED_RELEASES.lock() {
+        list.retain(|(known, _)| *known != token);
+        list.push((token, probes));
+    }
+}
+
+/// 1: this token's probes are all gone and the entry is consumed; 0: still
+/// held; -1: no deferred entry for the token.
+pub(crate) fn release_state(token: u64) -> i32 {
+    let Ok(mut list) = DEFERRED_RELEASES.lock() else {
+        return -1;
+    };
+    let Some(position) = list.iter().position(|(known, _)| *known == token) else {
+        return -1;
+    };
+    if list[position].1.iter().all(|probe| probe.is_dead()) {
+        list.remove(position);
+        1
+    } else {
+        0
+    }
+}
+
 #[cfg(test)]
 pub(crate) fn snapshot(store_path: &Path, owner: usize) -> Vec<Arc<StoreProbe>> {
     snapshot_for(store_path, owner, None)
@@ -403,6 +435,39 @@ mod tests {
         let released = wait_released(&[probe], Duration::from_secs(5), RuntimeShutdown::Completed);
         dropper.join().unwrap();
         assert!(released.closed);
+    }
+
+    #[test]
+    fn a_deferred_release_names_only_the_owners_own_probes() {
+        let store_a = Arc::new(());
+        let store_b = Arc::new(());
+        let mut probe_a = StoreProbe::default();
+        probe_a.store("crypto", &store_a);
+        let mut probe_b = StoreProbe::default();
+        probe_b.store("crypto", &store_b);
+        let token_a = 0xD0FF_0001;
+        let token_b = 0xD0FF_0002;
+        defer_release(token_a, vec![Arc::new(probe_a)]);
+        defer_release(token_b, vec![Arc::new(probe_b)]);
+
+        assert_eq!(release_state(token_a), 0);
+        assert_eq!(release_state(token_b), 0);
+        drop(store_a);
+        assert_eq!(
+            release_state(token_a),
+            1,
+            "the owner whose store closed is released"
+        );
+        assert_eq!(
+            release_state(token_b),
+            0,
+            "another owner's probe must not be reported closed"
+        );
+        assert_eq!(release_state(token_a), -1, "a release is consumed once");
+        drop(store_b);
+        assert_eq!(release_state(token_b), 1);
+        assert_eq!(release_state(token_b), -1);
+        assert_eq!(release_state(0xD0FF_FFFF), -1);
     }
 
     #[test]

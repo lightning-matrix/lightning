@@ -340,7 +340,6 @@ private Q_SLOTS:
         client.capturePathBytes = true;
         composer.send();
         QCOMPARE(client.spoilerSends, 1);
-        QEXPECT_FAIL("", "REL-I gap: path reopened at dispatch", Continue);
         QCOMPARE(client.payload(), reviewed);
     }
 

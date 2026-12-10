@@ -241,7 +241,11 @@ ColumnLayout {
                     storm: true
                     text: qsTr("Copy last 200 lines")
                     enabled: root.ready && root.preview.available === true
-                    onClicked: root.exporter.copyRecentLines(200)
+                    onClicked: {
+                        root.exporter.copyRecentLines(200)
+                        if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function")
+                            app.noteClipboardCopy()
+                    }
                 }
                 AppButton {
                     objectName: "logExportReviewButton"

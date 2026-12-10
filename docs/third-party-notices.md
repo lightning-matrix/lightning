@@ -104,6 +104,27 @@ what Settings -> Experimental -> RNNoise runs on the outgoing microphone.
 | Model licence | **Not stated by upstream.** The weights are an integral part of the upstream distribution and are treated as BSD-3-Clause by Debian and Gentoo (CC0 by Fedora), per upstream issue #284 (open, unanswered). Training data: CC0 noise, CC BY / CC BY-SA 4.0 speech. Full finding and the fallback option in `PROVENANCE.md`. Treated here as: distributed with the library under its BSD-3-Clause terms, with the residual uncertainty recorded |
 | Binary redistribution | The BSD-3-Clause condition (reproduce the copyright notice and disclaimer with binaries) is met by shipping `COPYING` with every package and by this file |
 
+## Automerge (collaborative documents)
+
+The CRDT behind the shared plain-text document editor. It is a crates.io
+dependency compiled into the Rust bridge and statically linked; the Flatpak
+builds it from `cargo-sources.json`.
+
+| | |
+|---|---|
+| What | Automerge **0.12.0**, `utf16-indexing` feature (text indices are UTF-16 code units, matching Qt's text offsets). No other features; the per-peer sync protocol is not used |
+| Source | <https://crates.io/crates/automerge/0.12.0>, crate sha256 `2fb849130973a7808a167887f56b1e8bdc36b9b541542602dcb337f34aecf47b`. Exact locked versions and checksums are in [`rust/Cargo.lock`](../rust/Cargo.lock) and [`cargo-sources.json`](../cargo-sources.json) |
+| Licence | MIT. MSRV 1.90; measured with cargo 1.98.0 / rustc 1.98.1 |
+| Transitive crates it adds | `hexane` 1.0.0-alpha.5 (MIT); `hex` 0.4.3, `itertools` 0.15.0, `leb128` 0.2.6, `smol_str` 0.3.6, `hybrid-array` 0.4.12, `sha2` 0.11.0, `digest` 0.11.3, `block-buffer` 0.12.0, `crypto-common` 0.2.1, `const-oid` 0.10.2 and `borsh` 1.8.1 (MIT OR Apache-2.0); `zlib-rs` 0.6.7 (Zlib). `borsh` is lock-resolved through `smol_str`'s default-feature declaration but its weak `borsh?/std` feature stays off, so it is vendored, not compiled |
+| Prerelease dependency | `hexane 1.0.0-alpha.5` (MIT, same Automerge repository) is the only prerelease in this lane; the review gate accepts or rejects it explicitly |
+| `flate2` feature unification | Automerge asks for `flate2`'s `zlib-rs` feature with defaults off; `compression-codecs` (the reqwest gzip/deflate path), `deep_filter` and `tract-nnef` ask for its default `rust_backend`. The enabled set is `rust_backend = ["miniz_oxide", "any_impl"]`, `miniz_oxide = ["any_impl", "dep:miniz_oxide", "dep:crc32fast"]` and `zlib-rs = ["any_zlib", "dep:zlib-rs"]`. `any_zlib` makes `flate2/src/ffi/mod.rs` select the zlib-rs backend and compile the miniz_oxide backend out, so every consumer in the graph — reqwest gzip/deflate, DeepFilterNet model loading and tract-nnef — now runs zlib-rs. `miniz_oxide` stays compiled because `rust_backend` still activates it, but it is no longer the active backend; compressed bytes may differ while remaining valid gzip/zlib/deflate. Both shipping configurations — the default and `--no-default-features` (DeepFilterNet off) — keep `zlib-rs` active; `rust/tests/offline/run.sh` asserts those normal/build feature trees with dev-dependency activation excluded |
+| Duplicate families | Automerge requires `sha2` 0.11, so the lock carries it beside the SDK's `sha2` 0.10.9 (and the matching `digest`/`block-buffer`/`crypto-common`/`const-oid` lines). Both compile; existing callers keep 0.10.9 |
+| Matrix SDK | `matrix-sdk`, `matrix-sdk-ui` and `matrix-sdk-base` stay pinned at 0.18.0; this lane changes no SDK version |
+
+`rust/tests/flate2_contract.rs` checks zlib-produced reference streams and
+gzip/zlib/deflate round-trips under this graph; `rust/tests/offline/run.sh`
+asserts the feature tree and the offline vendored build.
+
 ## Bundled assets
 
 All bundled fonts are open-licensed; the licence text ships next to each one in

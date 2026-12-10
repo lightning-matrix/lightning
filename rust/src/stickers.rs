@@ -122,12 +122,14 @@ const MAX_ATTRIBUTION_CHARS: usize = 160;
 /// sign-out, so retry loops here would stall shutdown (as in `pinned.rs`).
 const PACK_REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
-const ALLOWED_MIMETYPES: [&str; 5] = [
+const ALLOWED_MIMETYPES: [&str; 7] = [
     "image/png",
     "image/jpeg",
     "image/gif",
     "image/webp",
     "image/bmp",
+    "image/avif",
+    "image/jxl",
 ];
 
 fn one_line(text: &str, max_chars: usize) -> String {
@@ -3736,7 +3738,8 @@ mod tests {
             assert!(mimetype_allowed(Some(m)), "{m} should be allowed");
         }
         assert!(!mimetype_allowed(Some("image/svg+xml")));
-        assert!(!mimetype_allowed(Some("image/avif")));
+        assert!(mimetype_allowed(Some("image/avif")));
+        assert!(mimetype_allowed(Some("image/jxl")));
         assert!(!mimetype_allowed(Some("text/html")));
         assert!(!mimetype_allowed(Some("")));
         assert!(mimetype_allowed(None));

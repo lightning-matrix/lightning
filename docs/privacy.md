@@ -335,6 +335,7 @@ Local only. Nothing here is uploaded anywhere by Lightning.
 | Message content, encrypted rooms included | Per-account store directory, plain SQLite | **Stored decrypted, and not encrypted at rest.** The SDK's event cache and room state hold the decrypted body once it has been decrypted once; Lightning's local search index holds it for rooms you have opened. Files are 0600 inside a 0700 directory, and the directory is deleted with the account |
 | Lightning's own C++ cache (`CacheStore`) | `cache.sqlite` in the account directory | Refuses every encrypted-room row on every write path, retry-decrypted events included, and a test greps the raw file to keep it that way. This is the narrow claim that used to be written here as if it covered the whole application |
 | Settings | QSettings, per account | Theme, layout, privacy switches |
+| App-lock passcode | QSettings, device-global (`security/appLockVerifier`, failures and retry time) | One OpenSSL scrypt verifier (N=2^17, r=8, p=1, 32-byte salt, 256 MiB maxmem) for a 6–128 character NFC-normalised passcode. The passcode itself is never stored and the key is not in a settings export or settings sync. Failed attempts and a back-off deadline are kept beside it. It is a presentation lock, not encryption of anything else on disk |
 | Saved GIFs/images | Account-scoped store, bounded at 200 items / 64 MiB | Only what the user explicitly starred; records no room, event, or sender; deleted on sign-out and on account removal; disclosed with a **Clear all** control in Settings → Privacy & security |
 | Recently used emoji/GIFs | Settings | Bounded local lists |
 | Composer drafts | Settings, per account (`drafts/`, keyed by a hash of the room or thread, at most 256) | Only for a room known to be unencrypted, as plain text; an encrypted room's or an unknown room's draft is memory-only and lost on quit, sign-out or account switch. A draft saved before a room turned on encryption stays on disk until that draft is next edited or cleared. Not in a settings export or settings sync. Deleted with the account's settings on sign-out and account removal (a settings rewrite, not a secure erase) |
@@ -348,6 +349,21 @@ Local only. Nothing here is uploaded anywhere by Lightning.
 
 Signing out or removing an account deletes that account's store, including its
 saved-media store.
+
+### The app lock is not disk encryption
+
+Settings → Privacy & security → App lock hides the window and makes every
+desktop notification a Private one (no sender, room, body or avatar, and no
+reply or mark-read action) while locked. It does not encrypt the account
+store, the message database, media caches or any other file: those stay
+readable to anything running as the same user, exactly as described below.
+It may clear the system clipboard on locking only when the clipboard still
+holds content Lightning copied there; it never clears anything else. Five
+wrong passcodes start a persisted back-off. A forgotten passcode can only be
+recovered by typing `SIGN OUT` to confirm a reset, which warns that it signs
+out the accounts on this device and removes their local stores; it does not
+delete the server accounts or Secure Backup, and a partial reset keeps the
+lock and says how many accounts were removed.
 
 ### Message content is not encrypted at rest
 

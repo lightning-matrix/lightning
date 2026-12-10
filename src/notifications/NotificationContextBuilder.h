@@ -3,6 +3,7 @@
 #include "notifications/NotificationManager.h"
 
 #include <QString>
+#include <QStringList>
 
 namespace lightning::notifications {
 
@@ -26,7 +27,8 @@ struct NotificationContextInputs {
     QString eventThreadRootId;
     bool fromThread = false;
     QString currentRoomId;
-    bool activeRoomAtLatest = false;
+    // Rooms whose main timeline a visible pane is showing at latest.
+    QStringList roomsVisibleAtLatest;
     bool activeRoomHydrating = false;
     bool threadPanelPresent = false;
     QString threadPanelRootId;
