@@ -230,6 +230,17 @@ double AiController::modelProgress(const QString &modelId) const
     return m_modelProgress.value(modelId, 0.0);
 }
 
+QString AiController::translationTarget() const
+{
+    return m_settings ? m_settings->translationTarget() : QString();
+}
+
+void AiController::setTranslationTarget(const QString &language)
+{
+    if (m_settings)
+        m_settings->setTranslationTarget(language);
+}
+
 void AiController::setLabsVisible(bool visible)
 {
     if (m_labsVisible == visible)
@@ -479,7 +490,10 @@ QVariantList AiController::models(const QString &capability) const
         map.insert(QStringLiteral("homepage"), info.homepage);
         map.insert(QStringLiteral("sizeBytes"), info.sizeBytes);
         map.insert(QStringLiteral("languages"), info.languages);
-        map.insert(QStringLiteral("languagePairs"), info.languagePairs.size());
+        QVariantList pairs;
+        for (const auto &pair : info.languagePairs)
+            pairs.append(QVariantList{ pair.first, pair.second });
+        map.insert(QStringLiteral("languagePairs"), pairs);
         map.insert(QStringLiteral("minEngineVersion"), info.minEngineVersion);
         map.insert(QStringLiteral("imported"), info.imported);
         map.insert(QStringLiteral("recommended"), info.recommended);
@@ -925,8 +939,10 @@ void AiController::submitRequest(const QString &key, JobRequest request,
         return;
     }
     pendingIt = m_pending.find(key);
-    if (pendingIt != m_pending.end())
+    if (pendingIt != m_pending.end()) {
         pendingIt->modelIds = ids;
+        pendingIt->resolvedParams = request.params.toVariantMap();
+    }
     ensureEngineVerified(
         engine.id, request.capability,
         [this, key, request, attempt, generation, paths, ids](
@@ -1147,6 +1163,7 @@ QVariantMap AiController::resultForView(const QString &eventId,
     map.insert(QStringLiteral("state"), it->state);
     map.insert(QStringLiteral("progress"), it->progress);
     map.insert(QStringLiteral("jobId"), QVariant::fromValue(it->jobId));
+    map.insert(QStringLiteral("params"), it->resolvedParams);
 
     const auto capabilityValue = capabilityFromId(capability);
     if (!capabilityValue)
@@ -1203,6 +1220,7 @@ QVariantMap AiController::resultForPane(const QString &paneId,
     map.insert(QStringLiteral("state"), it->state);
     map.insert(QStringLiteral("progress"), it->progress);
     map.insert(QStringLiteral("jobId"), QVariant::fromValue(it->jobId));
+    map.insert(QStringLiteral("params"), it->resolvedParams);
     const auto capabilityValue = capabilityFromId(capability);
     if (!capabilityValue)
         return map;

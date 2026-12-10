@@ -13,6 +13,7 @@ Rectangle {
     property string viewRootId: ""
     property string paneId: ""
     property bool hidden: false
+    property bool translationHidden: false
 
     readonly property var ai: (typeof app !== "undefined" && app && app.ai)
                               ? app.ai : null
@@ -27,6 +28,10 @@ Rectangle {
         ? qsTr("Transcript:") : capability === "ocr" ? qsTr("Text in image:")
         : capability === "translation" ? qsTr("Translation:") : qsTr("Result:")
     readonly property string resultText: state.text || ""
+    readonly property bool targetRightToLeft: {
+        var code = String(state.language || "").toLowerCase().split(/[-_]/)[0]
+        return code === "ar" || code === "he" || code === "fa" || code === "ur"
+    }
     readonly property var segments: state.segments || []
 
     visible: !hidden
@@ -87,6 +92,7 @@ Rectangle {
         }
 
         Loader {
+            id: translationLoader
             Layout.fillWidth: true
             active: root.capability === "translation"
             visible: active
@@ -94,6 +100,17 @@ Rectangle {
             onLoaded: if (item) {
                 item.roomId = root.roomId
                 item.eventId = root.eventId
+                item.paneId = root.paneId
+                item.viewRootId = root.viewRootId
+            }
+        }
+
+        Connections {
+            target: translationLoader.item
+            function onShowTranslationChanged() {
+                root.translationHidden = translationLoader.item
+                                         ? !translationLoader.item.showTranslation
+                                         : false
             }
         }
 
@@ -101,7 +118,7 @@ Rectangle {
             id: bodyText
             objectName: "localAiResultText"
             Layout.fillWidth: true
-            visible: root.resultText.length > 0
+            visible: root.resultText.length > 0 && !root.translationHidden
             text: root.resultText
             textFormat: Text.PlainText
             readOnly: true
@@ -111,6 +128,7 @@ Rectangle {
             color: AppTheme.stormText
             font.pixelSize: AppTheme.settingsOptionSize
             horizontalAlignment: textDirection.rightToLeft
+                                 || root.targetRightToLeft
                                  ? Text.AlignRight : Text.AlignLeft
             Accessible.name: root.resultText
 
