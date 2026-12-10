@@ -1467,7 +1467,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+10215"/>
+        <location filename="../src/app/AppController.cpp" line="+10237"/>
         <source>Room invitation</source>
         <translation>রুমের আমন্ত্রণ</translation>
     </message>
@@ -2613,7 +2613,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AttachmentQueueModel</name>
     <message>
-        <location filename="../src/models/AttachmentQueueModel.cpp" line="+99"/>
+        <location filename="../src/models/AttachmentQueueModel.cpp" line="+96"/>
         <source>The file is larger than the server&apos;s upload limit (%1).</source>
         <translation>ফাইলটি সার্ভারের আপলোড সীমার চেয়ে বড় (%1)।</translation>
     </message>
@@ -2648,7 +2648,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>ওই ফাইলটি ইতিমধ্যেই সংযুক্ত।</translation>
     </message>
     <message>
-        <location line="+515"/>
+        <location line="+529"/>
         <source>The converted picture couldn&apos;t be saved.</source>
         <translation>রূপান্তরিত ছবিটি সংরক্ষণ করা যায়নি।</translation>
     </message>
@@ -2663,22 +2663,22 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>ছবিটি সার্ভারের আপলোড সীমার চেয়ে বড় (%1)।</translation>
     </message>
     <message>
-        <location line="-416"/>
-        <location line="+638"/>
+        <location line="-430"/>
+        <location line="+711"/>
         <source>The attachment is no longer available.</source>
         <translation>সংযুক্তি আর উপলব্ধ নেই৷</translation>
     </message>
     <message>
-        <location line="-754"/>
+        <location line="-827"/>
         <location line="+23"/>
         <location line="+21"/>
         <location line="+48"/>
-        <location line="+838"/>
+        <location line="+913"/>
         <source>This attachment could not be prepared for sending. Retry or remove it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-811"/>
+        <location line="-885"/>
         <source>The attachment is already being sent.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2703,12 +2703,17 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+304"/>
+        <location line="+317"/>
         <source>The converted picture couldn&apos;t be prepared for sending.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+304"/>
+        <location line="+181"/>
+        <source>Send outcome unknown. Check the conversation before sending again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+183"/>
         <source>This image cannot be edited yet.</source>
         <translation>এই ছবিটি এখনও সম্পাদনা করা যাবে না।</translation>
     </message>
@@ -2723,12 +2728,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+337"/>
+        <location line="+339"/>
         <source>The folder review is no longer available. Choose the folder again.</source>
         <translation>ফোল্ডার পর্যালোচনা আর উপলব্ধ নেই। আবার ফোল্ডারটি বেছে নিন।</translation>
     </message>
     <message>
-        <location line="+82"/>
+        <location line="+83"/>
         <source>Inspection requires a readable photo of 16 MiB or less.</source>
         <translation>পরীক্ষার জন্য ১৬ MiB বা তার কম আকারের পাঠযোগ্য ছবি প্রয়োজন।</translation>
     </message>
@@ -2759,18 +2764,18 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>পর্যালোচিত কপি প্রস্তুত করা যায়নি।</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+27"/>
         <source>This attachment changed before inspection finished.</source>
         <translation>পরীক্ষা শেষ হওয়ার আগেই এই সংযুক্তি পরিবর্তিত হয়েছে।</translation>
     </message>
     <message>
-        <location line="-686"/>
-        <location line="+149"/>
+        <location line="-691"/>
+        <location line="+150"/>
         <source>This image is too large to edit.</source>
         <translation>এই ছবিটি সম্পাদনা করার জন্য খুব বড়।</translation>
     </message>
     <message>
-        <location line="-167"/>
+        <location line="-168"/>
         <source>This image format cannot be edited.</source>
         <translation>এই চিত্র বিন্যাস সম্পাদনা করা যাবে না.</translation>
     </message>
@@ -2792,7 +2797,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>চিত্র সম্পাদনা ব্যর্থ হয়েছে.</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+65"/>
         <source>Too many annotation points.</source>
         <translation>অনেক বেশি টীকা পয়েন্ট।</translation>
     </message>
@@ -2802,11 +2807,11 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>অবৈধ টীকা বিন্দু।</translation>
     </message>
     <message>
-        <location line="-65"/>
+        <location line="-66"/>
         <location line="+5"/>
         <location line="+5"/>
         <location line="+8"/>
-        <location line="+61"/>
+        <location line="+62"/>
         <source>The image edit could not be saved.</source>
         <translation>চিত্র সম্পাদনা সংরক্ষণ করা যায়নি.</translation>
     </message>
@@ -4033,7 +4038,7 @@ EXIF ওরিয়েন্টেশন: %4</translation>
 <context>
     <name>CallController</name>
     <message>
-        <location filename="../src/calls/CallController.cpp" line="+1988"/>
+        <location filename="../src/calls/CallController.cpp" line="+2239"/>
         <source>The call ended because the connection was lost.</source>
         <translation>সংযোগ বিচ্ছিন্ন হওয়ায় কলটি শেষ হয়েছে।</translation>
     </message>
@@ -14711,7 +14716,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MatrixClient</name>
     <message>
-        <location filename="../src/matrix/MatrixClient.cpp" line="+11"/>
+        <location filename="../src/matrix/MatrixClient.cpp" line="+39"/>
         <source>The server is limiting how fast messages can be deleted. Try again in a little while.</source>
         <translation>সার্ভার কত দ্রুত বার্তা মোছা যাবে তা সীমিত করছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।</translation>
     </message>
@@ -15820,7 +15825,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MessageComposer</name>
     <message>
-        <location filename="../src/models/MessageComposer.cpp" line="+362"/>
+        <location filename="../src/models/MessageComposer.cpp" line="+386"/>
         <location line="+13"/>
         <source>Attachments are not supported on this backend.</source>
         <translation>এই ব্যাকএন্ডে সংযুক্তি সমর্থিত নয়।</translation>
@@ -15846,20 +15851,20 @@ Signing out and signing in again is the only fix.</source>
         <translation>সংযুক্তিটি সারিতে দেওয়া যায়নি।</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+17"/>
         <location line="+30"/>
-        <location line="+81"/>
+        <location line="+99"/>
         <source>The voice message could not be sent.</source>
         <translation>ভয়েস বার্তাটি পাঠানো যায়নি।</translation>
     </message>
     <message>
-        <location line="-104"/>
+        <location line="-122"/>
         <source>The voice message is larger than the server&apos;s upload limit (%1).</source>
         <translation>ভয়েস বার্তাটি সার্ভারের আপলোড সীমার চেয়ে বড় (%1)।</translation>
     </message>
     <message>
-        <location line="+122"/>
-        <location line="+79"/>
+        <location line="+149"/>
+        <location line="+89"/>
         <source>Upload failed. Retry or remove.</source>
         <translation>আপলোড ব্যর্থ। আবার চেষ্টা করুন বা সরান।</translation>
     </message>
@@ -16031,12 +16036,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>ব্যর্থ</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+4"/>
         <source>Sending…</source>
         <translation>পাঠানো হচ্ছে…</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+26"/>
         <source>Rename %1</source>
         <translation type="unfinished">%1-এর নাম বদলান</translation>
     </message>
@@ -16046,12 +16051,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>ছবির মেটাডেটা পরীক্ষা করুন</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>Edit image %1</source>
         <translation>ছবি %1 সম্পাদনা করুন</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+16"/>
         <source>Mark %1 as spoiler</source>
         <translation>%1 স্পয়লার হিসেবে চিহ্নিত করুন</translation>
     </message>
@@ -16360,7 +16365,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>ভয়েস বার্তা রেকর্ড করুন</translation>
     </message>
     <message>
-        <location line="-3679"/>
+        <location line="-3685"/>
         <source>A recording is already in progress.</source>
         <translation>একটি রেকর্ডিং ইতিমধ্যেই চলছে।</translation>
     </message>
@@ -16380,7 +16385,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>ভয়েস রেকর্ডিং উপলব্ধ নয়।</translation>
     </message>
     <message>
-        <location line="+3375"/>
+        <location line="+3381"/>
         <location line="+1"/>
         <source>More</source>
         <translation>আরও</translation>
@@ -17995,7 +18000,7 @@ Signing out and signing in again is the only fix.</source>
         <location line="+33"/>
         <location line="+28"/>
         <location line="+46"/>
-        <location line="+943"/>
+        <location line="+949"/>
         <location line="+26"/>
         <source>Unknown room: %1</source>
         <translation>অজানা রুম: %1</translation>
@@ -26822,7 +26827,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+42"/>
-        <location line="+1109"/>
+        <location line="+1124"/>
         <source>Failed to create Rust SDK backend handle.</source>
         <translation>Rust SDK ব্যাকএন্ড হ্যান্ডেল তৈরি ব্যর্থ হয়েছে।</translation>
     </message>
@@ -27151,7 +27156,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>ভোটের কাজ সম্পন্ন করা যায়নি।</translation>
     </message>
     <message>
-        <location line="-7943"/>
+        <location line="-7958"/>
         <source>This account&apos;s data is still in use by a background session. Wait a moment and try again.</source>
         <translation>এই অ্যাকাউন্টের ডেটা এখনও একটি ব্যাকগ্রাউন্ড সেশনে ব্যবহৃত হচ্ছে। একটু অপেক্ষা করে আবার চেষ্টা করুন।</translation>
     </message>
@@ -27166,7 +27171,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>এই অ্যাকাউন্টের নেটওয়ার্ক রুট প্রয়োগ করা যায়নি, তাই Lightning এটি সরাসরি সংযুক্ত করবে না। সেটিংসে প্রক্সি পরীক্ষা করুন।</translation>
     </message>
     <message>
-        <location line="+737"/>
+        <location line="+752"/>
         <source>Enter your username.</source>
         <translation>আপনার ব্যবহারকারীর নাম দিন।</translation>
     </message>
@@ -42137,7 +42142,7 @@ Proposed audience
 <context>
     <name>ThreadController</name>
     <message>
-        <location filename="../src/threads/ThreadController.cpp" line="+784"/>
+        <location filename="../src/threads/ThreadController.cpp" line="+809"/>
         <location line="+13"/>
         <source>Attachments are not supported on this backend.</source>
         <translation>এই ব্যাকএন্ডে সংযুক্তি সমর্থিত নয়।</translation>
@@ -42163,20 +42168,20 @@ Proposed audience
         <translation>সংযুক্তিটি সারিতে দেওয়া যায়নি।</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+20"/>
         <location line="+26"/>
-        <location line="+23"/>
+        <location line="+22"/>
         <source>The voice message could not be sent.</source>
         <translation>ভয়েস বার্তাটি পাঠানো যায়নি।</translation>
     </message>
     <message>
-        <location line="-42"/>
+        <location line="-41"/>
         <source>The voice message is larger than the server&apos;s upload limit (%1).</source>
         <translation>ভয়েস বার্তাটি সার্ভারের আপলোড সীমার চেয়ে বড় (%1)।</translation>
     </message>
     <message>
-        <location line="+55"/>
-        <location line="+24"/>
+        <location line="+63"/>
+        <location line="+35"/>
         <source>Upload failed. Retry or remove.</source>
         <translation>আপলোড ব্যর্থ। আবার চেষ্টা করুন বা সরান।</translation>
     </message>
@@ -42528,7 +42533,7 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+64"/>
         <source>Failed</source>
         <translation>ব্যর্থ</translation>
     </message>
@@ -42543,17 +42548,17 @@ Proposed audience
         <translation>পাঠানো হয়েছে</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+25"/>
         <source>Rename %1</source>
         <translation type="unfinished">%1-এর নাম বদলান</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Edit image %1</source>
         <translation>ছবি %1 সম্পাদনা করুন</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+17"/>
         <source>Mark %1 as spoiler</source>
         <translation>%1 স্পয়লার হিসেবে চিহ্নিত করুন</translation>
     </message>

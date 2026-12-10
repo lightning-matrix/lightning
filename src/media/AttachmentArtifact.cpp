@@ -148,9 +148,13 @@ AttachmentArtifactStore::AttachmentArtifactStore(QObject *parent)
     , m_thread(new QThread)
     , m_worker(new AttachmentArtifactWorker(m_control))
 {
-    m_dir = std::make_unique<QTemporaryDir>(
+    m_dir = std::shared_ptr<QTemporaryDir>(new QTemporaryDir(
         lightning::portable::mediaScratchRoot()
-        + QStringLiteral("/lightning-attachment-XXXXXX"));
+        + QStringLiteral("/lightning-attachment-XXXXXX")), [](QTemporaryDir *dir) {
+        if (dir->isValid())
+            lightning::portable::releaseScratchDir(dir->path());
+        delete dir;
+    });
     if (m_dir->isValid())
         lightning::portable::holdScratchDirLive(m_dir->path());
     else
@@ -169,10 +173,6 @@ AttachmentArtifactStore::AttachmentArtifactStore(QObject *parent)
 AttachmentArtifactStore::~AttachmentArtifactStore()
 {
     clearAccount();
-    if (m_dir) {
-        lightning::portable::releaseScratchDir(m_dir->path());
-        m_dir.reset();
-    }
     if (!lightning::media::quitAndJoinWorkerForShutdown(m_thread, 2000)) {
         qCWarning(lcAttachmentArtifact)
             << "quit: attachment copy worker exceeded 2000 ms; detaching thread";
@@ -380,13 +380,18 @@ bool AttachmentArtifactStore::storeRevision(const QString &id, quint64 revision,
         if (previous != it.value().revisions.end()) {
             previous.value().superseded = true;
             if (previous.value().readers == 0) {
-                QFile::remove(previous.value().path);
                 it.value().revisions.erase(previous);
             }
         }
     }
     Revision stored;
     stored.path = path;
+    stored.file = std::shared_ptr<const QString>(new QString(path),
+        [dir = m_dir](const QString *ownedPath) {
+            (void)dir;
+            QFile::remove(*ownedPath);
+            delete ownedPath;
+        });
     stored.length = byteLength;
     stored.sha256 = sha256;
     it.value().revisions.insert(revision, stored);
@@ -404,6 +409,17 @@ QString AttachmentArtifactStore::pathFor(const QString &id,
     return rit == it.value().revisions.constEnd() ? QString() : rit.value().path;
 }
 
+std::shared_ptr<const void> AttachmentArtifactStore::retainRevision(
+    const QString &id, quint64 revision) const
+{
+    const auto it = m_entries.constFind(id);
+    if (it == m_entries.constEnd() || it.value().released)
+        return {};
+    const auto rit = it.value().revisions.constFind(revision);
+    return rit == it.value().revisions.constEnd()
+        ? std::shared_ptr<const void>{} : rit.value().file;
+}
+
 std::unique_ptr<QIODevice> AttachmentArtifactStore::openReader(
     const QString &id, quint64 revision)
 {
@@ -416,7 +432,8 @@ std::unique_ptr<QIODevice> AttachmentArtifactStore::openReader(
 
     QPointer<AttachmentArtifactStore> guard(this);
     auto reader = std::make_unique<ArtifactReader>(
-        rit.value().path, [guard, id, revision] {
+        rit.value().path, [guard, id, revision, file = rit.value().file] {
+            (void)file;
             if (guard)
                 guard->closeReader(id, revision);
         });
@@ -437,7 +454,6 @@ void AttachmentArtifactStore::closeReader(const QString &id, quint64 revision)
     if (rit.value().readers > 0)
         --rit.value().readers;
     if (rit.value().readers == 0 && rit.value().superseded) {
-        QFile::remove(rit.value().path);
         it.value().revisions.erase(rit);
     }
     if (it.value().revisions.isEmpty())
@@ -472,7 +488,6 @@ bool AttachmentArtifactStore::discardEntry(const QString &id)
          revision != it.value().revisions.end();) {
         revision.value().superseded = true;
         if (revision.value().readers == 0) {
-            QFile::remove(revision.value().path);
             revision = it.value().revisions.erase(revision);
         } else {
             ++revision;
@@ -490,10 +505,6 @@ void AttachmentArtifactStore::clearAccount()
         QMutexLocker locker(&m_control->mutex);
         for (auto task = m_liveTasks.cbegin(); task != m_liveTasks.cend(); ++task)
             m_control->cancelled.insert(task.key());
-    }
-    for (const Entry &entry : std::as_const(m_entries)) {
-        for (const Revision &revision : entry.revisions)
-            QFile::remove(revision.path);
     }
     m_entries.clear();
 }
