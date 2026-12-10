@@ -394,15 +394,31 @@ pub(crate) fn upload_timeout(bytes: u64) -> std::time::Duration {
 pub(crate) async fn prepare_spoiler(
     client: &Client,
     room: &Room,
+    mut request: SpoilerSend,
+    timelines: &crate::timeline::TimelineRegistry,
+    upload_bytes: u64,
+) -> Result<Value, String> {
+    // Do not report a timeout while the blocking source read is still running.
+    if let Some(path) = request.path.take() {
+        request.data = timelines
+            .read_attachment_path(path)
+            .await
+            .ok_or_else(|| "attachment file is not readable".to_owned())?;
+    }
+    tokio::time::timeout(
+        upload_timeout(upload_bytes),
+        upload_spoiler(client, room, request),
+    )
+    .await
+    .map_err(|_| "attachment upload timed out".to_owned())?
+}
+
+async fn upload_spoiler(
+    client: &Client,
+    room: &Room,
     request: SpoilerSend,
 ) -> Result<Value, String> {
-    let SpoilerSend { path, data, mut spec, poster, thread_root, in_reply_to } = request;
-    let data = match path {
-        Some(path) => tokio::fs::read(&path)
-            .await
-            .map_err(|_| "attachment file is not readable".to_owned())?,
-        None => data,
-    };
+    let SpoilerSend { data, mut spec, poster, thread_root, in_reply_to, .. } = request;
     if data.is_empty() {
         return Err("attachment data is empty".to_owned());
     }

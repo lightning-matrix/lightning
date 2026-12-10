@@ -14,26 +14,7 @@ constexpr auto kPrefix = "lightning-stripped-";
 
 ImageSendPrep::ImageSendPrep() = default;
 
-ImageSendPrep::~ImageSendPrep()
-{
-    // The live lock must go before the directory: Windows cannot delete a
-    // lock file that is still open.
-    if (m_dir)
-        lightning::portable::releaseScratchDir(m_dir->path());
-}
-
-void ImageSendPrep::purgeOld()
-{
-    const QDateTime cutoff = QDateTime::currentDateTime().addSecs(-15 * 60);
-    for (auto it = m_ops.begin(); it != m_ops.end();) {
-        if (it->at < cutoff) {
-            QDir(it->sub).removeRecursively();
-            it = m_ops.erase(it);
-        } else {
-            ++it;
-        }
-    }
-}
+ImageSendPrep::~ImageSendPrep() = default;
 
 bool ImageSendPrep::needsStrip(const QString &mode, const QString &mime)
 {
@@ -98,14 +79,18 @@ ImageSendPrep::Prepared ImageSendPrep::run(const QString &modeString,
 QString ImageSendPrep::nextSub()
 {
     if (m_dir && m_dir->isValid() && !QFileInfo::exists(m_dir->path())) {
-        lightning::portable::releaseScratchDir(m_dir->path());
         m_dir.reset();
     }
     if (!m_dir) {
         // Crash leftovers are swept at startup by cleanStaleTempDirs().
-        m_dir = std::make_unique<QTemporaryDir>(
+        m_dir = std::shared_ptr<QTemporaryDir>(new QTemporaryDir(
             lightning::portable::mediaScratchRoot() + QLatin1Char('/')
-            + QString::fromLatin1(kPrefix) + QStringLiteral("XXXXXX"));
+            + QString::fromLatin1(kPrefix) + QStringLiteral("XXXXXX")),
+            [](QTemporaryDir *dir) {
+                if (dir->isValid())
+                    lightning::portable::releaseScratchDir(dir->path());
+                delete dir;
+            });
         if (m_dir->isValid())
             lightning::portable::holdScratchDirLive(m_dir->path());
     }
@@ -132,32 +117,20 @@ bool ImageSendPrep::prepare(const QString &mode, const QString &mime,
     return true;
 }
 
-void ImageSendPrep::track(quint64 opId, const QString &sub)
+std::shared_ptr<const void> ImageSendPrep::retain(const QString &sub) const
 {
     if (sub.isEmpty())
-        return;
-    purgeOld();
-    m_ops.insert(opId, {sub, QDateTime::currentDateTime()});
-}
-
-void ImageSendPrep::finished(quint64 opId)
-{
-    const auto it = m_ops.find(opId);
-    if (it == m_ops.end())
-        return;
-    QDir(it->sub).removeRecursively();
-    m_ops.erase(it);
+        return {};
+    return std::shared_ptr<const QString>(new QString(sub),
+        [dir = m_dir](const QString *ownedSub) {
+            (void)dir;
+            discard(*ownedSub);
+            delete ownedSub;
+        });
 }
 
 void ImageSendPrep::discard(const QString &sub)
 {
     if (!sub.isEmpty())
         QDir(sub).removeRecursively();
-}
-
-void ImageSendPrep::releaseAll()
-{
-    for (const Tracked &t : std::as_const(m_ops))
-        QDir(t.sub).removeRecursively();
-    m_ops.clear();
 }
