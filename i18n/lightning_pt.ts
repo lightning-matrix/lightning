@@ -45704,7 +45704,7 @@ Público proposto
 <context>
     <name>WidgetController</name>
     <message>
-        <location filename="../src/models/WidgetController.cpp" line="+351"/>
+        <location filename="../src/models/WidgetController.cpp" line="+352"/>
         <source>Opens the Jitsi meeting directly at %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -45792,6 +45792,11 @@ Público proposto
         <location line="+3"/>
         <source>This widget&apos;s address hides its real site behind a name before the @, so Lightning will not open it.</source>
         <translation>O endereço deste widget esconde o seu site real atrás de um nome antes do @, por isso o Lightning não o vai abrir.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>This widget&apos;s address carries a Matrix access token or points at Matrix media, so Lightning will not open it.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+3"/>

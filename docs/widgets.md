@@ -35,7 +35,10 @@ meeting, a video, an image, a Grafana dashboard. There is no integration
 manager, because those are web applications that would have to be embedded —
 the thing this document is about not doing. A `url` that is not `https` with
 a host and no credentials is refused in the dialog AND on the Rust side: a
-widget this client would refuse to open must not be published.
+widget this client would refuse to open must not be published. An
+`access_token` in the query or fragment, or a `/_matrix/...media` path, counts
+as a credential and is refused the same way; the fetch/decrypt media bridge is
+the only path those may use.
 
 ## What Lightning implements
 
