@@ -4,6 +4,7 @@
 #include "media/AnimatedImageSniff.h"
 #include "media/ImageFormatSupport.h"
 #include "media/ImageMetadataSize.h"
+#include "media/MediaDecodeDiagnostics.h"
 
 #include "storage/PortableMode.h"
 #include "storage/ScratchFile.h"
@@ -1343,7 +1344,8 @@ QImage MediaBridge::cachedAvatarImage(const QString &mxcUri) const
 {
     if (!mxcUri.startsWith(QLatin1String("mxc://")))
         return {};
-    QByteArray bytes = cachedBytes(mxcCacheKey(mxcUri, kAvatarCanonicalEdge));
+    const QString cacheKey = mxcCacheKey(mxcUri, kAvatarCanonicalEdge);
+    QByteArray bytes = cachedBytes(cacheKey);
     if (bytes.isEmpty())
         return {};
     QBuffer buffer(&bytes);
@@ -1369,8 +1371,18 @@ QImage MediaBridge::cachedAvatarImage(const QString &mxcUri) const
     target = imagemeta::decodeSizeWithinBudget(reader, target,
                                                imagemeta::kMediaPreviewDecodeBudgetBytes);
     if (!imagemeta::decodeFitsBudget(reader, target,
-                                     imagemeta::kMediaPreviewDecodeBudgetBytes))
+                                     imagemeta::kMediaPreviewDecodeBudgetBytes)) {
+        const qint64 needed = imagemeta::decodeAllocationBytes(reader, target);
+        const qint64 processLimit = qint64(QImageReader::allocationLimit()) << 20;
+        mediadecode::logRefusal(
+            cacheKey, processLimit > 0 && needed > processLimit
+                          ? "allocation_limit" : "too_large",
+            QStringLiteral("format=%1 need=%2")
+                .arg(sniffed ? QString::fromLatin1(sniffed->qtFormat)
+                             : QString::fromLatin1(reader.format()))
+                .arg(needed));
         return {};
+    }
     if (target != natural)
         reader.setScaledSize(target);
     return reader.read();

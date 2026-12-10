@@ -989,6 +989,8 @@ set(APP_SOURCES
     src/app/StorageController.cpp
     src/media/MediaBridge.h
     src/media/MediaBridge.cpp
+    src/media/MediaDecodeDiagnostics.h
+    src/media/MediaDecodeDiagnostics.cpp
     src/media/PlayableFileWriter.h
     src/media/PlayableFileWriter.cpp
     src/media/MediaImageProvider.h
@@ -5299,6 +5301,8 @@ if(BUILD_TESTING)
         src/models/MessageHtml.cpp
         src/media/MediaBridge.h
         src/media/MediaBridge.cpp
+        src/media/MediaDecodeDiagnostics.h
+        src/media/MediaDecodeDiagnostics.cpp
         src/app/SaveNaming.h
         src/app/SaveNaming.cpp
         src/storage/PortableMode.cpp
@@ -5307,6 +5311,8 @@ if(BUILD_TESTING)
         src/app/GuiStallTracer.cpp
         src/media/VideoPosterExtractor.h
         src/media/VideoPosterExtractor.cpp
+        src/crypto/E2eeDiagnostics.h
+        src/crypto/E2eeDiagnostics.cpp
         src/matrix/MatrixClient.h
         src/matrix/MatrixClient.cpp
     )
@@ -7544,6 +7550,8 @@ if(BUILD_TESTING)
         src/storage/PortableMode.cpp
         src/media/MediaBridge.h
         src/media/MediaBridge.cpp
+        src/media/MediaDecodeDiagnostics.h
+        src/media/MediaDecodeDiagnostics.cpp
         src/app/SaveNaming.h
         src/app/SaveNaming.cpp
         src/media/PlayableFileWriter.h
@@ -7553,6 +7561,8 @@ if(BUILD_TESTING)
         src/media/VideoPosterExtractor.cpp
         src/media/MediaImageProvider.h
         src/media/MediaImageProvider.cpp
+        src/crypto/E2eeDiagnostics.h
+        src/crypto/E2eeDiagnostics.cpp
         src/matrix/MatrixClient.h
         src/matrix/MatrixClient.cpp
     )
@@ -7567,6 +7577,8 @@ if(BUILD_TESTING)
         tests/MediaBridgeTest.cpp
         src/media/MediaBridge.h
         src/media/MediaBridge.cpp
+        src/media/MediaDecodeDiagnostics.h
+        src/media/MediaDecodeDiagnostics.cpp
         src/app/SaveNaming.h
         src/app/SaveNaming.cpp
         src/storage/PortableMode.cpp

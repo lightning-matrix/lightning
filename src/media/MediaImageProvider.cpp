@@ -2,10 +2,10 @@
 
 #include "app/GuiStallTracer.h"
 
-#include "crypto/E2eeDiagnostics.h"
 #include "media/ImageFormatSupport.h"
 #include "media/ImageMetadataSize.h"
 #include "media/MediaBridge.h"
+#include "media/MediaDecodeDiagnostics.h"
 
 #include <QBuffer>
 #include <QElapsedTimer>
@@ -18,20 +18,9 @@
 
 #include <atomic>
 
-Q_LOGGING_CATEGORY(lcImageDecode, "lightning.media.decode")
-
 namespace {
 // Hard decode bound: no attachment may decode above this edge length.
 constexpr int kMaxDecodeEdge = 4096;
-
-// One line per refused or failed decode: a category and a redacted key, never the URL or bytes.
-void logDecodeRefusal(const QString &cacheKey, const char *category,
-                      const QString &detail = QString())
-{
-    qCWarning(lcImageDecode).noquote()
-        << "image decode" << category << matrix::e2ee::redactId(cacheKey)
-        << detail;
-}
 
 QImage roundedMasked(const QImage &src, bool circle, qreal radiusRatio)
 {
@@ -205,10 +194,10 @@ QImage MediaImageProvider::requestImage(const QString &id, QSize *size,
     if (!imagemeta::decodeFitsBudget(reader, target, budget)) {
         const qint64 needed = imagemeta::decodeAllocationBytes(reader, target);
         const qint64 processLimit = qint64(QImageReader::allocationLimit()) << 20;
-        logDecodeRefusal(cacheKey,
-                         processLimit > 0 && needed > processLimit
-                             ? "allocation_limit" : "too_large",
-                         QStringLiteral("format=%1 need=%2").arg(format).arg(needed));
+        mediadecode::logRefusal(cacheKey,
+                                processLimit > 0 && needed > processLimit
+                                    ? "allocation_limit" : "too_large",
+                                QStringLiteral("format=%1 need=%2").arg(format).arg(needed));
         return {};
     }
     if (target.isValid() && natural.isValid() && target != natural)
@@ -218,12 +207,12 @@ QImage MediaImageProvider::requestImage(const QString &id, QSize *size,
     if (image.isNull()) {
         QString reason = reader.errorString();
         reason.replace(QLatin1Char('\n'), QLatin1Char(' '));
-        logDecodeRefusal(cacheKey,
-                         reason.contains(QLatin1String("allocation limit"),
-                                         Qt::CaseInsensitive)
-                             ? "allocation_limit" : "decode_failed",
-                         QStringLiteral("format=%1 qtError=%2 reason=\"%3\"")
-                             .arg(format).arg(int(reader.error())).arg(reason.left(160)));
+        mediadecode::logRefusal(cacheKey,
+                                reason.contains(QLatin1String("allocation limit"),
+                                                Qt::CaseInsensitive)
+                                    ? "allocation_limit" : "decode_failed",
+                                QStringLiteral("format=%1 qtError=%2 reason=\"%3\"")
+                                    .arg(format).arg(int(reader.error())).arg(reason.left(160)));
     }
     if (!image.isNull() && (maskCircle || maskRatio > 0.0))
         image = roundedMasked(image, maskCircle, maskRatio);

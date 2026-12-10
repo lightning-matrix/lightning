@@ -1,6 +1,7 @@
 #include "media/StagedImageProvider.h"
 
 #include "media/ImageMetadataSize.h"
+#include "media/MediaDecodeDiagnostics.h"
 #include "media/StagedImageStore.h"
 
 #include <QBuffer>
@@ -58,14 +59,32 @@ QImage StagedImageProvider::requestImage(const QString &id, QSize *size,
     target = imagemeta::decodeSizeWithinBudget(
         reader, target, imagemeta::kMediaPreviewDecodeBudgetBytes);
     if (!imagemeta::decodeFitsBudget(reader, target,
-                                     imagemeta::kMediaPreviewDecodeBudgetBytes))
+                                     imagemeta::kMediaPreviewDecodeBudgetBytes)) {
+        const qint64 needed = imagemeta::decodeAllocationBytes(reader, target);
+        const qint64 processLimit = qint64(QImageReader::allocationLimit()) << 20;
+        mediadecode::logRefusal(
+            id, processLimit > 0 && needed > processLimit
+                    ? "allocation_limit" : "too_large",
+            QStringLiteral("format=%1 need=%2")
+                .arg(QString::fromLatin1(reader.format())).arg(needed));
         return {};
+    }
     if (target.isValid() && target != natural)
         reader.setScaledSize(target);
 
     const QImage image = reader.read();
-    if (image.isNull())
+    if (image.isNull()) {
+        QString reason = reader.errorString();
+        reason.replace(QLatin1Char('\n'), QLatin1Char(' '));
+        mediadecode::logRefusal(
+            id, reason.contains(QLatin1String("allocation limit"),
+                                Qt::CaseInsensitive)
+                    ? "allocation_limit" : "decode_failed",
+            QStringLiteral("format=%1 qtError=%2 reason=\"%3\"")
+                .arg(QString::fromLatin1(reader.format()))
+                .arg(int(reader.error())).arg(reason.left(160)));
         return {};
+    }
     if (size)
         *size = image.size();
     return image;

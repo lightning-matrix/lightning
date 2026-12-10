@@ -9,6 +9,8 @@
 #include "media/StagedImageProvider.h"
 #include "media/StagedImageStore.h"
 
+#include "crypto/E2eeDiagnostics.h"
+
 #include "AnimatedFixtures.h"
 #include "PngFixture.h"
 
@@ -1559,6 +1561,39 @@ private Q_SLOTS:
         QCOMPARE(size, image.size());
     }
 
+    void aRefusedComposerPreviewDecodeLogsItsCategoryAndNoKey()
+    {
+        const int before = QImageReader::allocationLimit();
+        QImageReader::setAllocationLimit(imagemeta::kProcessAllocationLimitMiB);
+        const auto restore = qScopeGuard([before] { QImageReader::setAllocationLimit(before); });
+        StagedImageStore store;
+        const QString token = store.add(pngfixture::blackRgb(7680, 4320));
+        QVERIFY(!token.isEmpty());
+        StagedImageProvider provider(&store);
+
+        auto &captured = capturedLines();
+        captured.clear();
+        const QtMessageHandler previous = qInstallMessageHandler(&captureHandler);
+        QSize size;
+        const QImage image = provider.requestImage(token, &size, QSize(48, 48));
+        qInstallMessageHandler(previous);
+        QVERIFY(image.isNull());
+
+        bool saw = false;
+        for (const QString &line : captured) {
+            if (!line.contains(QStringLiteral("lightning.media.decode")))
+                continue;
+            saw = true;
+            QVERIFY2(line.contains(QStringLiteral("too_large")),
+                     qUtf8Printable(line));
+            QVERIFY2(line.contains(QStringLiteral("format=png")),
+                     qUtf8Printable(line));
+            QVERIFY2(line.contains(matrix::e2ee::redactId(token)),
+                     qUtf8Printable("the decode line does not carry the redacted token: " + line));
+        }
+        QVERIFY2(saw, "a composer preview refusal emitted no decode line");
+    }
+
     void aLargeScreenshotDecodesAsAnAvatar()
     {
         const int before = QImageReader::allocationLimit();
@@ -1591,16 +1626,35 @@ private Q_SLOTS:
         const QString url = bridge.cachedSource(QStringLiteral("full:") + eventId);
         QVERIFY(!url.isEmpty());
 
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(
-            QStringLiteral("image decode allocation_limit")));
+        auto &captured = capturedLines();
+        captured.clear();
+        const QtMessageHandler previous = qInstallMessageHandler(&captureHandler);
         QSize size;
         const QImage image = provider.requestImage(
             url.mid(QStringLiteral("image://lightning-media/").size()), &size, QSize());
+        qInstallMessageHandler(previous);
         QVERIFY(image.isNull());
+
+        bool saw = false;
+        for (const QString &line : captured) {
+            if (!line.contains(QStringLiteral("lightning.media.decode")))
+                continue;
+            saw = true;
+            QVERIFY2(line.contains(QStringLiteral("allocation_limit")),
+                     qUtf8Printable(line));
+            QVERIFY2(line.contains(QStringLiteral("format=png")),
+                     qUtf8Printable(line));
+            QVERIFY2(!line.contains(eventId),
+                     qUtf8Printable("the decode line carries the raw event id: " + line));
+        }
+        QVERIFY2(saw, "an allocation-limit refusal emitted no decode line");
     }
 
     void aRefusedPreviewDecodeLogsItsCategoryAndNoKey()
     {
+        const int before = QImageReader::allocationLimit();
+        QImageReader::setAllocationLimit(imagemeta::kProcessAllocationLimitMiB);
+        const auto restore = qScopeGuard([before] { QImageReader::setAllocationLimit(before); });
         FakeClient client;
         MediaBridge bridge;
         bridge.setClient(&client);
@@ -1611,12 +1665,62 @@ private Q_SLOTS:
         const QString url = bridge.cachedSource(QStringLiteral("full:") + eventId);
         QVERIFY(!url.isEmpty());
 
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(
-            QStringLiteral("image decode too_large")));
+        auto &captured = capturedLines();
+        captured.clear();
+        const QtMessageHandler previous = qInstallMessageHandler(&captureHandler);
         QSize size;
         const QImage image = provider.requestImage(
             url.mid(QStringLiteral("image://lightning-media/").size()), &size, QSize());
+        qInstallMessageHandler(previous);
         QVERIFY(image.isNull());
+
+        bool saw = false;
+        for (const QString &line : captured) {
+            if (!line.contains(QStringLiteral("lightning.media.decode")))
+                continue;
+            saw = true;
+            QVERIFY2(line.contains(QStringLiteral("too_large")),
+                     qUtf8Printable(line));
+            QVERIFY2(line.contains(QStringLiteral("format=png")),
+                     qUtf8Printable(line));
+            QVERIFY2(!line.contains(eventId),
+                     qUtf8Printable("the decode line carries the raw event id: " + line));
+        }
+        QVERIFY2(saw, "a preview-budget refusal emitted no decode line");
+    }
+
+    void aRefusedAvatarDecodeLogsItsCategoryAndNoKey()
+    {
+        const int before = QImageReader::allocationLimit();
+        QImageReader::setAllocationLimit(imagemeta::kProcessAllocationLimitMiB);
+        const auto restore = qScopeGuard([before] { QImageReader::setAllocationLimit(before); });
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        const QString mxc = QStringLiteral("mxc://example.org/refused-avatar");
+        bridge.avatarSource(mxc, 40);
+        client.succeed(client.fetches.last().opId, pngfixture::blackRgb(7680, 4320));
+
+        auto &captured = capturedLines();
+        captured.clear();
+        const QtMessageHandler previous = qInstallMessageHandler(&captureHandler);
+        const QImage image = bridge.cachedAvatarImage(mxc);
+        qInstallMessageHandler(previous);
+        QVERIFY(image.isNull());
+
+        bool saw = false;
+        for (const QString &line : captured) {
+            if (!line.contains(QStringLiteral("lightning.media.decode")))
+                continue;
+            saw = true;
+            QVERIFY2(line.contains(QStringLiteral("too_large")),
+                     qUtf8Printable(line));
+            QVERIFY2(line.contains(QStringLiteral("format=png")),
+                     qUtf8Printable(line));
+            QVERIFY2(!line.contains(QStringLiteral("mxc://")),
+                     qUtf8Printable("the decode line carries the raw mxc URI: " + line));
+        }
+        QVERIFY2(saw, "an avatar refusal emitted no decode line");
     }
 
     void aPngOverThePreviewBudgetIsTooLargeAndSavesItsOriginalBytes()
