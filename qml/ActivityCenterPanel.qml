@@ -536,10 +536,11 @@ Dialog {
             && root.activity.filter !== "invites"
             && root.activity.filter !== "keywords"
             && !root.showingThreads
+            && !root.showingUnsent
 
         RowLayout {
             objectName: "activitySearchRow"
-            visible: !root.showingFollowUps
+            visible: !root.showingFollowUps && !root.showingUnsent
             Layout.fillWidth: true
             spacing: AppTheme.spacing8
             TextField {
@@ -649,7 +650,8 @@ Dialog {
 
         Label {
             objectName: "activityEmptyState"
-            visible: root.showingFollowUps ? followUpList.count === 0
+            visible: root.showingUnsent ? false
+                     : root.showingFollowUps ? followUpList.count === 0
                      : root.showingThreads ? threadList.count === 0
                                            : listView.count === 0
             Layout.fillWidth: true
@@ -727,6 +729,7 @@ Dialog {
                 spacing: AppTheme.spacing4
                 model: root.activity
                 visible: !root.showingThreads && !root.showingFollowUps
+                         && !root.showingUnsent
                 activeFocusOnTab: true
                 keyNavigationEnabled: true
                 currentIndex: 0

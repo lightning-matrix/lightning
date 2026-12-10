@@ -1036,6 +1036,8 @@ void MessageComposer::onAttachmentQueueFinished(quint64 opId,
     Q_UNUSED(category);
     if (!m_client || opId == 0)
         return;
+    // Queue acceptance already settles the tray row; delivery is separate.
+    const bool settled = ok || accepted;
     if (accepted && !transactionId.isEmpty()) {
         for (auto &entry : m_attachments->entries()) {
             if (entry.opId == opId
@@ -1056,13 +1058,13 @@ void MessageComposer::onAttachmentQueueFinished(quint64 opId,
         const VoiceOp op = voiceIt.value();
         QFile::remove(op.localPath);
         m_voiceOps.erase(voiceIt);
-        if (!ok && op.roomId == m_roomId)
+        if (!settled && op.roomId == m_roomId)
             Q_EMIT attachmentRejected(
                 tr("The voice message could not be sent."));
         return;
     }
     if (!roomId.isEmpty() && roomId != m_roomId) {
-        finishParkedAttachment(opId, ok);
+        finishParkedAttachment(opId, settled);
         return;
     }
     auto &entries = m_attachments->entries();
@@ -1073,14 +1075,14 @@ void MessageComposer::onAttachmentQueueFinished(quint64 opId,
         if (entries[row].state == QLatin1String("unresolved")) {
             // A terminal arrived after detach: acceptance is final, failure
             // cannot distinguish refusal from a lost answer.
-            if (ok) {
+            if (settled) {
                 entries[row].state = QStringLiteral("sent");
                 m_attachments->removeAt(row);
             }
             pumpAttachments();
             return;
         }
-        if (ok) {
+        if (settled) {
             entries[row].state = QStringLiteral("sent");
             m_attachments->removeAt(row);
         } else {
@@ -1092,7 +1094,7 @@ void MessageComposer::onAttachmentQueueFinished(quint64 opId,
         pumpAttachments();
         return;
     }
-    finishParkedAttachment(opId, ok);
+    finishParkedAttachment(opId, settled);
 }
 
 void MessageComposer::parkAttachments()
