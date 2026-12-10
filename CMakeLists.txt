@@ -559,6 +559,8 @@ set(APP_SOURCES
     src/app/RoomHistory.cpp
     src/app/MouseNavigationFilter.h
     src/app/MouseNavigationFilter.cpp
+    src/app/WindowMouseMoveObserver.h
+    src/app/WindowMouseMoveObserver.cpp
     src/app/SwitchTrace.h
     src/app/SwitchTrace.cpp
     src/notifications/NotificationContextBuilder.h
@@ -1409,6 +1411,7 @@ set(APP_QML_FILES
     qml/NavigationLayoutCard.qml
     qml/LayoutPresetPreview.qml
     qml/MessageDelegate.qml
+    qml/MessageDetailsDialog.qml
     # Element-style local image hiding: keeps the media box's exact geometry.
     qml/MediaHiddenPlaceholder.qml
     qml/SpoilerCover.qml
@@ -1421,6 +1424,8 @@ set(APP_QML_FILES
     qml/ShortcutRow.qml
     qml/MessageComposerBar.qml
     qml/ComposerBehavior.js
+    qml/DialogEditorKeys.js
+    qml/DialogListKeys.js
     qml/VimEditing.js
     qml/LeaveAdminCheck.js
     qml/SpellAutocorrect.qml
@@ -6881,6 +6886,16 @@ if(BUILD_TESTING)
     add_test(NAME attachment-rename-dialog-qml
              COMMAND attachment-rename-dialog-qml-test)
     set_tests_properties(attachment-rename-dialog-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    qt_add_executable(message-details-dialog-qml-test
+        tests/MessageDetailsDialogQmlTest.cpp
+    )
+    lightning_configure_qml_test(message-details-dialog-qml-test)
+    target_include_directories(message-details-dialog-qml-test PRIVATE src)
+    add_test(NAME message-details-dialog-qml
+             COMMAND message-details-dialog-qml-test)
+    set_tests_properties(message-details-dialog-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Conversation-area UX (2026-10-07): the room-info background group and

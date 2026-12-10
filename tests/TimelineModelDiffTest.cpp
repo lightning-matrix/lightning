@@ -303,11 +303,13 @@ private Q_SLOTS:
     void clientSwitchDoesNotLeakSenderProfile();
     void messageActionsUseStableIdentityAndSafeMetadata();
     void staleAndInapplicableMessageActionsAreRejected();
+    void messageDetailValuesGoThroughTheTranslator();
     void moderatorsMayRemoveOthersMessagesButNeverEditThem();
     void anUndecryptableOwnMessageCannotBeEdited();
     void theWaveformRoleCarriesTheRawBuckets();
     void aSenderNameEqualToTheMxidFallsThroughToARealName();
     void pollRolesExposeOutcomeAndEndPermission();
+    void aPollCanBeRepliedToAndQuotedByItsQuestion();
     void readReceiptsRoleResolvesExcludesSelfAndSortsNewestFirst();
     void reactorsUseSeenNamesAndResolveProfilesWithRepaint();
     void aRowShowsItsSendersRosterNameNotTheOneItCarries();
@@ -1798,6 +1800,49 @@ void TimelineModelDiffTest::pollRolesExposeOutcomeAndEndPermission()
              QByteArrayLiteral("pollAnswers"));
     QCOMPARE(names.value(TimelineModel::CanEndPollRole),
              QByteArrayLiteral("canEndPoll"));
+}
+
+void TimelineModelDiffTest::aPollCanBeRepliedToAndQuotedByItsQuestion()
+{
+    TimelineEvent poll = makeEvent(QStringLiteral("$poll"),
+                                   QStringLiteral("Favourite colour?\n0. Blue\n1. Green"));
+    poll.type = TimelineEvent::Poll;
+    poll.pollQuestion = QStringLiteral("Favourite colour?");
+    auto quote = makeEvent(QStringLiteral("$quote"), QStringLiteral("I pick blue"));
+    quote.replyToEventId = poll.eventId;
+    m_client->mirror = { poll, quote };
+    Q_EMIT m_client->timelineReset(kRoom);
+
+    const QVariantMap details = m_model->messageDetails(poll.eventId);
+    QCOMPARE(details.value(QStringLiteral("eventId")).toString(), poll.eventId);
+    QCOMPARE(details.value(QStringLiteral("eventType")).toString(),
+             QStringLiteral("m.poll.start"));
+    QCOMPARE(m_model->replyPreviewForEvent(poll.eventId),
+             QStringLiteral("Poll: Favourite colour?"));
+    int row = -1;
+    for (int i = 0; i < m_model->rowCount(); ++i) {
+        if (m_model->eventIdAt(i) == quote.eventId)
+            row = i;
+    }
+    QVERIFY(row >= 0);
+    QCOMPARE(m_model->data(m_model->index(row),
+                           TimelineModel::ReplyToPreviewRole).toString(),
+             QStringLiteral("Poll: Favourite colour?"));
+
+    poll.pollQuestion.clear();
+    m_client->mirror = { poll, quote };
+    Q_EMIT m_client->timelineReset(kRoom);
+    QCOMPARE(m_model->replyPreviewForEvent(poll.eventId),
+             QStringLiteral("Poll: Favourite colour?"));
+    row = -1;
+    for (int i = 0; i < m_model->rowCount(); ++i) {
+        if (m_model->eventIdAt(i) == quote.eventId)
+            row = i;
+    }
+    QVERIFY(row >= 0);
+    QCOMPARE(m_model->data(m_model->index(row),
+                           TimelineModel::ReplyToPreviewRole).toString(),
+             QStringLiteral("Poll: Favourite colour?"));
 }
 
 void TimelineModelDiffTest::readReceiptsRoleResolvesExcludesSelfAndSortsNewestFirst()
@@ -3445,6 +3490,42 @@ void TimelineModelDiffTest::messageActionsUseStableIdentityAndSafeMetadata()
     QVERIFY(!details.contains(QStringLiteral("body")));
     QVERIFY(!details.contains(QStringLiteral("mediaUrl")));
     QVERIFY(!details.contains(QStringLiteral("rawJson")));
+}
+
+void TimelineModelDiffTest::messageDetailValuesGoThroughTheTranslator()
+{
+    struct Stub : QTranslator {
+        QString translate(const char *ctx, const char *src, const char *,
+                          int) const override
+        {
+            if (QByteArray(ctx) != "TimelineModel")
+                return {};
+            return QStringLiteral("[xx]") + QString::fromUtf8(src);
+        }
+        bool isEmpty() const override { return false; }
+    } stub;
+    QCoreApplication::installTranslator(&stub);
+    QScopeGuard removeStub([&] { QCoreApplication::removeTranslator(&stub); });
+
+    auto own = makeEvent(QStringLiteral("$tr:example.org"),
+                         QStringLiteral("translated"));
+    own.sender = QStringLiteral("@me:example.org");
+    own.isEncrypted = true;
+    own.isDecrypted = true;
+    m_client->mirror = { own };
+    Q_EMIT m_client->loginSucceeded(QStringLiteral("@me:example.org"));
+    Q_EMIT m_client->timelineReset(kRoom);
+
+    const QVariantMap details = m_model->messageDetails(own.eventId);
+    QCOMPARE(details.value(QStringLiteral("delivery")).toString(),
+             QStringLiteral("[xx]Sent"));
+    QCOMPARE(details.value(QStringLiteral("encryption")).toString(),
+             QStringLiteral("[xx]Encrypted"));
+    QCOMPARE(details.value(QStringLiteral("decryption")).toString(),
+             QStringLiteral("[xx]Decrypted"));
+    QVERIFY(!details.value(QStringLiteral("eventType")).toString()
+                 .startsWith(QStringLiteral("[xx]")));
+    QCOMPARE(details.value(QStringLiteral("eventId")).toString(), own.eventId);
 }
 
 void TimelineModelDiffTest::staleAndInapplicableMessageActionsAreRejected()
