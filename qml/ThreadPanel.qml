@@ -2493,7 +2493,9 @@ Rectangle {
                                         Layout.maximumWidth: 120
                                     }
                                     Label {
-                                        text: model.state === "failed"
+                                        text: model.state === "unresolved"
+                                              ? model.error
+                                              : model.state === "failed"
                                               ? (model.error || qsTr("Failed"))
                                               : (model.state === "dispatching"
                                                  ? qsTr("Sending…")
@@ -2509,7 +2511,8 @@ Rectangle {
                                         Layout.maximumWidth: 120
                                         HoverHandler { id: threadChipErrorHover }
                                         ToolTip.text: text
-                                        ToolTip.visible: model.state === "failed"
+                                        ToolTip.visible: (model.state === "failed"
+                                                          || model.state === "unresolved")
                                                          && threadChipErrorHover.hovered
                                         ToolTip.delay: 300
                                     }
@@ -2517,6 +2520,7 @@ Rectangle {
                                 IconButton {
                                     visible: model.state !== "dispatching"
                                              && model.state !== "sent"
+                                             && model.state !== "unresolved"
                                     implicitWidth: 20; implicitHeight: 20
                                     radius: AppTheme.radiusSm
                                     iconName: "edit_square"
@@ -2532,6 +2536,7 @@ Rectangle {
                                 IconButton {
                                     visible: model.isImage && model.state !== "dispatching"
                                              && model.state !== "sent"
+                                             && model.state !== "unresolved"
                                              && model.previewSource
                                              && (model.mime || "") !== "image/svg+xml"
                                     implicitWidth: 20; implicitHeight: 20
@@ -2546,6 +2551,7 @@ Rectangle {
                                     visible: model.spoilerAllowed === true
                                              && model.state !== "dispatching"
                                              && model.state !== "sent"
+                                             && model.state !== "unresolved"
                                     implicitWidth: 20; implicitHeight: 20
                                     radius: AppTheme.radiusSm
                                     iconName: "visibility_off"
@@ -2772,8 +2778,10 @@ Rectangle {
                                     active: panel.vimEnabled
                                     sourceComponent: IdleCaret { block: panel.vimNormal; field: threadRichInput }
                                 }
+                                Keys.forwardTo: [threadEmojiPopup.dialogKeyTarget]
                                 Keys.onShortcutOverride: (event) => {
-                                    if (VimEditing.shortcutOverride(panel.vimNormal, event))
+                                    if (VimEditing.shortcutOverride(panel.vimNormal, event)
+                                            || threadEmojiPopup.claimsShortcut(event))
                                         event.accepted = true
                                     if (event.key === Qt.Key_Escape
                                             && event.modifiers === Qt.NoModifier
@@ -3075,8 +3083,10 @@ Rectangle {
                             // Accept ShortcutOverride only for keys this box
                             // handles, so the key arrives here as a plain
                             // press; Ctrl+K and Ctrl+Q still reach the window.
+                            Keys.forwardTo: [threadEmojiPopup.dialogKeyTarget]
                             Keys.onShortcutOverride: (event) => {
-                                if (VimEditing.shortcutOverride(panel.vimNormal, event))
+                                if (VimEditing.shortcutOverride(panel.vimNormal, event)
+                                        || threadEmojiPopup.claimsShortcut(event))
                                     event.accepted = true
                                 if (event.key === Qt.Key_Escape
                                         && event.modifiers === Qt.NoModifier
@@ -3687,6 +3697,12 @@ Rectangle {
     EmojiCompletionPopup {
         id: threadEmojiPopup
         objectName: "threadEmojiCompletionPopup"
+        shortcutEditor: panel.activeThreadEditor()
+        sharedShortcutsEnabled: !panel.vimNormal && !threadMentionPopup.visible
+        onDismissRequested: {
+            panel.threadEmojiPopupDismissed = true
+            threadEmojiPopup.close()
+        }
         onChosen: (entry) => panel.acceptThreadEmoji(entry)
     }
     function applyThreadEmojiEdit(editor, edit) {

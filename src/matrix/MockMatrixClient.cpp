@@ -5,6 +5,7 @@
 #include "matrix/PushRulesSnapshot.h"
 #include "matrix/EventPreview.h"
 
+#include <QAtomicInteger>
 #include <QDateTime>
 #include <QTimeZone>
 #include <QByteArray>
@@ -759,7 +760,9 @@ quint64 MockMatrixClient::appendThreadAttachment(const QString &roomId,
         emitThreadList(roomId);
 
     QTimer::singleShot(50, this, [this, opId, roomId] {
-        Q_EMIT attachmentQueueFinished(opId, roomId, true, QString());
+        Q_EMIT attachmentQueueFinished(
+            opId, roomId, true, QString(), true,
+            QStringLiteral("mock-%1").arg(opId));
     });
     return opId;
 }
@@ -847,7 +850,9 @@ quint64 MockMatrixClient::appendRoomAttachment(const QString &roomId,
     Q_EMIT eventAppended(roomId, ev);
     ackAfter(150, roomId, ev.eventId);
     QTimer::singleShot(50, this, [this, opId, roomId] {
-        Q_EMIT attachmentQueueFinished(opId, roomId, true, QString());
+        Q_EMIT attachmentQueueFinished(
+            opId, roomId, true, QString(), true,
+            QStringLiteral("mock-%1").arg(opId));
     });
     return opId;
 }
@@ -912,7 +917,9 @@ quint64 MockMatrixClient::prepareScheduledMedia(
     }).toJson(QJsonDocument::Compact));
     QTimer::singleShot(50, this, [this, opId, roomId, content] {
         Q_EMIT scheduledMediaPrepared(opId, roomId, true, false, content);
-        Q_EMIT attachmentQueueFinished(opId, roomId, true, QString());
+        Q_EMIT attachmentQueueFinished(
+            opId, roomId, true, QString(), true,
+            QStringLiteral("mock-%1").arg(opId));
     });
     return opId;
 }
@@ -986,23 +993,52 @@ void MockMatrixClient::closeThread()
     m_openThreadTimelineIds.clear();
 }
 
+namespace {
+QAtomicInteger<quint64> mockIdentityGeneration;
+}
+
 bool MockMatrixClient::openRoomView(const QString &roomId)
 {
     ++m_roomViewOpens;
     if (roomId.isEmpty() || !m_timelines.contains(roomId))
         return false;
-    if (m_openRoomViews.contains(roomId))
+    if (m_openRoomViews.contains(roomId)) {
+        ++m_openRoomViewRefs[roomId];
         return true;
+    }
     if (m_openRoomViews.size() >= maxRoomViews())
         return false;
     m_openRoomViews.append(roomId);
+    m_openRoomViewRefs.insert(roomId, 1);
+    const quint64 generation =
+        mockIdentityGeneration.fetchAndAddRelaxed(1) + 1;
+    m_openRoomViewGenerations.insert(roomId, generation);
+    Q_EMIT roomViewOpened(roomId, quint64(1), generation);
+    QVariantMap snapshot;
+    snapshot.insert(QStringLiteral("room_id"), roomId);
+    snapshot.insert(QStringLiteral("view_generation"),
+                    QVariant::fromValue(generation));
+    snapshot.insert(QStringLiteral("lifecycle"), quint64(1));
+    snapshot.insert(QStringLiteral("revision"), quint64(1));
+    snapshot.insert(QStringLiteral("state"), QStringLiteral("ready"));
+    snapshot.insert(QStringLiteral("complete"), true);
+    snapshot.insert(QStringLiteral("warnings"), QVariantList{});
+    snapshot.insert(QStringLiteral("added"), QVariantList{});
+    snapshot.insert(QStringLiteral("removed"), QStringList{});
+    Q_EMIT identityWarningsChanged(snapshot);
     return true;
 }
 
 void MockMatrixClient::closeRoomView(const QString &roomId)
 {
     ++m_roomViewCloses;
+    if (m_openRoomViews.contains(roomId) && m_openRoomViewRefs.value(roomId) > 1) {
+        --m_openRoomViewRefs[roomId];
+        return;
+    }
     m_openRoomViews.removeAll(roomId);
+    m_openRoomViewRefs.remove(roomId);
+    m_openRoomViewGenerations.remove(roomId);
     const QStringList threadIds = openThreadViewsForTest();
     for (const QString &timelineId : threadIds) {
         if (threadTimelineRoomId(timelineId) != roomId)
@@ -1010,6 +1046,7 @@ void MockMatrixClient::closeRoomView(const QString &roomId)
         m_openThreadTimelineIds.remove(timelineId);
         m_timelines.remove(timelineId);
     }
+    Q_EMIT roomViewClosed(roomId);
 }
 
 bool MockMatrixClient::openThreadView(const QString &roomId,
@@ -2883,6 +2920,8 @@ void MockMatrixClient::loadDemoAccountIntoWorkingSet(const DemoAccount &acct)
     m_paginationRemaining = acct.paginationRemaining;
     m_openThreadTimelineIds.clear();
     m_openRoomViews.clear();
+    m_openRoomViewRefs.clear();
+    m_openRoomViewGenerations.clear();
     m_openThreadListRoom.clear();
     m_paginating.clear();
     m_paginationFailed.clear();

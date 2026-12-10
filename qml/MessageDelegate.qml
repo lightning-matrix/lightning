@@ -3,6 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MatrixClient
 import "LinkMenuLogic.js" as LinkLogic
+import "DialogEditorKeys.js" as DialogEditorKeys
+import "DialogListKeys.js" as DialogListKeys
 
 Item {
     id: root
@@ -4464,10 +4466,68 @@ Item {
             property var action: null
             property bool askReason: false
             property alias reasonText: reasonField.text
+            readonly property string submitHint: {
+                const revision = app.shortcuts.bindingRevision
+                return askReason
+                    ? app.shortcuts.displayText(app.shortcuts.sequenceFor("dialog.submit")) : ""
+            }
             onOpened: confirmCancelButton.forceActiveFocus()
             title: destructiveConfirm.heading
+
+            function dialogAction(event) {
+                if (!destructiveConfirm.opened || !destructiveConfirm.askReason || app.appLock.locked)
+                    return ""
+                const action = app.shortcuts.dialogActionForKey(event.key, event.modifiers)
+                if (DialogEditorKeys.ownsKey(reasonField, event, action)
+                        || (action === "dialog.submit" && DialogEditorKeys.ownsSubmitKey(reasonField, event)))
+                    return ""
+                return action
+            }
+            function handleDialogKey(event) {
+                const action = destructiveConfirm.dialogAction(event)
+                if (action === "")
+                    return
+                event.accepted = true
+                if (event.isAutoRepeat)
+                    return
+                switch (action) {
+                case "dialog.close":
+                    destructiveConfirm.close()
+                    break
+                case "dialog.focusInput":
+                    reasonField.forceActiveFocus(Qt.ShortcutFocusReason)
+                    break
+                case "dialog.previousItem":
+                    confirmCancelButton.forceActiveFocus(Qt.ShortcutFocusReason)
+                    break
+                case "dialog.nextItem":
+                    confirmAcceptButton.forceActiveFocus(Qt.ShortcutFocusReason)
+                    break
+                case "dialog.submit":
+                    if (confirmAcceptButton.enabled && destructiveConfirm.action)
+                        confirmAcceptButton.clicked()
+                    break
+                case "dialog.activate":
+                    if (confirmCancelButton.activeFocus)
+                        confirmCancelButton.clicked()
+                    else if (confirmAcceptButton.activeFocus)
+                        confirmAcceptButton.clicked()
+                    break
+                }
+            }
+
             contentItem: ColumnLayout {
+                Keys.onShortcutOverride: (event) => {
+                    if (destructiveConfirm.dialogAction(event) !== "")
+                        event.accepted = true
+                }
+                Keys.onPressed: (event) => destructiveConfirm.handleDialogKey(event)
                 spacing: AppTheme.spacing12
+                Item {
+                    id: confirmDialogKeys
+                    parent: destructiveConfirm.background
+                    Keys.onPressed: (event) => destructiveConfirm.handleDialogKey(event)
+                }
                 Label {
                     font.pixelSize: AppTheme.textBody
                     Layout.fillWidth: true
@@ -4478,6 +4538,7 @@ Item {
                 AppTextField {
                     id: reasonField
                     objectName: "messageRedactionReason"
+                    Keys.forwardTo: [confirmDialogKeys]
                     visible: destructiveConfirm.askReason
                     Layout.fillWidth: true
                     Layout.preferredHeight: visible ? implicitHeight : 0
@@ -4491,14 +4552,24 @@ Item {
                     AppButton {
                         id: confirmCancelButton
                         objectName: "messageDestructiveConfirmCancel"
+                        Keys.forwardTo: [confirmDialogKeys]
                         kind: "secondary"
                         text: qsTr("Cancel")
                         onClicked: destructiveConfirm.close()
                     }
+                    MenuKeycap {
+                        objectName: "messageDestructiveSubmitHint"
+                        visible: keys.length > 0
+                        keys: destructiveConfirm.submitHint
+                        storm: false
+                    }
                     AppButton {
+                        id: confirmAcceptButton
                         objectName: "messageDestructiveConfirmAccept"
+                        Keys.forwardTo: [confirmDialogKeys]
                         kind: "dangerPrimary"
                         text: destructiveConfirm.acceptText
+                        Accessible.description: destructiveConfirm.submitHint
                         onClicked: {
                             var reason = destructiveConfirm.askReason
                                          ? reasonField.text.trim() : ""
@@ -4545,6 +4616,11 @@ Item {
         AppMenu {
             id: moreMenu
             objectName: "messageContextMenu"
+            dialogShortcuts: app.appLock.locked ? null : app.shortcuts
+            ownsLocalShortcut: (event) => {
+                const key = app.shortcuts.sequenceFromKeyEvent(event.key, event.modifiers)
+                return key !== "" && Object.values(moreMenu.menuKeys).includes(key)
+            }
             menuWidth: AppTheme.menuWidthMessage
             contextLabel: qsTr("Message · %1 · %2")
                 .arg(model.senderDisplayName || model.sender || "")
@@ -8529,7 +8605,8 @@ Item {
                 const action = dialogAction(event)
                 if (action === "replies.close") {
                     event.accepted = true
-                    close()
+                    if (!event.isAutoRepeat)
+                        close()
                     return
                 }
                 const key = event.modifiers === Qt.NoModifier ? event.key : 0
@@ -8542,11 +8619,14 @@ Item {
                     row = 0
                 else if (key === Qt.Key_End)
                     row = rows.length - 1
-                else if (key === Qt.Key_Return || key === Qt.Key_Space
+                else if (action === "dialog.activate"
+                         || key === Qt.Key_Return || key === Qt.Key_Space
                          || (event.key === Qt.Key_Enter
                              && (event.modifiers & ~Qt.KeypadModifier) === Qt.NoModifier)) {
                     event.accepted = true
-                    if (!event.isAutoRepeat && row >= 0 && row < rows.length)
+                    if (!event.isAutoRepeat && row >= 0 && row < rows.length
+                            && (action !== "dialog.activate"
+                                || DialogListKeys.visibleOrRevealCurrent(repliesPopupList)))
                         root.navigateToReplyEvent(rows[row].eventId, true)
                     return
                 } else {
