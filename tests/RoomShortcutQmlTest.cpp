@@ -66,15 +66,12 @@ class RoomShortcutQmlTest : public QObject
             for (QObject *child : loaders) {
                 if (!child->inherits("QQuickLoader"))
                     continue;
-                const QString id = child->property("model")
-                                       .value<QVariantMap>()
-                                       .value(QStringLiteral("shortcutId"))
-                                       .toString();
-                if (id.startsWith(QStringLiteral("room.open.")))
-                    qWarning() << "room loader active:"
-                               << child->property("active")
-                               << "item:" << child->property("item")
-                               << "status:" << child->property("status");
+                if (child->property("active").toBool())
+                    qWarning() << "active loader item:"
+                               << child->property("item")
+                               << "status:" << child->property("status")
+                               << "model class:"
+                               << child->property("model").userType();
             }
         }
         const auto objects = m_window->findChildren<QObject *>();
