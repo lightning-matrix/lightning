@@ -270,6 +270,9 @@ public:
     /// A resumed signalling session lost whatever the old socket carried.
     void renegotiateAfterResume();
     bool active() const { return m_active; }
+    /// start()/stop() bump this; a queued producer carries its own value.
+    quint64 sessionGeneration() const { return m_generation.load(); }
+    quint64 probeSequence() const { return m_nextProbeId.load(); }
     QVariantList streamInfoStats();
     void resetStreamInfoBaselines();
     void requestStreamInfoRtpStats();
@@ -801,8 +804,9 @@ public:
     QByteArray serverInjectedTrailer() const;
     void installDecryptProbeForTest(GstPad *pad, bool video,
                                     const QString &streamId,
-                                    const QString &videoCodec = QString())
-    { installDecryptProbe(pad, video, streamId, videoCodec); }
+                                    const QString &videoCodec = QString(),
+                                    const QString &trackId = QString())
+    { installDecryptProbe(pad, video, streamId, videoCodec, {}, trackId); }
     void installEncryptProbeForTest(GstPad *pad, bool video)
     { installEncryptProbe(pad, video); }
     void setEncryptionRequired(bool required);
@@ -832,7 +836,9 @@ Q_SIGNALS:
     void echoCancellationFailed();
     void remotePlaybackFailed(bool failed);
 
-    void remoteMediaBlocked(const QString &streamId, const QString &reason);
+    void remoteMediaBlocked(const QString &streamId, const QString &reason,
+                            quint64 generation, const QString &trackId,
+                            quint64 probeId);
 
     void localAudioSilent(bool silent, double peakDb);
     void localAudioLevel(double peakDb);
@@ -987,7 +993,8 @@ private:
                             bool force = false);
     void installDecryptProbe(GstPad *pad, bool video, const QString &streamId,
                              const QString &videoCodec = QString(),
-                             std::shared_ptr<lightning::calls::StreamInfoStats> stats = {});
+                             std::shared_ptr<lightning::calls::StreamInfoStats> stats = {},
+                             const QString &trackId = QString());
     void noteStreamIds(const QHash<int, QString> &byMline,
                        const QHash<int, QString> &midsByMline,
                        const QHash<int, QString> &tracksByMline);
@@ -1076,6 +1083,7 @@ private:
     int m_echoEngageAttempts = 0;
     std::atomic<bool> m_autoGain{true};
     std::atomic<quint64> m_generation{0};
+    std::atomic<quint64> m_nextProbeId{0};
     std::atomic<bool> m_outputMuted{false};
     bool m_microphoneMuted = false;
     bool m_waitingForPinnedMic = false;
