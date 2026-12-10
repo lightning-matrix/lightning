@@ -498,8 +498,9 @@ ApplicationWindow {
         id: pageLoader
         objectName: "pageLoader"
         anchors.fill: parent
-        anchors.bottomMargin: voiceDockFallback.visible
-                              ? voiceDockFallback.height : 0
+        anchors.bottomMargin:
+            (voiceDockFallback.visible ? voiceDockFallback.height : 0)
+            + (sharedPlaybackDock.visible ? sharedPlaybackDock.height : 0)
 
         Keys.onSpacePressed: (event) => window.toggleAudibleMedia(event)
         visible: app.currentScreen !== 2 && !app.appLock.locked
@@ -570,8 +571,9 @@ ApplicationWindow {
         id: settingsViewLoader
         objectName: "settingsViewLoader"
         anchors.fill: parent
-        anchors.bottomMargin: voiceDockFallback.visible
-                              ? voiceDockFallback.height : 0
+        anchors.bottomMargin:
+            (voiceDockFallback.visible ? voiceDockFallback.height : 0)
+            + (sharedPlaybackDock.visible ? sharedPlaybackDock.height : 0)
         Keys.onSpacePressed: (event) => window.toggleAudibleMedia(event)
         property bool warm: false
         active: warm || app.currentScreen === 2
