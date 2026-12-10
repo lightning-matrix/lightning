@@ -4,6 +4,7 @@
 #include "ai/AiRuntimeClient.h"
 #include "ai/AiSettings.h"
 #include "ai/AiTypes.h"
+#include "ai/TranscriptionPreparer.h"
 #include "ai/TranslationPreparer.h"
 #include "matrix/MatrixClient.h"
 #include "matrix/TimelineEvent.h"
@@ -303,6 +304,18 @@ private:
     QVariantMap result() const
     {
         return m_ai->result(m_event, QStringLiteral("translation"));
+    }
+
+    void useProductionSourceRevision()
+    {
+        m_ai->setSourceRevision(
+            [this](const SourceScope &scope, const QString &eventId) {
+                return lightning::ai::TranscriptionPreparer::sourceRevision(
+                    m_model.get(),
+                    scope.accountId.isEmpty() ? m_client->currentUserId()
+                                              : scope.accountId,
+                    scope.roomId, eventId);
+            });
     }
 
 private Q_SLOTS:
@@ -774,12 +787,36 @@ private Q_SLOTS:
         QVERIFY(!preparer->sourceCurrent(prepared->source));
     }
 
+    void preparedJobCompletesThroughTheFacade()
+    {
+        writeModel(QStringLiteral("en-de"), QStringLiteral("A"),
+                   { { QStringLiteral("en"), QStringLiteral("de") } });
+        makeController();
+        enableTranslation();
+        useProductionSourceRevision();
+        m_ai->registerPreparer(Capability::Translation, makePreparer());
+
+        const quint64 jobId = m_ai->runForEvent(
+            QStringLiteral("translation"), m_room, m_event,
+            { { QStringLiteral("source"), QStringLiteral("en") },
+              { QStringLiteral("target"), QStringLiteral("de") } });
+        QVERIFY(jobId != 0);
+        QTRY_COMPARE(int(m_factory.runtime.runs.size()), 1);
+        m_factory.runtime.finishNext();
+
+        QTRY_COMPARE(result().value(QStringLiteral("state")).toString(),
+                     QStringLiteral("done"));
+        QCOMPARE(result().value(QStringLiteral("text")).toString(),
+                 QStringLiteral("translated"));
+    }
+
     void editedSourceReportsSourceChangedThroughTheFacade()
     {
         writeModel(QStringLiteral("en-de"), QStringLiteral("A"),
                    { { QStringLiteral("en"), QStringLiteral("de") } });
         makeController();
         enableTranslation();
+        useProductionSourceRevision();
         m_ai->registerPreparer(Capability::Translation, makePreparer());
 
         const quint64 jobId = m_ai->runForEvent(
