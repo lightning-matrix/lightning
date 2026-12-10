@@ -10,6 +10,7 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QSet>
+#include <QTemporaryDir>
 #include <QTimer>
 
 #include <functional>
@@ -87,6 +88,7 @@ public:
     bool isRunning() const override { return m_process.state() != QProcess::NotRunning; }
     qint64 stderrBytes() const { return m_stderrBytes; }
     bool isShuttingDownForTest() const { return m_shuttingDown; }
+    QString runtimeTempPathForTest() const;
 
     void setLaunchFailureForTest(bool fail);
     void setIdleTimeoutForTest(int milliseconds);
@@ -177,6 +179,7 @@ private:
     QHash<quint64, int> m_progressFrames;
     QList<DeferredFrame> m_deferredFrames;
     QHash<QString, QString> m_extraEnvironment;
+    std::unique_ptr<QTemporaryDir> m_runtimeTempDir;
 
     QJsonObject m_hello;
     QString m_loadedModel;

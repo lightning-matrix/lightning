@@ -2,6 +2,7 @@
 
 #include "ai/AiJobManager.h"
 #include "ai/AiLog.h"
+#include "ai/DictationController.h"
 #include "ai/AiRuntimeClient.h"
 #include "ai/AiSettings.h"
 
@@ -153,6 +154,18 @@ AiController::~AiController() = default;
 int AiController::spawnCountForTest() const
 {
     return m_registry ? m_registry->spawnCountForTest() : 0;
+}
+
+QObject *AiController::dictationObject()
+{
+    return dictation();
+}
+
+DictationController *AiController::dictation()
+{
+    if (!m_dictation)
+        m_dictation = std::make_unique<DictationController>(this);
+    return m_dictation.get();
 }
 
 bool AiController::enabled() const
@@ -1581,6 +1594,11 @@ void AiController::removeDirectResultsForSource(const QString &roomId,
 void AiController::clearAll()
 {
     ++m_generation;
+    if (m_dictation) {
+        m_dictation->interrupt(m_settings && m_settings->enabled()
+                                   ? QStringLiteral("account_changed")
+                                   : QStringLiteral("capability_disabled"));
+    }
     m_pending.clear();
     m_jobKeys.clear();
     m_results.clearAll();

@@ -84,6 +84,9 @@ private Q_SLOTS:
     void watchdogTimeoutKills();
     void idleUnloadExitsOnItsOwn();
     void stderrContentNeverReachesTheLog();
+    void runtimeTempDirectoryIsRemovedOnShutdownDuringWork();
+    void runtimeTempDirectoryIsRemovedAfterForcedStop();
+    void replacementStartedFromFailureCallbackKeepsItsStaging();
     void childEnvironmentCarriesOnlyTheAllowlist();
     void loadTracksTheSelectedModel();
     void loadFailureLeavesNoLoadedModel();
@@ -380,6 +383,66 @@ void AiRuntimeClientTest::stderrContentNeverReachesTheLog()
                         }));
 }
 
+void AiRuntimeClientTest::runtimeTempDirectoryIsRemovedOnShutdownDuringWork()
+{
+    AiRuntimeClient client(kMockRuntime);
+    QSignalSpy exited(&client, &AiRuntime::exited);
+
+    client.run(12, transcriptionRequest(QStringLiteral("slow")));
+    QTRY_VERIFY_WITH_TIMEOUT(!client.runtimeTempPathForTest().isEmpty(), 5000);
+    const QString path = client.runtimeTempPathForTest();
+    QVERIFY(QFileInfo(path).isDir());
+
+    client.shutdown();
+    QVERIFY(exited.wait(15000));
+    QVERIFY(!QFileInfo::exists(path));
+}
+
+void AiRuntimeClientTest::runtimeTempDirectoryIsRemovedAfterForcedStop()
+{
+    AiRuntimeClient client(kMockRuntime);
+    client.setWatchdogTimeoutForTest(500);
+    QSignalSpy exited(&client, &AiRuntime::exited);
+
+    client.run(13, transcriptionRequest(QStringLiteral("hang")));
+    QTRY_VERIFY_WITH_TIMEOUT(!client.runtimeTempPathForTest().isEmpty(), 5000);
+    const QString path = client.runtimeTempPathForTest();
+    QVERIFY(QFileInfo(path).isDir());
+
+    QVERIFY(exited.wait(15000));
+    QVERIFY(!QFileInfo::exists(path));
+}
+
+void AiRuntimeClientTest::replacementStartedFromFailureCallbackKeepsItsStaging()
+{
+    AiRuntimeClient client(kMockRuntime);
+    QSignalSpy exited(&client, &AiRuntime::exited);
+    QHash<quint64, JobResult> results;
+    bool startedReplacement = false;
+    connect(&client, &AiRuntime::jobFinished, &client,
+            [&](const JobResult &result) {
+                results.insert(result.jobId, result);
+                if (result.jobId == 40 && !startedReplacement) {
+                    startedReplacement = true;
+                    client.run(41, transcriptionRequest());
+                }
+            });
+
+    client.run(40, transcriptionRequest(QStringLiteral("crash")));
+    QTRY_VERIFY_WITH_TIMEOUT(results.size() == 2, 20000);
+    QVERIFY(results.value(40).error == ErrorCode::RuntimeCrashed);
+    QVERIFY(results.value(41).error == ErrorCode::None);
+
+    client.run(42, transcriptionRequest(QStringLiteral("slow")));
+    QTRY_VERIFY_WITH_TIMEOUT(!client.runtimeTempPathForTest().isEmpty(), 5000);
+    const QString replacementPath = client.runtimeTempPathForTest();
+    QVERIFY(QFileInfo(replacementPath).isDir());
+
+    client.shutdown();
+    QTRY_VERIFY_WITH_TIMEOUT(exited.count() >= 2, 15000);
+    QVERIFY(!QFileInfo::exists(replacementPath));
+}
+
 void AiRuntimeClientTest::childEnvironmentCarriesOnlyTheAllowlist()
 {
     qputenv("LIGHTNING_AI_TEST_SECRET", "parent-only");
@@ -411,6 +474,7 @@ void AiRuntimeClientTest::childEnvironmentCarriesOnlyTheAllowlist()
 
     QSet<QString> allowed{QStringLiteral("LANG"), QStringLiteral("LC_ALL"),
                           QStringLiteral("OMP_NUM_THREADS"),
+                          QStringLiteral("LIGHTNING_AI_RUNTIME_TMPDIR"),
                           QStringLiteral("SystemRoot")};
 #ifdef Q_OS_WIN
     allowed.insert(QStringLiteral("PATH"));

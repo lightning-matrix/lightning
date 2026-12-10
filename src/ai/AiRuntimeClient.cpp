@@ -56,6 +56,7 @@ AiRuntimeClient::~AiRuntimeClient()
         m_process.kill();
         m_process.waitForFinished(kQuitKillMs);
     }
+    m_runtimeTempDir.reset();
 }
 
 void AiRuntimeClient::setIdleTimeoutForTest(int milliseconds)
@@ -105,6 +106,11 @@ void AiRuntimeClient::setLaunchFailureForTest(bool fail)
 int AiRuntimeClient::spawnCount() const
 {
     return m_spawnCount;
+}
+
+QString AiRuntimeClient::runtimeTempPathForTest() const
+{
+    return m_runtimeTempDir ? m_runtimeTempDir->path() : QString();
 }
 
 int AiRuntimeClient::watchdogMs(Capability capability) const
@@ -194,6 +200,10 @@ QProcessEnvironment AiRuntimeClient::minimalEnvironment() const
     environment.insert(QStringLiteral("PATH"),
                        QDir::toNativeSeparators(QCoreApplication::applicationDirPath()));
 #endif
+    if (m_runtimeTempDir && m_runtimeTempDir->isValid()) {
+        environment.insert(QStringLiteral("LIGHTNING_AI_RUNTIME_TMPDIR"),
+                           m_runtimeTempDir->path());
+    }
     for (auto it = m_extraEnvironment.constBegin(); it != m_extraEnvironment.constEnd();
          ++it) {
         environment.insert(it.key(), it.value());
@@ -216,6 +226,10 @@ bool AiRuntimeClient::startIfNeeded()
     m_shuttingDown = false;
     m_protocolFailed = false;
     m_progressFrames.clear();
+    m_runtimeTempDir = std::make_unique<QTemporaryDir>(
+        QDir(QDir::tempPath()).filePath(QStringLiteral("lightning-ai-runtime-XXXXXX")));
+    if (!m_runtimeTempDir->isValid())
+        m_runtimeTempDir.reset();
     m_process.setProgram(m_executablePath);
     m_process.setArguments({});
     m_process.setProcessEnvironment(minimalEnvironment());
@@ -832,6 +846,7 @@ void AiRuntimeClient::onProcessStopped()
         return;
     m_stopHandled = true;
     m_inStopHandler = true;
+    m_runtimeTempDir.reset();
     onStandardError();
     m_shuttingDown = false;
     stopIdle();

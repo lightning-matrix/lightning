@@ -6598,6 +6598,7 @@ Item {
         int selectionRows = 0;
         int dialogRows = 0;
         int settingsRows = 0;
+        int repliesRows = 0;
         const QStringList dialogFiles = {
             QStringLiteral("ActivityCenterPanel.qml"),
             QStringLiteral("QuickSwitcher.qml"),
@@ -6619,12 +6620,26 @@ Item {
             }
             if (context == ShortcutRegistry::DialogContext) {
                 ++dialogRows;
-                for (const QString &file : dialogFiles) {
+                // Activity and the quick switcher deliberately ignore Submit.
+                const QStringList files = id == QStringLiteral("dialog.submit")
+                    ? QStringList{QStringLiteral("ForwardRoomPickerKeys.qml"),
+                                  QStringLiteral("MessageDelegate.qml")}
+                    : dialogFiles;
+                for (const QString &file : files) {
                     const QString source = code(read(dir.filePath(file)));
                     if (!source.contains(QStringLiteral("dialogActionForKey("))
-                        || !source.contains(QStringLiteral("action === \"%1\"").arg(id)))
+                        || (!source.contains(QStringLiteral("action === \"%1\"").arg(id))
+                            && !source.contains(QStringLiteral("case \"%1\":").arg(id))))
                         unwired.append(id + QStringLiteral(" in ") + file);
                 }
+                continue;
+            }
+            if (context == ShortcutRegistry::RepliesPopupContext) {
+                ++repliesRows;
+                const QString source = code(read(dir.filePath(QStringLiteral("MessageDelegate.qml"))));
+                if (!source.contains(QStringLiteral("repliesPopupActionForKey("))
+                    || !source.contains(QStringLiteral("action === \"%1\"").arg(id)))
+                    unwired.append(id);
                 continue;
             }
             if (context == ShortcutRegistry::MessageSelectionContext) {
@@ -6643,8 +6658,9 @@ Item {
                 unwired.append(id);
         }
         QVERIFY2(timelineRows >= 4, "no TimelineContext rows were checked");
-        QCOMPARE(dialogRows, 3);
+        QCOMPARE(dialogRows, 6);
         QCOMPARE(settingsRows, 6);
+        QCOMPARE(repliesRows, 3);
         const QString settingsSource = code(read(dir.filePath(QStringLiteral("SettingsScreen.qml"))));
         QVERIFY(settingsSource.contains(QStringLiteral("installSettingsNavigation(root)")));
         for (const QString &id : {QStringLiteral("dialog.previousItem"),

@@ -874,6 +874,10 @@ public:
     int aiSourceTrackingCountForTest() const;
     TimelineModel *aiModelForSource(const lightning::ai::SourceScope &source,
                                     const QString &eventId) const;
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+    Q_INVOKABLE QVariantMap dictationOwner(const QString &kind,
+                                          const QString &paneId = QString()) const;
+#endif
     QString voiceOwner() const { return m_voiceOwner; }
     Q_INVOKABLE bool startVoiceRecording(const QString &owner);
     Q_INVOKABLE bool voiceRecordingBusy() const;
@@ -1351,6 +1355,15 @@ private:
     void feedLiveAccountsForeground();
     void refreshLiveAccountCount();
     bool beginLiveAccountSwitch(const QString &target, quint64 actionRequest);
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+    void configureDictation();
+    QString dictationOwnerInvalidReason(const QString &accountId,
+                                        const QString &paneId,
+                                        const QString &roomId,
+                                        const QString &threadRootId,
+                                        quint64 composerGeneration) const;
+    bool anyCallActive() const;
+#endif
     bool claimCrossAccountOpen(const QString &accountUserId,
                                const QString &roomId, const QString &eventId,
                                const QString &threadRootId);

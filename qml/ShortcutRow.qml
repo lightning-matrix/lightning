@@ -20,6 +20,16 @@ GridLayout {
     property string conflictsWith: ""
     property string shadowNote: ""
     property string overlapNote: ""
+    readonly property string usageHelp: {
+        switch (actionId) {
+        case "timeline.jumpToRepliedMessage":
+            return qsTr("Works only when the selected message is a reply. Jumps to the message it quotes.")
+        case "timeline.showReplies":
+            return qsTr("Opens the loaded replies to the selected message. In Settings → Chat → Replying, you can skip the popup for a single reply or select the destination after jumping.")
+        default:
+            return ""
+        }
+    }
 
     property bool capturing: false
     property string captureError: ""
@@ -108,6 +118,19 @@ GridLayout {
         }
         Loader {
             Layout.fillWidth: true
+            active: row.usageHelp !== ""
+            visible: active
+            sourceComponent: Label {
+                objectName: "shortcutUsageHelp_" + row.actionId
+                width: parent ? parent.width : implicitWidth
+                wrapMode: Text.WordWrap
+                text: row.usageHelp
+                color: AppTheme.stormTextMuted
+                font.pixelSize: AppTheme.textMeta
+            }
+        }
+        Loader {
+            Layout.fillWidth: true
             active: row.conflictsWith !== ""
             visible: active
             sourceComponent: Label {
@@ -139,6 +162,7 @@ GridLayout {
             sourceComponent: Label {
                 width: parent ? parent.width : implicitWidth
                 wrapMode: Text.WordWrap
+                objectName: "shortcutShadow_" + row.actionId
                 text: row.shadowNote
                 color: AppTheme.stormTextMuted
                 font.pixelSize: AppTheme.textMeta
