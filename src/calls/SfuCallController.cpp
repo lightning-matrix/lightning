@@ -2878,7 +2878,9 @@ void SfuCallController::onSfuJoined(const QString &identity,
         m_engine->setIceServers(iceServers);
         applyAudioState();
         if (handoffPauseActive()) {
-            m_handoffQuiesced = false;
+            // A committed pause re-engages the engine fence silently: the
+            // target must not see a second readiness acknowledgment.
+            m_handoffQuiesced = m_handoffReadyMayHaveBeenSent;
             m_handoffEngineGeneration = m_engine->beginHandoffQuiesce();
         } else {
             publishTracks();
