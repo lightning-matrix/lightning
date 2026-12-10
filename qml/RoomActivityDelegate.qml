@@ -45,9 +45,6 @@ Item {
                 return
             }
         }
-        // A collapsed single update has no entry block; its menu sits on the summary.
-        if (!root.expanded && root.entryCount === 1)
-            root.openEntryMenu(root, root.entriesWithoutCalls[0], x, y)
     }
     readonly property string menuPermalink:
         root.menuEventId !== "" && root.timelineModel
@@ -202,6 +199,21 @@ Item {
                 onTapped: {
                     summaryRow.forceActiveFocus(Qt.MouseFocusReason)
                     root.toggleRequested()
+                }
+            }
+            TapHandler {
+                objectName: "stateActivitySummaryContextTap"
+                enabled: root.canExpand
+                acceptedButtons: Qt.RightButton
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                onTapped: (eventPoint, button) => {
+                    if (root.expanded || root.entryCount !== 1)
+                        return
+                    // A collapsed single update has no entry block to hit.
+                    var p = root.mapFromItem(summaryRow, eventPoint.position.x,
+                                             eventPoint.position.y)
+                    root.openEntryMenu(root, root.entriesWithoutCalls[0],
+                                       p.x, p.y)
                 }
             }
             Keys.onPressed: (event) => {
