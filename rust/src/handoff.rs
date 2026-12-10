@@ -1688,7 +1688,7 @@ mod tests {
         use matrix_sdk::ruma::events::AnyToDeviceEvent;
         use matrix_sdk::ruma::{device_id, OwnedUserId};
         use matrix_sdk_base::crypto::store::types::Changes;
-        use matrix_sdk_base::crypto::store::MemoryStore;
+        use matrix_sdk_base::crypto::store::{CryptoStore, MemoryStore};
         use matrix_sdk_base::crypto::{
             Account, DecryptionSettings, DeviceData, EncryptionSyncChanges, LocalTrust, OlmMachine,
             TrustRequirement,
