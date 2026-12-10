@@ -1200,8 +1200,8 @@ QtObject {
                                "                                                 && !MotionPolicy.suspended") } },
             { QStringLiteral("VideoPlayerCard.qml"),
               { QStringLiteral("running: cardSpinner.visible\n"
-                               "                                 && !MotionPolicy.suspended\n"
-                               "                                 && !AppTheme.reducedMotion") } },
+                               "                             && !MotionPolicy.suspended\n"
+                               "                             && !AppTheme.reducedMotion") } },
         };
         for (const AnimationContract &contract : contracts) {
             const QString qml = readQml(contract.file);
