@@ -11328,19 +11328,29 @@ quint64 RustSdkMatrixClient::setRoomMemberAvatar(const QString &roomId,
 }
 
 quint64 RustSdkMatrixClient::requestMediaHistoryPage(const QString &roomId,
-                                                    int limit, bool restart)
+                                                    int limit, bool restart,
+                                                    quint64 replayOp)
 {
     if (!m_rustHandle || roomId.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
     const QByteArray room = roomId.toUtf8();
-    const QString result = takeRustString(mx_rust_media_history_page(
-        m_rustHandle, room.constData(),
-        static_cast<unsigned int>(limit < 0 ? 0 : limit),
-        restart ? 1 : 0,
-        static_cast<unsigned long long>(opId)));
+    QString result;
+    if (replayOp != 0) {
+        result = takeRustString(mx_rust_media_history_replay(
+            m_rustHandle, room.constData(),
+            static_cast<unsigned int>(limit < 0 ? 0 : limit),
+            restart ? 1 : 0, static_cast<unsigned long long>(replayOp),
+            static_cast<unsigned long long>(opId)));
+    } else {
+        result = takeRustString(mx_rust_media_history_page(
+            m_rustHandle, room.constData(),
+            static_cast<unsigned int>(limit < 0 ? 0 : limit),
+            restart ? 1 : 0,
+            static_cast<unsigned long long>(opId)));
+    }
     if (!result.isEmpty()) {
-        qCWarning(lcRust) << "media history page rejected";
+        qCWarning(lcRust) << "media history read rejected";
         return 0;
     }
     return opId;

@@ -209,7 +209,7 @@ struct RustClient {
     /// Index-all job identity and the control requests that act on it.
     index_jobs: Arc<Mutex<search::IndexJobs>>,
     hierarchy_requests: Mutex<HashMap<u64, tokio::sync::oneshot::Sender<()>>>,
-    media_history: Arc<Mutex<HashMap<String, mediahistory::Cursor>>>,
+    media_history: Arc<Mutex<HashMap<String, mediahistory::Walk>>>,
     session_file: Arc<Mutex<Option<PathBuf>>>,
     client: Arc<Mutex<Option<Client>>>,
     document_events: document_events::DocumentEvents<document_events::WorkerSink>,
@@ -10629,7 +10629,29 @@ pub unsafe extern "C" fn mx_rust_media_history_page(
     restart: c_int,
     op_id: u64,
 ) -> *mut c_char {
-    ffi_string(|| {
+    ffi_string(|| unsafe { media_history_page(ptr, room_id, limit, restart, 0, op_id) })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_media_history_replay(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    limit: c_uint,
+    restart: c_int,
+    replay_op: u64,
+    op_id: u64,
+) -> *mut c_char {
+    ffi_string(|| unsafe { media_history_page(ptr, room_id, limit, restart, replay_op, op_id) })
+}
+
+unsafe fn media_history_page(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    limit: c_uint,
+    restart: c_int,
+    replay_op: u64,
+    op_id: u64,
+) -> Result<String, String> {
         let bridge = unsafe { bridge(ptr)? };
         let room_id = unsafe { cstr_arg(room_id) }?;
         let client = require_client_for_search(bridge)?;
@@ -10637,6 +10659,7 @@ pub unsafe extern "C" fn mx_rust_media_history_page(
         let room = client.get_room(&parsed).ok_or_else(|| "unknown room".to_owned())?;
         let terminal = Arc::clone(&bridge.command_events);
         let cursors = Arc::clone(&bridge.media_history);
+        let action_cursors = Arc::clone(&bridge.media_history);
         let timelines = Arc::clone(&bridge.timelines);
         let lifecycle = timelines.lifecycle();
         let encrypted_room = room.encryption_state().is_encrypted();
@@ -10645,20 +10668,14 @@ pub unsafe extern "C" fn mx_rust_media_history_page(
             0 => 50,
             n => std::cmp::min(u64::from(n), 200),
         };
+        let mut admitted = cursors
+            .lock()
+            .map_err(|_| "media history state is unavailable".to_owned())?;
+        let walk = admitted.entry(room_id.clone()).or_default();
+        let before = walk.clone();
+        let start = walk.admit(op_id, lifecycle, restart != 0, replay_op)?;
         let action = async move {
-            if !timelines.lifecycle_current(lifecycle) {
-                return;
-            }
-            if restart != 0 {
-                if let Ok(mut map) = cursors.lock() {
-                    map.remove(&room_id);
-                }
-            }
-            let cursor = cursors
-                .lock()
-                .ok()
-                .and_then(|m| m.get(&room_id).cloned())
-                .unwrap_or_default();
+            let cursor = start;
             if cursor.exhausted {
                 if !timelines.lifecycle_current(lifecycle) {
                     return;
@@ -10763,9 +10780,13 @@ pub unsafe extern "C" fn mx_rust_media_history_page(
                 return;
             }
             let (scanned_total, undecryptable_total) = (next.scanned_total, next.undecryptable_total);
-            if let Ok(mut map) = cursors.lock() {
-                map.insert(room_id.clone(), next);
-            }
+            // Ownership and the cursor write are one step: a superseded
+            // worker still settles its terminal, but cannot consume the page.
+            let _ = action_cursors.lock().map(|mut map| {
+                map.get_mut(&room_id)
+                    .map(|walk| walk.commit(op_id, lifecycle, next.clone()))
+                    .unwrap_or(false)
+            });
             enqueue_terminal_routed(&terminal, None, None, json!({
                 "type": "media_history_page",
                 "op_id": op_id,
@@ -10781,10 +10802,11 @@ pub unsafe extern "C" fn mx_rust_media_history_page(
         };
         if !bridge.spawn_correlated_action_emitting(
             opoutcome::Family::Media, op_id, action) {
+            *walk = before;
             return Err("the operation queue is busy".to_owned());
         }
+        drop(admitted);
         Ok(String::new())
-    })
 }
 
 #[no_mangle]
@@ -24446,12 +24468,12 @@ mod event_lookup_outcome_tests {
         let (handle, dir) = bridge("ffi-media-restart-refused");
         let bridge = state(handle);
         let _client = attach_joined(bridge, room_id!("!restart:localhost"));
-        let mut cursor = super::mediahistory::Cursor::default();
-        cursor.exhausted = true;
-        cursor.scanned_total = 37;
-        cursor.token = Some("older-page".to_owned());
+        let mut walk = super::mediahistory::Walk::default();
+        walk.cursor.exhausted = true;
+        walk.cursor.scanned_total = 37;
+        walk.cursor.token = Some("older-page".to_owned());
         bridge.media_history.lock().expect("cursors")
-            .insert("!restart:localhost".to_owned(), cursor);
+            .insert("!restart:localhost".to_owned(), walk);
         for op_id in 1..=super::COMMAND_QUEUE_CAP as u64 {
             assert!(super::reserve_terminal(&bridge.command_events, op_id));
         }
@@ -24462,11 +24484,11 @@ mod event_lookup_outcome_tests {
             assert_eq!(err, "error: the operation queue is busy");
             {
                 let cursors = bridge.media_history.lock().expect("cursors");
-                let cursor = cursors.get("!restart:localhost")
+                let walk = cursors.get("!restart:localhost")
                     .expect("a refused restart removed the cursor");
-                assert!(cursor.exhausted);
-                assert_eq!(cursor.scanned_total, 37);
-                assert_eq!(cursor.token.as_deref(), Some("older-page"));
+                assert!(walk.cursor.exhausted);
+                assert_eq!(walk.cursor.scanned_total, 37);
+                assert_eq!(walk.cursor.token.as_deref(), Some("older-page"));
             }
             assert!(drain(handle, true).is_empty());
             assert!(drain(handle, false).is_empty());
@@ -24532,6 +24554,55 @@ mod event_lookup_outcome_tests {
             assert!(!found["message"].as_str().unwrap_or_default().is_empty());
             assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
             wait_settled(bridge, 8401, lifecycle);
+            drop(server);
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn media_history_unmatched_replay_is_refused_without_moving_the_walk() {
+        let (handle, dir) = bridge("ffi-media-replay-refused");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let server = attach_mock_joined(bridge, room_id!("!replay:localhost"));
+        bridge.runtime.block_on(async {
+            server
+                .mock_room_messages()
+                .ok(RoomMessagesResponseTemplate::default())
+                .mount()
+                .await;
+        });
+        let room = CString::new("!replay:localhost").unwrap();
+        let snapshot = || {
+            let map = bridge.media_history.lock().expect("walk map");
+            let walk = map.get("!replay:localhost").expect("walk");
+            (
+                walk.owner,
+                walk.start.as_ref().map(|(op, cursor)| (*op, cursor.token.clone())),
+                walk.cursor.token.clone(),
+                walk.cursor.scanned_total,
+            )
+        };
+        unsafe {
+            let err = take(super::mx_rust_media_history_page(
+                handle, room.as_ptr(), 10, 1, 9001));
+            assert!(err.is_empty(), "media page refused: {err}");
+            wait_any(handle, "media page", |value| {
+                value["type"] == "media_history_page" && value["op_id"] == 9001
+            });
+            wait_settled(bridge, 9001, lifecycle);
+            let before = snapshot();
+            let err = take(super::mx_rust_media_history_replay(
+                handle, room.as_ptr(), 10, 0, 123_456, 9002));
+            assert!(err.contains("replay ticket"), "{err}");
+            assert_eq!(snapshot(), before, "a refused replay moved the walk");
+            assert_eq!(bridge.completions.reserved(), 0);
+            assert!(
+                drain(handle, true)
+                    .iter()
+                    .all(|value| value["op_id"] != 9002),
+                "a refused replay queued a terminal",
+            );
             drop(server);
             finish(handle, dir);
         }

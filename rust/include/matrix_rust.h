@@ -2049,6 +2049,20 @@ char *mx_rust_media_history_page(void *client,
                                  unsigned long long op_id);
 
 /* ---------------------------------------------------------------------------
+   ROOM MEDIA HISTORY RETRY. Same walk and answers as
+   `mx_rust_media_history_page`, plus `replay_op`: when non-zero it names the
+   page request whose start this call repeats, so a retry cannot skip a page
+   whose first answer the caller stopped waiting for. An unmatched ticket is
+   refused with an error string and moves nothing.
+*/
+char *mx_rust_media_history_replay(void *client,
+                                   const char *room_id,
+                                   unsigned int limit,
+                                   int restart,
+                                   unsigned long long replay_op,
+                                   unsigned long long op_id);
+
+/* ---------------------------------------------------------------------------
    ROOM EXPORT HISTORY WALK. See rust/src/roomexport.rs.
 
    Walks a room's history backwards from the live edge, independently of the

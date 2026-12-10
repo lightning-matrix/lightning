@@ -1067,8 +1067,9 @@ public:
     { Q_UNUSED(viewGeneration); }
 
     virtual quint64 requestMediaHistoryPage(const QString &roomId, int limit,
-                                            bool restart)
-    { Q_UNUSED(roomId); Q_UNUSED(limit); Q_UNUSED(restart); return 0; }
+                                            bool restart, quint64 replayOp = 0)
+    { Q_UNUSED(roomId); Q_UNUSED(limit); Q_UNUSED(restart);
+      Q_UNUSED(replayOp); return 0; }
     virtual bool supportsMediaHistory() const { return false; }
 
     virtual quint64 startRoomExport(const QString &roomId, int mode,

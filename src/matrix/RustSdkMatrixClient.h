@@ -652,7 +652,8 @@ public:
     quint64 roomBridges(const QString &roomId, bool allowNetwork) override;
     bool supportsRoomBridges() const override { return m_rustHandle != nullptr; }
     quint64 requestMediaHistoryPage(const QString &roomId, int limit,
-                                    bool restart) override;
+                                    bool restart,
+                                    quint64 replayOp = 0) override;
     bool supportsMediaHistory() const override
     { return m_rustHandle != nullptr; }
     quint64 startRoomExport(const QString &roomId, int mode, qint64 limit,
