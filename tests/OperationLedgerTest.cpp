@@ -238,12 +238,14 @@ private:
         return text;
     }
 
-    enum Group3Wrapper { PushRule, Report, EventCache, MediaCache, Group3Count };
+    enum Group3Wrapper { PushRule, Report, RoomReport, UserReport, EventCache,
+                        MediaCache, Group3Count };
 
     static QString group3Type(int wrapper)
     {
         static const char *const types[] = {
-            "push_rules_write", "report_message_result", "event_cache_cleared", "media_cache_cleared",
+            "push_rules_write", "report_message_result", "report_room_result",
+            "report_user_result", "event_cache_cleared", "media_cache_cleared",
         };
         return QString::fromLatin1(types[wrapper]);
     }
@@ -256,6 +258,12 @@ private:
         case Report:
             return client.reportMessage(QStringLiteral("!report:localhost"),
                                         QStringLiteral("$event:localhost"), QStringLiteral("spam"));
+        case RoomReport:
+            return client.reportRoom(QStringLiteral("!report:localhost"),
+                                     QStringLiteral("spam"));
+        case UserReport:
+            return client.reportUser(QStringLiteral("@troll:localhost"),
+                                     QStringLiteral("spam"));
         case EventCache:
             return client.clearEventCache();
         case MediaCache:
@@ -267,7 +275,8 @@ private:
 
     static QJsonObject group3Panic(int wrapper, quint64 opId)
     {
-        static const char *const families[] = { "settings_sync", "rooms", "rooms", "media" };
+        static const char *const families[] = { "settings_sync", "rooms", "rooms",
+                                                  "rooms", "rooms", "media" };
         QJsonObject event = genericOutcome(opId, QString::fromLatin1(families[wrapper]),
                                            QStringLiteral("panicked"));
         event.insert(QStringLiteral("lifecycle"), 1);
@@ -284,7 +293,12 @@ private:
             event.insert(QStringLiteral("room_id"), QStringLiteral("!report:localhost"));
             event.insert(QStringLiteral("event_id"), QStringLiteral("$event:localhost"));
         }
-        if (wrapper == PushRule || wrapper == Report)
+        if (wrapper == RoomReport)
+            event.insert(QStringLiteral("room_id"), QStringLiteral("!report:localhost"));
+        if (wrapper == UserReport)
+            event.insert(QStringLiteral("user_id"), QStringLiteral("@troll:localhost"));
+        if (wrapper == PushRule || wrapper == Report || wrapper == RoomReport
+            || wrapper == UserReport)
             event.insert(QStringLiteral("category"), ok ? QString() : QStringLiteral("forbidden"));
         if (wrapper == MediaCache) {
             event.insert(QStringLiteral("files"), ok ? 3 : 0);
@@ -306,8 +320,13 @@ private:
             args.append(QStringLiteral("!report:localhost"));
             args.append(QStringLiteral("$event:localhost"));
         }
+        if (wrapper == RoomReport)
+            args.append(QStringLiteral("!report:localhost"));
+        if (wrapper == UserReport)
+            args.append(QStringLiteral("@troll:localhost"));
         args.append(ok);
-        if (wrapper == PushRule || wrapper == Report)
+        if (wrapper == PushRule || wrapper == Report || wrapper == RoomReport
+            || wrapper == UserReport)
             args.append(category);
         if (wrapper == MediaCache) {
             args.append(QVariant::fromValue<qint64>(ok ? 3 : 0));
@@ -321,14 +340,19 @@ private:
         explicit Group3Signals(RustSdkMatrixClient &client)
             : push(&client, &MatrixClient::pushRuleWriteFinished)
             , report(&client, &MatrixClient::reportMessageFinished)
+            , roomReport(&client, &MatrixClient::reportRoomFinished)
+            , userReport(&client, &MatrixClient::reportUserFinished)
             , eventCache(&client, &MatrixClient::eventCacheCleared)
             , mediaCache(&client, &MatrixClient::storedMediaCleared)
         {
         }
-        QSignalSpy push, report, eventCache, mediaCache;
-        const QList<QSignalSpy *> all{ &push, &report, &eventCache, &mediaCache };
+        QSignalSpy push, report, roomReport, userReport, eventCache, mediaCache;
+        const QList<QSignalSpy *> all{ &push, &report, &roomReport, &userReport,
+                                       &eventCache, &mediaCache };
         const QSignalSpy &at(int wrapper) const { return *all.at(wrapper); }
-        qsizetype count() const { return push.count() + report.count() + eventCache.count() + mediaCache.count(); }
+        qsizetype count() const { return push.count() + report.count()
+            + roomReport.count() + userReport.count() + eventCache.count()
+            + mediaCache.count(); }
     };
 
     static void group3Rows()
@@ -336,6 +360,8 @@ private:
         QTest::addColumn<int>("wrapper");
         QTest::newRow("push-rule") << int(PushRule);
         QTest::newRow("report-message") << int(Report);
+        QTest::newRow("report-room") << int(RoomReport);
+        QTest::newRow("report-user") << int(UserReport);
         QTest::newRow("event-cache") << int(EventCache);
         QTest::newRow("stored-media") << int(MediaCache);
     }

@@ -6953,6 +6953,10 @@ void RustSdkMatrixClient::dispatchGenericOperationTerminal(
         if (settled.context.terminalType == QLatin1String("report_message_result"))
             Q_EMIT reportMessageFinished(opId, settled.context.roomId,
                                          settled.context.detail, ok, error);
+        else if (settled.context.terminalType == QLatin1String("report_room_result"))
+            Q_EMIT reportRoomFinished(opId, settled.context.roomId, ok, error);
+        else if (settled.context.terminalType == QLatin1String("report_user_result"))
+            Q_EMIT reportUserFinished(opId, settled.context.detail, ok, error);
         else if (settled.context.terminalType == QLatin1String("event_cache_cleared"))
             Q_EMIT eventCacheCleared(opId, ok);
         else if (kind == QLatin1String("url_preview"))

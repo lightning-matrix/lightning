@@ -680,6 +680,8 @@ AppController::AppController(Backend backend, bool screenshotDemo,
                 m_voicePlayback->pause();
             if (m_playback)
                 m_playback->stopAll();
+            if (m_moderation)
+                m_moderation->clearForLock();
             if (auto *clipboard = QGuiApplication::clipboard()) {
                 const QByteArray hash = clipboardContentHash();
                 if (m_appLock->shouldClearClipboard(hash)) {
