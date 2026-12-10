@@ -1468,7 +1468,7 @@ Deine Verschlüsselungsschlüssel, deine Anmeldung und alle Nachrichten auf dem 
     <name>AppController</name>
     <message>
         <location filename="../qml/LoginScreen.qml" line="+433"/>
-        <location filename="../src/app/AppController.cpp" line="+9066"/>
+        <location filename="../src/app/AppController.cpp" line="+9084"/>
         <location line="+25"/>
         <location line="+734"/>
         <location line="+478"/>
@@ -12467,7 +12467,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+6162"/>
+        <location filename="../qml/MessageDelegate.qml" line="+6163"/>
         <source>Image %1 of %2</source>
         <translation>Bild %1 von %2</translation>
     </message>
@@ -15336,7 +15336,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
 <context>
     <name>MemberProfilePopover</name>
     <message>
-        <location filename="../qml/MemberProfilePopover.qml" line="+343"/>
+        <location filename="../qml/MemberProfilePopover.qml" line="+346"/>
         <source>Invited</source>
         <translation>Eingeladen</translation>
     </message>
@@ -15498,7 +15498,17 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>%1 in allen Räumen ignorieren</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+22"/>
+        <source>Report user…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Report %1 to the administrators of your server</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
         <source>Unmute notifications from this user</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16463,7 +16473,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-5562"/>
+        <location filename="../qml/MessageDelegate.qml" line="-5563"/>
         <source>%1 B</source>
         <translation>%1 B</translation>
     </message>
@@ -16479,14 +16489,14 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+19"/>
-        <location line="+688"/>
+        <location line="+689"/>
         <source>Sticker</source>
         <translation>Sticker</translation>
     </message>
     <message>
-        <location line="-687"/>
+        <location line="-688"/>
         <location line="+57"/>
-        <location line="+627"/>
+        <location line="+628"/>
         <location line="+5060"/>
         <location line="+1069"/>
         <location line="+93"/>
@@ -16494,19 +16504,19 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Video</translation>
     </message>
     <message>
-        <location line="-6904"/>
+        <location line="-6905"/>
         <source>Voice message</source>
         <translation>Sprachnachricht</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+682"/>
+        <location line="+683"/>
         <source>Audio</source>
         <translation>Audio</translation>
     </message>
     <message>
-        <location line="-680"/>
-        <location line="+678"/>
+        <location line="-681"/>
+        <location line="+679"/>
         <location line="+4169"/>
         <location line="+468"/>
         <location line="+801"/>
@@ -16514,16 +16524,16 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-6116"/>
+        <location line="-6117"/>
         <location line="+53"/>
-        <location line="+624"/>
+        <location line="+625"/>
         <location line="+5062"/>
         <source>Image</source>
         <translation>Bild</translation>
     </message>
     <message>
-        <location line="-5738"/>
-        <location line="+680"/>
+        <location line="-5739"/>
+        <location line="+681"/>
         <location line="+5164"/>
         <location line="+1272"/>
         <location line="+2"/>
@@ -16532,7 +16542,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Datei</translation>
     </message>
     <message>
-        <location line="-7146"/>
+        <location line="-7147"/>
         <source>Attachment</source>
         <translation>Anhang</translation>
     </message>
@@ -16542,7 +16552,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Link</translation>
     </message>
     <message>
-        <location line="+388"/>
+        <location line="+389"/>
         <source>Copied</source>
         <translation type="unfinished">Kopiert</translation>
     </message>
@@ -16621,8 +16631,8 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Zurück zum Raum</translation>
     </message>
     <message>
-        <location line="-1920"/>
-        <location line="+1943"/>
+        <location line="-1921"/>
+        <location line="+1944"/>
         <source>in thread</source>
         <translation>im Thread</translation>
     </message>
@@ -16754,13 +16764,13 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>%1 • fehlgeschlagen</translation>
     </message>
     <message>
-        <location line="-2763"/>
-        <location line="+2765"/>
+        <location line="-2764"/>
+        <location line="+2766"/>
         <source>(edited)</source>
         <translation>(bearbeitet)</translation>
     </message>
     <message>
-        <location line="-2769"/>
+        <location line="-2770"/>
         <source>sending…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16770,7 +16780,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2592"/>
+        <location line="+2593"/>
         <source>Lightning&apos;s policy couldn&apos;t verify the sender&apos;s session</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17990,7 +18000,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
 <context>
     <name>ModerationController</name>
     <message>
-        <location filename="../src/app/ModerationController.cpp" line="+154"/>
+        <location filename="../src/app/ModerationController.cpp" line="+721"/>
         <source>%1 is now ignored. You will no longer see their messages.</source>
         <translation>%1 wird jetzt ignoriert. Du siehst seine Nachrichten nicht mehr.</translation>
     </message>
@@ -18000,12 +18010,42 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>%1 wird nicht mehr ignoriert. Neue Nachrichten erscheinen wieder.</translation>
     </message>
     <message>
-        <location line="+38"/>
-        <source>The message was reported to the server administrator.</source>
-        <translation>Die Nachricht wurde dem Serveradministrator gemeldet.</translation>
+        <location line="-706"/>
+        <source>Spam</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+2"/>
+        <source>Harassment</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Illegal content</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Impersonation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Other</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+644"/>
+        <source>Report sent to the administrators of your homeserver.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Report sent to the administrators of %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+170"/>
         <source>The server refused this action.</source>
         <translation>Der Server hat diese Aktion abgelehnt.</translation>
     </message>
@@ -18020,9 +18060,29 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Der Server begrenzt diese Aktion. Versuche es in Kürze erneut.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
+        <source>This server does not support this kind of report.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>The server did not answer, so this report may already have been sent. It will not be sent again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>Could not reach the server. Try again.</source>
         <translation>Der Server konnte nicht erreicht werden. Versuche es erneut.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>This server does not accept room reports. You can still report a message in the room instead.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>This server does not accept user reports. You can still report a message from them instead.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -22859,36 +22919,264 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
 </context>
 <context>
-    <name>ReportMessageDialog</name>
+    <name>ReportComposer</name>
     <message>
-        <location filename="../qml/ReportMessageDialog.qml" line="+57"/>
-        <source>Report message</source>
-        <translation type="unfinished">Nachricht melden</translation>
+        <location filename="../src/app/ReportComposer.cpp" line="+134"/>
+        <source>The reported message&apos;s link is too long to send in one report.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>The report goes to the administrator of your homeserver, together with a reference to this one message. It is not sent to the message&apos;s author.</source>
-        <translation>Die Meldung geht zusammen mit einem Verweis auf diese eine Nachricht an den Administrator deines Homeservers. Sie wird nicht an den Autor der Nachricht gesendet.</translation>
+        <location line="+4"/>
+        <source>This report has too much evidence to send in one request. Remove some messages and try again.</source>
+        <translation type="unfinished"></translation>
     </message>
+</context>
+<context>
+    <name>ReportDialog</name>
     <message>
-        <location line="+15"/>
-        <source>Reason (optional)</source>
-        <translation type="unfinished">Grund (optional)</translation>
+        <location filename="../qml/ReportDialog.qml" line="+34"/>
+        <source>Spam</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Report reason</source>
-        <translation>Meldegrund</translation>
+        <source>Bulk messages, advertising or scams.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+1"/>
+        <source>Harassment</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Abuse, threats or targeted unwanted contact.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Illegal content</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Content that breaks the law.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Impersonation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Pretending to be someone else.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Other</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Anything else the server&apos;s administrators should see.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>removed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>not decrypted</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>not sent yet</source>
+        <translation type="unfinished">noch nicht gesendet</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>not a message</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Room report</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>User report</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Message report</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Room %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>User %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Message from %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+108"/>
+        <source>Sending report…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Report sent</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>What are you reporting?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Evidence</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Message text</source>
+        <translation type="unfinished">Nachrichtentext</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Note</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Review</source>
+        <translation type="unfinished">Prüfen</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Reports go to the administrators of %1. They are not sent to the reported person or to room moderators.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+69"/>
+        <source>The reported message is always included. You may add up to four messages already loaded around it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+60"/>
+        <source>Include the text of the selected messages</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Your server&apos;s administrators will be able to read this text.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Optional note (up to 1000 characters)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Report note</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>To: the administrators of %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Exactly what will be sent</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <source>Report the message instead</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Waiting for the server…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>The report reached the server.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Also ignore %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
         <source>Cancel</source>
         <translation type="unfinished">Abbrechen</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Report</source>
-        <translation>Melden</translation>
+        <location line="+7"/>
+        <source>Back</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Next</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Retry</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Send</source>
+        <translation type="unfinished">Senden</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Done</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Discard report?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Discard this report draft? Nothing has been sent.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Keep editing</source>
+        <translation type="unfinished">Weiter bearbeiten</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Discard</source>
+        <translation type="unfinished">Verwerfen</translation>
     </message>
 </context>
 <context>
@@ -24050,6 +24338,11 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Profil der einladenden Person anzeigen</translation>
     </message>
     <message>
+        <location line="+10"/>
+        <source>Report room…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+8"/>
         <source>Ignore user</source>
         <translation>Benutzer ignorieren</translation>
@@ -24845,13 +25138,13 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+21"/>
-        <location line="+783"/>
+        <location line="+791"/>
         <location line="+101"/>
         <source>Remove</source>
         <translation>Entfernen</translation>
     </message>
     <message>
-        <location line="-864"/>
+        <location line="-872"/>
         <source>#another-name</source>
         <translation>#anderer-name</translation>
     </message>
@@ -24866,7 +25159,12 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Wenn du eine Adresse veröffentlichst, können Personen diesen Raum über den Namen finden und ihm beitreten. Lass das Feld leer, um sie zu entfernen.</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
+        <source>Report room…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Leave room</source>
         <translation>Raum verlassen</translation>
     </message>
@@ -26998,7 +27296,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <location line="+195"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6009"/>
+        <location line="+6011"/>
         <location line="+69"/>
         <location line="+13"/>
         <location line="+48"/>
@@ -27008,15 +27306,15 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Nicht angemeldet.</translation>
     </message>
     <message>
-        <location line="-6421"/>
+        <location line="-6423"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6228"/>
+        <location line="+6230"/>
         <source>Unknown room: %1</source>
         <translation>Unbekannter Raum: %1</translation>
     </message>
     <message>
-        <location line="-6423"/>
+        <location line="-6425"/>
         <location line="+57"/>
         <location line="+142"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
@@ -27024,13 +27322,13 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
     </message>
     <message>
         <location line="+877"/>
-        <location line="+3680"/>
+        <location line="+3682"/>
         <location line="+97"/>
         <source>The sticker could not be sent.</source>
         <translation>Der Sticker konnte nicht gesendet werden.</translation>
     </message>
     <message>
-        <location line="-2129"/>
+        <location line="-2131"/>
         <source>Lightning cannot send that yet.</source>
         <translation>Lightning kann das noch nicht senden.</translation>
     </message>
@@ -27045,7 +27343,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Lokale Lightning-Sitzung zurückgesetzt. Du kannst dich erneut anmelden.</translation>
     </message>
     <message>
-        <location line="+917"/>
+        <location line="+919"/>
         <source>%1 is already on this device, so this sign-in was not kept and the saved account was not changed. Switch to it from the account menu, or sign in with the full Matrix ID %1. The server now lists an unused session from this attempt; you can sign it out under Sessions.</source>
         <translation>%1 ist bereits auf diesem Gerät, daher wurde diese Anmeldung nicht behalten und das gespeicherte Konto nicht verändert. Wechsle über das Kontomenü dorthin oder melde dich mit der vollständigen Matrix-ID %1 an. Der Server listet jetzt eine ungenutzte Sitzung dieses Versuchs auf; du kannst sie unter „Sitzungen“ abmelden.</translation>
     </message>
@@ -42928,7 +43226,7 @@ Vorgeschlagene Zielgruppe
     </message>
     <message>
         <location line="+21"/>
-        <location filename="../qml/TimelinePane.qml" line="+7713"/>
+        <location filename="../qml/TimelinePane.qml" line="+7723"/>
         <source>Remove</source>
         <translation>Entfernen</translation>
     </message>
@@ -42972,8 +43270,8 @@ Vorgeschlagene Zielgruppe
     </message>
     <message>
         <location line="+29"/>
-        <location filename="../qml/TimelinePane.qml" line="-6266"/>
-        <location line="+5774"/>
+        <location filename="../qml/TimelinePane.qml" line="-6276"/>
+        <location line="+5784"/>
         <source>Space</source>
         <translation>Space</translation>
     </message>
@@ -42997,8 +43295,8 @@ Vorgeschlagene Zielgruppe
     </message>
     <message>
         <location filename="../qml/SpaceLobby.qml" line="+142"/>
-        <location filename="../qml/TimelinePane.qml" line="-6699"/>
-        <location line="+7343"/>
+        <location filename="../qml/TimelinePane.qml" line="-6709"/>
+        <location line="+7353"/>
         <source>Room</source>
         <translation>Raum</translation>
     </message>
@@ -43052,7 +43350,7 @@ Vorgeschlagene Zielgruppe
         <translation>%1 auswählen</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-6879"/>
+        <location filename="../qml/TimelinePane.qml" line="-6889"/>
         <source>Seen by 1 person</source>
         <translation>Von 1 Person gesehen</translation>
     </message>
@@ -43116,12 +43414,12 @@ Vorgeschlagene Zielgruppe
     </message>
     <message>
         <location line="+20"/>
-        <location line="+332"/>
+        <location line="+342"/>
         <source>Show thread replies</source>
         <translation>Thread-Antworten anzeigen</translation>
     </message>
     <message>
-        <location line="-331"/>
+        <location line="-341"/>
         <source>Hide thread replies</source>
         <translation>Thread-Antworten ausblenden</translation>
     </message>
@@ -43178,12 +43476,12 @@ Vorgeschlagene Zielgruppe
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4198"/>
+        <location line="+4208"/>
         <source>Room information</source>
         <translation>Rauminformationen</translation>
     </message>
     <message>
-        <location line="-4187"/>
+        <location line="-4197"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Weitere Raumaktionen</translation>
@@ -43199,7 +43497,12 @@ Vorgeschlagene Zielgruppe
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+33"/>
+        <source>Report room…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Chat background…</source>
         <translation>Chat-Hintergrund …</translation>
     </message>
