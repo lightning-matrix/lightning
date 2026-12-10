@@ -81,6 +81,12 @@ private:
     QTimer m_ticker;
 };
 
+class RoomManagementMock final : public MockMatrixClient
+{
+public:
+    bool supportsRoomManagement() const override { return true; }
+};
+
 class LogCapture
 {
 public:
@@ -15679,6 +15685,10 @@ private Q_SLOTS:
         QVERIFY(!loginAndRoomIdAt(controller, 0).isEmpty());
         const QString roomId = QStringLiteral("!general:mock.local");
         controller.setCurrentRoomId(roomId);
+        QVERIFY(mock->openRoomView(roomId));
+
+        RoomManagementMock roomInfoMock;
+        controller.roomInfo()->setClient(&roomInfoMock);
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -15702,7 +15712,7 @@ private Q_SLOTS:
         root->setWidth(window.width());
         root->setHeight(window.height());
         window.show();
-        QCoreApplication::processEvents();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
 
         QVariantMap base;
         for (int attempt = 0; attempt < 200 && base.isEmpty(); ++attempt) {
