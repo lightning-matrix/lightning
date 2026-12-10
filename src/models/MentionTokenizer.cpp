@@ -46,11 +46,19 @@ bool isRoomBoundaryBefore(QChar c)
              || c == QLatin1Char('.') || c == QLatin1Char('/'));
 }
 
-bool isRoomBoundaryAfter(QChar c)
+// A word keeps "@room" inside it; '.' and ':' only do when a domain or port
+// follows, so "@room." ends the mention but "@room.example" does not.
+bool isRoomBoundaryAfter(const QString &text, int pos)
 {
-    return !(c.isLetterOrNumber() || c == QLatin1Char('_')
-             || c == QLatin1Char('-') || c == QLatin1Char('.')
-             || c == QLatin1Char(':'));
+    if (pos >= text.length())
+        return true;
+    const QChar c = text.at(pos);
+    if (c.isLetterOrNumber() || c == QLatin1Char('_') || c == QLatin1Char('-'))
+        return false;
+    if (c == QLatin1Char('.') || c == QLatin1Char(':'))
+        return pos + 1 >= text.length()
+            || !text.at(pos + 1).isLetterOrNumber();
+    return true;
 }
 
 bool insideMarkdownLink(const QString &text, int pos)
@@ -251,7 +259,7 @@ QList<MentionRef> typedRoomMentions(const QString &text,
         if (at > 0 && !isRoomBoundaryBefore(text.at(at - 1)))
             continue;
         const int end = at + int(needle.size());
-        if (end < text.length() && !isRoomBoundaryAfter(text.at(end)))
+        if (!isRoomBoundaryAfter(text, end))
             continue;
         if (insideCode(text, at) || insideMarkdownLink(text, at))
             continue;
@@ -488,8 +496,7 @@ bool containsTypedRoomMentionInHtml(const QString &html)
             && QStringView(html).mid(i, needle.size()) == needle) {
             const QChar before = i > 0 ? html.at(i - 1) : QLatin1Char(' ');
             const int after = i + int(needle.size());
-            const QChar next = after < n ? html.at(after) : QLatin1Char(' ');
-            if (isRoomBoundaryBefore(before) && isRoomBoundaryAfter(next))
+            if (isRoomBoundaryBefore(before) && isRoomBoundaryAfter(html, after))
                 return true;
         }
         ++i;

@@ -3794,6 +3794,7 @@ Rectangle {
     property int threadMentionTokenStart: -1
     MentionPopup {
         id: threadMentionPopup
+        objectName: "threadMentionPopup"
         suggestions: pane.mentionSuggestions
         onChosen: (userId, displayName) =>
             panel.insertThreadMention(userId, displayName)
@@ -4502,10 +4503,15 @@ Rectangle {
         var name = displayName && displayName.length > 0
                    ? displayName : String(userId).substring(1)
         threadRichInput.remove(start, end)
-        threadRichInput.insert(start, "<a href=\"https://matrix.to/#/"
-                               + encodeURIComponent(userId) + "\">@"
-                               + panel.escapeHtmlText(name) + "</a> ")
-        threadRichInput.cursorPosition = start + name.length + 2
+        if (userId === "@room") {
+            threadRichInput.insert(start, "@room ")
+            threadRichInput.cursorPosition = start + 6
+        } else {
+            threadRichInput.insert(start, "<a href=\"https://matrix.to/#/"
+                                   + encodeURIComponent(userId) + "\">@"
+                                   + panel.escapeHtmlText(name) + "</a> ")
+            threadRichInput.cursorPosition = start + name.length + 2
+        }
         threadMentionPopup.close()
         threadRichInput.forceActiveFocus()
     }

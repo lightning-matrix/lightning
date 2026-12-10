@@ -94,9 +94,17 @@ private slots:
         QCOMPARE(e.userIds, QStringList{ QStringLiteral("@room") });
         QCOMPARE(e.body, QStringLiteral("hey @room, please"));
 
+        for (const QString &text : { QStringLiteral("@room."),
+                                     QStringLiteral("@room: hi") }) {
+            QCOMPARE(expand(text, {}).userIds,
+                     QStringList{ QStringLiteral("@room") });
+        }
+
         const QStringList rejected{
             QStringLiteral("x@room"),
             QStringLiteral("@roomba"),
+            QStringLiteral("@room.example"),
+            QStringLiteral("@room:example.org"),
             QStringLiteral("`@room`"),
             QStringLiteral("```\n@room\n```"),
             QStringLiteral("[@room](https://example.org/x)"),
@@ -124,6 +132,14 @@ private slots:
             QStringLiteral("<p><a href=\"https://example.org/\">@room</a></p>")));
         QVERIFY(!containsTypedRoomMentionInHtml(
             QStringLiteral("<p>@roomba</p>")));
+        QVERIFY(containsTypedRoomMentionInHtml(
+            QStringLiteral("<p>@room.</p>")));
+        QVERIFY(containsTypedRoomMentionInHtml(
+            QStringLiteral("<p>@room: hi</p>")));
+        QVERIFY(!containsTypedRoomMentionInHtml(
+            QStringLiteral("<p>@room.example</p>")));
+        QVERIFY(!containsTypedRoomMentionInHtml(
+            QStringLiteral("<p>@room:example.org</p>")));
     }
 
     void cursorOutsideTokenIsInactive()

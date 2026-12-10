@@ -1432,6 +1432,47 @@ private slots:
         input->setProperty("text", QString());
     }
 
+    void richRoomMentionIsLiteralTextAndStillAMention()
+    {
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        auto *settings = m_controller->findChild<SettingsManager *>();
+        ModeScope scope{ settings, settings->composerMode(),
+                         m_controller->composer() };
+        auto *rich = editorFor(QStringLiteral("rich"));
+        QVERIFY(rich);
+        auto *model =
+            m_controller->property("mentionSuggestions").value<QObject *>();
+        QVERIFY(model);
+        QVERIFY(QMetaObject::invokeMethod(rich, "insert", Q_ARG(int, 0),
+                                          Q_ARG(QString, QStringLiteral("@"))));
+        QTRY_VERIFY(popupVisible());
+        int roomRow = -1;
+        for (int i = 0; i < model->property("count").toInt(); ++i) {
+            QVariantMap row;
+            QMetaObject::invokeMethod(model, "get",
+                                      Q_RETURN_ARG(QVariantMap, row),
+                                      Q_ARG(int, i));
+            if (row.value(QStringLiteral("userId")).toString()
+                == QLatin1String("@room")) {
+                roomRow = i;
+                break;
+            }
+        }
+        QVERIFY(roomRow >= 0);
+        mentionPopup()->setProperty("currentIndex", roomRow);
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTest::qWait(30);
+        QCOMPARE(editorText(rich, QStringLiteral("rich")),
+                 QStringLiteral("@room "));
+
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTRY_COMPARE(mock->lastMentionIdsForTest(),
+                     QStringList{ QStringLiteral("@room") });
+        QCOMPARE(mock->lastSentBodyForTest(), QStringLiteral("@room"));
+    }
+
     void typedRoomMentionObeysThePopupPermission()
     {
         m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));

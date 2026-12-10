@@ -543,10 +543,15 @@ Item {
         var name = displayName && displayName.length > 0
                    ? displayName : String(userId).substring(1)
         richInput.remove(start, end)
-        richInput.insert(start, "<a href=\"https://matrix.to/#/"
-                         + encodeURIComponent(userId) + "\">@"
-                         + root.escapeHtmlText(name) + "</a> ")
-        richInput.cursorPosition = start + name.length + 2
+        if (userId === "@room") {
+            richInput.insert(start, "@room ")
+            richInput.cursorPosition = start + 6
+        } else {
+            richInput.insert(start, "<a href=\"https://matrix.to/#/"
+                             + encodeURIComponent(userId) + "\">@"
+                             + root.escapeHtmlText(name) + "</a> ")
+            richInput.cursorPosition = start + name.length + 2
+        }
         mentionPopup.close()
         richInput.forceActiveFocus()
     }

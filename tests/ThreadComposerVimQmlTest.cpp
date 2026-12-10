@@ -271,6 +271,49 @@ ApplicationWindow {
         QVERIFY(m_controller->thread()->active());
     }
 
+    void richThreadRoomMentionIsLiteralTextAndStillAMention()
+    {
+        m_controller->settings()->setComposerMode(QStringLiteral("rich"));
+        openThreadPanel();
+        auto *editor = item("threadRichInput");
+        QVERIFY(editor);
+        QMetaObject::invokeMethod(editor, "forceActiveFocus");
+        QTRY_VERIFY(editor->hasActiveFocus());
+        QVERIFY(QMetaObject::invokeMethod(editor, "insert", Q_ARG(int, 0),
+                                          Q_ARG(QString, QStringLiteral("@"))));
+        QObject *popup = m_window->findChild<QObject *>(
+            QStringLiteral("threadMentionPopup"));
+        QTRY_VERIFY(popup && popup->property("visible").toBool());
+        auto *model = m_controller->property("mentionSuggestions")
+                          .value<QObject *>();
+        QVERIFY(model);
+        int roomRow = -1;
+        for (int i = 0; i < model->property("count").toInt(); ++i) {
+            QVariantMap row;
+            QMetaObject::invokeMethod(model, "get",
+                                      Q_RETURN_ARG(QVariantMap, row),
+                                      Q_ARG(int, i));
+            if (row.value(QStringLiteral("userId")).toString()
+                == QLatin1String("@room")) {
+                roomRow = i;
+                break;
+            }
+        }
+        QVERIFY(roomRow >= 0);
+        popup->setProperty("currentIndex", roomRow);
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTest::qWait(30);
+        auto *doc = editor->property("textDocument").value<QQuickTextDocument *>();
+        QVERIFY(doc && doc->textDocument());
+        QCOMPARE(doc->textDocument()->toPlainText().trimmed(),
+                 QStringLiteral("@room"));
+
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTRY_COMPARE(mock()->lastMentionIdsForTest(),
+                     QStringList{ QStringLiteral("@room") });
+        QCOMPARE(mock()->lastThreadSendBodyForTest(), QStringLiteral("@room"));
+    }
+
     void theModeBadgeTakesNoWidthFromTheTextField()
     {
         openThreadPanel();

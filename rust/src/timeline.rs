@@ -344,8 +344,18 @@ fn room_boundary_before(c: char) -> bool {
         || matches!(c, '@' | '_' | '-' | '.' | '/'))
 }
 
-fn room_boundary_after(c: char) -> bool {
-    !(c.is_alphanumeric() || matches!(c, '_' | '-' | '.' | ':'))
+/// A word keeps "@room" inside it; '.' and ':' only do when a domain or port
+/// follows, so "@room." ends the mention but "@room.example" does not.
+fn room_boundary_after(body: &str, at: usize) -> bool {
+    match body[at..].chars().next() {
+        None => true,
+        Some(c) if c.is_alphanumeric() || matches!(c, '_' | '-') => false,
+        Some(c) if matches!(c, '.' | ':') => body[at + c.len_utf8()..]
+            .chars()
+            .next()
+            .map_or(true, |next| !next.is_alphanumeric()),
+        Some(_) => true,
+    }
 }
 
 fn inside_markdown_code(body: &str, at: usize) -> bool {
@@ -416,10 +426,8 @@ pub(crate) fn typed_room_mention(body: &str) -> bool {
                 continue;
             }
         }
-        if let Some(c) = body[at + NEEDLE.len()..].chars().next() {
-            if !room_boundary_after(c) {
-                continue;
-            }
+        if !room_boundary_after(body, at + NEEDLE.len()) {
+            continue;
         }
         if inside_markdown_code(body, at) || inside_markdown_link(body, at) {
             continue;
@@ -9348,7 +9356,11 @@ mod tests {
             ("[@room](https://example.org/x)", true, false),
             ("https://example.org/@room", true, false),
             ("@roomba", true, false),
+            ("@room.example", true, false),
+            ("@room:example.org", true, false),
             ("```\n@room\n```", true, false),
+            ("@room.", true, true),
+            ("@room: hi", true, true),
         ] {
             assert_eq!(
                 super::caption_mentions(caption, allowed).room,

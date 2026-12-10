@@ -389,6 +389,11 @@ pub(crate) fn upload_timeout(bytes: u64) -> std::time::Duration {
     std::time::Duration::from_secs((120 + bytes / (64 * 1024)).min(3600))
 }
 
+fn caption_room_mentions(caption: &str, room_mention_allowed: bool) -> Option<Value> {
+    (room_mention_allowed && crate::timeline::typed_room_mention(caption))
+        .then(|| json!({ "room": true }))
+}
+
 /// Reads, uploads and builds the event. Runs outside the room's ordered send
 /// lane so a long upload never holds back text sends.
 pub(crate) async fn prepare_spoiler(
@@ -455,12 +460,11 @@ async fn upload_spoiler(
         None => None,
     };
     let mut content = spoiler_media_content(&spec, source, thumbnail)?;
-    if crate::rooms::can_notify_room(room).await
-        && crate::timeline::typed_room_mention(
-            spec.caption.as_deref().unwrap_or(""),
-        )
-    {
-        content["m.mentions"] = json!({ "room": true });
+    if let Some(mentions) = caption_room_mentions(
+        spec.caption.as_deref().unwrap_or(""),
+        crate::rooms::can_notify_room(room).await,
+    ) {
+        content["m.mentions"] = mentions;
     }
     match spoiler_reply(thread_root, in_reply_to) {
         Some(reply) => {
@@ -519,6 +523,24 @@ mod tests {
         assert_eq!(spoiler_of(&json!({ UNSTABLE_SPOILER: false })), None);
         assert_eq!(spoiler_of(&json!({ UNSTABLE_SPOILER: "true" })), None);
         assert_eq!(spoiler_of(&json!({ "msgtype": "m.image" })), None);
+    }
+
+    #[test]
+    fn a_spoiler_caption_room_mention_obeys_the_notification_permission() {
+        for (caption, allowed, expected) in [
+            ("@room look", true, Some(json!({ "room": true }))),
+            ("@room look", false, None),
+            ("x@room", true, None),
+            ("`@room`", true, None),
+            ("@room.example", true, None),
+            ("@room.", true, Some(json!({ "room": true }))),
+        ] {
+            assert_eq!(
+                caption_room_mentions(caption, allowed),
+                expected,
+                "{caption} allowed={allowed}"
+            );
+        }
     }
 
     #[test]
