@@ -326,11 +326,11 @@ private Q_SLOTS:
                      << (composer ? composer->isVisible() : false)
                      << (composer ? composer->property("activeFocus").toBool() : false)
                      << "editor" << editor
-                     << (editor ? editor->isVisibleTo(window->contentItem()) : false)
+                     << (editor ? editor->isVisible() : false)
                      << (editor ? editor->isEnabled() : false)
                      << (editor ? editor->property("activeFocus").toBool() : false)
                      << "rich" << rich
-                     << (rich ? rich->isVisibleTo(window->contentItem()) : false)
+                     << (rich ? rich->isVisible() : false)
                      << (rich ? rich->isEnabled() : false)
                      << (rich ? rich->property("activeFocus").toBool() : false);
         }
