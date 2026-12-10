@@ -52,8 +52,14 @@ ListView {
             return progressLabel(row) || qsTr("Sending")
         case "uploaded":
             return qsTr("Uploaded, waiting for the server to accept the message")
-        case "waiting_retry":
+        case "waiting_retry": {
+            var hint = Number(row.retryAfterMs)
+            if (isFinite(hint) && hint > 0) {
+                var seconds = Math.max(1, Math.ceil(hint / 1000))
+                return qsTr("Waiting to retry (about %1 s)").arg(seconds)
+            }
             return qsTr("Waiting to retry")
+        }
         case "action_needed":
             return qsTr("Needs attention")
         case "cancelling":
@@ -141,6 +147,7 @@ ListView {
         required property bool retryable
         required property bool cancelable
         required property string errorCategory
+        required property real retryAfterMs
         objectName: "outboxRow"
         width: ListView.view.width
         implicitHeight: rowContent.implicitHeight + AppTheme.spacing12 * 2

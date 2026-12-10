@@ -37,6 +37,7 @@ public:
         RetryableRole,
         CancelableRole,
         ErrorCategoryRole,
+        RetryAfterRole,
     };
     Q_ENUM(Roles)
 
@@ -81,6 +82,7 @@ private:
         bool retryable = false;
         bool cancelable = false;
         QString errorCategory;
+        qint64 retryAfterMs = 0;
     };
     struct PendingAction {
         enum Type { Retry, Cancel };

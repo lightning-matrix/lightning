@@ -101,6 +101,8 @@ pub(crate) struct Row {
     retryable: bool,
     cancelable: bool,
     error_category: Option<String>,
+    // Server-provided wait before the next attempt; absent when the SDK did not say.
+    retry_after_ms: Option<u64>,
 }
 
 impl Row {
@@ -125,6 +127,7 @@ impl Row {
             "retryable": self.retryable,
             "cancelable": self.cancelable,
             "error_category": self.error_category,
+            "retry_after_ms": self.retry_after_ms,
         })
     }
 }
@@ -317,6 +320,7 @@ impl Outbox {
                     row.retryable = false;
                     row.cancelable = false;
                     row.error_category = None;
+                    row.retry_after_ms = None;
                 }
             }
             state.forget_terminal(&key);
@@ -344,6 +348,7 @@ impl Outbox {
                 row.retryable = false;
                 row.cancelable = false;
                 row.error_category = None;
+                row.retry_after_ms = None;
             }
             state.remember_terminal(key);
         }
@@ -402,6 +407,7 @@ impl Outbox {
                         row.retryable = false;
                         row.cancelable = true;
                         row.error_category = None;
+                    row.retry_after_ms = None;
                     }
                     changed = true;
                 }
@@ -413,6 +419,10 @@ impl Outbox {
             } => {
                 let key = (update.room_id.clone(), (*transaction_id).clone());
                 let category = crate::rooms::classify_send_error(&**error).to_owned();
+                let (_, retry_after_ms) = crate::bgsession::rate_limit_facts(
+                    error.client_api_error_kind(),
+                    error.as_client_api_error().map(|e| e.status_code.as_u16()),
+                );
                 if let Some(row) = state.rows.get_mut(&key) {
                     if row.state != State::Cancelling && !row.state.terminal() {
                         row.state = if *is_recoverable {
@@ -424,6 +434,7 @@ impl Outbox {
                         row.retryable = true;
                         row.cancelable = true;
                         row.error_category = Some(category);
+                        row.retry_after_ms = retry_after_ms;
                         changed = true;
                     }
                 }
@@ -448,6 +459,7 @@ impl Outbox {
                         row.retryable = false;
                         row.cancelable = true;
                         row.error_category = None;
+                    row.retry_after_ms = None;
                         forget = Some(key);
                         changed = true;
                     }
@@ -466,6 +478,7 @@ impl Outbox {
                         row.retryable = false;
                         row.cancelable = false;
                         row.error_category = None;
+                    row.retry_after_ms = None;
                         terminal = Some(key);
                         changed = true;
                     }
@@ -483,6 +496,7 @@ impl Outbox {
                     row.retryable = false;
                     row.cancelable = false;
                     row.error_category = None;
+                    row.retry_after_ms = None;
                     terminal = Some(key);
                     changed = true;
                 }
@@ -510,6 +524,7 @@ impl Outbox {
                         row.retryable = false;
                         row.cancelable = true;
                         row.error_category = None;
+                    row.retry_after_ms = None;
                         changed = true;
                     }
                 }
@@ -571,6 +586,7 @@ impl Outbox {
                 | State::ActionNeeded
         );
         row.error_category = None;
+        row.retry_after_ms = None;
         if state.terminal() {
             guard.remember_terminal(key);
         } else {
@@ -611,6 +627,7 @@ impl Outbox {
             row.retryable = false;
             row.cancelable = false;
             row.error_category = None;
+            row.retry_after_ms = None;
         }
         guard.remember_terminal(key);
         guard.revision = guard.revision.saturating_add(1);
@@ -895,6 +912,7 @@ fn row_from_value(room_id: &RoomId, transaction_id: OwnedTransactionId, value: &
         retryable: false,
         cancelable: true,
         error_category: None,
+        retry_after_ms: None,
     }
 }
 
@@ -2138,5 +2156,81 @@ mod tests {
             outbox.snapshot().rows.is_empty(),
             "a late sent callback re-added a cancelled row"
         );
+    }
+
+    fn rate_limited_send_error(ms: u64) -> matrix_sdk::Error {
+        use matrix_sdk::ruma::api::error::{
+            Error as ApiError, ErrorBody, ErrorKind, FromHttpResponseError,
+            LimitExceededErrorData, RetryAfter, StandardErrorBody,
+        };
+        let mut data = LimitExceededErrorData::new();
+        data.retry_after = Some(RetryAfter::Delay(Duration::from_millis(ms)));
+        let api = ApiError::new(
+            matrix_sdk::reqwest::StatusCode::from_u16(429).unwrap(),
+            ErrorBody::Standard(StandardErrorBody::new(
+                ErrorKind::LimitExceeded(data),
+                "limited".to_owned(),
+            )),
+        );
+        matrix_sdk::HttpError::from(FromHttpResponseError::Server(
+            matrix_sdk::RumaApiError::MatrixError(api),
+        ))
+        .into()
+    }
+
+    fn rate_limited_error_update(txn: &str, error: matrix_sdk::Error) -> RoomSendQueueUpdate {
+        RoomSendQueueUpdate::SendError {
+            transaction_id: OwnedTransactionId::from(txn),
+            error: Arc::new(error),
+            is_recoverable: true,
+        }
+    }
+
+    #[test]
+    fn a_retry_after_hint_is_projected_and_cleared() {
+        let rid = room_id!("!outbox-retry-after:localhost");
+        let txn = "txn-media";
+        let outbox = Outbox::new();
+        outbox.seed_attachment(rid, txn);
+
+        assert!(outbox.apply(&update(
+            rid,
+            rate_limited_error_update(txn, rate_limited_send_error(2500)),
+        )));
+        let row = outbox.snapshot().rows.remove(0);
+        assert_eq!(json_state(&row), "waiting_retry");
+        assert_eq!(row.error_category.as_deref(), Some("rate_limited"));
+        assert_eq!(row.json()["retry_after_ms"], json!(2500));
+
+        assert!(outbox.apply(&update(rid, media_progress_for(txn, 5, 100))));
+        let row = outbox.snapshot().rows.remove(0);
+        assert_eq!(json_state(&row), "sending");
+        assert!(row.json()["retry_after_ms"].is_null(), "progress kept the old hint");
+
+        assert!(outbox.apply(&update(
+            rid,
+            rate_limited_error_update(txn, rate_limited_send_error(4000)),
+        )));
+        assert!(outbox.apply(&update(
+            rid,
+            RoomSendQueueUpdate::RetryEvent {
+                transaction_id: OwnedTransactionId::from(txn),
+            },
+        )));
+        let row = outbox.snapshot().rows.remove(0);
+        assert!(row.json()["retry_after_ms"].is_null(), "a retry kept the old hint");
+
+        assert!(outbox.apply(&update(
+            rid,
+            rate_limited_error_update(txn, rate_limited_send_error(1000)),
+        )));
+        assert!(outbox.apply(&update(
+            rid,
+            RoomSendQueueUpdate::SentEvent {
+                transaction_id: OwnedTransactionId::from(txn),
+                event_id: event_id!("$retry-after-sent").to_owned(),
+            },
+        )));
+        assert!(outbox.snapshot().rows[0].json()["retry_after_ms"].is_null());
     }
 }

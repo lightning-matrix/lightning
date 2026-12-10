@@ -7159,6 +7159,10 @@ void RustSdkMatrixClient::handleOutboxUpdate(const QJsonObject &event,
                       row.value(QStringLiteral("cancelable")).toBool());
         parsed.insert(QStringLiteral("errorCategory"),
                       row.value(QStringLiteral("error_category")).toString());
+        parsed.insert(QStringLiteral("retryAfterMs"),
+                      static_cast<qint64>(
+                          row.value(QStringLiteral("retry_after_ms"))
+                              .toDouble(0)));
         const QJsonObject attachment =
             row.value(QStringLiteral("attachment")).toObject();
         if (!attachment.isEmpty()) {

@@ -314,6 +314,29 @@ private Q_SLOTS:
         QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
     }
 
+    void waitingRetryShowsTheServerHint()
+    {
+        Fixture f;
+        QVariantMap hint = outboxRow(QStringLiteral("retry-hint"),
+                                     QStringLiteral("waiting_retry"), true);
+        hint.insert(QStringLiteral("retryAfterMs"), 2500);
+        QVariantList rows;
+        rows << hint
+             << outboxRow(QStringLiteral("retry-bare"),
+                          QStringLiteral("waiting_retry"), true);
+        QVERIFY(f.create(rows, QStringLiteral("healthy"), QStringLiteral("kept")));
+        QVERIFY(f.open(kListWindowQml));
+        auto *list = listOf(f);
+        QVERIFY(list);
+        QTRY_VERIFY(rowAt(list, 1));
+
+        QCOMPARE(stateText(rowAt(list, 0)),
+                 QStringLiteral("Waiting to retry (about 3 s)"));
+        QCOMPARE(stateText(rowAt(list, 1)),
+                 QStringLiteral("Waiting to retry"));
+        QVERIFY2(f.warnings.isEmpty(), qPrintable(f.warnings.join('\n')));
+    }
+
     void aRestartNeverPresentsPreparationAsSent()
     {
         // The tray's preparation is memory-only; a rebuilt model sees only the

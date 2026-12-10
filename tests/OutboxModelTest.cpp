@@ -253,6 +253,20 @@ private Q_SLOTS:
         QCOMPARE(m_model->pendingCount(), 0);
     }
 
+    void retryAfterRoleCarriesTheHint()
+    {
+        QVariantMap row = outboxRow(kRoom, kTxn, QStringLiteral("waiting_retry"), true);
+        row.insert(QStringLiteral("retryAfterMs"), 2500);
+        m_client->setOutboxRowsForTest({ row });
+        m_model->setClient(m_client.get());
+        QTRY_COMPARE(m_model->rowCount(), 1);
+        const QModelIndex index = m_model->index(0, 0);
+        QCOMPARE(m_model->data(index, OutboxModel::RetryAfterRole).toLongLong(),
+                 2500);
+        QCOMPARE(m_model->data(index, OutboxModel::StateRole).toString(),
+                 QStringLiteral("waiting_retry"));
+    }
+
     void unavailableHealthKeepsPreviousRows()
     {
         m_client->setOutboxRowsForTest({ outboxRow() });

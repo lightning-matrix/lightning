@@ -125,6 +125,8 @@ QVariant OutboxModel::data(const QModelIndex &index, int role) const
         return row.cancelable;
     case ErrorCategoryRole:
         return row.errorCategory;
+    case RetryAfterRole:
+        return row.retryAfterMs;
     default:
         return {};
     }
@@ -145,6 +147,7 @@ QHash<int, QByteArray> OutboxModel::roleNames() const
         { RetryableRole, "retryable" },
         { CancelableRole, "cancelable" },
         { ErrorCategoryRole, "errorCategory" },
+        { RetryAfterRole, "retryAfterMs" },
     };
 }
 
@@ -188,6 +191,7 @@ void OutboxModel::setRowState(int index, const QString &state)
     row.retryable = false;
     row.cancelable = false;
     row.errorCategory.clear();
+    row.retryAfterMs = 0;
     const QModelIndex idx = this->index(index, 0);
     Q_EMIT dataChanged(idx, idx);
     Q_EMIT countChanged();
@@ -228,6 +232,8 @@ void OutboxModel::replaceRows(const QVariantList &rows)
         row.cancelable = map.value(QStringLiteral("cancelable")).toBool();
         row.errorCategory =
             map.value(QStringLiteral("errorCategory")).toString();
+        row.retryAfterMs =
+            map.value(QStringLiteral("retryAfterMs")).toLongLong();
         if (cancelling.contains(key) && row.state != QLatin1String("sent")) {
             // A progress update sent before the cancel must not show sending again.
             row.state = QStringLiteral("cancelling");
@@ -236,6 +242,7 @@ void OutboxModel::replaceRows(const QVariantList &rows)
             row.retryable = false;
             row.cancelable = false;
             row.errorCategory.clear();
+            row.retryAfterMs = 0;
         }
         fresh.append(row);
     }

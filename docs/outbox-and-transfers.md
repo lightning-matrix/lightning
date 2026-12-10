@@ -343,7 +343,8 @@ redaction.
                         "not_found" | "unrecognized" | "unsupported_media" |
                         "media_unavailable" | "unverified_devices" |
                         "verification_required" | "server_refused" |
-                        "action_needed" | null
+                        "action_needed" | null,
+      "retry_after_ms": 0 | null
     }
   ]
 }
@@ -353,8 +354,11 @@ redaction.
 strictly increases for each emitted state change. `uploaded` means the media
 bytes are stored and the event is waiting for the server's `SentEvent`;
 `progress_restarted` means the current upload attempt restarted at byte zero.
-The SDK's `SendError` carries only the error and a recoverable flag, not a
-server retry delay, so no retry-after time is projected.
+The SDK's `SendError` carries the recoverable flag and, when the homeserver
+sends a `LimitExceeded` error, a `RetryAfter` delay or date. The projection
+converts it with `rate_limit_facts` / `retry_after_to_ms` into
+`retry_after_ms`, and clears the field on the next progress, retry, replace,
+cancel or send update. No other retry-after time is projected.
 `retry` adds `"category": "retried" | "too_late" | "not_found" | "unknown"`;
 `cancel` adds
 `"category": "removed" | "too_late" | "not_found" | "unknown"`. After a
