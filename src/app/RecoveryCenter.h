@@ -18,6 +18,7 @@ class RecoveryCenter : public QObject
     Q_OBJECT
     Q_PROPERTY(QVariantList items READ items NOTIFY itemsChanged)
     Q_PROPERTY(int actionableCount READ actionableCount NOTIFY itemsChanged)
+    Q_PROPERTY(bool allHealthy READ allHealthy NOTIFY itemsChanged)
     Q_PROPERTY(bool hasResolved READ hasResolved NOTIFY itemsChanged)
 
 public:
@@ -35,6 +36,7 @@ public:
         SyncState sync = SyncUnknown;
         bool syncEverSucceeded = false;
         bool cryptoSupported = false;
+        bool cryptoObserved = false;
         bool cryptoError = false;
         bool recoveryRequired = false;
         bool keyBackupUsable = false;
@@ -58,6 +60,7 @@ public:
 
     QVariantList items() const { return m_items; }
     int actionableCount() const;
+    bool allHealthy() const;
     bool hasResolved() const;
 
     Q_INVOKABLE void refresh();
@@ -73,6 +76,7 @@ Q_SIGNALS:
 private:
     struct Health {
         bool failedThisSession = false;
+        bool healthy = false;
         QDateTime lastSuccess;
         bool resolved = false;
     };

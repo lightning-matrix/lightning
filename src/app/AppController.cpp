@@ -779,6 +779,9 @@ AppController::AppController(Backend backend, bool screenshotDemo,
         in.syncEverSucceeded = m_client && m_client->initialSyncDone();
         in.cryptoSupported = m_cryptoHealth && m_cryptoHealth->cryptoSupported();
         in.cryptoError = m_cryptoHealth && m_cryptoHealth->cryptoError();
+        in.cryptoObserved =
+            m_cryptoHealth
+            && (m_cryptoHealth->cryptoReady() || m_cryptoHealth->cryptoError());
         in.recoveryRequired =
             m_cryptoHealth && m_cryptoHealth->recoveryRequired();
         in.keyBackupUsable = m_cryptoHealth && m_cryptoHealth->keyBackupUsable();
@@ -816,18 +819,29 @@ AppController::AppController(Backend backend, bool screenshotDemo,
         } else if (id == QLatin1String("open_notifications")) {
             showSettingsSection(QStringLiteral("notifications"));
         } else if (id == QLatin1String("retry_downloads")) {
-            QList<int> failed;
+            QList<int> direct;
+            int asked = -1;
             if (m_downloads) {
                 for (const QVariant &value : m_downloads->items()) {
                     const QVariantMap item = value.toMap();
                     if (item.value(QStringLiteral("state")).toString()
-                        == QLatin1String("failed")) {
-                        failed.append(item.value(QStringLiteral("id")).toInt());
+                        != QLatin1String("failed")) {
+                        continue;
+                    }
+                    const int downloadId = item.value(QStringLiteral("id")).toInt();
+                    if (item.value(QStringLiteral("asked")).toBool()) {
+                        if (asked < 0)
+                            asked = downloadId;
+                    } else {
+                        direct.append(downloadId);
                     }
                 }
             }
-            for (const int downloadId : failed)
+            for (const int downloadId : direct)
                 m_downloads->retry(downloadId);
+            // One Save File dialog at a time; the next click retries the next.
+            if (asked >= 0)
+                m_downloads->retry(asked);
         }
         if (m_recovery)
             m_recovery->refresh();

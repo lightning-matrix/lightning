@@ -1,5 +1,7 @@
 #include "app/RecoveryCenter.h"
 
+#include <QSet>
+
 RecoveryCenter::RecoveryCenter(QObject *parent)
     : QObject(parent)
 {
@@ -60,7 +62,12 @@ QVariantList RecoveryCenter::evaluate(const Inputs &inputs)
     }
 
     if (inputs.cryptoSupported) {
-        if (inputs.cryptoError) {
+        if (!inputs.cryptoObserved) {
+            rows.append(row(QStringLiteral("keys"), Unknown,
+                            tr("Checking encryption recovery…"),
+                            tr("Encryption health is still loading."),
+                            tr("This account"), {}, {}));
+        } else if (inputs.cryptoError) {
             rows.append(row(QStringLiteral("keys"), Problem,
                             tr("Encryption is not ready"),
                             tr("The encryption client failed to initialise. "
@@ -75,12 +82,22 @@ QVariantList RecoveryCenter::evaluate(const Inputs &inputs)
                                "can be restored on a new device."),
                             tr("This account"), QStringLiteral("open_recovery"),
                             tr("Open security settings")));
-        } else if (inputs.keyBackupUsable || inputs.recoveryAvailable) {
+        } else if (inputs.keyBackupUsable) {
             rows.append(row(QStringLiteral("keys"), Healthy,
-                            tr("Recovery key is working"),
+                            inputs.recoveryAvailable
+                                ? tr("Recovery key is working")
+                                : tr("Key backup is working"),
                             tr("New sessions can restore this account's "
                                "history."),
                             tr("This account"), {}, {}));
+        } else if (inputs.recoveryAvailable) {
+            rows.append(row(QStringLiteral("keys"), Warning,
+                            tr("Key backup is turned off"),
+                            tr("This account has a recovery key, but new "
+                               "sessions cannot restore history until key "
+                               "backup is set up."),
+                            tr("This account"), QStringLiteral("open_recovery"),
+                            tr("Open security settings")));
         } else {
             rows.append(row(QStringLiteral("keys"), Warning,
                             tr("No usable recovery key"),
@@ -110,7 +127,7 @@ QVariantList RecoveryCenter::evaluate(const Inputs &inputs)
                         tr("Open notification settings")));
     } else {
         rows.append(row(QStringLiteral("notifications"), Healthy,
-                        tr("Notifications can be delivered"),
+                        tr("A notification service is available"),
                         inputs.notificationPath == NotificationTray
                             ? tr("Through the system tray.")
                             : tr("Through the desktop notification service."),
@@ -120,11 +137,12 @@ QVariantList RecoveryCenter::evaluate(const Inputs &inputs)
     if (inputs.failedDownloads > 0) {
         rows.append(row(QStringLiteral("downloads"), Warning,
                         tr("A download did not finish"),
-                        tr("Interrupted transfers are listed in Downloads, "
-                           "where each one can be retried."),
+                        tr("Interrupted transfers restart from the beginning; "
+                           "a Save as… download asks for its destination "
+                           "again."),
                         tr("This account"),
                         QStringLiteral("retry_downloads"),
-                        tr("Open downloads")));
+                        tr("Retry downloads")));
     }
 
     return rows;
@@ -135,12 +153,14 @@ void RecoveryCenter::observe(const QString &id, bool healthy,
 {
     Health &health = m_health[id];
     if (healthy) {
-        health.lastSuccess = now;
-        if (health.failedThisSession) {
+        if (!health.healthy) {
+            health.lastSuccess = now;
+            health.resolved = health.failedThisSession;
             health.failedThisSession = false;
-            health.resolved = true;
         }
+        health.healthy = true;
     } else {
+        health.healthy = false;
         health.failedThisSession = true;
         health.resolved = false;
     }
@@ -162,14 +182,19 @@ void RecoveryCenter::refresh()
     }
     for (QVariant &value : rows) {
         QVariantMap entry = value.toMap();
-        const Health health = m_health.value(
-            entry.value(QStringLiteral("id")).toString());
-        entry.insert(QStringLiteral("lastSuccess"), health.lastSuccess);
+        const QString id = entry.value(QStringLiteral("id")).toString();
+        const int severity = entry.value(QStringLiteral("severity")).toInt();
+        const bool known = severity != Unknown;
+        const Health health = m_health.value(id);
+        entry.insert(QStringLiteral("lastSuccess"),
+                     known ? health.lastSuccess : QDateTime());
         entry.insert(QStringLiteral("hasLastSuccess"),
-                     health.lastSuccess.isValid());
-        entry.insert(QStringLiteral("resolved"), health.resolved);
+                     known && health.lastSuccess.isValid());
+        entry.insert(QStringLiteral("resolved"), known && health.resolved);
         value = entry;
     }
+    if (rows == m_items)
+        return;
     m_items = rows;
     Q_EMIT itemsChanged();
 }
@@ -187,10 +212,28 @@ int RecoveryCenter::actionableCount() const
     return count;
 }
 
+bool RecoveryCenter::allHealthy() const
+{
+    if (m_items.isEmpty())
+        return false;
+    for (const QVariant &value : m_items) {
+        if (value.toMap().value(QStringLiteral("severity")).toInt() != Healthy)
+            return false;
+    }
+    return true;
+}
+
 bool RecoveryCenter::hasResolved() const
 {
+    QSet<QString> unknown;
+    for (const QVariant &value : m_items) {
+        const QVariantMap entry = value.toMap();
+        if (entry.value(QStringLiteral("severity")).toInt() == Unknown) {
+            unknown.insert(entry.value(QStringLiteral("id")).toString());
+        }
+    }
     for (auto it = m_health.constBegin(); it != m_health.constEnd(); ++it) {
-        if (it->resolved)
+        if (it->resolved && !unknown.contains(it.key()))
             return true;
     }
     return false;

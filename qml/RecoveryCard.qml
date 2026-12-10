@@ -154,7 +154,7 @@ ColumnLayout {
             Label {
                 Layout.fillWidth: true
                 visible: root.rows.length > 0 && root.center
-                         && root.center.actionableCount === 0
+                         && root.center.allHealthy === true
                 wrapMode: Text.WordWrap
                 color: AppTheme.stormTextMuted
                 font.pixelSize: AppTheme.textMeta

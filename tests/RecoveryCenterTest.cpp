@@ -11,6 +11,7 @@ RecoveryCenter::Inputs healthyInputs()
     inputs.sync = RecoveryCenter::SyncHealthy;
     inputs.syncEverSucceeded = true;
     inputs.cryptoSupported = true;
+    inputs.cryptoObserved = true;
     inputs.keyBackupUsable = true;
     inputs.notificationPath = RecoveryCenter::NotificationDesktop;
     return inputs;
@@ -65,6 +66,145 @@ private Q_SLOTS:
                  static_cast<int>(RecoveryCenter::Problem));
         QVERIFY(!sync.value(QStringLiteral("scope")).toString().isEmpty());
         QVERIFY(!sync.value(QStringLiteral("detail")).toString().isEmpty());
+    }
+
+    void unobservedCryptoDoesNotClaimAFailure()
+    {
+        RecoveryCenter::Inputs inputs = healthyInputs();
+        inputs.cryptoObserved = false;
+        inputs.keyBackupUsable = false;
+        inputs.recoveryAvailable = false;
+
+        const QVariantMap keys = rowFor(RecoveryCenter::evaluate(inputs),
+                                        QStringLiteral("keys"));
+        QCOMPARE(keys.value(QStringLiteral("severity")).toInt(),
+                 static_cast<int>(RecoveryCenter::Unknown));
+        QVERIFY(keys.value(QStringLiteral("actionId")).toString().isEmpty());
+        QVERIFY(keys.value(QStringLiteral("title")).toString().contains(
+            QStringLiteral("Checking")));
+    }
+
+    void theSameCryptoStateWarnsOnceObserved()
+    {
+        RecoveryCenter::Inputs inputs = healthyInputs();
+        inputs.cryptoObserved = true;
+        inputs.keyBackupUsable = false;
+        inputs.recoveryAvailable = false;
+
+        const QVariantMap keys = rowFor(RecoveryCenter::evaluate(inputs),
+                                        QStringLiteral("keys"));
+        QCOMPARE(keys.value(QStringLiteral("severity")).toInt(),
+                 static_cast<int>(RecoveryCenter::Warning));
+        QCOMPARE(keys.value(QStringLiteral("actionId")).toString(),
+                 QStringLiteral("open_recovery"));
+    }
+
+    void aRecoveryKeyWithoutKeyBackupDoesNotPromiseRestore()
+    {
+        RecoveryCenter::Inputs inputs = healthyInputs();
+        inputs.keyBackupUsable = false;
+        inputs.recoveryAvailable = true;
+
+        const QVariantMap keys = rowFor(RecoveryCenter::evaluate(inputs),
+                                        QStringLiteral("keys"));
+        QCOMPARE(keys.value(QStringLiteral("severity")).toInt(),
+                 static_cast<int>(RecoveryCenter::Warning));
+        QCOMPARE(keys.value(QStringLiteral("actionId")).toString(),
+                 QStringLiteral("open_recovery"));
+        QVERIFY(keys.value(QStringLiteral("title")).toString()
+                != QStringLiteral("Recovery key is working"));
+    }
+
+    void keyBackupWithoutARecoveryKeyIsNamedAsBackup()
+    {
+        RecoveryCenter::Inputs inputs = healthyInputs();
+        inputs.keyBackupUsable = true;
+        inputs.recoveryAvailable = false;
+
+        const QVariantMap keys = rowFor(RecoveryCenter::evaluate(inputs),
+                                        QStringLiteral("keys"));
+        QCOMPARE(keys.value(QStringLiteral("severity")).toInt(),
+                 static_cast<int>(RecoveryCenter::Healthy));
+        QCOMPARE(keys.value(QStringLiteral("title")).toString(),
+                 QStringLiteral("Key backup is working"));
+    }
+
+    void theNotificationRowOnlyClaimsAnAvailableService()
+    {
+        const QVariantMap notices = rowFor(
+            RecoveryCenter::evaluate(healthyInputs()),
+            QStringLiteral("notifications"));
+        QCOMPARE(notices.value(QStringLiteral("title")).toString(),
+                 QStringLiteral("A notification service is available"));
+    }
+
+    void theDownloadsActionIsRetryNotOpen()
+    {
+        RecoveryCenter::Inputs inputs = healthyInputs();
+        inputs.failedDownloads = 1;
+        const QVariantMap downloads = rowFor(RecoveryCenter::evaluate(inputs),
+                                             QStringLiteral("downloads"));
+        QCOMPARE(downloads.value(QStringLiteral("actionId")).toString(),
+                 QStringLiteral("retry_downloads"));
+        QCOMPARE(downloads.value(QStringLiteral("actionLabel")).toString(),
+                 QStringLiteral("Retry downloads"));
+        QVERIFY(downloads.value(QStringLiteral("detail")).toString().contains(
+            QStringLiteral("beginning")));
+    }
+
+    void anUnobservedSyncKeepsTheAllClearOff()
+    {
+        RecoveryCenter::Inputs inputs = healthyInputs();
+        inputs.sync = RecoveryCenter::SyncUnknown;
+        RecoveryCenter center;
+        center.setInputsProvider([&inputs] { return inputs; });
+        center.refresh();
+        QVERIFY(!center.allHealthy());
+
+        inputs.sync = RecoveryCenter::SyncHealthy;
+        center.refresh();
+        QVERIFY(center.allHealthy());
+    }
+
+    void recoveredStateDoesNotSurviveAnUnknownRow()
+    {
+        RecoveryCenter::Inputs inputs = healthyInputs();
+        inputs.sync = RecoveryCenter::SyncError;
+        RecoveryCenter center;
+        center.setInputsProvider([&inputs] { return inputs; });
+        center.refresh();
+        inputs.sync = RecoveryCenter::SyncHealthy;
+        center.refresh();
+        QVERIFY(center.hasResolved());
+
+        inputs.sync = RecoveryCenter::SyncUnknown;
+        center.refresh();
+        const QVariantMap sync = rowFor(center.items(), QStringLiteral("sync"));
+        QVERIFY(!sync.value(QStringLiteral("resolved")).toBool());
+        QVERIFY(!sync.value(QStringLiteral("hasLastSuccess")).toBool());
+        QVERIFY(!center.hasResolved());
+    }
+
+    void repeatedHealthyRefreshesDoNotRebuildTheRows()
+    {
+        RecoveryCenter::Inputs inputs = healthyInputs();
+        RecoveryCenter center;
+        center.setInputsProvider([&inputs] { return inputs; });
+        center.setClockForTest([] {
+            return QDateTime(QDate(2026, 11, 28), QTime(12, 0), QTimeZone::UTC);
+        });
+        QSignalSpy changed(&center, &RecoveryCenter::itemsChanged);
+        center.refresh();
+        QCOMPARE(changed.count(), 1);
+        const QDateTime first = rowFor(center.items(), QStringLiteral("sync"))
+                                    .value(QStringLiteral("lastSuccess"))
+                                    .toDateTime();
+
+        center.refresh();
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(rowFor(center.items(), QStringLiteral("sync"))
+                     .value(QStringLiteral("lastSuccess")).toDateTime(),
+                 first);
     }
 
     void healthySourcesOfferNoActions()
