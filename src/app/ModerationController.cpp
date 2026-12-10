@@ -561,20 +561,38 @@ QVariantMap ModerationController::draftMap() const
     map.insert(QStringLiteral("recipient"), recipientServer());
     map.insert(QStringLiteral("previewText"), composeCurrentReason());
 
+    QString targetId;
     QString target;
-    if (m_draft.kind == QLatin1String("room"))
-        target = m_draft.roomId;
-    else if (m_draft.kind == QLatin1String("user"))
-        target = m_draft.userId;
-    else {
+    QString targetPreview;
+    if (m_draft.kind == QLatin1String("room")) {
+        targetId = m_draft.roomId;
+        const RoomInfo info = m_client ? m_client->roomInfo(m_draft.roomId)
+                                       : RoomInfo{};
+        target = info.nameResolved && !info.name.isEmpty()
+                     ? info.name : m_draft.roomId;
+        if (target != m_draft.roomId)
+            targetPreview = m_draft.roomId;
+    } else if (m_draft.kind == QLatin1String("user")) {
+        targetId = m_draft.userId;
+        const QString name = m_client
+            ? m_client->displayNameFor(m_draft.roomId, m_draft.userId)
+            : QString();
+        target = name.isEmpty() ? m_draft.userId : name;
+        if (target != m_draft.userId)
+            targetPreview = m_draft.userId;
+    } else {
         for (const ReportEvidenceItem &item : m_draft.evidence) {
             if (item.eventId != m_draft.eventId)
                 continue;
-            target = item.sender.isEmpty() ? item.preview : item.sender;
+            targetId = item.sender.isEmpty() ? m_draft.eventId : item.sender;
+            target = item.senderName.isEmpty() ? targetId : item.senderName;
+            targetPreview = item.preview;
             break;
         }
     }
     map.insert(QStringLiteral("target"), target);
+    map.insert(QStringLiteral("targetId"), targetId);
+    map.insert(QStringLiteral("targetPreview"), targetPreview);
 
     QVariantList evidence;
     for (const ReportEvidenceItem &item : m_draft.evidence) {

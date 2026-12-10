@@ -6264,6 +6264,8 @@ Rectangle {
                 isSpace: root.currentRoom.isSpace === true
                 pending: root.currentRoom.invitePending === true
                 errorText: root.currentRoom.inviteError || ""
+                reportRoomSupported: app.moderation.roomReportSupported
+                onReportRoomRequested: app.moderation.beginRoomReport(pane.roomId)
                 onAcceptRequested: app.roomList.acceptInvite(pane.roomId)
                 onDeclineRequested: app.roomList.rejectInvite(pane.roomId)
                 onInviterProfileRequested: (anchor) => {

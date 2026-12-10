@@ -67,10 +67,10 @@ Dialog {
         if (!active)
             return ""
         if (kind === "room")
-            return qsTr("Room %1").arg(draft.roomId)
+            return qsTr("Room %1").arg(draft.target || draft.roomId)
         if (kind === "user")
-            return qsTr("User %1").arg(draft.userId)
-        return qsTr("Message from %1").arg(draft.target)
+            return qsTr("User %1").arg(draft.target || draft.userId)
+        return qsTr("Message from %1").arg(draft.target || draft.targetId)
     }
 
     function toggleEvidence(eventId, on) {
@@ -223,6 +223,18 @@ Dialog {
             textFormat: Text.PlainText
         }
 
+        Label {
+            objectName: "reportTargetDetail"
+            Layout.fillWidth: true
+            visible: root.active && root.state !== "sent" && root.state !== "sending"
+                     && (root.draft.targetPreview || "").length > 0
+            text: root.active ? root.draft.targetPreview : ""
+            color: AppTheme.stormTextSecondary
+            font.pixelSize: AppTheme.textMeta
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+        }
+
         ColumnLayout {
             Layout.fillWidth: true
             visible: root.state === "editing" || root.state === "failed"
@@ -304,19 +316,39 @@ Dialog {
                             id: evidenceList
                             objectName: "reportEvidenceList"
                             model: root.evidence
-                            delegate: SettingsCheckBox {
+                            delegate: RowLayout {
+                                id: evidenceRow
                                 required property var modelData
                                 Layout.fillWidth: true
-                                checked: modelData.included === true
-                                enabled: modelData.includable === true
-                                text: modelData.preview
-                                      + (modelData.includable === true
-                                         ? ""
-                                         : " — " + root.reasonText(
-                                               modelData.reason))
-                                Accessible.name: text
-                                onClicked: root.toggleEvidence(
-                                               modelData.eventId, checked)
+                                spacing: AppTheme.spacing8
+                                readonly property string labelText: modelData.preview
+                                    + (modelData.includable === true
+                                       ? ""
+                                       : " — " + root.reasonText(
+                                             modelData.reason))
+                                SettingsCheckBox {
+                                    Layout.alignment: Qt.AlignTop
+                                    text: ""
+                                    checked: evidenceRow.modelData.included === true
+                                    enabled: evidenceRow.modelData.includable === true
+                                    Accessible.name: evidenceRow.labelText
+                                    onClicked: root.toggleEvidence(
+                                                   evidenceRow.modelData.eventId,
+                                                   checked)
+                                }
+                                Label {
+                                    objectName: "reportEvidencePreview"
+                                    Layout.fillWidth: true
+                                    Layout.alignment: Qt.AlignVCenter
+                                    text: evidenceRow.labelText
+                                    textFormat: Text.PlainText
+                                    wrapMode: Text.Wrap
+                                    color: evidenceRow.modelData.includable === true
+                                           ? AppTheme.stormText
+                                           : AppTheme.stormTextSecondary
+                                    font.pixelSize: AppTheme.settingsOptionSize
+                                    Accessible.name: text
+                                }
                             }
                         }
                     }

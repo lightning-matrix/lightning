@@ -10,6 +10,7 @@ struct ReportEvidenceItem {
     QString eventId;
     QString permalink;
     QString sender;
+    QString senderName;
     QString preview;
     QString text;
     bool includable = true;

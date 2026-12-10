@@ -472,6 +472,7 @@ private Q_SLOTS:
             reported.eventId = eventId;
             reported.permalink = QStringLiteral("https://m/%1").arg(eventId);
             reported.sender = kTroll;
+            reported.senderName = QStringLiteral("Troll");
             reported.preview = QStringLiteral("Troll: bad words");
             reported.text = QStringLiteral("bad words");
             items.append(reported);
@@ -479,6 +480,7 @@ private Q_SLOTS:
             extra.eventId = QStringLiteral("$ev2:mock.local");
             extra.permalink = QStringLiteral("https://m/$ev2");
             extra.sender = kTroll;
+            extra.senderName = QStringLiteral("Troll");
             extra.preview = QStringLiteral("Troll: more");
             extra.text = QStringLiteral("more words");
             items.append(extra);
@@ -490,6 +492,10 @@ private Q_SLOTS:
         ctl.setEvidence({ QStringLiteral("$ev2:mock.local") });
         ctl.setIncludeText(true);
         ctl.setNote(QStringLiteral("please look"));
+        QCOMPARE(ctl.reportDraft().value(QStringLiteral("target")).toString(),
+                 QStringLiteral("Troll"));
+        QCOMPARE(ctl.reportDraft().value(QStringLiteral("targetPreview")).toString(),
+                 QStringLiteral("Troll: bad words"));
 
         QSignalSpy finished(&ctl, &ModerationController::reportFinished);
         ctl.submitReportDraft();
@@ -668,6 +674,49 @@ private Q_SLOTS:
             QStringLiteral("Category: Harassment")));
         QCOMPARE(ctl.reportDraft().value(QStringLiteral("kind")).toString(),
                  QStringLiteral("user"));
+    }
+
+    void targetSummaryShowsNamesAndTheMessagePreview()
+    {
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        ModerationController ctl;
+        ctl.setClient(&client);
+
+        ctl.beginRoomReport(QStringLiteral("!general:mock.local"));
+        QVariantMap draft = ctl.reportDraft();
+        QCOMPARE(draft.value(QStringLiteral("target")).toString(),
+                 QStringLiteral("General"));
+        QCOMPARE(draft.value(QStringLiteral("targetPreview")).toString(),
+                 QStringLiteral("!general:mock.local"));
+        ctl.cancelReport();
+
+        ctl.beginUserReport(QStringLiteral("@bob:mock.local"),
+                            QStringLiteral("!general:mock.local"));
+        draft = ctl.reportDraft();
+        QCOMPARE(draft.value(QStringLiteral("target")).toString(),
+                 QStringLiteral("Bob"));
+        QCOMPARE(draft.value(QStringLiteral("targetPreview")).toString(),
+                 QStringLiteral("@bob:mock.local"));
+        ctl.cancelReport();
+
+        ctl.setEvidenceSource([](const QString &, const QString &eventId) {
+            ReportEvidenceItem item;
+            item.eventId = eventId;
+            item.permalink = QStringLiteral("https://m/") + eventId;
+            item.sender = kTroll;
+            item.senderName = QStringLiteral("Troll");
+            item.preview = QStringLiteral("Troll: bad words");
+            item.text = QStringLiteral("bad words");
+            return QList<ReportEvidenceItem>{ item };
+        });
+        ctl.beginMessageReport(kRoom, kEvent);
+        draft = ctl.reportDraft();
+        QCOMPARE(draft.value(QStringLiteral("target")).toString(),
+                 QStringLiteral("Troll"));
+        QCOMPARE(draft.value(QStringLiteral("targetId")).toString(), kTroll);
+        QCOMPARE(draft.value(QStringLiteral("targetPreview")).toString(),
+                 QStringLiteral("Troll: bad words"));
     }
 
     void unsupportedRoomReportExplainsAndKeepsTheDraftForRetry()

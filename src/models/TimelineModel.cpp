@@ -4087,6 +4087,12 @@ QVariantMap TimelineModel::messageDetails(const QString &eventId) const
     details.insert(QStringLiteral("delivery"), delivery);
     details.insert(QStringLiteral("encryption"), encryption);
     details.insert(QStringLiteral("decryption"), decryption);
+    // Untranslated facts: translated display strings must not drive logic.
+    details.insert(QStringLiteral("sent"),
+                   !event->isLocalEcho
+                       && event->status == TimelineEvent::Sent);
+    details.insert(QStringLiteral("isEncrypted"), event->isEncrypted);
+    details.insert(QStringLiteral("undecryptable"), event->undecryptable);
     details.insert(QStringLiteral("redacted"), event->redacted);
     details.insert(QStringLiteral("replyTargetId"), event->replyToEventId);
     details.insert(QStringLiteral("threadRootId"), event->threadRootId);

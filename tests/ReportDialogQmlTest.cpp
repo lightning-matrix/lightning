@@ -496,6 +496,35 @@ private Q_SLOTS:
         QCOMPARE(mock->mockReportCallCount, 1);
     }
 
+    void evidencePreviewIsPlainText()
+    {
+        m_app->moderation()->setEvidenceSource(
+            [](const QString &, const QString &eventId) {
+                QList<ReportEvidenceItem> items;
+                ReportEvidenceItem item;
+                item.eventId = eventId;
+                item.permalink = QStringLiteral("https://m/") + eventId;
+                item.sender = QStringLiteral("@troll:mock.local");
+                item.senderName = QStringLiteral("Troll");
+                item.preview = QStringLiteral("<b>bold</b>");
+                item.text = QStringLiteral("<b>bold</b>");
+                items.append(item);
+                return items;
+            });
+        m_app->moderation()->beginMessageReport(
+            QStringLiteral("!room:mock.local"),
+            QStringLiteral("$event:mock.local"));
+        m_app->moderation()->setCategory(QStringLiteral("spam"));
+        setStep(1);
+
+        auto *preview = findVisual(content(),
+                                   QStringLiteral("reportEvidencePreview"));
+        QVERIFY2(preview, "the evidence checklist has no preview label");
+        QCOMPARE(preview->property("textFormat").toInt(), int(Qt::PlainText));
+        QCOMPARE(preview->property("text").toString(),
+                 QStringLiteral("<b>bold</b>"));
+    }
+
     void theStateReasonIsNamed()
     {
         QVariant value;

@@ -4,6 +4,8 @@
 #include "matrix/TimelineEvent.h"
 #include "models/TimelineModel.h"
 
+#include <QScopeGuard>
+#include <QTranslator>
 #include <QtTest/QtTest>
 
 #include <algorithm>
@@ -29,6 +31,27 @@ TimelineEvent textEvent(const QString &eventId, const QString &roomId,
     event.timestamp = QDateTime::fromMSecsSinceEpoch(1700000000000);
     return event;
 }
+
+class TimelineModelTranslator : public QTranslator
+{
+public:
+    QString translate(const char *context, const char *sourceText,
+                      const char *disambiguation = nullptr,
+                      int n = -1) const override
+    {
+        Q_UNUSED(disambiguation);
+        Q_UNUSED(n);
+        if (qstrcmp(context, "TimelineModel") != 0)
+            return {};
+        const QString source = QString::fromUtf8(sourceText);
+        if (source == QStringLiteral("Sent")
+            || source == QStringLiteral("Encrypted")
+            || source == QStringLiteral("Decrypted")
+            || source == QStringLiteral("Unable to decrypt"))
+            return QStringLiteral("translated-") + source;
+        return {};
+    }
+};
 
 class FakeClient : public MatrixClient
 {
@@ -248,6 +271,39 @@ private Q_SLOTS:
         QVERIFY2(found->permalink.isEmpty(),
                  "an excluded empty-id row still carries an outgoing link");
         QVERIFY(!found->preview.isEmpty());
+    }
+
+    void classificationIgnoresTranslatedDetails()
+    {
+        TimelineModelTranslator translator;
+        QCoreApplication::installTranslator(&translator);
+        const auto removeTranslator = qScopeGuard([&translator] {
+            QCoreApplication::removeTranslator(&translator);
+        });
+
+        FakeClient client;
+        TimelineEvent secret = textEvent(kReply, kRoom,
+                                         QStringLiteral("secret words"));
+        secret.isEncrypted = true;
+        secret.isDecrypted = true;
+        client.timelines.insert(kRoom, { secret });
+        TimelineModel model;
+        model.setClient(&client);
+        model.setRoomId(kRoom);
+
+        const QVariantMap details = model.messageDetails(kReply);
+        QCOMPARE(details.value(QStringLiteral("delivery")).toString(),
+                 QStringLiteral("translated-Sent"));
+        QCOMPARE(details.value(QStringLiteral("encryption")).toString(),
+                 QStringLiteral("translated-Encrypted"));
+
+        const QList<ReportEvidenceItem> items =
+            report::collectEvidence({ &model }, kRoom, kReply);
+        QCOMPARE(items.size(), 1);
+        QVERIFY2(items.first().includable,
+                 "a translated delivery label excluded a sent message");
+        QVERIFY2(items.first().encrypted,
+                 "a translated encryption label dropped the encrypted flag");
     }
 
     void anExcludedRowKeepsNoQuotableText()

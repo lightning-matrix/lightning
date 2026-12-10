@@ -30,6 +30,7 @@ ReportEvidenceItem itemFromUnidentifiedRow(TimelineModel *model, int row)
     const QString senderName =
         model->data(model->index(row, 0),
                     TimelineModel::SenderDisplayNameRole).toString();
+    item.senderName = senderName;
     const bool localEcho =
         model->data(model->index(row, 0),
                     TimelineModel::IsLocalEchoRole).toBool();
@@ -47,27 +48,24 @@ ReportEvidenceItem itemFromModel(TimelineModel *model, const QString &eventId)
     item.eventId = eventId;
     item.permalink = model->messagePermalink(eventId);
     item.sender = details.value(QStringLiteral("senderId")).toString();
+    item.senderName = details.value(QStringLiteral("senderName")).toString();
     const QString media =
         mediaPlaceholder(details.value(QStringLiteral("eventType")).toString());
     // replyPreviewForEvent keeps spoilers masked even after the local view
     // revealed them, and a media caption must never become report text.
     const QString body = model->replyPreviewForEvent(eventId);
     item.text = media.isEmpty() ? body : media;
-    item.encrypted =
-        details.value(QStringLiteral("encryption")).toString()
-        == QLatin1String("Encrypted");
+    item.encrypted = details.value(QStringLiteral("isEncrypted")).toBool();
     if (details.isEmpty()) {
         item.includable = false;
         item.reason = QStringLiteral("state");
     } else if (details.value(QStringLiteral("redacted")).toBool()) {
         item.includable = false;
         item.reason = QStringLiteral("removed");
-    } else if (details.value(QStringLiteral("decryption")).toString()
-               == QLatin1String("Unable to decrypt")) {
+    } else if (details.value(QStringLiteral("undecryptable")).toBool()) {
         item.includable = false;
         item.reason = QStringLiteral("not_decrypted");
-    } else if (details.value(QStringLiteral("delivery")).toString()
-               != QLatin1String("Sent")) {
+    } else if (!details.value(QStringLiteral("sent")).toBool()) {
         item.includable = false;
         item.reason = QStringLiteral("not_sent");
     } else if (item.text.isEmpty()) {
