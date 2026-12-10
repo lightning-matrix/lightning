@@ -725,14 +725,26 @@ QVariantList AiController::models(const QString &capability) const
         map.insert(QStringLiteral("minEngineVersion"), info.minEngineVersion);
         map.insert(QStringLiteral("imported"), info.imported);
         map.insert(QStringLiteral("recommended"), info.recommended);
-        map.insert(QStringLiteral("state"),
-                   info.state == ModelInfo::State::Installed
-                       ? QStringLiteral("installed")
-                       : info.state == ModelInfo::State::Downloading
-                         ? QStringLiteral("downloading")
-                         : info.state == ModelInfo::State::Failed
-                           ? QStringLiteral("failed")
-                           : QStringLiteral("available"));
+        QString state = info.state == ModelInfo::State::Installed
+            ? QStringLiteral("installed")
+            : info.state == ModelInfo::State::Downloading
+                ? QStringLiteral("downloading")
+                : info.state == ModelInfo::State::Failed
+                    ? QStringLiteral("failed")
+                    : QStringLiteral("available");
+        const auto admission = m_modelAdmissions.constFind(info.id);
+        if (admission != m_modelAdmissions.constEnd()) {
+            map.insert(QStringLiteral("downloadState"), admission->state);
+            map.insert(QStringLiteral("downloadReason"), admission->reason);
+            map.insert(QStringLiteral("downloadRequiresRetry"),
+                       admission->requiresRetry);
+            if (admission->state == QLatin1String("paused"))
+                state = QStringLiteral("failed");
+            else if (admission->state == QLatin1String("held")
+                     || admission->state == QLatin1String("downloading"))
+                state = QStringLiteral("downloading");
+        }
+        map.insert(QStringLiteral("state"), state);
         map.insert(QStringLiteral("compatibility"), info.compatibility);
         result.append(map);
     }
@@ -821,7 +833,6 @@ bool AiController::canRunInView(const QString &capability, const QString &roomId
 {
     const auto cap = capabilityFromId(capability);
     if (!cap || m_admissionBlocked || m_retiring
-        || (m_policy && m_accountId.isEmpty())
         || availabilityFor(*cap) != QLatin1String("ready"))
         return false;
     const auto it = m_preparers.constFind(*cap);
@@ -836,7 +847,6 @@ bool AiController::canRunForEventInView(
 {
     const auto cap = capabilityFromId(capability);
     if (!cap || m_admissionBlocked || m_retiring || !m_captureSource
-        || (m_policy && m_accountId.isEmpty())
         || availabilityFor(*cap) != QLatin1String("ready"))
         return false;
     const auto preparer = m_preparers.value(*cap);

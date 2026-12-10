@@ -290,8 +290,7 @@ void AiJobManager::startJob(quint64 jobId)
 
     const auto loaded = m_loaded.value(runtime);
     if (loaded.first == capability && loaded.second == paths
-        && (!qobject_cast<AiRuntimeClient *>(runtime)
-            || runtime->loadedModel() == paths.first())) {
+        && runtime->loadedModel() == paths.first()) {
         runJob(runtime, jobId);
         return;
     }
@@ -742,7 +741,11 @@ int AiJobManager::queuedCount(Capability capability) const
 
 bool AiJobManager::isRunning(quint64 jobId) const
 {
-    return isAdmitted(jobId);
+    for (auto it = m_running.constBegin(); it != m_running.constEnd(); ++it) {
+        if (it.value() == jobId)
+            return true;
+    }
+    return false;
 }
 
 bool AiJobManager::isAdmitted(quint64 jobId) const

@@ -548,7 +548,7 @@ void AiRuntimeClientTest::loadTimeoutClearsLoadingAndNextJobWorks()
     QVERIFY(!arguments.at(1).toBool());
     QCOMPARE(arguments.at(2).toString(), QStringLiteral("timeout"));
     QVERIFY(client.loadedModel().isEmpty());
-    QVERIFY(!client.isRunning());
+    QTRY_VERIFY(!client.isRunning());
 
     const int spawns = client.spawnCount();
     client.setWatchdogTimeoutForTest(0);

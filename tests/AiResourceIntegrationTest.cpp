@@ -72,26 +72,31 @@ public:
             emit helloFinished(lastHelloId, true, helloValue());
     }
     quint64 probe(const QString &, Capability) override { return 0; }
-    quint64 load(const QString &, Capability, int) override
+    quint64 load(const QString &path, Capability, int) override
     {
         const quint64 id = ++m_nextLoad;
         loads.append(id);
         if (staleReplyDuringLoad)
             emit loadFinished(id + 1000, false, QStringLiteral("stale_load"));
-        if (autoFinishLoad)
+        if (autoFinishLoad) {
+            m_loadedModel = loadOk ? path : QString();
             emit loadFinished(id, loadOk, loadError);
-        else
+        } else {
             pendingLoads.append(id);
+            m_pendingPath = path;
+        }
         return id;
     }
     void ackLoad(bool ok = true)
     {
         if (pendingLoads.isEmpty())
             return;
+        m_loadedModel = ok ? m_pendingPath : QString();
         emit loadFinished(pendingLoads.takeFirst(), ok,
                           ok ? QString() : QStringLiteral("load_failed"));
     }
-    void emitExited() { emit exited(); }
+    QString loadedModel() const override { return m_loadedModel; }
+    void emitExited() { m_loadedModel.clear(); emit exited(); }
     void run(quint64 jobId, const JobRequest &request) override
     {
         runs.append(qMakePair(jobId, request));
@@ -126,6 +131,8 @@ public:
         lastHelloId = 0;
         loadOk = true;
         loadError.clear();
+        m_loadedModel.clear();
+        m_pendingPath.clear();
     }
 
     QList<QPair<quint64, JobRequest>> runs;
@@ -144,6 +151,8 @@ public:
 private:
     quint64 m_nextRequest = 0;
     quint64 m_nextLoad = 0;
+    QString m_loadedModel;
+    QString m_pendingPath;
 };
 
 class ResourceFactory final : public AiRuntimeFactory
