@@ -249,16 +249,16 @@ private Q_SLOTS:
         QVERIFY2(makeScene(h.player, scene, &app), "the shared video scene did not load");
         QVERIFY(scene.warnings.isEmpty());
         QVERIFY(QMetaObject::invokeMethod(scene.root.get(), "openShared"));
-        QTRY_VERIFY(callBool(scene.overlay, "overlayOpened"));
+        QTRY_VERIFY(callBool(scene.root.get(), "overlayOpened"));
         QVERIFY(QMetaObject::invokeMethod(
             scene.root.get(), "setOverlayMediaKey",
             Q_ARG(QVariant, QVariant(QStringLiteral("$video:example.org")))));
 
         bridge.invalidateEvent(ROOM, QStringLiteral("$other:example.org"));
-        QVERIFY(callBool(scene.overlay, "overlayOpened"));
+        QVERIFY(callBool(scene.root.get(), "overlayOpened"));
 
         bridge.invalidateEvent(ROOM, QStringLiteral("$video:example.org"));
-        QTRY_VERIFY(!callBool(scene.overlay, "overlayOpened"));
+        QTRY_VERIFY(!callBool(scene.root.get(), "overlayOpened"));
     }
 
     void aDetachedViewCanBindAndReattach()
