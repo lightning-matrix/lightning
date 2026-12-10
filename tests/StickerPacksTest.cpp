@@ -45,7 +45,7 @@ public:
     QString lastFetchRoom;
     quint64 lastFetchOp = 0;
     quint64 lastSaveOp = 0;
-    QString sendRoom, sendRoot, sendUrl, sendBody, sendMime, sendReply;
+    QString sendRoom, sendRoot, sendUrl, sendBody, sendMime, sendReplyTarget;
     quint64 sendWidth = 0, sendHeight = 0, sendSize = 0;
     QString saveShortcode, saveUrl, saveBody, saveMime, saveUsage;
     int uploadCalls = 0;
@@ -165,7 +165,7 @@ public:
         sendWidth = width;
         sendHeight = height;
         sendSize = size;
-        sendReply = replyToEventId;
+        sendReplyTarget = replyToEventId;
     }
     int roomsSetCalls = 0;
     QString roomsSetRoom, roomsSetKey, roomsSetNs;
@@ -626,7 +626,7 @@ private Q_SLOTS:
         QCOMPARE(client.sendCalls, 1);
         QCOMPARE(client.sendRoom, kRoom);
         QVERIFY(client.sendRoot.isEmpty());
-        QVERIFY(client.sendReply.isEmpty());
+        QVERIFY(client.sendReplyTarget.isEmpty());
         QCOMPARE(client.sendUrl, kMxcA);
         QCOMPARE(client.sendBody, QStringLiteral("cat"));
         QCOMPARE(client.sendMime, QStringLiteral("image/png"));
@@ -646,7 +646,7 @@ private Q_SLOTS:
         manager.sendToThread(kRoom, root, manager.images()->get(0));
         QCOMPARE(client.sendCalls, 1);
         QCOMPARE(client.sendRoot, root);
-        QVERIFY(client.sendReply.isEmpty());
+        QVERIFY(client.sendReplyTarget.isEmpty());
 
         manager.sendToThread(kRoom, QString(), manager.images()->get(0));
         QCOMPARE(client.sendCalls, 1);
@@ -664,12 +664,12 @@ private Q_SLOTS:
         manager.sendToRoom(kRoom, manager.images()->get(0), target);
         QCOMPARE(client.sendCalls, 1);
         QVERIFY(client.sendRoot.isEmpty());
-        QCOMPARE(client.sendReply, target);
+        QCOMPARE(client.sendReplyTarget, target);
 
         manager.sendToThread(kRoom, root, manager.images()->get(0), target);
         QCOMPARE(client.sendCalls, 2);
         QCOMPARE(client.sendRoot, root);
-        QCOMPARE(client.sendReply, target);
+        QCOMPARE(client.sendReplyTarget, target);
 
         const auto read = [](const QString &name) {
             QFile f(QFileInfo(QString::fromUtf8(__FILE__)).dir().filePath(
