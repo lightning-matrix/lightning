@@ -398,17 +398,24 @@ private slots:
 
     void theOpenedMemberReceivesKeyboardFocus()
     {
-        QVERIFY(openReview(QStringLiteral("@bob:example.org")));
-        const auto focusedName = [this] {
+        const auto focusedMember = [this]() -> QString {
             auto *item = m_window->activeFocusItem();
-            return item ? item->objectName() : QString();
+            if (!item || item->objectName() != QLatin1String("identityVerifyButton"))
+                return {};
+            for (auto *parent = item->parentItem(); parent; parent = parent->parentItem()) {
+                const auto userId = parent->property("userId");
+                if (userId.isValid())
+                    return userId.toString();
+            }
+            return {};
         };
-        QTRY_COMPARE(focusedName(), QStringLiteral("identityVerifyButton"));
+        QVERIFY(openReview(QStringLiteral("@bob:example.org")));
+        QTRY_COMPARE(focusedMember(), QStringLiteral("@bob:example.org"));
         QTest::keyClick(m_window, Qt::Key_Return);
         QTRY_COMPARE(m_app->lastVerifyUser, QStringLiteral("@bob:example.org"));
 
         QVERIFY(openReview(QStringLiteral("@alice:example.org")));
-        QTRY_COMPARE(focusedName(), QStringLiteral("identityVerifyButton"));
+        QTRY_COMPARE(focusedMember(), QStringLiteral("@alice:example.org"));
         QTest::keyClick(m_window, Qt::Key_Return);
         QTRY_COMPARE(m_app->lastVerifyUser, QStringLiteral("@alice:example.org"));
     }
