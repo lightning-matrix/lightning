@@ -645,7 +645,9 @@ bool RustSdkMatrixClient::ensureRustHandleForStorePath(const QString &storePath,
 
     // A handle/event queue is never reused across login generations, which is
     // what makes stale async callbacks unobservable.
+    const bool keepPendingRoute = m_usePendingRouteForNextHandle;
     releaseRustHandle();
+    m_usePendingRouteForNextHandle = keepPendingRoute;
 
     qCInfo(lcRust) << "Rust SDK store path resolved"
                    << "base=" << matrix::app_data::primaryRoot()
@@ -1492,7 +1494,6 @@ void RustSdkMatrixClient::releaseRustHandle()
     m_storePath.clear();
     m_mediaKeyOutcome.clear();
     m_networkRouteActive = false;
-    m_usePendingRouteForNextHandle = false;
     setMediaKeepState({});
     m_timelineTrackers.clear();
     m_identityWarningsBindings.clear();

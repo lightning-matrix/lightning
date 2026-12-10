@@ -187,6 +187,8 @@ private:
     qint64 m_abandonedLoginBoundMs = 150 * 1000;
     bool m_discoveryDeferred = false;
     QString m_deferredDiscovery;
+    bool m_forcedDiscoveryPending = false;
+    QString m_forcedDiscoveryFor;
     bool m_ignoreDiscoveryReplies = false;
     QString m_detailsFor;
     QVariantMap m_details;

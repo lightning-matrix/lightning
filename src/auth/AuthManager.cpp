@@ -106,6 +106,11 @@ AuthManager::AuthManager(MatrixClient *client, QObject *parent)
         m_discoveryState = (m_serverPassword || m_serverOauth || m_serverSso)
             ? QStringLiteral("done") : QStringLiteral("failed");
         Q_EMIT discoveryChanged();
+        if (m_forcedDiscoveryPending && m_forcedDiscoveryFor == homeserver) {
+            m_forcedDiscoveryPending = false;
+            m_forcedDiscoveryFor.clear();
+            discoverAuthMethods(homeserver, true);
+        }
     });
 
     connect(m_client, &MatrixClient::ssoProvidersReceived, this,
@@ -365,9 +370,22 @@ void AuthManager::discoverAuthMethods(const QString &homeserver, bool force)
         return;
     }
     const QString hs = normalizedServerAddress(typed);
+    if (hs != m_forcedDiscoveryFor) {
+        m_forcedDiscoveryPending = false;
+        m_forcedDiscoveryFor.clear();
+    }
     if (!hs.isEmpty() && hs == m_discoveredHomeserver
-        && (m_discoveryState == QLatin1String("probing")
-            || (m_discoveryState == QLatin1String("done") && !force)))
+        && m_discoveryState == QLatin1String("probing")) {
+        // A forced re-check (the sign-in screen's proxy was just saved)
+        // cannot replace the probe in flight; run it when that one answers.
+        if (force) {
+            m_forcedDiscoveryPending = true;
+            m_forcedDiscoveryFor = hs;
+        }
+        return;
+    }
+    if (!hs.isEmpty() && hs == m_discoveredHomeserver
+        && m_discoveryState == QLatin1String("done") && !force)
         return;
     m_ignoreDiscoveryReplies = hs.isEmpty();
     if (hs != m_discoveredHomeserver)
@@ -386,6 +404,8 @@ void AuthManager::discoverAuthMethods(const QString &homeserver, bool force)
                        : hs.isEmpty()  ? QStringLiteral("failed")
                                        : QStringLiteral("probing");
     m_probingHomeserver = m_discoveryState == QLatin1String("probing") ? hs : QString();
+    m_forcedDiscoveryPending = false;
+    m_forcedDiscoveryFor.clear();
     // A backend that has no browser sign-in has nothing to ask either: it
     // signs in with a password (the mock and the HTTP backends).
     if (!hs.isEmpty() && !m_client->supportsOAuthLogin() && !m_client->supportsSsoLogin()) {
@@ -587,10 +607,12 @@ void AuthManager::runDeferredDiscovery()
         return;
     m_discoveryDeferred = false;
     const QString typed = std::exchange(m_deferredDiscovery, QString());
-    if (normalizedServerAddress(typed) == m_discoveredHomeserver
-        && m_discoveryState == QLatin1String("done"))
+    const QString hs = normalizedServerAddress(typed);
+    const bool forced = m_forcedDiscoveryPending && m_forcedDiscoveryFor == hs;
+    if (hs == m_discoveredHomeserver && m_discoveryState == QLatin1String("done")
+        && !forced)
         return;
-    discoverAuthMethods(typed);
+    discoverAuthMethods(typed, forced);
 }
 
 void AuthManager::requestMissingSsoProviders()

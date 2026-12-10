@@ -206,6 +206,12 @@ pub(crate) fn client_for_builder(
     }
 }
 
+pub(crate) fn failure_kind_or(route_of: &Path, detail: &str, fallback: &str) -> String {
+    failure_kind(route_of, detail)
+        .map(str::to_owned)
+        .unwrap_or_else(|| fallback.to_owned())
+}
+
 pub(crate) const BLOCKED_BY_ROUTE: &str = "blocked_by_route";
 
 pub(crate) fn proxy_reachable(route: &RouteConfig) -> bool {
@@ -455,6 +461,31 @@ mod tests {
             Some("server_unreachable_via_proxy")
         );
         set(22, &alive, None);
+    }
+
+    #[test]
+    fn failure_kind_or_keeps_the_fallback_without_a_route_or_transport_failure() {
+        let none = PathBuf::from("/tmp/route-test-failure-or-none");
+        assert_eq!(
+            failure_kind_or(&none, "error sending request", "connect"),
+            "connect"
+        );
+        let dead_listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let dead_port = dead_listener.local_addr().unwrap().port();
+        drop(dead_listener);
+        let dead = PathBuf::from("/tmp/route-test-failure-or-dead");
+        set(26, &dead, parse(&format!(
+            r#"{{"state":"configured","kind":"http","host":"127.0.0.1","port":{dead_port}}}"#
+        )).unwrap());
+        assert_eq!(
+            failure_kind_or(&dead, "error sending request for url (http://example.org/)", "connect"),
+            "proxy_unreachable"
+        );
+        assert_eq!(
+            failure_kind_or(&dead, "the server refused the sign-in", "other"),
+            "other"
+        );
+        set(26, &dead, None);
     }
 
     #[test]

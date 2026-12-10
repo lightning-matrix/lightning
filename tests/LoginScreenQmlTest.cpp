@@ -766,6 +766,23 @@ private slots:
         QCOMPARE(m_client->discoveries.last(), kServer);
     }
 
+    void aForcedRecheckWhileProbingRunsWhenTheProbeAnswers()
+    {
+        // init() already started the first probe for kServer.
+        QCOMPARE(m_client->discoveries.size(), 1);
+        m_auth->discoverAuthMethods(kServer, true);
+        QCOMPARE(m_client->discoveries.size(), 1);
+
+        m_client->answer(kServer, true, false, false);
+        QCoreApplication::processEvents();
+        QCOMPARE(m_client->discoveries.size(), 2);
+        QCOMPARE(m_client->discoveries.last(), kServer);
+
+        m_client->answer(kServer, true, false, false);
+        QCoreApplication::processEvents();
+        QCOMPARE(m_client->discoveries.size(), 2);
+    }
+
     void textThatIsNotAnAddressIsNotAsked()
     {
         m_client->answer(kServer, true, false, false);

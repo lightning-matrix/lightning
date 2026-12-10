@@ -156,13 +156,18 @@ pub unsafe extern "C" fn mx_rust_sso_begin(
                         enqueue(&events, json!({ "type": "sso_url", "url": url }));
                     }
                     Err(err) => {
+                        let reason = crate::route::failure_kind_or(
+                            &route_of,
+                            &err.to_string(),
+                            &sdk_failure_reason(&err),
+                        );
                         drop(client);
                         enqueue(
                             &events,
                             json!({
                                 "type": "sso_failed",
                                 "stage": "begin",
-                                "reason": sdk_failure_reason(&err),
+                                "reason": reason,
                                 "message": "This homeserver did not provide an \
                                             SSO sign-in address.",
                             }),

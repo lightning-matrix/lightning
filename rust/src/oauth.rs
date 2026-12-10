@@ -359,7 +359,11 @@ pub unsafe extern "C" fn mx_rust_oauth_discover(
                     }
                 };
 
-                let metadata = client.oauth().server_metadata().await.ok();
+                let (metadata, metadata_error) =
+                    match client.oauth().server_metadata().await {
+                        Ok(metadata) => (Some(metadata), None),
+                        Err(err) => (None, Some(err.to_string())),
+                    };
                 let oauth_supported = metadata.is_some();
                 let oauth_can_create = metadata.as_ref().is_some_and(|m| {
                     m.prompt_values_supported
@@ -373,20 +377,32 @@ pub unsafe extern "C" fn mx_rust_oauth_discover(
                     .map(|uri| uri.to_string())
                     .unwrap_or_default();
 
-                let (password, sso) = match client.matrix_auth().get_login_types().await {
-                    Ok(response) => {
-                        let mut password = false;
-                        let mut sso = false;
-                        for flow in &response.flows {
-                            match flow {
-                                LoginType::Password(_) => password = true,
-                                LoginType::Sso(_) => sso = true,
-                                _ => {}
+                let (password, sso, login_types_error) =
+                    match client.matrix_auth().get_login_types().await {
+                        Ok(response) => {
+                            let mut password = false;
+                            let mut sso = false;
+                            for flow in &response.flows {
+                                match flow {
+                                    LoginType::Password(_) => password = true,
+                                    LoginType::Sso(_) => sso = true,
+                                    _ => {}
+                                }
                             }
+                            (password, sso, None)
                         }
-                        (password, sso)
+                        Err(err) => (false, false, Some(err.to_string())),
+                    };
+
+                // Both probes failing means the server could not be reached
+                // at all: say so (error non-null) and name the proxy leg.
+                let (error, route_failure) = match (&metadata_error, &login_types_error) {
+                    (Some(metadata_err), Some(login_err)) => {
+                        let detail = format!("{metadata_err}; {login_err}");
+                        let kind = crate::route::failure_kind(&route_of, &detail);
+                        (serde_json::Value::String(detail), kind)
                     }
-                    Err(_) => (false, false),
+                    _ => (serde_json::Value::Null, None),
                 };
 
                 enqueue(
@@ -400,7 +416,8 @@ pub unsafe extern "C" fn mx_rust_oauth_discover(
                         "resolved_homeserver": client.homeserver().to_string(),
                         "oauth_can_create": oauth_can_create,
                         "account_management_uri": account_management_uri,
-                        "error": serde_json::Value::Null,
+                        "error": error,
+                        "route_failure": route_failure,
                     }),
                 );
             });
