@@ -678,9 +678,9 @@ mod tests {
         assert!(batcher.flush_due(start + Duration::from_millis(300)));
 
         let mut batcher = EditBatcher::default();
-        for step in 0..10u64 {
+        for at in [0u64, 800, 1_750] {
             batcher
-                .push(vec![step as u8], start + Duration::from_millis(step * 200))
+                .push(vec![at as u8], start + Duration::from_millis(at))
                 .unwrap();
         }
         assert!(!batcher.flush_due(start + Duration::from_millis(1_999)));
