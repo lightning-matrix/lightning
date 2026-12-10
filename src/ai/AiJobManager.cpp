@@ -289,8 +289,13 @@ void AiJobManager::startJob(quint64 jobId)
     }
 
     const auto loaded = m_loaded.value(runtime);
-    if (loaded.first == capability && loaded.second == paths
-        && runtime->loadedModel() == paths.first()) {
+    const QString actualModel = runtime->loadedModel();
+    // A process runtime reports empty while it stops; the exit signal invalidates
+    // the cached load instead.
+    const bool modelMatches = actualModel.isEmpty()
+        ? qobject_cast<AiRuntimeClient *>(runtime) != nullptr
+        : actualModel == paths.first();
+    if (loaded.first == capability && loaded.second == paths && modelMatches) {
         runJob(runtime, jobId);
         return;
     }
