@@ -57,15 +57,23 @@ public:
             return 0;
         }
         sendOp = nextOp++;
+        sendOps.append(sendOp);
         return sendOp;
     }
 
     void finish(quint64 op, MatrixClient::ProductEventKind kind, bool ok,
                 bool shared, const QString &stage,
                 const QString &eventId = QString(),
-                const QString &category = QString())
+                const QString &category = QString(),
+                const QString &documentIdOverride = QString())
     {
-        Q_EMIT productEventFinished(op, int(kind), lastRoom, lastDocUuid,
+        const QString echoed =
+            !documentIdOverride.isEmpty()
+                ? documentIdOverride
+                : kind == MatrixClient::ProductEventKind::Document
+                      ? lastDocUuid
+                      : lastRoot.isEmpty() ? lastDocUuid : lastRoot;
+        Q_EMIT productEventFinished(op, int(kind), lastRoom, echoed,
                                     QString(), 0, ok, shared, stage, eventId,
                                     category);
     }
@@ -82,6 +90,7 @@ public:
     QString lastActor;
     QString lastInit;
     QString lastRoot;
+    QList<quint64> sendOps;
     QList<QStringList> batches;
     bool failNextSend = false;
 };
@@ -187,6 +196,182 @@ private Q_SLOTS:
                       true, true, QStringLiteral("sent"), kRoot);
         QCOMPARE(client.sendCalls, 1);
         QCOMPARE(controller.status(), QStringLiteral("failed"));
+    }
+
+    void bufferedEditsReadSavingAndSentDoesNotReportSharedWhileBuffered()
+    {
+        FakeDocumentClient client;
+        DocumentController controller;
+        controller.setClient(&client);
+        controller.createDocument(kRoom, QStringLiteral("Notes"),
+                                  change("init"));
+        client.finish(client.createOp, MatrixClient::ProductEventKind::Document,
+                      true, true, QStringLiteral("sent"), kRoot);
+        QCOMPARE(controller.status(), QStringLiteral("shared"));
+
+        QVERIFY(controller.appendEdits({ change("one") }));
+        QCOMPARE(controller.status(), QStringLiteral("saving"));
+        QCOMPARE(controller.pendingBatches(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(client.sendCalls, 1, 2000);
+        const quint64 firstOp = client.sendOps.at(0);
+        QCOMPARE(controller.pendingBatches(), 1);
+
+        QVERIFY(controller.appendEdits({ change("two") }));
+        QCOMPARE(controller.status(), QStringLiteral("saving"));
+        QCOMPARE(controller.pendingBatches(), 2);
+
+        client.finish(firstOp, MatrixClient::ProductEventKind::DocumentChange,
+                      true, true, QStringLiteral("sent"),
+                      QStringLiteral("$one:example.org"));
+        QCOMPARE(controller.status(), QStringLiteral("saving"));
+        QTRY_COMPARE_WITH_TIMEOUT(client.sendCalls, 2, 2000);
+        QCOMPARE(controller.pendingBatches(), 1);
+
+        client.finish(client.sendOps.at(1),
+                      MatrixClient::ProductEventKind::DocumentChange, true,
+                      true, QStringLiteral("sent"),
+                      QStringLiteral("$two:example.org"));
+        QCOMPARE(controller.status(), QStringLiteral("shared"));
+    }
+
+    void closeFlushesBufferedEditsBeforeTimers()
+    {
+        FakeDocumentClient client;
+        DocumentController controller;
+        controller.setClient(&client);
+        controller.createDocument(kRoom, QStringLiteral("Notes"),
+                                  change("init"));
+        client.finish(client.createOp, MatrixClient::ProductEventKind::Document,
+                      true, true, QStringLiteral("sent"), kRoot);
+
+        const QString edit = change("one");
+        QVERIFY(controller.appendEdits({ edit }));
+        QCOMPARE(client.sendCalls, 0);
+
+        controller.close();
+        QCOMPARE(client.sendCalls, 1);
+        QCOMPARE(client.batches.first(), QStringList{ edit });
+        QCOMPARE(controller.status(), QStringLiteral("unavailable"));
+        QVERIFY(controller.documentId().isEmpty());
+    }
+
+    void refusedRestoresExactBytesAndFlushResendsOnce()
+    {
+        FakeDocumentClient client;
+        DocumentController controller;
+        controller.setClient(&client);
+        controller.createDocument(kRoom, QStringLiteral("Notes"),
+                                  change("init"));
+        client.finish(client.createOp, MatrixClient::ProductEventKind::Document,
+                      true, true, QStringLiteral("sent"), kRoot);
+
+        const QString edit = change("one");
+        QVERIFY(controller.appendEdits({ edit }));
+        controller.flush();
+        QCOMPARE(client.sendCalls, 1);
+        const quint64 firstOp = client.sendOps.at(0);
+
+        client.finish(firstOp, MatrixClient::ProductEventKind::DocumentChange,
+                      false, false, QStringLiteral("refused"), QString(),
+                      QStringLiteral("unavailable"));
+        QCOMPARE(client.sendCalls, 1);
+        QCOMPARE(controller.status(), QStringLiteral("failed"));
+        QCOMPARE(controller.pendingBatches(), 1);
+
+        controller.flush();
+        QCOMPARE(client.sendCalls, 2);
+        QCOMPARE(client.batches.at(1), client.batches.at(0));
+        QCOMPARE(client.batches.at(1), QStringList{ edit });
+
+        client.finish(client.sendOps.at(1),
+                      MatrixClient::ProductEventKind::DocumentChange, true,
+                      false, QStringLiteral("queued"));
+        QCOMPARE(controller.status(), QStringLiteral("saved_locally"));
+    }
+
+    void backpressureStopsAtTheInFlightBoundAndResumesOnSent()
+    {
+        FakeDocumentClient client;
+        DocumentController controller;
+        controller.setClient(&client);
+        controller.createDocument(kRoom, QStringLiteral("Notes"),
+                                  change("init"));
+        client.finish(client.createOp, MatrixClient::ProductEventKind::Document,
+                      true, true, QStringLiteral("sent"), kRoot);
+
+        QStringList many;
+        const QString edit = change("abcd");
+        for (int i = 0; i < 300; ++i)
+            many.append(edit);
+        QVERIFY(controller.appendEdits(many));
+        controller.flush();
+        QCOMPARE(client.sendCalls, 32);
+        QCOMPARE(controller.status(), QStringLiteral("saving"));
+
+        QVERIFY(controller.appendEdits({ edit }));
+        controller.flush();
+        QCOMPARE(client.sendCalls, 32);
+        QCOMPARE(controller.status(), QStringLiteral("saving"));
+
+        client.finish(client.sendOps.at(0),
+                      MatrixClient::ProductEventKind::DocumentChange, true,
+                      true, QStringLiteral("sent"),
+                      QStringLiteral("$first:example.org"));
+        QTRY_COMPARE_WITH_TIMEOUT(client.sendCalls, 33, 2000);
+        QCOMPARE(controller.status(), QStringLiteral("saving"));
+    }
+
+    void clientSwapResetsStateAndRejectsOldSent()
+    {
+        FakeDocumentClient first;
+        FakeDocumentClient second;
+        DocumentController controller;
+        controller.setClient(&first);
+        controller.createDocument(kRoom, QStringLiteral("Notes"),
+                                  change("init"));
+        const quint64 oldOp = first.createOp;
+        QCOMPARE(controller.status(), QStringLiteral("creating"));
+
+        controller.setClient(&second);
+        QCOMPARE(controller.status(), QStringLiteral("unavailable"));
+        QVERIFY(controller.documentId().isEmpty());
+        QCOMPARE(controller.pendingBatches(), 0);
+
+        second.finish(oldOp, MatrixClient::ProductEventKind::Document, true,
+                      true, QStringLiteral("sent"), kRoot);
+        QVERIFY(controller.documentId().isEmpty());
+        QCOMPARE(controller.status(), QStringLiteral("unavailable"));
+    }
+
+    void mismatchedDocumentIdIsRejected()
+    {
+        FakeDocumentClient client;
+        DocumentController controller;
+        controller.setClient(&client);
+        controller.createDocument(kRoom, QStringLiteral("Notes"),
+                                  change("init"));
+
+        client.finish(client.createOp, MatrixClient::ProductEventKind::Document,
+                      true, true, QStringLiteral("sent"), kRoot, QString(),
+                      QStringLiteral("$wrong:example.org"));
+        QVERIFY(!controller.canEdit());
+        QVERIFY(controller.documentId().isEmpty());
+        QCOMPARE(controller.status(), QStringLiteral("creating"));
+
+        client.finish(client.createOp, MatrixClient::ProductEventKind::Document,
+                      true, true, QStringLiteral("sent"), kRoot);
+        QVERIFY(controller.appendEdits({ change("one") }));
+        controller.flush();
+        client.finish(client.sendOps.at(0),
+                      MatrixClient::ProductEventKind::DocumentChange, true,
+                      false, QStringLiteral("queued"), QString(), QString(),
+                      QStringLiteral("$wrong:example.org"));
+        QCOMPARE(controller.status(), QStringLiteral("saving"));
+
+        client.finish(client.sendOps.at(0),
+                      MatrixClient::ProductEventKind::DocumentChange, true,
+                      false, QStringLiteral("queued"));
+        QCOMPARE(controller.status(), QStringLiteral("saved_locally"));
     }
 
     void splitBatchesHonoursEventLimits()

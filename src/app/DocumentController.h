@@ -30,7 +30,7 @@ public:
     QString status() const { return m_status; }
     bool canEdit() const;
     QString error() const { return m_error; }
-    int pendingBatches() const { return int(m_batches.size()); }
+    int pendingBatches() const;
 
     Q_INVOKABLE bool createDocument(const QString &roomId,
                                     const QString &title,
@@ -49,11 +49,16 @@ private:
     struct Batch {
         BatchKind kind = BatchKind::Change;
         BatchState state = BatchState::Saving;
+        QStringList changes;
+        bool admitted = false;
+        quint64 seq = 0;
     };
 
     static constexpr int kMaxBatchChanges = 8;
     static constexpr int kMaxBatchBytes = 32 * 1024;
     static constexpr int kMaxBufferedChanges = 1024;
+    // Well below the SDK queue's 512-request cap.
+    static constexpr int kMaxInFlightBatches = 32;
 
     void onProductEventFinished(quint64 opId, int kind,
                                 const QString &roomId,
@@ -64,6 +69,8 @@ private:
                                 const QString &eventId,
                                 const QString &category);
     void flushBuffered();
+    void resetState();
+    int bufferedBatchCount() const;
     void updateStatus();
     void setStatus(const QString &status, const QString &error = QString());
     static bool splitBatches(const QStringList &changes,
@@ -79,6 +86,8 @@ private:
     quint64 m_rootOp = 0;
     QHash<quint64, Batch> m_batches;
     QStringList m_buffer;
+    bool m_bufferFailed = false;
+    quint64 m_nextSeq = 0;
     QTimer m_idleTimer;
     QTimer m_maxTimer;
     QMetaObject::Connection m_finished;
