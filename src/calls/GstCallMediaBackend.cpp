@@ -75,6 +75,16 @@ QString cameraSwitchCategory(const QString &category)
     return QStringLiteral("start_failed");
 }
 
+struct SsrcLivenessCtx {
+    GstCallMediaBackend *backend = nullptr;
+    quintptr token = 0;
+};
+
+void freeSsrcLivenessCtx(gpointer data, GClosure *)
+{
+    delete static_cast<SsrcLivenessCtx *>(data);
+}
+
 // GStreamer calls back on its own threads; marshalled lambdas must never run
 // against a destroyed backend. The queued invocation uses the backend as
 // receiver, so anything in flight when it dies is dropped by Qt.
@@ -275,6 +285,9 @@ int opusPayloadTypeFromSdp(const QString &sdp)
 }
 
 constexpr int kDefaultVp8PayloadType = 96;
+// Two consecutive unchanged valid counter intervals warn; an unusable reply
+// is not an interval.
+constexpr int kStallStatsReportsBeforeWarning = 2;
 
 int vp8PayloadTypeFromSdp(const QString &sdp)
 {
@@ -696,6 +709,8 @@ struct StatsTotals {
     qint64 inboundLost = 0;
     quint64 outboundAudio = 0;
     quint64 inboundOther = 0;
+    bool inboundAudioObserved = false;
+    bool outboundAudioObserved = false;
 };
 
 gboolean addStat(GQuark, const GValue *value, gpointer data)
@@ -715,13 +730,17 @@ gboolean addStat(GQuark, const GValue *value, gpointer data)
     const bool video = g_strcmp0(kind, "video") == 0;
     guint64 packets = 0;
     if (type == GST_WEBRTC_STATS_INBOUND_RTP) {
-        if (gst_structure_has_field(s, "packets-received"))
-            gst_structure_get_uint64(s, "packets-received", &packets);
+        const bool hasPackets =
+            gst_structure_has_field(s, "packets-received")
+            && gst_structure_get_uint64(s, "packets-received", &packets);
         if (video) {
             totals->inboundOther += packets;
             return TRUE;
         }
-        totals->inboundAudio += packets;
+        if (hasPackets) {
+            totals->inboundAudio += packets;
+            totals->inboundAudioObserved = true;
+        }
         guint64 bytes = 0;
         if (gst_structure_has_field(s, "bytes-received")
             && gst_structure_get_uint64(s, "bytes-received", &bytes))
@@ -732,8 +751,10 @@ gboolean addStat(GQuark, const GValue *value, gpointer data)
             totals->inboundLost += lost;
     } else if (type == GST_WEBRTC_STATS_OUTBOUND_RTP && !video) {
         if (gst_structure_has_field(s, "packets-sent")
-            && gst_structure_get_uint64(s, "packets-sent", &packets))
+            && gst_structure_get_uint64(s, "packets-sent", &packets)) {
             totals->outboundAudio += packets;
+            totals->outboundAudioObserved = true;
+        }
     }
     return TRUE;
 }
@@ -1050,6 +1071,14 @@ bool GstCallMediaBackend::startSession(const QString &callId, bool offerer,
     m_sessionActive = true;
     m_callAllocator.engage();
     lightning::webrtc::installGate(webrtc);
+    if (GstElement *rtpbin = gst_bin_get_by_name(GST_BIN(webrtc), "rtpbin")) {
+        auto *ctx =
+            new SsrcLivenessCtx{this, reinterpret_cast<quintptr>(webrtc)};
+        g_signal_connect_data(rtpbin, "on-ssrc-active",
+                              G_CALLBACK(onRtpSsrcActive), ctx,
+                              freeSsrcLivenessCtx, G_CONNECT_DEFAULT);
+        gst_object_unref(rtpbin);
+    }
 
     applyIceConfigLocked();
 
@@ -1167,6 +1196,8 @@ void GstCallMediaBackend::destroySessionLocked()
     // webrtcbin once ICE gathering has ended. Takes both references.
     m_retirer.retire(m_session.pipeline, m_session.webrtc);
     m_session = Session();
+    m_wakeProbeId.store(0, std::memory_order_relaxed);
+    m_wakeProbeAnswered.store(false, std::memory_order_relaxed);
     m_sessionActive = false;
     m_callAllocator.release();
     m_outputMuted.store(false);
@@ -2574,12 +2605,14 @@ void GstCallMediaBackend::requestStats()
             GstCallMediaBackend *backend = ctx->backend;
             const quintptr token = ctx->token;
             StatsTotals totals;
-            if (gst_promise_wait(promise) == GST_PROMISE_RESULT_REPLIED) {
+            const bool sampleValid =
+                gst_promise_wait(promise) == GST_PROMISE_RESULT_REPLIED;
+            if (sampleValid) {
                 if (const GstStructure *reply = gst_promise_get_reply(promise))
                     gst_structure_foreach(reply, addStat, &totals);
             }
             gst_promise_unref(promise);
-            marshal(backend, [backend, token, totals] {
+            marshal(backend, [backend, token, totals, sampleValid] {
                 int ice = -1;
                 if (backend->tokenMatchesLiveSession(token)
                     && backend->m_session.webrtc) {
@@ -2592,7 +2625,9 @@ void GstCallMediaBackend::requestStats()
                 backend->handleStats(token, totals.inboundAudio,
                                      totals.inboundAudioBytes,
                                      totals.inboundLost, totals.outboundAudio,
-                                     totals.inboundOther, ice);
+                                     totals.inboundOther, ice, sampleValid,
+                                     totals.inboundAudioObserved,
+                                     totals.outboundAudioObserved);
             });
         },
         ctx, [](gpointer data) { delete static_cast<StatsCtx *>(data); });
@@ -2603,19 +2638,53 @@ void GstCallMediaBackend::handleStats(quintptr token, quint64 inboundAudio,
                                       quint64 inboundAudioBytes,
                                       qint64 inboundLost,
                                       quint64 outboundAudio,
-                                      quint64 inboundOther, int iceState)
+                                      quint64 inboundOther, int iceState,
+                                      bool sampleValid,
+                                      bool inboundAudioObserved,
+                                      bool outboundAudioObserved)
 {
     if (!tokenMatchesLiveSession(token))
         return;
     const int report = m_session.statsReports++;
     const bool transportUp = iceState == GST_WEBRTC_ICE_CONNECTION_STATE_CONNECTED
         || iceState == GST_WEBRTC_ICE_CONNECTION_STATE_COMPLETED;
-    const bool inStalled = report > 0 && transportUp
-        && inboundAudio == m_session.lastInboundAudioPackets;
-    const bool outStalled = report > 0 && transportUp && !m_session.micMuted
-        && outboundAudio == m_session.lastOutboundAudioPackets;
-    m_session.lastInboundAudioPackets = inboundAudio;
-    m_session.lastOutboundAudioPackets = outboundAudio;
+    bool inStalled = false;
+    bool outStalled = false;
+    bool eligible = false;
+    if (sampleValid) {
+        if (inboundAudioObserved) {
+            if (m_session.haveInboundAudioBaseline) {
+                eligible = true;
+                inStalled = transportUp
+                    && inboundAudio == m_session.lastInboundAudioPackets;
+            }
+            m_session.lastInboundAudioPackets = inboundAudio;
+            m_session.haveInboundAudioBaseline = true;
+        }
+        if (outboundAudioObserved) {
+            if (m_session.haveOutboundAudioBaseline) {
+                eligible = true;
+                outStalled = transportUp && !m_session.micMuted
+                    && outboundAudio == m_session.lastOutboundAudioPackets;
+            }
+            m_session.lastOutboundAudioPackets = outboundAudio;
+            m_session.haveOutboundAudioBaseline = true;
+        }
+        if (eligible) {
+            const bool stalled = inStalled || outStalled;
+            m_session.stalledStatsReports =
+                stalled ? m_session.stalledStatsReports + 1 : 0;
+            const bool warn =
+                m_session.stalledStatsReports >= kStallStatsReportsBeforeWarning;
+            if (warn != m_session.packetStallWarning) {
+                m_session.packetStallWarning = warn;
+                const QString callId = m_session.callId;
+                Q_EMIT packetStallChanged(callId, warn);
+                if (!tokenMatchesLiveSession(token))
+                    return;
+            }
+        }
+    }
     if (m_remoteVideoReceiving
         && QDateTime::currentMSecsSinceEpoch() - m_lastRemoteFrameMs.load()
             > kRemoteVideoStallMs) {
@@ -2693,6 +2762,54 @@ void GstCallMediaBackend::requestTransportHealth(const QString &callId)
     if (!transportHealthForState(static_cast<int>(state), &health))
         health = TransportHealth::Disconnected;
     Q_EMIT transportHealthChanged(liveCallId, health);
+}
+
+void GstCallMediaBackend::requestTransportHealthAfterResume(
+    const QString &callId, quint64 probeId)
+{
+    if (!m_sessionActive || m_session.callId != callId || !m_session.webrtc
+        || probeId == 0)
+        return;
+    // A replied local stats query or the retained connection property cannot
+    // show peer reachability; only transport traffic received after this point
+    // can. Leave the controller's deadline running until then.
+    m_wakeProbeAnswered.store(false, std::memory_order_relaxed);
+    m_wakeProbeId.store(probeId, std::memory_order_relaxed);
+}
+
+void GstCallMediaBackend::handleTransportLiveness(quintptr token,
+                                                  quint64 probeId)
+{
+    if (!tokenMatchesLiveSession(token) || probeId == 0
+        || probeId != m_wakeProbeId.load(std::memory_order_relaxed))
+        return;
+    if (m_wakeProbeAnswered.exchange(true, std::memory_order_relaxed))
+        return;
+    // A slot may close or replace the session before the emit returns.
+    const QString callId = m_session.callId;
+    Q_EMIT transportHealthProbeResult(callId, probeId,
+                                      TransportHealth::Connected);
+}
+
+void GstCallMediaBackend::onRtpSsrcActive(GstElement *rtpbin,
+                                          unsigned int session,
+                                          unsigned int ssrc, void *userData)
+{
+    Q_UNUSED(rtpbin);
+    Q_UNUSED(session);
+    Q_UNUSED(ssrc);
+    auto *ctx = static_cast<SsrcLivenessCtx *>(userData);
+    GstCallMediaBackend *backend = ctx->backend;
+    if (backend->m_transportLivenessSuppressed.load(std::memory_order_relaxed))
+        return;
+    const quint64 probeId =
+        backend->m_wakeProbeId.load(std::memory_order_relaxed);
+    if (probeId == 0)
+        return;
+    const quintptr token = ctx->token;
+    marshal(backend, [backend, token, probeId] {
+        backend->handleTransportLiveness(token, probeId);
+    });
 }
 
 void GstCallMediaBackend::handleConnectionState(quintptr token, int state)

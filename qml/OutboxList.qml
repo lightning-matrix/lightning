@@ -86,6 +86,10 @@ ListView {
         outbox.openConversation(row.roomId, row.threadRoot || "")
         list.conversationOpened(row.roomId, row.threadRoot || "")
     }
+    function openCurrent() {
+        if (currentItem)
+            openRow(currentItem)
+    }
     function retryRow(row) {
         if (outbox)
             outbox.retry(row.roomId, row.transactionId)
@@ -162,7 +166,7 @@ ListView {
                 name: row.state === "sent" ? "check"
                       : row.state === "action_needed"
                         || row.state === "waiting_retry" ? "error"
-                      : row.state === "unknown" ? "help" : "schedule"
+                      : row.state === "unknown" ? "info" : "schedule"
                 size: 18
                 color: row.state === "action_needed"
                        || row.state === "waiting_retry"

@@ -2809,9 +2809,9 @@ rich editor in the room composer and in the thread panel; the thread panel has
 its own mode and register (`app.composer.threadVim`), and there a final Esc in
 Normal mode still closes the panel. The setting is exported and synced.
 
-- **Esc order.** Insert: open completion popup, then reply/edit/thread cancel,
-  then Normal. Normal: a pending count/operator, then reply/edit/thread cancel,
-  then the key leaves the composer as it did before.
+- **Esc order.** Insert: open completion popup, then Normal. Normal: a pending
+  count/operator, then reply/edit/thread cancel, then the key leaves the
+  composer as it did before.
 - **Normal never types.** The editor is `readOnly` there, which also disables
   the input method; unbound printable keys are swallowed, chords other than
   Ctrl+R pass to the app, and formatting shortcuts do nothing. Completion
@@ -4237,7 +4237,8 @@ live, and the server answers presence. Research and design: vault note
   page, R reply; Ctrl+Shift+Space selects the latest (through the timeline's
   jump-to-latest bookkeeping) and Ctrl+Shift+W resumes the selection.
   Ctrl+L focuses the composer and ends the selection (same-visit Resume is
-  still available). Bare keys can shadow no
+  still available); a Vim Normal-mode composer keeps that mode. Bare keys can
+  shadow no
   global or composer binding; Tab, F6, Return, arrows, Backspace, Escape and
   Space are refused for these actions. Full text and rationale:
   `docs/message-keyboard-navigation.md`.
