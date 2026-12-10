@@ -133,11 +133,14 @@ quint64 AiJobManager::submit(JobRequest request,
     job.runtime = runtime;
     m_jobs.insert(id, job);
     connectRuntime(runtime);
+    const bool successorWaiting = m_scheduleDeferred && std::any_of(
+        m_queue.cbegin(), m_queue.cend(), [this, runtime](quint64 queued) {
+            const auto candidate = m_jobs.constFind(queued);
+            return candidate != m_jobs.cend() && candidate->runtime == runtime;
+        });
     m_queue.append(id);
-    // A fresh submission may start when no other job owns its runtime; a
-    // successor already queued still waits for the terminal-before-exit drain.
-    if (m_scheduleDeferred && !m_running.contains(runtime)
-        && !m_loads.contains(runtime)) {
+    if (m_scheduleDeferred && !successorWaiting && !m_crashed.contains(runtime)
+        && !m_running.contains(runtime) && !m_loads.contains(runtime)) {
         auto fresh = m_jobs.find(id);
         if (fresh != m_jobs.end() && (!m_policy || authorize(fresh.value()))) {
             fresh = m_jobs.find(id);
@@ -430,6 +433,7 @@ void AiJobManager::onLoadFinished(AiRuntime *runtime, quint64 requestId,
 
 void AiJobManager::onRuntimeExited(AiRuntime *runtime)
 {
+    const bool crashed = m_crashed.remove(runtime);
     // The client may already have dispatched deferred requests into a new process.
     if (runtime->isRunning()) {
         m_loaded.remove(runtime);
@@ -438,12 +442,15 @@ void AiJobManager::onRuntimeExited(AiRuntime *runtime)
     }
     ++m_processGeneration[runtime];
     m_loaded.remove(runtime);
-    m_loads.remove(runtime);
+    const bool hadLoad = m_loads.remove(runtime) != 0;
+    const quint64 runningId = m_running.value(runtime);
 
     QList<quint64> lost;
-    for (auto it = m_jobs.constBegin(); it != m_jobs.constEnd(); ++it) {
-        if (it->runtime == runtime && m_running.value(runtime) != it->id)
-            lost.append(it->id);
+    if (runningId != 0 || hadLoad || crashed) {
+        for (auto it = m_jobs.constBegin(); it != m_jobs.constEnd(); ++it) {
+            if (it->runtime == runtime && runningId != it->id)
+                lost.append(it->id);
+        }
     }
     for (const quint64 jobId : lost) {
         auto it = m_jobs.find(jobId);
@@ -461,7 +468,6 @@ void AiJobManager::onRuntimeExited(AiRuntime *runtime)
                                            : ErrorCode::RuntimeCrashed;
         emit jobFinished(result);
     }
-    const quint64 runningId = m_running.value(runtime);
     if (runningId != 0) {
         JobResult result;
         result.jobId = runningId;
@@ -474,6 +480,7 @@ void AiJobManager::onRuntimeExited(AiRuntime *runtime)
 void AiJobManager::onRuntimeDestroyed(AiRuntime *runtime)
 {
     m_connected.remove(runtime);
+    m_crashed.remove(runtime);
     m_processGeneration.remove(runtime);
     m_loaded.remove(runtime);
     m_loads.remove(runtime);
@@ -591,8 +598,11 @@ void AiJobManager::onRuntimeFinished(AiRuntime *runtime, const JobResult &result
     Job &job = it.value();
     if (job.runtime != runtime || m_running.value(runtime) != result.jobId)
         return;
-    if (!processExited)
+    if (!processExited) {
+        if (result.error == ErrorCode::RuntimeCrashed)
+            m_crashed.insert(runtime);
         deferScheduling(runtime);
+    }
     release(job);
     JobResult finished = result;
     finished.jobId = job.id;
@@ -668,8 +678,12 @@ void AiJobManager::scheduleOnce()
         if (!m_policy
             && (m_running.contains(it->runtime) || m_loads.contains(it->runtime)))
             continue;
-        if (!authorize(it.value()))
+        if (!authorize(it.value())) {
+            it = m_jobs.find(id);
+            if (it != m_jobs.end() && it->admission.reason != AiAdmissionReason::SlotBusy)
+                return;
             continue;
+        }
         it = m_jobs.find(id);
         if (it == m_jobs.end())
             continue;

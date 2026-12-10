@@ -383,7 +383,8 @@ void AiController::pauseModelDownload(const QString &modelId)
         return;
     }
     it->state = QStringLiteral("paused");
-    it->reason = QStringLiteral("interaction_active");
+    it->reason = aiAdmissionReasonId(m_policy->holds() & ResourcePolicy::HoldCall
+        ? AiAdmissionReason::CallActive : AiAdmissionReason::LowResource);
     it->requiresRetry = true;
     // v1 has no byte-range resume: the owned .part staging is removed and the
     // interrupted file set must be restarted explicitly.
@@ -1046,6 +1047,18 @@ quint64 AiController::startForEvent(const QString &paneId,
         return pending.attempt;
     }
 
+    if (origin == WorkOrigin::UserMessage || origin == WorkOrigin::Dictation) {
+        const auto waiting = std::count_if(
+            m_descriptors.cbegin(), m_descriptors.cend(),
+            [this, &capability](const PrepareDescriptor &candidate) {
+                return candidate.capability == capability && !candidate.canceled
+                    && candidate.admissionId != m_preparingAdmissionId;
+            });
+        if (m_jobs->queuedCount(*cap) + waiting >= AiJobManager::kMaxQueuedPerCapability) {
+            finishWithError(key, ErrorCode::Busy);
+            return pending.attempt;
+        }
+    }
     descriptor.admissionId = ++m_nextDescriptorId;
     m_descriptors.append(descriptor);
     drainDescriptors();
@@ -1254,6 +1267,11 @@ void AiController::drainDescriptors()
             int(lightning::ResourcePolicy::kAiStopGraceMs));
     }
     if (decision.state == AiAdmissionState::Busy) {
+        if (decision.reason == AiAdmissionReason::SlotBusy
+            && (descriptor.origin == WorkOrigin::UserMessage
+                || descriptor.origin == WorkOrigin::Dictation)) {
+            return;
+        }
         for (int i = m_descriptors.size() - 1; i >= 0; --i) {
             if (m_descriptors.at(i).admissionId == descriptor.admissionId)
                 m_descriptors.removeAt(i);

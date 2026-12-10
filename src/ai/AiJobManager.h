@@ -44,6 +44,7 @@ public:
     void cancelAll();
     void invalidateEvent(const QString &roomId, const QString &eventId);
     void setCapabilityEnabled(Capability capability, bool enabled);
+    static constexpr int kMaxQueuedPerCapability = 4;
     int queuedCount(Capability capability) const;
     bool isRunning(quint64 jobId) const;
     bool isAdmitted(quint64 jobId) const;
@@ -93,7 +94,6 @@ private:
         QHash<quint64, QPair<bool, QString>> earlyReplies;
     };
 
-    static constexpr int kMaxQueuedPerCapability = 4;
 
     void refuse(quint64 jobId, const JobRequest &request, ErrorCode error,
                 const QString &admissionReason = QString());
@@ -130,6 +130,7 @@ private:
     QHash<AiRuntime *, QPair<Capability, QStringList>> m_loaded;
     QHash<AiRuntime *, quint64> m_processGeneration;
     QSet<AiRuntime *> m_connected;
+    QSet<AiRuntime *> m_crashed;
     QSet<Capability> m_enabled;
     quint64 m_nextJobId = 0;
     std::function<quint64()> m_clock;

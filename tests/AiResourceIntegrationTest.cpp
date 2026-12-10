@@ -606,6 +606,8 @@ private Q_SLOTS:
                  QStringLiteral("failed"));
         QCOMPARE(row.value(QStringLiteral("downloadState")).toString(),
                  QStringLiteral("paused"));
+        QCOMPARE(row.value(QStringLiteral("downloadReason")).toString(),
+                 QStringLiteral("call_active"));
         QVERIFY(row.value(QStringLiteral("downloadRequiresRetry")).toBool());
 
         m_controller->downloadModel(QStringLiteral("mock-model"));
@@ -1559,6 +1561,40 @@ private Q_SLOTS:
         QVERIFY(!m_policy->aiHeavySlotBusy());
     }
 
+    void aQueuedJobSurvivesItsIdleRuntimeExiting()
+    {
+        AiJobManager manager(&m_factory, resolved, m_policy.get());
+        manager.setCapabilityEnabled(Capability::Transcription, true);
+        QSignalSpy finished(&manager, &AiJobManager::jobFinished);
+        const QString room = QStringLiteral("!r:example.org");
+        const quint64 first = manager.submit(request(
+            Capability::Transcription, WorkOrigin::UserMessage,
+            room, QStringLiteral("$first"), 1));
+        QCOMPARE(m_factory.runtime.runs.size(), 1);
+        m_factory.runtime.finish(first);
+        QCOMPARE(finished.count(), 1);
+
+        AiWorkRequest holder;
+        holder.origin = WorkOrigin::Dictation;
+        holder.accountId = QStringLiteral("@a:example.org");
+        holder.sessionGeneration = 1;
+        holder.jobId = 999;
+        QCOMPARE(m_policy->requestAiWork(holder, 0).state, AiAdmissionState::Admit);
+        const quint64 second = manager.submit(request(
+            Capability::Transcription, WorkOrigin::UserMessage,
+            room, QStringLiteral("$second"), 1));
+        QCOMPARE(manager.queuedCount(Capability::Transcription), 1);
+        m_factory.runtime.emitExited();
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(manager.queuedCount(Capability::Transcription), 1);
+
+        QVERIFY(m_policy->releaseAiWork(holder.jobId, holder.accountId,
+                                        holder.sessionGeneration, 0));
+        manager.recheckAdmissions();
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 2);
+        QCOMPARE(m_factory.runtime.runs.last().first, second);
+    }
+
     void queuedSuccessorFailsWhenItsRuntimeExits()
     {
         AiJobManager manager(&m_factory, resolved, m_policy.get());
@@ -1778,6 +1814,17 @@ private Q_SLOTS:
         QCOMPARE(m_factory.runtime.runs.size(), 1);
         QCOMPARE(int(m_factory.runtime.runs.first().second.origin),
                  int(WorkOrigin::Dictation));
+        const auto result = [this] {
+            return m_controller->result(QStringLiteral("$user"),
+                                        QStringLiteral("transcription"));
+        };
+        QCOMPARE(result().value(QStringLiteral("state")).toString(),
+                 QStringLiteral("queued"));
+        m_factory.runtime.finish(m_factory.runtime.runs.first().first);
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 2);
+        m_factory.runtime.finish(m_factory.runtime.runs.last().first);
+        QTRY_COMPARE(result().value(QStringLiteral("state")).toString(),
+                     QStringLiteral("done"));
     }
 
     void queuedDictationDispatchedBeforeQueuedUserMessage()
@@ -1895,6 +1942,86 @@ private Q_SLOTS:
         Q_UNUSED(first);
     }
 
+    void eventRequestsQueueUpToThePerCapabilityLimit()
+    {
+        writeModel();
+        makeController();
+        const QString capability = QStringLiteral("transcription");
+        const QString room = QStringLiteral("!r:example.org");
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(capability, true);
+        m_controller->setAccount(QStringLiteral("@a:example.org"));
+        m_controller->selectModel(capability, QStringLiteral("mock-model"));
+        m_controller->registerPreparer(
+            Capability::Transcription,
+            std::make_unique<StubPreparer>(Capability::Transcription));
+
+        QVERIFY(m_controller->runForEvent(capability, room, QStringLiteral("$active")));
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
+
+        QStringList waiting;
+        for (int i = 1; i <= 4; ++i) {
+            const QString event = QStringLiteral("$waiting%1").arg(i);
+            QVERIFY(m_controller->runForEvent(capability, room, event));
+            QCOMPARE(m_controller->result(event, capability)
+                         .value(QStringLiteral("state")).toString(),
+                     QStringLiteral("queued"));
+            waiting.append(event);
+        }
+        const QString overflow = QStringLiteral("$overflow");
+        QVERIFY(m_controller->runForEvent(capability, room, overflow));
+        QCOMPARE(m_controller->result(overflow, capability)
+                     .value(QStringLiteral("errorId")).toString(), QStringLiteral("busy"));
+        QCOMPARE(m_factory.runtime.runs.size(), 1);
+
+        for (qsizetype i = 0; i < waiting.size(); ++i) {
+            m_factory.runtime.finish(m_factory.runtime.runs.last().first);
+            QTRY_COMPARE(m_factory.runtime.runs.size(), i + 2);
+            QCOMPARE(m_factory.runtime.runs.last().second.source.eventIds,
+                     QStringList{waiting.at(i)});
+        }
+        m_factory.runtime.finish(m_factory.runtime.runs.last().first);
+        for (const QString &event : waiting) {
+            QTRY_COMPARE(m_controller->result(event, capability)
+                             .value(QStringLiteral("state")).toString(),
+                         QStringLiteral("done"));
+        }
+    }
+
+    void aLateEventTerminalCannotRestoreTheRetiredAccountsResult()
+    {
+        writeModel();
+        makeController();
+        const QString capability = QStringLiteral("transcription");
+        const QString room = QStringLiteral("!r:example.org");
+        const QString event = QStringLiteral("$same");
+        const QString oldAccount = QStringLiteral("@a:example.org");
+        const QString newAccount = QStringLiteral("@b:example.org");
+        m_controller->setEnabled(true);
+        m_controller->setCapabilityEnabled(capability, true);
+        m_controller->setAccount(oldAccount);
+        m_controller->selectModel(capability, QStringLiteral("mock-model"));
+        m_controller->registerPreparer(
+            Capability::Transcription,
+            std::make_unique<StubPreparer>(Capability::Transcription));
+
+        QVERIFY(m_controller->runForEvent(capability, room, event));
+        QTRY_COMPARE(m_factory.runtime.runs.size(), 1);
+        const quint64 job = m_factory.runtime.runs.last().first;
+        m_controller->setAccount(newAccount);
+        QCOMPARE(m_factory.runtime.cancels, QList<quint64>{job});
+        QSignalSpy published(m_controller.get(), &AiController::resultReady);
+        m_factory.runtime.finish(job);
+        QCOMPARE(published.count(), 0);
+        const auto state = [this, &event, &capability] {
+            return m_controller->result(event, capability)
+                .value(QStringLiteral("state")).toString();
+        };
+        QCOMPARE(state(), QStringLiteral("none"));
+        m_controller->setAccount(oldAccount);
+        QCOMPARE(state(), QStringLiteral("none"));
+    }
+
     void staleDescriptorReleasesItsReservedBytes()
     {
         writeModel();
@@ -1975,16 +2102,28 @@ private Q_SLOTS:
 
     void cancelModelDownloadKeepsInstalledModel()
     {
-        writeModel();
         makeController();
         m_controller->setEnabled(true);
         m_controller->setCapabilityEnabled(QStringLiteral("transcription"), true);
         m_controller->setAccount(QStringLiteral("@a:example.org"));
-        m_controller->selectModel(QStringLiteral("transcription"),
-                                  QStringLiteral("mock-model"));
-        m_controller->cancelModelDownload(QStringLiteral("mock-model"));
-        QVERIFY(QFile::exists(modelPath()));
-        QVERIFY(!QFile::exists(modelPath(QStringLiteral("mock-model.bin.part"))));
+        auto *models = m_controller->modelManager();
+        const QString id = QStringLiteral("mock-model");
+        models->setOfflineBytesForTest(id, QByteArrayLiteral("MOCKMODEL"));
+        models->setOfflinePausedForTest(true);
+        m_controller->downloadModel(id);
+        QTRY_VERIFY(models->isDownloading(id));
+        models->writePartialForTest(id, QByteArrayLiteral("part"));
+        const QString part = modelPath(QStringLiteral("mock-model.bin.part"));
+        QVERIFY(QFile::exists(part));
+        writeModel();
+
+        m_controller->cancelModelDownload(id);
+        QVERIFY(!models->isDownloading(id));
+        QVERIFY(!QFile::exists(part));
+        QVERIFY(QFile::exists(modelPath(QStringLiteral("model.json"))));
+        QFile installed(modelPath());
+        QVERIFY(installed.open(QIODevice::ReadOnly));
+        QCOMPARE(installed.readAll(), QByteArrayLiteral("MOCKMODEL"));
     }
 
     void masterOffKeepsRuntimeAndProbeCountsZero()
