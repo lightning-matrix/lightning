@@ -16,6 +16,26 @@ record exists. scripted: an automated or headless run; maintainer: run by hand
 | Anything on macOS | none | macOS | none | NOT TESTED | everything | none |
 | Live SFU audio source switching | 0.10.7+git20261201.1af80d1 Flatpak (fork pipeline 3139181946) | Linux Wayland (headless), Flatpak and direct lanes | Two Lightning peers | PASS (scripted) | physical devices, busy device, legacy lane, Windows, macOS | 2026-12-01 |
 | Live camera source switching | same Flatpak | Linux Wayland (headless), Flatpak and direct lanes | Two Lightning peers and mock camera portal | NOT TESTED | physical cameras, camera-to-camera switch, far-end video render, legacy lane, Windows, macOS | 2026-12-01 |
+| Encrypted VP9 screen-share receive from a real sender | none | none | none | NOT TESTED | single-layer and SVC/multi-layer receive, packet-loss keyframe recovery, join/leave beside an AV1-only track, audio continuity | 2026-12-09 |
+
+## 2026-12-09 — MEDIA-CODEC-04: encrypted VP9 interoperability is not tested live
+
+No packaged build of this revision was run and no real VP9 or AV1 sender was
+connected, so every row is NOT TESTED. The package lane was not run in this
+review environment, which leaves no binary from this revision to install.
+
+| Scenario | Result | Required evidence / why not tested |
+| --- | --- | --- |
+| Encrypted VP9 single-layer screen share: received, decrypted, decoded, rendered | NOT TESTED | needs a packaged Lightning receiver and an Element Call/Sable sender whose negotiated codec is encrypted VP9 |
+| Encrypted VP9 SVC/multi-layer receive | NOT TESTED | same, with a sender that offers more than one spatial layer (a VP9 camera, not an `L1T3` share) |
+| Packet loss and keyframe recovery (an interrupted share resumes) | NOT TESTED | needs a live encrypted VP9 stream; the unit loss probe carries plain VP8 only |
+| Join/leave beside an AV1-only unsupported track | NOT TESTED | needs a live AV1-only publisher; AV1 receive stays BLOCKED by the MEDIA-CODEC-05 record |
+| Audio continuity through every row above | NOT TESTED | no live call |
+
+A future run records sender/receiver versions, encryption state, negotiated
+codec, received/decoded/rendered evidence (`LIGHTNING_CALL_TRACE`,
+`--call-media-status`) and audio continuity, with a deterministic non-private
+test pattern. Receive-only evidence is not VP9 send support.
 
 ## 2026-12-01 — MEDIA-SW-06: source switching and the device/platform matrix
 
