@@ -4655,7 +4655,8 @@ Item {
             dialogShortcuts: app.appLock.locked ? null : app.shortcuts
             ownsLocalShortcut: (event) => {
                 const key = app.shortcuts.sequenceFromKeyEvent(event.key, event.modifiers)
-                return key !== "" && Object.values(moreMenu.menuKeys).includes(key)
+                return key !== "" && moreMenu.localShortcuts.some(shortcut =>
+                    shortcut.enabled && shortcut.sequence === key)
             }
             menuWidth: AppTheme.menuWidthMessage
             contextLabel: qsTr("Message · %1 · %2")
@@ -4693,6 +4694,14 @@ Item {
                     forward: app.shortcuts.sequenceFor("menu.forward")
                 }
             }
+            readonly property var localShortcuts: [
+                replyShortcut, replyInThreadShortcut, editShortcut, saveShortcut,
+                copyTextShortcut, copyMessagesShortcut, copyImageShortcut, copyUserIdShortcut,
+                viewDetailsShortcut, viewSourceShortcut, forwardShortcut
+            ]
+            function itemAvailable(item) {
+                return item.visible && item.enabled
+            }
             function runItem(item) {
                 if (item.visible && item.enabled) {
                     item.triggered()
@@ -4700,70 +4709,83 @@ Item {
                 }
             }
             Shortcut {
+                id: replyShortcut
                 sequence: moreMenu.menuKeys.reply
-                enabled: moreMenu.opened && !app.appLock.locked
+                enabled: moreMenu.opened && !app.appLock.locked && moreMenu.itemAvailable(replyMenuItem)
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(replyMenuItem)
             }
             Shortcut {
+                id: replyInThreadShortcut
                 sequence: moreMenu.menuKeys.replyInThread
-                enabled: moreMenu.opened && !app.appLock.locked
+                enabled: moreMenu.opened && !app.appLock.locked && moreMenu.itemAvailable(replyInThreadMenuItem)
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(replyInThreadMenuItem)
             }
             Shortcut {
+                id: editShortcut
                 sequence: moreMenu.menuKeys.edit
-                enabled: moreMenu.opened && !app.appLock.locked
+                enabled: moreMenu.opened && !app.appLock.locked && moreMenu.itemAvailable(editMenuItem)
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(editMenuItem)
             }
             Shortcut {
+                id: saveShortcut
                 sequence: moreMenu.menuKeys.save
-                enabled: moreMenu.opened && !app.appLock.locked
+                enabled: moreMenu.opened && !app.appLock.locked && moreMenu.itemAvailable(saveMenuItem)
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(saveMenuItem)
             }
             Shortcut {
+                id: copyTextShortcut
                 sequence: moreMenu.menuKeys.copyText
                 enabled: moreMenu.opened && !app.appLock.locked
+                         && moreMenu.itemAvailable(copySelectionMenuItem.visible
+                                                   ? copySelectionMenuItem : copyTextMenuItem)
                 context: Qt.ApplicationShortcut
                 onActivated: copySelectionMenuItem.visible
                              ? moreMenu.runItem(copySelectionMenuItem)
                              : moreMenu.runItem(copyTextMenuItem)
             }
             Shortcut {
+                id: copyMessagesShortcut
                 sequence: moreMenu.menuKeys.copyMessages
-                enabled: moreMenu.opened && !app.appLock.locked
+                enabled: moreMenu.opened && !app.appLock.locked && moreMenu.itemAvailable(copyMessagesMenuItem)
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(copyMessagesMenuItem)
             }
             Shortcut {
+                id: copyImageShortcut
                 sequence: moreMenu.menuKeys.copyImage
-                enabled: moreMenu.opened && !app.appLock.locked
+                enabled: moreMenu.opened && !app.appLock.locked && moreMenu.itemAvailable(copyImageMenuItem)
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(copyImageMenuItem)
             }
             Shortcut {
+                id: copyUserIdShortcut
                 sequence: moreMenu.menuKeys.copyUserId
-                enabled: moreMenu.opened && !app.appLock.locked
+                enabled: moreMenu.opened && !app.appLock.locked && moreMenu.itemAvailable(copyUserIdMenuItem)
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(copyUserIdMenuItem)
             }
             Shortcut {
+                id: viewDetailsShortcut
                 sequence: moreMenu.menuKeys.viewDetails
-                enabled: moreMenu.opened && !app.appLock.locked
+                enabled: moreMenu.opened && !app.appLock.locked && moreMenu.itemAvailable(viewDetailsMenuItem)
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(viewDetailsMenuItem)
             }
             Shortcut {
+                id: viewSourceShortcut
                 sequence: moreMenu.menuKeys.viewSource
-                enabled: moreMenu.opened && !app.appLock.locked
+                enabled: moreMenu.opened && !app.appLock.locked && moreMenu.itemAvailable(viewSourceMenuItem)
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(viewSourceMenuItem)
             }
             Shortcut {
+                id: forwardShortcut
                 sequence: moreMenu.menuKeys.forward
-                enabled: moreMenu.opened && !app.appLock.locked
+                enabled: moreMenu.opened && !app.appLock.locked && moreMenu.itemAvailable(forwardMenuItem)
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(forwardMenuItem)
             }
