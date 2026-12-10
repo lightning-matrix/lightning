@@ -6187,7 +6187,7 @@ EXIF orientation: %4</source>
 <context>
     <name>ChatBackgroundEditor</name>
     <message>
-        <location filename="../qml/ChatBackgroundEditor.qml" line="+184"/>
+        <location filename="../qml/ChatBackgroundEditor.qml" line="+209"/>
         <source>That file is not a picture Lightning can use (PNG, JPEG, WebP, GIF or BMP).</source>
         <translation>Этот файл не является изображением, которое Lightning может использовать (PNG, JPEG, WebP, GIF или BMP).</translation>
     </message>
@@ -10232,7 +10232,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>EventPreview</name>
     <message>
-        <location filename="../src/matrix/PreviewToken.h" line="+239"/>
+        <location filename="../src/matrix/PreviewToken.h" line="+242"/>
         <source>Unable to decrypt</source>
         <translation>Не удаётся расшифровать</translation>
     </message>
@@ -10280,7 +10280,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Изображение</translation>
     </message>
     <message>
-        <location line="-165"/>
+        <location line="-168"/>
         <source>%1 created the room.</source>
         <translation>%1 создал(а) комнату.</translation>
     </message>
@@ -10421,6 +10421,11 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+2"/>
+        <source>%1 updated the sticker pack.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>%1 updated the sticker pack %2.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10452,7 +10457,7 @@ Signing out and signing in again is the only fix.</source>
         </translation>
     </message>
     <message>
-        <location line="+69"/>
+        <location line="+70"/>
         <source>File</source>
         <translation>Файл</translation>
     </message>

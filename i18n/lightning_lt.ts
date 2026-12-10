@@ -6187,7 +6187,7 @@ EXIF orientacija: %4</translation>
 <context>
     <name>ChatBackgroundEditor</name>
     <message>
-        <location filename="../qml/ChatBackgroundEditor.qml" line="+184"/>
+        <location filename="../qml/ChatBackgroundEditor.qml" line="+209"/>
         <source>That file is not a picture Lightning can use (PNG, JPEG, WebP, GIF or BMP).</source>
         <translation>Šis failas nėra „Lightning“ palaikomas paveikslėlis (PNG, JPEG, WebP, GIF ar BMP).</translation>
     </message>
@@ -10232,7 +10232,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
 <context>
     <name>EventPreview</name>
     <message>
-        <location filename="../src/matrix/PreviewToken.h" line="+239"/>
+        <location filename="../src/matrix/PreviewToken.h" line="+242"/>
         <source>Unable to decrypt</source>
         <translation>Nepavyksta iššifruoti</translation>
     </message>
@@ -10280,7 +10280,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Paveikslėlis</translation>
     </message>
     <message>
-        <location line="-165"/>
+        <location line="-168"/>
         <source>%1 created the room.</source>
         <translation>%1 sukūrė kambarį.</translation>
     </message>
@@ -10421,6 +10421,11 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+2"/>
+        <source>%1 updated the sticker pack.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>%1 updated the sticker pack %2.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10452,7 +10457,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         </translation>
     </message>
     <message>
-        <location line="+69"/>
+        <location line="+70"/>
         <source>File</source>
         <translation>Failas</translation>
     </message>

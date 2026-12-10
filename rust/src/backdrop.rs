@@ -744,6 +744,127 @@ mod tests {
         assert_eq!(queued[0].as_object().map(|o| o.len()), Some(2));
     }
 
+    fn wait_for_room_background(bridge: &crate::RustClient) -> Value {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            let event = {
+                let mut queue = bridge.events.lock().expect("events");
+                let index = queue.iter().position(|line| {
+                    serde_json::from_str::<Value>(line)
+                        .map(|value| value["type"] == "room_background")
+                        .unwrap_or(false)
+                });
+                index.map(|index| {
+                    let line = queue.remove(index).expect("queued event");
+                    serde_json::from_str::<Value>(&line).expect("event json")
+                })
+            };
+            if let Some(event) = event {
+                return event;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "fetch_room_background queued no answer"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    async fn background_client(
+        server: &matrix_sdk::test_utils::mocks::MatrixMockServer,
+        room: &matrix_sdk::ruma::RoomId,
+        stored: Option<Value>,
+    ) -> matrix_sdk::Client {
+        use matrix_sdk::ruma::api::client::sync::sync_events::v5;
+        use matrix_sdk::ruma::serde::Raw;
+        use matrix_sdk_base::RequestedRequiredStates;
+
+        let client = server.client_builder().build().await;
+        let mut response = v5::Response::new("pos-1".to_owned());
+        let mut entry = v5::response::Room::default();
+        if let Some(stored) = stored {
+            entry.required_state = vec![Raw::from_json_string(stored.to_string())
+                .expect("stored state")];
+        }
+        response.rooms.insert(room.to_owned(), entry);
+        client
+            .process_sliding_sync_test_helper(&response, &RequestedRequiredStates::default())
+            .await
+            .expect("sync processed");
+        client
+    }
+
+    #[test]
+    fn a_content_only_background_response_keeps_the_stored_sender() {
+        use matrix_sdk::test_utils::mocks::MatrixMockServer;
+        use matrix_sdk::test_utils::wiremock::{
+            Mock, ResponseTemplate,
+            matchers::{method, path_regex},
+        };
+
+        let bridge = crate::RustClient::new(std::path::PathBuf::new()).expect("bridge");
+        let room = matrix_sdk::ruma::room_id!("!bg:localhost");
+        bridge.runtime.block_on(async {
+            let server = MatrixMockServer::new().await;
+            let stored = json!({
+                "type": ROOM_BACKGROUND_EVENT,
+                "state_key": "",
+                "event_id": "$stored",
+                "sender": "@old:localhost",
+                "origin_server_ts": 1,
+                "content": { "version": 1, "url": "mxc://example.org/stored" }
+            });
+            let client = background_client(&server, room, Some(stored)).await;
+            Mock::given(method("GET"))
+                .and(path_regex(
+                    r".*/rooms/.*/state/org\.lightning_matrix\.room\.background/?$",
+                ))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "version": 1,
+                    "url": "mxc://example.org/new"
+                })))
+                .mount(&server)
+                .await;
+            *bridge.client.lock().expect("client slot") = Some(client);
+            fetch_room_background(&bridge, 1, room.to_string()).expect("fetch accepted");
+        });
+        let event = wait_for_room_background(&bridge);
+        assert_eq!(event["content"]["url"], "mxc://example.org/new");
+        assert_eq!(event["content"]["sender"], "@old:localhost");
+        assert_eq!(event["absent"], false);
+    }
+
+    #[test]
+    fn an_absent_background_read_carries_the_absent_flag() {
+        use matrix_sdk::test_utils::mocks::MatrixMockServer;
+        use matrix_sdk::test_utils::wiremock::{
+            Mock, ResponseTemplate,
+            matchers::{method, path_regex},
+        };
+
+        let bridge = crate::RustClient::new(std::path::PathBuf::new()).expect("bridge");
+        let room = matrix_sdk::ruma::room_id!("!bg-absent:localhost");
+        bridge.runtime.block_on(async {
+            let server = MatrixMockServer::new().await;
+            let client = background_client(&server, room, None).await;
+            Mock::given(method("GET"))
+                .and(path_regex(
+                    r".*/rooms/.*/state/org\.lightning_matrix\.room\.background/?$",
+                ))
+                .respond_with(ResponseTemplate::new(404).set_body_json(json!({
+                    "errcode": "M_NOT_FOUND",
+                    "error": "Not found"
+                })))
+                .mount(&server)
+                .await;
+            *bridge.client.lock().expect("client slot") = Some(client);
+            fetch_room_background(&bridge, 2, room.to_string()).expect("fetch accepted");
+        });
+        let event = wait_for_room_background(&bridge);
+        assert_eq!(event["absent"], true);
+        assert!(event["content"].is_null());
+    }
+
     #[test]
     fn write_errors_get_a_category_and_a_detail_without_server_text() {
         let (category, detail) = classify_write_error(

@@ -6121,7 +6121,7 @@ Orientasi EXIF: %4</translation>
 <context>
     <name>ChatBackgroundEditor</name>
     <message>
-        <location filename="../qml/ChatBackgroundEditor.qml" line="+184"/>
+        <location filename="../qml/ChatBackgroundEditor.qml" line="+209"/>
         <source>That file is not a picture Lightning can use (PNG, JPEG, WebP, GIF or BMP).</source>
         <translation>Berkas itu bukan gambar yang dapat digunakan Lightning (PNG, JPEG, WebP, GIF, atau BMP).</translation>
     </message>
@@ -10148,7 +10148,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
 <context>
     <name>EventPreview</name>
     <message>
-        <location filename="../src/matrix/PreviewToken.h" line="+239"/>
+        <location filename="../src/matrix/PreviewToken.h" line="+242"/>
         <source>Unable to decrypt</source>
         <translation>Tidak dapat didekripsi</translation>
     </message>
@@ -10192,7 +10192,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         <translation>Gambar</translation>
     </message>
     <message>
-        <location line="-165"/>
+        <location line="-168"/>
         <source>%1 created the room.</source>
         <translation>%1 membuat ruang ini.</translation>
     </message>
@@ -10333,6 +10333,11 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
     </message>
     <message>
         <location line="+2"/>
+        <source>%1 updated the sticker pack.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>%1 updated the sticker pack %2.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10358,7 +10363,7 @@ Keluar lalu masuk lagi adalah satu-satunya perbaikan.</translation>
         </translation>
     </message>
     <message>
-        <location line="+69"/>
+        <location line="+70"/>
         <source>File</source>
         <translation>Berkas</translation>
     </message>

@@ -6691,6 +6691,7 @@ fn state_sentence_english(sentence: &str, actor: &str, target: &str) -> String {
             format!("{actor} updated the sticker pack {target}.")
         }
         "sticker_pack_removed" => format!("{actor} removed the sticker pack."),
+        "sticker_pack_changed" => format!("{actor} updated the sticker pack."),
         "space_parent_removed" => format!("{actor} removed this room from a space."),
         "policy_rule_removed" => format!("{actor} removed a moderation rule."),
         "member_joined" => format!("{target} joined the room."),
@@ -7207,10 +7208,14 @@ fn event_item_to_json(
                     || kind == crate::stickers::STABLE_ROOM_PACK
                 {
                     let name = crate::stickers::pack_state_name(&content);
-                    if name.is_empty() {
+                    if !name.is_empty() {
+                        ("sticker_pack_updated", name)
+                    } else if content.as_object().is_some_and(|object| {
+                        !object.contains_key("images") && !object.contains_key("pack")
+                    }) {
                         ("sticker_pack_removed", String::new())
                     } else {
-                        ("sticker_pack_updated", name)
+                        ("sticker_pack_changed", String::new())
                     }
                 } else {
                     (state_sentence(&kind), String::new())
@@ -10091,6 +10096,10 @@ mod tests {
             state_sentence_english("sticker_pack_removed", "@a:b.c", ""),
             "@a:b.c removed the sticker pack."
         );
+        assert_eq!(
+            state_sentence_english("sticker_pack_changed", "@a:b.c", ""),
+            "@a:b.c updated the sticker pack."
+        );
     }
 
     #[test]
@@ -12838,15 +12847,28 @@ mod hidden_event_tests {
             json!({}),
         );
         pack["state_key"] = json!("");
-        let (_timeline, rows) = live_timeline_of(vec![pack], true).await;
-        let row = rows
-            .iter()
-            .find(|(id, _)| id == "$pack:hidden.example")
-            .map(|(_, row)| row.clone())
-            .unwrap_or_else(|| panic!("the pack removal has no row: {rows:?}"));
-        assert_eq!(row["state_sentence"], "sticker_pack_removed");
-        assert_eq!(row["body"], "@bob:hidden.example removed the sticker pack.");
-        assert!(!row["body"].as_str().unwrap_or_default().contains("sticker pack ."));
+        let mut changed = wire(
+            "$packchanged:hidden.example",
+            "im.ponies.room_emotes",
+            json!({ "images": { "x": {} }, "pack": {} }),
+        );
+        changed["state_key"] = json!("");
+        let (_timeline, rows) = live_timeline_of(vec![pack, changed], true).await;
+        let row = |id: &str| {
+            rows.iter()
+                .find(|(row_id, _)| row_id == id)
+                .map(|(_, row)| row.clone())
+                .unwrap_or_else(|| panic!("{id} has no row: {rows:?}"))
+        };
+        let removed = row("$pack:hidden.example");
+        assert_eq!(removed["state_sentence"], "sticker_pack_removed");
+        assert_eq!(removed["body"], "@bob:hidden.example removed the sticker pack.");
+        assert!(!removed["body"].as_str().unwrap_or_default().contains("sticker pack ."));
+        let updated = row("$packchanged:hidden.example");
+        assert_eq!(updated["state_sentence"], "sticker_pack_changed");
+        assert_eq!(updated["body"], "@bob:hidden.example updated the sticker pack.");
+        assert!(!updated["body"].as_str().unwrap_or_default()
+            .contains("removed the sticker pack"));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

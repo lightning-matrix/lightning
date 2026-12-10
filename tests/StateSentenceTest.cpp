@@ -304,6 +304,7 @@ private Q_SLOTS:
             { QStringLiteral("room_background_removed"), a + QStringLiteral(" removed the room background.") },
             { QStringLiteral("sticker_pack_updated"), a + QStringLiteral(" updated the sticker pack Bob.") },
             { QStringLiteral("sticker_pack_removed"), a + QStringLiteral(" removed the sticker pack.") },
+            { QStringLiteral("sticker_pack_changed"), a + QStringLiteral(" updated the sticker pack.") },
             { QStringLiteral("space_parent_removed"), a + QStringLiteral(" removed this room from a space.") },
             { QStringLiteral("policy_rule_removed"), a + QStringLiteral(" removed a moderation rule.") },
             { QStringLiteral("member_joined"), b + QStringLiteral(" joined the room.") },
@@ -318,7 +319,7 @@ private Q_SLOTS:
             { QStringLiteral("membership_changed"), QStringLiteral("Membership for Bob changed.") },
             { QStringLiteral("unsupported_event"), QStringLiteral("Unsupported event (Bob)") },
         };
-        QCOMPARE(table.size(), 29);
+        QCOMPARE(table.size(), 30);
         QCOMPARE(int(matrix::preview::stateSentenceNames().size()), int(table.size()));
         for (const auto &[sentence, english] : table) {
             QVERIFY2(matrix::preview::isStateSentence(sentence), qPrintable(sentence));

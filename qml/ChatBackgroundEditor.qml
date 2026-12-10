@@ -43,10 +43,35 @@ ColumnLayout {
         var _dep = app.backdrops.revision
         return app.backdrops.sharedResolvedFor(editor.scopeId)
     }
+    // The editor keeps this account's own shared record available even when
+    // the timeline hides shared backgrounds; an unattributed record is not
+    // evidence that somebody else set it.
+    readonly property bool sharedRecordOwn: {
+        if (!editor.available || !editor.sharedPossible || editor.scopeId === "")
+            return false
+        var _dep = app.backdrops.revision
+        return app.backdrops.sharedMine(editor.scopeId)
+               || !app.backdrops.sharedSenderKnown(editor.scopeId)
+    }
+    readonly property var ownShared: {
+        if (!editor.available || !editor.sharedPossible
+                || !editor.sharedRecordOwn)
+            return ({})
+        var _dep = app.backdrops.revision
+        if (app.backdrops.sharedUnsupported(editor.scopeId))
+            return ({})
+        var raw = app.backdrops.sharedFor(editor.scopeId)
+        return raw && raw.url ? raw : ({})
+    }
+    readonly property var sharedRecord: {
+        if (editor.ownShared && editor.ownShared.url)
+            return editor.ownShared
+        return editor.sharedResolved ? editor.sharedResolved.record : ({})
+    }
     readonly property bool sharedPicture: {
         if (!editor.available || !editor.sharedPossible)
             return false
-        var record = editor.sharedResolved ? editor.sharedResolved.record : null
+        var record = editor.sharedRecord
         return !!(record && record.url)
     }
     // Without the right to set a shared picture, the preview still shows the
@@ -55,8 +80,8 @@ ColumnLayout {
         scopeKind === "space" ? "shared"
         : (scopeKind === "default" || !sharedPossible ? "personal"
            : (audience !== "" ? audience
-              : (canShare ? "shared"
-                 : (!personalPicture && sharedPicture ? "shared" : "personal"))))
+              : (personalPicture ? "personal"
+                 : (canShare || sharedPicture ? "shared" : "personal"))))
     readonly property bool readOnlyShared: {
         if (!editor.available || editor.effectiveAudience !== "shared"
                 || editor.hasPrepared)
@@ -75,7 +100,7 @@ ColumnLayout {
         var _dep = app.backdrops.revision
         if (editor.effectiveAudience === "shared")
             return editor.scopeId !== "" && editor.sharedPicture
-                   ? editor.sharedResolved.record : ({})
+                   ? editor.sharedRecord : ({})
         return app.backdrops.personalFor(editor.personalKey)
     }
     readonly property bool hasCurrent: {

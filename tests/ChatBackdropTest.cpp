@@ -725,6 +725,41 @@ private Q_SLOTS:
         QVERIFY(!client.lastContent.contains(QStringLiteral("url")));
     }
 
+    void anUnsupportedOwnRecordIsNotRewrittenByPresentation()
+    {
+        FakeBackdropClient client;
+        client.roomList = { room(kRoom) };
+        ChatBackdropController backdrops;
+        backdrops.setClient(&client);
+        backdrops.requestRoom(kRoom);
+        Q_EMIT client.roomBackgroundReceived(client.opFor(kRoom), kRoom,
+                                             shared(QStringLiteral("mxc://e.org/new")),
+                                             true, true);
+        QVERIFY(backdrops.sharedUnsupported(kRoom));
+        backdrops.setShared(kRoom, QVariantMap{ { QStringLiteral("dim"), 0.5 } });
+        QVERIFY2(client.writes.isEmpty(),
+                 "a newer-schema record was rewritten by an older presentation");
+    }
+
+    void anUnattributedSharedPictureIsNotHiddenAsSomebodyElses()
+    {
+        SettingsManager settings;
+        FakeBackdropClient client;
+        client.roomList = { room(kRoom) };
+        ChatBackdropController backdrops;
+        backdrops.setSettings(&settings);
+        backdrops.setClient(&client);
+        backdrops.requestRoom(kRoom);
+        Q_EMIT client.roomBackgroundReceived(client.opFor(kRoom), kRoom,
+                                             shared(QStringLiteral("mxc://e.org/unknown")),
+                                             true, false);
+        QVERIFY(!backdrops.sharedMine(kRoom));
+        QVERIFY(!backdrops.sharedSenderKnown(kRoom));
+        backdrops.setRoomHidden(kRoom, true);
+        QCOMPARE(backdrops.backdropFor(kRoom).value(QStringLiteral("source")).toString(),
+                 QStringLiteral("room"));
+    }
+
     void aPresentationOnlyApplyNeverCopiesAnInheritedSpacePicture()
     {
         FakeBackdropClient client;

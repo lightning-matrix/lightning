@@ -95,6 +95,29 @@ private Q_SLOTS:
         settings.sync();
     }
 
+    void roomBackgroundAbsentReachesItsOwnSignal()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        client.drainEventsForTest({});
+        QSignalSpy absent(&client, &RustSdkMatrixClient::roomBackgroundAbsent);
+
+        deliver(client, QJsonObject{
+            { QStringLiteral("type"), QStringLiteral("room_background") },
+            { QStringLiteral("op_id"), 9.0 },
+            { QStringLiteral("room_id"), kRoom },
+            { QStringLiteral("content"), QJsonObject{} },
+            { QStringLiteral("can_set"), true },
+            { QStringLiteral("unsupported_version"), false },
+            { QStringLiteral("absent"), true },
+        });
+        QCOMPARE(absent.count(), 1);
+        QCOMPARE(absent.at(0).at(0).toULongLong(), 9ull);
+        QCOMPARE(absent.at(0).at(1).toString(), kRoom);
+        QCOMPARE(absent.at(0).at(2).toBool(), true);
+    }
+
     void synchronousRefusalIsQueuedOnceAndLateResultIsDropped()
     {
         SettingsManager settings;

@@ -84,6 +84,7 @@ public:
     Q_INVOKABLE QVariantMap sharedResolvedFor(const QString &roomId) const;
     Q_INVOKABLE bool canSetShared(const QString &scopeId) const;
     Q_INVOKABLE bool sharedMine(const QString &scopeId) const;
+    Q_INVOKABLE bool sharedSenderKnown(const QString &scopeId) const;
     Q_INVOKABLE bool sharedUnsupported(const QString &scopeId) const;
     Q_INVOKABLE bool roomEncrypted(const QString &roomId) const;
     Q_INVOKABLE bool roomEncryptionKnown(const QString &roomId) const;
@@ -172,6 +173,9 @@ private:
         // whether that was an empty scope or a failed read.
         bool confirmedAbsent = false;
         bool mine = false;
+        // The read carried a sender; without one, hide-as-others would hide
+        // this account's own picture by mistake.
+        bool senderKnown = false;
     };
     struct Prepared {
         QByteArray bytes;
