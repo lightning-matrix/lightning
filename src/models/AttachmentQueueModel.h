@@ -304,8 +304,8 @@ private:
     bool m_buildingArchive = false;
     std::shared_ptr<std::atomic_bool> m_folderCancel;
     std::shared_ptr<lightning::WorkPermits> m_workPermits;
-    quint64 m_folderPermitRequest = 0;
-    quint64 m_archivePermitRequest = 0;
+    lightning::WorkPermits::QueuedRequest m_folderPermitRequest;
+    lightning::WorkPermits::QueuedRequest m_archivePermitRequest;
     QHash<QString, lightning::WorkPermits::QueuedRequest> m_stripPermitRequests;
     int m_nextEditRequest = 1;
 };

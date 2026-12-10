@@ -783,6 +783,44 @@ private Q_SLOTS:
         QCOMPARE(model.rowCount(), 0);
     }
 
+    void cancelFolderPreparationUsesTheOriginalPermitQueue_data()
+    {
+        QTest::addColumn<bool>("archive");
+        QTest::newRow("scan") << false;
+        QTest::newRow("archive") << true;
+    }
+
+    void cancelFolderPreparationUsesTheOriginalPermitQueue()
+    {
+        QFETCH(bool, archive);
+        QTemporaryDir directory;
+        QVERIFY(!writeFile(directory, QStringLiteral("notes.txt"), "notes").isEmpty());
+        auto original = std::make_shared<lightning::WorkPermits>();
+        auto replacement = std::make_shared<lightning::WorkPermits>();
+        replacement->setOptionalLimit(0);
+        replacement->request(false, [](lightning::WorkPermits::Permit) {});
+        replacement->request(false, [](lightning::WorkPermits::Permit) {});
+
+        AttachmentQueueModel model;
+        model.setWorkPermits(original);
+        const QUrl folder = QUrl::fromLocalFile(directory.path());
+        QSignalSpy reviewed(&model, &AttachmentQueueModel::folderReviewed);
+        if (archive) {
+            model.reviewFolder(folder);
+            QTRY_COMPARE(reviewed.size(), 1);
+        }
+        original->setOptionalLimit(0);
+        if (archive)
+            model.createFolderArchive({QStringLiteral("notes.txt")});
+        else
+            model.reviewFolder(folder);
+        QCOMPARE(original->optionalQueued(), 1);
+
+        model.setWorkPermits(replacement);
+        model.cancelFolderReview();
+        QCOMPARE(original->optionalQueued(), 0);
+        QCOMPARE(replacement->optionalQueued(), 2);
+    }
 
     void inspectedPhotoSendsTheReportedExifBytes_data()
     {

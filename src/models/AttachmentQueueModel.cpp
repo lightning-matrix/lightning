@@ -1783,14 +1783,8 @@ void AttachmentQueueModel::cancelFolderReview()
 {
     if (m_folderCancel)
         m_folderCancel->store(true);
-    if (m_workPermits) {
-        if (m_folderPermitRequest)
-            m_workPermits->cancel(std::exchange(m_folderPermitRequest, 0));
-        if (m_archivePermitRequest)
-            m_workPermits->cancel(std::exchange(m_archivePermitRequest, 0));
-    }
-    m_folderPermitRequest = 0;
-    m_archivePermitRequest = 0;
+    std::exchange(m_folderPermitRequest, {}).cancel();
+    std::exchange(m_archivePermitRequest, {}).cancel();
     m_buildingArchive = false;
     m_folderCancel.reset();
     m_folderReview = {};
@@ -1809,7 +1803,6 @@ void AttachmentQueueModel::startFolderScan(
                 [self, flag, review = std::move(review)]() mutable {
                     if (!self || flag->load())
                         return;
-                    self->m_folderPermitRequest = 0;
                     QVariantList files;
                     for (const auto &file : std::as_const(review.files))
                         files.append(QVariantMap{
@@ -1836,13 +1829,15 @@ void AttachmentQueueModel::reviewFolder(const QUrl &folder)
     }
     const quint64 requestId = m_workPermits->request(
         false, [this, flag, path](lightning::WorkPermits::Permit permit) {
+            m_folderPermitRequest = {};
             if (!m_folderCancel || m_folderCancel != flag)
                 return;
             startFolderScan(path, flag,
                             std::make_shared<lightning::WorkPermits::Permit>(
                                 std::move(permit)));
         });
-    m_folderPermitRequest = requestId;
+    if (m_workPermits->isQueued(requestId))
+        m_folderPermitRequest = {m_workPermits, requestId};
 }
 
 void AttachmentQueueModel::createFolderArchive(const QStringList &selected)
@@ -1873,6 +1868,7 @@ void AttachmentQueueModel::createFolderArchive(const QStringList &selected)
     }
     const quint64 requestId = m_workPermits->request(
         false, [this, entries, flag, name](lightning::WorkPermits::Permit permit) {
+            m_archivePermitRequest = {};
             if (!m_buildingArchive || !m_folderCancel
                 || m_folderCancel != flag)
                 return;
@@ -1881,7 +1877,8 @@ void AttachmentQueueModel::createFolderArchive(const QStringList &selected)
                 std::make_shared<lightning::WorkPermits::Permit>(
                     std::move(permit)));
         });
-    m_archivePermitRequest = requestId;
+    if (m_workPermits->isQueued(requestId))
+        m_archivePermitRequest = {m_workPermits, requestId};
 }
 
 void AttachmentQueueModel::startArchiveWrite(
@@ -1901,7 +1898,6 @@ void AttachmentQueueModel::startArchiveWrite(
                 [self, flag, zip, name] {
                     if (!self || flag->load())
                         return;
-                    self->m_archivePermitRequest = 0;
                     self->m_buildingArchive = false;
                     if (self->exceedsUploadLimit(zip.size())) {
                         Q_EMIT self->archiveCreated(
