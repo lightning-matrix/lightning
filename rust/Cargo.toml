@@ -110,6 +110,8 @@ deep_filter = { path = "../third_party/deepfilternet/libDF", default-features = 
 # The gzip/deflate consumers' flate2 under the feature graph automerge creates;
 # see rust/tests/flate2_contract.rs.
 flate2 = "=1.1.9"
+# Endpoint mocks for the SDK's MatrixMockServer state reads.
+wiremock = "=0.6.5"
 
 [features]
 # `deepfilternet` is on by default; CMake passes --no-default-features when

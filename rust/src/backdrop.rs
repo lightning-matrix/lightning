@@ -797,7 +797,7 @@ mod tests {
     #[test]
     fn a_content_only_background_response_keeps_the_stored_sender() {
         use matrix_sdk::test_utils::mocks::MatrixMockServer;
-        use matrix_sdk::test_utils::wiremock::{
+        use wiremock::{
             Mock, ResponseTemplate,
             matchers::{method, path_regex},
         };
@@ -837,7 +837,7 @@ mod tests {
     #[test]
     fn an_absent_background_read_carries_the_absent_flag() {
         use matrix_sdk::test_utils::mocks::MatrixMockServer;
-        use matrix_sdk::test_utils::wiremock::{
+        use wiremock::{
             Mock, ResponseTemplate,
             matchers::{method, path_regex},
         };

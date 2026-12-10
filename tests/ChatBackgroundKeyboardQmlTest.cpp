@@ -28,10 +28,11 @@ public:
     {
         asks.append({ roomId, opId });
     }
-    void setRoomBackground(const QString &roomId, const QString &,
+    void setRoomBackground(const QString &roomId, const QString &localPath,
                            const QString &contentJson, quint64 opId) override
     {
         writes.append({ roomId, opId });
+        lastPath = localPath;
         lastContent = contentJson;
     }
     QList<RoomInfo> rooms() const override { return roomList; }
@@ -48,6 +49,7 @@ public:
 
     QList<QPair<QString, quint64>> asks;
     QList<QPair<QString, quint64>> writes;
+    QString lastPath;
     QString lastContent;
     QList<RoomInfo> roomList;
 };
