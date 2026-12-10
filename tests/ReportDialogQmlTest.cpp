@@ -565,6 +565,40 @@ private Q_SLOTS:
                                 .arg(bottom).arg(m_window->height())));
     }
 
+    void aLongSenderNameKeepsSendOnScreen()
+    {
+        m_app->moderation()->setEvidenceSource(
+            [](const QString &, const QString &eventId) {
+                ReportEvidenceItem item;
+                item.eventId = eventId;
+                item.sender = QStringLiteral("@sender:mock.local");
+                item.senderName = QStringLiteral("Long display name\n").repeated(350);
+                item.preview = QStringLiteral("Message");
+                return QList<ReportEvidenceItem>{ item };
+            });
+        m_app->moderation()->beginMessageReport(
+            QStringLiteral("!room:mock.local"),
+            QStringLiteral("$event:mock.local"));
+        m_app->moderation()->setCategory(QStringLiteral("spam"));
+        setStep(4);
+
+        const QString target = m_app->moderation()->reportDraft()
+                                   .value(QStringLiteral("target")).toString();
+        QVERIFY(target.startsWith(QStringLiteral("Long display name")));
+        QVERIFY(target.size() <= 320);
+        QVERIFY(!target.contains(QLatin1Char('\n')));
+        auto *label = findVisual(content(), QStringLiteral("reportTarget"));
+        QVERIFY(label);
+        QCOMPARE(label->property("maximumLineCount").toInt(), 1);
+        QCOMPARE(label->property("elide").toInt(), int(Qt::ElideRight));
+
+        auto *send = findVisual(content(), QStringLiteral("reportSendButton"));
+        QVERIFY(send && send->isVisible());
+        const qreal bottom =
+            send->mapToItem(nullptr, QPointF(0, send->height())).y();
+        QVERIFY(bottom <= m_window->height());
+    }
+
     void theStateReasonIsNamed()
     {
         QVariant value;

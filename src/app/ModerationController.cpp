@@ -593,7 +593,8 @@ QVariantMap ModerationController::draftMap() const
             break;
         }
     }
-    map.insert(QStringLiteral("target"), target);
+    map.insert(QStringLiteral("target"), matrix::media::previewSnippet(
+        target.isEmpty() ? targetId : target, matrix::preview::kReplyPreviewMaxChars));
     map.insert(QStringLiteral("targetId"), targetId);
     map.insert(QStringLiteral("targetPreview"), targetPreview);
 

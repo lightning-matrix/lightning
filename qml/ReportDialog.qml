@@ -216,10 +216,13 @@ Dialog {
         Label {
             Layout.fillWidth: true
             visible: root.active && root.state !== "sent" && root.state !== "sending"
+            objectName: "reportTarget"
             text: root.targetText()
             color: AppTheme.stormText
             font.pixelSize: AppTheme.textBody
-            wrapMode: Text.Wrap
+            wrapMode: Text.NoWrap
+            maximumLineCount: 1
+            elide: Text.ElideRight
             textFormat: Text.PlainText
         }
 
