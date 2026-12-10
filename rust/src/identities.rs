@@ -1045,7 +1045,8 @@ mod tests {
         assert_eq!(events[1]["state"], "update");
         assert_eq!(events[1]["revision"], 2);
         assert_eq!(events[1]["added"], serde_json::json!([
-            { "user_id": "@bob:example.org", "kind": "pin_violation" }
+            { "user_id": "@bob:example.org", "kind": "pin_violation",
+              "fingerprint": "" }
         ]));
     }
 
@@ -1081,10 +1082,12 @@ mod tests {
         assert_eq!(events[1]["state"], "update");
         assert_eq!(events[1]["revision"], 2);
         assert_eq!(events[1]["warnings"], serde_json::json!([
-            { "user_id": "@carol:example.org", "kind": "verification_violation" }
+            { "user_id": "@carol:example.org", "kind": "verification_violation",
+              "fingerprint": "" }
         ]));
         assert_eq!(events[1]["added"], serde_json::json!([
-            { "user_id": "@carol:example.org", "kind": "verification_violation" }
+            { "user_id": "@carol:example.org", "kind": "verification_violation",
+              "fingerprint": "" }
         ]));
 
         assert_eq!(events[2]["state"], "update");
@@ -1095,7 +1098,8 @@ mod tests {
         assert_eq!(events[3]["state"], "update");
         assert_eq!(events[3]["revision"], 4);
         assert_eq!(events[3]["warnings"], serde_json::json!([
-            { "user_id": "@carol:example.org", "kind": "verification_violation" }
+            { "user_id": "@carol:example.org", "kind": "verification_violation",
+              "fingerprint": "" }
         ]));
     }
 
