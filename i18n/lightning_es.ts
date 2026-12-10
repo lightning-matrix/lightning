@@ -1467,7 +1467,7 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+10232"/>
+        <location filename="../src/app/AppController.cpp" line="+10234"/>
         <source>Room invitation</source>
         <translation>Invitación a una sala</translation>
     </message>
@@ -12855,7 +12855,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
 <context>
     <name>InvitePreviewCard</name>
     <message>
-        <location filename="../qml/InvitePreviewCard.qml" line="+107"/>
+        <location filename="../qml/InvitePreviewCard.qml" line="+109"/>
         <source>%1 invited you to join this Space</source>
         <translation>%1 te invitó a unirte a este espacio</translation>
     </message>
@@ -12903,6 +12903,16 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <location line="+2"/>
         <source>Decline the invitation</source>
         <translation>Rechazar la invitación</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Report room…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Report this room to your server&apos;s administrators</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -18000,7 +18010,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
 <context>
     <name>ModerationController</name>
     <message>
-        <location filename="../src/app/ModerationController.cpp" line="+721"/>
+        <location filename="../src/app/ModerationController.cpp" line="+739"/>
         <source>%1 is now ignored. You will no longer see their messages.</source>
         <translation>Has ignorado a %1. Ya no verás sus mensajes.</translation>
     </message>
@@ -18010,7 +18020,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Ya no ignoras a %1. Sus mensajes nuevos volverán a aparecer.</translation>
     </message>
     <message>
-        <location line="-706"/>
+        <location line="-724"/>
         <source>Spam</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18035,7 +18045,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+644"/>
+        <location line="+662"/>
         <source>Report sent to the administrators of your homeserver.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -23074,12 +23084,12 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+69"/>
+        <location line="+81"/>
         <source>The reported message is always included. You may add up to four messages already loaded around it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+60"/>
+        <location line="+80"/>
         <source>Include the text of the selected messages</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27266,7 +27276,7 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <location line="+195"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6011"/>
+        <location line="+6015"/>
         <location line="+69"/>
         <location line="+13"/>
         <location line="+48"/>
@@ -27276,15 +27286,15 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>No has iniciado sesión.</translation>
     </message>
     <message>
-        <location line="-6423"/>
+        <location line="-6427"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6230"/>
+        <location line="+6234"/>
         <source>Unknown room: %1</source>
         <translation>Sala desconocida: %1</translation>
     </message>
     <message>
-        <location line="-6425"/>
+        <location line="-6429"/>
         <location line="+57"/>
         <location line="+142"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
@@ -27292,13 +27302,13 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
     </message>
     <message>
         <location line="+877"/>
-        <location line="+3682"/>
+        <location line="+3686"/>
         <location line="+97"/>
         <source>The sticker could not be sent.</source>
         <translation>No se pudo enviar la pegatina.</translation>
     </message>
     <message>
-        <location line="-2131"/>
+        <location line="-2135"/>
         <source>Lightning cannot send that yet.</source>
         <translation>Lightning todavía no puede enviar eso.</translation>
     </message>
@@ -27313,7 +27323,7 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>Se ha restablecido la sesión local de Lightning. Ya puedes iniciar sesión de nuevo.</translation>
     </message>
     <message>
-        <location line="+919"/>
+        <location line="+923"/>
         <source>%1 is already on this device, so this sign-in was not kept and the saved account was not changed. Switch to it from the account menu, or sign in with the full Matrix ID %1. The server now lists an unused session from this attempt; you can sign it out under Sessions.</source>
         <translation>%1 ya está en este dispositivo, por lo que este inicio de sesión no se guardó y la cuenta guardada no se modificó. Cambia a ella desde el menú de cuentas o inicia sesión con el ID de Matrix completo %1. El servidor ahora muestra una sesión sin usar de este intento; puedes cerrarla en Sesiones.</translation>
     </message>
@@ -27390,7 +27400,7 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>No se pudo completar la acción de la encuesta.</translation>
     </message>
     <message>
-        <location line="-7889"/>
+        <location line="-7893"/>
         <source>This account&apos;s data is still in use by a background session. Wait a moment and try again.</source>
         <translation>Los datos de esta cuenta siguen en uso por una sesión en segundo plano. Espera un momento e inténtalo de nuevo.</translation>
     </message>
@@ -27420,7 +27430,7 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
         <translation>Introduce tu contraseña.</translation>
     </message>
     <message>
-        <location line="+6870"/>
+        <location line="+6874"/>
         <source>Message could not be sent. You can retry from the message&apos;s Retry action.</source>
         <translation>No se pudo enviar el mensaje. Puedes volver a intentarlo con la acción Reintentar del mensaje.</translation>
     </message>
@@ -43232,12 +43242,12 @@ Audiencia propuesta
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-520"/>
         <location filename="../qml/TimelinePane.qml" line="+322"/>
-        <location line="+5784"/>
+        <location line="+5786"/>
         <source>Space</source>
         <translation>Espacio</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-5783"/>
+        <location filename="../qml/TimelinePane.qml" line="-5785"/>
         <source>Home</source>
         <translation>Inicio</translation>
     </message>
@@ -43683,7 +43693,7 @@ Audiencia propuesta
         <translation>Volver al mensaje más reciente</translation>
     </message>
     <message numerus="yes">
-        <location line="+280"/>
+        <location line="+282"/>
         <source>%n message(s) selected</source>
         <translation>
             <numerusform>%n mensaje seleccionado</numerusform>
@@ -43991,8 +44001,8 @@ Audiencia propuesta
     </message>
     <message>
         <location line="+299"/>
-        <location filename="../qml/TimelinePane.qml" line="-7176"/>
-        <location line="+7353"/>
+        <location filename="../qml/TimelinePane.qml" line="-7178"/>
+        <location line="+7355"/>
         <source>Room</source>
         <translation>Sala</translation>
     </message>
@@ -44051,21 +44061,21 @@ Audiencia propuesta
         <translation>Las salas siguen existiendo y tú sigues en ellas: solo salen de la lista de este espacio.</translation>
     </message>
     <message>
-        <location line="-1489"/>
-        <location line="+215"/>
+        <location line="-1491"/>
+        <location line="+217"/>
         <location line="+1288"/>
         <location line="+77"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
     <message>
-        <location line="-6383"/>
+        <location line="-6385"/>
         <location line="+65"/>
         <source>View profile</source>
         <translation>Ver perfil</translation>
     </message>
     <message>
-        <location line="+5603"/>
+        <location line="+5605"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>Imágenes (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
@@ -44142,7 +44152,7 @@ Audiencia propuesta
         <translation>Suelta archivos para adjuntarlos</translation>
     </message>
     <message>
-        <location line="-5690"/>
+        <location line="-5692"/>
         <source>Join space</source>
         <translation>Unirse al espacio</translation>
     </message>

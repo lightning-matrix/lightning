@@ -1467,7 +1467,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+10232"/>
+        <location filename="../src/app/AppController.cpp" line="+10234"/>
         <source>Room invitation</source>
         <translation>रूम का आमंत्रण</translation>
     </message>
@@ -12855,7 +12855,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>InvitePreviewCard</name>
     <message>
-        <location filename="../qml/InvitePreviewCard.qml" line="+107"/>
+        <location filename="../qml/InvitePreviewCard.qml" line="+109"/>
         <source>%1 invited you to join this Space</source>
         <translation>%1 ने आपको इस स्पेस में जुड़ने के लिए आमंत्रित किया</translation>
     </message>
@@ -12903,6 +12903,16 @@ Signing out and signing in again is the only fix.</source>
         <location line="+2"/>
         <source>Decline the invitation</source>
         <translation>आमंत्रण अस्वीकार करें</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Report room…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Report this room to your server&apos;s administrators</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -18000,7 +18010,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>ModerationController</name>
     <message>
-        <location filename="../src/app/ModerationController.cpp" line="+721"/>
+        <location filename="../src/app/ModerationController.cpp" line="+739"/>
         <source>%1 is now ignored. You will no longer see their messages.</source>
         <translation>%1 को अब अनदेखा किया जा रहा है। आपको उनके संदेश दिखाई नहीं देंगे।</translation>
     </message>
@@ -18010,7 +18020,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1 को अब अनदेखा नहीं किया जा रहा। नए संदेश फिर से दिखेंगे।</translation>
     </message>
     <message>
-        <location line="-706"/>
+        <location line="-724"/>
         <source>Spam</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18035,7 +18045,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+644"/>
+        <location line="+662"/>
         <source>Report sent to the administrators of your homeserver.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -23074,12 +23084,12 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+69"/>
+        <location line="+81"/>
         <source>The reported message is always included. You may add up to four messages already loaded around it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+60"/>
+        <location line="+80"/>
         <source>Include the text of the selected messages</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27266,7 +27276,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+195"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6011"/>
+        <location line="+6015"/>
         <location line="+69"/>
         <location line="+13"/>
         <location line="+48"/>
@@ -27276,15 +27286,15 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>साइन इन नहीं हैं।</translation>
     </message>
     <message>
-        <location line="-6423"/>
+        <location line="-6427"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6230"/>
+        <location line="+6234"/>
         <source>Unknown room: %1</source>
         <translation>अज्ञात रूम: %1</translation>
     </message>
     <message>
-        <location line="-6425"/>
+        <location line="-6429"/>
         <location line="+57"/>
         <location line="+142"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
@@ -27292,13 +27302,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+877"/>
-        <location line="+3682"/>
+        <location line="+3686"/>
         <location line="+97"/>
         <source>The sticker could not be sent.</source>
         <translation>स्टीकर नहीं भेजा जा सका.</translation>
     </message>
     <message>
-        <location line="-2131"/>
+        <location line="-2135"/>
         <source>Lightning cannot send that yet.</source>
         <translation>Lightning अभी वह भेज नहीं सकता।</translation>
     </message>
@@ -27313,7 +27323,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>स्थानीय Lightning सेशन रीसेट कर दिया गया। आप दोबारा साइन इन कर सकते हैं।</translation>
     </message>
     <message>
-        <location line="+919"/>
+        <location line="+923"/>
         <source>%1 is already on this device, so this sign-in was not kept and the saved account was not changed. Switch to it from the account menu, or sign in with the full Matrix ID %1. The server now lists an unused session from this attempt; you can sign it out under Sessions.</source>
         <translation>%1 इस डिवाइस पर पहले से मौजूद है, इसलिए यह साइन इन सहेजा नहीं गया और सहेजे गए खाते में कोई बदलाव नहीं हुआ। खाता मेन्यू से उस खाते पर जाएँ या पूरी Matrix ID %1 से साइन इन करें। इस प्रयास से बना एक अप्रयुक्त सेशन अब सर्वर की सूची में है; आप सेशन अनुभाग से इसे साइन आउट कर सकते हैं।</translation>
     </message>
@@ -27390,7 +27400,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>पोल की कार्रवाई पूरी नहीं हो सकी।</translation>
     </message>
     <message>
-        <location line="-7889"/>
+        <location line="-7893"/>
         <source>This account&apos;s data is still in use by a background session. Wait a moment and try again.</source>
         <translation>इस खाते का डेटा अभी किसी बैकग्राउंड सेशन में उपयोग में है। थोड़ी देर रुककर दोबारा कोशिश करें।</translation>
     </message>
@@ -27420,7 +27430,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>अपना पासवर्ड दर्ज करें।</translation>
     </message>
     <message>
-        <location line="+6870"/>
+        <location line="+6874"/>
         <source>Message could not be sent. You can retry from the message&apos;s Retry action.</source>
         <translation>संदेश भेजा नहीं जा सका। आप संदेश के “फिर कोशिश करें” विकल्प से दोबारा भेज सकते हैं।</translation>
     </message>
@@ -43232,12 +43242,12 @@ Proposed audience
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-520"/>
         <location filename="../qml/TimelinePane.qml" line="+322"/>
-        <location line="+5784"/>
+        <location line="+5786"/>
         <source>Space</source>
         <translation>स्पेस</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-5783"/>
+        <location filename="../qml/TimelinePane.qml" line="-5785"/>
         <source>Home</source>
         <translation>होम</translation>
     </message>
@@ -43683,7 +43693,7 @@ Proposed audience
         <translation>नवीनतम संदेश पर लौटें</translation>
     </message>
     <message numerus="yes">
-        <location line="+280"/>
+        <location line="+282"/>
         <source>%n message(s) selected</source>
         <translation>
             <numerusform>%n संदेश चुना गया</numerusform>
@@ -43991,8 +44001,8 @@ Proposed audience
     </message>
     <message>
         <location line="+299"/>
-        <location filename="../qml/TimelinePane.qml" line="-7176"/>
-        <location line="+7353"/>
+        <location filename="../qml/TimelinePane.qml" line="-7178"/>
+        <location line="+7355"/>
         <source>Room</source>
         <translation>कक्ष</translation>
     </message>
@@ -44051,21 +44061,21 @@ Proposed audience
         <translation>कक्ष बने रहते हैं और आप उनमें बने रहते हैं — वे बस इस स्पेस की सूची से निकल जाते हैं।</translation>
     </message>
     <message>
-        <location line="-1489"/>
-        <location line="+215"/>
+        <location line="-1491"/>
+        <location line="+217"/>
         <location line="+1288"/>
         <location line="+77"/>
         <source>Cancel</source>
         <translation>रद्द करें</translation>
     </message>
     <message>
-        <location line="-6383"/>
+        <location line="-6385"/>
         <location line="+65"/>
         <source>View profile</source>
         <translation>प्रोफ़ाइल देखें</translation>
     </message>
     <message>
-        <location line="+5603"/>
+        <location line="+5605"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>तस्वीरें (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
@@ -44142,7 +44152,7 @@ Proposed audience
         <translation>संलग्न करने के लिए फ़ाइलें छोड़ें</translation>
     </message>
     <message>
-        <location line="-5690"/>
+        <location line="-5692"/>
         <source>Join space</source>
         <translation>स्पेस में शामिल हों</translation>
     </message>
