@@ -1,8 +1,6 @@
 #pragma once
 
 #include <QByteArray>
-#include <QDateTime>
-#include <QHash>
 #include <QString>
 #include <QTemporaryDir>
 
@@ -38,24 +36,15 @@ public:
     QString nextSub();
 
     // `mode` is the stored setting string. `path` or `data` is replaced by what
-    // must be sent; `*tempSub` receives the directory to hand to track() (empty
+    // must be sent; `*tempSub` receives the directory to retain() (empty
     // when nothing was written). False = the image must NOT be sent (removal
     // was requested and could not be done).
     bool prepare(const QString &mode, const QString &mime, QString &path,
                  QByteArray &data, QString *tempSub);
-    void track(quint64 opId, const QString &sub);
-    void finished(quint64 opId);
+    std::shared_ptr<const void> retain(const QString &sub) const;
     static void discard(const QString &sub);
-    void releaseAll();
 
 private:
-    struct Tracked {
-        QString sub;
-        QDateTime at;
-    };
-    void purgeOld();
-
-    std::unique_ptr<QTemporaryDir> m_dir;
-    QHash<quint64, Tracked> m_ops;
+    std::shared_ptr<QTemporaryDir> m_dir;
     quint64 m_next = 1;
 };
