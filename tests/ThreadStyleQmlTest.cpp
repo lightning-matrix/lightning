@@ -1082,6 +1082,7 @@ ApplicationWindow {
         QVERIFY(m_controller->settings()->setProperty("hideThreadReplies", false));
         QTRY_COMPARE(mock()->property("unthreadedReadReceipts"), QVariant(true));
 
+        mock()->clearClientRequestLogForTest();
         QVERIFY(testsupport::clickWhenSettled(m_window, chip));
         QTRY_VERIFY(menu->property("opened").toBool());
         QTRY_VERIFY(item("composerThreadTargetRoom"));
@@ -1090,6 +1091,10 @@ ApplicationWindow {
         QTRY_VERIFY(!menu->property("visible").toBool());
         QCOMPARE(chip->property("text").toString(), QStringLiteral("Room"));
         QTRY_VERIFY(item("composerInput")->hasActiveFocus());
+        // Returning to the room releases the picker's list subscription.
+        QVERIFY2(mock()->clientRequestLogForTest().contains(
+                     QStringLiteral("closeThreadList")),
+                 qPrintable(mock()->clientRequestLogForTest().join(QLatin1Char(' '))));
         QVERIFY(testsupport::clickWhenSettled(m_window, chip));
         QTRY_VERIFY(menu->property("opened").toBool());
         QTRY_VERIFY(item("composerThreadTargetEntry"));
