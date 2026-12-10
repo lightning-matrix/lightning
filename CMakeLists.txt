@@ -7283,6 +7283,17 @@ if(BUILD_TESTING)
         set_tests_properties(rtc-bridge-payload PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+        # A search start refused synchronously must not return a positive op id
+        # whose result never arrives.
+        qt_add_executable(message-search-ffi-test
+            tests/MessageSearchFfiTest.cpp
+        )
+        lightning_configure_qml_test(message-search-ffi-test)
+        target_include_directories(message-search-ffi-test PRIVATE src)
+        add_test(NAME message-search-ffi COMMAND message-search-ffi-test)
+        set_tests_properties(message-search-ffi PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
         # Media messages from live sync must produce notifications and Activity
         # rows with the right msgtype. Drives the real dispatcher.
         qt_add_executable(sync-message-row-test
