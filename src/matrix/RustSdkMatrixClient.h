@@ -389,6 +389,9 @@ public:
                          const QString &ns,
                          const QString &action, const QString &argA,
                          const QString &argB, quint64 opId) override;
+    void saveStickerRoomPack(const QString &roomId, const QString &stateKey,
+                             const QString &ns, const QString &payload,
+                             quint64 opId) override;
     bool supportsRoomBanners() const override { return true; }
     void fetchRoomBanner(const QString &roomId, quint64 opId) override;
     void setRoomBanner(const QString &roomId, const QString &localPath,
