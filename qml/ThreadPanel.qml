@@ -645,6 +645,7 @@ Rectangle {
             sourceComponent: SummaryCard {
                 maximumHeight: panel.height * 0.45
                 viewThreadRootId: pane.thread.rootEventId || ""
+                pane: pane
             }
         }
 

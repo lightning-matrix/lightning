@@ -12,6 +12,7 @@ Rectangle {
 
     property real maximumHeight: 0
     property string viewThreadRootId: ""
+    property var pane: null
 
     readonly property var summaries:
         (typeof app !== "undefined" && app && app.summaries) ? app.summaries : null
@@ -60,10 +61,18 @@ Rectangle {
             return
         }
         citationMissing = false
-        if (viewThreadRootId !== "")
-            app.thread.openThreadAt(t.roomId, t.threadRootId, t.eventId)
-        else
-            app.pagination.jumpToEvent(t.eventId)
+        var navigation = root.pane || null
+        if (viewThreadRootId !== "") {
+            if (navigation && navigation.thread)
+                navigation.thread.openThreadAt(t.roomId, t.threadRootId, t.eventId)
+            else
+                app.thread.openThreadAt(t.roomId, t.threadRootId, t.eventId)
+        } else {
+            if (navigation && navigation.pagination)
+                navigation.pagination.jumpToEvent(t.eventId)
+            else
+                app.pagination.jumpToEvent(t.eventId)
+        }
     }
     function dismiss() {
         if (summaries)
@@ -81,6 +90,8 @@ Rectangle {
         helper.selectAll()
         helper.copy()
         helper.destroy()
+        if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function")
+            app.noteClipboardCopy()
     }
     Keys.onEscapePressed: (event) => {
         event.accepted = true
@@ -156,6 +167,16 @@ Rectangle {
             }
         }
 
+        Label {
+            objectName: "summaryCitationMissing"
+            Layout.fillWidth: true
+            visible: root.citationMissing
+            text: qsTr("That message is no longer available.")
+            color: AppTheme.warning
+            font.pixelSize: AppTheme.textMeta
+            wrapMode: Text.WordWrap
+        }
+
         ScrollView {
             id: summaryScroll
             objectName: "summaryScroll"
@@ -219,15 +240,6 @@ Rectangle {
                     }
                 }
 
-                Label {
-                    objectName: "summaryCitationMissing"
-                    Layout.fillWidth: true
-                    visible: root.citationMissing
-                    text: qsTr("That message is no longer available.")
-                    color: AppTheme.warning
-                    font.pixelSize: AppTheme.textMeta
-                    wrapMode: Text.WordWrap
-                }
                 Label {
                     objectName: "summaryCoverage"
                     Layout.fillWidth: true
