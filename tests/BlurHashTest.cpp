@@ -59,7 +59,7 @@ private Q_SLOTS:
         QVERIFY(lightning::blurhash::decode(QStringLiteral("00TI:!")).isNull());
         QVERIFY(lightning::blurhash::decode(QStringLiteral("00TI: ")).isNull());
         // A component count above 9x9 (size flag 81) is out of bounds.
-        QVERIFY(lightning::blurhash::decode(QStringLiteral("}0" + QString(4, QLatin1Char('0')))).isNull());
+        QVERIFY(lightning::blurhash::decode(QStringLiteral("}00000")).isNull());
         // A length past the 9x9 maximum is refused before any allocation.
         QVERIFY(lightning::blurhash::decode(QStringLiteral("00") + QString(500, QLatin1Char('0'))).isNull());
     }

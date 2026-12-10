@@ -11413,7 +11413,7 @@ mod gallery_tests {
 
         // The stable key is not in ruma's typed info; the wire reader sees it.
         for key in ["blurhash", "xyz.amorgan.blurhash"] {
-            let wire = json!({ "content": { "info": { key: "005?}k" } });
+            let wire = json!({ "content": { "info": { key: "005?}k" } } });
             assert_eq!(blurhash_from_wire(&wire).as_deref(), Some("005?}k"),
                        "{key}");
         }
