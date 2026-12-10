@@ -559,6 +559,8 @@ set(APP_SOURCES
     src/app/RoomHistory.cpp
     src/app/MouseNavigationFilter.h
     src/app/MouseNavigationFilter.cpp
+    src/app/WindowMouseMoveObserver.h
+    src/app/WindowMouseMoveObserver.cpp
     src/app/SwitchTrace.h
     src/app/SwitchTrace.cpp
     src/notifications/NotificationContextBuilder.h
@@ -1058,6 +1060,8 @@ set(APP_SOURCES
     src/crypto/CryptoManager.cpp
     src/crypto/CryptoHealthModel.h
     src/crypto/CryptoHealthModel.cpp
+    src/crypto/IdentityChangeModel.h
+    src/crypto/IdentityChangeModel.cpp
     src/crypto/TrustOnboarding.h
     src/crypto/TrustOnboarding.cpp
     src/crypto/BackupController.h
@@ -1407,6 +1411,7 @@ set(APP_QML_FILES
     qml/NavigationLayoutCard.qml
     qml/LayoutPresetPreview.qml
     qml/MessageDelegate.qml
+    qml/MessageDetailsDialog.qml
     # Element-style local image hiding: keeps the media box's exact geometry.
     qml/MediaHiddenPlaceholder.qml
     qml/SpoilerCover.qml
@@ -1419,6 +1424,8 @@ set(APP_QML_FILES
     qml/ShortcutRow.qml
     qml/MessageComposerBar.qml
     qml/ComposerBehavior.js
+    qml/DialogEditorKeys.js
+    qml/DialogListKeys.js
     qml/VimEditing.js
     qml/LeaveAdminCheck.js
     qml/SpellAutocorrect.qml
@@ -1487,6 +1494,7 @@ set(APP_QML_FILES
     qml/MediaBrowser.qml
     qml/EmojiCompletionPopup.qml
     qml/ForwardSelectionDialog.qml
+    qml/ForwardRoomPickerKeys.qml
     qml/BulkRedactionBar.qml
     qml/RemoveRecentMessagesDialog.qml
     qml/MediaBrowserTile.qml
@@ -1538,6 +1546,8 @@ set(APP_QML_FILES
     qml/Skeleton.qml
     qml/AppMenu.qml
     qml/AppMenuItem.qml
+    qml/MessageLinkMenu.qml
+    qml/LinkMenuLogic.js
     qml/AppMenuSeparator.qml
     qml/MenuKeycap.qml
     qml/MenuSectionLabel.qml
@@ -3677,6 +3687,16 @@ if(BUILD_TESTING)
         Qt6::Core Qt6::Test)
     add_test(NAME context-menu-contract COMMAND context-menu-contract-test)
 
+    # Modal backdrop close: every Escape-only popup is a classified exception.
+    qt_add_executable(modal-backdrop-close-contract-test
+        tests/ModalBackdropCloseContractTest.cpp)
+    target_compile_definitions(modal-backdrop-close-contract-test PRIVATE
+        QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
+    target_link_libraries(modal-backdrop-close-contract-test PRIVATE
+        Qt6::Core Qt6::Test)
+    add_test(NAME modal-backdrop-close-contract
+        COMMAND modal-backdrop-close-contract-test)
+
     # The GIF hover star: gating parity, HoverHandler-only hover, one
     # activation path for tap/keyboard/accessibility, mediaKey-keyed
     # resolution, live refresh from the store.
@@ -4453,6 +4473,15 @@ if(BUILD_TESTING)
     add_test(NAME smooth-wheel-area-runtime
              COMMAND smooth-wheel-area-runtime-test)
     set_tests_properties(smooth-wheel-area-runtime PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    qt_add_executable(app-scroll-bar-qml-test
+        tests/AppScrollBarQmlTest.cpp)
+    lightning_configure_qml_test(app-scroll-bar-qml-test)
+    target_link_libraries(app-scroll-bar-qml-test PRIVATE Qt6::Test)
+    add_test(NAME app-scroll-bar-qml
+             COMMAND app-scroll-bar-qml-test)
+    set_tests_properties(app-scroll-bar-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Middle-click autoscroll driven by a real pointer: latch, hold, the
@@ -6729,6 +6758,27 @@ if(BUILD_TESTING)
         Qt6::Core Qt6::Qml Qt6::Test)
     add_test(NAME crypto-health-model COMMAND crypto-health-model-test)
 
+    # Room-scoped identity warnings: ready/loading/failed, ordered revisions,
+    # view/lifecycle isolation, removal is not trust, duplicate views.
+    qt_add_executable(identity-change-model-test
+        tests/IdentityChangeModelTest.cpp
+        src/crypto/IdentityChangeModel.h
+        src/crypto/IdentityChangeModel.cpp
+        src/matrix/MatrixClient.h
+        src/matrix/MatrixClient.cpp
+        src/matrix/MockMatrixClient.h
+        src/matrix/MockMatrixClient.cpp
+        src/matrix/MediaHelpers.h
+        src/matrix/MediaHelpers.cpp
+        src/app/SettingsManager.cpp
+        src/storage/AppDataPaths.cpp
+        src/storage/PortableMode.cpp
+    )
+    target_include_directories(identity-change-model-test PRIVATE src)
+    target_link_libraries(identity-change-model-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Qml Qt6::Test)
+    add_test(NAME identity-change-model COMMAND identity-change-model-test)
+
     # "This device can never decrypt" policy: the tri-state latch (Unknown is
     # neither fault nor clearance) and the /keys/query re-check rate limit.
     qt_add_executable(own-device-key-watch-test
@@ -6837,6 +6887,16 @@ if(BUILD_TESTING)
     add_test(NAME attachment-rename-dialog-qml
              COMMAND attachment-rename-dialog-qml-test)
     set_tests_properties(attachment-rename-dialog-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    qt_add_executable(message-details-dialog-qml-test
+        tests/MessageDetailsDialogQmlTest.cpp
+    )
+    lightning_configure_qml_test(message-details-dialog-qml-test)
+    target_include_directories(message-details-dialog-qml-test PRIVATE src)
+    add_test(NAME message-details-dialog-qml
+             COMMAND message-details-dialog-qml-test)
+    set_tests_properties(message-details-dialog-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Conversation-area UX (2026-10-07): the room-info background group and
@@ -7453,6 +7513,17 @@ if(BUILD_TESTING)
     target_link_libraries(outbox-list-qml-test PRIVATE Qt6::Test)
     add_test(NAME outbox-list-qml COMMAND outbox-list-qml-test)
     set_tests_properties(outbox-list-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # The saved-messages panel: the backdrop close is withheld while a row is edited.
+    qt_add_executable(saved-messages-panel-qml-test
+        tests/SavedMessagesPanelQmlTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(saved-messages-panel-qml-test)
+    target_link_libraries(saved-messages-panel-qml-test PRIVATE Qt6::Test)
+    add_test(NAME saved-messages-panel-qml COMMAND saved-messages-panel-qml-test)
+    set_tests_properties(saved-messages-panel-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # The call stage's meeting-notes panel: the local agenda and follow-ups

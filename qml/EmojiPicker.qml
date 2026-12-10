@@ -3,6 +3,8 @@ import QtQuick.Controls
 import QtQuick.Effects
 import QtQuick.Layouts
 import MatrixClient
+import "DialogEditorKeys.js" as DialogEditorKeys
+import "DialogListKeys.js" as DialogListKeys
 
 AnchoredPopup {
     id: picker
@@ -93,6 +95,77 @@ AnchoredPopup {
             app.emojiCatalog.searchText = initialText
         }
         search.forceActiveFocus()
+    }
+
+    function sharedAction(event) {
+        if (!reactionMode || !opened || tonePopup.visible || app.appLock.locked)
+            return ""
+        const action = app.shortcuts.dialogActionForKey(event.key, event.modifiers)
+        if (DialogEditorKeys.ownsKey(search, event, action)
+                || (action === "dialog.activate" && DialogEditorKeys.ownsSubmitKey(search, event)))
+            return ""
+        return action === "dialog.previousItem" || action === "dialog.nextItem"
+            || action === "dialog.activate" || action === "dialog.close"
+            || (action === "dialog.focusInput" && !compact) ? action : ""
+    }
+
+    function moveSharedGridHighlight(delta) {
+        if (!opened || compact || tonePopup.visible || emojiGrid.count === 0)
+            return
+        const index = emojiGrid.activeFocus
+            ? Math.max(0, Math.min(emojiGrid.count - 1, emojiGrid.currentIndex + delta))
+            : (delta > 0 ? 0 : emojiGrid.count - 1)
+        emojiGrid.currentIndex = index
+        emojiGrid.positionViewAtIndex(index, GridView.Contain)
+        emojiGrid.forceActiveFocus(Qt.ShortcutFocusReason)
+    }
+
+    function handleSharedKey(event) {
+        const action = sharedAction(event)
+        if (action === "")
+            return
+        event.accepted = true
+        switch (action) {
+        case "dialog.close":
+            if (!event.isAutoRepeat)
+                close()
+            return
+        case "dialog.focusInput":
+            search.forceActiveFocus(Qt.ShortcutFocusReason)
+            return
+        case "dialog.activate":
+            if (!event.isAutoRepeat) {
+                if (compact) {
+                    if (quickBar.keyboardActive && quickBar.activeFocus) {
+                        quickBar.activate(quickBar.focusIndex)
+                    } else {
+                        quickBar.keyboardActive = true
+                        quickBar.forceActiveFocus(Qt.ShortcutFocusReason)
+                    }
+                } else if (emojiGrid.activeFocus && !searchTimer.running
+                        && DialogListKeys.visibleOrRevealCurrent(emojiGrid, true, GridView.Contain)) {
+                    choose(emojiGrid.currentItem.emoji)
+                }
+            }
+            return
+        }
+        const delta = action === "dialog.nextItem" ? 1 : -1
+        if (compact) {
+            quickBar.focusIndex = Math.max(0, Math.min(quickBar.quickCount, quickBar.focusIndex + delta))
+            quickBar.keyboardActive = true
+            quickBar.forceActiveFocus(Qt.ShortcutFocusReason)
+        } else if (searchTimer.running) {
+            searchTimer.stop()
+            app.emojiCatalog.searchText = search.text
+            Qt.callLater(picker.moveSharedGridHighlight, delta)
+        } else {
+            moveSharedGridHighlight(delta)
+        }
+    }
+
+    function canNativeActivate(event) {
+        return !reactionMode || (!event.isAutoRepeat
+            && (event.modifiers & ~Qt.KeypadModifier) === Qt.NoModifier)
     }
 
     function chooseFirstResult() {
@@ -241,9 +314,19 @@ AnchoredPopup {
     }
 
     contentItem: Item {
+        Keys.onShortcutOverride: (event) => {
+            if (picker.sharedAction(event) !== "")
+                event.accepted = true
+        }
+        Keys.onPressed: (event) => picker.handleSharedKey(event)
+        Item {
+            id: reactionDialogKeySink
+            Keys.onPressed: (event) => picker.handleSharedKey(event)
+        }
 
     Item {
         id: quickBar
+        Keys.forwardTo: [reactionDialogKeySink]
         objectName: "reactionQuickBar"
         visible: picker.compact
         anchors.fill: parent
@@ -309,7 +392,8 @@ AnchoredPopup {
             case Qt.Key_Return:
             case Qt.Key_Enter:
             case Qt.Key_Space:
-                activate(focusIndex)
+                if (picker.canNativeActivate(event))
+                    activate(focusIndex)
                 event.accepted = true
                 return
             case Qt.Key_Down:
@@ -347,7 +431,7 @@ AnchoredPopup {
                     Rectangle {
                         anchors.fill: parent
                         radius: AppTheme.radiusControl
-                        color: quickHover.hovered || quickCell.current
+                        color: quickCell.current || (quickHover.hovered && !quickBar.keyboardActive)
                                ? AppTheme.stormSelection : "transparent"
                         border.width: quickCell.current ? 2 : 0
                         border.color: AppTheme.bolt
@@ -386,6 +470,7 @@ AnchoredPopup {
             Item {
                 id: quickMore
                 objectName: "reactionQuickMore"
+                readonly property bool hoverHighlighted: quickMoreHover.hovered && !quickBar.keyboardActive
                 readonly property bool current: quickBar.activeFocus
                     && quickBar.keyboardActive
                     && quickBar.focusIndex === quickBar.quickCount
@@ -400,7 +485,7 @@ AnchoredPopup {
                 Rectangle {
                     anchors.fill: parent
                     radius: AppTheme.radiusControl
-                    color: quickMoreHover.hovered || quickMore.current
+                    color: quickMore.hoverHighlighted || quickMore.current
                            ? AppTheme.stormSelection : "transparent"
                     border.width: quickMore.current ? 2 : 0
                     border.color: AppTheme.bolt
@@ -409,7 +494,7 @@ AnchoredPopup {
                     anchors.centerIn: parent
                     name: "add_reaction"
                     size: 20
-                    color: quickMoreHover.hovered || quickMore.current
+                    color: quickMore.hoverHighlighted || quickMore.current
                            ? AppTheme.stormText : AppTheme.stormTextMuted
                 }
                 HoverHandler { id: quickMoreHover }
@@ -430,6 +515,8 @@ AnchoredPopup {
 
         AppTextField {
             id: search
+            objectName: "emojiSearch"
+            Keys.forwardTo: [reactionDialogKeySink]
             Layout.fillWidth: true
             Layout.topMargin: AppTheme.spacing12
             Layout.leftMargin: AppTheme.spacing12
@@ -442,8 +529,8 @@ AnchoredPopup {
             selectByMouse: true
             onTextEdited: searchTimer.restart()
             Keys.onDownPressed: emojiGrid.forceActiveFocus()
-            Keys.onReturnPressed: picker.chooseFirstResult()
-            Keys.onEnterPressed: picker.chooseFirstResult()
+            Keys.onReturnPressed: (event) => { if (picker.canNativeActivate(event)) picker.chooseFirstResult() }
+            Keys.onEnterPressed: (event) => { if (picker.canNativeActivate(event)) picker.chooseFirstResult() }
             Timer {
                 id: searchTimer
                 interval: 150
@@ -709,6 +796,7 @@ AnchoredPopup {
 
                         delegate: Item {
                             id: cell
+                            Keys.forwardTo: [reactionDialogKeySink]
                             required property int index
                             required property string emoji
                             required property string name
@@ -744,7 +832,8 @@ AnchoredPopup {
                                        - AppTheme.spacing4
                                 height: width
                                 radius: AppTheme.radiusControl
-                                color: cell.activeFocus || mouse.hovered
+                                color: cell.activeFocus || (mouse.hovered
+                                       && (!picker.reactionMode || !emojiGrid.activeFocus))
                                        ? AppTheme.stormSelection : "transparent"
                                 border.width: cell.activeFocus ? 2 : 0
                                 border.color: AppTheme.bolt
@@ -808,9 +897,9 @@ AnchoredPopup {
                             function openVariants() {
                                 picker.openTonePopupFor(cell, baseEmoji)
                             }
-                            Keys.onReturnPressed: picker.choose(emoji)
-                            Keys.onEnterPressed: picker.choose(emoji)
-                            Keys.onSpacePressed: picker.choose(emoji)
+                            Keys.onReturnPressed: (event) => { if (picker.canNativeActivate(event)) picker.choose(emoji) }
+                            Keys.onEnterPressed: (event) => { if (picker.canNativeActivate(event)) picker.choose(emoji) }
+                            Keys.onSpacePressed: (event) => { if (picker.canNativeActivate(event)) picker.choose(emoji) }
                             Keys.onMenuPressed: if (hasSkinTones) openVariants()
                             // Unhandled keys must stay unaccepted: a handler
                             // accepts by default, which swallowed Escape and
@@ -980,6 +1069,17 @@ AnchoredPopup {
         // on close (the search field, which every cell path shares).
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        function claimsDismiss(event) {
+            return picker.reactionMode && tonePopup.opened && !app.appLock.locked
+                && app.shortcuts.dialogActionForKey(event.key, event.modifiers) === "dialog.close"
+        }
+        function handleDismiss(event) {
+            if (!tonePopup.claimsDismiss(event))
+                return
+            event.accepted = true
+            if (!event.isAutoRepeat)
+                tonePopup.close()
+        }
         function moveTone(from, delta) {
             var n = tonePopup.variants.length
             var to = from + delta
@@ -1034,20 +1134,31 @@ AnchoredPopup {
             }
         }
         Grid {
+            Keys.onShortcutOverride: (event) => {
+                if (tonePopup.claimsDismiss(event))
+                    event.accepted = true
+            }
+            Keys.onPressed: (event) => tonePopup.handleDismiss(event)
+            Item {
+                id: toneDialogKeySink
+                parent: tonePopup.background
+                Keys.onPressed: (event) => tonePopup.handleDismiss(event)
+            }
             columns: tonePopup.toneColumns
             Repeater {
                 id: toneRepeater
                 model: tonePopup.variants
                 ToolButton {
                     id: toneButton
+                    Keys.forwardTo: [toneDialogKeySink]
                     required property var modelData
                     required property int index
                     Keys.onLeftPressed: tonePopup.moveTone(index, -1)
                     Keys.onRightPressed: tonePopup.moveTone(index, 1)
                     Keys.onUpPressed: tonePopup.moveTone(index, -tonePopup.toneColumns)
                     Keys.onDownPressed: tonePopup.moveTone(index, tonePopup.toneColumns)
-                    Keys.onReturnPressed: toneButton.clicked()
-                    Keys.onEnterPressed: toneButton.clicked()
+                    Keys.onReturnPressed: (event) => { if (picker.canNativeActivate(event)) toneButton.clicked() }
+                    Keys.onEnterPressed: (event) => { if (picker.canNativeActivate(event)) toneButton.clicked() }
                     width: tonePopup.toneCell; height: tonePopup.toneCell
                     text: modelData.emoji
                     font.pixelSize: AppTheme.textDisplay
