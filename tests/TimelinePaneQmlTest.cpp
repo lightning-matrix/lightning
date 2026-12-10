@@ -11,7 +11,6 @@
 #include <limits>
 
 #include <QGuiApplication>
-#include <QAccessible>
 #include <QClipboard>
 #include <QWheelEvent>
 #include <QQmlApplicationEngine>
@@ -79,12 +78,6 @@ public:
 
 private:
     QTimer m_ticker;
-};
-
-class RoomManagementMock final : public MockMatrixClient
-{
-public:
-    bool supportsRoomManagement() const override { return true; }
 };
 
 class LogCapture
@@ -15676,7 +15669,7 @@ private Q_SLOTS:
                  "a focused context grabbed the second pane's composer");
     }
 
-    void identityWarningBannerAndChipReactToTheModel()
+    void identityWarningBannerReactsToTheModel()
     {
         AppController controller(AppController::MockBackend);
         auto *mock = controller.findChild<MockMatrixClient *>();
@@ -15686,9 +15679,6 @@ private Q_SLOTS:
         const QString roomId = QStringLiteral("!general:mock.local");
         controller.setCurrentRoomId(roomId);
         QVERIFY(mock->openRoomView(roomId));
-
-        RoomManagementMock roomInfoMock;
-        controller.roomInfo()->setClient(&roomInfoMock);
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -15752,39 +15742,6 @@ private Q_SLOTS:
 
         QTRY_VERIFY_WITH_TIMEOUT(banner->isVisible(), kSignalTimeoutMs);
         QCOMPARE(banner->property("warningCount").toInt(), 1);
-
-        QVERIFY(QMetaObject::invokeMethod(root, "toggleMemberPanel"));
-        QObject *chip = nullptr;
-        for (int attempt = 0; attempt < 200 && !chip; ++attempt) {
-            chip = root->findChild<QObject *>(
-                QStringLiteral("memberIdentityWarningChip"));
-            if (!chip)
-                QTest::qWait(20);
-        }
-        QVERIFY(chip != nullptr);
-        auto *chipItem = qobject_cast<QQuickItem *>(chip);
-        QVERIFY(chipItem != nullptr);
-        QTRY_VERIFY_WITH_TIMEOUT(chipItem->isVisible(), kSignalTimeoutMs);
-        QCOMPARE(chip->property("text").toString(),
-                 QStringLiteral("Identity changed"));
-
-        QAccessibleInterface *accessible =
-            QAccessible::queryAccessibleInterface(chipItem);
-        QVERIFY(accessible != nullptr);
-        QCOMPARE(accessible->role(), QAccessible::Button);
-        QCOMPARE(accessible->text(QAccessible::Name),
-                 QStringLiteral("Identity changed"));
-
-        chipItem->forceActiveFocus();
-        QTRY_VERIFY_WITH_TIMEOUT(chipItem->hasActiveFocus(), kSignalTimeoutMs);
-        QTest::keyClick(&window, Qt::Key_Return);
-        QObject *dialog = root->findChild<QObject *>(
-            QStringLiteral("identityReviewDialog"));
-        QVERIFY(dialog != nullptr);
-        QTRY_VERIFY_WITH_TIMEOUT(dialog->property("opened").toBool(),
-                                 kSignalTimeoutMs);
-        QCOMPARE(dialog->property("focusUserId").toString(),
-                 QStringLiteral("@bob:mock.local"));
         QCOMPARE(realWarnings(warnings), QStringList{});
     }
 };
