@@ -6,6 +6,7 @@
 #include "media/AnimatedImageSniff.h"
 #include "media/MediaImageProvider.h"
 
+#include "AnimatedFixtures.h"
 #include "PngFixture.h"
 
 #include <QBuffer>
@@ -1322,6 +1323,13 @@ private Q_SLOTS:
         QCOMPARE(ext(webp('\x02', "VP8X")), QStringLiteral("webp"));
         QVERIFY(ext(webp('\x10', "VP8X")).isEmpty());
         QVERIFY(ext(webp('\x00', "VP8 ")).isEmpty());
+
+        QCOMPARE(ext(animatedfixtures::animatedAvif()), QStringLiteral("avif"));
+        QCOMPARE(ext(animatedfixtures::animatedJxl()), QStringLiteral("jxl"));
+        const QByteArray stillAvif =
+            QByteArray("\x00\x00\x00\x18" "ftypavif\x00\x00\x00\x00", 16)
+            + QByteArray(8, '\0');
+        QVERIFY(ext(stillAvif).isEmpty());
 
         QByteArray png("\x89PNG\r\n\x1a\n", 8);
         png.append(QByteArray(64, '\0'));
@@ -4337,6 +4345,63 @@ true),
         QVERIFY(bridge.avatarAnimationSource(kMxc, false)
                     .startsWith(QStringLiteral("file://")));
         QCOMPARE(client.fetches.size(), 1);
+    }
+
+    void animatedAvifAndJxlAreWrittenForTheirPlaybackPaths()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+
+        const QByteArray avif = animatedfixtures::avifWithFrameDelay(5);
+        bridge.avatarSource(kMxc, 40);
+        client.succeed(client.fetches.last().opId, avif,
+                       QStringLiteral("image/avif"));
+        const QString avatar =
+            QUrl(bridge.avatarAnimationSource(kMxc, false)).toLocalFile();
+        QVERIFY(avatar.endsWith(QStringLiteral(".avif")));
+        QFile avatarFile(avatar);
+        QVERIFY(avatarFile.open(QIODevice::ReadOnly));
+        QCOMPARE(avatarFile.readAll(), avif);
+        avatarFile.close();
+
+        const QString wide = QStringLiteral("mxc://example.org/wide-avif");
+        bridge.wideImageSource(wide);
+        client.succeed(client.fetches.last().opId, avif,
+                       QStringLiteral("image/avif"));
+        QVERIFY(bridge.wideAnimationSource(wide)
+                    .endsWith(QStringLiteral(".avif")));
+        QVERIFY(bridge.backdropAnimationSource(wide)
+                    .endsWith(QStringLiteral(".avif")));
+
+        const QString jxl = QStringLiteral("mxc://example.org/wide-jxl");
+        const QByteArray jxlBytes = animatedfixtures::animatedJxl();
+        bridge.wideImageSource(jxl);
+        client.succeed(client.fetches.last().opId, jxlBytes,
+                       QStringLiteral("image/jxl"));
+        QVERIFY(bridge.wideAnimationSource(jxl)
+                    .endsWith(QStringLiteral(".jxl")));
+        QCOMPARE(!bridge.backdropAnimationSource(jxl).isEmpty(),
+                 lightning::animsniff::backdropAnimationAllowed(jxlBytes));
+    }
+
+    void cachedSlowJxlAutoplaysOnlyWhenTimingIsVerified()
+    {
+        FakeClient client;
+        MediaBridge bridge;
+        bridge.setClient(&client);
+        const QString mxc = QStringLiteral("mxc://example.org/slow-jxl");
+        const QByteArray jxl = animatedfixtures::jxlWithSlowAnimation();
+        bridge.wideImageSource(mxc);
+        client.succeed(client.fetches.last().opId, jxl,
+                       QStringLiteral("image/jxl"));
+        if (!lightning::animsniff::animationTiming(jxl).verified) {
+            QCOMPARE(bridge.backdropAnimationSource(mxc), QString());
+            return;
+        }
+        QVERIFY(lightning::animsniff::backdropAnimationAllowed(jxl));
+        QVERIFY(bridge.backdropAnimationSource(mxc)
+                    .endsWith(QStringLiteral(".jxl")));
     }
 
     void aStagedAnimationPlaysFromTheStoreAndNothingElseDoes()

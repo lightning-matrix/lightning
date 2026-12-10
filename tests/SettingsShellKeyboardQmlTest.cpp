@@ -10,6 +10,7 @@
 #include "app/ShortcutRegistry.h"
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
@@ -125,6 +126,154 @@ private slots:
     {
         delete m_engine;
         delete m_controller;
+    }
+
+    void dialogShortcutCardExplainsScopeBeforeTheBindings()
+    {
+        openSection(QStringLiteral("shortcuts"));
+        auto *heading = item("shortcutDialogsHeading");
+        auto *intro = item("shortcutDialogsScopeHelp");
+        auto *previous = item("shortcutRow_dialog.previousItem");
+        QVERIFY(heading && intro && previous);
+        QTRY_VERIFY(intro->isVisible());
+        QCOMPARE(heading->property("text").toString(), QStringLiteral("Dialogs"));
+        const auto text = intro->property("text").toString();
+        for (const auto *surface : { "Activity", "Quick Switcher", "Settings", "Forward", "Replies",
+                                    "message menu", "Delete/Remove", "emoji suggestions",
+                                    "reaction pickers", "Select messages bar" })
+            QVERIFY2(text.contains(QString::fromLatin1(surface)), surface);
+        QVERIFY(text.contains(QStringLiteral("Enter keeps its usual behavior")));
+        QVERIFY(text.contains(QStringLiteral("can do something different from Activate")));
+        QVERIFY(text.contains(QStringLiteral("Copy and Cut take priority over Dismiss")));
+        QVERIFY(!text.contains(QLatin1Char('\n')));
+        auto *hint = item("shortcutShadow_dialog.previousItem");
+        QVERIFY(hint);
+        QCOMPARE(QQmlProperty::read(intro, QStringLiteral("font.pixelSize")),
+                 QQmlProperty::read(hint, QStringLiteral("font.pixelSize")));
+        QVERIFY(heading->mapToScene(QPointF()).y() < intro->mapToScene(QPointF()).y());
+        QVERIFY(intro->mapToScene(QPointF(0, intro->height())).y()
+                <= previous->mapToScene(QPointF()).y());
+    }
+
+    void shortcutOutlineRevealsTheActualCategoryCard()
+    {
+        openSection(QStringLiteral("shortcuts"));
+        auto *outline = item("settingsNavOutline_shortcuts");
+        auto *screen = item("settingsScreenRoot");
+        auto *nav = item("settingsNavFlick");
+        auto *contents = item("settingsContentFlick");
+        QVERIFY(outline && screen && nav && contents);
+        QTRY_VERIFY(outline->isVisible());
+        const auto entries = outline->property("entries").toList();
+        const auto categories = m_controller->shortcuts()->categories();
+        QCOMPARE(entries.size(), categories.size());
+        QVERIFY(categories.contains(QStringLiteral("Panes")));
+        QVERIFY(categories.contains(QStringLiteral("View")));
+        for (int i = 0; i < entries.size(); ++i) {
+            const auto entry = entries.at(i).toMap();
+            QCOMPARE(entry.value(QStringLiteral("label")).toString(), categories.at(i));
+            const auto anchors = entry.value(QStringLiteral("anchors")).toStringList();
+            QCOMPARE(anchors.size(), 1);
+            QVERIFY(item(anchors.first().toUtf8().constData()));
+        }
+        const int selected = categories.indexOf(QStringLiteral("Dialogs"));
+        QVERIFY(selected >= 0);
+        auto *entry = findItem(outline, QStringLiteral("settingsNavOutlineEntry_%1").arg(selected));
+        QVERIFY(entry);
+        entry->forceActiveFocus();
+        const auto center = [&] { return entry->mapToScene(QPointF(entry->width() / 2, entry->height() / 2)); };
+        QTRY_VERIFY(nav->contains(nav->mapFromScene(center())));
+        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, center().toPoint());
+        QTRY_COMPARE(screen->property("outlineActive").toInt(), selected);
+        auto *heading = item("shortcutDialogsHeading");
+        QVERIFY(heading);
+        const auto headingTop = [&] { return heading->mapToItem(contents, QPointF()).y(); };
+        QTRY_VERIFY(headingTop() >= 0 && headingTop() < contents->height());
+    }
+
+    void sharedFocusTextFieldReturnsToSettingsSearch()
+    {
+        auto *shortcuts = m_controller->shortcuts();
+        const QString action = QStringLiteral("dialog.focusInput");
+        const auto restore = qScopeGuard([&] { shortcuts->resetToDefault(action); });
+        QCOMPARE(shortcuts->setBinding(action, QStringLiteral("Ctrl+L")), QString());
+        openSection(QStringLiteral("appearance"));
+        auto *search = item("settingsSearchField");
+        auto *content = item("settingsContentFlick");
+        QVERIFY(search && content);
+        QVERIFY(search->setProperty("text", QStringLiteral("theme")));
+        QVERIFY(search->setProperty("cursorPosition", 2));
+        content->forceActiveFocus();
+        QTRY_VERIFY(content->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_L, Qt::ControlModifier);
+        QTRY_VERIFY(search->hasActiveFocus());
+        QCOMPARE(search->property("text").toString(), QStringLiteral("theme"));
+        QCOMPARE(search->property("cursorPosition").toInt(), 2);
+        QVERIFY(search->property("selectedText").toString().isEmpty());
+        search->setProperty("text", QString());
+    }
+
+    void selectedCutTakesPriorityOverSharedFocus()
+    {
+        auto *shortcuts = m_controller->shortcuts();
+        const QString action = QStringLiteral("dialog.focusInput");
+        const auto restore = qScopeGuard([&] { shortcuts->resetToDefault(action); });
+        QCOMPARE(shortcuts->setBinding(action, QStringLiteral("Ctrl+X")), QString());
+        openSection(QStringLiteral("appearance"));
+        auto *search = item("settingsSearchField");
+        QVERIFY(search);
+        search->forceActiveFocus();
+        QTRY_VERIFY(search->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_G);
+        QTest::keyClick(m_window, Qt::Key_A, Qt::ControlModifier);
+        QCOMPARE(search->property("selectedText").toString(), QStringLiteral("g"));
+        QGuiApplication::clipboard()->setText(QStringLiteral("before"));
+        QTest::keyClick(m_window, Qt::Key_X, Qt::ControlModifier);
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("g"));
+        QCOMPARE(search->property("text").toString(), QString());
+        QCOMPARE(m_controller->currentScreen(), AppController::SettingsScreen);
+    }
+
+    void focusingSearchRevealsItInTheSidebar_data()
+    {
+        QTest::addColumn<int>("key");
+        QTest::addColumn<bool>("narrow");
+        QTest::newRow("open Settings shortcut") << int(Qt::Key_Comma) << false;
+        QTest::newRow("shared Focus shortcut") << int(Qt::Key_L) << false;
+        QTest::newRow("collapsed sidebar") << int(Qt::Key_L) << true;
+    }
+
+    void focusingSearchRevealsItInTheSidebar()
+    {
+        QFETCH(int, key);
+        QFETCH(bool, narrow);
+        const QSize previousSize = m_window->size();
+        auto *shortcuts = m_controller->shortcuts();
+        const QString action = QStringLiteral("dialog.focusInput");
+        const auto restore = qScopeGuard([&] {
+            shortcuts->resetToDefault(action);
+            m_window->resize(previousSize);
+        });
+        QCOMPARE(shortcuts->setBinding(action, QStringLiteral("Ctrl+L")), QString());
+        m_window->resize(narrow ? 680 : previousSize.width(), 420);
+        openSection(QStringLiteral("appearance"));
+        auto *search = item("settingsSearchField");
+        auto *nav = item("settingsNavFlick");
+        auto *content = item("settingsContentFlick");
+        QVERIFY(search && nav && content);
+        content->forceActiveFocus();
+        QTRY_VERIFY(content->hasActiveFocus());
+        const qreal bottom = nav->property("contentHeight").toReal() - nav->height();
+        QVERIFY(bottom > 0.0);
+        QVERIFY(nav->setProperty("contentY", bottom));
+        const auto searchTop = [=] { return search->mapToItem(nav, QPointF()).y(); };
+        QCOMPARE(search->isVisible(), !narrow);
+        if (!narrow)
+            QVERIFY(searchTop() + search->height() < 0.0);
+
+        QTest::keyClick(m_window, static_cast<Qt::Key>(key), Qt::ControlModifier);
+        QTRY_VERIFY(search->isVisible() && search->hasActiveFocus());
+        QTRY_VERIFY(searchTop() >= 0.0 && searchTop() + search->height() <= nav->height());
     }
 
     void theNavColumnScrollsToReachAbout()
@@ -552,6 +701,176 @@ private slots:
                      "the Menu key opened nothing");
         QMetaObject::invokeMethod(menu, "close");
     }
+
+    void practicePromptsARealBindingAndClaimsItWithoutRunningIt()
+    {
+        openSection(QStringLiteral("shortcuts"));
+        auto *card = item("shortcutPracticeCard");
+        QVERIFY2(card, "the shortcut practice card is missing");
+        auto *sink = item("shortcutPracticeSink");
+        QVERIFY2(sink, "the shortcut practice sink is missing");
+        const auto stopPractice = qScopeGuard([&] {
+            QMetaObject::invokeMethod(card, "stop");
+        });
+        auto *shortcuts = m_controller->shortcuts();
+        QCOMPARE(shortcuts->sequenceFor(QStringLiteral("nav.quickSwitcher")),
+                 QStringLiteral("Ctrl+K"));
+
+        QVERIFY(QMetaObject::invokeMethod(card, "start"));
+        QTRY_VERIFY(card->property("practicing").toBool());
+        QTRY_VERIFY(sink->hasActiveFocus());
+        const QString target = QStringLiteral("nav.quickSwitcher");
+        bool cycled = false;
+        for (int i = 0; i < 12; ++i) {
+            if (card->property("currentAction").toString() == target) {
+                cycled = true;
+                break;
+            }
+            QVERIFY(QMetaObject::invokeMethod(card, "nextPractice"));
+        }
+        QVERIFY2(cycled, "the practice prompts never reach nav.quickSwitcher");
+
+        auto *prompt = item("shortcutPracticePrompt");
+        QVERIFY2(prompt && prompt->isVisible(),
+                 "the practice prompt is not shown while practising");
+        QVERIFY(prompt->property("text").toString().contains(
+            QStringLiteral("Open the quick switcher")));
+
+        QVariant result;
+        QVERIFY(QMetaObject::invokeMethod(card, "practicePress",
+                                          Q_RETURN_ARG(QVariant, result),
+                                          Q_ARG(QVariant, int(Qt::Key_K)),
+                                          Q_ARG(QVariant,
+                                                int(Qt::ControlModifier))));
+        QCOMPARE(result.toBool(), true);
+        QCOMPARE(card->property("practiceOutcome").toString(),
+                 QStringLiteral("correct"));
+
+        QTest::keyClick(m_window, Qt::Key_K, Qt::ControlModifier);
+        QCoreApplication::processEvents();
+        QVERIFY2(!item("quickSwitcherField"),
+                 "Ctrl+K ran the quick switcher while it was being practised");
+        QCOMPARE(int(m_controller->currentScreen()),
+                 int(AppController::SettingsScreen));
+    }
+
+    void practiceReportsAWrongPressAndRunsNothing()
+    {
+        openSection(QStringLiteral("shortcuts"));
+        auto *card = item("shortcutPracticeCard");
+        QVERIFY(card);
+        const auto stopPractice = qScopeGuard([&] {
+            QMetaObject::invokeMethod(card, "stop");
+        });
+        QVERIFY(QMetaObject::invokeMethod(card, "start"));
+        QTRY_VERIFY(card->property("practicing").toBool());
+        const QString target = card->property("currentAction").toString();
+        QVERIFY2(!target.isEmpty(), "practice has no prompt target");
+
+        QVariant result;
+        QVERIFY(QMetaObject::invokeMethod(card, "practicePress",
+                                          Q_RETURN_ARG(QVariant, result),
+                                          Q_ARG(QVariant, int(Qt::Key_J)),
+                                          Q_ARG(QVariant,
+                                                int(Qt::ControlModifier))));
+        QCOMPARE(result.toBool(), true);
+        QCOMPARE(card->property("practiceOutcome").toString(),
+                 QStringLiteral("wrong"));
+        QCOMPARE(int(m_controller->currentScreen()),
+                 int(AppController::SettingsScreen));
+        QCOMPARE(item("settingsScreenRoot")->property("section").toString(),
+                 QStringLiteral("shortcuts"));
+
+        QVERIFY(QMetaObject::invokeMethod(card, "practicePress",
+                                          Q_RETURN_ARG(QVariant, result),
+                                          Q_ARG(QVariant, int(Qt::Key_Escape)),
+                                          Q_ARG(QVariant, int(Qt::NoModifier))));
+        QCOMPARE(result.toBool(), true);
+        QCOMPARE(card->property("practicing").toBool(), false);
+        QCOMPARE(int(m_controller->currentScreen()),
+                 int(AppController::SettingsScreen));
+    }
+
+    void shortcutCardsStayInsideTheColumnAndNeverOverlap_data()
+    {
+        QTest::addColumn<int>("windowWidth");
+        QTest::addColumn<int>("textScale");
+        for (int width : { 640, 1280 }) {
+            for (int scale : { 100, 150, 200 })
+                QTest::addRow("%dpx-%dpercent", width, scale) << width << scale;
+        }
+    }
+
+    void shortcutCardsStayInsideTheColumnAndNeverOverlap()
+    {
+        QFETCH(int, windowWidth);
+        QFETCH(int, textScale);
+
+        auto *theme = m_engine->singletonInstance<QObject *>(
+            QStringLiteral("MatrixClient"), QStringLiteral("AppTheme"));
+        QVERIFY(theme);
+        const auto originalScale = theme->property("textScale");
+        const int originalWidth = m_window->width();
+        const auto restoreGeometry = qScopeGuard([&] {
+            theme->setProperty("textScale", originalScale);
+            m_window->setWidth(originalWidth);
+        });
+        // The settings UI caps text scale at 150%; exercise 200% in QML.
+        QVERIFY(theme->setProperty("textScale", textScale / 100.0));
+        m_window->setWidth(windowWidth);
+        QTRY_COMPARE(m_window->width(), windowWidth);
+        openSection(QStringLiteral("shortcuts"));
+
+        auto *heading = item("shortcutsHeading");
+        QVERIFY(heading);
+        auto *column = heading->parentItem();
+        QVERIFY(column);
+        auto *practice = item("shortcutPracticeCard");
+        auto *reservedKeys = item("shortcutReservedKeysHelp");
+        QVERIFY(practice);
+        QVERIFY(reservedKeys);
+        QTRY_VERIFY(reservedKeys->y() > practice->y());
+
+        QList<QQuickItem *> cards;
+        for (auto *child : column->childItems()) {
+            auto *surface = findItem(child, QStringLiteral("settingsCardSurface"));
+            if (child->isVisible() && surface)
+                cards.append(child);
+        }
+        QVERIFY(cards.contains(practice));
+        QVERIFY(cards.contains(reservedKeys));
+        QVERIFY(cards.size() >= 2 + m_controller->shortcuts()->categories().size());
+
+        const auto stopPractice = qScopeGuard([&] {
+            QMetaObject::invokeMethod(practice, "stop");
+        });
+        for (bool practising : { false, true, false }) {
+            QVERIFY(QMetaObject::invokeMethod(practice, practising ? "start" : "stop"));
+            QTRY_COMPARE(practice->property("practicing").toBool(), practising);
+            QCoreApplication::processEvents();
+
+            qreal previousBottom = 0;
+            for (auto *card : cards) {
+                QVERIFY(card->height() > 0);
+                QVERIFY(card->x() >= 0);
+                QVERIFY(card->x() + card->width() <= column->width() + 0.5);
+                QVERIFY(card->y() >= 0);
+                QVERIFY2(card->y() + 0.5 >= previousBottom, "consecutive cards overlap");
+                previousBottom = card->y() + card->height();
+                QVERIFY2(previousBottom <= column->height() + 0.5, "a card leaves its column");
+            }
+
+            auto *checkBox = item("shortcutPracticeCheck");
+            QVERIFY(checkBox);
+            auto *content = checkBox->parentItem();
+            QVERIFY(content);
+            const qreal bottom = content->mapToItem(practice, {0, 0}).y()
+                + content->implicitHeight() + practice->property("bottomPadding").toReal();
+            QVERIFY2(practice->height() + 0.5 >= bottom,
+                     "the practice card is shorter than its content");
+        }
+    }
+
 };
 
 QTEST_MAIN(SettingsShellKeyboardQmlTest)

@@ -24,6 +24,7 @@ constexpr int kRecentNoticesCap = 32;
 // At most this many busy auto-rejects per session; further unsolicited
 // invites are dropped silently so a hostile sender cannot pump outbound sends.
 constexpr int kMaxBusyRejectsPerSession = 8;
+constexpr int kMaxDeferredSignals = 8;
 constexpr int kMaxPendingOps = 64;
 constexpr qint64 kMediaProductionTimeoutMs = 15000;
 constexpr quint64 kNegotiateLifetimeMs = 60000;
@@ -38,9 +39,13 @@ QString glareWinner(const QString &a, const QString &b)
 CallController::CallController(QObject *parent)
     : QObject(parent)
 {
+    m_monotonicClock.start();
     m_lifetimeTimer.setSingleShot(true);
     connect(&m_lifetimeTimer, &QTimer::timeout, this,
             &CallController::onLifetimeExpired);
+    m_disconnectTimer.setSingleShot(true);
+    connect(&m_disconnectTimer, &QTimer::timeout, this,
+            &CallController::onDisconnectDeadlineExpired);
     m_turnWaitTimer.setSingleShot(true);
     m_turnWaitTimer.setInterval(5000);
     connect(&m_turnWaitTimer, &QTimer::timeout, this,
@@ -49,13 +54,204 @@ CallController::CallController(QObject *parent)
     m_candidateFlushTimer.setInterval(150);
     connect(&m_candidateFlushTimer, &QTimer::timeout, this,
             &CallController::flushLocalCandidates);
+    m_membershipTimer.setSingleShot(true);
+    connect(&m_membershipTimer, &QTimer::timeout, this,
+            &CallController::onMembershipRefreshTimeout);
+}
+
+void CallController::setDisconnectClockForTest(std::function<qint64()> clock)
+{
+    m_testClock = std::move(clock);
+}
+
+qint64 CallController::monotonicNow() const
+{
+    return m_testClock ? m_testClock() : m_monotonicClock.elapsed();
+}
+
+void CallController::onDisconnectDeadlineExpired()
+{
+    if (!sessionLive() || m_session.rtc
+        || m_session.disconnectDeadlineMs == 0)
+        return;
+    const qint64 now = monotonicNow();
+    if (now < m_session.disconnectDeadlineMs) {
+        m_disconnectTimer.start(static_cast<int>(
+            qMax<qint64>(1, m_session.disconnectDeadlineMs - now)));
+        return;
+    }
+    m_session.disconnectDeadlineMs = 0;
+    onMediaFailed(m_session.callId, QStringLiteral("media_connection"));
+}
+
+void CallController::onTransportHealth(const QString &callId, int health)
+{
+    applyTransportHealth(callId, health, false);
+}
+
+void CallController::onTransportHealthProbe(const QString &callId,
+                                            quint64 probeId, int health)
+{
+    if (probeId == 0 || probeId != m_resumeProbeId)
+        return;
+    applyTransportHealth(callId, health, true);
+}
+
+void CallController::applyTransportHealth(const QString &callId, int health,
+                                          bool fresh)
+{
+    if (!sessionLive() || m_session.rtc || callId != m_session.callId
+        || (m_state != State::Connecting && m_state != State::Active))
+        return;
+    switch (static_cast<CallMediaBackend::TransportHealth>(health)) {
+    case CallMediaBackend::TransportHealth::Connected: {
+        // While a resume probe is pending, only its tagged result may confirm
+        // recovery; an untagged sample can be the pre-wake value.
+        if (!fresh && m_resumeProbeId != 0)
+            break;
+        if (disconnectDeadlineReached()) {
+            m_resumeProbeId = 0;
+            m_session.disconnectDeadlineMs = 0;
+            m_disconnectTimer.stop();
+            onMediaFailed(callId, QStringLiteral("media_connection"));
+            break;
+        }
+        const bool wasConnecting = m_state == State::Connecting;
+        const quint64 accountGeneration = m_session.accountGeneration;
+        const quint64 callGeneration = m_session.callGeneration;
+        // Consume the probe before the warning clear, whose slots run
+        // synchronously and may start their own probe.
+        if (fresh)
+            m_resumeProbeId = 0;
+        clearDisconnectDeadline();
+        if (!sessionLive() || callId != m_session.callId
+            || m_state != (wasConnecting ? State::Connecting : State::Active)
+            || m_session.accountGeneration != accountGeneration
+            || m_session.callGeneration != callGeneration)
+            break;
+        if (!wasConnecting)
+            break;
+        if (fresh) {
+            m_lifetimeTimer.stop();
+            m_session.reachedActive = true;
+            setState(State::Active);
+            applyAudioStateToBackend();
+        } else if (!m_lifetimeTimer.isActive()) {
+            armLifetimeTimer(m_mediaConnectionTimeoutMs);
+        }
+        break;
+    }
+    case CallMediaBackend::TransportHealth::Disconnected:
+        if (m_session.disconnectDeadlineMs == 0)
+            beginDisconnectDeadline();
+        break;
+    case CallMediaBackend::TransportHealth::Failed:
+        m_resumeProbeId = 0;
+        m_session.disconnectDeadlineMs = 0;
+        m_disconnectTimer.stop();
+        onMediaFailed(callId, QStringLiteral("media_connection"));
+        break;
+    }
+}
+
+void CallController::requestTransportHealthAfterResume()
+{
+    if (!sessionLive() || m_session.rtc
+        || (m_state != State::Connecting && m_state != State::Active))
+        return;
+    const quint64 accountGeneration = m_accountGeneration;
+    const quint64 callGeneration = m_session.callGeneration;
+    const QString callId = m_session.callId;
+    CallMediaBackend *const probeBackend = m_mediaBackend.data();
+    // Claim the probe before the synchronous warning so an observer's old
+    // untagged Connected cannot clear the budget this request owns.
+    const quint64 probeId = probeBackend ? ++m_resumeProbeSeq : 0;
+    if (probeId != 0)
+        m_resumeProbeId = probeId;
+    if (m_session.disconnectDeadlineMs == 0)
+        beginDisconnectDeadline();
+    if (!probeBackend)
+        return;
+    // A warning slot may retire or replace the call, swap the backend, or
+    // start a newer probe; only then may this request reach the backend.
+    if (m_resumeProbeId != probeId
+        || accountGeneration != m_accountGeneration
+        || callGeneration != m_session.callGeneration
+        || callId != m_session.callId
+        || probeBackend != m_mediaBackend.data()
+        || !sessionLive() || m_session.rtc
+        || (m_state != State::Connecting && m_state != State::Active))
+        return;
+    probeBackend->requestTransportHealthAfterResume(callId, probeId);
+}
+
+void CallController::beginDisconnectDeadline()
+{
+    m_session.disconnectDeadlineMs = monotonicNow() + m_disconnectBudgetMs;
+    m_disconnectTimer.start(m_disconnectBudgetMs);
+    setMediaConnectionWarning(true);
+}
+
+void CallController::clearDisconnectDeadline()
+{
+    m_disconnectTimer.stop();
+    m_session.disconnectDeadlineMs = 0;
+    setMediaConnectionWarning(false);
+}
+
+bool CallController::disconnectDeadlineReached() const
+{
+    return m_session.disconnectDeadlineMs != 0
+        && monotonicNow() >= m_session.disconnectDeadlineMs;
+}
+
+void CallController::setMediaConnectionWarning(bool warning)
+{
+    if (m_session.disconnectWarning == warning)
+        return;
+    m_session.disconnectWarning = warning;
+    Q_EMIT mediaConnectionWarningChanged();
+}
+
+void CallController::onPacketStallChanged(const QString &callId, bool stalled)
+{
+    if (!sessionLive() || m_session.rtc || callId != m_session.callId)
+        return;
+    setPacketStallWarning(stalled);
+}
+
+void CallController::setPacketStallWarning(bool warning)
+{
+    if (m_session.packetStallWarning == warning)
+        return;
+    m_session.packetStallWarning = warning;
+    Q_EMIT mediaPacketStallWarningChanged();
 }
 
 void CallController::onLifetimeExpired()
 {
     if (!sessionLive())
         return;
+    if (m_state == State::Ringing && m_session.ringDeadlineMs > 0) {
+        const qint64 remaining =
+            m_session.ringDeadlineMs - QDateTime::currentMSecsSinceEpoch();
+        if (remaining > 0) {
+            armLifetimeTimer(remaining);
+            return;
+        }
+        endSession(EndReason::InviteTimeout);
+        return;
+    }
     if (m_state == State::Connecting) {
+        if (m_session.disconnectDeadlineMs != 0) {
+            if (disconnectDeadlineReached()) {
+                m_session.disconnectDeadlineMs = 0;
+                m_disconnectTimer.stop();
+                onMediaFailed(m_session.callId,
+                              QStringLiteral("media_connection"));
+            }
+            return;
+        }
         onMediaFailed(m_session.callId, QStringLiteral("connection_timeout"));
         return;
     }
@@ -77,13 +273,36 @@ void CallController::setClient(MatrixClient *client)
 {
     if (m_client == client)
         return;
+    const quint64 accountGeneration = m_accountGeneration;
+    m_pendingInvite.active = false;
+    m_pendingInvite.earlyCandidates.clear();
+    m_pendingAnswer = PendingAnswer();
+    m_membershipTimer.stop();
+    m_membershipRoom.clear();
+    m_membershipOp = 0;
+    m_answerRoom.clear();
+    m_answerCallId.clear();
+    m_answerOp = 0;
+    m_checkOp = 0;
+    m_checkRoom.clear();
+    m_checkCaller.clear();
+    m_checkForAnswer = false;
+    m_answerMembershipStale = false;
+    m_heldAnswerSdp.clear();
+    m_membershipRevision = 0;
+    m_membership = MembershipSnapshot();
     if (sessionLive())
         endSession(EndReason::SessionLost);
+    // A terminal observer may have chosen a newer client or retired the
+    // account; its choice must stand.
+    if (m_accountGeneration != accountGeneration)
+        return;
     if (m_mediaBackend && (m_client || m_turnOp != 0 || m_turnExpiryMs != 0))
         m_mediaBackend->setIceServers({}, {}, {});
     if (m_client) {
         disconnect(m_client, nullptr, this, nullptr);
     }
+    ++m_accountGeneration;
     m_client = client;
     m_turnOp = 0;
     m_turnExpiryMs = 0;
@@ -105,9 +324,50 @@ void CallController::setClient(MatrixClient *client)
             &CallController::onTurnServers);
     connect(m_client, &MatrixClient::membersChanged, this,
             [this](const QString &roomId) {
+                const bool answerCall =
+                    sessionLive() && !m_session.rtc
+                    && m_session.direction == Direction::Inbound
+                    && m_session.roomId == roomId
+                    && m_session.answerPending;
+                if (answerCall) {
+                    const RoomInfo room = m_client->roomInfo(roomId);
+                    const bool definitive =
+                        room.membership == RoomInfo::Left
+                        || room.membership == RoomInfo::Knocked
+                        || (room.joinedMemberCount > 0
+                            && room.joinedMemberCount != 2);
+                    if (definitive) {
+                        invalidateRoomMembership(roomId);
+                    } else {
+                        ++m_membershipRevision;
+                        m_answerMembershipStale = true;
+                        requestCallerMembershipCheck(
+                            roomId, m_session.senderId, true);
+                    }
+                } else {
+                    invalidateMembership(roomId);
+                    if (m_pendingInvite.active
+                        && m_pendingInvite.signal.roomId == roomId) {
+                        requestCallerMembershipCheck(
+                            roomId, m_pendingInvite.signal.sender);
+                    } else if (sessionLive() && !m_session.rtc
+                               && m_session.direction == Direction::Inbound
+                               && m_session.roomId == roomId) {
+                        requestCallerMembershipCheck(roomId,
+                                                     m_session.senderId);
+                    }
+                }
                 if (sessionLive() && roomId == m_session.roomId)
                     Q_EMIT callerDisplayNameChanged();
             });
+    connect(m_client, &MatrixClient::roomMembershipLost, this,
+            [this](const QString &roomId, const QString &, const QString &) {
+                invalidateRoomMembership(roomId);
+            });
+    connect(m_client, &MatrixClient::roomMembersReceived, this,
+            &CallController::onRoomMembersReceived);
+    connect(m_client, &MatrixClient::roomMemberCheckFinished, this,
+            &CallController::onRoomMemberCheckFinished);
     m_client->setCallMediaCapable(m_mediaBackend != nullptr);
     if (m_mediaBackend)
         requestTurnServersIfStale();
@@ -192,16 +452,49 @@ bool CallController::setCameraOn(bool on)
     const bool up = m_state == State::Connecting || m_state == State::Active;
     if (!up && !(m_state == State::Inviting && m_session.video))
         return false;
+    const QPointer<CallMediaBackend> backend = m_mediaBackend;
+    const QString callId = m_session.callId;
+    const quint64 accountGeneration = m_accountGeneration;
+    const quint64 callGeneration = m_session.callGeneration;
+    const auto currentSession = [this, backend, accountGeneration, callGeneration] {
+        return !backend.isNull() && m_mediaBackend == backend
+            && sessionLive() && m_accountGeneration == accountGeneration
+            && m_session.callGeneration == callGeneration;
+    };
     m_cameraOn = on;
     m_session.cameraOnAnswer = on;
     Q_EMIT videoStateChanged();
-    m_mediaBackend->setCameraEnabled(m_session.callId, on);
+    if (!currentSession())
+        return false;
+    backend->setCameraEnabled(callId, on);
+    if (!currentSession())
+        return false;
     if (m_cameraOn && !m_session.video) {
         m_session.video = true;
         Q_EMIT videoStateChanged();
+        if (!currentSession())
+            return false;
     }
     publishStreamMetadata();
-    return m_cameraOn == on;
+    return currentSession() && m_cameraOn == on;
+}
+
+bool CallController::retryCameraSelection(quint64 serial)
+{
+    if (!m_mediaBackend || !sessionLive() || m_session.rtc
+        || !m_mediaBackend->supportsVideo() || serial == 0)
+        return false;
+    const bool wasOn = m_cameraOn;
+    if (!m_mediaBackend->retryCameraSelection(m_session.callId, serial))
+        return false;
+    if (!wasOn) {
+        m_cameraOn = true;
+        m_session.cameraOnAnswer = true;
+        m_session.video = true;
+        Q_EMIT videoStateChanged();
+        publishStreamMetadata();
+    }
+    return true;
 }
 
 void CallController::attachVideoSink(bool self, QObject *sink)
@@ -262,6 +555,21 @@ void CallController::setMediaBackend(CallMediaBackend *backend)
                 &CallController::onMediaConnected);
         connect(m_mediaBackend, &CallMediaBackend::failed, this,
                 &CallController::onMediaFailed);
+        connect(m_mediaBackend, &CallMediaBackend::transportHealthChanged,
+                this,
+                [this](const QString &callId,
+                       CallMediaBackend::TransportHealth health) {
+                    onTransportHealth(callId, static_cast<int>(health));
+                });
+        connect(m_mediaBackend, &CallMediaBackend::transportHealthProbeResult,
+                this,
+                [this](const QString &callId, quint64 probeId,
+                       CallMediaBackend::TransportHealth health) {
+                    onTransportHealthProbe(callId, probeId,
+                                           static_cast<int>(health));
+                });
+        connect(m_mediaBackend, &CallMediaBackend::packetStallChanged, this,
+                &CallController::onPacketStallChanged);
         connect(m_mediaBackend, &CallMediaBackend::localCandidate, this,
                 &CallController::onMediaLocalCandidate);
         connect(m_mediaBackend, &CallMediaBackend::gatheringComplete, this,
@@ -355,28 +663,51 @@ void CallController::startPendingMedia()
     m_turnWaitTimer.stop();
     if (!sessionLive() || !m_session.mediaWaitingForTurn || !m_mediaBackend)
         return;
+    const QPointer<CallMediaBackend> backend = m_mediaBackend;
+    const quint64 accountGeneration = m_accountGeneration;
+    const quint64 callGeneration = m_session.callGeneration;
+    const auto current = [this, backend, accountGeneration, callGeneration] {
+        return !backend.isNull() && m_mediaBackend == backend
+            && sessionLive() && m_accountGeneration == accountGeneration
+            && m_session.callGeneration == callGeneration;
+    };
     m_session.mediaWaitingForTurn = false;
     if (m_turnOp != 0)
-        m_mediaBackend->setIceServers({}, {}, {});
+        backend->setIceServers({}, {}, {});
     const QString callId = m_session.callId;
-    armLifetimeTimer(kMediaProductionTimeoutMs);
-    m_mediaBackend->prepareCall(callId, m_session.video,
-                                m_session.video && m_session.cameraOnAnswer);
+    if (m_session.direction == Direction::Inbound
+        && m_session.ringDeadlineMs > 0) {
+        const qint64 remaining =
+            m_session.ringDeadlineMs - QDateTime::currentMSecsSinceEpoch();
+        if (remaining <= 0) {
+            endSession(EndReason::InviteTimeout);
+            return;
+        }
+        armLifetimeTimer(qMin<qint64>(kMediaProductionTimeoutMs, remaining));
+    } else {
+        armLifetimeTimer(kMediaProductionTimeoutMs);
+    }
+    backend->prepareCall(callId, m_session.video,
+                         m_session.video && m_session.cameraOnAnswer);
+    if (!current())
+        return;
     m_cameraOn = m_session.video && m_session.cameraOnAnswer;
     Q_EMIT videoStateChanged();
+    if (!current())
+        return;
     if (m_session.direction == Direction::Outbound) {
-        m_mediaBackend->createOffer(callId);
+        backend->createOffer(callId);
     } else {
         const QString offer = std::exchange(m_session.pendingRemoteOffer, {});
-        m_mediaBackend->createAnswer(callId, offer);
+        backend->createAnswer(callId, offer);
     }
-    if (!sessionLive() || callId != m_session.callId)
+    if (!current())
         return;
     applyAudioStateToBackend();
     const QVariantList early = std::exchange(m_session.earlyRemoteCandidates, {});
     for (const QVariant &value : early) {
         const QVariantMap entry = value.toMap();
-        m_mediaBackend->addRemoteCandidate(
+        backend->addRemoteCandidate(
             callId, entry.value(QStringLiteral("candidate")).toString(),
             entry.value(QStringLiteral("sdpMid")).toString(),
             entry.value(QStringLiteral("sdpMLineIndex"), 0).toInt());
@@ -391,7 +722,21 @@ void CallController::onRemoteCandidates(const QString &roomId,
 {
     if (own)
         return;
-    if (!m_mediaBackend || !sessionLive() || m_session.rtc
+    if (m_pendingInvite.active && m_mediaBackend) {
+        const CallSignal &pending = m_pendingInvite.signal;
+        if (roomId == pending.roomId && callId == pending.callId
+            && !sender.isEmpty() && sender == pending.sender
+            && (pending.partyId.isEmpty()
+                || partyId == pending.partyId)) {
+            for (const QVariant &value : candidates) {
+                if (m_pendingInvite.earlyCandidates.size() >= 64)
+                    break;
+                m_pendingInvite.earlyCandidates.append(value);
+            }
+            return;
+        }
+    }
+    if (!sessionLive() || !m_mediaBackend || m_session.rtc
         || roomId != m_session.roomId || callId != m_session.callId)
         return;
     // Call and party IDs are room-visible. Only the bound peer may direct
@@ -558,6 +903,8 @@ QString CallController::presentableCallerName(const QString &userId,
 
 bool CallController::sessionLive() const
 {
+    if (m_endingSession)
+        return false;
     switch (m_state) {
     case State::Inviting:
     case State::Ringing:
@@ -575,6 +922,10 @@ bool CallController::placeCall(const QString &roomId, const QString &invitee,
                                bool video)
 {
     m_lastRefusal.clear();
+    if (m_endingSession) {
+        m_lastRefusal = QStringLiteral("call_in_progress");
+        return false;
+    }
     if (m_client && m_client->networkRouteActive()) {
         // A routed account does not call: the media would leave directly
         // (docs/network-profiles.md). CallControllerTest pins this token.
@@ -614,10 +965,8 @@ bool CallController::placeCall(const QString &roomId, const QString &invitee,
     session.mediaWaitingForTurn = true;
     session.invitee = invitee;
     session.remoteUserId = invitee;
-    m_session = session;
-    m_busyRejectsThisSession = 0;
-    m_endReason = EndReason::None;
-    setState(State::Inviting);
+    if (!installSession(session, State::Inviting))
+        return true;
     requestTurnServersIfStale();
     armLifetimeTimer(kMediaProductionTimeoutMs);
     if (m_turnOp != 0)
@@ -630,11 +979,15 @@ bool CallController::placeCall(const QString &roomId, const QString &invitee,
 bool CallController::answer(bool camera)
 {
     m_lastRefusal.clear();
+    if (m_endingSession) {
+        m_lastRefusal = QStringLiteral("call_in_progress");
+        return false;
+    }
     if (m_state != State::Ringing) {
         m_lastRefusal = QStringLiteral("not_ringing");
         return false;
     }
-    if (m_session.answerPending) {
+    if (m_session.answerPending || m_pendingAnswer.active) {
         m_lastRefusal = QStringLiteral("call_in_progress");
         return false;
     }
@@ -654,23 +1007,61 @@ bool CallController::answer(bool camera)
         m_lastRefusal = QStringLiteral("unsupported_backend");
         return false;
     }
-    const QString remoteOffer =
+    const QString offer =
         m_client->takeCallSessionDescription(m_session.inviteEventId);
-    if (remoteOffer.trimmed().isEmpty()) {
+    if (offer.trimmed().isEmpty()) {
         m_lastRefusal = QStringLiteral("no_remote_offer");
         return false;
     }
+    m_pendingAnswer = PendingAnswer();
+    m_pendingAnswer.active = true;
+    m_pendingAnswer.camera = camera;
+    m_pendingAnswer.offer = offer;
+    m_answerRoom = m_session.roomId;
+    m_answerCallId = m_session.callId;
+    m_answerOp = 0;
+    const quint64 op = m_client->requestRoomMembers(m_answerRoom);
+    if (op == 0) {
+        m_pendingAnswer = PendingAnswer();
+        m_answerRoom.clear();
+        m_answerCallId.clear();
+        m_lastRefusal = QStringLiteral("membership_unverified");
+        endSession(EndReason::SessionLost);
+        return false;
+    }
+    m_answerOp = op;
+    if (!m_pendingAnswer.active)
+        return m_session.answerPending;
+    return true;
+}
+
+void CallController::beginAnswer(bool camera, const QString &remoteOffer)
+{
+    if (!sessionLive() || m_state != State::Ringing || !m_client)
+        return;
+    if (remoteOffer.trimmed().isEmpty()) {
+        m_lastRefusal = QStringLiteral("no_remote_offer");
+        return;
+    }
+    const qint64 remaining =
+        m_session.ringDeadlineMs - QDateTime::currentMSecsSinceEpoch();
+    if (remaining <= 0) {
+        m_lastRefusal = QStringLiteral("membership_not_two");
+        endSession(EndReason::InviteTimeout);
+        return;
+    }
     m_session.cameraOnAnswer = camera && m_session.video;
     m_session.answerPending = true;
+    m_answerMembershipStale = false;
+    m_heldAnswerSdp.clear();
     m_session.mediaWaitingForTurn = true;
     m_session.pendingRemoteOffer = remoteOffer;
     requestTurnServersIfStale();
-    armLifetimeTimer(kMediaProductionTimeoutMs);
+    armLifetimeTimer(qMin<qint64>(kMediaProductionTimeoutMs, remaining));
     if (m_turnOp != 0)
         m_turnWaitTimer.start();
     else
         startPendingMedia();
-    return true;
 }
 
 bool CallController::placeCallWithOffer(const QString &roomId,
@@ -679,6 +1070,10 @@ bool CallController::placeCallWithOffer(const QString &roomId,
                                         const QString &invitee)
 {
     m_lastRefusal.clear();
+    if (m_endingSession) {
+        m_lastRefusal = QStringLiteral("call_in_progress");
+        return false;
+    }
     if (m_client && m_client->networkRouteActive()) {
         m_lastRefusal = QStringLiteral("network_route");
         return false;
@@ -714,10 +1109,8 @@ bool CallController::placeCallWithOffer(const QString &roomId,
     }
     trackOp(opId, session.callId);
     session.inviteDispatched = true;
-    m_session = session;
-    m_busyRejectsThisSession = 0;
-    m_endReason = EndReason::None;
-    setState(State::Inviting);
+    if (!installSession(session, State::Inviting))
+        return true;
     armLifetimeTimer(lifetime);
     qCInfo(lcCalls) << "outbound call invite dispatched call_id="
                     << m_session.callId;
@@ -726,7 +1119,7 @@ bool CallController::placeCallWithOffer(const QString &roomId,
 
 bool CallController::rejectIncoming()
 {
-    if (m_state != State::Ringing || !m_client)
+    if (m_endingSession || m_state != State::Ringing || !m_client)
         return false;
     if (m_session.rtc) {
         trackOp(m_client->callRtcDecline(m_session.roomId,
@@ -743,7 +1136,7 @@ bool CallController::rejectIncoming()
 
 void CallController::noteAnsweredByOtherLane(const QString &roomId)
 {
-    if (m_state != State::Ringing || roomId.isEmpty())
+    if (m_endingSession || m_state != State::Ringing || roomId.isEmpty())
         return;
     if (m_session.roomId != roomId)
         return;
@@ -753,7 +1146,7 @@ void CallController::noteAnsweredByOtherLane(const QString &roomId)
 
 bool CallController::hangup()
 {
-    if (!m_client || !sessionLive())
+    if (m_endingSession || !m_client || !sessionLive())
         return false;
     const bool answerable = m_session.direction == Direction::Outbound
         || m_state == State::Connecting || m_state == State::Active;
@@ -867,6 +1260,18 @@ bool CallController::noticeAllowed(const QString &roomId,
 
 void CallController::onCallSignal(const CallSignal &signal)
 {
+    // Arrival order decides meaning, so nothing may overtake a queued signal
+    // or a teardown it arrived during.
+    if (m_endingSession || m_dispatchingDeferredSignals
+        || !m_deferredSignals.isEmpty()) {
+        deferSignal(signal);
+        return;
+    }
+    handleCallSignal(signal);
+}
+
+void CallController::handleCallSignal(const CallSignal &signal)
+{
     switch (signal.kind) {
     case CallSignal::Kind::Invite:          handleInvite(signal); break;
     case CallSignal::Kind::Answer:          handleAnswer(signal); break;
@@ -894,6 +1299,10 @@ void CallController::onCallSendFinished(quint64 opId, bool ok,
     m_pendingOpOrder.removeOne(opId);
     const bool forLiveSession =
         sessionLive() && opCallId == m_session.callId;
+    const bool answerOp =
+        forLiveSession && m_session.answerSendOpId == opId;
+    if (answerOp)
+        m_session.answerSendOpId = 0;
     if (ok) {
         if (forLiveSession && m_state == State::Inviting
             && m_session.inviteEventId.isEmpty())
@@ -903,13 +1312,40 @@ void CallController::onCallSendFinished(quint64 opId, bool ok,
     qCWarning(lcCalls) << "call signaling send failed category=" << category;
     if (!forLiveSession)
         return;
+    const quint64 accountGeneration = m_accountGeneration;
+    const quint64 callGeneration = m_session.callGeneration;
+    const QString endedCallId = m_session.callId;
+    const bool inviting = m_state == State::Inviting;
     Q_EMIT sendFailed(category);
-    if (m_state == State::Inviting)
+    // An observer may have ended this call or started a replacement.
+    if (!sessionLive() || m_accountGeneration != accountGeneration
+        || m_session.callGeneration != callGeneration
+        || m_session.callId != endedCallId)
+        return;
+    if (answerOp || inviting)
         endSession(EndReason::SendFailed);
 }
 
 void CallController::onLoggedOut()
 {
+    const bool ending = m_endingSession;
+    m_pendingInvite.active = false;
+    m_pendingInvite.earlyCandidates.clear();
+    m_pendingAnswer = PendingAnswer();
+    m_membershipTimer.stop();
+    m_membershipRoom.clear();
+    m_membershipOp = 0;
+    m_answerRoom.clear();
+    m_answerCallId.clear();
+    m_answerOp = 0;
+    m_checkOp = 0;
+    m_checkRoom.clear();
+    m_checkCaller.clear();
+    m_checkForAnswer = false;
+    m_answerMembershipStale = false;
+    m_heldAnswerSdp.clear();
+    m_membershipRevision = 0;
+    m_membership = MembershipSnapshot();
     m_pendingOps.clear();
     m_pendingOpOrder.clear();
     m_busyRejectsThisSession = 0;
@@ -922,16 +1358,21 @@ void CallController::onLoggedOut()
     m_turnUris.clear();
     m_turnUsername.clear();
     m_turnPassword.clear();
+    m_deferredSignals.clear();
     if (m_mediaBackend)
         m_mediaBackend->setIceServers({}, {}, {});
     resetAudioIntent();
-    if (sessionLive())
-        endSession(EndReason::SessionLost);
-    else {
-        m_session = Session();
-        m_endReason = EndReason::None;
-        setState(State::Idle);
+    m_resumeProbeId = 0;
+    if (!ending) {
+        if (sessionLive())
+            endSession(EndReason::SessionLost);
+        else {
+            m_session = Session();
+            setEndReason(EndReason::None);
+            setState(State::Idle);
+        }
     }
+    ++m_accountGeneration;
     m_recentEnded.clear();
     m_recentNotices.clear();
 }
@@ -946,6 +1387,8 @@ void CallController::handleInvite(const CallSignal &signal)
     // event would confirm we are online (see
     // NotificationManager::senderIsIgnored).
     if (m_senderIgnoredCheck && m_senderIgnoredCheck(signal.sender))
+        return;
+    if (m_pendingInvite.active)
         return;
     if (sessionLive() && signal.roomId == m_session.roomId
         && signal.callId == m_session.callId)
@@ -963,6 +1406,333 @@ void CallController::handleInvite(const CallSignal &signal)
     if (remaining <= 0) {
         return;
     }
+    if (sessionLive()) {
+        const bool glareCandidate =
+            m_state == State::Inviting && m_session.roomId == signal.roomId
+            && (m_session.invitee.isEmpty()
+                || signal.sender == m_session.invitee);
+        if (!glareCandidate) {
+            if (m_client
+                && m_busyRejectsThisSession < kMaxBusyRejectsPerSession) {
+                ++m_busyRejectsThisSession;
+                trackOp(m_client->callReject(signal.roomId, signal.callId,
+                                             freshPartyId()),
+                        signal.callId);
+            }
+            return;
+        }
+    }
+    // A summary that counts more or fewer than two joined members is
+    // conclusive. Everything else needs the current joined identities; the
+    // member map is a display cache and cannot admit the call.
+    const RoomInfo room =
+        m_client ? m_client->roomInfo(signal.roomId) : RoomInfo();
+    if (room.joinedMemberCount > 0 && room.joinedMemberCount != 2)
+        return;
+    requestIncomingMembership(signal, remaining);
+}
+
+void CallController::requestIncomingMembership(const CallSignal &signal,
+                                               qint64 remainingMs)
+{
+    if (!m_client)
+        return;
+    m_pendingInvite.active = true;
+    m_pendingInvite.signal = signal;
+    m_pendingInvite.deadlineMs =
+        QDateTime::currentMSecsSinceEpoch() + remainingMs;
+    m_pendingInvite.earlyCandidates.clear();
+    m_membershipRoom = signal.roomId;
+    m_membershipOp = 0;
+    m_membership = MembershipSnapshot();
+    m_membershipTimer.start(static_cast<int>(
+        qBound<qint64>(1, remainingMs, kMaxLifetimeMs)));
+    const quint64 op = m_client->requestRoomMembers(signal.roomId);
+    if (op == 0) {
+        cancelPendingInvite();
+        return;
+    }
+    m_membershipOp = op;
+}
+
+void CallController::onMembershipRefreshTimeout()
+{
+    m_pendingInvite.active = false;
+    m_pendingInvite.earlyCandidates.clear();
+}
+
+void CallController::onRoomMembersReceived(quint64 opId, const QString &roomId,
+                                           const QVariantMap &snapshot)
+{
+    const QString rosterRoom = roomId;
+    if (m_pendingAnswer.active && rosterRoom == m_answerRoom
+        && (m_answerOp == 0 || opId == m_answerOp)) {
+        MembershipSnapshot parsed;
+        const RosterAnswer answer = readRoster(snapshot, parsed);
+        if (answer == RosterAnswer::Incomplete)
+            return;
+        const QString answerCallId = m_answerCallId;
+        const bool camera = m_pendingAnswer.camera;
+        const QString offer = m_pendingAnswer.offer;
+        m_pendingAnswer = PendingAnswer();
+        m_answerRoom.clear();
+        m_answerCallId.clear();
+        m_answerOp = 0;
+        if (answer == RosterAnswer::Complete)
+            m_membership = parsed;
+        if (m_senderIgnoredCheck
+            && m_senderIgnoredCheck(m_session.senderId)) {
+            m_lastRefusal = QStringLiteral("ignored_sender");
+            endSession(EndReason::SessionLost);
+            return;
+        }
+        const bool current = answer == RosterAnswer::Complete
+            && m_session.roomId == rosterRoom
+            && !answerCallId.isEmpty()
+            && m_session.callId == answerCallId
+            && rosterIsExactlyTwo(m_session.senderId);
+        const qint64 remaining =
+            m_session.ringDeadlineMs - QDateTime::currentMSecsSinceEpoch();
+        if (!current || remaining <= 0) {
+            m_lastRefusal = QStringLiteral("membership_not_two");
+            endSession(remaining <= 0 ? EndReason::InviteTimeout
+                                      : EndReason::SessionLost);
+            return;
+        }
+        beginAnswer(camera, offer);
+        return;
+    }
+    MembershipSnapshot observed;
+    if (readRoster(snapshot, observed) == RosterAnswer::Complete) {
+        const bool forPending = m_pendingInvite.active
+            && m_pendingInvite.signal.roomId == rosterRoom;
+        const bool forRing = sessionLive() && !m_session.rtc
+            && m_session.direction == Direction::Inbound
+            && m_session.roomId == rosterRoom;
+        if (forPending || forRing) {
+            const QString expected = forPending
+                ? m_pendingInvite.signal.sender : m_session.senderId;
+            if (!membershipHasPair(observed, expected)) {
+                invalidateRoomMembership(rosterRoom);
+                return;
+            }
+            m_membership = observed;
+        }
+    }
+    if (rosterRoom != m_membershipRoom)
+        return;
+    if (m_membershipOp != 0 && opId != m_membershipOp)
+        return;
+    MembershipSnapshot parsed;
+    const RosterAnswer status = readRoster(snapshot, parsed);
+    if (status == RosterAnswer::Incomplete)
+        return;
+    if (status == RosterAnswer::Failed) {
+        cancelPendingInvite();
+        return;
+    }
+    m_membership = parsed;
+    if (!m_pendingInvite.active
+        || m_pendingInvite.signal.roomId != rosterRoom)
+        return;
+    const CallSignal signal = m_pendingInvite.signal;
+    const qint64 deadline = m_pendingInvite.deadlineMs;
+    QVariantList early =
+        std::exchange(m_pendingInvite.earlyCandidates, {});
+    cancelPendingInvite();
+    const qint64 remaining =
+        deadline - QDateTime::currentMSecsSinceEpoch();
+    if (remaining <= 0)
+        return;
+    if (!rosterIsExactlyTwo(signal.sender))
+        return;
+    if (m_senderIgnoredCheck && m_senderIgnoredCheck(signal.sender))
+        return;
+    m_pendingInvite.earlyCandidates = early;
+    acceptIncomingInvite(signal, remaining);
+}
+
+bool CallController::rosterIsExactlyTwo(const QString &sender) const
+{
+    return membershipHasPair(m_membership, sender);
+}
+
+CallController::RosterAnswer
+CallController::readRoster(const QVariantMap &snapshot,
+                           MembershipSnapshot &out) const
+{
+    if (!snapshot.value(QStringLiteral("ok")).toBool())
+        return RosterAnswer::Failed;
+    if (snapshot.value(QStringLiteral("partial")).toBool())
+        return RosterAnswer::Incomplete;
+    if (snapshot.value(QStringLiteral("truncated")).toBool())
+        return RosterAnswer::Failed;
+    // A stale store/deferred result or an older bridge without freshness is
+    // not a live membership answer.
+    if (!snapshot.value(QStringLiteral("current")).toBool())
+        return RosterAnswer::Failed;
+    MembershipSnapshot parsed;
+    const QVariantList rows = snapshot.value(QStringLiteral("members")).toList();
+    for (const QVariant &value : rows) {
+        const QVariantMap row = value.toMap();
+        const QString membership =
+            row.value(QStringLiteral("membership")).toString();
+        if (membership != QLatin1String("joined")
+            && membership != QLatin1String("join"))
+            continue;
+        ++parsed.joinedCount;
+        QString user = row.value(QStringLiteral("user_id")).toString();
+        if (user.isEmpty())
+            user = row.value(QStringLiteral("userId")).toString();
+        parsed.joined.insert(user);
+    }
+    const int reported =
+        snapshot.value(QStringLiteral("joinedCount"), -1).toInt();
+    if (reported >= 0 && reported != parsed.joinedCount)
+        return RosterAnswer::Failed;
+    parsed.valid = true;
+    out = parsed;
+    return RosterAnswer::Complete;
+}
+
+bool CallController::pendingInviteTerminal(const CallSignal &signal) const
+{
+    if (!m_pendingInvite.active)
+        return false;
+    const CallSignal &pending = m_pendingInvite.signal;
+    if (signal.roomId != pending.roomId
+        || signal.callId != pending.callId)
+        return false;
+    switch (signal.kind) {
+    case CallSignal::Kind::Hangup:
+    case CallSignal::Kind::Reject:
+        return signal.own
+            || (!pending.sender.isEmpty()
+                && signal.sender == pending.sender);
+    case CallSignal::Kind::Answer:
+    case CallSignal::Kind::SelectAnswer:
+        return signal.own;
+    default:
+        return false;
+    }
+}
+
+void CallController::cancelPendingInvite()
+{
+    m_pendingInvite.active = false;
+    m_pendingInvite.earlyCandidates.clear();
+    m_membershipTimer.stop();
+}
+
+void CallController::invalidateMembership(const QString &roomId)
+{
+    if (!m_client || roomId.isEmpty())
+        return;
+    const RoomInfo room = m_client->roomInfo(roomId);
+    const bool left = room.membership == RoomInfo::Left
+        || room.membership == RoomInfo::Knocked;
+    const bool pairInvalid =
+        room.joinedMemberCount > 0 && room.joinedMemberCount != 2;
+    if (left || pairInvalid)
+        invalidateRoomMembership(roomId);
+}
+
+void CallController::invalidateRoomMembership(const QString &roomId)
+{
+    if (roomId.isEmpty())
+        return;
+    if (m_pendingInvite.active
+        && m_pendingInvite.signal.roomId == roomId)
+        cancelPendingInvite();
+    if (m_pendingAnswer.active && m_answerRoom == roomId)
+        m_pendingAnswer = PendingAnswer();
+    if (sessionLive() && !m_session.rtc && m_session.roomId == roomId
+        && m_session.direction == Direction::Inbound
+        && (m_state == State::Ringing || m_state == State::Connecting
+            || m_state == State::Active)) {
+        m_lastRefusal = QStringLiteral("membership_not_two");
+        endSession(EndReason::SessionLost);
+    }
+}
+
+void CallController::requestCallerMembershipCheck(const QString &roomId,
+                                                  const QString &caller,
+                                                  bool forAnswer)
+{
+    if (!m_client || roomId.isEmpty() || caller.isEmpty())
+        return;
+    const QString ownUser = ownUserId();
+    if (ownUser.isEmpty())
+        return;
+    if (!forAnswer && m_checkOp != 0 && m_checkRoom == roomId
+        && m_checkCaller == caller)
+        return;
+    m_checkOp = 0;
+    m_checkRoom = roomId;
+    m_checkCaller = caller;
+    m_checkRevision = m_membershipRevision;
+    m_checkForAnswer = forAnswer;
+    const quint64 op = m_client->requestRoomMemberCheck(
+        roomId, QStringList{ownUser, caller});
+    if (op == 0 || m_checkRoom.isEmpty()) {
+        m_checkRoom.clear();
+        m_checkCaller.clear();
+        m_checkForAnswer = false;
+        return;
+    }
+    m_checkOp = op;
+}
+
+void CallController::onRoomMemberCheckFinished(
+    quint64 opId, const QString &roomId, const QStringList &members,
+    const QStringList &absent)
+{
+    if (m_checkRoom != roomId)
+        return;
+    if (m_checkOp != 0 && opId != m_checkOp)
+        return;
+    const QString caller = m_checkCaller;
+    const bool forAnswer = m_checkForAnswer;
+    const quint64 revision = m_checkRevision;
+    m_checkOp = 0;
+    m_checkRoom.clear();
+    m_checkCaller.clear();
+    m_checkForAnswer = false;
+    const QString ownUser = ownUserId();
+    const bool valid = !ownUser.isEmpty() && !caller.isEmpty()
+        && !absent.contains(ownUser) && !absent.contains(caller)
+        && members.contains(ownUser) && members.contains(caller);
+    if (!valid) {
+        m_answerMembershipStale = false;
+        m_heldAnswerSdp.clear();
+        invalidateRoomMembership(roomId);
+        return;
+    }
+    if (!forAnswer)
+        return;
+    if (revision != m_membershipRevision)
+        return;
+    m_answerMembershipStale = false;
+    if (!m_heldAnswerSdp.isEmpty()) {
+        const QString sdp = std::exchange(m_heldAnswerSdp, {});
+        dispatchAnswer(sdp);
+    }
+}
+
+bool CallController::membershipHasPair(const MembershipSnapshot &snapshot,
+                                       const QString &sender) const
+{
+    if (!snapshot.valid || snapshot.joinedCount != 2)
+        return false;
+    const QString ownUser = ownUserId();
+    if (ownUser.isEmpty() || !snapshot.joined.contains(ownUser))
+        return false;
+    return !sender.isEmpty() && snapshot.joined.contains(sender);
+}
+
+void CallController::acceptIncomingInvite(const CallSignal &signal,
+                                          qint64 remaining)
+{
     bool glareAnswer = false;
     bool glareVideo = false;
     if (sessionLive()) {
@@ -980,7 +1750,12 @@ void CallController::handleInvite(const CallSignal &signal)
                 }
                 glareAnswer = !m_session.invitee.isEmpty();
                 glareVideo = m_session.video;
+                const quint64 accountGeneration = m_accountGeneration;
                 endSession(EndReason::GlareReplaced);
+                // A terminal observer may have retired the account while the
+                // winner was still uninstalled.
+                if (m_accountGeneration != accountGeneration)
+                    return;
             } else {
                 if (m_client) {
                     trackOp(m_client->callReject(signal.roomId, signal.callId,
@@ -1016,19 +1791,39 @@ void CallController::handleInvite(const CallSignal &signal)
     session.video = signal.hasVideo && videoSupported();
     session.remoteAudioMuted = signal.remoteAudioMuted;
     session.remoteVideoMuted = signal.remoteVideoMuted;
-    m_session = session;
-    m_busyRejectsThisSession = 0;
-    m_endReason = EndReason::None;
-    setState(State::Ringing);
+    session.earlyRemoteCandidates =
+        std::exchange(m_pendingInvite.earlyCandidates, {});
+    m_pendingAnswer = PendingAnswer();
+    m_answerRoom.clear();
+    m_answerCallId.clear();
+    m_answerOp = 0;
+    m_membershipRevision = 0;
+    m_answerMembershipStale = false;
+    m_heldAnswerSdp.clear();
+    if (!installSession(session, State::Ringing))
+        return;
+    const quint64 accountGeneration = m_accountGeneration;
+    const quint64 callGeneration = m_session.callGeneration;
+    const auto currentSession = [this, accountGeneration, callGeneration] {
+        return sessionLive() && m_accountGeneration == accountGeneration
+            && m_session.callGeneration == callGeneration;
+    };
     Q_EMIT videoStateChanged();
+    if (!currentSession())
+        return;
     armLifetimeTimer(remaining);
     if (m_client
         && m_client->roomInfo(signal.roomId)
-               .members.value(signal.sender).displayName.isEmpty())
+               .members.value(signal.sender).displayName.isEmpty()) {
         m_client->requestRoomMembers(signal.roomId);
+        if (!currentSession())
+            return;
+    }
     if (glareAnswer) {
         qCInfo(lcCalls) << "glare: answering the surviving call";
         if (answer(glareVideo))
+            return;
+        if (!currentSession())
             return;
     }
     Q_EMIT incomingCallStarted(signal.roomId, signal.callId, signal.sender,
@@ -1037,6 +1832,10 @@ void CallController::handleInvite(const CallSignal &signal)
 
 void CallController::handleAnswer(const CallSignal &signal)
 {
+    if (pendingInviteTerminal(signal)) {
+        cancelPendingInvite();
+        return;
+    }
     if (!matchesSession(signal))
         return;
     if (signal.own) {
@@ -1050,29 +1849,46 @@ void CallController::handleAnswer(const CallSignal &signal)
     if (!fromExpectedPeer(signal))
         return;
     if (m_session.remotePartyId.isEmpty()) {
+        const quint64 accountGeneration = m_accountGeneration;
+        const quint64 callGeneration = m_session.callGeneration;
+        const QString callId = m_session.callId;
+        const auto currentSession = [this, accountGeneration, callGeneration] {
+            return sessionLive() && m_accountGeneration == accountGeneration
+                && m_session.callGeneration == callGeneration;
+        };
         m_session.remotePartyId = signal.partyId;
         m_session.remoteUserId = signal.sender;
         noteRemoteMetadata(signal);
+        if (!currentSession() || m_state != State::Inviting)
+            return;
         if (m_session.video && signal.hasDescription && !signal.hasVideo) {
             setCameraOn(false);
+            if (!currentSession() || m_state != State::Inviting)
+                return;
             m_session.video = false;
             Q_EMIT videoStateChanged();
+            if (!currentSession() || m_state != State::Inviting)
+                return;
         }
         if (m_client && !m_session.selectAnswerSent) {
             m_session.selectAnswerSent = true;
             trackOp(m_client->callSelectAnswer(
-                        m_session.roomId, m_session.callId,
+                        m_session.roomId, callId,
                         m_session.ourPartyId, signal.partyId),
-                    m_session.callId);
+                    callId);
         }
+        if (!currentSession() || m_state != State::Inviting)
+            return;
         armLifetimeTimer(m_mediaConnectionTimeoutMs);
         setState(State::Connecting);
+        if (!currentSession() || m_state != State::Connecting)
+            return;
         if (m_mediaBackend && m_client) {
             const QString remoteAnswer =
                 m_client->takeCallSessionDescription(signal.eventId);
-            if (!remoteAnswer.trimmed().isEmpty())
-                m_mediaBackend->setRemoteAnswer(m_session.callId,
-                                                remoteAnswer);
+            if (currentSession() && m_state == State::Connecting
+                && m_mediaBackend && !remoteAnswer.trimmed().isEmpty())
+                m_mediaBackend->setRemoteAnswer(callId, remoteAnswer);
         }
         return;
     }
@@ -1120,6 +1936,10 @@ void CallController::handleStreamMetadata(const CallSignal &signal)
 
 void CallController::handleHangup(const CallSignal &signal)
 {
+    if (pendingInviteTerminal(signal)) {
+        cancelPendingInvite();
+        return;
+    }
     if (!matchesSession(signal))
         return;
     if (signal.own) {
@@ -1137,6 +1957,10 @@ void CallController::handleHangup(const CallSignal &signal)
 
 void CallController::handleReject(const CallSignal &signal)
 {
+    if (pendingInviteTerminal(signal)) {
+        cancelPendingInvite();
+        return;
+    }
     if (!matchesSession(signal))
         return;
     if (signal.own) {
@@ -1153,6 +1977,10 @@ void CallController::handleReject(const CallSignal &signal)
 
 void CallController::handleSelectAnswer(const CallSignal &signal)
 {
+    if (pendingInviteTerminal(signal)) {
+        cancelPendingInvite();
+        return;
+    }
     if (!matchesSession(signal))
         return;
     if (!signal.own && !fromExpectedPeer(signal))
@@ -1227,10 +2055,8 @@ void CallController::handleRtcNotification(const CallSignal &signal)
         : (signal.senderTs > 0 ? signal.senderTs
                                : QDateTime::currentMSecsSinceEpoch());
     session.ringDeadlineMs = QDateTime::currentMSecsSinceEpoch() + remaining;
-    m_session = session;
-    m_busyRejectsThisSession = 0;
-    m_endReason = EndReason::None;
-    setState(State::Ringing);
+    if (!installSession(session, State::Ringing))
+        return;
     armLifetimeTimer(remaining);
     Q_EMIT incomingCallStarted(signal.roomId, session.callId, signal.sender,
                                remaining);
@@ -1276,6 +2102,29 @@ void CallController::onMediaAnswerReady(const QString &callId,
     if (m_state != State::Ringing || callId != m_session.callId
         || !m_session.answerPending)
         return;
+    if (m_session.ringDeadlineMs > 0
+        && QDateTime::currentMSecsSinceEpoch() >= m_session.ringDeadlineMs) {
+        endSession(EndReason::InviteTimeout);
+        return;
+    }
+    if (m_answerMembershipStale) {
+        m_heldAnswerSdp = sdp;
+        return;
+    }
+    dispatchAnswer(sdp);
+}
+
+void CallController::dispatchAnswer(const QString &sdp)
+{
+    if (m_state != State::Ringing || !m_session.answerPending)
+        return;
+    if (m_session.ringDeadlineMs > 0
+        && QDateTime::currentMSecsSinceEpoch() >= m_session.ringDeadlineMs) {
+        m_heldAnswerSdp.clear();
+        endSession(EndReason::InviteTimeout);
+        return;
+    }
+    m_heldAnswerSdp.clear();
     m_session.answerPending = false;
     if (!m_client || sdp.trimmed().isEmpty()) {
         endSession(EndReason::MediaFailed);
@@ -1288,6 +2137,7 @@ void CallController::onMediaAnswerReady(const QString &callId,
         endSession(EndReason::SendFailed);
         return;
     }
+    m_session.answerSendOpId = opId;
     trackOp(opId, m_session.callId);
     armLifetimeTimer(m_mediaConnectionTimeoutMs);
     setState(State::Connecting);
@@ -1295,10 +2145,32 @@ void CallController::onMediaAnswerReady(const QString &callId,
 
 void CallController::onMediaConnected(const QString &callId)
 {
-    if (m_state != State::Connecting || callId != m_session.callId)
+    if (!sessionLive() || m_session.rtc || m_state != State::Connecting
+        || callId != m_session.callId)
         return;
+    // A pre-wake connection-state callback carries no probe id, so it cannot
+    // complete a call while the resume probe is still pending.
+    if (m_resumeProbeId != 0)
+        return;
+    if (disconnectDeadlineReached()) {
+        onMediaFailed(callId, QStringLiteral("media_connection"));
+        return;
+    }
+    const quint64 accountGeneration = m_session.accountGeneration;
+    const quint64 callGeneration = m_session.callGeneration;
     m_lifetimeTimer.stop();
+    clearDisconnectDeadline();
+    if (!sessionLive() || m_state != State::Connecting
+        || callId != m_session.callId
+        || m_session.accountGeneration != accountGeneration
+        || m_session.callGeneration != callGeneration)
+        return;
+    m_session.reachedActive = true;
     setState(State::Active);
+    if (!sessionLive() || m_state != State::Active
+        || m_session.accountGeneration != accountGeneration
+        || m_session.callGeneration != callGeneration)
+        return;
     applyAudioStateToBackend();
 }
 
@@ -1404,18 +2276,98 @@ void CallController::rememberEnded(const QString &callId)
         m_recentEnded.removeFirst();
 }
 
+bool CallController::installSession(Session &session, State state)
+{
+    m_disconnectTimer.stop();
+    m_resumeProbeId = 0;
+    session.accountGeneration = m_accountGeneration;
+    session.callGeneration = ++m_callGeneration;
+    m_session = session;
+    m_busyRejectsThisSession = 0;
+    const bool reasonChanged = m_endReason != EndReason::None;
+    m_endReason = EndReason::None;
+    setState(state);
+    if (reasonChanged)
+        Q_EMIT endReasonChanged();
+    return sessionLive() && m_session.callGeneration == session.callGeneration;
+}
+
+void CallController::setEndReason(EndReason reason)
+{
+    if (m_endReason == reason)
+        return;
+    m_endReason = reason;
+    Q_EMIT endReasonChanged();
+}
+
+void CallController::deferSignal(const CallSignal &signal)
+{
+    if (m_deferredSignals.size() >= kMaxDeferredSignals)
+        return;
+    m_deferredSignals.append({signal, m_accountGeneration});
+    scheduleDeferredDispatch();
+}
+
+void CallController::scheduleDeferredDispatch()
+{
+    if (m_deferredDispatchPending || m_dispatchingDeferredSignals
+        || m_endingSession || m_deferredSignals.isEmpty())
+        return;
+    m_deferredDispatchPending = true;
+    QMetaObject::invokeMethod(
+        this,
+        [this] {
+            m_deferredDispatchPending = false;
+            dispatchDeferredSignals();
+        },
+        Qt::QueuedConnection);
+}
+
+void CallController::dispatchDeferredSignals()
+{
+    if (m_endingSession || m_dispatchingDeferredSignals)
+        return;
+    m_dispatchingDeferredSignals = true;
+    while (!m_deferredSignals.isEmpty() && !m_endingSession) {
+        const DeferredSignal entry = m_deferredSignals.takeFirst();
+        if (entry.accountGeneration != m_accountGeneration)
+            continue;
+        handleCallSignal(entry.signal);
+    }
+    m_dispatchingDeferredSignals = false;
+    scheduleDeferredDispatch();
+}
+
 void CallController::endSession(EndReason reason)
 {
     if (!sessionLive())
         return;
+    m_endingSession = true;
     m_lifetimeTimer.stop();
+    m_disconnectTimer.stop();
     m_turnWaitTimer.stop();
+    m_resumeProbeId = 0;
+    m_session.disconnectDeadlineMs = 0;
+    m_pendingAnswer = PendingAnswer();
+    m_answerRoom.clear();
+    m_answerCallId.clear();
+    m_answerOp = 0;
+    m_checkOp = 0;
+    m_checkRoom.clear();
+    m_checkCaller.clear();
+    m_checkForAnswer = false;
+    m_answerMembershipStale = false;
+    m_heldAnswerSdp.clear();
     m_session.mediaWaitingForTurn = false;
     m_session.pendingRemoteOffer.clear();
     m_session.earlyRemoteCandidates.clear();
     rememberEnded(m_session.callId);
     const QString callId = m_session.callId;
     const QString roomId = m_session.roomId;
+    const quint64 accountGeneration = m_session.accountGeneration;
+    const quint64 callGeneration = m_session.callGeneration;
+    const int direction = static_cast<int>(m_session.direction);
+    const bool wasActive = m_session.reachedActive || m_state == State::Active;
     const bool wasInbound = m_session.direction == Direction::Inbound;
     const bool missed = wasInbound && m_state == State::Ringing
         && isMissedCallReason(reason);
@@ -1426,14 +2378,22 @@ void CallController::endSession(EndReason reason)
     m_gatheringComplete = false;
     if (m_mediaBackend)
         m_mediaBackend->close(callId);
-    m_endReason = reason;
+    m_disconnectTimer.stop();
+    m_session.disconnectDeadlineMs = 0;
+    setEndReason(reason);
     m_cameraOn = false;
     setState(State::Ended);
     Q_EMIT videoStateChanged();
     if (wasInbound)
         Q_EMIT incomingCallEnded(roomId, callId, static_cast<int>(reason),
                                  missed);
+    Q_EMIT callEnded(accountGeneration, callGeneration, roomId, callId,
+                     direction, static_cast<int>(reason), wasActive);
     qCInfo(lcCalls) << "call ended reason=" << static_cast<int>(reason);
+    setMediaConnectionWarning(false);
+    setPacketStallWarning(false);
+    m_endingSession = false;
+    scheduleDeferredDispatch();
 }
 
 void CallController::setState(State state)

@@ -297,7 +297,9 @@ private Q_SLOTS:
         const QPointF centre = pill->mapToScene(
             QPointF(pill->width() / 2, pill->height() / 2));
         QTest::mouseClick(m_window, Qt::LeftButton, {}, centre.toPoint());
-        QObject *popover = item("mainScreen")->findChild<QObject *>(
+        auto *pane = item("timelinePane");
+        QVERIFY(pane);
+        QObject *popover = pane->findChild<QObject *>(
             QStringLiteral("receiptListPopover"));
         QVERIFY(popover);
         QTRY_VERIFY2(popover->property("opened").toBool(),
@@ -319,7 +321,9 @@ private Q_SLOTS:
     {
         QFETCH(QString, name);
         openRoomWithComposerFocused();
-        QObject *popup = item("mainScreen")->findChild<QObject *>(name);
+        auto *pane = item("timelinePane");
+        QVERIFY(pane);
+        QObject *popup = pane->findChild<QObject *>(name);
         QVERIFY2(popup, qPrintable(name));
         QVERIFY(QMetaObject::invokeMethod(popup, "open"));
         QTRY_VERIFY(popup->property("opened").toBool());

@@ -23,6 +23,18 @@ TextEdit {
     Accessible.role: Accessible.StaticText
     Accessible.name: root.plainText
 
+    Keys.onPressed: (event) => {
+        if (!event.matches(StandardKey.Copy))
+            return
+        if (root.selectedText.length > 0) {
+            root.copy()
+            if (typeof app !== "undefined"
+                    && typeof app.noteClipboardCopy === "function")
+                app.noteClipboardCopy()
+        }
+        event.accepted = true
+    }
+
     function openLink(link) {
         var lower = link.toLowerCase()
         var isMatrixLink = link.indexOf("matrix.to/#/") !== -1
@@ -63,6 +75,7 @@ TextEdit {
         clipboardHelper.text = value
         clipboardHelper.selectAll()
         clipboardHelper.copy()
+        if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function") app.noteClipboardCopy()
         clipboardHelper.text = ""
     }
 
@@ -74,7 +87,11 @@ TextEdit {
             iconName: "content_copy"
             text: qsTr("Copy")
             enabled: root.selectedText.length > 0
-            onTriggered: root.copy()
+            onTriggered: {
+                root.copy()
+                if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function")
+                    app.noteClipboardCopy()
+            }
         }
         AppMenuItem {
             objectName: "topicCopyLinkItem"

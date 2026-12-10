@@ -20,6 +20,7 @@ class SavedMessagesController : public QObject
     Q_OBJECT
     Q_PROPERTY(QVariantList entries READ entries NOTIFY changed)
     Q_PROPERTY(QVariantList rooms READ rooms NOTIFY changed)
+    Q_PROPERTY(QVariantList links READ links NOTIFY changed)
     Q_PROPERTY(int count READ count NOTIFY changed)
     Q_PROPERTY(QString capacityNotice READ capacityNotice NOTIFY changed)
     Q_PROPERTY(bool loaded READ loaded NOTIFY changed)
@@ -44,6 +45,7 @@ public:
     void setClient(MatrixClient *client);
     QVariantList entries() const;
     QVariantList rooms() const;
+    QVariantList links() const;
     int count() const { return m_refs.size(); }
     QString capacityNotice() const;
     bool loaded() const { return m_loaded; }
@@ -96,6 +98,14 @@ public:
     Q_INVOKABLE void open(const QString &roomId, const QString &eventId);
     Q_INVOKABLE void openRoot(const QString &roomId, const QString &eventId);
     Q_INVOKABLE void openRoom(const QString &roomId);
+    // Read state is local to this device: the account file holds ids and
+    // a time, never a URL or any message text.
+    void setReadStatePath(const QString &path);
+    QString readStatePath() const { return m_readStatePath; }
+    Q_INVOKABLE bool linkRead(const QString &roomId, const QString &eventId) const;
+    Q_INVOKABLE void setLinkRead(const QString &roomId, const QString &eventId,
+                                 bool read);
+    Q_INVOKABLE bool openLink(const QString &roomId, const QString &eventId);
 
 Q_SIGNALS:
     void changed();
@@ -113,6 +123,7 @@ private:
         QString sender;
         QString preview;
         QString kind;
+        QString linkUrl;
         bool resolved = false;
         bool available = false;
         bool failed = false;
@@ -148,6 +159,9 @@ private:
     QStringList sanitizedCollections(const QStringList &values) const;
     bool setMeta(const QString &roomId, const QString &eventId,
                  const LocalMeta &meta);
+    void loadReadState();
+    void saveReadState();
+    void forgetReadState(const QString &roomId, const QString &eventId);
     qint64 nowMs() const;
     void receive(const QVariantMap &content, bool present);
     void receiveSource(const QString &roomId, const QString &eventId,
@@ -184,6 +198,9 @@ private:
     QSet<QString> m_redacted;
     QTimer m_resolveTimeout;
     QElapsedTimer m_clock;
+    QString m_readStatePath;
+    QSet<QString> m_read;
+    bool m_readStateLoaded = false;
     qint64 m_nowForTest = -1;
     bool m_active = false;
     bool m_searchPaused = false;

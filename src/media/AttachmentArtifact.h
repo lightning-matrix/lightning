@@ -4,6 +4,7 @@
 
 #include <QByteArray>
 #include <QHash>
+#include <QList>
 #include <QMutex>
 #include <QObject>
 #include <QSet>
@@ -72,6 +73,8 @@ public:
     // its last reader is closed; later revisions do not replace its bytes.
     std::unique_ptr<QIODevice> openReader(const QString &id, quint64 revision);
     QString pathFor(const QString &id, quint64 revision) const;
+    // The returned token may outlive this store and be destroyed on a worker.
+    std::shared_ptr<const void> retainRevision(const QString &id, quint64 revision) const;
 
     void setWorkPermits(std::shared_ptr<lightning::WorkPermits> permits);
 
@@ -100,6 +103,7 @@ private:
     struct Revision
     {
         QString path;
+        std::shared_ptr<const void> file;
         qint64 length = 0;
         QByteArray sha256;
         int readers = 0;
@@ -126,6 +130,7 @@ private:
                         bool ok, const QString &path, qint64 byteLength,
                         const QByteArray &sha256, const QString &category,
                         quint64 generation);
+    void onJobRetired(quint64 serial);
     void closeReader(const QString &id, quint64 revision);
     bool discardEntry(const QString &id);
     static QString newId();
@@ -136,7 +141,7 @@ private:
     std::shared_ptr<lightning::WorkPermits> m_permits;
     quint64 m_nextSerial = 1;
     quint64 m_generation = 0;
-    std::unique_ptr<QTemporaryDir> m_dir;
+    std::shared_ptr<QTemporaryDir> m_dir;
     std::shared_ptr<AttachmentArtifactControl> m_control;
     QThread *m_thread = nullptr;
     AttachmentArtifactWorker *m_worker = nullptr;
@@ -159,6 +164,7 @@ Q_SIGNALS:
                       bool ok, const QString &path, qint64 byteLength,
                       const QByteArray &sha256, const QString &category,
                       quint64 generation);
+    void jobRetired(quint64 serial);
 
 private:
     bool cancelled(quint64 serial) const;
