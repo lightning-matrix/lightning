@@ -70,6 +70,7 @@
 #include "summaries/SummaryController.h"
 #endif
 
+#include <QDeadlineTimer>
 #include <QByteArray>
 #include <QElapsedTimer>
 #include <QTimer>
@@ -352,6 +353,8 @@ class AppController : public QObject
                NOTIFY liveAccountsActiveChanged)
     Q_PROPERTY(UnifiedInboxModel* unifiedInbox READ unifiedInbox
                NOTIFY liveAccountsActiveChanged)
+    Q_PROPERTY(bool matrixLinkAccountChoicePending READ matrixLinkAccountChoicePending
+               NOTIFY matrixLinkAccountChoiceChanged)
     Q_PROPERTY(AccountListModel* accountList READ accountList
                NOTIFY liveAccountsActiveChanged)
     Q_PROPERTY(int liveAccountCount READ liveAccountCount
@@ -794,6 +797,7 @@ public:
     void setLiveAccountsQuitBudgetMsForTest(int ms)
     { m_liveAccountsQuitBudgetMs = ms; }
     void setParkedOpenTimeoutMsForTest(int ms) { m_parkedOpenTimeoutMs = ms; }
+    void setMatrixLinkResolveBudgetMsForTest(int ms) { m_matrixLinkResolveBudgetMs = ms; }
     bool hasParkedOpenForTest() const { return m_parkedOpen.has_value(); }
     // Date-jump deadline seams; the lookup is injected so the read path is
     // exercised without a live homeserver.
@@ -930,15 +934,25 @@ public Q_SLOTS:
     bool showMain();
     void showSettings();
     void openRoom(const QString &roomId);
-    void openMatrixLink(const QString &link) { Q_EMIT matrixLinkRequested(link); }
+    void openMatrixLink(const QString &link);
     // From argv or a second launch: held until a signed-in MainScreen takes it.
     void queueExternalMatrixLink(const QString &link)
     {
         m_externalMatrixLink = link;
         Q_EMIT externalMatrixLinkQueued();
     }
-    QString takeExternalMatrixLink() { return std::exchange(m_externalMatrixLink, {}); }
+    QString takeExternalMatrixLink();
     QString userIdFromMatrixLink(const QString &link) const;
+    bool matrixLinkAccountChoicePending() const
+    { return m_pendingMatrixLink.has_value() && m_pendingMatrixLink->choosing; }
+    Q_INVOKABLE bool chooseMatrixLinkAccount(const QString &accountUserId);
+    Q_INVOKABLE void cancelMatrixLinkChoice();
+    Q_INVOKABLE bool matrixLinkCurrent(const QString &request) const;
+    Q_INVOKABLE bool resolveMatrixLink(const QString &request);
+    Q_INVOKABLE bool completeMatrixLink(const QString &request);
+    Q_INVOKABLE bool joinMatrixLink(const QString &request);
+    Q_INVOKABLE bool knockMatrixLink(const QString &request, const QString &reason);
+    Q_INVOKABLE void cancelMatrixLink(const QString &request);
 
     void openSpaceHome(const QString &spaceId);
     // Switches the Space selection and returns to the room last opened inside
@@ -1216,7 +1230,13 @@ Q_SIGNALS:
     void errorReported(const QString &message);
     void noticeReported(const QString &message);
     void callStartRefused(const QString &message);
-    void matrixLinkRequested(const QString &link);
+    void matrixLinkRequested(const QString &link, const QString &request);
+    void matrixLinkNavigationEnded(const QString &request);
+    // No account information in the URI and more than one eligible account:
+    // the existing account switcher must choose one before anything resolves.
+    void matrixLinkAccountChoiceRequested(const QString &link,
+                                          const QStringList &accountUserIds);
+    void matrixLinkAccountChoiceChanged();
     void externalMatrixLinkQueued();
     /// Row, in the room list's own model, of the room openAdjacentRoom() opened.
     void roomCycled(int row);
@@ -1375,6 +1395,16 @@ private:
     bool claimCrossAccountOpen(const QString &accountUserId,
                                const QString &roomId, const QString &eventId,
                                const QString &threadRootId);
+    void routeMatrixLink(const QString &link, bool external);
+    void dispatchMatrixLink();
+    void clearPendingMatrixLink();
+    void beginMatrixLinkNavigation(const QString &link, const QString &accountUserId,
+                                   quint64 serial);
+    void retireMatrixLinkNavigation();
+    struct MatrixLinkTarget;
+    std::optional<MatrixLinkTarget> resolvedMatrixLinkTarget(const QString &request) const;
+    void navigateMatrixLink(const QString &request, const QString &roomId, bool isSpace);
+    QStringList matrixLinkAccounts() const;
     friend class CrossAccountOpenTest;
     void dispatchAccountAction(const ParkedOpen &action);
     void tryFireParkedOpen();
@@ -1604,6 +1634,35 @@ private:
         QString threadRootId;
     };
     std::optional<ClaimedOpen> m_claimedOpen;
+    struct PendingMatrixLink {
+        QString link;
+        QString userId;
+        QStringList candidates;
+        quint64 request = 0;
+        bool choosing = false;
+    };
+    std::optional<PendingMatrixLink> m_pendingMatrixLink;
+    quint64 m_matrixLinkSerial = 0;
+    quint64 m_matrixLinkSwitchAttempt = 0;
+    struct MatrixLinkTarget {
+        QString target;
+        QString roomId;
+        QString eventId;
+        QStringList via;
+        QString membership;
+        bool isSpace = false;
+    };
+    struct MatrixLinkNavigation {
+        QString request;
+        QString userId;
+        QString link;
+        quint64 generation = 0;
+        QDeadlineTimer deadline;
+        std::optional<MatrixLinkTarget> target;
+        bool navigating = false;
+    };
+    std::optional<MatrixLinkNavigation> m_matrixLinkNavigation;
+    int m_matrixLinkResolveBudgetMs = 30000;
     QSet<QString> m_liveRemovals;
     QStringList m_liveAccountsSteps;
     std::unique_ptr<MatrixClient> m_client;
