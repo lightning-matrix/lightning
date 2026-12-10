@@ -2222,4 +2222,79 @@ mod cross_signing_server_tests {
         bridge.runtime.block_on(async move { drop(server) });
         let _ = std::fs::remove_dir_all(dir);
     }
+
+    #[test]
+    fn recovery_interruption_retired_during_drive_enqueues_no_failed_result() {
+        let dir = test_store("retired-during-drive");
+        let bridge = RustClient::new(dir.clone()).expect("bridge");
+        let server = bridge.runtime.block_on(async {
+            let server = MatrixMockServer::new().await;
+            server.mock_query_keys().ok().mount().await;
+            server
+                .mock_upload_cross_signing_keys()
+                .uiaa_stable_oauth("oauth_session", None)
+                .up_to_n_times(1)
+                .mount()
+                .await;
+            server.mock_upload_cross_signing_keys().error500().mount().await;
+            server
+        });
+        let client = bridge.runtime.block_on(async {
+            server.client_builder().logged_in_with_oauth().build().await
+        });
+        *bridge.client.lock().unwrap() = Some(client.clone());
+        let mut job = job_with(CrossSigningKind::Setup);
+        job.store_path = dir.clone();
+        let lifecycle = bridge.timelines.lifecycle();
+        let events = Arc::clone(&bridge.events);
+        let timelines = Arc::clone(&bridge.timelines);
+        let pending = Arc::clone(&bridge.uia_pending);
+        let handle = bridge.runtime.spawn(run_cross_signing_pass(
+            client,
+            job,
+            None,
+            97,
+            lifecycle,
+            events,
+            Arc::clone(&timelines),
+            pending,
+        ));
+        let approved = |bridge: &RustClient| {
+            bridge
+                .events
+                .lock()
+                .unwrap()
+                .iter()
+                .filter_map(|event| serde_json::from_str::<serde_json::Value>(event).ok())
+                .any(|value| {
+                    value["type"] == "cross_signing_approval" && value["op_id"] == 97
+                })
+        };
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while !approved(&bridge) && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(approved(&bridge), "the drive must reach the approval wait");
+        let record = attempt_record(&dir);
+        assert_eq!(record["action"], "enable");
+        assert_eq!(record["phase"], "mutation_started");
+        timelines.advance_lifecycle();
+        bridge.runtime.block_on(async move {
+            let _ = handle.await;
+        });
+        let results: Vec<serde_json::Value> = bridge
+            .events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|event| serde_json::from_str::<serde_json::Value>(event).ok())
+            .filter(|value| value["type"] == "backup_action_result" && value["op_id"] == 97)
+            .collect();
+        assert!(
+            results.is_empty(),
+            "a retired account receives no failed result: {results:?}"
+        );
+        bridge.runtime.block_on(async move { drop(server) });
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }
