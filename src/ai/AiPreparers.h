@@ -7,6 +7,7 @@
 #include <functional>
 #include <memory>
 
+class LocalizationManager;
 class MatrixClient;
 class MediaBridge;
 class TimelineModel;
@@ -24,6 +25,7 @@ struct PreparerContext
     std::function<TimelineModel *(const SourceScope &source,
                                   const QString &eventId)> modelForSource;
     AiController *ai = nullptr;
+    LocalizationManager *localization = nullptr;
 };
 
 // Each feature card supplies its own preparers; this file only binds the ones

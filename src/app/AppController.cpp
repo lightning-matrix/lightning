@@ -5619,6 +5619,7 @@ QObject *AppController::ai()
         context.client = m_client.get();
         context.media = m_mediaBridge.get();
         context.ai = m_ai.get();
+        context.localization = m_localization.get();
         context.modelFor = [this](const QString &roomId, const QString &eventId)
             -> TimelineModel * {
             ConversationPane *pane = paneForAiEvent(roomId, eventId);

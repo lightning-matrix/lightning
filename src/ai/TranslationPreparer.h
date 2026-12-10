@@ -58,11 +58,10 @@ private:
                         RowInfo *info);
     static bool carriesTranslatableText(const RowInfo &info);
     static QString revisionFor(const RowInfo &info, const QString &accountId,
-                               const QString &roomId, const QString &paneId);
+                               const QString &roomId, const SourceScope &scope);
     static QString normalizedText(const QString &text);
     static QByteArray contentHashFor(const QString &text,
                                      const QString &revision);
-    static QString uiLanguage();
 
     TimelineModel *modelFor(const SourceScope &scope, const QString &roomId,
                             const QString &eventId) const;
@@ -80,6 +79,7 @@ private:
 
     PreparerContext m_context;
     QHash<QString, QString> m_roomSource;
+    mutable QHash<QString, SourceScope> m_scopes;
 };
 
 std::unique_ptr<SourcePreparer> createTranslationPreparer(const PreparerContext &context);

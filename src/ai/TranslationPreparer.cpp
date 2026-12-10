@@ -11,7 +11,6 @@
 #include <QDateTime>
 #include <QJsonArray>
 #include <QJsonObject>
-#include <QSettings>
 #include <QStringList>
 
 #include <utility>
@@ -26,6 +25,12 @@ constexpr qsizetype kMaxRememberedRooms = 256;
 QString roomSourceKey(const QString &accountId, const QString &roomId)
 {
     return accountId + QChar(0x1f) + roomId;
+}
+
+QString scopeKey(const JobSource &source)
+{
+    return QStringList{source.paneId, source.eventIds.first(),
+                       QString::fromLatin1(source.contentHash.toHex())}.join(QChar(0x1f));
 }
 
 bool sameLanguage(const QString &a, const QString &b)
@@ -67,38 +72,38 @@ bool TranslationPreparer::readRow(TimelineModel *model, const QString &eventId,
 {
     if (!model || !info)
         return false;
-    for (int row = 0; row < model->rowCount(); ++row) {
-        const QModelIndex index = model->index(row, 0);
-        if (model->data(index, TimelineModel::EventIdRole).toString() != eventId)
-            continue;
-        info->eventId = eventId;
-        info->type = model->data(index, TimelineModel::TypeRole).toInt();
-        info->status = model->data(index, TimelineModel::StatusRole).toInt();
-        info->redacted = model->data(index, TimelineModel::RedactedRole).toBool();
-        info->undecryptable =
-            model->data(index, TimelineModel::UndecryptableRole).toBool();
-        info->localEcho =
-            model->data(index, TimelineModel::IsLocalEchoRole).toBool();
-        info->edited = model->data(index, TimelineModel::EditedRole).toBool();
-        info->threadRootId =
-            model->data(index, TimelineModel::ThreadRootIdRole).toString();
-        info->timestampMs = model->data(index, TimelineModel::TimestampRole)
-                                .toDateTime().toMSecsSinceEpoch();
-        return true;
-    }
-    return false;
+    const int row = model->rowForEventId(eventId);
+    if (row < 0)
+        return false;
+    const QModelIndex index = model->index(row, 0);
+    info->eventId = eventId;
+    info->type = model->data(index, TimelineModel::TypeRole).toInt();
+    info->status = model->data(index, TimelineModel::StatusRole).toInt();
+    info->redacted = model->data(index, TimelineModel::RedactedRole).toBool();
+    info->undecryptable =
+        model->data(index, TimelineModel::UndecryptableRole).toBool();
+    info->localEcho =
+        model->data(index, TimelineModel::IsLocalEchoRole).toBool();
+    info->edited = model->data(index, TimelineModel::EditedRole).toBool();
+    info->threadRootId =
+        model->data(index, TimelineModel::ThreadRootIdRole).toString();
+    info->timestampMs = model->data(index, TimelineModel::TimestampRole)
+                            .toDateTime().toMSecsSinceEpoch();
+    return true;
 }
 
 QString TranslationPreparer::revisionFor(const RowInfo &info,
                                          const QString &accountId,
                                          const QString &roomId,
-                                         const QString &paneId)
+                                         const SourceScope &scope)
 {
     const QStringList parts{
         QStringLiteral("translation-v1"),
         accountId,
         roomId,
-        paneId,
+        scope.paneId,
+        QString::number(scope.accountGeneration),
+        QString::number(scope.composerGeneration),
         info.eventId,
         info.threadRootId,
         QString::number(info.type),
@@ -125,16 +130,6 @@ QByteArray TranslationPreparer::contentHashFor(const QString &text,
     hash.addData(revision.toUtf8());
     hash.addData(normalizedText(text).toUtf8());
     return hash.result();
-}
-
-QString TranslationPreparer::uiLanguage()
-{
-    const QString policy = QSettings().value(QStringLiteral("ui/language"),
-                                             QStringLiteral("system"))
-                               .toString();
-    if (policy.isEmpty() || policy == QLatin1String("system"))
-        return LocalizationManager::systemLanguage();
-    return policy;
 }
 
 TimelineModel *TranslationPreparer::modelFor(const SourceScope &scope,
@@ -173,7 +168,8 @@ QString TranslationPreparer::defaultTarget() const
         if (!configured.trimmed().isEmpty())
             return configured.trimmed();
     }
-    return uiLanguage();
+    return m_context.localization ? m_context.localization->effectiveLanguage()
+                               : LocalizationManager::systemLanguage();
 }
 
 QString TranslationPreparer::firstInstalledSource(
@@ -305,7 +301,7 @@ void TranslationPreparer::prepareInternal(
     }
     m_roomSource.insert(roomKey, plan.source);
     const QString revision =
-        revisionFor(info, accountId, roomId, scope.paneId);
+        revisionFor(info, accountId, roomId, scope);
     JobRequest request;
     request.capability = Capability::Translation;
     request.origin = WorkOrigin::UserMessage;
@@ -315,17 +311,21 @@ void TranslationPreparer::prepareInternal(
                                                   : info.threadRootId;
     request.source.eventIds = { eventId };
     request.source.paneId = scope.paneId;
-    // The shared revision resolver is audio-only; the row revision is folded
-    // into contentHash so edits still invalidate through sourceCurrent.
+    // The facade revision resolver only recognizes audio sources.
     request.source.contentHash = contentHashFor(text, revision);
     request.payload = text.toUtf8();
     request.payloadInfo.insert(QStringLiteral("kind"), QStringLiteral("text"));
-    QJsonObject requestParams = QJsonObject::fromVariantMap(params);
-    requestParams.insert(QStringLiteral("source"), plan.source);
-    requestParams.insert(QStringLiteral("target"), plan.target);
-    requestParams.insert(QStringLiteral("modelIds"),
-                         QJsonArray::fromStringList(plan.modelIds));
-    request.params = requestParams;
+    request.params = {
+        { QStringLiteral("source"), plan.source },
+        { QStringLiteral("target"), plan.target },
+        { QStringLiteral("modelIds"), QJsonArray::fromStringList(plan.modelIds) },
+    };
+    if (scope.isValid()) {
+        const auto key = scopeKey(request.source);
+        if (!m_scopes.contains(key) && m_scopes.size() >= kMaxRememberedRooms)
+            m_scopes.erase(m_scopes.begin());
+        m_scopes.insert(key, scope);
+    }
     done(request, ErrorCode::None);
 }
 
@@ -335,10 +335,12 @@ bool TranslationPreparer::sourceCurrent(const JobSource &source) const
         return false;
     const QString eventId = source.eventIds.first();
     SourceScope scope;
-    scope.accountId = source.accountId;
-    scope.paneId = source.paneId;
-    scope.roomId = source.roomId;
-    scope.threadRootId = source.threadRootId;
+    if (!source.paneId.isEmpty()) {
+        scope = m_scopes.take(scopeKey(source));
+        if (!scope.isValid() || scope.accountId != source.accountId
+            || scope.roomId != source.roomId || scope.threadRootId != source.threadRootId)
+            return false;
+    }
     TimelineModel *model = modelFor(scope, source.roomId, eventId);
     RowInfo info;
     if (!readRow(model, eventId, &info) || !info.usable()
@@ -351,7 +353,7 @@ bool TranslationPreparer::sourceCurrent(const JobSource &source) const
     if (text.trimmed().isEmpty())
         return false;
     const QString revision = revisionFor(
-        info, source.accountId, source.roomId, source.paneId);
+        info, source.accountId, source.roomId, scope);
     return contentHashFor(text, revision) == source.contentHash;
 }
 

@@ -699,6 +699,8 @@ private Q_SLOTS:
         ctx.modelForSource = [this, modelB = modelB.get()](
                                  const SourceScope &scope,
                                  const QString &) -> TimelineModel * {
+            if (scope.accountGeneration != 4 || scope.composerGeneration != 7)
+                return nullptr;
             if (scope.paneId == QStringLiteral("paneA"))
                 return m_model.get();
             if (scope.paneId == QStringLiteral("paneB"))
@@ -711,6 +713,8 @@ private Q_SLOTS:
         SourceScope scopeA;
         scopeA.accountId = m_client->currentUserId();
         scopeA.paneId = QStringLiteral("paneA");
+        scopeA.accountGeneration = 4;
+        scopeA.composerGeneration = 7;
         scopeA.roomId = m_room;
         SourceScope scopeB = scopeA;
         scopeB.paneId = QStringLiteral("paneB");
@@ -833,6 +837,68 @@ private Q_SLOTS:
                      QStringLiteral("failed"));
         QCOMPARE(result().value(QStringLiteral("errorId")).toString(),
                  QStringLiteral("source_changed"));
+    }
+
+    void paneScopedCompletion_data()
+    {
+        QTest::addColumn<bool>("replaceComposer");
+        QTest::newRow("same composer") << false;
+        QTest::newRow("replaced composer") << true;
+    }
+
+    void paneScopedCompletion()
+    {
+        QFETCH(bool, replaceComposer);
+        writeModel(QStringLiteral("en-de"), QStringLiteral("A"),
+                   { { QStringLiteral("en"), QStringLiteral("de") } });
+        makeController();
+        enableTranslation();
+        useProductionSourceRevision();
+
+        SourceScope current;
+        current.accountId = m_client->currentUserId();
+        current.accountGeneration = 4;
+        current.composerGeneration = 7;
+        current.paneId = QStringLiteral("paneA");
+        current.roomId = m_room;
+        m_ai->setSourceResolver(
+            [&current](const QString &, const QString &, const QString &, const QString &) {
+                return current;
+            },
+            [](const SourceScope &) { return true; });
+        PreparerContext ctx = context();
+        ctx.modelForSource = [this, &current](const SourceScope &scope, const QString &) {
+            return scope.accountGeneration == current.accountGeneration
+                    && scope.composerGeneration == current.composerGeneration
+                ? m_model.get() : nullptr;
+        };
+        m_ai->registerPreparer(Capability::Translation,
+                               lightning::ai::createTranslationPreparer(ctx));
+
+        const quint64 jobId = m_ai->runForEventInPane(
+            current.paneId, QStringLiteral("translation"), m_room, m_event,
+            { { QStringLiteral("source"), QStringLiteral("en") },
+              { QStringLiteral("target"), QStringLiteral("de") },
+              { QStringLiteral("unused"), QStringLiteral("drop this") } });
+        QVERIFY(jobId != 0);
+        QTRY_COMPARE(int(m_factory.runtime.runs.size()), 1);
+        if (replaceComposer)
+            ++current.composerGeneration;
+        m_factory.runtime.finishNext();
+
+        const auto paneResult = [this, &current] {
+            return m_ai->resultForPane(current.paneId, m_event,
+                                       QStringLiteral("translation"));
+        };
+        if (replaceComposer) {
+            QTRY_COMPARE(paneResult().value(QStringLiteral("errorId")).toString(),
+                         QStringLiteral("source_changed"));
+        } else {
+            QTRY_COMPARE(paneResult().value(QStringLiteral("state")).toString(),
+                         QStringLiteral("done"));
+            QCOMPARE(paneResult().value(QStringLiteral("text")).toString(),
+                     QStringLiteral("translated"));
+        }
     }
 
     void factoryNeedsAControllerAndModelResolver()
