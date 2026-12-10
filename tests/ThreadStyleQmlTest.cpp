@@ -10,10 +10,12 @@
 #include <QDateTime>
 #include <QFile>
 #include <QFont>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 
 #include "app/AppController.h"
 #include "app/SettingsManager.h"
+#include "app/ShortcutRegistry.h"
 #include "auth/AuthManager.h"
 #include "matrix/MockMatrixClient.h"
 #include "models/MessageComposer.h"
@@ -1602,6 +1604,53 @@ ApplicationWindow {
         type(QStringLiteral(":thumbsup: "));
         QTRY_VERIFY(!editor->property("text").toString().contains(
             QLatin1String(":thumbsup:")));
+    }
+
+    void threadShortcodeCompletionUsesSharedKeys()
+    {
+        QString root;
+        openThreadPanel(&root);
+        if (QTest::currentTestFailed())
+            return;
+        auto *shortcuts = m_controller->shortcuts();
+        const auto restore = qScopeGuard([&] {
+            shortcuts->resetToDefault(QStringLiteral("dialog.activate"));
+            shortcuts->resetToDefault(QStringLiteral("dialog.close"));
+        });
+        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.activate"),
+                                      QStringLiteral("Ctrl+Shift+Y")), QString());
+        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.close"),
+                                      QStringLiteral("Ctrl+Return")), QString());
+        auto *editor = item("threadComposerInput");
+        QVERIFY(editor);
+        editor->forceActiveFocus();
+        QTRY_VERIFY(editor->hasActiveFocus());
+        type(QStringLiteral("hi :sm"));
+        auto *popup = objectNamed(QStringLiteral("threadEmojiCompletionPopup"));
+        QVERIFY(popup);
+        QTRY_VERIFY(popup->property("visible").toBool());
+        QVERIFY(popup->property("count").toInt() > 1);
+        QTest::keyClick(m_window, Qt::Key_J, Qt::ControlModifier);
+        QCOMPARE(popup->property("currentIndex").toInt(), 1);
+        QTest::keyPress(m_window, Qt::Key_Return, Qt::ControlModifier);
+        QTRY_VERIFY(!popup->property("visible").toBool());
+        QKeyEvent repeat(QEvent::KeyPress, Qt::Key_Return, Qt::ControlModifier,
+                         QStringLiteral("\r"), true);
+        QCoreApplication::sendEvent(m_window, &repeat);
+        QTest::keyRelease(m_window, Qt::Key_Return, Qt::ControlModifier);
+        QCOMPARE(editor->property("text").toString(), QStringLiteral("hi :sm"));
+        QVERIFY(editor->hasActiveFocus());
+        type(QStringLiteral("i"));
+        QTRY_VERIFY(popup->property("visible").toBool());
+        const auto glyph = popup->property("completions").toList().value(0).toMap()
+                               .value(QStringLiteral("emoji")).toString();
+        QVERIFY(!glyph.isEmpty());
+        QTest::keyClick(m_window, Qt::Key_Y, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_VERIFY(!popup->property("visible").toBool());
+        const QString expected = QStringLiteral("hi ") + glyph + QLatin1Char(' ');
+        QCOMPARE(m_controller->thread()->text(), expected);
+        QCOMPARE(editor->property("cursorPosition").toInt(), expected.size());
+        QVERIFY(editor->hasActiveFocus());
     }
 
     void threadPanelDoubleClickStartsAReply()

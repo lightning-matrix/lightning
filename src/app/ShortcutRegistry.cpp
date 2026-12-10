@@ -590,13 +590,17 @@ void ShortcutRegistry::buildTables()
           GlobalContext },
 
         { QStringLiteral("dialog.previousItem"), dialogCat,
-          tr("Select the previous item or Settings section"),
-          QStringLiteral("Ctrl+K"), DialogContext },
+          tr("Select previous item"), QStringLiteral("Ctrl+K"), DialogContext },
         { QStringLiteral("dialog.nextItem"), dialogCat,
-          tr("Select the next item or Settings section"),
-          QStringLiteral("Ctrl+J"), DialogContext },
+          tr("Select next item"), QStringLiteral("Ctrl+J"), DialogContext },
+        { QStringLiteral("dialog.activate"), dialogCat,
+          tr("Activate selected item"), {}, DialogContext },
+        { QStringLiteral("dialog.submit"), dialogCat,
+          tr("Submit primary action"), {}, DialogContext },
+        { QStringLiteral("dialog.focusInput"), dialogCat,
+          tr("Focus text field"), QStringLiteral("Ctrl+L"), DialogContext },
         { QStringLiteral("dialog.close"), dialogCat,
-          tr("Dismiss Activity, the quick switcher or Settings"),
+          tr("Dismiss current dialog, popup or menu"),
           QStringLiteral("Ctrl+C"), DialogContext },
 
         { QStringLiteral("replies.previousItem"), tr("Replies popup"),
@@ -1067,10 +1071,12 @@ QString ShortcutRegistry::repliesPopupActionForKey(int key, int modifiers) const
     if (!scoped.isEmpty())
         return scoped;
     const QString inherited = dialogActionForKey(key, modifiers);
+    if (inherited == QStringLiteral("dialog.activate"))
+        return inherited;
     if (inherited.isEmpty())
         return {};
     const QString id = QStringLiteral("replies.") + inherited.mid(7);
-    return sequenceFor(id).isEmpty() ? id : QString();
+    return find(id) && sequenceFor(id).isEmpty() ? id : QString();
 }
 
 QString ShortcutRegistry::settingsActionForKey(int key, int modifiers,
@@ -1081,7 +1087,11 @@ QString ShortcutRegistry::settingsActionForKey(int key, int modifiers,
     const QString action = actionForKeyIn(SettingsContext, key, modifiers);
     if (!action.isEmpty())
         return action;
-    return dialogActionForKey(key, modifiers, false);
+    const QString dialogAction = dialogActionForKey(key, modifiers, false);
+    if (dialogAction == QStringLiteral("dialog.activate")
+        || dialogAction == QStringLiteral("dialog.submit"))
+        return {};
+    return dialogAction;
 }
 
 QString ShortcutRegistry::editorOverrideFor(int key, int modifiers,
@@ -1296,6 +1306,28 @@ QStringList ShortcutRegistry::categories() const
     return out;
 }
 
+QString ShortcutRegistry::categoryFor(const QString &actionId) const
+{
+    const Action *action = find(actionId);
+    return action ? action->category : QString();
+}
+
+QVariantList ShortcutRegistry::categoryOutline() const
+{
+    QVariantList out;
+    QStringList categories;
+    for (const Action &action : m_actions) {
+        if (categories.contains(action.category))
+            continue;
+        categories.append(action.category);
+        out.append(QVariantMap{
+            { QStringLiteral("label"), action.category },
+            { QStringLiteral("anchors"), QStringList{QStringLiteral("shortcutCategory_") + action.id} },
+        });
+    }
+    return out;
+}
+
 QVariantList ShortcutRegistry::searchEntries() const
 {
     QVariantList out;
@@ -1345,9 +1377,24 @@ QString ShortcutRegistry::shadowNote(int row) const
     const Action &a = m_actions.at(row);
     if (a.context == SettingsContext)
         return tr("Only in Settings. Overrides shared navigation; Tab bindings replace normal focus traversal.");
-    if (a.context == DialogContext)
-        return tr("Only in Activity, the quick switcher or Settings. "
-                  "Copying selected text takes priority over closing.");
+    if (a.context == DialogContext) {
+        if (a.id == QStringLiteral("dialog.previousItem"))
+            return tr("Moves backward through the current list, grid, menu, or Settings sections.");
+        if (a.id == QStringLiteral("dialog.nextItem"))
+            return tr("Moves forward through the current list, grid, menu, or Settings sections.");
+        if (a.id == QStringLiteral("dialog.activate"))
+            return tr("An optional alternative to Enter. Acts on the highlighted item or focused button. "
+                      "Enter may do something different depending on where focus is.");
+        if (a.id == QStringLiteral("dialog.submit"))
+            return tr("Run the primary action without moving focus. "
+                      "Required choices and confirmations still apply.\n"
+                      "With Delete/Remove confirmation open, Submit confirms even when Cancel has focus.");
+        if (a.id == QStringLiteral("dialog.focusInput"))
+            return tr("Focuses the search or input field without changing its text or moving the caret.");
+        if (a.id == QStringLiteral("dialog.close"))
+            return tr("Closes or backs out of the current surface, leaving the one underneath open.");
+        return {};
+    }
     if (a.context == MessageMenuContext)
         return tr("Only while a message's menu is open.");
     const QString mine = m_resolved.at(row);
@@ -1365,7 +1412,7 @@ QString ShortcutRegistry::shadowNote(int row) const
         if (other.context == SettingsContext)
             notes.append(tr("In Settings, “%1” runs instead.").arg(other.description));
         else if (other.context == DialogContext)
-            notes.append(tr("In Activity, the quick switcher or Settings, "
+            notes.append(tr("In dialogs, popups or menus that support it, "
                             "“%1” runs instead.")
                              .arg(other.description));
         else if (a.context == MessageSelectionContext)

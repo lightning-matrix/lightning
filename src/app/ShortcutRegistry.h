@@ -146,6 +146,8 @@ public:
     Q_INVOKABLE void reload();
 
     Q_INVOKABLE QStringList categories() const;
+    Q_INVOKABLE QString categoryFor(const QString &actionId) const;
+    Q_INVOKABLE QVariantList categoryOutline() const;
 
     /// One map per action for the Settings search index, in the same order as
     /// the model rows. Unlike the roles this is readable from JavaScript.

@@ -1172,7 +1172,12 @@ Item {
         return ""
     }
 
+    readonly property var shortcutOutline: {
+        app.shortcuts.bindingRevision
+        return app.shortcuts.categoryOutline()
+    }
     readonly property var pageOutlines: ({
+        shortcuts: root.shortcutOutline,
         "account": [
             { label: qsTr("Profile"), anchors: ["accountIdentityCard"] },
             { label: qsTr("About you"), anchors: ["ownBioSection"] },
@@ -1935,7 +1940,15 @@ Item {
             section = mapLegacySection(requested)
         root.setOutlineExpanded(root.section, true)
         if (app.takeSettingsSearchFocusRequested())
-            settingsSearchField.forceActiveFocus()
+            root.focusSettingsSearch()
+    }
+    function focusSettingsSearch() {
+        if (root.navCollapsed)
+            root.navOpenAtNarrow = true
+        navWheelArea.stopGlide()
+        navFlick.cancelFlick()
+        navFlick.contentY = 0
+        settingsSearchField.forceActiveFocus(Qt.ShortcutFocusReason)
     }
     Connections {
         target: app
@@ -1945,7 +1958,7 @@ Item {
             app.takeRequestedSettingsSection()
         }
         function onSettingsSearchFocusRequested() {
-            settingsSearchField.forceActiveFocus()
+            root.focusSettingsSearch()
         }
     }
 
@@ -2059,6 +2072,8 @@ Item {
         function onSettingsDialogActionRequested(action) {
             if (action === "dialog.close")
                 root.dismissLayer()
+            else if (action === "dialog.focusInput")
+                root.focusSettingsSearch()
             else if (action === "dialog.previousItem" || action === "dialog.nextItem"
                      || action === "settings.previousPage" || action === "settings.nextPage")
                 root.moveSection(action === "dialog.previousItem" || action === "settings.previousPage" ? -1 : 1)
@@ -2165,7 +2180,7 @@ Item {
             return [app.shortcuts.sequenceFor("app.openSettings")]
         }
         enabled: (!app.appLock.locked) && (root.visible)
-        onActivated: settingsSearchField.forceActiveFocus()
+        onActivated: root.focusSettingsSearch()
     }
 
     Connections {
@@ -2335,7 +2350,7 @@ Item {
                     boundsBehavior: Flickable.StopAtBounds
                     clip: true
                     ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
-                    SmoothWheelArea {}
+                    SmoothWheelArea { id: navWheelArea }
                     function ensureVisibleItem(it) {
                         var top = it.mapToItem(navFlick.contentItem, 0, 0).y
                         var bottom = top + it.height
@@ -2846,6 +2861,7 @@ Item {
                         iconName: "keyboard"
                         navLabel: qsTr("Keyboard shortcuts")
                     }
+                    SettingsNavOutlineFor { sectionKey: "shortcuts" }
 
                     SettingsNavGroupLabel {
                         objectName: "settingsNavGroup_behavior"
@@ -6520,22 +6536,45 @@ Item {
                         }
 
                         Repeater {
-                            model: {
-                                app.shortcuts.bindingRevision
-                                return root.shortcutRowsBuilt
-                                       ? app.shortcuts.categories() : []
-                            }
+                            model: root.shortcutRowsBuilt ? root.shortcutOutline : []
                             delegate: SettingsCard {
                                 id: shortcutCategoryCard
-                                required property string modelData
+                                required property var modelData
+                                objectName: modelData.anchors[0]
+                                readonly property bool isDialogCategory: {
+                                    app.shortcuts.bindingRevision
+                                    return modelData.label === app.shortcuts.categoryFor("dialog.previousItem")
+                                }
                                 ColumnLayout {
                                     width: parent.width
                                     spacing: AppTheme.spacing8
                                     Label {
-                                        text: shortcutCategoryCard.modelData
+                                        objectName: shortcutCategoryCard.isDialogCategory
+                                            ? "shortcutDialogsHeading" : ""
+                                        text: shortcutCategoryCard.modelData.label
+                                        textFormat: Text.PlainText
                                         color: AppTheme.stormTextSecondary
                                         font.pixelSize: AppTheme.settingsOptionSize
                                         font.weight: AppTheme.weightStrong
+                                    }
+                                    Label {
+                                        objectName: shortcutCategoryCard.isDialogCategory
+                                            ? "shortcutDialogsScopeHelp" : ""
+                                        visible: shortcutCategoryCard.isDialogCategory
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.WordWrap
+                                        textFormat: Text.PlainText
+                                        lineHeight: AppTheme.lineHeightBody
+                                        lineHeightMode: Text.ProportionalHeight
+                                        color: AppTheme.stormTextMuted
+                                        font.pixelSize: AppTheme.textMeta
+                                        text: qsTr("Shared shortcuts are available in Activity and its options menu, "
+                                                   + "Quick Switcher, Settings, Forward, Replies, the message menu, "
+                                                   + "single-message Delete/Remove confirmation, emoji suggestions, "
+                                                   + "reaction pickers, and the Select messages bar. Each surface "
+                                                   + "only uses the actions it supports. Enter keeps its usual behavior "
+                                                   + "without a binding and can do something different from Activate. "
+                                                   + "In a field with selected text, Copy and Cut take priority over Dismiss.")
                                     }
                                     Repeater {
                                         model: app.shortcuts
@@ -6543,7 +6582,7 @@ Item {
                                             id: shortcutRowLoader
                                             required property var model
                                             active: model.shortcutCategory
-                                                    === shortcutCategoryCard.modelData
+                                                    === shortcutCategoryCard.modelData.label
                                             visible: active
                                             asynchronous: root.section !== "shortcuts"
                                             Layout.fillWidth: true
