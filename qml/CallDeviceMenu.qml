@@ -10,6 +10,19 @@ AppMenu {
 
     readonly property bool isMicrophone: kind === "microphone"
     readonly property bool isCamera: kind === "camera"
+    readonly property var captions: (typeof app !== "undefined" && app
+                                     && typeof app.callCaptions !== "undefined")
+                                    ? app.callCaptions : null
+    readonly property string captionsState: root.captions
+                                            ? root.captions.state
+                                            : "unavailable"
+    readonly property bool captionsActive: root.captions
+                                           ? root.captions.active : false
+    readonly property bool captionsUnavailable: root.captions
+            ? (root.captionsState === "unavailable"
+               || root.captionsState === "model_missing")
+            : true
+    property bool captionsExplanation: false
     readonly property string cameraPhase: app.callDevices.cameraSwitchPhase
     readonly property bool cameraCaptureLive: app.groupCall.cameraOn
                                               || app.calls.cameraOn
@@ -388,8 +401,11 @@ AppMenu {
 
     // A Q_INVOKABLE read is not a binding dependency: refreshed on open.
     property var _noiseChoices: []
-    onAboutToShow: if (root.isMicrophone && app.groupCall)
-                       root._noiseChoices = app.groupCall.noiseSuppressionChoices()
+    onAboutToShow: {
+        if (root.isMicrophone && app.groupCall)
+            root._noiseChoices = app.groupCall.noiseSuppressionChoices()
+        captionToggle.checked = root.captionsActive
+    }
 
     function noiseTitle(key) {
         if (key === "off") return qsTr("Off")
@@ -450,6 +466,70 @@ AppMenu {
         iconName: "settings"
         text: qsTr("More about these in Settings → Labs…")
         onTriggered: app.showSettingsSection("labs")
+    }
+
+    AppMenuSeparator {
+        visible: root.kind === "speaker" && app.groupCall
+                 && app.groupCall.active
+    }
+
+    AppMenuItem {
+        id: captionToggle
+        objectName: "callMenuCaptionsToggle"
+        visible: root.kind === "speaker" && app.groupCall
+                 && app.groupCall.active
+        checkable: true
+        checked: false
+        text: qsTr("Live captions (experimental)")
+        onTriggered: {
+            if (root.captionsUnavailable) {
+                root.captionsExplanation = true
+                checked = false
+                // The menu dismisses itself on a row trigger; reopening keeps
+                // the explanation in front of the user instead of pretending
+                // captions were enabled.
+                Qt.callLater(function() {
+                    if (!root.opened)
+                        root.open()
+                })
+                return
+            }
+            if (root.captions)
+                root.captions.setEnabledForCall(!root.captionsActive)
+            checked = root.captions
+                      ? root.captions.active : false
+        }
+    }
+
+    Loader {
+        objectName: "callMenuCaptionsExplanationHost"
+        active: root.kind === "speaker" && root.captionsExplanation
+                && root.captionsUnavailable
+        visible: active
+        sourceComponent: AppMenuItem {
+            objectName: "callMenuCaptionsExplanation"
+            enabled: false
+            text: qsTr("Live captions need Local AI transcription. Turn it on in Settings › Labs › Local AI.")
+        }
+    }
+
+    AppMenuItem {
+        objectName: "callMenuCaptionsSettings"
+        visible: root.kind === "speaker" && root.captionsExplanation
+                 && root.captionsUnavailable
+        iconName: "settings"
+        text: qsTr("Open Local AI settings")
+        onTriggered: {
+            root.close()
+            app.showSettingsSection("labs")
+        }
+    }
+
+    Connections {
+        target: root.captions
+        function onStateChanged() {
+            captionToggle.checked = root.captionsActive
+        }
     }
 
     AppMenuSeparator {}

@@ -3,6 +3,7 @@ import MatrixClient
 
 QtObject {
     id: logic
+    property var pane: app.focusedPane
 
     readonly property var voice: app.voicePlayback
 
@@ -98,12 +99,12 @@ QtObject {
         if (threadRootId.length > 0 && threadRootId !== eventId) {
             Qt.callLater(function() {
                 app.showThread(roomId, threadRootId)
-                if (app.timeline.threadRepliesInline === true
+                if (pane.timeline.threadRepliesInline === true
                         && eventId.length > 0)
-                    app.pagination.jumpToEvent(eventId)
+                    pane.pagination.jumpToEvent(eventId)
             })
         } else if (eventId.length > 0) {
-            Qt.callLater(function() { app.pagination.jumpToEvent(eventId) })
+            Qt.callLater(function() { pane.pagination.jumpToEvent(eventId) })
         }
     }
 

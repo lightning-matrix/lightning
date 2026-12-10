@@ -4,10 +4,13 @@
 
 #include <QtTest/QtTest>
 
+#include <QClipboard>
+#include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 
@@ -15,6 +18,7 @@
 
 #include "app/AppController.h"
 #include "app/OpenRoomPermissions.h"
+#include "app/ShortcutRegistry.h"
 #include "auth/AuthManager.h"
 #include "matrix/MockMatrixClient.h"
 #include "models/RoomListModel.h"
@@ -204,6 +208,219 @@ private Q_SLOTS:
         accept(d.root);
         QCOMPARE(mock->redactionCallsForTest(), callsBefore + 1);
         QCOMPARE(mock->lastRedactionReasonForTest(), QStringLiteral("spam wave"));
+    }
+
+    void sharedKeysDoNotDeleteFromTheReasonField()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(login(controller));
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString roomId = firstRoomId(controller);
+        QVERIFY(!roomId.isEmpty());
+        const auto event = message(roomId, QStringLiteral("$keyboard-redact:mock.local"),
+                                   mock->currentUserId(), TimelineEvent::Sent);
+        seed(controller, roomId, {event});
+        auto *shortcuts = controller.shortcuts();
+        const auto restore = qScopeGuard([&] {
+            shortcuts->resetToDefault(QStringLiteral("dialog.activate"));
+        });
+        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.activate"),
+                                      QStringLiteral("Ctrl+Return")), QString());
+        Delegate d;
+        QVERIFY(buildDelegate(controller, baseFixture(event, true), d));
+        d.root->setProperty("menuEventId", event.eventId);
+        auto *window = d.window.get();
+        const int calls = mock->redactionCallsForTest();
+        QVERIFY(QMetaObject::invokeMethod(d.root, "deleteThisMessage"));
+        QTRY_VERIFY(dialog(d.root));
+        auto *confirmation = dialog(d.root);
+        auto *cancel = confirmation->findChild<QQuickItem *>(QStringLiteral("messageDestructiveConfirmCancel"));
+        auto *remove = confirmation->findChild<QQuickItem *>(QStringLiteral("messageDestructiveConfirmAccept"));
+        auto *field = qobject_cast<QQuickItem *>(reasonField(d.root));
+        QVERIFY(cancel && remove && field);
+        QTRY_VERIFY(cancel->hasActiveFocus());
+        QCOMPARE(mock->redactionCallsForTest(), calls);
+        QTest::keyClick(window, Qt::Key_L, Qt::ControlModifier);
+        QTRY_VERIFY(field->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_J);
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QGuiApplication::clipboard()->setText(QStringLiteral("untouched"));
+        QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("j"));
+        QVERIFY(dialog(d.root));
+        QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
+        QVERIFY(dialog(d.root));
+        QCOMPARE(mock->redactionCallsForTest(), calls);
+        QTest::keyClick(window, Qt::Key_J, Qt::ControlModifier);
+        QTRY_VERIFY(remove->hasActiveFocus());
+        QCOMPARE(mock->redactionCallsForTest(), calls);
+        QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
+        QTRY_VERIFY(!dialog(d.root));
+        QCOMPARE(mock->redactionCallsForTest(), calls + 1);
+        QCOMPARE(mock->lastRedactionReasonForTest(), QStringLiteral("j"));
+    }
+
+    void submitConfirmsOnlyTheOpenRedaction_data()
+    {
+        QTest::addColumn<bool>("typeReason");
+        QTest::newRow("Cancel focused") << false;
+        QTest::newRow("reason focused") << true;
+    }
+
+    void submitConfirmsOnlyTheOpenRedaction()
+    {
+        QFETCH(bool, typeReason);
+        AppController controller(AppController::MockBackend);
+        QVERIFY(login(controller));
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString roomId = firstRoomId(controller);
+        const auto event = message(roomId, QStringLiteral("$submit-redact:mock.local"),
+                                   mock->currentUserId(), TimelineEvent::Sent);
+        seed(controller, roomId, {event});
+        auto *shortcuts = controller.shortcuts();
+        const auto restore = qScopeGuard([&] {
+            shortcuts->resetToDefault(QStringLiteral("dialog.submit"));
+        });
+        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.submit"),
+                                      QStringLiteral("Ctrl+Return")), QString());
+        Delegate d;
+        QVERIFY(buildDelegate(controller, baseFixture(event, true), d));
+        d.root->setProperty("menuEventId", event.eventId);
+        auto *window = d.window.get();
+        const int calls = mock->redactionCallsForTest();
+        QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
+        QCOMPARE(mock->redactionCallsForTest(), calls);
+        QVERIFY(!dialog(d.root));
+
+        const auto open = [&] { return QMetaObject::invokeMethod(d.root, "deleteThisMessage"); };
+        QVERIFY(open());
+        QTRY_VERIFY(dialog(d.root) && dialog(d.root)->property("opened").toBool());
+        auto *cancel = dialog(d.root)->findChild<QQuickItem *>(QStringLiteral("messageDestructiveConfirmCancel"));
+        QTRY_VERIFY(cancel && cancel->hasActiveFocus());
+        auto *hint = dialog(d.root)->findChild<QQuickItem *>(QStringLiteral("messageDestructiveSubmitHint"));
+        QVERIFY(hint && hint->isVisible());
+        QCOMPARE(hint->property("keys").toString(), QStringLiteral("Ctrl+Return"));
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!dialog(d.root));
+        QCOMPARE(mock->redactionCallsForTest(), calls);
+
+        QVERIFY(open());
+        QTRY_VERIFY(dialog(d.root) && dialog(d.root)->property("opened").toBool());
+        if (typeReason) {
+            auto *field = qobject_cast<QQuickItem *>(reasonField(d.root));
+            QVERIFY(field);
+            QTest::keyClick(window, Qt::Key_L, Qt::ControlModifier);
+            QTRY_VERIFY(field->hasActiveFocus());
+            QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.submit"),
+                                          QStringLiteral("Ctrl+V")), QString());
+            QGuiApplication::clipboard()->setText(QStringLiteral("pasted reason"));
+            QTest::keyClick(window, Qt::Key_V, Qt::ControlModifier);
+            QCOMPARE(mock->redactionCallsForTest(), calls);
+            QVERIFY(dialog(d.root));
+            QCOMPARE(field->property("text").toString(), QStringLiteral("pasted reason"));
+            QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.submit"),
+                                          QStringLiteral("Ctrl+Backspace")), QString());
+            QTest::keyClick(window, Qt::Key_Backspace, Qt::ControlModifier);
+            QCOMPARE(mock->redactionCallsForTest(), calls);
+            QVERIFY(dialog(d.root));
+            QCOMPARE(field->property("text").toString().trimmed(), QStringLiteral("pasted"));
+            QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.submit"),
+                                          QStringLiteral("Ctrl+Return")), QString());
+        }
+        QKeyEvent repeat(QEvent::KeyPress, Qt::Key_Return, Qt::ControlModifier, QString(), true);
+        QCoreApplication::sendEvent(window, &repeat);
+        QVERIFY(dialog(d.root));
+        QCOMPARE(mock->redactionCallsForTest(), calls);
+        QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
+        QTRY_COMPARE(mock->redactionCallsForTest(), calls + 1);
+        QTRY_VERIFY(!dialog(d.root));
+        QCOMPARE(mock->lastRedactionReasonForTest(),
+                 typeReason ? QStringLiteral("pasted") : QString());
+        QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
+        QCOMPARE(mock->redactionCallsForTest(), calls + 1);
+    }
+
+    void sharedMessageMenuKeysKeepCopyLocalAndActivateTheHighlight()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(login(controller));
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString roomId = firstRoomId(controller);
+        QVERIFY(!roomId.isEmpty());
+        const auto event = message(roomId, QStringLiteral("$menu-copy:mock.local"),
+                                   mock->currentUserId(), TimelineEvent::Sent);
+        seed(controller, roomId, {event});
+        auto *shortcuts = controller.shortcuts();
+        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.nextItem"),
+                                      QStringLiteral("Ctrl+N")), QString());
+        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.activate"),
+                                      QStringLiteral("Ctrl+Return")), QString());
+        Delegate d;
+        QVERIFY(buildDelegate(controller, baseFixture(event, true), d));
+        auto *window = d.window.get();
+        const auto open = [&] {
+            return QMetaObject::invokeMethod(d.root, "openContextMenu", Q_ARG(QVariant, 40),
+                                             Q_ARG(QVariant, 40), Q_ARG(QVariant, false));
+        };
+        auto *clipboard = QGuiApplication::clipboard();
+        QVERIFY(open());
+        auto *menu = d.root->findChild<QObject *>(QStringLiteral("messageContextMenu"));
+        QVERIFY(menu);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        clipboard->setText(QStringLiteral("untouched"));
+        QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
+        QTRY_COMPARE(clipboard->text(), event.body);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        QVERIFY(open());
+        QTRY_VERIFY(menu->property("opened").toBool());
+        const auto current = [&]() {
+            QQuickItem *item = nullptr;
+            QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, item),
+                                      Q_ARG(int, menu->property("currentIndex").toInt()));
+            return item;
+        };
+        QTest::keyClick(window, Qt::Key_N, Qt::ControlModifier);
+        QVERIFY(current());
+        const QString copyName = QStringLiteral("copyTextMenuItem");
+        for (int i = 0; i < menu->property("count").toInt(); ++i) {
+            if (current() && current()->objectName() == copyName)
+                break;
+            QTest::keyClick(window, Qt::Key_N, Qt::ControlModifier);
+        }
+        QVERIFY(current());
+        QCOMPARE(current()->objectName(), copyName);
+        auto *copy = current();
+        QVERIFY(copy->setProperty("hoverEnabled", true));
+        const auto centre = copy->mapToScene(QPointF(copy->width() / 2, copy->height() / 2));
+        QVERIFY(window->contentItem()->contains(centre));
+        QTest::mouseMove(window, centre.toPoint());
+        QTRY_VERIFY(copy->property("hovered").toBool());
+        QTRY_COMPARE(current(), copy);
+        QTest::keyClick(window, Qt::Key_N, Qt::ControlModifier);
+        QTRY_VERIFY(current() && current() != copy);
+        QVERIFY(copy->property("hovered").toBool());
+        QVERIFY(!copy->property("_active").toBool());
+        QVERIFY(current()->property("_active").toBool());
+        QTest::keyClick(window, Qt::Key_K, Qt::ControlModifier);
+        QTRY_COMPARE(current(), copy);
+        clipboard->setText(QStringLiteral("untouched"));
+        QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
+        QTRY_COMPARE(clipboard->text(), event.body);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        QCOMPARE(shortcuts->setBinding(QStringLiteral("dialog.close"), QStringLiteral("Alt+L")),
+                 QString());
+        QVERIFY(open());
+        QTRY_VERIFY(menu->property("opened").toBool());
+        clipboard->setText(QStringLiteral("untouched"));
+        QTest::keyClick(window, Qt::Key_L, Qt::AltModifier);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QCOMPARE(clipboard->text(), QStringLiteral("untouched"));
+        QCOMPARE(mock->redactionCallsForTest(), 0);
     }
 
     void anEmptyReasonSendsNone()

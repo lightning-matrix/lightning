@@ -64,6 +64,31 @@ Rectangle {
     readonly property real otherRoomLabelWidth:
         Math.max(80, Math.min(280, root.width - 180))
 
+    property int ownDeviceTick: 0
+    readonly property bool otherOwnDeviceInCall: {
+        var _ = root.ownDeviceTick;
+        // A room switch need not emit RtcController::sessionChanged.
+        return !previewMode && root.groupLive && root.callRoomId.length > 0
+                && root.callRoomId === app.currentRoomId
+                && app.rtc.ownOtherDeviceCandidates(root.callRoomId).length > 0;
+    }
+    readonly property bool expandedOtherDeviceNotice:
+        root.otherOwnDeviceInCall && !root.compact
+    readonly property string otherDeviceNoticeText:
+        qsTr("You're in this call on another device")
+    readonly property string otherDeviceLocalActionsText:
+        qsTr("Mute and leave here only affect this device")
+    Connections {
+        target: app.rtc
+        function onSessionChanged(changedRoomId) {
+            if (changedRoomId === root.callRoomId)
+                root.ownDeviceTick++;
+        }
+        function onAvailabilityChanged() {
+            root.ownDeviceTick++;
+        }
+    }
+
     readonly property bool micMuted: groupLive ? app.groupCall.microphoneMuted
                                                : app.calls.microphoneMuted
     readonly property bool deafened: groupLive ? app.groupCall.deafened
@@ -135,8 +160,11 @@ Rectangle {
                  ? root.otherRoomLive
                  : (live && callRoomId === app.currentRoomId
                     && (root.dock || !root.stageOwnsControls)))
+    readonly property int ownDeviceNoticeHeight: root.expandedOtherDeviceNotice
+        ? ownDeviceNotice.implicitHeight + AppTheme.spacing4 : 0
+
     implicitHeight: visible
-                    ? bar.implicitHeight
+                    ? bar.implicitHeight + root.ownDeviceNoticeHeight
                       + (root.compact ? AppTheme.spacing4 : AppTheme.spacing12) * 2
                     : 0
     height: implicitHeight
@@ -144,7 +172,9 @@ Rectangle {
     // Loaders that adopt its implicit size. With a 0 implicit width the next
     // row item would be placed over the centred controls.
     implicitWidth: visible
-                   ? bar.implicitWidth
+                   ? Math.max(bar.implicitWidth,
+                              root.expandedOtherDeviceNotice
+                              ? ownDeviceNotice.implicitWidth : 0)
                      + (root.compact ? 0 : AppTheme.spacing16 * 2)
                    : 0
     color: root.dock ? "transparent" : AppTheme.stormInset
@@ -169,12 +199,90 @@ Rectangle {
     }
 
     RowLayout {
+        id: ownDeviceNotice
+        objectName: "callBarOtherDeviceNotice"
+        visible: root.expandedOtherDeviceNotice
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: bar.top
+        anchors.bottomMargin: AppTheme.spacing4
+        width: Math.min(implicitWidth, Math.max(0, root.width
+            - (root.compact ? AppTheme.spacing8
+                            : AppTheme.spacing16 * 2)))
+        spacing: AppTheme.spacing6
+
+        Icon {
+            name: "devices"
+            size: 14
+            color: AppTheme.stormTextMuted
+            Layout.alignment: Qt.AlignVCenter
+        }
+        ColumnLayout {
+            spacing: 0
+            Text {
+                objectName: "callBarOtherDeviceNoticeText"
+                Layout.fillWidth: true
+                text: root.otherDeviceNoticeText
+                color: AppTheme.stormText
+                font.pixelSize: AppTheme.scaled(12)
+                font.weight: Font.Medium
+                elide: Text.ElideRight
+            }
+            Text {
+                Layout.fillWidth: true
+                text: root.otherDeviceLocalActionsText
+                color: AppTheme.stormTextMuted
+                font.pixelSize: AppTheme.scaled(11)
+                elide: Text.ElideRight
+            }
+        }
+    }
+
+    RowLayout {
         id: bar
         objectName: "callHeaderBarRow"
         anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenterOffset: root.ownDeviceNoticeHeight / 2
         x: Math.min(Math.round((parent.width - width) / 2),
                     parent.width - width)
         spacing: AppTheme.spacing8
+
+        // The collapsed stage has a fixed height; keep its notice in the row.
+        Item {
+            id: compactNotice
+            objectName: "callBarCompactOtherDeviceNotice"
+            visible: root.otherOwnDeviceInCall && root.compact
+            implicitWidth: 22
+            implicitHeight: root.controlDiameter
+            Layout.alignment: Qt.AlignVCenter
+            activeFocusOnTab: visible
+            Accessible.role: Accessible.StaticText
+            Accessible.name: root.otherDeviceNoticeText
+            Accessible.description: root.otherDeviceLocalActionsText
+            Accessible.focusable: true
+
+            Icon {
+                anchors.centerIn: parent
+                name: "devices"
+                size: 16
+                color: AppTheme.stormText
+                Accessible.ignored: true
+            }
+            Rectangle {
+                anchors.fill: parent
+                radius: AppTheme.radiusSm
+                color: "transparent"
+                border.color: AppTheme.focusRing
+                border.width: 2
+                visible: compactNotice.activeFocus
+            }
+            HoverHandler { id: compactNoticeHover }
+            ToolTip.visible: compactNotice.visible
+                             && (compactNoticeHover.hovered
+                                 || compactNotice.activeFocus)
+            ToolTip.delay: 350
+            ToolTip.text: root.otherDeviceNoticeText + "\n"
+                          + root.otherDeviceLocalActionsText
+        }
 
         RowLayout {
             spacing: 6
@@ -226,12 +334,16 @@ Rectangle {
             visible: !root.otherRoomBar
             CallControlButton {
                 objectName: "callBarMicButton"
+                toggle: true
                 iconName: root.micMuted ? "mic_off" : "mic"
                 role: root.micMuted ? "active" : "neutral"
                 diameter: root.controlDiameter
                 glyphSize: root.controlGlyph
-                tooltip: root.micMuted ? qsTr("Unmute microphone")
-                                       : qsTr("Mute microphone")
+                tooltip: root.otherOwnDeviceInCall
+                         ? (root.micMuted ? qsTr("Unmute here")
+                                          : qsTr("Mute here"))
+                         : (root.micMuted ? qsTr("Unmute microphone")
+                                          : qsTr("Mute microphone"))
                 enabled: root.audioControlAvailable
                 onClicked: {
                     if (root.groupLive)
@@ -261,6 +373,7 @@ Rectangle {
             visible: !root.otherRoomBar
             CallControlButton {
                 objectName: "callBarDeafenButton"
+                toggle: true
                 iconName: root.deafened ? "headset_off" : "headset_mic"
                 role: root.deafened ? "active" : "neutral"
                 diameter: root.controlDiameter
@@ -292,6 +405,7 @@ Rectangle {
                 spacing: 0
                 CallControlButton {
                     objectName: "callBarLegacyCameraButton"
+                    toggle: true
                     iconName: root.legacyCameraCapture ? "videocam"
                                                        : "videocam_off"
                     role: root.legacyCameraCapture ? "active" : "neutral"
@@ -322,6 +436,7 @@ Rectangle {
                 spacing: 0
                 CallControlButton {
                     objectName: "callBarCameraButton"
+                    toggle: true
                     iconName: root.groupCameraCapture ? "videocam"
                                                       : "videocam_off"
                     role: root.groupCameraCapture ? "active" : "neutral"
@@ -349,6 +464,7 @@ Rectangle {
                 spacing: 0
                 CallControlButton {
                     objectName: "callBarScreenShareButton"
+                    toggle: true
                     readonly property bool engaged: app.groupCall.screenSharing
                                                     || app.groupCall.screenShareStarting
                     iconName: engaged ? "stop_screen_share" : "screen_share"
@@ -369,6 +485,20 @@ Rectangle {
                         else
                             app.groupCall.requestScreenShare()
                     }
+                }
+                CallControlButton {
+                    objectName: "callBarSharePauseButton"
+                    visible: app.groupCall.screenSharing
+                    iconName: app.groupCall.screenSharePaused
+                              ? "play_arrow" : "pause"
+                    role: app.groupCall.screenSharePaused
+                          ? "active" : "neutral"
+                    diameter: root.controlDiameter
+                    glyphSize: root.controlGlyph
+                    tooltip: app.groupCall.screenSharePaused
+                             ? qsTr("Resume sharing the screen")
+                             : qsTr("Pause sharing the screen")
+                    onClicked: app.groupCall.toggleScreenSharePaused()
                 }
                 AbstractButton {
                     id: shareChevron
@@ -443,6 +573,7 @@ Rectangle {
             visible: active
             sourceComponent: CallControlButton {
                 objectName: "callBarHandButton"
+                toggle: true
                 iconName: "front_hand"
                 role: app.groupCall.handRaised ? "active" : "neutral"
                 diameter: root.controlDiameter
@@ -666,7 +797,8 @@ Rectangle {
             diameter: root.controlDiameter
             implicitWidth: root.dock ? (root.compact ? 46 : 70) : 58
             glyphSize: root.controlGlyph
-            tooltip: qsTr("Leave call")
+            tooltip: root.otherOwnDeviceInCall ? qsTr("Leave here")
+                                               : qsTr("Leave call")
             onClicked: {
                 if (root.groupLive)
                     app.groupCall.leave()

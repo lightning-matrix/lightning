@@ -1,9 +1,13 @@
-use serde_json::{json, Value};
+use std::sync::OnceLock;
+
+use serde::Deserialize;
+use serde_json::Value;
 
 pub(crate) const ROOM: &str = "!history:localhost";
 pub(crate) const OTHER_ROOM: &str = "!other:localhost";
 pub(crate) const ORIGINAL: &str = "$original";
-const OWNER: &str = "@owner:localhost";
+pub(crate) const SPEC_VERSION: &str = "Matrix Client-Server API v1.11";
+const CORPUS_VERSION: u32 = 1;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Projection {
@@ -13,13 +17,93 @@ pub(crate) enum Projection {
     Preview,
 }
 
+#[derive(Clone, Deserialize)]
 pub(crate) struct Scenario {
-    pub name: &'static str,
+    pub name: String,
+    pub spec: String,
     pub original: Option<Value>,
     pub original_encrypted: bool,
     pub edits: Vec<Value>,
     pub before_redaction: Option<Value>,
     pub expected: Option<Value>,
+    /// Whether this event pair can be delivered to a real SDK timeline.
+    pub timeline: bool,
+    /// The room-list/notification preview text, absent when no preview applies.
+    pub notification: Option<String>,
+    /// The original arrives encrypted and is first shown as undecryptable.
+    #[serde(default)]
+    pub delayed_key: bool,
+    /// The timeline's arrival-order result, when it differs from the spec result.
+    #[serde(default)]
+    pub timeline_expected: Option<TimelineExpect>,
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct TimelineExpect {
+    pub body: String,
+    pub edited: bool,
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct PageRange {
+    pub from_ms: u64,
+    pub to_ms: u64,
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct FixturePage {
+    pub end: Option<String>,
+    pub events: Vec<Value>,
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct PaginationExpect {
+    pub pager: String,
+    pub export_stop: String,
+    pub export_rows: Vec<String>,
+    pub media_rows: Vec<String>,
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct PaginationCase {
+    pub name: String,
+    pub spec: String,
+    pub range: Option<PageRange>,
+    pub pages: Vec<FixturePage>,
+    pub expected: PaginationExpect,
+}
+
+#[derive(Deserialize)]
+struct Corpus {
+    version: u32,
+    spec_version: String,
+    scenarios: Vec<Scenario>,
+    #[serde(default)]
+    pagination: Vec<PaginationCase>,
+}
+
+/// The one versioned corpus every projection test reads. Behaviour is asserted
+/// through each projection's own entry point; nothing here names an
+/// implementation function.
+fn corpus() -> &'static Corpus {
+    static CORPUS: OnceLock<Corpus> = OnceLock::new();
+    CORPUS.get_or_init(|| {
+        let corpus: Corpus = serde_json::from_str(include_str!(
+            "../../tests/data/derived-events-v1.json"
+        ))
+        .expect("the shared derived-event corpus parses");
+        assert_eq!(corpus.version, CORPUS_VERSION, "unexpected corpus version");
+        assert_eq!(corpus.spec_version, SPEC_VERSION, "the pinned spec moved");
+        corpus
+    })
+}
+
+pub(crate) fn scenarios() -> &'static [Scenario] {
+    &corpus().scenarios
+}
+
+pub(crate) fn pagination() -> &'static [PaginationCase] {
+    &corpus().pagination
 }
 
 impl Scenario {
@@ -58,93 +142,128 @@ impl Scenario {
         }
         self.expected.as_ref()
     }
+
+    pub fn original_redacted(&self) -> bool {
+        self.original
+            .as_ref()
+            .is_some_and(|o| o.pointer("/unsigned/redacted_because").is_some())
+    }
+
+    pub fn original_state(&self) -> bool {
+        self.original.as_ref().is_some_and(|o| o.get("state_key").is_some())
+    }
 }
 
-fn message(id: &str, ts: u64, content: &Value) -> Value {
-    json!({"type": "m.room.message", "room_id": ROOM, "sender": OWNER,
-           "event_id": id, "origin_server_ts": ts, "content": content})
+fn synthetic(value: &Value, name: &str) {
+    match value {
+        Value::String(s) if s.contains("://") => {
+            assert!(
+                s.starts_with("https://fixture.invalid/")
+                    || s.starts_with("mxc://localhost/")
+                    || s.starts_with("* https://fixture.invalid/"),
+                "{name}: {s} is not synthetic"
+            );
+        }
+        Value::String(s) if s.contains(':') && !s.starts_with('$') => {
+            let local = s.rsplit_once(':').map(|(_, host)| host).unwrap_or("");
+            assert!(
+                local == "localhost" || !s.contains('@'),
+                "{name}: {s} is not synthetic"
+            );
+        }
+        Value::Array(items) => items.iter().for_each(|v| synthetic(v, name)),
+        Value::Object(fields) => fields.values().for_each(|v| synthetic(v, name)),
+        _ => {}
+    }
 }
 
-fn edit(id: &str, ts: u64, content: &Value) -> Value {
-    message(id, ts, &json!({
-        "msgtype": "m.text", "body": format!("* {}", content["body"].as_str().unwrap()),
-        "m.relates_to": {"rel_type": "m.replace", "event_id": ORIGINAL},
-        "m.new_content": content,
-    }))
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-pub(crate) fn scenarios() -> Vec<Scenario> {
-    let link = |body: &str| json!({"msgtype": "m.text", "body": body});
-    let old = link("https://fixture.invalid/original");
-    let updated = link("https://fixture.invalid/updated");
-    let other = link("https://fixture.invalid/other");
-    let original = message(ORIGINAL, 10, &old);
-    let owner = edit("$edit", 20, &updated);
-    let case = |name, edits, expected: &Value| Scenario {
-        name, original: Some(original.clone()), original_encrypted: false, edits,
-        before_redaction: None, expected: Some(expected.clone()),
-    };
+    #[test]
+    fn the_corpus_is_versioned_cites_the_pinned_spec_and_uses_no_real_data() {
+        assert!(!scenarios().is_empty());
+        for case in scenarios() {
+            assert!(!case.name.is_empty());
+            assert!(case.spec.contains("v1.11"), "{}: {}", case.name, case.spec);
+            for (event, _) in case.history(ROOM) {
+                synthetic(event, &case.name);
+            }
+            for event in case.history(OTHER_ROOM).map(|(e, _)| e) {
+                synthetic(event, &case.name);
+            }
+            if let Some(before) = &case.before_redaction {
+                synthetic(before, &case.name);
+            }
+        }
+    }
 
-    let mut stranger = edit("$stranger", 40, &other);
-    stranger["sender"] = json!("@stranger:localhost");
-    let mut foreign = owner.clone();
-    foreign["room_id"] = json!(OTHER_ROOM);
-    let sticker = json!({"body": "fixture sticker", "url": "mxc://localhost/sticker"});
-    let mut sticker_event = message(ORIGINAL, 10, &sticker);
-    sticker_event["type"] = json!("m.sticker");
-    let mut state = original.clone();
-    state["state_key"] = json!("");
-    let mut nested = edit("$nested", 30, &other);
-    nested["content"]["m.relates_to"]["event_id"] = json!("$edit");
-    let mut no_content = owner.clone();
-    no_content["content"].as_object_mut().unwrap().remove("m.new_content");
-    let mut undated = owner.clone();
-    undated.as_object_mut().unwrap().remove("origin_server_ts");
-    let winner = edit("$winner", 30, &other);
-    let mut redacted = winner.clone();
-    // As a server keeping relations through redaction (MSC3389) serves it; otherwise nothing marks it an edit.
-    redacted["content"] = json!({"m.relates_to": winner["content"]["m.relates_to"]});
-    redacted["unsigned"] = json!({"redacted_because": {
-        "type": "m.room.redaction", "room_id": ROOM, "sender": OWNER, "event_id": "$redaction",
-        "origin_server_ts": 40, "content": {"redacts": "$winner"}, "redacts": "$winner"
-    }});
+    #[test]
+    fn exactly_one_delayed_key_case_requires_its_original_encrypted() {
+        let cases: Vec<&Scenario> = scenarios().iter().filter(|case| case.delayed_key).collect();
+        assert_eq!(cases.len(), 1);
+        assert!(cases[0].original_encrypted);
+        assert!(cases[0].edits.is_empty());
+    }
 
-    let first_file = json!({"msgtype": "m.file", "body": "fixture original file",
-        "url": "mxc://localhost/first", "filename": "first.pdf",
-        "info": {"mimetype": "application/pdf", "size": 77, "thumbnail_url": "mxc://localhost/thumb"}});
-    let next_file = json!({"msgtype": "m.image", "body": "fixture replacement image",
-        "url": "mxc://localhost/second", "filename": "second.png",
-        "info": {"mimetype": "image/png", "size": 33}});
-    let incomplete = json!({"msgtype": "m.image", "body": "fixture missing file", "filename": "absent.png"});
+    #[test]
+    fn the_pagination_fixtures_are_spec_cited_and_synthetic() {
+        assert!(!pagination().is_empty());
+        for case in pagination() {
+            assert!(!case.name.is_empty());
+            assert!(case.spec.contains("v1.11"), "{}: {}", case.name, case.spec);
+            assert!(!case.pages.is_empty(), "{}", case.name);
+            assert!(
+                matches!(case.expected.pager.as_str(), "more" | "end" | "stalled"),
+                "{}: {}",
+                case.name,
+                case.expected.pager
+            );
+            for page in &case.pages {
+                for event in &page.events {
+                    synthetic(event, &case.name);
+                }
+            }
+        }
+    }
 
-    vec![
-        case("valid owner edit", vec![owner.clone()], &updated),
-        case("stranger edit", vec![stranger.clone()], &old),
-        case("stranger cannot hide owner's edit", vec![stranger, owner.clone()], &updated),
-        case("cross-room edit", vec![foreign], &old),
-        Scenario { original: Some(sticker_event),
-            ..case("message edit of sticker", vec![owner.clone()], &sticker) },
-        Scenario { original: Some(state),
-            ..case("state-event original", vec![owner.clone()], &old) },
-        case("edit of an edit", vec![nested, owner.clone()], &updated),
-        case("missing m.new_content", vec![no_content], &old),
-        Scenario { original_encrypted: true,
-            ..case("plaintext edit of encrypted original", vec![owner.clone()], &old) },
-        case("older edit arrives last", vec![winner.clone(), owner.clone()], &other),
-        case("older edit arrives first", vec![owner.clone(), winner.clone()], &other),
-        case("equal timestamps", vec![edit("$z", 20, &other), owner.clone()], &other),
-        case("equal timestamps reversed", vec![owner.clone(), edit("$z", 20, &other)], &other),
-        case("missing timestamp", vec![undated.clone()], &updated),
-        case("dated edit outranks undated edit", vec![edit("$a", 1, &other), undated], &other),
-        Scenario { before_redaction: Some(winner),
-            ..case("redacted winning edit", vec![redacted, owner.clone()], &updated) },
-        Scenario { original: None, expected: None,
-            ..case("missing original", vec![owner], &old) },
-        Scenario { original: Some(message(ORIGINAL, 10, &first_file)),
-            ..case("attachment edit swaps the file", vec![edit("$file", 20, &next_file)], &next_file) },
-        Scenario { original: Some(message(ORIGINAL, 10, &first_file)),
-            ..case("incomplete attachment edit", vec![edit("$file", 20, &incomplete)], &first_file) },
-        Scenario { original: Some(message(ORIGINAL, 10, &first_file)),
-            ..case("attachment edited to text", vec![edit("$text", 20, &updated)], &updated) },
-    ]
+    #[test]
+    fn the_corpus_names_every_scenario_once() {
+        let mut names: Vec<&str> = scenarios().iter().map(|c| c.name.as_str()).collect();
+        names.sort_unstable();
+        let before = names.len();
+        names.dedup();
+        assert_eq!(before, names.len(), "duplicate scenario name");
+    }
+
+    #[test]
+    fn a_redacted_original_reports_redacted_and_a_state_original_reports_state() {
+        let redacted = scenarios()
+            .iter()
+            .find(|c| c.name == "redacted original")
+            .unwrap();
+        assert!(redacted.original_redacted());
+        assert_eq!(redacted.expected, None);
+        let state = scenarios()
+            .iter()
+            .find(|c| c.name == "state event with a message type")
+            .unwrap();
+        assert!(state.original_state());
+        assert_eq!(state.content_for(Projection::Search), None);
+    }
+
+    #[test]
+    fn the_message_edit_scenarios_are_also_json() {
+        let value = scenarios()
+            .iter()
+            .find(|c| c.name == "valid owner edit")
+            .unwrap();
+        assert_eq!(value.selected_edit(), Some("$edit"));
+        assert_eq!(value.history(ROOM).count(), 2);
+        assert_eq!(
+            value.expected.as_ref().unwrap()["body"],
+            "https://fixture.invalid/updated"
+        );
+    }
 }

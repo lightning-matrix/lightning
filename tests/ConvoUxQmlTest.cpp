@@ -854,7 +854,7 @@ SearchIndexEmptyState { width: 360 }
         status.insert(QStringLiteral("state"), QStringLiteral("done"));
         status.insert(QStringLiteral("finishedMs"),
                       QDateTime::currentMSecsSinceEpoch() - 3 * 3600 * 1000);
-        Q_EMIT mock->searchIndexAllProgress(1, status);
+        Q_EMIT mock->searchIndexAllProgress(mock->indexAllJobOp, status);
         QVERIFY2(line->property("text").toString().startsWith(
                      QStringLiteral("Older messages last indexed 3 hour")),
                  qPrintable(line->property("text").toString()));
@@ -871,7 +871,7 @@ SearchIndexEmptyState { width: 360 }
             QStringLiteral("Indexing older messages")));
 
         status.insert(QStringLiteral("state"), QStringLiteral("done"));
-        Q_EMIT mock->searchIndexAllProgress(1, status);
+        Q_EMIT mock->searchIndexAllProgress(mock->indexAllJobOp, status);
         controller.messageSearch()->sweepIndex();
         QVERIFY(line->property("text").toString().startsWith(
             QStringLiteral("Indexing new messages")));

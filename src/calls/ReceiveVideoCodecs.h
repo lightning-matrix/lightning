@@ -66,8 +66,8 @@ inline QList<ReceiveVideoCodec> receivableVideoCodecs(
     return out;
 }
 
-/// `encrypted` gates VP9: livekit-client cannot encrypt it, and an unencrypted
-/// publisher has a VP8 backup.
+/// `encrypted` gates VP9: an unencrypted publisher has a VP8 backup, so VP9 is
+/// only answered on an encrypted call.
 inline QList<ReceiveVideoCodec> receivableVideoCodecs(
     const std::function<bool(const QByteArray &)> &has, bool encrypted)
 {
@@ -94,15 +94,17 @@ struct UnsupportedVideo {
 };
 
 /// The codec and reason to show when none of a track's codecs can be
-/// received, else empty. A policy codec missing from `receivable` wins, so the
-/// name and the "missing plugin" reason always describe the same offer.
+/// received, else empty. `available` is what the factories provide without the
+/// VP8-only policy filter, so a filtered codec is not called a missing decoder.
 inline UnsupportedVideo unsupportedVideo(const QStringList &mimes,
                                          const QStringList &receivable,
+                                         const QStringList &available,
                                          bool encrypted)
 {
     const QStringList policy = policyVideoCodecs(encrypted);
     QString first;
     QString missing;
+    QString filtered;
     for (const QString &mime : mimes) {
         const QString name = mime.section(QLatin1Char('/'), -1).toUpper();
         if (name.isEmpty())
@@ -113,14 +115,27 @@ inline UnsupportedVideo unsupportedVideo(const QStringList &mimes,
             ? QStringLiteral("H.264") : name;
         if (first.isEmpty())
             first = shown;
-        if (missing.isEmpty() && policy.contains(name))
+        if (!policy.contains(name))
+            continue;
+        if (!available.contains(name) && missing.isEmpty())
             missing = shown;
+        if (available.contains(name) && filtered.isEmpty())
+            filtered = shown;
     }
     if (!missing.isEmpty())
         return {missing, QStringLiteral("missing_plugin")};
+    if (!filtered.isEmpty())
+        return {filtered, QStringLiteral("unsupported_codec")};
     if (!first.isEmpty())
         return {first, QStringLiteral("unsupported_codec")};
     return {};
+}
+
+inline UnsupportedVideo unsupportedVideo(const QStringList &mimes,
+                                         const QStringList &receivable,
+                                         bool encrypted)
+{
+    return unsupportedVideo(mimes, receivable, receivable, encrypted);
 }
 
 /// The codec to name when none of a track's codecs can be received, else
@@ -132,6 +147,14 @@ inline QString unsupportedVideoCodec(const QStringList &mimes,
     return unsupportedVideo(mimes, receivable, encrypted).codec;
 }
 
+inline QString unsupportedVideoCodec(const QStringList &mimes,
+                                     const QStringList &receivable,
+                                     const QStringList &available,
+                                     bool encrypted)
+{
+    return unsupportedVideo(mimes, receivable, available, encrypted).codec;
+}
+
 /// Why none of a track's codecs can be received, else empty. Kept beside the
 /// codec so both name the same offered encoding.
 inline QString unsupportedVideoReason(const QStringList &mimes,
@@ -139,6 +162,14 @@ inline QString unsupportedVideoReason(const QStringList &mimes,
                                       bool encrypted)
 {
     return unsupportedVideo(mimes, receivable, encrypted).reason;
+}
+
+inline QString unsupportedVideoReason(const QStringList &mimes,
+                                      const QStringList &receivable,
+                                      const QStringList &available,
+                                      bool encrypted)
+{
+    return unsupportedVideo(mimes, receivable, available, encrypted).reason;
 }
 
 /// True when a VP9 RTP payload ends a spatial layer's frame (the E bit).

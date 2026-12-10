@@ -4,6 +4,8 @@
 #include "models/AttachmentQueueModel.h"
 #include "models/MessageComposer.h"
 
+#include <QBuffer>
+#include <QImage>
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
 
@@ -23,6 +25,34 @@ public:
     QString lastFilename;
     qint64 serverLimit = 0;
     bool rejectSends = false;
+    bool capturePathBytes = false;
+    QByteArray lastPathBytes;
+    QByteArray handedBytes;
+    int handoffs = 0;
+
+    void recordBytes(const QByteArray &bytes)
+    {
+        if (!capturePathBytes)
+            return;
+        handedBytes = bytes;
+        ++handoffs;
+    }
+    QByteArray payload() const { return handedBytes; }
+
+    // The real backend reopens a path at dispatch; capture what it would read.
+    bool readPath(const QString &path)
+    {
+        if (!capturePathBytes)
+            return true;
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly)) {
+            lastPathBytes.clear();
+            return false;
+        }
+        lastPathBytes = file.readAll();
+        recordBytes(lastPathBytes);
+        return !lastPathBytes.isEmpty();
+    }
 
     void login(const QString &, const QString &, const QString &) override {}
     void logout() override { Q_EMIT loggedOut(); }
@@ -155,13 +185,17 @@ public:
     QString lastSpoilerPath;
     bool supportsSpoilerMedia() const override { return spoilerSupport; }
     quint64 sendSpoilerMedia(const QString &, const QString &threadRootId,
-                             const QString &localPath, const QByteArray &,
+                             const QString &localPath, const QByteArray &bytes,
                              const QString &filename, const QString &mime,
                              const QString &caption, int, int, qint64, bool,
                              const QByteArray &, int, int,
                              const QString &replyTo) override
     {
         if (rejectSends)
+            return 0;
+        if (localPath.isEmpty())
+            recordBytes(bytes);
+        else if (!readPath(localPath))
             return 0;
         ++spoilerSends;
         lastSpoilerThread = threadRootId;
@@ -236,7 +270,8 @@ private Q_SLOTS:
         QCOMPARE(client.fileSends, 1);
         QVERIFY(client.lastFilePath.endsWith(QStringLiteral("a.bin")));
 
-        Q_EMIT client.attachmentQueueFinished(client.lastOpId, room, true, {});
+        Q_EMIT client.attachmentQueueFinished(client.lastOpId, room, true, {},
+            true, QStringLiteral("txn-%1").arg(client.lastOpId));
         QCOMPARE(client.fileSends, 2);
         QVERIFY(client.lastFilePath.endsWith(QStringLiteral("b.bin")));
 
@@ -273,9 +308,41 @@ private Q_SLOTS:
         QVERIFY(client.lastSpoilerThread.isEmpty());
         QVERIFY(!client.lastSpoilerPath.isEmpty());
 
-        Q_EMIT client.attachmentQueueFinished(client.lastOpId, room, true, {});
+        Q_EMIT client.attachmentQueueFinished(client.lastOpId, room, true, {},
+            true, QStringLiteral("txn-%1").arg(client.lastOpId));
         QCOMPARE(client.spoilerSends, 1);
         QCOMPARE(client.fileSends, 1);
+    }
+
+    void aSpoilerFileReplacedAfterReviewIsNotSentInstead()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        QTemporaryDir dir;
+        const QByteArray reviewed = tinyPng();
+        const QString path =
+            writeFile(dir, QStringLiteral("secret.png"), reviewed);
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        auto *model = composer.attachments();
+        model->setSpoilerAt(0, true);
+        QVERIFY(model->entries().at(0).spoiler);
+
+        QImage replacement(3, 2, QImage::Format_ARGB32);
+        replacement.fill(Qt::green);
+        QByteArray replacementBytes;
+        QBuffer buffer(&replacementBytes);
+        buffer.open(QIODevice::WriteOnly);
+        QVERIFY(replacement.save(&buffer, "PNG"));
+        QVERIFY(writeFile(dir, QStringLiteral("secret.png"), replacementBytes)
+                == path);
+        QVERIFY(replacementBytes != reviewed);
+
+        client.capturePathBytes = true;
+        composer.send();
+        QCOMPARE(client.spoilerSends, 1);
+        QCOMPARE(client.payload(), reviewed);
     }
 
     void onlyMediaOnASupportingClientCanBeMarked()
@@ -359,9 +426,11 @@ private Q_SLOTS:
 
         composer.send();
         QCOMPARE(client.spoilerSends, 1);
-        Q_EMIT client.attachmentQueueFinished(client.lastOpId, roomA, true, {});
+        Q_EMIT client.attachmentQueueFinished(client.lastOpId, roomA, true, {},
+            true, QStringLiteral("txn-%1").arg(client.lastOpId));
         QCOMPARE(client.fileSends, 1);
-        Q_EMIT client.attachmentQueueFinished(client.lastOpId, roomA, true, {});
+        Q_EMIT client.attachmentQueueFinished(client.lastOpId, roomA, true, {},
+            true, QStringLiteral("txn-%1").arg(client.lastOpId));
         QCOMPARE(model->rowCount(), 0);
         QCOMPARE(staged.count(), 0);
 
@@ -387,7 +456,8 @@ private Q_SLOTS:
 
             composer.setRoomId(QStringLiteral("!b:example.org"));
             Q_EMIT client.attachmentQueueFinished(client.lastOpId, roomA,
-                                                  accepted, {});
+                                                  accepted, {}, accepted,
+                                                  accepted ? QStringLiteral("txn-test") : QString());
             composer.setRoomId(roomA);
             QCOMPARE(composer.attachments()->rowCount(), accepted ? 0 : 1);
             if (!accepted)

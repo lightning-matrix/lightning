@@ -48,7 +48,7 @@ private Q_SLOTS:
         const QString composer = normalized(
             read(QStringLiteral(QML_DIR "/MessageComposerBar.qml")));
         QVERIFY(composer.contains(
-            QStringLiteral("app.composer.replyingToMediaKey")));
+            QStringLiteral("pane.composer.replyingToMediaKey")));
     }
 
     void receiptListPopoverIsHonestAboutTheCap()
