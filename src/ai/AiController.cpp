@@ -76,6 +76,12 @@ qint64 resultTextBytes(const JobResult &result)
 
 } // namespace
 
+qint64 SourcePreparer::preparedReservationBytes(const QVariantMap &params) const
+{
+    Q_UNUSED(params);
+    return ResourcePolicy::kAiPreparedByteBudget;
+}
+
 AiController::AiController(QObject *parent, AiRuntimeFactory *runtimeFactory,
                            lightning::ResourcePolicy *policy)
     : QObject(parent)
