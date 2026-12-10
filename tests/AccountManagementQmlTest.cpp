@@ -136,7 +136,7 @@ private Q_SLOTS:
             QStringLiteral("emailVerifiedButton"));
         QVERIFY(verified);
         QVERIFY(click(verified));
-        QCOMPARE(client->addCalls, 1);
+        QCOMPARE(client->addEmailCalls, 1);
         QCOMPARE(client->lastAddedSid, client->mockEmailSid);
         QTRY_VERIFY_WITH_TIMEOUT(!root->property("awaiting").toBool(), 5000);
         QVERIFY(field->property("text").toString().isEmpty());
