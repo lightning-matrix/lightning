@@ -3560,6 +3560,7 @@ mod tests {
         acknowledge_interrupted_setup(&store);
         let _ = std::fs::remove_dir_all(&store);
     }
+
     fn write_ack(store: &Path, key: &str) {
         let record = KeyAcknowledgement { v: ACK_VERSION, key_id: key_id(key) };
         std::fs::write(

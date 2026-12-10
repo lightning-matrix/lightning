@@ -165,12 +165,15 @@ QString CryptoHealthModel::statusSummary() const
         return tr("Encryption state could not be read.");
     if (!m_hasSnapshot)
         return tr("Checking encryption state…");
+    const bool recoveryConfigured =
+        m_recoveryState == QLatin1String("enabled")
+        || m_recoveryState == QLatin1String("incomplete");
     if (m_recoveryReconciliation == KeyNotAcknowledged)
         return tr("The current recovery key has not been confirmed saved.");
     if (m_recoveryReconciliation == RecoveryPartlyApplied)
         return tr("Recovery was interrupted after it started; some changes "
                   "may already have been applied.");
-    if (m_recoveryReconciliation == ReconcileRequired)
+    if (recoveryConfigured && m_recoveryReconciliation == ReconcileRequired)
         return tr("An interrupted recovery setup still needs to be checked.");
     if (m_deviceVerified == Yes && m_backupUsable
         && m_recoveryReconciliation == Reconciled)

@@ -434,6 +434,36 @@ private Q_SLOTS:
             QStringLiteral("key backup is active")));
     }
 
+    void recoveryStateCannotHideUnsettledFacts()
+    {
+        CryptoHealthModel model;
+        model.setSupported(true);
+        const QString recoveryStates[] = {QStringLiteral("unknown"),
+                                          QStringLiteral("disabled")};
+        for (const QString &recoveryState : recoveryStates) {
+            QVariantMap snapshot = healthySnapshot();
+            snapshot.insert(QStringLiteral("recovery_state"), recoveryState);
+            snapshot.insert(QStringLiteral("recovery_reconciliation"),
+                            QStringLiteral("unknown"));
+            model.applySnapshot(snapshot, model.generation());
+            QVERIFY(!model.statusSummary().contains(
+                QStringLiteral("key backup is active")));
+
+            snapshot.insert(QStringLiteral("recovery_reconciliation"),
+                            QStringLiteral("key_not_acknowledged"));
+            snapshot.insert(QStringLiteral("key_acknowledged"), false);
+            model.applySnapshot(snapshot, model.generation());
+            QVERIFY(model.statusSummary().contains(
+                QStringLiteral("has not been confirmed saved")));
+
+            snapshot.insert(QStringLiteral("recovery_reconciliation"),
+                            QStringLiteral("recovery_partly_applied"));
+            model.applySnapshot(snapshot, model.generation());
+            QVERIFY(model.statusSummary().contains(
+                QStringLiteral("some changes may already have been applied")));
+        }
+    }
+
     void generationResetClearsRecoveryProjection()
     {
         CryptoHealthModel model;
