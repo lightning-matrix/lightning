@@ -4,13 +4,7 @@
 //! engine's immutable changes, keeps edits gated on a server-assigned root
 //! event id, and translates queue updates into observable send states.
 
-#![allow(dead_code)]
-
-use std::{
-    collections::BTreeMap,
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::sync::Arc;
 
 use base64::Engine as _;
 use matrix_sdk::{
@@ -26,17 +20,12 @@ use crate::{
     RustClient,
 };
 
-/// Flush after this much time without another local edit.
-pub(crate) const IDLE_FLUSH: Duration = Duration::from_millis(300);
-/// Flush at least this long after the first buffered edit.
-pub(crate) const MAX_FLUSH: Duration = Duration::from_secs(2);
 pub(crate) const MAX_BATCH_CHANGES: usize = 8;
 pub(crate) const MAX_BATCH_BYTES: usize = 32 * 1024;
 pub(crate) const MAX_ENVELOPE_BYTES: usize = 60 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SendRefusal {
-    NoRoot,
     InvalidRoot,
     EmptyBatch,
     TooManyChanges,
@@ -48,7 +37,6 @@ pub(crate) enum SendRefusal {
 impl SendRefusal {
     pub(crate) const fn label(self) -> &'static str {
         match self {
-            Self::NoRoot => "no_root",
             Self::InvalidRoot => "invalid_root",
             Self::EmptyBatch => "empty_batch",
             Self::TooManyChanges => "too_many_changes",
@@ -73,22 +61,6 @@ impl ServerRoot {
     pub(crate) fn as_str(&self) -> &str {
         &self.0
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SendState {
-    Saving,
-    SavedLocally,
-    Shared,
-    Failed,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum QueueOutcome {
-    Retry,
-    Sent,
-    Failed,
-    Cancelled,
 }
 
 /// Changes are queued exactly as the engine produced them; only the wire form
@@ -146,37 +118,6 @@ pub(crate) fn decode_changes(changes: &[String]) -> Result<Vec<Vec<u8>>, SendRef
     Ok(decoded)
 }
 
-/// Splits a local paste into the 1-8 change, 32 KiB event batches the wire
-/// contract allows. The flattened result preserves byte order and identity.
-pub(crate) fn pack_changes(changes: &[Vec<u8>]) -> Result<Vec<Vec<Vec<u8>>>, SendRefusal> {
-    if changes.is_empty() {
-        return Err(SendRefusal::EmptyBatch);
-    }
-    let mut batches = Vec::new();
-    let mut current = Vec::new();
-    let mut bytes = 0usize;
-    for change in changes {
-        if change.is_empty() {
-            return Err(SendRefusal::Malformed);
-        }
-        if change.len() > MAX_BATCH_BYTES {
-            return Err(SendRefusal::ChangeTooLarge);
-        }
-        if !current.is_empty()
-            && (current.len() == MAX_BATCH_CHANGES || bytes + change.len() > MAX_BATCH_BYTES)
-        {
-            batches.push(std::mem::take(&mut current));
-            bytes = 0;
-        }
-        bytes += change.len();
-        current.push(change.clone());
-    }
-    if !current.is_empty() {
-        batches.push(current);
-    }
-    Ok(batches)
-}
-
 fn validate_batch(changes: &[Vec<u8>]) -> Result<(), SendRefusal> {
     if changes.is_empty() {
         return Err(SendRefusal::EmptyBatch);
@@ -197,166 +138,26 @@ fn validate_batch(changes: &[Vec<u8>]) -> Result<(), SendRefusal> {
     Ok(())
 }
 
-#[derive(Debug, Default)]
-pub(crate) struct EditBatcher {
-    changes: Vec<Vec<u8>>,
-    first_at: Option<Instant>,
-    last_at: Option<Instant>,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LaggedOutcome<'a> {
+    Queued,
+    Gone,
+    Wedged(&'a str),
 }
 
-impl EditBatcher {
-    pub(crate) fn push(&mut self, change: Vec<u8>, now: Instant) -> Result<(), SendRefusal> {
-        if change.is_empty() {
-            return Err(SendRefusal::Malformed);
-        }
-        if change.len() > MAX_BATCH_BYTES {
-            return Err(SendRefusal::ChangeTooLarge);
-        }
-        if self.changes.is_empty() {
-            self.first_at = Some(now);
-        }
-        self.last_at = Some(now);
-        self.changes.push(change);
-        Ok(())
-    }
-
-    pub(crate) fn is_empty(&self) -> bool {
-        self.changes.is_empty()
-    }
-
-    pub(crate) fn len(&self) -> usize {
-        self.changes.len()
-    }
-
-    pub(crate) fn flush_due(&self, now: Instant) -> bool {
-        if self.changes.is_empty() {
-            return false;
-        }
-        let last = self.last_at.unwrap_or(now);
-        let first = self.first_at.unwrap_or(now);
-        now.saturating_duration_since(last) >= IDLE_FLUSH
-            || now.saturating_duration_since(first) >= MAX_FLUSH
-            || self.changes.len() >= MAX_BATCH_CHANGES
-            || self.changes.iter().map(Vec::len).sum::<usize>() >= MAX_BATCH_BYTES
-    }
-
-    pub(crate) fn take(&mut self) -> Result<Vec<Vec<u8>>, SendRefusal> {
-        if self.changes.is_empty() {
-            return Err(SendRefusal::EmptyBatch);
-        }
-        self.first_at = None;
-        self.last_at = None;
-        Ok(std::mem::take(&mut self.changes))
-    }
-}
-
-/// One editor session's sends. A failed queue write stays unsaved in memory;
-/// a failed server send keeps the existing SDK job and never re-admits it.
-#[derive(Debug, Default)]
-pub(crate) struct DocumentSend {
-    root: Option<ServerRoot>,
-    batcher: EditBatcher,
-    pending: BTreeMap<String, SendState>,
-    unsaved: Vec<Vec<u8>>,
-}
-
-impl DocumentSend {
-    pub(crate) fn set_root(&mut self, root: ServerRoot) {
-        self.root = Some(root);
-    }
-
-    pub(crate) fn root(&self) -> Option<&ServerRoot> {
-        self.root.as_ref()
-    }
-
-    pub(crate) fn queue_change(
-        &mut self,
-        change: Vec<u8>,
-        now: Instant,
-    ) -> Result<(), SendRefusal> {
-        if self.root.is_none() {
-            return Err(SendRefusal::NoRoot);
-        }
-        self.batcher.push(change, now)
-    }
-
-    pub(crate) fn take_ready(&mut self, now: Instant) -> Result<Option<Vec<Vec<u8>>>, SendRefusal> {
-        if !self.batcher.flush_due(now) {
-            return Ok(None);
-        }
-        if self.root.is_none() {
-            return Err(SendRefusal::NoRoot);
-        }
-        self.batcher.take().map(Some)
-    }
-
-    pub(crate) fn admit(&mut self, transaction_id: String) -> SendState {
-        self.pending.insert(transaction_id, SendState::SavedLocally);
-        SendState::SavedLocally
-    }
-
-    pub(crate) fn write_failed(&mut self, changes: Vec<Vec<u8>>) -> SendState {
-        self.unsaved.extend(changes);
-        SendState::Failed
-    }
-
-    /// Returns the new state, or `None` for a duplicate sent callback.
-    pub(crate) fn update(
-        &mut self,
-        transaction_id: &str,
-        outcome: QueueOutcome,
-    ) -> Option<SendState> {
-        let state = match outcome {
-            QueueOutcome::Retry => SendState::Saving,
-            QueueOutcome::Sent => SendState::Shared,
-            QueueOutcome::Failed | QueueOutcome::Cancelled => SendState::Failed,
-        };
-        match self.pending.get(transaction_id).copied() {
-            Some(SendState::Shared) if outcome == QueueOutcome::Sent => None,
-            Some(_) => {
-                self.pending.insert(transaction_id.to_owned(), state);
-                Some(state)
-            }
-            None => None,
+/// Reconciles a lagged receiver from the queue's echo snapshot: a present
+/// queued echo resumes on the fresh receiver, a wedged echo is terminal, and
+/// a missing echo must not wait for a sent update that may have been dropped.
+fn lagged_outcome<'a>(
+    echoes: impl IntoIterator<Item = (impl AsRef<str>, Option<&'a str>)>,
+    transaction_id: &str,
+) -> LaggedOutcome<'a> {
+    for (id, category) in echoes {
+        if id.as_ref() == transaction_id {
+            return category.map_or(LaggedOutcome::Queued, LaggedOutcome::Wedged);
         }
     }
-
-    pub(crate) fn status(&self) -> Option<SendState> {
-        if !self.unsaved.is_empty() {
-            return Some(SendState::Failed);
-        }
-        let mut failed = false;
-        let mut saving = false;
-        let mut saved = false;
-        let mut shared = false;
-        for state in self.pending.values() {
-            match state {
-                SendState::Failed => failed = true,
-                SendState::Saving => saving = true,
-                SendState::SavedLocally => saved = true,
-                SendState::Shared => shared = true,
-            }
-        }
-        if failed {
-            Some(SendState::Failed)
-        } else if saving {
-            Some(SendState::Saving)
-        } else if saved {
-            Some(SendState::SavedLocally)
-        } else if shared {
-            Some(SendState::Shared)
-        } else {
-            None
-        }
-    }
-
-    pub(crate) fn pending_count(&self) -> usize {
-        self.pending.len()
-    }
-
-    pub(crate) fn unsaved_count(&self) -> usize {
-        self.unsaved.len()
-    }
+    LaggedOutcome::Gone
 }
 
 fn send_result(
@@ -508,7 +309,67 @@ pub(crate) fn send_durable(
         loop {
             let update = match updates.recv().await {
                 Ok(update) => update,
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                    let Ok((echoes, fresh)) = room.send_queue().subscribe().await else {
+                        return send_result(
+                            op_id,
+                            &room_id,
+                            false,
+                            false,
+                            "failed",
+                            "",
+                            "queue_unavailable",
+                            true,
+                            Some(&transaction),
+                        );
+                    };
+                    updates = fresh;
+                    if !timelines.lifecycle_current(lifecycle) {
+                        return Value::Null;
+                    }
+                    let snapshot: Vec<(String, Option<&'static str>)> = echoes
+                        .iter()
+                        .map(|echo| {
+                            let category = match &echo.content {
+                                matrix_sdk::send_queue::LocalEchoContent::Event {
+                                    send_error: Some(error),
+                                    ..
+                                } => Some(classify_send_error(error)),
+                                _ => None,
+                            };
+                            (echo.transaction_id.as_str().to_owned(), category)
+                        })
+                        .collect();
+                    match lagged_outcome(snapshot, &transaction) {
+                        LaggedOutcome::Queued => continue,
+                        LaggedOutcome::Wedged(category) => {
+                            return send_result(
+                                op_id,
+                                &room_id,
+                                false,
+                                false,
+                                "failed",
+                                "",
+                                category,
+                                true,
+                                Some(&transaction),
+                            );
+                        }
+                        LaggedOutcome::Gone => {
+                            return send_result(
+                                op_id,
+                                &room_id,
+                                false,
+                                false,
+                                "indeterminate",
+                                "",
+                                "lagged",
+                                true,
+                                Some(&transaction),
+                            );
+                        }
+                    }
+                }
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => {
                     return send_result(
                         op_id,
@@ -650,53 +511,56 @@ mod tests {
 
     #[test]
     fn root_gate_refuses_changes_before_a_server_event_id() {
-        let now = Instant::now();
-        let mut send = DocumentSend::default();
-        assert_eq!(
-            send.queue_change(b"change".to_vec(), now),
-            Err(SendRefusal::NoRoot)
-        );
         assert_eq!(
             ServerRoot::parse("provisional-root"),
             Err(SendRefusal::InvalidRoot)
         );
         let root = ServerRoot::parse("$root:example.org").expect("server root");
-        send.set_root(root);
+        assert_eq!(root.as_str(), "$root:example.org");
         assert_eq!(
-            send.root().map(ServerRoot::as_str),
-            Some("$root:example.org")
+            encoded_change_content(&root, DOC_UUID, ACTOR_NONCE, &[b"change".to_vec()])
+                .expect("encode")["m.relates_to"]["event_id"],
+            "$root:example.org"
         );
-        assert_eq!(send.queue_change(b"change".to_vec(), now), Ok(()));
     }
 
     #[test]
-    fn idle_flush_is_300ms_and_maximum_is_2s() {
-        let start = Instant::now();
-        let mut batcher = EditBatcher::default();
-        batcher.push(vec![1], start).unwrap();
-        assert!(!batcher.flush_due(start + Duration::from_millis(299)));
-        assert!(batcher.flush_due(start + Duration::from_millis(300)));
-
-        let mut batcher = EditBatcher::default();
-        for at in [0u64, 800, 1_750] {
-            batcher
-                .push(vec![at as u8], start + Duration::from_millis(at))
-                .unwrap();
-        }
-        assert!(!batcher.flush_due(start + Duration::from_millis(1_999)));
-        assert!(batcher.flush_due(start + Duration::from_secs(2)));
+    fn production_encoding_refuses_oversized_and_malformed_batches() {
+        let root = ServerRoot::parse("$root:example.org").unwrap();
+        let many = vec![vec![1u8]; MAX_BATCH_CHANGES + 1];
+        assert_eq!(
+            encoded_change_content(&root, DOC_UUID, ACTOR_NONCE, &many),
+            Err(SendRefusal::TooManyChanges)
+        );
+        let oversized = vec![vec![0u8; MAX_BATCH_BYTES + 1]];
+        assert_eq!(
+            encoded_change_content(&root, DOC_UUID, ACTOR_NONCE, &oversized),
+            Err(SendRefusal::ChangeTooLarge)
+        );
+        assert_eq!(
+            decode_changes(&["not base64!".to_owned()]),
+            Err(SendRefusal::Malformed)
+        );
     }
 
     #[test]
-    fn packing_splits_on_eight_changes_or_32kib() {
-        let changes: Vec<Vec<u8>> = (0..20).map(|n| vec![n as u8; 4 * 1024]).collect();
-        let batches = pack_changes(&changes).expect("pack");
-        assert!(batches.iter().all(|batch| {
-            batch.len() <= MAX_BATCH_CHANGES
-                && batch.iter().map(Vec::len).sum::<usize>() <= MAX_BATCH_BYTES
-        }));
-        let flat: Vec<Vec<u8>> = batches.into_iter().flatten().collect();
-        assert_eq!(flat, changes);
+    fn lagged_snapshot_after_flooding_reconciles_one_send() {
+        let mut echoes: Vec<(String, Option<&str>)> = (0..40)
+            .map(|index| (format!("other-{index}"), None))
+            .collect();
+        echoes.push(("txn-ours".to_owned(), None));
+        assert_eq!(
+            lagged_outcome(echoes.clone(), "txn-ours"),
+            LaggedOutcome::Queued
+        );
+
+        let mut wedged = echoes.clone();
+        wedged.last_mut().expect("ours").1 = Some("network");
+        assert_eq!(
+            lagged_outcome(wedged, "txn-ours"),
+            LaggedOutcome::Wedged("network")
+        );
+        assert_eq!(lagged_outcome(echoes, "txn-missing"), LaggedOutcome::Gone);
     }
 
     #[test]
@@ -744,7 +608,22 @@ mod tests {
         assert!(changes.len() > MAX_BATCH_CHANGES);
 
         let root = ServerRoot::parse("$root:example.org").unwrap();
-        let mut batches = pack_changes(&changes).expect("pack");
+        let mut batches: Vec<Vec<Vec<u8>>> = Vec::new();
+        let mut current: Vec<Vec<u8>> = Vec::new();
+        let mut bytes = 0usize;
+        for change in &changes {
+            if !current.is_empty()
+                && (current.len() == MAX_BATCH_CHANGES || bytes + change.len() > MAX_BATCH_BYTES)
+            {
+                batches.push(std::mem::take(&mut current));
+                bytes = 0;
+            }
+            bytes += change.len();
+            current.push(change.clone());
+        }
+        if !current.is_empty() {
+            batches.push(current);
+        }
         assert!(batches.len() > 1);
         for batch in &batches {
             let content =
@@ -775,46 +654,107 @@ mod tests {
     }
 
     #[test]
-    fn queue_write_failure_leaves_edits_unsaved() {
-        let now = Instant::now();
-        let mut send = DocumentSend::default();
-        send.set_root(ServerRoot::parse("$root:example.org").unwrap());
-        send.queue_change(b"one".to_vec(), now).unwrap();
-        let changes = send
-            .take_ready(now + Duration::from_secs(2))
-            .unwrap()
-            .unwrap();
-        assert_eq!(send.write_failed(changes), SendState::Failed);
-        assert_eq!(send.unsaved_count(), 1);
-        assert_eq!(send.status(), Some(SendState::Failed));
-    }
+    fn durable_root_emits_queued_then_one_sent_terminal() {
+        use matrix_sdk::ruma::{api::client::sync::sync_events::v5, event_id, room_id};
+        use matrix_sdk::test_utils::mocks::MatrixMockServer;
+        use matrix_sdk_base::RequestedRequiredStates;
+        use std::time::{Duration, Instant};
 
-    #[test]
-    fn duplicate_sent_callback_does_not_requeue_or_change_state() {
-        let mut send = DocumentSend::default();
-        assert_eq!(send.admit("txn-1".to_owned()), SendState::SavedLocally);
-        assert_eq!(
-            send.update("txn-1", QueueOutcome::Sent),
-            Some(SendState::Shared)
-        );
-        assert_eq!(send.update("txn-1", QueueOutcome::Sent), None);
-        assert_eq!(send.pending_count(), 1);
-        assert_eq!(send.status(), Some(SendState::Shared));
-    }
+        fn raw<T>(value: Value) -> Raw<T> {
+            Raw::from_json_string(value.to_string()).unwrap()
+        }
 
-    #[test]
-    fn failed_server_send_keeps_one_existing_job() {
-        let mut send = DocumentSend::default();
-        send.admit("txn-1".to_owned());
-        assert_eq!(
-            send.update("txn-1", QueueOutcome::Failed),
-            Some(SendState::Failed)
-        );
-        assert_eq!(send.pending_count(), 1);
-        assert_eq!(
-            send.update("txn-1", QueueOutcome::Retry),
-            Some(SendState::Saving)
-        );
-        assert_eq!(send.pending_count(), 1);
+        let room = room_id!("!product:localhost");
+        let rt = tokio::runtime::Runtime::new().expect("runtime");
+        let (server, client) = rt.block_on(async {
+            let server = MatrixMockServer::new().await;
+            server.mock_room_state_encryption().plain().mount().await;
+            server
+                .mock_room_send()
+                .ok(event_id!("$root:localhost"))
+                .mount()
+                .await;
+            let client = server.client_builder().build().await;
+            let me = client.user_id().unwrap().to_string();
+            let mut response = v5::Response::new("pos-1".to_owned());
+            let mut entry = v5::response::Room::default();
+            entry.required_state = vec![
+                raw(json!({
+                    "type": "m.room.create", "state_key": "", "sender": me,
+                    "event_id": "$create", "origin_server_ts": 1_700_000_000_000u64,
+                    "content": { "creator": me, "room_version": "10" },
+                })),
+                raw(json!({
+                    "type": "m.room.member", "state_key": &me, "sender": me,
+                    "event_id": "$me", "origin_server_ts": 1_700_000_000_000u64,
+                    "content": { "membership": "join" },
+                })),
+            ];
+            response.rooms.insert(room.to_owned(), entry);
+            client
+                .process_sliding_sync_test_helper(&response, &RequestedRequiredStates::default())
+                .await
+                .expect("sync processed");
+            (server, client)
+        });
+        let dir =
+            std::env::temp_dir().join(format!("lightning-document-send-{}", std::process::id()));
+        let bridge = crate::RustClient::new(dir).expect("bridge");
+        *bridge.client.lock().unwrap() = Some(client);
+        let content =
+            crate::product_document_content(DOC_UUID, "Meeting notes", ACTOR_NONCE, "AAAA");
+        crate::send_typed_product_event(
+            &bridge,
+            "org.lightning.document",
+            room.to_string(),
+            content,
+            None,
+            4242,
+        )
+        .expect("admitted");
+
+        let started = Instant::now();
+        let results = loop {
+            let mut found = Vec::new();
+            for queue in [&bridge.events, &bridge.command_events] {
+                let guard = queue.lock().unwrap();
+                for raw in guard.iter() {
+                    if let Ok(value) = serde_json::from_str::<Value>(raw) {
+                        if value["type"] == json!("product_event_result")
+                            && value["op_id"] == json!(4242)
+                        {
+                            found.push(value);
+                        }
+                    }
+                }
+            }
+            if found.iter().any(|value| value["terminal"] == json!(true)) {
+                break found;
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(30),
+                "no terminal document result: {found:?}"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        };
+
+        let queued: Vec<_> = results
+            .iter()
+            .filter(|value| value["stage"] == json!("queued"))
+            .collect();
+        let terminal: Vec<_> = results
+            .iter()
+            .filter(|value| value["terminal"] == json!(true))
+            .collect();
+        assert_eq!(queued.len(), 1, "{results:?}");
+        assert_eq!(queued[0]["shared"], json!(false));
+        assert_eq!(queued[0]["terminal"], json!(false));
+        assert_eq!(terminal.len(), 1, "{results:?}");
+        assert_eq!(terminal[0]["stage"], json!("sent"));
+        assert_eq!(terminal[0]["shared"], json!(true));
+        assert_eq!(terminal[0]["event_id"], json!("$root:localhost"));
+        drop(bridge);
+        drop(server);
+        drop(rt);
     }
 }
