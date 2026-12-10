@@ -1437,7 +1437,8 @@ private:
                                const QString &passphrase,
                                const QByteArray *roomIdsJson,
                                const QString &stagingDir);
-    bool handleRoomCommandEvent(const QString &type, const QJsonObject &event);
+    bool handleRoomCommandEvent(const QString &type, const QJsonObject &event,
+                                quint64 eventGeneration);
     void handleMediaReady(const QJsonObject &event);
     void handleSendOk(const QJsonObject &event);
     void handleSendFailed(const QJsonObject &event);

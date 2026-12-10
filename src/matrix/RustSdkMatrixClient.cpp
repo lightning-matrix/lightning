@@ -6884,7 +6884,7 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
             quint64(opId), eventGeneration, matrix::operations::Family::Rooms,
             outcome, { field, room });
         if (settled.verdict == matrix::operations::Settlement::Won)
-            handleRoomCommandEvent(type, event);
+            handleRoomCommandEvent(type, event, eventGeneration);
         return owned || settled.verdict != matrix::operations::Settlement::Unknown;
     }
     if (!wired) {
@@ -6903,7 +6903,7 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
             quint64(opId), eventGeneration, ok ? matrix::operations::Outcome::Succeeded
                                               : matrix::operations::Outcome::Failed);
         if (settled.verdict == matrix::operations::Settlement::Won) {
-            handleRoomCommandEvent(type, event);
+            handleRoomCommandEvent(type, event, eventGeneration);
             return true;
         }
         return settled.verdict != matrix::operations::Settlement::Unknown;
@@ -6927,7 +6927,7 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
         const auto progress = m_operations.progress(
             quint64(opId), eventGeneration, wired->family, { kind, subject });
         if (progress == matrix::operations::Progress::Accepted)
-            handleRoomCommandEvent(type, event);
+            handleRoomCommandEvent(type, event, eventGeneration);
         return true;
     }
     const bool ok = event.value(QStringLiteral("ok")).toBool(true);
@@ -6946,7 +6946,7 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
                                       callerOpId ? callerOpId : static_cast<quint64>(opId),
                                       ok, event.value(QStringLiteral("error")).toString());
     } else {
-        handleRoomCommandEvent(type, event);
+        handleRoomCommandEvent(type, event, eventGeneration);
     }
     return true;
 }
@@ -8773,7 +8773,7 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
         return;
     }
 
-    if (handleRoomCommandEvent(type, event))
+    if (handleRoomCommandEvent(type, event, eventGeneration))
         return;
 
     if (type == QLatin1String("error")) {
@@ -13989,7 +13989,8 @@ QVariantMap discoveryRoomRow(const QJsonObject &row)
 }
 
 bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
-                                                 const QJsonObject &event)
+                                                 const QJsonObject &event,
+                                                 quint64 eventGeneration)
 {
     const auto opId = [&event]() {
         return static_cast<quint64>(
