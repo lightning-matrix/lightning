@@ -44,7 +44,8 @@ use matrix_sdk::{
             },
             AnyMessageLikeEventContent, Mentions,
         },
-        EventId, OwnedEventId, OwnedUserId, RoomId, UserId,
+        EventId, OwnedEventId, OwnedTransactionId, OwnedUserId, RoomId,
+        TransactionId, UserId,
     },
     Client,
 };
@@ -132,6 +133,9 @@ impl OutgoingSource {
     /// blocks hold one named future instead of two inlined ones — a generator
     /// layout with both inlined overflowed rustc's depth limit. Unwedges here,
     /// immediately before the queue-backed send.
+    ///
+    /// Returns the queue's transaction id only once it has accepted the
+    /// payload; the caller releases its own copy on that, not on delivery.
     async fn send_on(
         self,
         timeline: &Timeline,
@@ -3201,7 +3205,7 @@ impl TimelineRegistry {
                 let registry = Arc::clone(&registry);
                 let room_id = room_id.clone();
                 let root = root.clone();
-                move |sent: bool| {
+                move |accepted: bool, transaction_id: Option<OwnedTransactionId>| {
                     if !registry.lifecycle_current(lifecycle) {
                         return;
                     }
@@ -3210,8 +3214,12 @@ impl TimelineRegistry {
                         "op_id": op_id,
                         "room_id": room_id,
                         "lifecycle": lifecycle,
-                        "ok": sent,
-                        "category": if sent { "" } else { "rejected" },
+                        "ok": accepted,
+                        "accepted": accepted,
+                        "transaction_id": transaction_id
+                            .map(|txn| txn.to_string())
+                            .unwrap_or_default(),
+                        "category": if accepted { "" } else { "rejected" },
                     });
                     if !root.is_empty() {
                         result["thread_root_id"] = root.into();
@@ -3226,7 +3234,7 @@ impl TimelineRegistry {
             let content = match prepared {
                 Ok(content) if registry.lifecycle_current(lifecycle) => content,
                 _ => {
-                    report(false);
+                    report(false, None);
                     return;
                 }
             };
@@ -3238,14 +3246,21 @@ impl TimelineRegistry {
                 } else {
                     bounded(watch_thread_send(&client, &room_id)).await.flatten()
                 };
-                let sent = lane_registry.lifecycle_current(lifecycle)
-                    && crate::spoiler::queue_spoiler(&room, content).await.is_ok();
-                if sent && !root.is_empty() {
+                let (accepted, transaction_id) =
+                    if lane_registry.lifecycle_current(lifecycle) {
+                        match crate::spoiler::queue_spoiler(&room, content).await {
+                            Ok(transaction_id) => (true, transaction_id),
+                            Err(_) => (false, None),
+                        }
+                    } else {
+                        (false, None)
+                    };
+                if accepted && !root.is_empty() {
                     lane_registry.subscribe_after_thread_send(
                         client.clone(), &room_id, &root, watcher, lifecycle,
                     );
                 }
-                report(sent);
+                report(accepted, transaction_id);
             });
         });
         Ok(())
@@ -12503,6 +12518,7 @@ mod attachment_handoff_tests {
         let _ = client;
     }
 }
+
 
 /// Plain thread message through the thread-focused send path; answered by
 /// `acked_send_result`.
