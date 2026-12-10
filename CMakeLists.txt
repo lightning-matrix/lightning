@@ -827,6 +827,8 @@ set(APP_SOURCES
     src/storage/PortableSecretStore.cpp
     src/storage/PassphraseSecretStore.h
     src/storage/PassphraseSecretStore.cpp
+    src/storage/SecretProviderMigration.h
+    src/storage/SecretProviderMigration.cpp
     src/storage/InsecureFallbackSecretStore.h
     src/storage/InsecureFallbackSecretStore.cpp
     src/storage/LibSecretStore.h
@@ -2705,6 +2707,32 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME passphrase-secret-store COMMAND passphrase-secret-store-test)
     set_tests_properties(passphrase-secret-store PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    qt_add_executable(secret-provider-migration-test
+        tests/SecretProviderMigrationTest.cpp
+        src/storage/SecretProviderMigration.h
+        src/storage/SecretProviderMigration.cpp
+        src/storage/PassphraseSecretStore.h
+        src/storage/PassphraseSecretStore.cpp
+        src/storage/SecretStore.h
+        src/storage/PortableSecretStore.h
+        src/storage/PortableSecretStore.cpp
+    )
+    target_include_directories(secret-provider-migration-test PRIVATE src)
+    target_link_libraries(secret-provider-migration-test
+        PRIVATE Qt6::Core Qt6::Test OpenSSL::Crypto)
+    if(ENABLE_RUST_SDK_BACKEND)
+        add_dependencies(secret-provider-migration-test matrix-client-rust-build)
+        target_link_libraries(secret-provider-migration-test PRIVATE matrix-client-rust)
+        if(UNIX AND NOT APPLE)
+            target_link_libraries(secret-provider-migration-test PRIVATE dl pthread m)
+        endif()
+        target_compile_definitions(secret-provider-migration-test PRIVATE
+            ENABLE_RUST_SDK_BACKEND=1)
+    endif()
+    add_test(NAME secret-provider-migration COMMAND secret-provider-migration-test)
+    set_tests_properties(secret-provider-migration PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     qt_add_executable(rust-session-lifecycle-test

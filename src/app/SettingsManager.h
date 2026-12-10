@@ -1119,6 +1119,27 @@ public:
     bool declineAdoptedKeyringItems(const QString &userId,
                                     const QString &checkedDeviceId);
     bool keyringBackendChanged(const QString &userId) const;
+    // Durable secret-provider migration journal for one account. Phase names
+    // are SecretProviderMigration's; "complete" clears the journal.
+    struct SecretMigrationJournalRecord {
+        QString phase;
+        QString sourceKind;
+        QString destinationKind;
+        QString fingerprint;
+        QString operationId;
+        bool isValid() const { return !phase.isEmpty(); }
+    };
+    bool recordSecretMigrationPhase(const QString &userId, const QString &phaseName,
+                                    const QString &sourceKind,
+                                    const QString &destinationKind,
+                                    const QString &fingerprint,
+                                    const QString &operationId);
+    SecretMigrationJournalRecord secretMigrationJournalFor(const QString &userId) const;
+    bool switchRecordedSecretProvider(const QString &userId,
+                                      const QString &expectedDeviceId,
+                                      const QString &destinationKind);
+    bool secretMigrationAccountCurrent(const QString &userId,
+                                       const QString &expectedDeviceId) const;
     void setStoreSlugFor(const QString &userId, const QString &storeSlug);
     // True when `root` is where another saved account's store lives.
     bool isRecordedRootOfAnotherAccount(const QString &userId,
