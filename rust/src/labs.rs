@@ -770,6 +770,7 @@ const CLASSES: &[(&str, EventClass)] = {
         ("search_index_control", UiOnly),
         ("search_index_deepened", UiOnly),
         ("room_search_coverage", UiOnly),
+        ("search_index_rebuild_progress", UiOnly),
         ("search_index_stats", UiOnly),
         ("search_index_swept", UiOnly),
         ("send_failed", UiOnly),

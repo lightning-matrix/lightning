@@ -2885,7 +2885,7 @@ true, ringSeconds, acceptOffered,
         }
         if (state == MatrixClient::Syncing) {
             m_messageSearch->sweepIndex();
-            m_client->searchIndexStats();
+            m_messageSearch->refreshIndexStats();
             if (!m_searchIndexTimer.isActive())
                 m_searchIndexTimer.start();
         } else {

@@ -485,26 +485,21 @@ bool AttachmentArtifactStore::discardEntry(const QString &id)
     if (it == m_entries.end())
         return false;
 
-    QList<quint64> cancelledRequests;
+    QList<quint64> queued;
     {
         QMutexLocker locker(&m_control->mutex);
-        for (auto task = m_liveTasks.begin(); task != m_liveTasks.end();) {
-            if (task.value() != id) {
-                ++task;
+        for (auto task = m_liveTasks.cbegin(); task != m_liveTasks.cend(); ++task) {
+            if (task.value() != id)
                 continue;
-            }
-            const quint64 serial = task.key();
-            if (const quint64 request = m_permitRequests.take(serial)) {
-                cancelledRequests.append(request);
-                task = m_liveTasks.erase(task);
-            } else {
-                m_control->cancelled.insert(serial);
-                ++task;
-            }
+            m_control->cancelled.insert(task.key());
+            if (m_permitRequests.contains(task.key()))
+                queued.append(task.key());
         }
     }
-    for (const quint64 request : std::as_const(cancelledRequests))
-        m_permits->cancel(request);
+    for (quint64 serial : queued) {
+        m_permits->cancel(m_permitRequests.take(serial));
+        onJobRetired(serial);
+    }
     it.value().released = true;
     for (auto revision = it.value().revisions.begin();
          revision != it.value().revisions.end();) {
@@ -524,22 +519,16 @@ bool AttachmentArtifactStore::discardEntry(const QString &id)
 void AttachmentArtifactStore::clearAccount()
 {
     ++m_generation;
-    QList<quint64> cancelledRequests;
+    const auto queued = m_permitRequests.keys();
     {
         QMutexLocker locker(&m_control->mutex);
-        for (auto task = m_liveTasks.begin(); task != m_liveTasks.end();) {
-            const quint64 serial = task.key();
-            if (const quint64 request = m_permitRequests.take(serial)) {
-                cancelledRequests.append(request);
-                task = m_liveTasks.erase(task);
-            } else {
-                m_control->cancelled.insert(serial);
-                ++task;
-            }
-        }
+        for (auto task = m_liveTasks.cbegin(); task != m_liveTasks.cend(); ++task)
+            m_control->cancelled.insert(task.key());
     }
-    for (const quint64 request : std::as_const(cancelledRequests))
-        m_permits->cancel(request);
+    for (quint64 serial : queued) {
+        m_permits->cancel(m_permitRequests.take(serial));
+        onJobRetired(serial);
+    }
     for (const Entry &entry : std::as_const(m_entries)) {
         for (const Revision &revision : entry.revisions)
             QFile::remove(revision.path);

@@ -64,11 +64,6 @@
 #include <algorithm>
 #include <limits>
 
-void applySearchStoreKeyFor(void *handle, const QString &slug,
-                            SettingsManager *settings,
-                            const QString &storePathOverride,
-                            const QString &openingOwner = {});
-
 Q_LOGGING_CATEGORY(lcRust, "matrix.rust")
 Q_LOGGING_CATEGORY(lcRustSfu, "lightning.calls.group")
 Q_LOGGING_CATEGORY(lcTokenTrace, "lightning.auth.tokentrace")
@@ -738,10 +733,7 @@ bool RustSdkMatrixClient::ensureRustHandleForStorePath(const QString &storePath,
 
     applyStoreProtection(slug);
     applyMediaStoreKey(slug);
-    applySearchStoreKeyFor(m_rustHandle, slug, m_settings, m_storePathOverride,
-                           m_openingIdentity.isValid()
-                               && m_openingIdentity.effectiveStoreSlug() == slug
-                           ? m_openingIdentity.userId : QString());
+    applySearchStoreKey(slug, storePath);
     if (!applyNetworkRoute(slug)) {
         mx_rust_destroy(m_rustHandle);
         m_rustHandle = nullptr;
@@ -877,62 +869,79 @@ void RustSdkMatrixClient::applyStoreProtection(const QString &slug)
                    << "keys=" << delivered.join(QLatin1Char(','));
 }
 
-void applySearchStoreKeyFor(void *handle, const QString &slug,
-                            SettingsManager *settings, const QString &storePathOverride,
-                            const QString &openingOwner)
+namespace {
+
+matrix::store_key::AccountProtection accountProtectionFor(
+    const QString &storePath, const QString &accountRecordId)
+{
+    const QString markerPath = QDir(storePath).filePath(
+        QStringLiteral("lightning-store-protection.json"));
+    QFile marker(markerPath);
+    if (!marker.exists()) {
+        // A recognised account with no protection record has never opted in.
+        return matrix::store_key::AccountProtection::Unprotected;
+    }
+    if (!marker.open(QIODevice::ReadOnly))
+        return matrix::store_key::AccountProtection::Unknown;
+    const QByteArray bytes = marker.read(64 * 1024 + 1);
+    if (marker.error() != QFileDevice::NoError || bytes.size() > 64 * 1024)
+        return matrix::store_key::AccountProtection::Unknown;
+    return matrix::store_key::classifyProtectionMarker(bytes, accountRecordId);
+}
+
+}
+
+void RustSdkMatrixClient::applySearchStoreKey(const QString &slug,
+                                             const QString &storePath)
 {
     namespace stk = matrix::store_key;
-    if (!handle)
+    if (!m_rustHandle)
         return;
-    QString owner = (storePathOverride.isEmpty() && settings)
-        ? settings->accountOwningStoreSlug(slug)
+    QString owner = (m_storePathOverride.isEmpty() && m_settings)
+        ? m_settings->accountOwningStoreSlug(slug)
         : QString();
-    if (owner.isEmpty() && storePathOverride.isEmpty())
-        owner = openingOwner;
-    SecretStore *store = settings ? settings->secretStore() : nullptr;
+    if (owner.isEmpty() && m_storePathOverride.isEmpty() && m_openingIdentity.isValid()
+        && m_openingIdentity.effectiveStoreSlug() == slug)
+        owner = m_openingIdentity.userId;
+    SecretStore *store = m_settings ? m_settings->secretStore() : nullptr;
     const stk::AccountBinding account{ slug, owner };
-    stk::Resolution search;
-    unsigned int state = 0;
-    if (account.isBound())
-        search = stk::read(store, account, stk::StoreKeyKind::Search);
-    if (search.state == stk::ResolutionState::Present) {
-        state = 1;
-    } else if (search.state != stk::ResolutionState::AbsentConfirmed) {
-        const QString plan = takeRustString(mx_rust_store_protection_plan(handle));
-        if (plan == QLatin1String("protected") || plan == QLatin1String("refused"))
-            state = 2;
-        // A failed or locked read is not proof that this account is
-        // unprotected. Other store keys also require refusing an inconclusive
-        // read; Rust checks durable search intent even for a confirmed miss.
-        const stk::StoreKeyKind others[] = {
-            stk::StoreKeyKind::State,
-            stk::StoreKeyKind::EventCache,
-            stk::StoreKeyKind::Crypto,
-        };
-        for (const stk::StoreKeyKind kind : others) {
-            stk::Resolution other = stk::read(store, account, kind);
-            const bool present = other.state == stk::ResolutionState::Present;
-            other.key.fill('\0');
-            other.key.clear();
-            if (present) {
-                state = 2;
-                break;
-            }
-        }
+    const QString plan = takeRustString(mx_rust_store_protection_plan(m_rustHandle));
+    auto protection = stk::AccountProtection::Unknown;
+    if (account.isBound()) {
+        if (plan == QLatin1String("fresh") || plan == QLatin1String("protected"))
+            protection = stk::AccountProtection::Protected;
+        else if (plan == QLatin1String("existing"))
+            protection = accountProtectionFor(storePath, slug);
     }
-    const auto *bytes = search.key.isEmpty()
-        ? nullptr
-        : reinterpret_cast<const unsigned char *>(search.key.constData());
+    stk::Resolution search;
+    if (account.isBound()) {
+        const bool provenOwner = (m_settings && m_settings->hasSavedAccount(owner))
+            || (m_openingIdentity.isValid() && m_openingIdentity.userId == owner);
+        search = plan == QLatin1String("fresh") && m_storeProtectionRequested && provenOwner
+            ? stk::resolve(store, account, stk::StoreKeyKind::Search, true)
+            : stk::read(store, account, stk::StoreKeyKind::Search);
+    }
+    stk::SearchKeyDecision decision = stk::decideSearchKey(
+        account, search, store && store->isAvailable(), protection);
+    const auto *bytes = decision.state == stk::ResolutionState::Present
+        ? reinterpret_cast<const unsigned char *>(decision.key.constData())
+        : nullptr;
     const QString result = takeRustString(mx_rust_set_search_store_key(
-        handle, bytes,
-        static_cast<unsigned long long>(search.key.size()), state));
+        m_rustHandle, bytes,
+        static_cast<unsigned long long>(
+            decision.state == stk::ResolutionState::Present
+                ? decision.key.size() : 0),
+        stk::searchKeyFfiState(decision)));
+    const int ffiState = stk::searchKeyFfiState(decision);
     search.key.fill('\0');
     search.key.clear();
+    decision.key.fill('\0');
+    decision.key.clear();
     if (!result.isEmpty())
         qCWarning(lcRust) << "search store key refused" << result;
     else
         qCInfo(lcRust) << "search store key" << "slug=" << slug
-                       << "delivery_state=" << state;
+                       << "state=" << ffiState;
 }
 
 void RustSdkMatrixClient::applyMediaStoreKey(const QString &slug)
@@ -1430,7 +1439,7 @@ bool RustSdkMatrixClient::adoptLiveSession(
     m_handleGeneration = m_lifecycle.beginSession();
     retireOperationLifecycle(previousGeneration);
     applyMediaStoreKey(ticket.slug);
-    applySearchStoreKeyFor(m_rustHandle, ticket.slug, m_settings, m_storePathOverride);
+    applySearchStoreKey(ticket.slug, m_storePath);
     ensurePollTimer();
 
     const bool routed = m_settings && m_settings->networkRouteConfigured(ticket.userId);
@@ -6804,6 +6813,8 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
         { "room_widgets", matrix::operations::Family::RoomWidgets, "widget_read" },
         { "room_widget_written", matrix::operations::Family::RoomWidgets, "widget_write" },
         { "user_search_result", matrix::operations::Family::Search, "user_search" },
+        { "search_index_stats", matrix::operations::Family::Search, "index_stats" },
+        { "search_index_swept", matrix::operations::Family::Search, "index_sweep" },
         { "user_profile_result", matrix::operations::Family::Rooms, "user_profile" },
         { "mutual_rooms_result", matrix::operations::Family::Rooms, "mutual_rooms" },
         { "member_join_date_result", matrix::operations::Family::Rooms, "member_join_date:" },
@@ -6828,6 +6839,9 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
         "url_preview_result", "gif_response", "gif_download_result",
         "media_ready", "media_failed",
     };
+    if (type == QLatin1String("search_index_swept")
+        && event.value(QStringLiteral("op_id")).toInteger() == 0)
+        return false; // unsolicited gap-fill result
     const WiredTerminal *wired = nullptr;
     for (const WiredTerminal &row : kWired) {
         if (type == QLatin1String(row.type)) {
@@ -7013,6 +7027,13 @@ void RustSdkMatrixClient::dispatchGenericOperationTerminal(
     case matrix::operations::Family::Search:
         if (settled.context.kind == QLatin1String("user_search"))
             Q_EMIT userSearchFinished(opId, ok, {}, false, error);
+        else if (settled.context.kind == QLatin1String("index_stats")
+                 || settled.context.kind == QLatin1String("index_sweep")) {
+            Q_EMIT searchIndexStatusReceived(opId, false, 0, 0,
+                                             QStringLiteral("failed"), error);
+            if (settled.context.kind == QLatin1String("index_sweep"))
+                Q_EMIT searchIndexSwept(opId, 0, 0, 0, 0);
+        }
         break;
     case matrix::operations::Family::Rooms: {
         const QString &kind = settled.context.kind;
@@ -7222,6 +7243,19 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
     }
     if (type == QLatin1String("product_event")) {
         handleProductEvent(event, eventGeneration);
+        return;
+    }
+    if (type == QLatin1String("search_index_rebuild_progress")) {
+        const quint64 op = event.value(QStringLiteral("op_id")).toInteger();
+        const QString kind = event.value(QStringLiteral("kind")).toString();
+        if (m_lifecycle.acceptsActive(eventGeneration)
+            && (kind == QLatin1String("index_stats") || kind == QLatin1String("index_sweep"))
+            && event.value(QStringLiteral("rebuild")).toString() == QLatin1String("rebuilding")
+            && m_operations.progress(op, eventGeneration, matrix::operations::Family::Search,
+                                     { kind }) == matrix::operations::Progress::Accepted) {
+            Q_EMIT searchIndexStatusReceived(op, false, 0, 0,
+                                             QStringLiteral("rebuilding"), QString());
+        }
         return;
     }
     if (routeTypedOperationTerminal(type, event, eventGeneration))
@@ -11461,26 +11495,20 @@ quint64 RustSdkMatrixClient::clearStoredMedia()
 
 quint64 RustSdkMatrixClient::searchIndexStats()
 {
-    if (!m_rustHandle)
-        return 0;
-    const quint64 opId = nextOpId();
-    const QString result = takeRustString(mx_rust_search_index_stats(
-        m_rustHandle, static_cast<unsigned long long>(opId)));
-    if (!result.isEmpty()) {
-        qCWarning(lcRust) << "search index stats rejected";
-        return 0;
-    }
-    return opId;
+    return startLedgerOperation(matrix::operations::Family::Search,
+        { QStringLiteral("index_stats"), {}, {}, 0, 0, QStringLiteral("search_index_stats") },
+        [this](quint64 opId) {
+            return takeRustString(mx_rust_search_index_stats(m_rustHandle, opId));
+        });
 }
 
 quint64 RustSdkMatrixClient::sweepSearchIndex()
 {
-    if (!m_rustHandle)
-        return 0;
-    const quint64 opId = nextOpId();
-    const QString error = takeRustString(mx_rust_search_index_sweep(
-        m_rustHandle, static_cast<unsigned long long>(opId)));
-    return error.isEmpty() ? opId : 0;
+    return startLedgerOperation(matrix::operations::Family::Search,
+        { QStringLiteral("index_sweep"), {}, {}, 0, 0, QStringLiteral("search_index_swept") },
+        [this](quint64 opId) {
+            return takeRustString(mx_rust_search_index_sweep(m_rustHandle, opId));
+        });
 }
 
 quint64 RustSdkMatrixClient::requestRoomSearchCoverage(const QString &roomId)
@@ -15465,12 +15493,28 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
         return true;
     }
     if (type == QLatin1String("search_index_stats")) {
-        Q_EMIT searchIndexStatsReceived(
-            opId(),
-            static_cast<qint64>(
-                event.value(QStringLiteral("messages")).toDouble()),
-            static_cast<qint64>(
-                event.value(QStringLiteral("rooms")).toDouble()));
+        const bool ok =
+            event.value(QStringLiteral("ok")).toBool(true);
+        const qint64 messages = static_cast<qint64>(
+            event.value(QStringLiteral("messages")).toDouble());
+        const qint64 rooms = static_cast<qint64>(
+            event.value(QStringLiteral("rooms")).toDouble());
+        const QString rebuild =
+            event.value(QStringLiteral("rebuild")).toString();
+        const QString category =
+            event.value(QStringLiteral("category")).toString();
+        qCInfo(lcRust) << "search index stats"
+                       << "ok=" << ok
+                       << "messages=" << messages
+                       << "rooms=" << rooms
+                       << "protected=" << event.value(QStringLiteral("protected")).toBool()
+                       << "rebuilt=" << event.value(QStringLiteral("rebuilt")).toBool()
+                       << "rebuild=" << rebuild
+                       << "category=" << category;
+        if (ok)
+            Q_EMIT searchIndexStatsReceived(opId(), messages, rooms);
+        Q_EMIT searchIndexStatusReceived(opId(), ok, messages, rooms,
+                                         rebuild, category);
         return true;
     }
     if (type == QLatin1String("search_index_swept")) {
@@ -15489,6 +15533,14 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
                            << event.value(QStringLiteral("held")).toInt()
                            << "ms="
                            << event.value(QStringLiteral("elapsed_ms")).toInt();
+        }
+        if (opId() != 0 && event.contains(QStringLiteral("rebuild"))) {
+            Q_EMIT searchIndexStatusReceived(opId(),
+                event.value(QStringLiteral("ok")).toBool(),
+                static_cast<qint64>(event.value(QStringLiteral("messages")).toDouble()),
+                static_cast<qint64>(event.value(QStringLiteral("indexed_rooms")).toDouble()),
+                event.value(QStringLiteral("rebuild")).toString(),
+                event.value(QStringLiteral("category")).toString());
         }
         Q_EMIT searchIndexSwept(
             opId(), event.value(QStringLiteral("rooms")).toInt(),

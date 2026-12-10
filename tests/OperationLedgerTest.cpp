@@ -17,6 +17,9 @@
 #ifdef ENABLE_RUST_SDK_BACKEND
 #include "matrix/RustSdkMatrixClient.h"
 #include "matrix_rust.h"
+#include "models/MessageSearchController.h"
+#include "storage/InMemorySecretStore.h"
+#include "storage/StoreKeyCustody.h"
 #endif
 
 namespace {
@@ -155,6 +158,12 @@ QJsonObject callTurnServersResult(quint64 opId, bool ok,
         { QStringLiteral("ttl_seconds"), static_cast<double>(ttlSeconds) },
     };
 }
+
+class SecureMemorySecrets final : public InMemorySecretStore
+{
+public:
+    bool isSecure() const override { return true; }
+};
 
 } // namespace
 
@@ -1107,8 +1116,7 @@ private Q_SLOTS:
         RustSdkMatrixClient client(&settings);
         QTemporaryDir store;
         QVERIFY(store.isValid());
-        client.m_rustHandle = mx_rust_create(store.path().toUtf8().constData());
-        QVERIFY(client.m_rustHandle);
+        QVERIFY(createHandle(client, store.path()));
         const auto cleanup = qScopeGuard([&] {
             mx_rust_destroy(client.m_rustHandle);
             client.m_rustHandle = nullptr;
@@ -1129,37 +1137,153 @@ private Q_SLOTS:
         QCOMPARE(stats.count(), 0);
     }
 
-    void missingProtectedIndexKeyCannotAdmitAPlainSearch()
+    void realSearchIndexStatusReachesModelAndSettlesLedger()
     {
         SettingsManager settings;
         settings.setSecretStore(nullptr);
         RustSdkMatrixClient client(&settings);
         QTemporaryDir store;
         QVERIFY(store.isValid());
-        const QString path = QDir(store.path()).filePath(QStringLiteral("acct/matrix-rust-sdk-store"));
-        client.m_rustHandle = mx_rust_create(path.toUtf8().constData());
-        QVERIFY(client.m_rustHandle);
+        QVERIFY(createHandle(client, store.path()));
         const auto cleanup = qScopeGuard([&] {
-            mx_rust_destroy(client.m_rustHandle);
-            client.m_rustHandle = nullptr;
+            client.releaseRustHandle();
+            QVERIFY(RustSdkMatrixClient::waitForRustRetirement(
+                RustSdkMatrixClient::kStoreCloseBudgetMs));
         });
-        const QByteArray record = R"({"account_record_id":"acct","active_generation":"gen-1","layout_version":1,"stores":{"state":{"mode":"plain"},"event_cache":{"mode":"plain"},"crypto":{"mode":"plain"},"search":{"mode":"sqlcipher-v4-v1","key_id":"00112233445566778899aabbccddeeff"}}})";
-        QFile marker(QDir(path).filePath(QStringLiteral("lightning-store-protection.json")));
-        QVERIFY(marker.open(QIODevice::WriteOnly));
-        QCOMPARE(marker.write(record), qint64(record.size()));
-        marker.close();
-        QVERIFY(takeRust(mx_rust_set_search_store_key(client.m_rustHandle, nullptr, 0, 0)).isEmpty());
-
-        QSignalSpy search(&client, &MatrixClient::localSearchFinished);
-        QSignalSpy stats(&client, &MatrixClient::searchIndexStatsReceived);
-        QCOMPARE(client.localSearch(QStringLiteral("needle"), QString(), 10, 0), 0ull);
-        QCOMPARE(client.searchIndexStats(), 0ull);
+        // The previous plaintext projection is only classified here; without
+        // an SDK source it must not be opened or converted.
+        QFile oldIndex(store.filePath(QStringLiteral("lightning-search.sqlite3")));
+        QVERIFY(oldIndex.open(QIODevice::WriteOnly));
+        QCOMPARE(oldIndex.write("SQLite format 3\0", 16), qint64(16));
+        oldIndex.close();
+        const QByteArray key(32, 'k');
+        QVERIFY(takeRust(mx_rust_set_search_store_key(client.m_rustHandle,
+            reinterpret_cast<const unsigned char *>(key.constData()), 32, 1)).isEmpty());
+        MessageSearchController model;
+        model.setClient(&client);
+        QSignalSpy status(&client, &MatrixClient::searchIndexStatusReceived);
+        model.refreshIndexStats();
+        QCOMPARE(client.m_operations.pending(), 1);
+        const auto drainState = [&] {
+            client.pollRustEvents();
+            return model.indexRebuildState();
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(drainState(), QStringLiteral("pending_source"), 5000);
         QCOMPARE(client.m_operations.pending(), 0);
-        QCOMPARE(search.count(), 0);
-        QCOMPARE(stats.count(), 0);
-        QVERIFY(!QFile::exists(QDir(path).filePath(QStringLiteral("lightning-search.sqlite3"))));
-        QVERIFY(marker.open(QIODevice::ReadOnly));
-        QCOMPARE(marker.readAll(), record);
+        QCOMPARE(status.count(), 1);
+        QVERIFY(oldIndex.open(QIODevice::ReadOnly));
+        QCOMPARE(oldIndex.readAll(), QByteArray("SQLite format 3\0", 16));
+        oldIndex.close();
+
+        // Exercise the real event decoder and ledger with the wire event from
+        // a running worker (the Rust tests cover actual production emission).
+        quint64 admitted = 0;
+        client.m_operationStartForTest = [&admitted](quint64 op) {
+            admitted = op;
+            return QString();
+        };
+        model.refreshIndexStats();
+        QVERIFY(admitted != 0);
+        const quint64 retiredGeneration = client.m_handleGeneration;
+        QJsonObject progress = typedResult(QStringLiteral("search_index_rebuild_progress"), admitted, false);
+        progress.insert(QStringLiteral("kind"), QStringLiteral("index_stats"));
+        progress.insert(QStringLiteral("rebuild"), QStringLiteral("rebuilding"));
+        progress.insert(QStringLiteral("lifecycle"), 1);
+        client.handleRustEvent(progress, retiredGeneration);
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("rebuilding"));
+        QCOMPARE(client.m_operations.pending(), 1);
+        QJsonObject failed = typedResult(QStringLiteral("search_index_stats"), admitted, false);
+        failed.insert(QStringLiteral("rebuild"), QStringLiteral("failed"));
+        failed.insert(QStringLiteral("category"), QStringLiteral("index_unavailable"));
+        client.handleRustEvent(failed, retiredGeneration);
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("failed"));
+        QCOMPARE(client.m_operations.pending(), 0);
+        QCOMPARE(status.count(), 3);
+        client.handleRustEvent(progress, retiredGeneration);
+        client.handleRustEvent(failed, retiredGeneration);
+        QCOMPARE(status.count(), 3);
+
+        model.refreshIndexStats();
+        QJsonObject ready = typedResult(QStringLiteral("search_index_stats"), admitted, true);
+        ready.insert(QStringLiteral("rebuild"), QStringLiteral("ready"));
+        ready.insert(QStringLiteral("messages"), 42);
+        ready.insert(QStringLiteral("rooms"), 3);
+        client.handleRustEvent(ready, retiredGeneration);
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("ready"));
+        QCOMPARE(model.indexedMessages(), qint64(42));
+        QCOMPARE(model.indexedRooms(), qint64(3));
+        QCOMPARE(status.count(), 4);
+        model.refreshIndexStats();
+        client.handleRustEvent(genericOutcome(admitted, QStringLiteral("search"),
+            QStringLiteral("panicked")), retiredGeneration);
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("failed"));
+        QCOMPARE(client.m_operations.pending(), 0);
+        QCOMPARE(status.count(), 5);
+
+        // The same C++ object can adopt a new handle; neither its ledger nor
+        // the model may accept progress from the retired generation.
+        model.refreshIndexStats();
+        progress.insert(QStringLiteral("op_id"), double(admitted));
+        client.releaseRustHandle();
+        QVERIFY(RustSdkMatrixClient::waitForRustRetirement(
+            RustSdkMatrixClient::kStoreCloseBudgetMs));
+        model.setClient(nullptr);
+        model.setClient(&client);
+        QVERIFY(createHandle(client, store.path()));
+        model.refreshIndexStats();
+        client.handleRustEvent(progress, retiredGeneration);
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("unknown"));
+        QCOMPARE(status.count(), 5);
+        QCOMPARE(client.m_operations.pending(), 1);
+        ready.insert(QStringLiteral("op_id"), double(admitted));
+        client.handleRustEvent(ready, client.m_handleGeneration);
+        QCOMPARE(model.indexRebuildState(), QStringLiteral("ready"));
+        QCOMPARE(client.m_operations.pending(), 0);
+        QCOMPARE(status.count(), 6);
+    }
+
+    void freshProtectedAccountCreatesSearchSecretAndKeyedIndex()
+    {
+        SettingsManager settings;
+        SecureMemorySecrets secrets;
+        settings.setSecretStore(&secrets);
+        RustSdkMatrixClient client(&settings);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString path = QDir(root.path()).filePath(
+            QStringLiteral("acct/matrix-rust-sdk-store"));
+        QVERIFY(createHandle(client, path));
+        const auto cleanup = qScopeGuard([&] {
+            client.releaseRustHandle();
+            QVERIFY(RustSdkMatrixClient::waitForRustRetirement(
+                RustSdkMatrixClient::kStoreCloseBudgetMs));
+        });
+        const QString slug = QStringLiteral("acct");
+        const QString owner = QStringLiteral("@rokas:example.org");
+        client.m_openingIdentity.homeserver = QStringLiteral("https://example.org");
+        client.m_openingIdentity.userId = owner;
+        client.m_openingIdentity.slug = slug;
+        client.m_storeProtectionRequested = true;
+        client.applySearchStoreKey(slug, path);
+        namespace stk = matrix::store_key;
+        const stk::AccountBinding binding{ slug, owner };
+        QVERIFY(stk::read(&secrets, binding, stk::StoreKeyKind::Search).state
+                == stk::ResolutionState::Present);
+        QSignalSpy stats(&client, &MatrixClient::searchIndexStatsReceived);
+        QVERIFY(client.searchIndexStats() != 0);
+        QElapsedTimer wait;
+        wait.start();
+        while (stats.count() == 0 && wait.elapsed() < 10000) {
+            client.pollRustEvents();
+            QTest::qWait(10);
+        }
+        QCOMPARE(stats.count(), 1);
+        QFile index(QDir(path).filePath(QStringLiteral("lightning-search.sqlite3")));
+        QVERIFY(index.exists());
+        QVERIFY(index.open(QIODevice::ReadOnly));
+        const QByteArray head = index.read(16);
+        QCOMPARE(head.size(), qint64(16));
+        QVERIFY(head != QByteArray("SQLite format 3\0", 16));
     }
 
     void refusedIndexControlsReturnZeroAfterTeardown()
@@ -1191,8 +1315,7 @@ private Q_SLOTS:
         RustSdkMatrixClient client(&settings);
         QTemporaryDir store;
         QVERIFY(store.isValid());
-        client.m_rustHandle = mx_rust_create(store.path().toUtf8().constData());
-        QVERIFY(client.m_rustHandle);
+        QVERIFY(createHandle(client, store.path()));
         const auto cleanup = qScopeGuard([&] {
             mx_rust_destroy(client.m_rustHandle);
             client.m_rustHandle = nullptr;
@@ -1203,6 +1326,7 @@ private Q_SLOTS:
         client.m_opCounter = 512;
         QSignalSpy progress(&client, &MatrixClient::searchIndexAllProgress);
         QCOMPARE(client.requestIndexAllStatus(), 0ull);
+        QCOMPARE(client.searchIndexStats(), 0ull);
         QCOMPARE(client.m_operations.pending(), 0);
         QCOMPARE(progress.count(), 0);
     }

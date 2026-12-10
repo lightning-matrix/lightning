@@ -2011,6 +2011,9 @@ Q_SIGNALS:
                             const QString &outcome);
     void mediaKeepStateChanged();
     void searchIndexStatsReceived(quint64 opId, qint64 messages, qint64 rooms);
+    void searchIndexStatusReceived(quint64 opId, bool ok, qint64 messages,
+                                   qint64 rooms, const QString &rebuild,
+                                   const QString &category);
     void searchIndexSwept(quint64 opId, int rooms, int written,
                           qint64 messages, qint64 indexedRooms);
     void roomSearchCoverageReceived(quint64 opId, const QString &roomId, const QVariantMap &coverage);

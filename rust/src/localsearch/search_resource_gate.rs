@@ -54,8 +54,8 @@ fn scratch(tag: &str) -> PathBuf {
 
 fn open(dir: &Path, mode: Mode) -> Result<SearchIndex, String> {
     match mode {
-        Mode::Plain => SearchIndex::open_with(dir, &SearchAccess::Plain),
-        Mode::Keyed => SearchIndex::open_with(dir, &SearchAccess::Keyed(key())),
+        Mode::Plain => SearchIndex::open_with(dir, &SearchAccess::Plain, false),
+        Mode::Keyed => SearchIndex::open_with(dir, &SearchAccess::Keyed(key()), true),
     }
 }
 
@@ -453,7 +453,7 @@ fn paired_plain_and_keyed_workload_meets_resource_budgets() {
     let before = fs::read(keyed_dir.join(INDEX_FILE)).unwrap();
     let wrong = SearchKey([0x5b; SEARCH_KEY_BYTES]);
     assert!(
-        SearchIndex::open_with(&keyed_dir, &SearchAccess::Keyed(wrong)).is_err(),
+        SearchIndex::open_with(&keyed_dir, &SearchAccess::Keyed(wrong), true).is_err(),
         "a wrong key opened the keyed index"
     );
     assert_eq!(

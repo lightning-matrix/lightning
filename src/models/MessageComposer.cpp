@@ -256,11 +256,6 @@ void MessageComposer::setClient(MatrixClient *client)
         connect(m_client, &MatrixClient::sendsAbandoned, this, [this] {
             if (std::exchange(m_pendingPollOp, 0) != 0)
                 Q_EMIT pollCreateFinished(false);
-            const auto votes = m_pendingPollVotes;
-            m_pendingPollVotes.clear();
-            for (auto it = votes.cbegin(); it != votes.cend(); ++it)
-                Q_EMIT pollVoteFinished(it.key(), it.value(), false,
-                                        QStringLiteral("abandoned"));
             // The backend handle is gone, so nothing can still read these.
             m_imagePrep.releaseAll();
             int pending = m_attachments->failDispatching();
@@ -281,6 +276,11 @@ void MessageComposer::setClient(MatrixClient *client)
                 qCInfo(lcComposer) << "attachment sends abandoned"
                                    << "pending=" << pending
                                    << "state=failed";
+            const auto votes = m_pendingPollVotes;
+            m_pendingPollVotes.clear();
+            for (auto it = votes.cbegin(); it != votes.cend(); ++it)
+                Q_EMIT pollVoteFinished(it.key(), it.value(), false,
+                                        QStringLiteral("abandoned"));
         });
         connect(m_client, &MatrixClient::roomsChanged, this, [this] {
             if (!m_heldSend.valid || !m_heldSend.persistable)

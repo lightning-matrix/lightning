@@ -99,6 +99,28 @@ wedges it (unreadable/permanent error). Neither state proves the event is
 absent, so the outbox must expose "outcome unknown" rather than "failed" or
 "sent"; only a `SentEvent` or a reconciled event id proves acceptance. The
 server deduplicates by transaction id, so resending the same id is safe.
+A save writes a hidden sibling and only publishes the destination name after
+the whole payload is on disk, so a failed or cancelled write leaves no
+partial file and an account switch drops the write and its completion.
+Interrupted downloads survive a restart as an account-scoped descriptor
+(media id, display name and type; no destination path and no file contents):
+they appear as failed with "Interrupted when Lightning closed. Retrying starts
+the download from the beginning." and Retry makes a new fetch from the start.
+A Save As never replaces an existing file, including the one the dialog
+offered to replace: it may have been swapped while the bytes were fetched or
+staged. The save is published under a free numbered sibling instead. Publication
+uses an atomic create-if-absent primitive: a hard link where available, else
+a no-replace rename (`renameat2(RENAME_NOREPLACE)`/`renameatx_np(RENAME_EXCL)`)
+or a no-replace move on Windows, with no copy fallback; a destination without
+any of them fails rather than risk a partial or symlink-followed write. The
+staged plaintext sibling has a short name independent of the destination (a
+valid long UTF-8 name must not make staging exceed NAME_MAX), lives in the
+chosen directory, is owner-only and is removed on every handled failure or
+cancellation path. A save
+dialog answered after a session or account change is dropped before any item,
+fetch or settings write; pending descriptors are stored only under the account
+that started them, and are restored after an account switch's cache clearing
+without ordering a signed-out account's items into the new view.
 
 ## Attachment routes and source identity
 
@@ -122,7 +144,7 @@ time) or reopens a user path later.
 | Inspected photo | prepared copy under the media scratch root (`reviewedPath`) | owns the reviewed copy | path FFI, `AttachmentSource::File` on the copy |
 | Metadata strip on an ordinary image | temp copy produced at dispatch from `Entry::artifactPath` | strips the reviewed copy | path FFI, `AttachmentSource::File` |
 | Scheduled send | `prepare_scheduled_media` reads `Entry::artifactPath` and uploads while scheduling | reads the reviewed copy at scheduling, not at the delayed send | `mx_rust_prepare_scheduled_media` → `spoiler::prepare_spoiler` |
-| Forward, ordinary media | bytes fetched through `MediaBridge` for that operation | owns bytes | `mx_rust_room_send_attachment_bytes` (`rooms::send_attachment_bytes_to_room` → `RoomSendQueue::send_attachment`, no open timeline needed); fallback `mx_rust_timeline_send_attachment_bytes` |
+| Forward, ordinary media | bytes fetched through `MediaBridge` for that operation | owns bytes | `mx_rust_room_send_attachment_bytes` (`rooms::send_attachment_bytes_to_room`, no open timeline needed); fallback `mx_rust_timeline_send_attachment_bytes` |
 | Forward, spoiler | the same fetched bytes, sent with the spoiler flag | owns bytes | `mx_rust_send_spoiler_media` with an empty path and empty thread root, so `prepare_spoiler` uses the `Data` branch in the target room only |
 | Provider GIF | bytes returned by `GifSendController::onGifDownloadFinished` after `gifDownload` | owns bytes for that operation | `mx_rust_timeline_send_attachment_bytes` or `mx_rust_thread_send_attachment_bytes` |
 | Local or saved GIF | `GifSendController::startLocal` re-reads the app cache by id at send and validates it | bytes read at send from an app-owned cache, not a reviewed file | `mx_rust_timeline_send_attachment_bytes` or `mx_rust_thread_send_attachment_bytes` |

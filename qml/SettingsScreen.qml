@@ -7105,11 +7105,10 @@ Item {
                                         + "text on this device only, in this "
                                         + "account's own folder, and it is "
                                         + "deleted when the account is "
-                                        + "removed. It is not encrypted on "
-                                        + "disk — nor is the Matrix SDK's own "
-                                        + "message store beside it — so your "
-                                        + "device's disk encryption is what "
-                                        + "protects both.")
+                                        + "removed. Until the index is encrypted, "
+                                        + "its on-disk message text may remain "
+                                        + "readable. Device disk encryption is "
+                                        + "still recommended.")
                                     color: AppTheme.stormTextSecondary
                                     font.pixelSize: AppTheme.settingsHintSize
                                 }
@@ -7123,9 +7122,19 @@ Item {
                                         lineHeight: AppTheme.lineHeightBody
                                         lineHeightMode: Text.ProportionalHeight
                                         textFormat: Text.PlainText
-                                        text: qsTr("%n message(s) indexed",
-                                                   "",
-                                                   app.messageSearch.indexedMessages)
+                                        text: {
+                                            const state = app.messageSearch.indexRebuildState
+                                            if (state === "locked")
+                                                return qsTr("Search index is locked")
+                                            if (state === "pending_source")
+                                                return qsTr("Waiting for the message store to rebuild the search index")
+                                            if (state === "rebuilding")
+                                                return qsTr("Rebuilding the search index")
+                                            if (state === "failed")
+                                                return qsTr("Search index is unavailable")
+                                            return qsTr("%n message(s) indexed", "",
+                                                        app.messageSearch.indexedMessages)
+                                        }
                                         color: AppTheme.stormText
                                         font.pixelSize: AppTheme.settingsHintSize
                                     }
