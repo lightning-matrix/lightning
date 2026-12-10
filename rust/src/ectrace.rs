@@ -3,6 +3,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Once, OnceLock};
 use std::time::Duration;
 
+use serde_json::json;
+
 use matrix_sdk::ruma::{events::relation::RelationType, EventId, OwnedEventId, RoomId};
 use matrix_sdk_base::cross_process_lock::CrossProcessLockGeneration;
 use matrix_sdk_base::event_cache::store::EventCacheStore;
@@ -13,6 +15,7 @@ use matrix_sdk_base::linked_chunk::{
 };
 
 pub(crate) const ENV: &str = "LIGHTNING_EVENTCACHE_TRACE";
+pub(crate) const TIMELINE_ENV: &str = "LIGHTNING_TIMELINE_CACHE_TRACE";
 const PERIOD: Duration = Duration::from_secs(5);
 const TOP_KEYS: usize = 8;
 const KEYS_KEPT: usize = 4096;
@@ -181,6 +184,19 @@ impl Stats {
 pub(crate) fn global() -> Arc<Stats> {
     static STATS: OnceLock<Arc<Stats>> = OnceLock::new();
     Arc::clone(STATS.get_or_init(|| Arc::new(Stats::default())))
+}
+
+/// Separate from the store-read accounting: one line per room open and per
+/// backward page, naming where the rows came from.
+pub(crate) fn timeline_enabled() -> bool {
+    static ENABLED: OnceLock<bool> = OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        std::env::var_os(TIMELINE_ENV).is_some() || std::env::var_os(ENV).is_some()
+    })
+}
+
+pub(crate) fn timeline_trace(events: &crate::EventQueueRef, line: String) {
+    crate::enqueue(events, json!({ "type": "rust_trace", "line": line }));
 }
 
 fn redact(id: &str) -> String {
@@ -442,6 +458,21 @@ pub(crate) fn start_if_enabled(client: &matrix_sdk::Client, events: crate::Event
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn timeline_traces_are_enqueued_only_on_the_supplied_queue() {
+        let a = Arc::new(Mutex::new(std::collections::VecDeque::new()));
+        let b = Arc::new(Mutex::new(std::collections::VecDeque::new()));
+        timeline_trace(&a, "timeline-cache open room=hash-a".to_owned());
+        timeline_trace(&b, "timeline-cache page room=hash-b".to_owned());
+        timeline_trace(&a, "timeline-cache page room=hash-a".to_owned());
+        let a = a.lock().unwrap();
+        let b = b.lock().unwrap();
+        assert_eq!(a.len(), 2);
+        assert_eq!(b.len(), 1);
+        assert!(a.iter().all(|line| line.contains("hash-a")));
+        assert!(b.iter().all(|line| line.contains("hash-b")));
+    }
 
     #[test]
     fn a_trace_line_names_the_calls_and_the_most_repeated_keys() {

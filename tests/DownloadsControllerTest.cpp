@@ -1477,6 +1477,57 @@ private Q_SLOTS:
         QVERIFY(f.bridge->savingKeys().isEmpty());
     }
 
+    void anUnreadablePendingListIsDroppedWithoutARetryLoop()
+    {
+        QTemporaryDir dir;
+        Fixture f(dir.path());
+        f.settings->setAccountScopedValueFor(
+            QString(), kPendingDownloads,
+            QStringLiteral("{ this is not a pending array"));
+
+        DownloadsController resumed(f.bridge.get(), f.chooser.get(),
+                                    f.launcher.get(),
+                                    DownloadsController::Sandbox{});
+        resumed.setSettings(f.settings.get());
+        resumed.setDefaultFolderProvider([&dir] { return dir.path(); });
+
+        QVERIFY(resumed.items().isEmpty());
+        QCOMPARE(f.client.fetches.size(), 0);
+        resumed.restoreForCurrentAccount();
+        QVERIFY(resumed.items().isEmpty());
+        QCOMPARE(f.client.fetches.size(), 0);
+    }
+
+    void aRefusedSaveIsRetriedOnlyWhenTheUserAsks()
+    {
+        QTemporaryDir dir;
+        Fixture f(dir.path());
+        f.downloads->download(QStringLiteral("$locked"),
+                              QStringLiteral("locked.pdf"),
+                              QStringLiteral("application/pdf"));
+        QCOMPARE(f.client.fetches.size(), 1);
+        f.client.fail(f.client.fetches.first().opId,
+                      QStringLiteral("forbidden"));
+        QTRY_COMPARE(f.downloads->items().value(0).toMap()
+                         .value(QStringLiteral("state")).toString(),
+                     QStringLiteral("failed"));
+        QCOMPARE(f.client.fetches.size(), 1);
+        QCOMPARE(QDir(dir.path()).entryList(QDir::AllEntries | QDir::Hidden
+                                            | QDir::NoDotAndDotDot),
+                 QStringList());
+
+        const int id = f.downloads->items().value(0).toMap()
+                           .value(QStringLiteral("id")).toInt();
+        f.downloads->retry(id);
+        QTRY_COMPARE(f.client.fetches.size(), 2);
+        f.client.succeed(f.client.fetches.at(1).opId, QByteArray("pdf"));
+        QTRY_COMPARE(f.downloads->items().value(0).toMap()
+                         .value(QStringLiteral("state")).toString(),
+                     QStringLiteral("done"));
+        QCOMPARE(readFile(dir.path() + QStringLiteral("/locked.pdf")),
+                 QByteArray("pdf"));
+    }
+
     void aFailedRetryPersistsUntilTheDestinationReturns()
     {
         QTemporaryDir dir;

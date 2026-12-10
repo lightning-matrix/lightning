@@ -186,6 +186,18 @@ QList<TimelineEvent> MockMatrixClient::timeline(const QString &roomId) const
     return m_timelines.value(roomId);
 }
 
+int MockMatrixClient::timelineResetCachedItems(const QString &roomId) const
+{
+    Q_UNUSED(roomId);
+    return m_resetCachedItemsForTest;
+}
+
+quint64 MockMatrixClient::timelineResetOpenId(const QString &roomId) const
+{
+    Q_UNUSED(roomId);
+    return m_resetOpenIdForTest;
+}
+
 QString MockMatrixClient::displayNameFor(const QString &roomId,
                                          const QString &userId) const
 {
@@ -3314,6 +3326,8 @@ void MockMatrixClient::resetTimelineForTest(const QString &roomId,
             r.paginationExhausted = paginationPages <= 0;
     }
     Q_EMIT timelineReset(roomId);
+    m_resetCachedItemsForTest = 0;
+    m_resetOpenIdForTest = 0;
     Q_EMIT paginationStateChanged(roomId);
 }
 

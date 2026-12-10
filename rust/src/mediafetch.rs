@@ -91,7 +91,9 @@ pub(crate) fn classify_media_error(err: &matrix_sdk::Error) -> &'static str {
         Some(code) if (500..600).contains(&code) => "server_error",
         Some(429) => "rate_limited",
         Some(400) => "bad_request",
+        Some(401) => "unauthorized",
         Some(403) => "forbidden",
+        Some(413) => "too_large",
         Some(404) if matches!(err.client_api_error_kind(), Some(ErrorKind::Unrecognized)) => {
             "unrecognized"
         }
@@ -1123,6 +1125,252 @@ mod tests {
         .await
         .expect("bounded");
         assert!(a.is_ok() && b.is_ok());
+    }
+
+    async fn media_downloads(server: &MatrixMockServer) -> usize {
+        server
+            .server()
+            .received_requests()
+            .await
+            .expect("recording")
+            .iter()
+            .filter(|request| request.url.path().contains("/media/download/"))
+            .count()
+    }
+
+    #[tokio::test]
+    async fn rel_t05_a_429_with_retry_after_is_one_bounded_attempt() {
+        use std::io::{Read, Write};
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+        use matrix_sdk::{authentication::matrix::MatrixSession, store::RoomLoadSettings};
+
+        struct Server {
+            stop: Arc<AtomicBool>,
+            worker: Option<std::thread::JoinHandle<()>>,
+        }
+        impl Drop for Server {
+            fn drop(&mut self) {
+                self.stop.store(true, Ordering::SeqCst);
+                if let Some(worker) = self.worker.take() {
+                    worker.join().expect("HTTP fixture stopped");
+                }
+            }
+        }
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let homeserver = format!("http://{}", listener.local_addr().unwrap());
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&attempts);
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = Arc::clone(&stop);
+        let worker = std::thread::spawn(move || {
+            while !stopped.load(Ordering::SeqCst) {
+                let mut stream = match listener.accept() {
+                    Ok((stream, _)) => stream,
+                    Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(Duration::from_millis(5));
+                        continue;
+                    }
+                    Err(err) => panic!("HTTP fixture accept: {err}"),
+                };
+                stream.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+                stream.set_write_timeout(Some(Duration::from_secs(1))).unwrap();
+                let mut head = Vec::new();
+                let mut bytes = [0; 1024];
+                while !head.windows(4).any(|w| w == b"\r\n\r\n") && head.len() < 16384 {
+                    match stream.read(&mut bytes) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => head.extend_from_slice(&bytes[..n]),
+                    }
+                }
+                let head = String::from_utf8_lossy(&head);
+                let path = head.split_whitespace().nth(1).unwrap_or("");
+                let (status, body, retry) = if path.contains("/media/download/") {
+                    count.fetch_add(1, Ordering::SeqCst);
+                    ("429 Too Many Requests",
+                     r#"{"errcode":"M_LIMIT_EXCEEDED","error":"wait","retry_after_ms":120000}"#,
+                     "Retry-After: 120\r\n")
+                } else if path.starts_with("/_matrix/client/versions") {
+                    ("200 OK", r#"{"versions":["v1.11"]}"#, "")
+                } else {
+                    ("200 OK", "{}", "")
+                };
+                let reply = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\n{retry}Connection: close\r\nContent-Length: {}\r\n\r\n{body}", body.len());
+                let _ = stream.write_all(reply.as_bytes());
+            }
+        });
+        let _server = Server { stop, worker: Some(worker) };
+        let client = Client::builder().homeserver_url(&homeserver)
+            .request_config(RequestConfig::new()).build().await.unwrap();
+        client.matrix_auth().restore_session(
+            MatrixSession {
+                meta: matrix_sdk::SessionMeta {
+                    user_id: "@rate-limit:example.org".try_into().unwrap(),
+                    device_id: "TESTDEVICE".into(),
+                },
+                tokens: matrix_sdk::SessionTokens {
+                    access_token: "synthetic-test-token".to_owned(),
+                    refresh_token: None,
+                },
+            }, RoomLoadSettings::default(),
+        ).await.unwrap();
+        let request = MediaRequestParameters {
+            source: MediaSource::Plain(mxc_uri!("mxc://rate-limit.example/Wait").to_owned()),
+            format: MediaFormat::File,
+        };
+        let err = tokio::time::timeout(BOUND,
+            get_media_content_bounded(&client, &request, false, BOUND))
+            .await.expect("Retry-After must not hold the fetch slot").expect_err("429");
+        assert_eq!(failure_status(&err), Some(429));
+        assert_eq!(failure_category(&err), "rate_limited");
+        assert!(matches!(err.client_api_error_kind(), Some(ErrorKind::LimitExceeded(data))
+            if data.retry_after.is_some()));
+        assert_eq!(attempts.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn rel_t05_an_expired_token_is_unauthorized_not_a_network_blip() {
+        let (server, client) = authed_server().await;
+        server
+            .mock_authed_media_download()
+            .error_unknown_token(true)
+            .expect(1)
+            .mount()
+            .await;
+        let request = file_request("Expired");
+        let err = get_media_content_bounded(&client, &request, false, BOUND)
+            .await
+            .expect_err("the 401 is a refusal");
+        assert_eq!(failure_status(&err), Some(401));
+        assert_eq!(failure_category(&err), "unauthorized");
+        assert_eq!(media_downloads(&server).await, 1, "the 401 was retried");
+    }
+
+    #[tokio::test]
+    async fn rel_t05_a_wrong_digest_is_a_decryption_failure_not_a_network_blip() {
+        let (server, client) = authed_server().await;
+        server
+            .mock_authed_media_download()
+            .ok_image()
+            .expect(1)
+            .named("ciphertext")
+            .mount()
+            .await;
+        let request = encrypted_request("mxc://remote.example/WrongDigest", K1);
+        let err = get_media_content_bounded(&client, &request, false, BOUND)
+            .await
+            .expect_err("the mock bytes do not carry the file's hash");
+        assert_eq!(failure_status(&err), None, "the server answered 200");
+        assert_eq!(failure_category(&err), "decryption_failed");
+        assert_eq!(media_downloads(&server).await, 1, "the bad digest was refetched");
+    }
+
+    #[tokio::test]
+    async fn rel_t05_a_413_is_too_large_and_asked_once() {
+        let (server, client) = authed_server().await;
+        server
+            .mock_authed_media_download()
+            .error_too_large()
+            .expect(1)
+            .mount()
+            .await;
+        let request = file_request("Huge");
+        let err = get_media_content_bounded(&client, &request, false, BOUND)
+            .await
+            .expect_err("413 is a refusal");
+        assert_eq!(failure_status(&err), Some(413));
+        assert_eq!(failure_category(&err), "too_large");
+        assert_eq!(media_downloads(&server).await, 1, "the 413 was retried");
+    }
+
+    #[test]
+    fn rel_t05_refusal_statuses_do_not_depend_on_the_error_message() {
+        use matrix_sdk::ruma::api::error::{
+            Error as ApiError, ErrorBody, FromHttpResponseError, StandardErrorBody,
+        };
+        for (status, expected) in [(401, "unauthorized"), (413, "too_large")] {
+            let api = ApiError::new(
+                matrix_sdk::reqwest::StatusCode::from_u16(status).unwrap(),
+                ErrorBody::Standard(StandardErrorBody::new(
+                    ErrorKind::Unknown, "refused".to_owned())),
+            );
+            let err: matrix_sdk::Error = matrix_sdk::HttpError::from(
+                FromHttpResponseError::Server(matrix_sdk::RumaApiError::MatrixError(api)),
+            ).into();
+            assert_eq!(failure_status(&err), Some(status));
+            assert_eq!(failure_category(&err), expected);
+        }
+    }
+
+    #[tokio::test]
+    async fn rel_t05_a_removed_source_stops_after_one_not_found() {
+        let (server, client) = authed_server().await;
+        let request = file_request("Gone");
+        let err = get_media_content_bounded(&client, &request, false, BOUND)
+            .await
+            .expect_err("the mock's default answer is 404");
+        assert_eq!(failure_status(&err), Some(404));
+        assert_eq!(failure_category(&err), "not_found");
+        assert_eq!(media_downloads(&server).await, 1, "the 404 was retried");
+    }
+
+    fn encrypted_request_for(
+        url: &str,
+        plaintext: &[u8],
+    ) -> (MediaRequestParameters, Vec<u8>) {
+        use std::io::Read;
+        let mut cursor = std::io::Cursor::new(plaintext.to_vec());
+        let mut encryptor = matrix_sdk_base::crypto::AttachmentEncryptor::new(&mut cursor);
+        let mut ciphertext = Vec::new();
+        encryptor.read_to_end(&mut ciphertext).expect("encrypt");
+        let mut value = serde_json::to_value(encryptor.finish()).expect("info");
+        value["url"] = serde_json::json!(url);
+        let file: matrix_sdk::ruma::events::room::EncryptedFile =
+            serde_json::from_value(value).expect("a valid encrypted file");
+        (
+            MediaRequestParameters {
+                source: MediaSource::Encrypted(Box::new(file)),
+                format: MediaFormat::File,
+            },
+            ciphertext,
+        )
+    }
+
+    #[tokio::test]
+    async fn rel_t05_plain_and_encrypted_on_one_mxc_deliver_their_own_bytes() {
+        let (server, client) = authed_server().await;
+        let plaintext = b"the encrypted payload's bytes";
+        let (encrypted, ciphertext) =
+            encrypted_request_for("mxc://remote.example/Shared", plaintext);
+        server
+            .mock_authed_media_download()
+            .ok_bytes(ciphertext.clone())
+            .expect(2)
+            .named("same mxc")
+            .mount()
+            .await;
+        let plain = file_request("Shared");
+        let (plain_bytes, encrypted_bytes) = tokio::time::timeout(BOUND, async {
+            tokio::join!(
+                get_media_content_shared(&client, &plain, false, BOUND),
+                get_media_content_shared(&client, &encrypted, false, BOUND),
+            )
+        })
+        .await
+        .expect("bounded");
+        assert_eq!(
+            plain_bytes.expect("plain op"),
+            ciphertext,
+            "the plain request received the encrypted request's plaintext"
+        );
+        assert_eq!(
+            encrypted_bytes.expect("encrypted op"),
+            plaintext,
+            "the encrypted request shared the plain request's bytes"
+        );
+        assert_eq!(media_downloads(&server).await, 2, "one download per identity");
     }
 
     fn store_fault() -> matrix_sdk::Error {

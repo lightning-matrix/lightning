@@ -760,6 +760,14 @@ void TimelineModel::setRoomId(const QString &roomId)
         return;
     m_roomId = roomId;
     m_realRoomId = MatrixClient::threadTimelineRoomId(roomId);
+    if (m_resetOpenId != 0) {
+        m_resetOpenId = 0;
+        Q_EMIT resetOpenIdChanged();
+    }
+    if (m_resetCachedItems != 0) {
+        m_resetCachedItems = 0;
+        Q_EMIT resetCachedItemsChanged();
+    }
     Q_EMIT roomIdChanged();
     endSearch();
     m_spoilersRevealed.clear();
@@ -3065,6 +3073,16 @@ void TimelineModel::onTimelineReset(const QString &roomId)
 {
     if (roomId != m_roomId)
         return;
+    const qulonglong openId = m_client ? m_client->timelineResetOpenId(roomId) : 0;
+    if (m_resetOpenId != openId) {
+        m_resetOpenId = openId;
+        Q_EMIT resetOpenIdChanged();
+    }
+    const int cachedItems = m_client ? m_client->timelineResetCachedItems(roomId) : 0;
+    if (m_resetCachedItems != cachedItems) {
+        m_resetCachedItems = cachedItems;
+        Q_EMIT resetCachedItemsChanged();
+    }
     reload();
 }
 
