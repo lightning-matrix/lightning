@@ -526,7 +526,7 @@ mod tests {
     }
 
     #[test]
-    fn a_spoiler_caption_room_mention_obeys_the_notification_permission() {
+    fn typed_room_caption_in_a_spoiler_obeys_the_notification_permission() {
         for (caption, allowed, expected) in [
             ("@room look", true, Some(json!({ "room": true }))),
             ("@room look", false, None),

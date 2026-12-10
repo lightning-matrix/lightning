@@ -9347,7 +9347,7 @@ mod tests {
     }
 
     #[test]
-    fn a_typed_room_mention_in_a_caption_is_a_room_mention_only_with_permission() {
+    fn typed_room_caption_needs_permission_and_boundaries() {
         for (caption, allowed, expected) in [
             ("@room bring coffee", true, true),
             ("@room bring coffee", false, false),

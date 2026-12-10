@@ -339,6 +339,7 @@ private Q_SLOTS:
                                    bool accepted, const QString &transactionId);
 
 private:
+    friend class AttachmentQueueTest;
     void onEventRedacted(const QString &roomId, const QString &eventId);
     void dropRemovedTarget(const QString &eventId);
     void updateCanSend();
