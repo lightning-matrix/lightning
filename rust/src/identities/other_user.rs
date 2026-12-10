@@ -477,7 +477,7 @@ mod tests {
     fn timeline_lifecycle_ffi_reports_the_registry_lifecycle() {
         let bridge = RustClient::new(PathBuf::new()).unwrap();
         let raw = unsafe {
-            crate::mx_rust_timeline_lifecycle(bridge as *const RustClient as *mut c_void)
+            crate::mx_rust_timeline_lifecycle(&bridge as *const RustClient as *mut c_void)
         };
         let text = unsafe { take(raw) };
         assert_eq!(
