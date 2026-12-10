@@ -1621,6 +1621,14 @@ char *mx_rust_stickers_edit_pack(void *client,
                                  const char *arg_a,
                                  const char *arg_b,
                                  unsigned long long op_id);
+/* Apply collected room-pack edits and uploads with one fresh read and one
+ * state event; answers on "sticker_pack_edit_result". */
+char *mx_rust_stickers_save_room_pack(void *client,
+                                      const char *room_id,
+                                      const char *state_key,
+                                      const char *ns,
+                                      const char *payload_json,
+                                      unsigned long long op_id);
 char *mx_rust_stickers_add_to_user_pack(void *client,
                                         const char *shortcode,
                                         const char *url,
