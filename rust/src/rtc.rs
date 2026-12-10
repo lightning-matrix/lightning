@@ -2636,11 +2636,13 @@ pub(crate) fn request_session(
     let client = require_client(bridge)?;
     let room = joined_room(&client, &room_id)?;
     let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
     let bridge_id = bridge.bridge_id;
     let admission = current_media_key_admission(bridge_id);
-    bridge.spawn_room_action(async move {
+    if !bridge.spawn_correlated_action_emitting(
+        crate::opoutcome::Family::Calls, op_id, async move {
         let now = now_ms();
         let session = read_session(&room, now, prefer_server).await;
         if !timelines.lifecycle_current(lifecycle) {
@@ -2667,11 +2669,13 @@ pub(crate) fn request_session(
         let mut payload = session_payload(&room_id, &session);
         payload["op_id"] = json!(op_id);
         payload["lifecycle"] = json!(lifecycle);
-        enqueue(&events, payload);
+        crate::enqueue_terminal_routed(&terminal, None, None, payload);
         for install in admitted {
             enqueue(&events, media_key_received_payload(lifecycle, &install));
         }
-    });
+    }) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -2681,13 +2685,14 @@ pub(crate) fn request_transports(
     op_id: u64,
 ) -> Result<(), String> {
     let client = require_client(bridge)?;
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
     let room = joined_room(&client, &room_id).ok();
     let store_path = bridge.store_path.clone();
 
-    bridge.spawn_room_action(async move {
+    if !bridge.spawn_correlated_action_emitting(
+        crate::opoutcome::Family::Calls, op_id, async move {
         let advertised = match transports_endpoint::get(&client, &store_path, DISCOVERY_TIMEOUT)
             .await
         {
@@ -2742,7 +2747,7 @@ pub(crate) fn request_transports(
                 account, connection_generation, None);
         }
 
-        enqueue(&events, json!({
+        crate::enqueue_terminal_routed(&terminal, None, None, json!({
             "type": "rtc_transports",
             "op_id": op_id,
             "lifecycle": lifecycle,
@@ -2760,7 +2765,9 @@ pub(crate) fn request_transports(
                     .map(LivekitTransport::to_json).collect::<Vec<_>>(),
             },
         }));
-    });
+    }) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -3180,9 +3187,9 @@ fn enqueue_membership_result(
 ) {
     let Ok(mut map) = operations.lock() else { return };
     if map.settle(key, operation) {
-        enqueue(events, value);
+        crate::enqueue_terminal_routed(events, None, None, value);
     } else {
-        enqueue(events, cancelled);
+        crate::enqueue_terminal_routed(events, None, None, cancelled);
     }
 }
 
@@ -3454,9 +3461,13 @@ pub(crate) fn publish_membership(
 ) -> Result<(), String> {
     if let Some(category) = unsupported_protocol_category(protocol) {
         let lifecycle = bridge.timelines.lifecycle();
-        enqueue(&bridge.events, membership_published_event(
-            lifecycle, &room_id, op_id, false, category,
-            "", "", "", false));
+        if !bridge.emit_correlated_terminal(
+            crate::opoutcome::Family::Calls, op_id,
+            membership_published_event(
+                lifecycle, &room_id, op_id, false, category,
+                "", "", "", false)) {
+            return Err("the operation queue is busy".to_owned());
+        }
         return Ok(());
     }
 
@@ -3465,9 +3476,13 @@ pub(crate) fn publish_membership(
         Ok(room) => room,
         Err(_) => {
             let lifecycle = bridge.timelines.lifecycle();
-            enqueue(&bridge.events, membership_published_event(
-                lifecycle, &room_id, op_id, false, "not_joined",
-                "", "", "", false));
+            if !bridge.emit_correlated_terminal(
+                crate::opoutcome::Family::Calls, op_id,
+                membership_published_event(
+                    lifecycle, &room_id, op_id, false, "not_joined",
+                    "", "", "", false)) {
+                return Err("the operation queue is busy".to_owned());
+            }
             return Ok(());
         }
     };
@@ -3518,17 +3533,21 @@ pub(crate) fn publish_membership(
     if !accept_membership_operation(
         &bridge.rtc_membership_operations, &publish_key, op_id, write)
     {
-        enqueue(&bridge.events,
-                cancelled_publish_event(lifecycle, &room_id, op_id));
+        if !bridge.emit_correlated_terminal(
+            crate::opoutcome::Family::Calls, op_id,
+            cancelled_publish_event(lifecycle, &room_id, op_id)) {
+            return Err("the operation queue is busy".to_owned());
+        }
         return Ok(());
     }
 
     let delays = Arc::clone(&bridge.rtc_membership_delays);
     let operations = Arc::clone(&bridge.rtc_membership_operations);
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
 
-    bridge.spawn_room_action(async move {
+    if !bridge.spawn_correlated_action_emitting(
+        crate::opoutcome::Family::Calls, op_id, async move {
         if !timelines.lifecycle_current(lifecycle) { return; }
         let selection = if multi_sfu {
             FocusSelection::MultiSfu
@@ -3540,7 +3559,7 @@ pub(crate) fn publish_membership(
         if !timelines.lifecycle_current(lifecycle) { return; }
         let is_refresh = membership_published_in_this_process(&publish_key);
         if !membership_operation_current(&operations, &publish_key, op_id) {
-            enqueue(&events,
+            crate::enqueue_terminal_routed(&terminal, None, None,
                     cancelled_publish_event(lifecycle, &room_id, op_id));
             return;
         }
@@ -3555,7 +3574,7 @@ pub(crate) fn publish_membership(
             Ok(id) => id,
             Err(category) => {
                 let indeterminate = publish_failure_is_indeterminate(&category);
-                enqueue_membership_result(&operations, &events, &publish_key,
+                enqueue_membership_result(&operations, &terminal, &publish_key,
                     op_id, membership_published_event(
                         lifecycle, &room_id, op_id, false, &category,
                         "", &previous_delay, "", indeterminate),
@@ -3591,7 +3610,7 @@ pub(crate) fn publish_membership(
                     // write.
                     if !timelines.lifecycle_current(lifecycle) { return; }
                     enqueue_membership_result(
-                        &operations, &events, &publish_key, op_id,
+                        &operations, &terminal, &publish_key, op_id,
                         cancelled_publish_event(lifecycle, &room_id, op_id),
                         cancelled_publish_event(lifecycle, &room_id, op_id));
                     return;
@@ -3622,7 +3641,7 @@ pub(crate) fn publish_membership(
                     // restore the identity the repair replaced.
                     if !timelines.lifecycle_current(lifecycle) { return; }
                     enqueue_membership_result(
-                        &operations, &events, &publish_key, op_id,
+                        &operations, &terminal, &publish_key, op_id,
                         cancelled_publish_event(lifecycle, &room_id, op_id),
                         cancelled_publish_event(lifecycle, &room_id, op_id));
                     return;
@@ -3660,7 +3679,7 @@ pub(crate) fn publish_membership(
 
         if !timelines.lifecycle_current(lifecycle) { return; }
         if !membership_operation_current(&operations, &publish_key, op_id) {
-            enqueue(&events,
+            crate::enqueue_terminal_routed(&terminal, None, None,
                     cancelled_publish_event(lifecycle, &room_id, op_id));
             return;
         }
@@ -3711,7 +3730,7 @@ pub(crate) fn publish_membership(
             clear_membership_fresh_identity(&operations, &publish_key, op_id);
         }
         if !membership_operation_current(&operations, &publish_key, op_id) {
-            enqueue(&events,
+            crate::enqueue_terminal_routed(&terminal, None, None,
                     cancelled_publish_event(lifecycle, &room_id, op_id));
             return;
         }
@@ -3802,12 +3821,14 @@ pub(crate) fn publish_membership(
             return;
         }
         let indeterminate = !ok && publish_failure_is_indeterminate(&category);
-        enqueue_membership_result(&operations, &events, &publish_key, op_id,
+        enqueue_membership_result(&operations, &terminal, &publish_key, op_id,
             membership_published_event(
                 lifecycle, &room_id, op_id, ok, &category, &event_id,
                 &delay_id, &delayed_category, indeterminate),
             cancelled_publish_event(lifecycle, &room_id, op_id));
-    });
+    }) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -4084,20 +4105,24 @@ pub(crate) fn retract_membership(
         &bridge.rtc_membership_operations, &publish_key, op_id,
         MembershipWrite::Leave)
     {
-        enqueue(&bridge.events,
-                cancelled_retract_event(lifecycle, &room_id, op_id));
+        if !bridge.emit_correlated_terminal(
+            crate::opoutcome::Family::Calls, op_id,
+            cancelled_retract_event(lifecycle, &room_id, op_id)) {
+            return Err("the operation queue is busy".to_owned());
+        }
         return Ok(());
     }
 
     let delays = Arc::clone(&bridge.rtc_membership_delays);
     let operations = Arc::clone(&bridge.rtc_membership_operations);
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
 
-    bridge.spawn_room_action(async move {
+    if !bridge.spawn_correlated_action_emitting(
+        crate::opoutcome::Family::Calls, op_id, async move {
         let mut registry = delays.lock().await;
         if !membership_operation_current(&operations, &publish_key, op_id) {
-            enqueue(&events,
+            crate::enqueue_terminal_routed(&terminal, None, None,
                     cancelled_retract_event(lifecycle, &room_id, op_id));
             return;
         }
@@ -4133,7 +4158,7 @@ pub(crate) fn retract_membership(
             clear_membership_fresh_identity(&operations, &publish_key, op_id);
         }
         enqueue_membership_result(
-            &operations, &events, &publish_key, op_id,
+            &operations, &terminal, &publish_key, op_id,
             json!({
                 "type": "rtc_membership_retracted",
                 "op_id": op_id,
@@ -4143,7 +4168,9 @@ pub(crate) fn retract_membership(
                 "category": category,
             }),
             cancelled_retract_event(lifecycle, &room_id, op_id));
-    });
+    }) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -4164,10 +4191,11 @@ fn update_delayed(
         "cancel" => UpdateAction::Cancel,
         _ => return Err("unknown delayed action".to_owned()),
     };
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    bridge.spawn_room_action(async move {
+    if !bridge.spawn_correlated_action_emitting(
+        crate::opoutcome::Family::Calls, op_id, async move {
         let request =
             update_delayed_event::unstable::Request::new(delay_id, action);
         let result =
@@ -4182,14 +4210,16 @@ fn update_delayed(
             }
             Err(_) => (false, "network".to_owned()),
         };
-        enqueue(&events, json!({
+        crate::enqueue_terminal_routed(&terminal, None, None, json!({
             "type": "rtc_delayed_updated",
             "op_id": op_id,
             "lifecycle": lifecycle,
             "ok": ok,
             "category": category,
         }));
-    });
+    }) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -4211,7 +4241,7 @@ pub(crate) fn set_hand_raised(
 
     let client = require_client(bridge)?;
     let room = joined_room(&client, &room_id)?;
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
 
@@ -4225,33 +4255,40 @@ pub(crate) fn set_hand_raised(
             target,
             HAND_RAISED_KEY.to_owned(),
         ));
-        bridge.spawn_room_action(async move {
-            let result =
-                tokio::time::timeout(HAND_TIMEOUT, room.send(content)).await;
-            if !timelines.lifecycle_current(lifecycle) {
-                return;
-            }
-            let (ok, category, event_id) = match result {
-                Ok(Ok(sent)) => {
-                    (true, String::new(), sent.response.event_id.to_string())
+        if !bridge.spawn_correlated_action(
+            "rtc_hand_raise",
+            crate::opoutcome::Family::Calls,
+            op_id,
+            async move {
+                let result =
+                    tokio::time::timeout(HAND_TIMEOUT, room.send(content)).await;
+                if !timelines.lifecycle_current(lifecycle) {
+                    return;
                 }
-                Ok(Err(err)) => (
-                    false,
-                    classify_room_error(&err.to_string()).to_owned(),
-                    String::new(),
-                ),
-                Err(_) => (false, "network".to_owned(), String::new()),
-            };
-            enqueue(&events, json!({
-                "type": "rtc_hand_result",
-                "op_id": op_id,
-                "lifecycle": lifecycle,
-                "ok": ok,
-                "raised": true,
-                "category": category,
-                "event_id": event_id,
-            }));
-        });
+                let (ok, category, event_id) = match result {
+                    Ok(Ok(sent)) => {
+                        (true, String::new(), sent.response.event_id.to_string())
+                    }
+                    Ok(Err(err)) => (
+                        false,
+                        classify_room_error(&err.to_string()).to_owned(),
+                        String::new(),
+                    ),
+                    Err(_) => (false, "network".to_owned(), String::new()),
+                };
+                crate::enqueue_terminal_routed(&terminal, None, None, json!({
+                    "type": "rtc_hand_result",
+                    "op_id": op_id,
+                    "lifecycle": lifecycle,
+                    "ok": ok,
+                    "raised": true,
+                    "category": category,
+                    "event_id": event_id,
+                }));
+            },
+        ) {
+            return Err("the operation queue is busy".to_owned());
+        }
         return Ok(());
     }
 
@@ -4260,32 +4297,39 @@ pub(crate) fn set_hand_raised(
             .map_err(|_| "invalid reaction event id".to_owned())?,
         None => return Err("no raised hand to lower".to_owned()),
     };
-    bridge.spawn_room_action(async move {
-        let result = tokio::time::timeout(
-            HAND_TIMEOUT,
-            room.redact(&target, None, None),
-        )
-        .await;
-        if !timelines.lifecycle_current(lifecycle) {
-            return;
-        }
-        let (ok, category) = match result {
-            Ok(Ok(_)) => (true, String::new()),
-            Ok(Err(err)) => {
-                (false, classify_room_error(&err.to_string()).to_owned())
+    if !bridge.spawn_correlated_action(
+        "rtc_hand_lower",
+        crate::opoutcome::Family::Calls,
+        op_id,
+        async move {
+            let result = tokio::time::timeout(
+                HAND_TIMEOUT,
+                room.redact(&target, None, None),
+            )
+            .await;
+            if !timelines.lifecycle_current(lifecycle) {
+                return;
             }
-            Err(_) => (false, "network".to_owned()),
-        };
-        enqueue(&events, json!({
-            "type": "rtc_hand_result",
-            "op_id": op_id,
-            "lifecycle": lifecycle,
-            "ok": ok,
-            "raised": false,
-            "category": category,
-            "event_id": String::new(),
-        }));
-    });
+            let (ok, category) = match result {
+                Ok(Ok(_)) => (true, String::new()),
+                Ok(Err(err)) => {
+                    (false, classify_room_error(&err.to_string()).to_owned())
+                }
+                Err(_) => (false, "network".to_owned()),
+            };
+            crate::enqueue_terminal_routed(&terminal, None, None, json!({
+                "type": "rtc_hand_result",
+                "op_id": op_id,
+                "lifecycle": lifecycle,
+                "ok": ok,
+                "raised": false,
+                "category": category,
+                "event_id": String::new(),
+            }));
+        },
+    ) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -4499,35 +4543,43 @@ pub(crate) fn send_call_reaction(
         relates_to: Reference::new(target),
     };
 
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    bridge.spawn_room_action(async move {
-        let result =
-            tokio::time::timeout(REACTION_TIMEOUT, room.send(content)).await;
-        if !timelines.lifecycle_current(lifecycle) {
-            return;
-        }
-        let (ok, category, event_id) = match result {
-            Ok(Ok(sent)) => {
-                (true, String::new(), sent.response.event_id.to_string())
+    if !bridge.spawn_correlated_action(
+        "rtc_call_reaction",
+        crate::opoutcome::Family::Calls,
+        op_id,
+        async move {
+            let result =
+                tokio::time::timeout(REACTION_TIMEOUT, room.send(content)).await;
+            if !timelines.lifecycle_current(lifecycle) {
+                return;
             }
-            Ok(Err(err)) => (
-                false,
-                classify_room_error(&err.to_string()).to_owned(),
-                String::new(),
-            ),
-            Err(_) => (false, "network".to_owned(), String::new()),
-        };
-        enqueue(&events, json!({
-            "type": "rtc_send_result",
-            "op_id": op_id,
-            "lifecycle": lifecycle,
-            "ok": ok,
-            "category": category,
-            "event_id": event_id,
-        }));
-    });
+            let (ok, category, event_id) = match result {
+                Ok(Ok(sent)) => {
+                    (true, String::new(), sent.response.event_id.to_string())
+                }
+                Ok(Err(err)) => (
+                    false,
+                    classify_room_error(&err.to_string()).to_owned(),
+                    String::new(),
+                ),
+                Err(_) => (false, "network".to_owned(), String::new()),
+            };
+            crate::enqueue_terminal_routed(&terminal, None, None, json!({
+                "type": "rtc_send_result",
+                "kind": "rtc_call_reaction",
+                "op_id": op_id,
+                "lifecycle": lifecycle,
+                "ok": ok,
+                "category": category,
+                "event_id": event_id,
+            }));
+        },
+    ) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -4913,40 +4965,46 @@ where
         strategy,
     };
 
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
 
-    bridge.spawn_room_action(async move {
-        let delivery = deliver(plan).await;
-        let report = key_send_report(
-            delivery.sent,
-            &delivery.failures,
-            &delivery.unresolved,
-            delivery.failed,
-        );
-        let KeySendReport {
-            ok,
-            category,
-            delivered,
-            undelivered,
-        } = report;
-
-        if !timelines.lifecycle_current(lifecycle) {
-            return;
-        }
-        enqueue(&events, json!({
-            "type": "rtc_key_sent",
-            "op_id": op_id,
-            "lifecycle": lifecycle,
-            "room_id": room_id,
-            "ok": ok,
-            "category": category,
-            "delivered": delivered,
-            "undelivered": undelivered,
-            "key_index": key_index,
-        }));
-    });
+    if !bridge.spawn_correlated_action(
+        "rtc_media_key",
+        crate::opoutcome::Family::Calls,
+        op_id,
+        async move {
+            let delivery = deliver(plan).await;
+            let report = key_send_report(
+                delivery.sent,
+                &delivery.failures,
+                &delivery.unresolved,
+                delivery.failed,
+            );
+            let KeySendReport {
+                ok,
+                category,
+                delivered,
+                undelivered,
+            } = report;
+            if !timelines.lifecycle_current(lifecycle) {
+                return;
+            }
+            crate::enqueue_terminal_routed(&terminal, None, None, json!({
+                "type": "rtc_key_sent",
+                "op_id": op_id,
+                "lifecycle": lifecycle,
+                "room_id": room_id,
+                "ok": ok,
+                "category": category,
+                "delivered": delivered,
+                "undelivered": undelivered,
+                "key_index": key_index,
+            }));
+        },
+    ) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -6603,16 +6661,19 @@ mod tests {
 
     #[test]
     fn a_superseded_operation_settles_once_as_cancelled_with_its_id() {
+        let bridge = crate::tests::test_bridge();
         let operations = Mutex::new(MembershipOperations::default());
-        let events = Arc::new(Mutex::new(VecDeque::new()));
+        let events = &bridge.command_events;
         let key = "room\u{1f}device";
         assert!(accept_membership_operation(
             &operations, key, 51, MembershipWrite::Refresh));
         assert!(accept_membership_operation(
             &operations, key, 52, MembershipWrite::Fresh));
+        assert!(crate::reserve_terminal(events, 51));
+        assert!(crate::reserve_terminal(events, 52));
 
         enqueue_membership_result(
-            &operations, &events, key, 51,
+            &operations, events, key, 51,
             membership_published_event(
                 9, "!r:x", 51, true, "", "$old", "", "", false),
             cancelled_publish_event(9, "!r:x", 51));
@@ -6628,7 +6689,7 @@ mod tests {
         }
 
         enqueue_membership_result(
-            &operations, &events, key, 52,
+            &operations, events, key, 52,
             membership_published_event(
                 9, "!r:x", 52, true, "", "$new", "", "", false),
             cancelled_publish_event(9, "!r:x", 52));
@@ -6641,20 +6702,25 @@ mod tests {
             assert_eq!(event["ok"], json!(true));
             assert_eq!(event["event_id"], json!("$new"));
         }
+        assert!(bridge.events.lock().unwrap().iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .all(|event| event["type"] != "rtc_membership_published"));
     }
 
     #[test]
     fn a_superseded_retraction_settles_once_as_cancelled() {
+        let bridge = crate::tests::test_bridge();
         let operations = Mutex::new(MembershipOperations::default());
-        let events = Arc::new(Mutex::new(VecDeque::new()));
+        let events = &bridge.command_events;
         let key = "room\u{1f}device";
         assert!(accept_membership_operation(
             &operations, key, 95, MembershipWrite::Leave));
         assert!(accept_membership_operation(
             &operations, key, 96, MembershipWrite::Join));
+        assert!(crate::reserve_terminal(events, 95));
 
         enqueue_membership_result(
-            &operations, &events, key, 95,
+            &operations, events, key, 95,
             json!({ "type": "rtc_membership_retracted", "op_id": 95,
                     "ok": true, "category": "" }),
             cancelled_retract_event(9, "!r:x", 95));
@@ -6664,6 +6730,10 @@ mod tests {
             serde_json::from_str(queued.front().unwrap()).unwrap();
         assert_eq!(event["op_id"], json!(95));
         assert_eq!(event["category"], json!("cancelled"));
+        drop(queued);
+        assert!(bridge.events.lock().unwrap().iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .all(|event| event["type"] != "rtc_membership_retracted"));
     }
 
     #[test]
@@ -6923,7 +6993,9 @@ mod tests {
             let accept = body
                 .find("accept_membership_operation(")
                 .expect("admission");
-            let spawn = body.find("spawn_room_action(").expect("worker spawn");
+            let spawn = body
+                .find("spawn_correlated_action_emitting(")
+                .expect("worker spawn");
             assert!(
                 accept < spawn,
                 "{name} defers admission into a worker, so a later op can \
@@ -9419,7 +9491,7 @@ mod tests {
             77,
         )
         .expect("a known-session refusal is queued, not returned");
-        let events = bridge.events.lock().unwrap();
+        let events = bridge.command_events.lock().unwrap();
         let event = events
             .iter()
             .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
@@ -9427,12 +9499,15 @@ mod tests {
                 event["type"] == "rtc_membership_published"
                     && event["op_id"] == json!(77)
             })
-            .expect("the unjoined-room refusal");
+            .expect("the unjoined-room refusal on the reserved lane");
         assert_eq!(event["lifecycle"], json!(lifecycle));
         assert_eq!(event["ok"], json!(false));
         assert_eq!(event["category"], json!("not_joined"));
         assert_eq!(event["indeterminate"], json!(false));
         drop(events);
+        assert!(bridge.events.lock().unwrap().iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .all(|event| event["type"] != "rtc_membership_published"));
         // RustClient::drop blocks on its own runtime; do it outside the test runtime.
         std::thread::spawn(move || drop(bridge))
             .join()
@@ -12151,4 +12226,310 @@ mod tests {
         assert!(!state_key_belongs_to("_@a:x.evil_DEV_m.call", "@a:x", "DEV"));
         assert!(!state_key_belongs_to("__@a:x_DEV_m.call", "@a:x", "DEV"));
     }
+
+    fn attach_session(bridge: &RustClient) -> matrix_sdk::Client {
+        let client = bridge.runtime.block_on(async {
+            let client = matrix_sdk::Client::builder()
+                .homeserver_url("http://127.0.0.1:1")
+                .build()
+                .await
+                .expect("test client");
+            let session = matrix_sdk::authentication::matrix::MatrixSession {
+                meta: matrix_sdk::SessionMeta {
+                    user_id: "@alice:localhost".parse().expect("user id"),
+                    device_id: "TESTDEVICE".to_owned().into(),
+                },
+                tokens: matrix_sdk::SessionTokens {
+                    access_token: "test-access-token".to_owned(),
+                    refresh_token: None,
+                },
+            };
+            client
+                .matrix_auth()
+                .restore_session(
+                    session,
+                    matrix_sdk::store::RoomLoadSettings::default(),
+                )
+                .await
+                .expect("restore test session");
+            client
+        });
+        *bridge.client.lock().expect("client slot") = Some(client.clone());
+        client
+    }
+
+    fn membership_key_for(bridge: &RustClient, room_id: &str) -> String {
+        let client = bridge.client.lock().expect("client");
+        let client = client.as_ref().expect("client");
+        let id = matrix_sdk::ruma::RoomId::parse(room_id).expect("room id");
+        let room = client.get_room(id.as_ref()).expect("joined room");
+        let version = room
+            .clone_info()
+            .room_version()
+            .map(|v| v.to_string())
+            .unwrap_or_default();
+        let state_key = membership_state_key(
+            client.user_id().expect("user").as_str(),
+            client.device_id().expect("device").as_str(),
+            &version,
+        );
+        membership_publish_key(room_id, &state_key)
+    }
+
+    fn typed_events(bridge: &RustClient, kind: &str) -> Vec<serde_json::Value> {
+        [&bridge.events, &bridge.command_events]
+            .into_iter()
+            .flat_map(|queue| {
+                queue.lock().expect("events").iter()
+                    .map(|raw| serde_json::from_str::<serde_json::Value>(raw)
+                        .expect("event JSON"))
+                    .collect::<Vec<_>>()
+            })
+            .filter(|event| event["type"] == kind)
+            .collect()
+    }
+
+    fn generic_terminals(bridge: &RustClient) -> Vec<serde_json::Value> {
+        bridge
+            .command_events
+            .lock()
+            .expect("command events")
+            .iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .filter(|event| event["type"] == "op_outcome")
+            .collect()
+    }
+
+    fn assert_protected_terminal(bridge: &RustClient, kind: &str, op: u64) {
+        for i in 0..=crate::EVENT_QUEUE_CAP {
+            enqueue(&bridge.events, json!({ "type": "rust_trace", "index": i }));
+        }
+        for i in 0..=crate::COMMAND_QUEUE_CAP {
+            crate::enqueue_terminal_routed(
+                &bridge.command_events, None, None, json!({
+                    "type": "call_send_result", "op_id": 100_000 + i,
+                }));
+        }
+        let events = typed_events(bridge, kind);
+        assert_eq!(events.iter()
+            .filter(|event| event["op_id"].as_u64() == Some(op)).count(), 1);
+        assert!(generic_terminals(bridge).is_empty());
+        assert!(bridge.command_events.lock().expect("command events").iter()
+            .any(|raw| serde_json::from_str::<serde_json::Value>(raw)
+                .expect("event JSON")["op_id"].as_u64() == Some(op)));
+    }
+
+    #[test]
+    fn rtc_outcome_refuses_a_restart_before_its_mutation() {
+        let bridge = crate::tests::test_bridge();
+        attach_session(&bridge);
+        for op in 1..=crate::COMMAND_QUEUE_CAP as u64 {
+            assert!(crate::reserve_terminal(&bridge.command_events, op));
+        }
+        let result = restart_delayed_leave(&bridge, "delay-1".to_owned(), 9_001);
+        assert_eq!(result, Err("the operation queue is busy".to_owned()));
+        assert!(
+            bridge.room_action_tasks.lock().expect("pool").is_empty(),
+            "a refused restart still started its mutation"
+        );
+    }
+
+    #[test]
+    fn rtc_outcome_accepted_transports_delivers_one_typed_result() {
+        let bridge = crate::tests::test_bridge();
+        attach_session(&bridge);
+        let lifecycle = bridge.timelines.lifecycle();
+        let key = crate::opoutcome::OperationKey::new(
+            bridge.bridge_id, lifecycle, 9_002,
+        );
+        request_transports(&bridge, "!room:localhost".to_owned(), 9_002)
+            .expect("accepted transports request");
+        let task = bridge
+            .room_action_tasks
+            .lock()
+            .expect("pool")
+            .pop()
+            .expect("admitted transports request");
+        bridge.runtime.block_on(task).expect("transports task");
+        let events = typed_events(&bridge, "rtc_transports");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["op_id"].as_u64(), Some(9_002));
+        assert_eq!(events[0]["lifecycle"].as_u64(), Some(lifecycle));
+        assert!(generic_terminals(&bridge).is_empty());
+        assert_eq!(bridge.completions.state(&key), None);
+        assert_eq!(bridge.completions.reserved(), 0);
+        assert_protected_terminal(&bridge, "rtc_transports", 9_002);
+    }
+
+    #[test]
+    fn rtc_outcome_accepted_restart_delivers_one_typed_result() {
+        let bridge = crate::tests::test_bridge();
+        attach_session(&bridge);
+        let lifecycle = bridge.timelines.lifecycle();
+        let key = crate::opoutcome::OperationKey::new(
+            bridge.bridge_id, lifecycle, 9_003,
+        );
+        restart_delayed_leave(&bridge, "delay-1".to_owned(), 9_003)
+            .expect("accepted restart");
+        let task = bridge
+            .room_action_tasks
+            .lock()
+            .expect("pool")
+            .pop()
+            .expect("admitted restart");
+        bridge.runtime.block_on(task).expect("restart task");
+        let events = typed_events(&bridge, "rtc_delayed_updated");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["op_id"].as_u64(), Some(9_003));
+        assert_eq!(events[0]["lifecycle"].as_u64(), Some(lifecycle));
+        assert!(generic_terminals(&bridge).is_empty());
+        assert_eq!(bridge.completions.state(&key), None);
+        assert_eq!(bridge.completions.reserved(), 0);
+        assert_protected_terminal(&bridge, "rtc_delayed_updated", 9_003);
+    }
+
+    #[test]
+    fn rtc_outcome_refuses_transports_before_its_read() {
+        let bridge = crate::tests::test_bridge();
+        attach_session(&bridge);
+        for op in 1..=crate::COMMAND_QUEUE_CAP as u64 {
+            assert!(crate::reserve_terminal(&bridge.command_events, op));
+        }
+        let result = request_transports(&bridge, "!room:localhost".to_owned(), 9_004);
+        assert_eq!(result, Err("the operation queue is busy".to_owned()));
+        assert!(
+            bridge.room_action_tasks.lock().expect("pool").is_empty(),
+            "a refused transports read still started its task"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn rtc_outcome_refuses_a_session_before_its_read() {
+        let bridge = call_key_bridge(false).await;
+        for op in 1..=crate::COMMAND_QUEUE_CAP as u64 {
+            assert!(crate::reserve_terminal(&bridge.command_events, op));
+        }
+        let result = request_session(
+            &bridge, "!call:localhost".to_owned(), false, 9_005);
+        assert_eq!(result, Err("the operation queue is busy".to_owned()));
+        assert!(bridge.room_action_tasks.lock().expect("pool").is_empty());
+        std::thread::spawn(move || drop(bridge))
+            .join()
+            .expect("bridge drop");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn rtc_outcome_refuses_a_publish_before_its_write() {
+        let bridge = call_key_bridge(false).await;
+        for op in 1..=crate::COMMAND_QUEUE_CAP as u64 {
+            assert!(crate::reserve_terminal(&bridge.command_events, op));
+        }
+        let result = publish_membership(
+            &bridge,
+            "!call:localhost".to_owned(),
+            String::new(),
+            "audio".to_owned(),
+            false,
+            false,
+            "",
+            9_006,
+        );
+        assert_eq!(result, Err("the operation queue is busy".to_owned()));
+        assert!(bridge.room_action_tasks.lock().expect("pool").is_empty());
+        std::thread::spawn(move || drop(bridge))
+            .join()
+            .expect("bridge drop");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn rtc_outcome_refuses_a_retract_before_its_write() {
+        let bridge = call_key_bridge(false).await;
+        for op in 1..=crate::COMMAND_QUEUE_CAP as u64 {
+            assert!(crate::reserve_terminal(&bridge.command_events, op));
+        }
+        let result = retract_membership(
+            &bridge,
+            "!call:localhost".to_owned(),
+            String::new(),
+            9_007,
+        );
+        assert_eq!(result, Err("the operation queue is busy".to_owned()));
+        assert!(bridge.room_action_tasks.lock().expect("pool").is_empty());
+        std::thread::spawn(move || drop(bridge))
+            .join()
+            .expect("bridge drop");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_superseded_publish_uses_the_reserved_lane() {
+        let bridge = call_key_bridge(false).await;
+        let key = membership_key_for(&bridge, "!call:localhost");
+        assert!(accept_membership_operation(
+            &bridge.rtc_membership_operations, &key, 9_201,
+            MembershipWrite::Leave));
+        publish_membership(
+            &bridge,
+            "!call:localhost".to_owned(),
+            String::new(),
+            "audio".to_owned(),
+            false,
+            false,
+            "",
+            9_200,
+        )
+        .expect("the superseded publish is accepted and settled");
+        let events = bridge.command_events.lock().expect("command events");
+        let event = events
+            .iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .find(|event| {
+                event["type"] == "rtc_membership_published"
+                    && event["op_id"] == json!(9_200)
+            })
+            .expect("the cancelled publish on the reserved lane");
+        assert_eq!(event["category"], json!("cancelled"));
+        assert_eq!(event["ok"], json!(false));
+        drop(events);
+        assert!(bridge.events.lock().unwrap().iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .all(|event| event["type"] != "rtc_membership_published"));
+        std::thread::spawn(move || drop(bridge))
+            .join()
+            .expect("bridge drop");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_superseded_retract_uses_the_reserved_lane() {
+        let bridge = call_key_bridge(false).await;
+        let key = membership_key_for(&bridge, "!call:localhost");
+        assert!(accept_membership_operation(
+            &bridge.rtc_membership_operations, &key, 9_203,
+            MembershipWrite::Leave));
+        retract_membership(
+            &bridge,
+            "!call:localhost".to_owned(),
+            String::new(),
+            9_202,
+        )
+        .expect("the superseded retract is accepted and settled");
+        let events = bridge.command_events.lock().expect("command events");
+        let event = events
+            .iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .find(|event| {
+                event["type"] == "rtc_membership_retracted"
+                    && event["op_id"] == json!(9_202)
+            })
+            .expect("the cancelled retract on the reserved lane");
+        assert_eq!(event["category"], json!("cancelled"));
+        assert_eq!(event["ok"], json!(false));
+        drop(events);
+        assert!(bridge.events.lock().unwrap().iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .all(|event| event["type"] != "rtc_membership_retracted"));
+        std::thread::spawn(move || drop(bridge))
+            .join()
+            .expect("bridge drop");
+    }
+
 }

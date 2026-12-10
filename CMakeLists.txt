@@ -836,6 +836,8 @@ set(APP_SOURCES
     src/storage/TwoBackendSecretStore.h
     src/storage/PortableSecretStore.h
     src/storage/PortableSecretStore.cpp
+    src/storage/PassphraseSecretStore.h
+    src/storage/PassphraseSecretStore.cpp
     src/storage/InsecureFallbackSecretStore.h
     src/storage/InsecureFallbackSecretStore.cpp
     src/storage/LibSecretStore.h
@@ -2794,6 +2796,30 @@ if(BUILD_TESTING)
     target_link_libraries(portable-secret-store-test
         PRIVATE Qt6::Core Qt6::Test OpenSSL::Crypto)
     add_test(NAME portable-secret-store COMMAND portable-secret-store-test)
+
+    # The explicit passphrase provider. The fake codec proves the locked/write
+    # state machine locally; with the Rust backend the reviewed age vault is
+    # exercised end to end.
+    qt_add_executable(passphrase-secret-store-test
+        tests/PassphraseSecretStoreTest.cpp
+        src/storage/PassphraseSecretStore.h
+        src/storage/PassphraseSecretStore.cpp
+        src/storage/SecretStore.h
+    )
+    target_include_directories(passphrase-secret-store-test PRIVATE src)
+    target_link_libraries(passphrase-secret-store-test PRIVATE Qt6::Core Qt6::Test)
+    if(ENABLE_RUST_SDK_BACKEND)
+        add_dependencies(passphrase-secret-store-test matrix-client-rust-build)
+        target_link_libraries(passphrase-secret-store-test PRIVATE matrix-client-rust)
+        if(UNIX AND NOT APPLE)
+            target_link_libraries(passphrase-secret-store-test PRIVATE dl pthread m)
+        endif()
+        target_compile_definitions(passphrase-secret-store-test PRIVATE
+            ENABLE_RUST_SDK_BACKEND=1)
+    endif()
+    add_test(NAME passphrase-secret-store COMMAND passphrase-secret-store-test)
+    set_tests_properties(passphrase-secret-store PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     qt_add_executable(rust-session-lifecycle-test
         tests/RustSessionLifecycleTest.cpp

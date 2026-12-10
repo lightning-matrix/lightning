@@ -1067,8 +1067,9 @@ public:
     { Q_UNUSED(viewGeneration); }
 
     virtual quint64 requestMediaHistoryPage(const QString &roomId, int limit,
-                                            bool restart)
-    { Q_UNUSED(roomId); Q_UNUSED(limit); Q_UNUSED(restart); return 0; }
+                                            bool restart, quint64 replayOp = 0)
+    { Q_UNUSED(roomId); Q_UNUSED(limit); Q_UNUSED(restart);
+      Q_UNUSED(replayOp); return 0; }
     virtual bool supportsMediaHistory() const { return false; }
 
     virtual quint64 startRoomExport(const QString &roomId, int mode,
@@ -2167,6 +2168,8 @@ Q_SIGNALS:
                                  const QString &category);
 
     void rtcSessionReceived(quint64 opId, const RtcSessionData &session);
+    // The accepted read ended without a session payload; release its interest.
+    void rtcSessionReadFinished(quint64 opId, bool ok, const QString &category);
     void rtcSessionChanged(const QString &roomId);
     void rtcTransportsReceived(quint64 opId, bool serverAnswered,
                                const QString &category,
@@ -2268,5 +2271,8 @@ Q_SIGNALS:
                     const QString &filename);
     void mediaFailed(quint64 opId, const QString &mediaKey, int kind,
                      const QString &category);
+    /// The worker has stopped and released this operation's staging; a
+    /// cancellation request may now settle as cancelled.
+    void operationCancelled(quint64 opId);
     void maxUploadSizeChanged();
 };
