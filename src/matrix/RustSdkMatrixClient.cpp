@@ -7740,6 +7740,18 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
     if (type == QLatin1String("room_refreshed")) {
         const QJsonObject room = event.value(QStringLiteral("room")).toObject();
         if (matrix::rust_rooms::applyRoomRefresh({m_rooms, m_roomOrder}, room)) {
+            if (qEnvironmentVariableIsSet("LIGHTNING_UNREAD_TRACE")) {
+                qCDebug(lcRust).noquote()
+                    << "unread-trace row-refreshed room="
+                    << matrix::e2ee::redactId(room.value(QStringLiteral("id")).toString())
+                    << "unread=" << room.value(QStringLiteral("unread_count")).toInt()
+                    << "highlight=" << room.value(QStringLiteral("highlight_count")).toInt()
+                    << "has_unread=" << room.value(QStringLiteral("has_unread_messages")).toBool()
+                    << "unread_threads_only="
+                    << room.value(QStringLiteral("unread_threads_only")).toBool()
+                    << "mention_in_threads="
+                    << room.value(QStringLiteral("mention_in_threads")).toBool();
+            }
             observeHighlightCounts(QJsonArray{ room });
             noteRoomsChanged();
         }
