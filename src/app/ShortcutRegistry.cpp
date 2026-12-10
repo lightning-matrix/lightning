@@ -982,6 +982,12 @@ QString ShortcutRegistry::normalize(const QString &sequence)
     return seq.toString(QKeySequence::PortableText);
 }
 
+bool ShortcutRegistry::allowsTwoChordSequence(const QString &actionId) const
+{
+    const Action *action = find(actionId);
+    return action && action->context == ComposerInsertContext;
+}
+
 QStringList ShortcutRegistry::sequenceChords(const QString &sequence) const
 {
     QStringList out;

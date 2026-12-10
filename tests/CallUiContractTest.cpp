@@ -6599,6 +6599,7 @@ Item {
         int dialogRows = 0;
         int settingsRows = 0;
         int repliesRows = 0;
+        int composerRows = 0;
         const QStringList dialogFiles = {
             QStringLiteral("ActivityCenterPanel.qml"),
             QStringLiteral("QuickSwitcher.qml"),
@@ -6611,6 +6612,22 @@ Item {
                 continue;
             const QString id =
                 registry.data(idx, ShortcutRegistry::IdRole).toString();
+            if (context == ShortcutRegistry::ComposerInsertContext
+                || context == ShortcutRegistry::ComposerNormalContext) {
+                ++composerRows;
+                const bool handler =
+                    context == ShortcutRegistry::ComposerInsertContext
+                        ? (all.contains(QStringLiteral("_vimInsertEscape("))
+                           || all.contains(QStringLiteral("vimInsertEscape(")))
+                        : (all.contains(QStringLiteral("_vimNormalEscape("))
+                           || all.contains(QStringLiteral("vimNormalEscape(")));
+                if (!all.contains(QStringLiteral("\"%1\"").arg(id))
+                    || !all.contains(QStringLiteral("actionChords("))
+                    || !all.contains(QStringLiteral("actionMatches("))
+                    || !handler)
+                    unwired.append(id);
+                continue;
+            }
             if (context == ShortcutRegistry::SettingsContext) {
                 ++settingsRows;
                 const QString source = code(read(dir.filePath(QStringLiteral("SettingsScreen.qml"))));
@@ -6661,6 +6678,7 @@ Item {
         QCOMPARE(dialogRows, 6);
         QCOMPARE(settingsRows, 6);
         QCOMPARE(repliesRows, 3);
+        QCOMPARE(composerRows, 2);
         const QString settingsSource = code(read(dir.filePath(QStringLiteral("SettingsScreen.qml"))));
         QVERIFY(settingsSource.contains(QStringLiteral("installSettingsNavigation(root)")));
         for (const QString &id : {QStringLiteral("dialog.previousItem"),

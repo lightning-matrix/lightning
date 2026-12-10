@@ -61,10 +61,14 @@ Rectangle {
     onVimEnabledChanged: if (!panel.vimEnabled) pane.composer.threadVim.enterInsert()
     property bool vimLeaderArmed: false
     property int vimLeaderStart: 0
+    property int vimLeaderLength: 0
     Timer {
         id: vimLeaderTimer
         interval: 500
-        onTriggered: panel.vimLeaderArmed = false
+        onTriggered: {
+            panel.vimLeaderArmed = false
+            panel.vimLeaderLength = 0
+        }
     }
     function vimInsertEscape(event, editor) {
         if (!panel.vimEnabled || panel.vimNormal)
@@ -73,22 +77,42 @@ Rectangle {
                                         panel.vimLeaderArmed, panel.vimLeaderStart,
                                         editor.cursorPosition)
         if (step.matched) {
+            var start = panel.vimLeaderStart
+            var remove = panel.vimLeaderLength
+            if (panel.vimLeaderArmed
+                    && editor.cursorPosition !== start + remove) {
+                vimLeaderTimer.stop()
+                panel.vimLeaderArmed = false
+                panel.vimLeaderLength = 0
+                return false
+            }
             vimLeaderTimer.stop()
             panel.vimLeaderArmed = false
-            if (step.remove > 0)
-                editor.remove(step.start, step.start + step.remove)
+            panel.vimLeaderLength = 0
+            if (remove > 0)
+                editor.remove(start, start + remove)
             VimEditing.enterNormal(pane.composer.threadVim, editor)
             event.accepted = true
             return true
         }
         if (step.armed) {
-            panel.vimLeaderArmed = true
-            panel.vimLeaderStart = step.start
+            var inserted = (event.modifiers
+                            & (Qt.ControlModifier | Qt.AltModifier
+                               | Qt.MetaModifier)) === 0
+                           ? event.text.length : 0
+            if (!panel.vimLeaderArmed) {
+                panel.vimLeaderArmed = true
+                panel.vimLeaderStart = step.start
+                panel.vimLeaderLength = inserted
+            } else {
+                panel.vimLeaderLength += inserted
+            }
             vimLeaderTimer.restart()
             return false
         }
         vimLeaderTimer.stop()
         panel.vimLeaderArmed = false
+        panel.vimLeaderLength = 0
         return false
     }
     function vimNormalEscape(event) {

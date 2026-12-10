@@ -146,6 +146,8 @@ public:
     Q_INVOKABLE static QString normalize(const QString &sequence);
     /// PortableText of each chord; empty for an unparseable sequence.
     Q_INVOKABLE QStringList sequenceChords(const QString &sequence) const;
+    /// True when this action accepts a two-key entry sequence.
+    Q_INVOKABLE bool allowsTwoChordSequence(const QString &actionId) const;
 
     Q_INVOKABLE static QString displayText(const QString &sequence);
 

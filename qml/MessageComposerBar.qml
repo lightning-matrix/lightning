@@ -149,10 +149,14 @@ Item {
     }
     property bool vimLeaderArmed: false
     property int vimLeaderStart: 0
+    property int vimLeaderLength: 0
     Timer {
         id: vimLeaderTimer
         interval: 500
-        onTriggered: root.vimLeaderArmed = false
+        onTriggered: {
+            root.vimLeaderArmed = false
+            root.vimLeaderLength = 0
+        }
     }
     function _vimEscapeAction(editor) {
         if (pane.composer.isReplying || pane.composer.isEditing
@@ -169,22 +173,42 @@ Item {
                                         root.vimLeaderArmed, root.vimLeaderStart,
                                         editor.cursorPosition)
         if (step.matched) {
+            var start = root.vimLeaderStart
+            var remove = root.vimLeaderLength
+            if (root.vimLeaderArmed
+                    && editor.cursorPosition !== start + remove) {
+                vimLeaderTimer.stop()
+                root.vimLeaderArmed = false
+                root.vimLeaderLength = 0
+                return false
+            }
             vimLeaderTimer.stop()
             root.vimLeaderArmed = false
-            if (step.remove > 0)
-                editor.remove(step.start, step.start + step.remove)
+            root.vimLeaderLength = 0
+            if (remove > 0)
+                editor.remove(start, start + remove)
             root._vimEnterNormal(editor)
             event.accepted = true
             return true
         }
         if (step.armed) {
-            root.vimLeaderArmed = true
-            root.vimLeaderStart = step.start
+            var inserted = (event.modifiers
+                            & (Qt.ControlModifier | Qt.AltModifier
+                               | Qt.MetaModifier)) === 0
+                           ? event.text.length : 0
+            if (!root.vimLeaderArmed) {
+                root.vimLeaderArmed = true
+                root.vimLeaderStart = step.start
+                root.vimLeaderLength = inserted
+            } else {
+                root.vimLeaderLength += inserted
+            }
             vimLeaderTimer.restart()
             return false
         }
         vimLeaderTimer.stop()
         root.vimLeaderArmed = false
+        root.vimLeaderLength = 0
         return false
     }
     function _vimNormalEscape(event) {
@@ -2970,6 +2994,8 @@ Item {
                                     return
                                 if (root._vimKey(event, richInput))
                                     return
+                                if (root._vimNormalEscape(event))
+                                    return
                                 if (event.matches(StandardKey.Copy)
                                         || event.matches(StandardKey.Cut)) {
                                     if (richInput.selectedText.length > 0) {
@@ -3358,6 +3384,8 @@ Item {
                             if (root._vimInsertEscape(event, input))
                                 return
                             if (root._vimKey(event, input))
+                                return
+                            if (root._vimNormalEscape(event))
                                 return
                             if (event.matches(StandardKey.Copy)
                                     || event.matches(StandardKey.Cut)) {

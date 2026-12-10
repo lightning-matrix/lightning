@@ -112,6 +112,7 @@ private Q_SLOTS:
     {
         m_controller->settings()->setVimComposer(false);
         m_controller->settings()->setVimShowModeBadge(true);
+        m_controller->settings()->setComposerMode(QStringLiteral("markdown"));
         m_controller->shortcuts()->resetAll();
     }
 
@@ -119,6 +120,7 @@ private Q_SLOTS:
     {
         m_controller->settings()->setVimComposer(false);
         m_controller->settings()->setVimShowModeBadge(true);
+        m_controller->settings()->setComposerMode(QStringLiteral("markdown"));
         m_controller->shortcuts()->resetAll();
         delete m_root;
         delete m_controller;
@@ -386,6 +388,77 @@ private Q_SLOTS:
         QVERIFY(!vim()->normal());
         QCOMPARE(idle->property("block").toBool(), false);
         QCOMPARE(idle->property("accent").toBool(), false);
+    }
+
+    void twoKeyEntrySequenceAbortsWhenTheCaretMoved()
+    {
+        m_controller->settings()->setVimComposer(true);
+        QCOMPARE(m_controller->shortcuts()->setBinding(
+                     QStringLiteral("composer.vimInsertEscape"),
+                     QStringLiteral("J, K")), QString());
+        focusFresh(QStringLiteral("ab"));
+        QTest::keyClick(m_window, Qt::Key_J);
+        QCOMPARE(text(), QStringLiteral("abj"));
+        input()->setProperty("cursorPosition", 0);
+        QTest::keyClick(m_window, Qt::Key_K);
+        QVERIFY(!vim()->normal());
+        QVERIFY(text().contains(QStringLiteral("ab")));
+        QCOMPARE(text(), QStringLiteral("Kabj"));
+    }
+
+    void identicalChordsCompleteTheEntrySequence()
+    {
+        m_controller->settings()->setVimComposer(true);
+        QCOMPARE(m_controller->shortcuts()->setBinding(
+                     QStringLiteral("composer.vimInsertEscape"),
+                     QStringLiteral("J, J")), QString());
+        focusFresh(QStringLiteral("ab"));
+        QTest::keyClick(m_window, Qt::Key_J);
+        QTest::keyClick(m_window, Qt::Key_J);
+        QVERIFY(vim()->normal());
+        QCOMPARE(text(), QStringLiteral("ab"));
+    }
+
+    void normalModeEscapeIsRebindable_data()
+    {
+        QTest::addColumn<QString>("mode");
+        QTest::newRow("markdown") << QStringLiteral("markdown");
+        QTest::newRow("rich") << QStringLiteral("rich");
+    }
+
+    void normalModeEscapeIsRebindable()
+    {
+        QFETCH(QString, mode);
+        m_controller->settings()->setVimComposer(true);
+        m_controller->settings()->setComposerMode(mode);
+        QCOMPARE(m_controller->shortcuts()->setBinding(
+                     QStringLiteral("composer.vimNormalEscape"),
+                     QStringLiteral("Ctrl+]")), QString());
+        m_controller->setCurrentRoomId(kRoom);
+        vim()->enterInsert();
+        m_controller->composer()->cancelReplyOrEdit();
+        auto *editor = item(mode == QStringLiteral("rich")
+                                ? "composerRichInput" : "composerInput");
+        QVERIFY(editor);
+        editor->forceActiveFocus();
+        QTRY_VERIFY(editor->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QVERIFY(vim()->normal());
+
+        m_controller->composer()->beginReply(QStringLiteral("$event:mock.local"),
+                                             QStringLiteral("@alice:mock.local"),
+                                             QStringLiteral("hi"));
+        QVERIFY(m_controller->composer()->isReplying());
+        QTest::keyClick(m_window, Qt::Key_BracketRight, Qt::ControlModifier);
+        QVERIFY(!m_controller->composer()->isReplying());
+        QVERIFY(vim()->normal());
+
+        m_controller->composer()->beginEdit(QStringLiteral("$event:mock.local"),
+                                            QStringLiteral("original body"));
+        QVERIFY(m_controller->composer()->isEditing());
+        QTest::keyClick(m_window, Qt::Key_BracketRight, Qt::ControlModifier);
+        QVERIFY(!m_controller->composer()->isEditing());
+        QVERIFY(vim()->normal());
     }
 
     void disablingTheSettingReturnsToInsert()
