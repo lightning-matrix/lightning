@@ -196,7 +196,7 @@ impl<'r> RelationSource for RoomRelations<'r> {
 }
 
 struct Live {
-    _handles: EventCacheDropHandles,
+    _handles: std::sync::Arc<EventCacheDropHandles>,
     cache: RoomEventCache,
     subscriber: RoomEventCacheSubscriber,
     initial: Vec<TimelineEvent>,
@@ -649,7 +649,7 @@ mod tests {
         ruma::{
             events::{AnySyncTimelineEvent, AnyTimelineEvent},
             serde::Raw,
-            EventId, RoomId,
+            EventId, OwnedRoomId, RoomId,
         },
         test_utils::mocks::{MatrixMockServer, RoomRelationsResponseTemplate},
     };
@@ -774,7 +774,7 @@ mod tests {
         }
     }
 
-    async fn plain_room() -> (MatrixMockServer, RoomId, Room) {
+    async fn plain_room() -> (MatrixMockServer, OwnedRoomId, Room) {
         let server = MatrixMockServer::new().await;
         server.mock_room_state_encryption().plain().mount().await;
         let client = server.client_builder().build().await;
