@@ -136,6 +136,15 @@ bool HandoffMember::valid() const
     return protocol == QStringLiteral("stable4143");
 }
 
+bool HandoffMember::operator==(const HandoffMember &other) const
+{
+    if (protocol != other.protocol || memberId != other.memberId)
+        return false;
+    if (protocol == QStringLiteral("stable4143"))
+        return true;
+    return joinedAtMs == other.joinedAtMs;
+}
+
 bool HandoffOperationKey::operator==(const HandoffOperationKey &other) const
 {
     return accountGeneration == other.accountGeneration
@@ -339,7 +348,7 @@ void CallHandoffSource::sendReady()
     m_pausedDeadlineMs = now() + kHandoffPausedDeadlineMs;
     push(HandoffCommandType::CommitPublishingFence, HandoffOp::Ready);
     push(HandoffCommandType::SendReady, HandoffOp::Ready,
-         HandoffReason::None, m_priorIntent);
+         HandoffReason::None, m_priorIntent.withoutScreenShare());
 }
 
 void CallHandoffSource::addTombstone()
@@ -377,6 +386,8 @@ void CallHandoffSource::receive(const HandoffEnvelope &envelope)
             return;
         }
         if (m_key) {
+            if (envelope.authenticatedSender != envelope.targetDevice)
+                return;
             if (sameActiveKey(envelope)) {
                 if (m_state == State::Quiescing)
                     return;
@@ -384,7 +395,8 @@ void CallHandoffSource::receive(const HandoffEnvelope &envelope)
                     && m_readyRetransmissions < kHandoffMaxRetransmissions) {
                     ++m_readyRetransmissions;
                     push(HandoffCommandType::SendReady, HandoffOp::Ready,
-                         HandoffReason::None, m_priorIntent);
+                         HandoffReason::None,
+                         m_priorIntent.withoutScreenShare());
                 }
                 return;
             }
@@ -418,9 +430,9 @@ void CallHandoffSource::receive(const HandoffEnvelope &envelope)
             return;
         }
         addTombstone();
+        push(HandoffCommandType::TeardownLocalMedia, HandoffOp::Complete);
         m_state = State::Closed;
         m_key.reset();
-        push(HandoffCommandType::TeardownLocalMedia, HandoffOp::Complete);
         return;
     }
     case HandoffOp::Cancel: {
@@ -499,10 +511,10 @@ void CallHandoffSource::userLeave()
 {
     if (m_key)
         addTombstone();
+    push(HandoffCommandType::TeardownLocalMedia, HandoffOp::Complete);
     m_state = State::Closed;
     m_key.reset();
     m_localIntent = {};
-    push(HandoffCommandType::TeardownLocalMedia, HandoffOp::Complete);
 }
 
 void CallHandoffSource::resetForRestart()

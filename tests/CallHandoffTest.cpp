@@ -4,7 +4,9 @@
 
 #include <QSet>
 
+#include <algorithm>
 #include <random>
+#include <type_traits>
 #include <utility>
 
 using namespace lightning::calls;
@@ -33,6 +35,12 @@ HandoffOperationKey tombstoneKey(int index)
     return key;
 }
 
+struct BusStats {
+    int sent = 0;
+    int dropped = 0;
+    int duplicated = 0;
+};
+
 struct Harness {
     qint64 now = 1000;
     quint64 accountGeneration = 7;
@@ -53,7 +61,8 @@ struct Harness {
     int maxPublishers = 1;
     int idCounter = 0;
     int epochCounter = 0;
-    HandoffTombstones tombstones;
+    HandoffTombstones sourceTombstones;
+    HandoffTombstones targetTombstones;
     CallHandoffSource source;
     CallHandoffTarget target;
 
@@ -68,14 +77,17 @@ struct Harness {
     }
 
     Harness(quint64 account, quint64 call, HandoffMember sourceM,
-            HandoffMember targetM, QString sourceD, QString targetD)
+            HandoffMember targetM, QString sourceD, QString targetD,
+            HandoffIntent sourceIntentArg = HandoffIntent{true, true, false})
         : accountGeneration(account)
         , callGeneration(call)
         , sourceDevice(std::move(sourceD))
         , targetDevice(std::move(targetD))
         , sourceMember(std::move(sourceM))
         , targetMember(std::move(targetM))
-        , tombstones([this] { return now; })
+        , sourceIntent(std::move(sourceIntentArg))
+        , sourceTombstones([this] { return now; })
+        , targetTombstones([this] { return now; })
         , source(makeSourceConfig())
         , target(makeTargetConfig())
     {
@@ -98,7 +110,7 @@ struct Harness {
         config.isTrusted = [this](const QString &device) {
             return trusted.contains(device);
         };
-        config.tombstones = &tombstones;
+        config.tombstones = &sourceTombstones;
         config.newSourceEpoch = [this] {
             return hex32(static_cast<qulonglong>(++epochCounter));
         };
@@ -118,7 +130,7 @@ struct Harness {
         config.isTrusted = [this](const QString &device) {
             return trusted.contains(device);
         };
-        config.tombstones = &tombstones;
+        config.tombstones = &targetTombstones;
         config.newHandoffId = [this] {
             return hex32(static_cast<qulonglong>(++idCounter));
         };
@@ -237,6 +249,59 @@ struct Harness {
         recordPublishers();
     }
 
+    void pumpLossy(std::mt19937 &rng, BusStats &stats, int rounds = 8)
+    {
+        for (int round = 0; round < rounds; ++round) {
+            struct Pending {
+                HandoffEnvelope envelope;
+                bool toTarget;
+            };
+            QVector<Pending> pending;
+            for (const HandoffCommand &command : source.takeCommands()) {
+                if (command.type == HandoffCommandType::SendReady
+                    || command.type == HandoffCommandType::SendReject
+                    || command.type == HandoffCommandType::SendCancel) {
+                    pending.append({envelope(command, false), true});
+                } else {
+                    applySourceCommand(command);
+                }
+            }
+            for (const HandoffCommand &command : target.takeCommands()) {
+                if (command.type == HandoffCommandType::SendRequest
+                    || command.type == HandoffCommandType::SendComplete
+                    || command.type == HandoffCommandType::SendCancel) {
+                    pending.append({envelope(command, true), false});
+                } else {
+                    applyTargetCommand(command);
+                }
+            }
+            std::shuffle(pending.begin(), pending.end(), rng);
+            for (const Pending &item : pending) {
+                ++stats.sent;
+                if (std::uniform_real_distribution<double>(0.0, 1.0)(rng)
+                    < 0.15) {
+                    ++stats.dropped;
+                    continue;
+                }
+                if (item.toTarget)
+                    target.receive(item.envelope);
+                else
+                    source.receive(item.envelope);
+                recordPublishers();
+                if (std::uniform_real_distribution<double>(0.0, 1.0)(rng)
+                    < 0.25) {
+                    ++stats.duplicated;
+                    if (item.toTarget)
+                        target.receive(item.envelope);
+                    else
+                        source.receive(item.envelope);
+                    recordPublishers();
+                }
+            }
+            recordPublishers();
+        }
+    }
+
     bool begin()
     {
         target.beginMove(sourceDevice, sourceMember);
@@ -247,6 +312,17 @@ struct Harness {
         pump();
         return target.state() == CallHandoffTarget::State::WaitingForReady
             && source.state() == CallHandoffSource::State::Quiescing;
+    }
+
+    bool beginLossy(std::mt19937 &rng, BusStats &stats)
+    {
+        target.beginMove(sourceDevice, sourceMember);
+        pumpLossy(rng, stats);
+        if (target.state() != CallHandoffTarget::State::JoiningMuted)
+            return false;
+        target.membershipJoined(targetMember);
+        pumpLossy(rng, stats);
+        return target.state() == CallHandoffTarget::State::WaitingForReady;
     }
 
     HandoffEnvelope requestEnvelope()
@@ -381,6 +457,8 @@ class CallHandoffTest : public QObject
 
 private slots:
     void success_basic();
+    void screen_share_ready_masked();
+    void endpoint_types_are_not_movable();
     void envelope_reject_invalid();
     void direction_authenticated_endpoints();
     void identity_own_user_cross_signed_only();
@@ -418,6 +496,7 @@ void CallHandoffTest::success_basic()
 {
     Harness h;
     QVERIFY(h.begin());
+    const QString activeId = h.source.activeHandoffId();
     QVERIFY(h.source.state() == CallHandoffSource::State::Quiescing);
     QVERIFY(!h.source.readyMayHaveBeenSent());
     QVERIFY(!h.sourcePublishing);
@@ -432,11 +511,64 @@ void CallHandoffTest::success_basic()
     QVERIFY(h.maxPublishers <= 1);
 
     h.target.publishingConfirmed();
-    h.pump();
+    auto targetCommands = h.target.takeCommands();
+    HandoffCommand complete =
+        firstType(targetCommands, HandoffCommandType::SendComplete);
+    h.source.receive(h.envelope(complete, true));
+    auto sourceCommands = h.source.takeCommands();
+    QCOMPARE(firstType(sourceCommands, HandoffCommandType::TeardownLocalMedia)
+                 .key.handoffId,
+             activeId);
+    h.replaySource(sourceCommands);
     QVERIFY(h.source.state() == CallHandoffSource::State::Closed);
     QVERIFY(h.target.state() == CallHandoffTarget::State::Active);
-    QVERIFY(h.tombstones.size() >= 1);
+    QVERIFY(h.sourceTombstones.size() >= 1);
+    QVERIFY(h.targetTombstones.size() >= 1);
     QVERIFY(h.maxPublishers <= 1);
+
+    Harness leaving;
+    QVERIFY(leaving.begin());
+    const QString leaveId = leaving.source.activeHandoffId();
+    leaving.source.userLeave();
+    QCOMPARE(firstType(leaving.source.takeCommands(),
+                       HandoffCommandType::TeardownLocalMedia)
+                 .key.handoffId,
+             leaveId);
+    QVERIFY(leaving.source.state() == CallHandoffSource::State::Closed);
+}
+
+void CallHandoffTest::screen_share_ready_masked()
+{
+    Harness h(7, 11,
+              HandoffMember{QStringLiteral("stable4143"),
+                            QStringLiteral("source-instance"), 0},
+              HandoffMember{QStringLiteral("stable4143"),
+                            QStringLiteral("target-instance"), 0},
+              QStringLiteral("SOURCE"), QStringLiteral("TARGET"),
+              HandoffIntent{true, true, true});
+    QVERIFY(h.begin());
+    h.source.quiescenceConfirmed();
+    h.pump();
+    QVERIFY(h.target.state() == CallHandoffTarget::State::Activating);
+    QVERIFY(h.target.localIntent().microphone);
+    QVERIFY(h.target.localIntent().camera);
+    QVERIFY(!h.target.localIntent().screenShare);
+    QVERIFY(h.maxPublishers <= 1);
+    h.target.publishingConfirmed();
+    h.pump();
+    QVERIFY(h.source.state() == CallHandoffSource::State::Closed);
+}
+
+void CallHandoffTest::endpoint_types_are_not_movable()
+{
+    static_assert(!std::is_copy_constructible_v<CallHandoffSource>);
+    static_assert(!std::is_copy_assignable_v<CallHandoffSource>);
+    static_assert(!std::is_move_constructible_v<CallHandoffSource>);
+    static_assert(!std::is_move_assignable_v<CallHandoffSource>);
+    static_assert(!std::is_copy_constructible_v<CallHandoffTarget>);
+    static_assert(!std::is_copy_assignable_v<CallHandoffTarget>);
+    static_assert(!std::is_move_constructible_v<CallHandoffTarget>);
+    static_assert(!std::is_move_assignable_v<CallHandoffTarget>);
 }
 
 void CallHandoffTest::envelope_reject_invalid()
@@ -497,6 +629,16 @@ void CallHandoffTest::direction_authenticated_endpoints()
     wrongSource.authenticatedSender = QStringLiteral("THIRD");
     ready.source.receive(wrongSource);
     QVERIFY(ready.source.state() == CallHandoffSource::State::Paused);
+
+    Harness competing;
+    QVERIFY(competing.begin());
+    const QString acceptedId = competing.source.activeHandoffId();
+    HandoffEnvelope third = competing.syntheticRequest(hex32(802));
+    third.authenticatedSender = QStringLiteral("THIRD");
+    competing.source.receive(third);
+    QVERIFY(competing.source.takeCommands().isEmpty());
+    QVERIFY(competing.source.state() == CallHandoffSource::State::Quiescing);
+    QCOMPARE(competing.source.activeHandoffId(), acceptedId);
 }
 
 void CallHandoffTest::identity_own_user_cross_signed_only()
@@ -543,6 +685,20 @@ void CallHandoffTest::member_instance_mismatch()
     stale.callGeneration = h.callGeneration + 1;
     h.source.receive(stale);
     QVERIFY(h.source.state() == CallHandoffSource::State::Idle);
+
+    Harness stable(7, 11,
+                   HandoffMember{QStringLiteral("stable4143"),
+                                 QStringLiteral("source-instance"), 12345},
+                   HandoffMember{QStringLiteral("stable4143"),
+                                 QStringLiteral("target-instance"), 0},
+                   QStringLiteral("SOURCE"), QStringLiteral("TARGET"));
+    HandoffEnvelope stableRequest = stable.requestEnvelope();
+    stableRequest.sourceMember.joinedAtMs = 0;
+    stable.source.receive(stableRequest);
+    QVERIFY(stable.source.state() == CallHandoffSource::State::Quiescing);
+    HandoffEnvelope stableReady = stable.readyEnvelope();
+    stable.target.receive(stableReady);
+    QVERIFY(stable.target.state() == CallHandoffTarget::State::Activating);
 
     Harness legacy(7, 11,
                    HandoffMember{QStringLiteral("legacy3401"),
@@ -638,6 +794,15 @@ void CallHandoffTest::duplicate_every_message()
     QVERIFY(h.source.takeCommands().isEmpty());
     QVERIFY(h.source.state() == CallHandoffSource::State::Quiescing);
 
+    Harness quiescing;
+    QVERIFY(quiescing.begin());
+    HandoffEnvelope earlyComplete = quiescing.completeEnvelope();
+    earlyComplete.sourceEpoch = hex32(123);
+    quiescing.source.receive(earlyComplete);
+    QVERIFY(quiescing.source.state() == CallHandoffSource::State::Quiescing);
+    QVERIFY(!quiescing.sourcePublishing);
+    QVERIFY(quiescing.source.takeCommands().isEmpty());
+
     Harness active;
     QVERIFY(active.begin());
     HandoffEnvelope ready = active.readyEnvelope();
@@ -652,8 +817,13 @@ void CallHandoffTest::duplicate_every_message()
     HandoffCommand complete =
         firstType(completeCommands, HandoffCommandType::SendComplete);
     QVERIFY(!complete.sourceEpoch.isEmpty());
+    const QString activeId = active.source.activeHandoffId();
     active.source.receive(active.completeEnvelope());
-    active.pump();
+    auto sourceCommands = active.source.takeCommands();
+    QCOMPARE(firstType(sourceCommands, HandoffCommandType::TeardownLocalMedia)
+                 .key.handoffId,
+             activeId);
+    active.replaySource(sourceCommands);
     QVERIFY(active.source.state() == CallHandoffSource::State::Closed);
     active.source.receive(active.completeEnvelope());
     QVERIFY(active.source.state() == CallHandoffSource::State::Closed);
@@ -760,11 +930,12 @@ void CallHandoffTest::loss_complete()
 void CallHandoffTest::reorder_generated_sequences()
 {
     std::mt19937 rng(0x5eed1234);
+    BusStats stats;
     for (int run = 0; run < 200; ++run) {
         Harness h;
         bool begun = false;
         if (run % 2 == 0)
-            begun = h.begin();
+            begun = h.beginLossy(rng, stats);
         for (int step = 0; step < 12; ++step) {
             switch (rng() % 11) {
             case 0:
@@ -809,16 +980,19 @@ void CallHandoffTest::reorder_generated_sequences()
                 h.target.userCancel();
                 break;
             case 9:
-                h.pump();
                 break;
             case 10:
                 break;
             }
-            h.pump();
+            h.pumpLossy(rng, stats);
             QVERIFY(h.maxPublishers <= 1);
-            QVERIFY(h.tombstones.size() <= kHandoffMaxTombstones);
+            QVERIFY(h.sourceTombstones.size() <= kHandoffMaxTombstones);
+            QVERIFY(h.targetTombstones.size() <= kHandoffMaxTombstones);
         }
     }
+    QVERIFY(stats.sent > 0);
+    QVERIFY(stats.dropped > 0);
+    QVERIFY(stats.duplicated > 0);
 }
 
 void CallHandoffTest::timeout_target_waiting()
@@ -1011,6 +1185,23 @@ void CallHandoffTest::reject_source_each_request()
     commands = busy.source.takeCommands();
     QVERIFY(firstType(commands, HandoffCommandType::SendReject).reason
             == HandoffReason::Busy);
+
+    Harness activating;
+    QVERIFY(activating.begin());
+    HandoffEnvelope ready = activating.readyEnvelope();
+    activating.target.receive(ready);
+    activating.pump();
+    QVERIFY(activating.target.state() == CallHandoffTarget::State::Activating);
+    QVERIFY(activating.targetPublishing);
+    HandoffEnvelope reject = ready;
+    reject.op = HandoffOp::Reject;
+    reject.reason = HandoffReason::Busy;
+    reject.sourceEpoch.clear();
+    activating.target.receive(reject);
+    activating.pump();
+    QVERIFY(activating.target.state() == CallHandoffTarget::State::Failed);
+    QVERIFY(!activating.targetPublishing);
+    QVERIFY(activating.maxPublishers <= 1);
 }
 
 void CallHandoffTest::trust_revoked_pending()
@@ -1159,7 +1350,8 @@ void CallHandoffTest::replay_sdk_and_tombstones()
     Harness h;
     QVERIFY(h.successToActive());
     HandoffEnvelope complete = h.completeEnvelope();
-    QVERIFY(h.tombstones.contains(complete.key()));
+    QVERIFY(h.sourceTombstones.contains(complete.key()));
+    QVERIFY(h.targetTombstones.contains(complete.key()));
     h.source.receive(complete);
     QVERIFY(h.source.state() == CallHandoffSource::State::Closed);
     QVERIFY(h.source.takeCommands().isEmpty());
@@ -1274,12 +1466,13 @@ void CallHandoffTest::fence_no_target_publish_before_ready()
 void CallHandoffTest::cooperative_single_transmitter()
 {
     std::mt19937 rng(0xc0ffee);
+    BusStats stats;
     for (int run = 0; run < 200; ++run) {
         Harness h;
-        if (!h.begin())
+        if (!h.beginLossy(rng, stats))
             continue;
         h.source.quiescenceConfirmed();
-        h.pump();
+        h.pumpLossy(rng, stats);
         for (int step = 0; step < 10; ++step) {
             switch (rng() % 6) {
             case 0:
@@ -1301,11 +1494,16 @@ void CallHandoffTest::cooperative_single_transmitter()
             case 5:
                 break;
             }
-            h.pump();
+            h.pumpLossy(rng, stats);
             QVERIFY(h.maxPublishers <= 1);
+            QVERIFY(h.sourceTombstones.size() <= kHandoffMaxTombstones);
+            QVERIFY(h.targetTombstones.size() <= kHandoffMaxTombstones);
         }
         QVERIFY(h.maxPublishers <= 1);
     }
+    QVERIFY(stats.sent > 0);
+    QVERIFY(stats.dropped > 0);
+    QVERIFY(stats.duplicated > 0);
 
     Harness success;
     QVERIFY(success.successToActive());

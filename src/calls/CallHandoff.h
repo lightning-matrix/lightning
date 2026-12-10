@@ -87,6 +87,12 @@ struct HandoffIntent {
         out.screenShare = screenShare && other.screenShare;
         return out;
     }
+    HandoffIntent withoutScreenShare() const
+    {
+        HandoffIntent out = *this;
+        out.screenShare = false;
+        return out;
+    }
 };
 
 struct HandoffMember {
@@ -95,11 +101,7 @@ struct HandoffMember {
     qint64 joinedAtMs = 0;
 
     bool valid() const;
-    bool operator==(const HandoffMember &other) const
-    {
-        return protocol == other.protocol && memberId == other.memberId
-            && joinedAtMs == other.joinedAtMs;
-    }
+    bool operator==(const HandoffMember &other) const;
     bool operator!=(const HandoffMember &other) const
     {
         return !(*this == other);
@@ -197,6 +199,10 @@ public:
     enum class State { Idle, Quiescing, Paused, Closed };
 
     explicit CallHandoffSource(HandoffSourceConfig config = {});
+    CallHandoffSource(const CallHandoffSource &) = delete;
+    CallHandoffSource &operator=(const CallHandoffSource &) = delete;
+    CallHandoffSource(CallHandoffSource &&) = delete;
+    CallHandoffSource &operator=(CallHandoffSource &&) = delete;
 
     State state() const { return m_state; }
     bool readyMayHaveBeenSent() const { return m_readyMayHaveBeenSent; }
@@ -281,6 +287,10 @@ public:
     };
 
     explicit CallHandoffTarget(HandoffTargetConfig config = {});
+    CallHandoffTarget(const CallHandoffTarget &) = delete;
+    CallHandoffTarget &operator=(const CallHandoffTarget &) = delete;
+    CallHandoffTarget(CallHandoffTarget &&) = delete;
+    CallHandoffTarget &operator=(CallHandoffTarget &&) = delete;
 
     State state() const { return m_state; }
     HandoffIntent localIntent() const { return m_localIntent; }
