@@ -14,6 +14,7 @@
 #include <QTextDocument>
 
 #include "app/AppController.h"
+#include "app/ShortcutRegistry.h"
 #include "app/SettingsManager.h"
 #include "auth/AuthManager.h"
 #include "matrix/MockMatrixClient.h"
@@ -226,6 +227,8 @@ ApplicationWindow {
 
     void cleanup()
     {
+        m_controller->settings()->setVimShowModeBadge(true);
+        m_controller->shortcuts()->resetAll();
         delete m_window;
         delete m_engine;
         delete m_controller;
@@ -427,6 +430,82 @@ ApplicationWindow {
         QVERIFY(!thread->inReply());
         QVERIFY(thread->active());
         QVERIFY(!vim()->normal());
+    }
+
+    void hiddenBadgeMarksTheThreadCursorByMode()
+    {
+        m_controller->settings()->setVimComposer(true);
+        m_controller->settings()->setVimShowModeBadge(false);
+        m_controller->settings()->setComposerMode(QStringLiteral("markdown"));
+        openThreadPanel();
+        auto *editor = item("threadComposerInput");
+        auto *badge = item("threadVimMode");
+        auto *caret = item("threadIdleCaret");
+        QVERIFY(editor && badge && caret);
+        QVERIFY(!badge->isVisible());
+        editor->forceActiveFocus();
+        QTRY_VERIFY(editor->hasActiveFocus());
+        QCOMPARE(caret->property("block").toBool(), false);
+        QCOMPARE(caret->property("accent").toBool(), false);
+
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QVERIFY(vim()->normal());
+        QVERIFY(!badge->isVisible());
+        QCOMPARE(caret->property("block").toBool(), true);
+        QCOMPARE(caret->property("accent").toBool(), true);
+    }
+
+    void threadTwoKeyEntry_data()
+    {
+        QTest::addColumn<QString>("mode");
+        QTest::newRow("markdown") << QStringLiteral("markdown");
+        QTest::newRow("rich") << QStringLiteral("rich");
+    }
+
+    void threadTwoKeyEntry()
+    {
+        QFETCH(QString, mode);
+        m_controller->settings()->setVimComposer(true);
+        m_controller->settings()->setComposerMode(mode);
+        openThreadPanel();
+        auto *editor = item(mode == QStringLiteral("rich")
+                                ? "threadRichInput" : "threadComposerInput");
+        QVERIFY(editor);
+        editor->forceActiveFocus();
+        QTRY_VERIFY(editor->hasActiveFocus());
+        QCOMPARE(m_controller->shortcuts()->setBinding(
+                     QStringLiteral("composer.vimInsertEscape"),
+                     QStringLiteral("J, K")), QString());
+        QTest::keyClick(m_window, Qt::Key_J);
+        QTest::keyClick(m_window, Qt::Key_K);
+        QVERIFY(vim()->normal());
+        auto *quickDoc =
+            editor->property("textDocument").value<QQuickTextDocument *>();
+        QVERIFY(quickDoc);
+        QVERIFY(quickDoc->textDocument()->toPlainText().isEmpty());
+    }
+
+    void plainEscapeStillCancelsTheReplyWhenNormalEscapeIsRebound()
+    {
+        m_controller->settings()->setVimComposer(true);
+        m_controller->settings()->setComposerMode(QStringLiteral("markdown"));
+        openThreadPanel();
+        auto *editor = item("threadComposerInput");
+        QVERIFY(editor);
+        editor->forceActiveFocus();
+        QTRY_VERIFY(editor->hasActiveFocus());
+        QCOMPARE(m_controller->shortcuts()->setBinding(
+                     QStringLiteral("composer.vimNormalEscape"),
+                     QStringLiteral("Ctrl+]")), QString());
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QVERIFY(vim()->normal());
+        auto *thread = m_controller->thread();
+        const QString target = nonRootThreadEventId();
+        QVERIFY(!target.isEmpty());
+        thread->beginReply(target);
+        QTRY_VERIFY(thread->inReply());
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QTRY_VERIFY(!thread->inReply() || !thread->active());
     }
 
     void withVimOffEscapeStillClosesThePanel()

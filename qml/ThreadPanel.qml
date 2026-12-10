@@ -59,8 +59,97 @@ Rectangle {
     readonly property bool vimNormal: panel.vimEnabled
                                       && pane.composer.threadVim.normal
     onVimEnabledChanged: if (!panel.vimEnabled) pane.composer.threadVim.enterInsert()
-    readonly property bool vimEscapeIsOurs: panel.vimEnabled
-        && (!panel.vimNormal || pane.composer.threadVim.pending.length > 0)
+    property bool vimLeaderArmed: false
+    property int vimLeaderStart: 0
+    property int vimLeaderLength: 0
+    Timer {
+        id: vimLeaderTimer
+        interval: 500
+        onTriggered: {
+            panel.vimLeaderArmed = false
+            panel.vimLeaderLength = 0
+        }
+    }
+    function vimInsertEscape(event, editor) {
+        if (!panel.vimEnabled || panel.vimNormal)
+            return false
+        var step = VimEditing.entryStep(app, "composer.vimInsertEscape", event,
+                                        panel.vimLeaderArmed, panel.vimLeaderStart,
+                                        editor.cursorPosition)
+        if (step.matched) {
+            var start = panel.vimLeaderStart
+            var remove = panel.vimLeaderLength
+            if (panel.vimLeaderArmed
+                    && editor.cursorPosition !== start + remove) {
+                vimLeaderTimer.stop()
+                panel.vimLeaderArmed = false
+                panel.vimLeaderLength = 0
+                return false
+            }
+            vimLeaderTimer.stop()
+            panel.vimLeaderArmed = false
+            panel.vimLeaderLength = 0
+            if (remove > 0)
+                editor.remove(start, start + remove)
+            VimEditing.enterNormal(pane.composer.threadVim, editor)
+            event.accepted = true
+            return true
+        }
+        if (step.armed) {
+            var inserted = (event.modifiers
+                            & (Qt.ControlModifier | Qt.AltModifier
+                               | Qt.MetaModifier)) === 0
+                           ? event.text.length : 0
+            if (!panel.vimLeaderArmed) {
+                panel.vimLeaderArmed = true
+                panel.vimLeaderStart = step.start
+                panel.vimLeaderLength = inserted
+            } else {
+                panel.vimLeaderLength += inserted
+            }
+            vimLeaderTimer.restart()
+            return false
+        }
+        vimLeaderTimer.stop()
+        panel.vimLeaderArmed = false
+        panel.vimLeaderLength = 0
+        return false
+    }
+    function vimNormalEscape(event) {
+        if (!panel.vimEnabled || !panel.vimNormal
+                || !VimEditing.actionMatches(app, "composer.vimNormalEscape",
+                                             event))
+            return false
+        if (pane.thread.inReply)
+            pane.thread.cancelReply()
+        else
+            panel.closeRequested()
+        event.accepted = true
+        return true
+    }
+    function vimClaimsKey(event) {
+        if (event.key === Qt.Key_Escape && event.modifiers === Qt.NoModifier
+                && (pane.thread.inReply || threadMentionPopup.visible
+                    || threadEmojiPopup.visible))
+            return true
+        var pressed = VimEditing.pressedSequence(app, event)
+        if (!panel.vimEnabled || pressed.length === 0)
+            return false
+        if (!panel.vimNormal) {
+            var chords = VimEditing.actionChords(app, "composer.vimInsertEscape")
+            if (chords.length === 1 && pressed === chords[0])
+                return true
+            if (chords.length > 1) {
+                var chord = event.modifiers & (Qt.ControlModifier | Qt.AltModifier
+                                               | Qt.MetaModifier)
+                if ((panel.vimLeaderArmed && pressed === chords[1])
+                        || (pressed === chords[0] && chord !== 0))
+                    return true
+            }
+        }
+        return panel.vimNormal
+            && VimEditing.actionMatches(app, "composer.vimNormalEscape", event)
+    }
     function vimKey(event, editor) {
         if (!panel.vimNormal)
             return false
@@ -2617,6 +2706,7 @@ Rectangle {
                         objectName: "threadVimMode"
                         labelObjectName: "threadVimModeLabel"
                         visible: panel.vimEnabled
+                                 && (!app.settings || app.settings.vimShowModeBadge)
                         anchors.top: parent.top
                         anchors.left: parent.left
                         anchors.topMargin: AppTheme.spacing8
@@ -2776,18 +2866,20 @@ Rectangle {
                                 Loader {
                                     id: threadRichInputCaret
                                     active: panel.vimEnabled
-                                    sourceComponent: IdleCaret { block: panel.vimNormal; field: threadRichInput }
+                                    sourceComponent: IdleCaret {
+                                        objectName: "threadRichIdleCaret"
+                                        block: panel.vimNormal
+                                        accent: panel.vimNormal && !!app.settings
+                                                && !app.settings.vimShowModeBadge
+                                        field: threadRichInput
+                                    }
                                 }
                                 Keys.forwardTo: [threadEmojiPopup.dialogKeyTarget]
                                 Keys.onShortcutOverride: (event) => {
                                     if (VimEditing.shortcutOverride(panel.vimNormal, event)
                                             || threadEmojiPopup.claimsShortcut(event))
                                         event.accepted = true
-                                    if (event.key === Qt.Key_Escape
-                                            && event.modifiers === Qt.NoModifier
-                                            && (pane.thread.inReply || panel.vimEscapeIsOurs
-                                                || threadMentionPopup.visible
-                                                || threadEmojiPopup.visible))
+                                    if (panel.vimClaimsKey(event))
                                         event.accepted = true
                                     if (app.shortcuts.editorOverrideFor(
                                             event.key, event.modifiers,
@@ -2803,6 +2895,9 @@ Rectangle {
                                         event.accepted = true
                                         return
                                     }
+                                    if (event.key !== Qt.Key_Escape
+                                            && panel.vimInsertEscape(event, threadRichInput))
+                                        return
                                     if (panel.vimKey(event, threadRichInput))
                                         return
                                     if (threadRichInput.preeditText !== "")
@@ -2873,10 +2968,13 @@ Rectangle {
                                         && panel.returnShouldSend(event.modifiers)) {
                                         panel.sendComposerText()
                                         event.accepted = true
-                                    } else if (event.key === Qt.Key_Escape) {
-                                        if (panel.vimEnabled && !panel.vimNormal)
-                                            VimEditing.enterNormal(pane.composer.threadVim, threadRichInput)
-                                        else if (pane.thread.inReply)
+                                    } else if ((event.key === Qt.Key_Escape
+                                                && panel.vimInsertEscape(event, threadRichInput))
+                                               || panel.vimNormalEscape(event)) {
+                                    } else if (event.key === Qt.Key_Escape
+                                               && (!panel.vimEnabled
+                                                   || panel.vimNormal)) {
+                                        if (pane.thread.inReply)
                                             pane.thread.cancelReply()
                                         else
                                             panel.closeRequested()
@@ -3078,7 +3176,13 @@ Rectangle {
                             Loader {
                                 id: threadComposerInputCaret
                                 active: panel.vimEnabled
-                                sourceComponent: IdleCaret { block: panel.vimNormal; field: threadComposerInput }
+                                sourceComponent: IdleCaret {
+                                    objectName: "threadIdleCaret"
+                                    block: panel.vimNormal
+                                    accent: panel.vimNormal && !!app.settings
+                                            && !app.settings.vimShowModeBadge
+                                    field: threadComposerInput
+                                }
                             }
                             // Accept ShortcutOverride only for keys this box
                             // handles, so the key arrives here as a plain
@@ -3088,11 +3192,7 @@ Rectangle {
                                 if (VimEditing.shortcutOverride(panel.vimNormal, event)
                                         || threadEmojiPopup.claimsShortcut(event))
                                     event.accepted = true
-                                if (event.key === Qt.Key_Escape
-                                        && event.modifiers === Qt.NoModifier
-                                        && (pane.thread.inReply || panel.vimEscapeIsOurs
-                                            || threadMentionPopup.visible
-                                            || threadEmojiPopup.visible))
+                                if (panel.vimClaimsKey(event))
                                     event.accepted = true
                                 if (app.shortcuts.editorOverrideFor(
                                         event.key, event.modifiers,
@@ -3108,6 +3208,9 @@ Rectangle {
                                     event.accepted = true
                                     return
                                 }
+                                if (event.key !== Qt.Key_Escape
+                                        && panel.vimInsertEscape(event, threadComposerInput))
+                                    return
                                 if (panel.vimKey(event, threadComposerInput))
                                     return
                                 if (event.matches(StandardKey.Copy)
@@ -3191,10 +3294,13 @@ Rectangle {
                                     && panel.returnShouldSend(event.modifiers)) {
                                     panel.sendComposerText()
                                     event.accepted = true
-                                } else if (event.key === Qt.Key_Escape) {
-                                    if (panel.vimEnabled && !panel.vimNormal)
-                                        VimEditing.enterNormal(pane.composer.threadVim, threadComposerInput)
-                                    else if (pane.thread.inReply)
+                                } else if ((event.key === Qt.Key_Escape
+                                            && panel.vimInsertEscape(event, threadComposerInput))
+                                           || panel.vimNormalEscape(event)) {
+                                } else if (event.key === Qt.Key_Escape
+                                           && (!panel.vimEnabled
+                                               || panel.vimNormal)) {
+                                    if (pane.thread.inReply)
                                         pane.thread.cancelReply()
                                     else
                                         panel.closeRequested()

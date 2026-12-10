@@ -64,17 +64,24 @@ private slots:
     {
         const QString s = panelSource();
         QVERIFY(!s.isEmpty());
+        const QString claim = bodyAfter(s, QStringLiteral("function vimClaimsKey"));
+        QVERIFY2(!claim.isEmpty(), "ThreadPanel has no vimClaimsKey helper");
+        QVERIFY2(claim.contains(QStringLiteral("Qt.Key_Escape"))
+                     && claim.contains(QStringLiteral("pane.thread.inReply"))
+                     && claim.contains(QStringLiteral("threadMentionPopup.visible")),
+                 "the Escape claim must stay conditional on a reply or a popup");
         int found = 0;
         for (const QString &editor : {QStringLiteral("id: threadRichInput"),
                                       QStringLiteral("id: threadComposerInput")}) {
             const int at = s.indexOf(editor);
             QVERIFY2(at >= 0, qPrintable(editor));
             const QString body = bodyAfter(s, QStringLiteral("Keys.onShortcutOverride"), at);
-            QVERIFY2(body.contains(QStringLiteral("Qt.Key_Escape")),
+            const bool direct = body.contains(QStringLiteral("Qt.Key_Escape"))
+                && body.contains(QStringLiteral("pane.thread.inReply"))
+                && body.contains(QStringLiteral("threadMentionPopup.visible"));
+            const bool viaHelper = body.contains(QStringLiteral("vimClaimsKey(event)"));
+            QVERIFY2(direct || viaHelper,
                      qPrintable(editor + ": ShortcutOverride must accept Escape"));
-            QVERIFY2(body.contains(QStringLiteral("pane.thread.inReply"))
-                         && body.contains(QStringLiteral("threadMentionPopup.visible")),
-                     qPrintable(editor + ": Escape claim must be conditional"));
             ++found;
         }
         QCOMPARE(found, 2);
