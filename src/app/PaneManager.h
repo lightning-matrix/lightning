@@ -155,6 +155,7 @@ private:
     int m_lastVisibleCount = 0;
     bool m_everVisible = false;
     bool m_mainScreenShown = true;
+    bool m_singleTimelineReleased = false;
     bool m_refreshing = false;
     bool m_refreshAgain = false;
     bool m_suppressRefresh = false;

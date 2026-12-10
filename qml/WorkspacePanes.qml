@@ -226,6 +226,12 @@ Item {
                     if (slot.pane.availability === ConversationPane.Unavailable)
                         paneItem.focusComposer()
                 }
+                Component.onCompleted: {
+                    if (!slot.focused)
+                        return
+                    if (!paneItem.focusComposer())
+                        slot.forceActiveFocus()
+                }
 
                 Accessible.role: Accessible.Pane
                 Accessible.name: qsTr("%1, pane %2 of %3")

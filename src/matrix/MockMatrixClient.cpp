@@ -1049,6 +1049,25 @@ void MockMatrixClient::closeRoomView(const QString &roomId)
     Q_EMIT roomViewClosed(roomId);
 }
 
+void MockMatrixClient::closeRoomTimeline()
+{
+    ++m_roomTimelineCloses;
+    const QStringList rooms = m_openRoomViews;
+    m_openRoomViews.clear();
+    m_openRoomViewRefs.clear();
+    m_openRoomViewGenerations.clear();
+    for (const QString &room : rooms) {
+        const QStringList threadIds = openThreadViewsForTest();
+        for (const QString &timelineId : threadIds) {
+            if (threadTimelineRoomId(timelineId) != room)
+                continue;
+            m_openThreadTimelineIds.remove(timelineId);
+            m_timelines.remove(timelineId);
+        }
+        Q_EMIT roomViewClosed(room);
+    }
+}
+
 bool MockMatrixClient::openThreadView(const QString &roomId,
                                       const QString &rootEventId)
 {

@@ -147,7 +147,7 @@ public:
 
     void openRoomTimeline(const QString &roomId);
     bool reloadRoomTimelineAtLive(const QString &roomId);
-    void closeRoomTimeline();
+    void closeRoomTimeline() override;
 
     void acceptVerification(const QString &flowId);
     void confirmVerification(const QString &flowId);

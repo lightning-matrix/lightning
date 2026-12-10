@@ -248,6 +248,8 @@ public:
     {
         m_defaultOpenRoomViews.removeAll(roomId);
     }
+    // Closes the sole backend timeline a single-pane window keeps open.
+    virtual void closeRoomTimeline() {}
     virtual bool openThreadView(const QString &roomId, const QString &rootEventId)
     {
         if (roomId.isEmpty() || rootEventId.isEmpty())

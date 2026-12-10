@@ -1121,12 +1121,14 @@ private Q_SLOTS:
         QVERIFY(pane);
         QCOMPARE(app.panes()->rowCount(), 1);
 
+        mock->clearViewCallLogForTest();
         mock->setRoomMembershipForTest(kRoomA, RoomInfo::Left);
         QCOMPARE(app.panes()->rowCount(), 1);
         QCOMPARE(pane->roomId(), kRoomA);
         QCOMPARE(app.currentRoomId(), kRoomA);
         QCOMPARE(pane->availability(), int(ConversationPane::Unavailable));
         QVERIFY(pane->timeline()->roomId().isEmpty());
+        QCOMPARE(mock->roomTimelineClosesForTest(), 1);
 
         QSignalSpy focused(&app, &AppController::focusedPaneChanged);
         mock->setRoomMembershipForTest(kRoomA, RoomInfo::Joined);

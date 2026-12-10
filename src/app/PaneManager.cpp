@@ -472,6 +472,20 @@ void PaneManager::rebuildBackendViews()
     } else {
         m_pendingSingleOpen.clear();
     }
+
+    const bool soleUnavailable = m_entries.size() == 1 && desired.isEmpty()
+        && m_entries.first().pane
+        && !m_entries.first().pane->roomId().isEmpty()
+        && m_entries.first().pane->availability()
+               == ConversationPane::Unavailable;
+    if (soleUnavailable) {
+        if (m_client && !m_singleTimelineReleased)
+            m_client->closeRoomTimeline();
+        m_singleTimelineReleased = true;
+    } else {
+        m_singleTimelineReleased = false;
+    }
+
     m_roomRefs = desired;
     m_lastVisibleCount = visiblePanes;
     if (visiblePanes > 0)

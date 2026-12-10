@@ -333,6 +333,29 @@ private Q_SLOTS:
         QCOMPARE(m_app->panes()->focusedPaneId(), focusedId);
         QCOMPARE(m_app->currentRoomId(), kGeneral);
         QVERIFY(buildScene(1920));
+        QCOMPARE(mock->readReceiptsSentForTest(), 0);
+        QCOMPARE(mock->fullyReadMarkersForTest(), 0);
+        QCOMPARE(m_app->panes()->focusedPaneId(), focusedId);
+        QCOMPARE(m_app->currentRoomId(), kGeneral);
+        QQuickItem *focusedSlot = findItem(m_window->contentItem(),
+                                           QStringLiteral("paneSlot_")
+                                               + focusedId);
+        QVERIFY(focusedSlot);
+        QTRY_VERIFY_WITH_TIMEOUT(focusedSlot->hasActiveFocus(), 3000);
+        QQuickItem *focusedComposer =
+            findItem(focusedSlot, QStringLiteral("composerInput"));
+        QVERIFY(focusedComposer);
+        QTRY_VERIFY_WITH_TIMEOUT(focusedComposer->hasActiveFocus(), 3000);
+        QTest::keyClick(m_window, Qt::Key_X);
+        ConversationPane *typed =
+            m_app->panes()->paneForRoom(kGeneral);
+        QVERIFY(typed);
+        QTRY_COMPARE_WITH_TIMEOUT(typed->composer()->text(),
+                                  QStringLiteral("x"), 3000);
+        mock->resetReceiptCountersForTest();
+        QTest::qWait(250);
+        QCOMPARE(mock->readReceiptsSentForTest(), 0);
+        QCOMPARE(mock->fullyReadMarkersForTest(), 0);
         QCOMPARE(m_app->panes()->paneIdAt(0), QStringLiteral("p1"));
         QCOMPARE(m_app->panes()->paneIdAt(1), QStringLiteral("p2"));
         QCOMPARE(m_app->panes()->paneIdAt(2), QStringLiteral("p3"));
@@ -393,6 +416,7 @@ private Q_SLOTS:
         QVERIFY(switcher->setProperty("replacePaneId", a->paneId()));
         QVERIFY(QMetaObject::invokeMethod(switcher, "open"));
         QTRY_VERIFY(switcher->property("opened").toBool());
+        const QString aliceFocusedId = m_app->panes()->focusedPaneId();
 
         m_app->switchToAccount(kBob);
         QTRY_VERIFY(!switcher->property("opened").toBool());
@@ -422,6 +446,12 @@ private Q_SLOTS:
         QVERIFY(!m_app->panes()->isCurrent(aliceSource));
         QTRY_COMPARE_WITH_TIMEOUT(restoredA->composer()->text(),
                                   QStringLiteral("alice draft"), 3000);
+        QCOMPARE(m_app->panes()->focusedPaneId(), aliceFocusedId);
+        QQuickItem *restoredSlot = findItem(m_window->contentItem(),
+                                            QStringLiteral("paneSlot_")
+                                                + aliceFocusedId);
+        QVERIFY(restoredSlot);
+        QTRY_VERIFY_WITH_TIMEOUT(restoredSlot->hasActiveFocus(), 3000);
     }
 
     void responsiveNarrowModeKeepsTheFocusAndTheSavedSizes()
