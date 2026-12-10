@@ -741,7 +741,7 @@ private Q_SLOTS:
                  "a newer-schema record was rewritten by an older presentation");
     }
 
-    void anUnattributedSharedPictureIsNotHiddenAsSomebodyElses()
+    void anUnattributedSharedPictureStaysHiddenUnderTheHideToggle()
     {
         SettingsManager settings;
         FakeBackdropClient client;
@@ -757,7 +757,7 @@ private Q_SLOTS:
         QVERIFY(!backdrops.sharedSenderKnown(kRoom));
         backdrops.setRoomHidden(kRoom, true);
         QCOMPARE(backdrops.backdropFor(kRoom).value(QStringLiteral("source")).toString(),
-                 QStringLiteral("room"));
+                 QStringLiteral("none"));
     }
 
     void aPresentationOnlyApplyNeverCopiesAnInheritedSpacePicture()
