@@ -459,35 +459,103 @@ set enables `sqlcipher`; disabling it is the escape hatch if a lane cannot build
 the vendored crypto. The plain configuration is not a second provider: it is
 the same single `libsqlite3-sys` crate with the SQLCipher feature set removed.
 
-## 7. Existing-store migration is an unresolved feasibility gate
+## 7. Existing-store migration: connection-key hook proved, migration not shipped
 
-**Status: UNRESOLVED at this baseline. Not implemented, not proven.**
+The route is whole-database encryption with identical SDK rows and schema,
+using SQLCipher's documented plaintext-to-encrypted copy inside a schema-agnostic
+adapter. The pinned crate extension now proves that the required connection hook
+can be narrow, typed and tested. No migration transaction is shipped by this
+change; the steps below still govern the cards that implement it.
 
-The chosen route is whole-database encryption with identical SDK rows and
-schema, using SQLCipher's documented plaintext-to-encrypted copy inside a
-narrowly scoped adapter. SQLCipher requires its key pragma before the first
-schema query and handles metadata such as `user_version` separately.
+### 7.1 Connection-key hook
 
-The pinned SDK does not expose that hook:
+**Choice.** `rust/patched/matrix-sdk-sqlite-0.18.0-lightning/` is crates.io
+`matrix-sdk-sqlite` 0.18.0 (SHA-256
+`a49133429271005745f8d5a05362d2ba6567274777250236799927ca30dc0670`,
+Apache-2.0) plus two additive changes. `SqliteStoreConfig::connection_key`
+stores a typed `ConnectionKey`; `connection::Manager::create` applies it with
+`PRAGMA key` before the connection's first schema query, and every store retains
+the key for `reopen_connections`, so pooled, recycled and reopened connections
+are all covered for state, crypto, event cache and media.
 
-- `matrix-sdk-sqlite 0.18.0/src/connection.rs`: `Manager::create` calls
-  `rusqlite::Connection::open(path)` with no initializer;
-- `reopen_connections` rebuilds `Manager::new(db_path)` for every resumed
-  store, so a one-shot open hook would miss reopened pools;
-- `SqliteStoreConfig` has `key`/`passphrase` for SDK value encryption but no
-  connection-initialization field.
+The connection key is separate from `SqliteStoreConfig::key`/`passphrase`, which
+keep encrypting individual SDK values. `matrix-sdk` 0.18.0 already exposes
+`ClientBuilder::sqlite_store_with_config_and_cache_path(SqliteStoreConfig, _)`,
+so the opt-in reaches every store without patching `matrix-sdk`.
 
-`PJ-EHM-09` must prove an upstream-compatible, typed, opt-in connection
-initializer applied before the first schema query to every pooled and reopened
-connection, for state, crypto, event cache and search. `PJ-EHM-08` must prove
-the SQLCipher provider and packaging first.
+The initializer verifies `PRAGMA cipher_version` after the key and refuses to
+run when the linked SQLite is not SQLCipher, so a missing provider cannot fall
+through to a plaintext database. A wrong or missing key fails at the first
+schema query and leaves the file bytes unchanged; a keyed open cannot convert a
+plaintext database in place. `reopen_connections` receives the retained key
+rather than rebuilding a keyless `Manager::new`.
 
-**Review gate.** Independent Opus review must approve the exact dependency/SDK
-adapter scope before any migration code card dispatches: the pin, licence,
-source provenance, the patch limited to connection construction plus one
-opt-in configuration field, and its negative tests. No general crypto-store
-editing permission is granted. `rust/patched/matrix-sdk-sqlite-0.18.0-lightning/`
-does not exist yet.
+### 7.2 Generic copy adapter
+
+`migration::copy_plain_database_to_encrypted(source, destination, key)` copies a
+closed plaintext file through SQLCipher's `sqlcipher_export`, without reading or
+writing any SDK table by name. It:
+
+- refuses a missing source, an existing destination (including a dangling
+  symlink), and a source with a non-empty `-wal` (an open main file alone is
+  never copied);
+- atomically reserves the destination with `create_new` (owner-only on Unix)
+  before exporting, so only the invocation that created the output may clean
+  it; an existing entry is preserved untouched;
+- copies `page_size` and `auto_vacuum` before the export and `user_version` /
+  `application_id` after it, because `sqlcipher_export` does not carry them;
+- reopens the finished file with the key and checks `PRAGMA integrity_check`,
+  the metadata and the absence of a plaintext SQLite header;
+- deletes only the partial destination it reserved on failure.
+
+The adapter is generic: it accepts any plaintext SQLite file and makes no claim
+about the rows, so it does not become a crypto-store copy or a serializer.
+
+### 7.3 Evidence and limits
+
+`rust/src/store_hook_spike.rs` runs on the Linux x86-64 runner and asserts:
+every pooled connection and a close/reopen are keyed; a 16-way concurrent read
+over an 8-connection pool succeeds; wrong and missing keys fail without changing
+the file; one unkeyed pool connection fails deterministically; a keyed open of
+plaintext is refused; the copy refuses an open WAL, preserves metadata and
+integrity, leaves no plaintext marker, refuses a dangling destination symlink
+and cleans only an output it reserved.
+
+The SDK preservation fixture seeds and then observes, through public SDK APIs
+only (no crypto table access, no pickle serialization):
+
+- a nonempty custom crypto-store value;
+- a persisted Olm session to a peer `OlmMachine`; after the copy the restored
+  machine reuses the same session id to encrypt again, so a replacement
+  session is detected;
+- cross-signing private keys and their exported secret seeds;
+- a tracked user and its persisted device (curve key);
+- a Megolm room-key session;
+- a real queued attachment upload: the media-upload transaction id, the
+  dependent `FinishUpload` link to the event transaction id, the cached media
+  key, and the cached bytes.
+
+The destination client is opened offline from the copied keyed stores with the
+same session and no sync, upload or request loop. `check_preserved` compares
+every category and `omitting_each_preserved_category_is_detected` mutates each
+one in turn to prove the fixture assertions are not vacuous. The fixture is the
+gate for dependent migration cards: they remain blocked until this proof passes
+and the patch is reviewed. The SDK value cipher is tested independently of the
+connection key, including rejection of a wrong value key.
+
+**Limits.** Linux x86-64 is proved; Windows and macOS package lanes remain
+blocked as in section 6.1. The search index is the separate `rusqlite` path from
+section 6, not this SDK hook. No real account is migrated, no migration journal
+or activation pointer exists, and no live restart is exercised by this card.
+The remaining migration transaction below is not implemented.
+
+**Rejected alternatives.** A generic `CryptoStore`-trait copy is still rejected:
+the trait exposes `get_sessions(sender_key)` and `get_custom_value(key)` without
+complete namespace enumerators. Applying `SqliteStoreConfig::key` to an existing
+plaintext SDK database encrypts values only and cannot rewrite the file. Patching
+`matrix-sdk` itself is unnecessary because its builder already accepts
+`SqliteStoreConfig`. No schema surgery, SQL against individual crypto tables,
+pickle edits or partial trait copy is introduced.
 
 **Prohibited in Lightning at every stage:**
 
@@ -501,10 +569,12 @@ does not exist yet.
 - no automatic re-login, database recreation, key rotation or new Matrix device
   to escape a failed migration.
 
-If the hook cannot be narrow, tested and dependency-reviewed, stop this path
-with concrete evidence. The account remains usable and the UI reports
-`MigrationBlocked`; the failure does not become data loss, a forced re-login or
-a permanent product deferral.
+If a later platform cannot build or review the hook, that platform stays
+`MigrationBlocked` with concrete evidence. The account remains usable, and the
+failure does not become data loss, a forced re-login or a permanent product
+deferral. Until the migration transaction and its live restart are implemented
+and approved, the product reports `MigrationBlocked` rather than claiming
+protection.
 
 **Migration transaction (when unblocked).**
 
@@ -674,7 +744,7 @@ assumed from another platform's result.
 | SQLCipher-capable provider selection, single SQLite provider, FTS5 parity, package linkage and byte delta per platform | PJ-EHM-08 | Provider, FTS5 parity and Linux linkage proved (section 6.1); Windows/macOS package lanes and exact package byte gates remain blocked; Opus review pending | search encryption, migration, any package claim |
 | Search A/B resource measurement against the section 6 thresholds | PJ-EHM-18 | NOT STARTED | enabling SQLCipher search |
 | Preservation prerequisite: rel-2/rel-3 (or an equivalent account-scoped mode) must stop destructive legacy/key-mismatch/layout cleanup before preflight | rel-2, rel-3, migration cards | BASELINE BEHAVIOUR IS DESTRUCTIVE; not in force at `83f82652` | every existing-store migration card |
-| Upstream-compatible connection hook in the pinned SDK SQLite crate, with Opus-approved patch/licence/provenance and negative tests | PJ-EHM-09 | NOT STARTED / UNRESOLVED | every existing-store migration card |
+| Upstream-compatible connection hook and generic whole-database copy in the pinned SDK SQLite crate, with reviewed patch/licence/provenance and negative tests | PJ-EHM-09 | Hook, Linux copy adapter and the SDK preservation fixture (custom value, Olm session, cross-signing secrets, tracked user/device, Megolm, queued attachment upload/dependent link/cached bytes) proved in `rust/src/store_hook_spike.rs`; Opus review of the patch pending; Windows/macOS lanes unproved | dependent existing-store migration cards until this proof and review pass |
 | `age` release pin, source/lock hashes, licence and KDF bounds for the passphrase vault | PJ-EHM-12 | PINNED: `age 0.12.1`, see section 11; envelope module and tests landed | keyringless protected path (the pin itself does not unlock anything until the dependent cards wire it up) |
 | Keyring and keyringless existing-account migration on packaged builds | PJ-EHM-25 | NOT RUN | any live support claim |
 | Typed key custody (`StoreKeyKind`, six resolution states, confirmed write/read-back) | PJ-EHM-02 | NOT STARTED | fresh protected stores, vault keys |
