@@ -65,6 +65,9 @@
 #include "models/UnifiedInboxModel.h"
 #include "app/NotificationNotices.h"
 #include "text/SpellChecker.h"
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+#include "summaries/SummaryController.h"
+#endif
 
 #include <QByteArray>
 #include <QElapsedTimer>
@@ -484,6 +487,7 @@ class AppController : public QObject
                    CONSTANT)
     Q_PROPERTY(VoiceRecorder* voiceRecorder READ voiceRecorder CONSTANT)
     Q_PROPERTY(QObject *ai READ ai CONSTANT)
+    Q_PROPERTY(QObject *summaries READ summaries CONSTANT)
     Q_PROPERTY(QString voiceOwner READ voiceOwner NOTIFY voiceOwnerChanged)
     Q_PROPERTY(MediaPlaybackController* playback READ playback CONSTANT)
     Q_PROPERTY(VoicePlaybackController* voicePlayback READ voicePlayback
@@ -871,6 +875,7 @@ public:
         return m_voiceRecorder.get();
     }
     QObject *ai();
+    QObject *summaries();
     int aiSourceTrackingCountForTest() const;
     TimelineModel *aiModelForSource(const lightning::ai::SourceScope &source,
                                     const QString &eventId) const;
@@ -1459,6 +1464,10 @@ private:
     ConversationPane *aiPaneForModel(QObject *timelineModel, QString *viewRoot) const;
     ConversationPane *aiPaneForSource(const lightning::ai::SourceScope &source) const;
     QHash<QString, QByteArray> m_aiSourceContent;
+    std::optional<summaries::SummarySource> resolveSummarySource(
+        const summaries::SummaryQuery &query) const;
+    void connectSummariesToAi();
+    std::unique_ptr<summaries::SummaryController> m_summaries;
 #endif
     QSet<QString> m_memberHydratedRooms;
     QHash<QString, bool> m_bridgeReadRooms;
