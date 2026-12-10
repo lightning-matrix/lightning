@@ -2081,6 +2081,9 @@ mod tests {
                 use std::ops::Deref as _;
                 let machine_guard = tgt.olm_machine_for_testing().await;
                 let machine = machine_guard.as_ref().expect("olm machine");
+                tgt.claim_one_time_keys([user])
+                    .await
+                    .expect("claim one-time keys");
                 let base_device = src_device_on_tgt.deref().clone();
                 let (requests, withheld) = machine
                     .encrypt_content_for_devices(
