@@ -41,7 +41,9 @@ Item {
         }
 
         RotationAnimator on rotation {
-            running: root.running && root.visible && !AppTheme.reducedMotion
+            running: root.running && root.visible
+                     && !MotionPolicy.suspended
+                     && !AppTheme.reducedMotion
             from: 0
             to: 360
             duration: 900

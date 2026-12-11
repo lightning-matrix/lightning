@@ -15,6 +15,7 @@ Rectangle {
     property bool shimmer: !AppTheme.reducedMotion
 
     readonly property bool animating: active && shimmer && visible
+                                      && !MotionPolicy.suspended
                                       && Window.window !== null
                                       && Window.window.visible
 

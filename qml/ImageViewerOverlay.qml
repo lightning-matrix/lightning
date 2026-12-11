@@ -1074,7 +1074,9 @@ Popup {
                         y: -3
                     }
                     RotationAnimator on rotation {
-                        running: viewerSpinner.visible && !AppTheme.reducedMotion
+                        running: viewerSpinner.visible
+                                 && !MotionPolicy.suspended
+                                 && !AppTheme.reducedMotion
                         from: 0
                         to: 360
                         duration: 900

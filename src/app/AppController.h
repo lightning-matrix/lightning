@@ -1954,6 +1954,7 @@ private:
     bool    m_roomKeyImportRunning = false;
     QStringList m_roomKeyImportAffectedRoomIds;
 
+    QTimer m_mainWindowDiscoveryTimer;
     bool m_animationsSuspended = false;
     void refreshAnimationsSuspended();
     // MPRIS for the voice/audio player. Declared last so it is destroyed

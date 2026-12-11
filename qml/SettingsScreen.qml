@@ -12294,6 +12294,7 @@ Item {
                                             SequentialAnimation on x {
                                                 running: keyImportProgress.indeterminate
                                                          && keyImportProgress.visible
+                                                         && !MotionPolicy.suspended
                                                          && !AppTheme.reducedMotion
                                                 loops: Animation.Infinite
                                                 NumberAnimation {
