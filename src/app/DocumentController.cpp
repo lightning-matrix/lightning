@@ -507,11 +507,19 @@ bool DocumentController::confirmRestore(const QString &checkpointLabel)
         return true;
     }
     clearRestorePreview();
+    if (!trimmedLabel.isEmpty()) {
+        m_pendingRestoreCheckpoint = trimmedLabel;
+        m_pendingRestoreText = target;
+        m_pendingRestoreHeads = expectedHeads;
+    }
     int start = 0;
     int deleteCount = 0;
     QString inserted;
     if (!spanBetween(m_text, target, &start, &deleteCount, &inserted)
         || !applyLocalEdit(start, deleteCount, inserted)) {
+        m_pendingRestoreCheckpoint.clear();
+        m_pendingRestoreText.clear();
+        m_pendingRestoreHeads.clear();
         m_hasRestorePreview = true;
         m_restoreVersionId = versionId;
         m_restoreVersionLabel = versionLabel;
@@ -522,11 +530,6 @@ bool DocumentController::confirmRestore(const QString &checkpointLabel)
         Q_EMIT restoreChanged();
         setRestoreError(QStringLiteral("invalid_edit"));
         return false;
-    }
-    if (!trimmedLabel.isEmpty()) {
-        m_pendingRestoreCheckpoint = trimmedLabel;
-        m_pendingRestoreText = target;
-        m_pendingRestoreHeads = expectedHeads;
     }
     return true;
 }

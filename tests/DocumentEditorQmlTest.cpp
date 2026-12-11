@@ -1089,6 +1089,71 @@ private Q_SLOTS:
                  qPrintable(realWarnings(f.warnings).join('\n')));
     }
 
+    void versionsSheetReflectsAppendedVersionRowWhileOpen()
+    {
+        Fixture f;
+        QVERIFY(f.create());
+        f.setController("shared", "", true, QStringLiteral("current text"));
+        QVERIFY(f.controller->setProperty(
+            "heads", QVariantList{ QStringLiteral("h1") }));
+
+        QQmlComponent listComponent(f.engine.get());
+        listComponent.setData(
+            QByteArray("import QtQuick\n"
+                       "ListModel {\n"
+                       "    id: m\n"
+                       "    ListElement {\n"
+                       "        eventId: \"$v1:example.org\"\n"
+                       "        label: \"Old\"\n"
+                       "        sender: \"@bob:example.org\"\n"
+                       "    }\n"
+                       "    function addRow(eid, lbl, snd) {\n"
+                       "        m.append({\"eventId\": eid, \"label\": lbl,"
+                       " \"sender\": snd})\n"
+                       "    }\n"
+                       "}\n"),
+            QUrl());
+        QVERIFY(!listComponent.isError());
+        QObject *model = listComponent.create();
+        QVERIFY(model);
+        model->setParent(f.engine.get());
+        QVERIFY(f.controller->setProperty(
+            "versions", QVariant::fromValue<QObject *>(model)));
+
+        QVERIFY(f.open(kEditorWindowQml));
+        QVERIFY(QMetaObject::invokeMethod(f.editor(), "openEditor"));
+        QVERIFY(clickItem(f.item(QStringLiteral("documentVersionsButton"))));
+        Fixture::settle();
+
+        QList<QQuickItem *> rows = findItems(f.window->contentItem(),
+                                             QStringLiteral("documentVersionRow"));
+        if (rows.isEmpty())
+            rows = f.window->findChildren<QQuickItem *>(
+                QStringLiteral("documentVersionRow"));
+        QCOMPARE(rows.size(), 1);
+
+        QVERIFY(QMetaObject::invokeMethod(
+            model, "addRow", Qt::DirectConnection,
+            Q_ARG(QVariant, QStringLiteral("$v2:example.org")),
+            Q_ARG(QVariant, QStringLiteral("Newer")),
+            Q_ARG(QVariant, QStringLiteral("@me:example.org"))));
+        Fixture::settle();
+
+        rows = findItems(f.window->contentItem(),
+                         QStringLiteral("documentVersionRow"));
+        if (rows.isEmpty())
+            rows = f.window->findChildren<QQuickItem *>(
+                QStringLiteral("documentVersionRow"));
+        QCOMPARE(rows.size(), 2);
+        auto *secondLabel = findItem(rows.at(1),
+                                     QStringLiteral("documentVersionLabel"));
+        QVERIFY(secondLabel);
+        QCOMPARE(secondLabel->property("text").toString(),
+                 QStringLiteral("Newer"));
+        QVERIFY2(realWarnings(f.warnings).isEmpty(),
+                 qPrintable(realWarnings(f.warnings).join('\n')));
+    }
+
     void versionsSheetDismissalClearsPreviewAndCheckpointField()
     {
         Fixture f;

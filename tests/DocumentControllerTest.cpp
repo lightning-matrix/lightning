@@ -998,6 +998,32 @@ private Q_SLOTS:
         QCOMPARE(client.sendCalls, 0);
     }
 
+    void restoreCheckpointSurvivesSynchronousEchoDuringConfirm()
+    {
+        FakeDocumentClient client;
+        DocumentController controller;
+        controller.setClient(&client);
+        QVERIFY(openWithVersion(controller, client, QStringLiteral("old text")));
+        QVERIFY(controller.prepareRestore(QStringLiteral("$v1:example.org")));
+
+        const QStringList echoHeads{ head64(QLatin1Char('e')) };
+        connect(&controller, &DocumentController::localEditRequested, &controller,
+                [&controller, echoHeads](int, int, const QString &) {
+                    controller.applyRemotePatch(
+                        QStringLiteral("old text"), echoHeads,
+                        controller.viewGeneration());
+                });
+
+        QVERIFY(controller.confirmRestore(QStringLiteral("Sync checkpoint")));
+        QCOMPARE(controller.text(), QStringLiteral("old text"));
+        QCOMPARE(controller.heads(), echoHeads);
+        QCOMPARE(client.versionCalls, 1);
+        QCOMPARE(client.lastVersionLabel, QStringLiteral("Sync checkpoint"));
+        QCOMPARE(client.lastVersionHeads, echoHeads);
+        QCOMPARE(client.lastVersionRoom, kRoom);
+        QCOMPARE(client.lastVersionRoot, kRoot);
+    }
+
     void restoreNoopWithLabelSavesCheckpointImmediately()
     {
         FakeDocumentClient client;

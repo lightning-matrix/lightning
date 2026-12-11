@@ -24,6 +24,12 @@ Dialog {
     property var versions: []
     property var returnFocusItem: null
     property var _versionList: []
+    property bool _previewScrollArmed: false
+    readonly property var _versionsModel: {
+        var source = root.versions
+        return (source && typeof source === "object"
+                && typeof source.get === "function") ? source : null
+    }
 
     readonly property bool _canEdit: !!controller && controller.canEdit === true
     readonly property bool _hasPreview: !!controller
@@ -56,14 +62,22 @@ Dialog {
         root._versionList = out
     }
 
+    function _consumePreviewScroll() {
+        if (!_previewScrollArmed || !_hasPreview)
+            return
+        if (flickable.height <= 0 || flickable.contentHeight <= 0)
+            return
+        flickable.contentY = Math.max(0, flickable.contentHeight - flickable.height)
+        _previewScrollArmed = false
+    }
+
     function openSheet() {
         root._refreshVersionList()
         open()
         Qt.callLater(function () {
             if (root.visible) {
                 if (root._hasPreview)
-                    flickable.contentY = Math.max(
-                        0, flickable.contentHeight - flickable.height)
+                    root._previewScrollArmed = true
                 versionLabelField.forceActiveFocus()
             }
         })
@@ -72,9 +86,17 @@ Dialog {
     onVersionsChanged: root._refreshVersionList()
     on_HasPreviewChanged: {
         if (_hasPreview)
-            flickable.contentY = Math.max(0, flickable.contentHeight - flickable.height)
+            _previewScrollArmed = true
     }
     Component.onCompleted: root._refreshVersionList()
+
+    Connections {
+        target: root._versionsModel
+        function onRowsInserted() { root._refreshVersionList() }
+        function onRowsRemoved() { root._refreshVersionList() }
+        function onDataChanged() { root._refreshVersionList() }
+        function onModelReset() { root._refreshVersionList() }
+    }
 
     function restoreErrorText() {
         switch (_restoreError) {
@@ -113,6 +135,8 @@ Dialog {
         contentWidth: width
         contentHeight: column.implicitHeight
         boundsBehavior: Flickable.StopAtBounds
+        onContentHeightChanged: root._consumePreviewScroll()
+        onHeightChanged: root._consumePreviewScroll()
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
     ColumnLayout {
