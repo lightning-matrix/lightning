@@ -1408,19 +1408,27 @@ private Q_SLOTS:
                  close.error().toString().toUtf8().constData());
         QTRY_VERIFY_WITH_TIMEOUT(!popover->property("visible").toBool(), 5000);
 
-        const auto readCloseInfo = [&]() {
+        QJSValue first;
+        {
             QQmlExpression info(qmlContext(timeline), timeline,
                                 QStringLiteral("receiptListCloseInfo()"));
             const QVariant v = info.evaluate();
             QVERIFY2(!info.hasError(),
                      info.error().toString().toUtf8().constData());
-            return qvariant_cast<QJSValue>(v);
-        };
-        const QJSValue first = readCloseInfo();
+            first = qvariant_cast<QJSValue>(v);
+        }
         QCOMPARE(first.property("eventId").toString(),
                  QStringLiteral("$fcplci-read"));
         QVERIFY(first.property("ms").toNumber() > 0);
-        const QJSValue second = readCloseInfo();
+        QJSValue second;
+        {
+            QQmlExpression info(qmlContext(timeline), timeline,
+                                QStringLiteral("receiptListCloseInfo()"));
+            const QVariant v = info.evaluate();
+            QVERIFY2(!info.hasError(),
+                     info.error().toString().toUtf8().constData());
+            second = qvariant_cast<QJSValue>(v);
+        }
         QVERIFY(second.property("eventId").toString().isEmpty());
         QCOMPARE(second.property("ms").toNumber(), 0.0);
     }
