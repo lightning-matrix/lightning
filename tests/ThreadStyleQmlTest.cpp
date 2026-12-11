@@ -483,7 +483,7 @@ private slots:
         bool handled = false;
         QVERIFY(QMetaObject::invokeMethod(
             row, "runSelectionAction", Q_RETURN_ARG(bool, handled),
-            Q_ARG(QVariant, QStringLiteral("timeline.quoteMessage"))));
+            Q_ARG(QString, QStringLiteral("timeline.quoteMessage"))));
         QVERIFY(handled);
         QTRY_VERIFY(!m_controller->composer()->text().isEmpty());
         m_controller->composer()->setText(QString());
@@ -496,7 +496,7 @@ private slots:
         handled = false;
         QVERIFY(QMetaObject::invokeMethod(
             row, "runSelectionAction", Q_RETURN_ARG(bool, handled),
-            Q_ARG(QVariant, QStringLiteral("timeline.quoteMessage"))));
+            Q_ARG(QString, QStringLiteral("timeline.quoteMessage"))));
         QVERIFY(handled);
         QTest::qWait(150);
         QVERIFY(m_controller->composer()->text().isEmpty());

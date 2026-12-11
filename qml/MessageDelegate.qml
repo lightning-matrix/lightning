@@ -4564,7 +4564,7 @@ Item {
             app.savedMessages.save(roomId, root.menuEventId, threadRootId)
         }
     }
-    function runSelectionAction(action) {
+    function runSelectionAction(action: string): bool {
         if (model.isVirtual === true || !model.eventId)
             return false
         if (action === "timeline.jumpToRepliedMessage" || action === "timeline.showReplies") {
