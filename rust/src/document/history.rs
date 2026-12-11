@@ -2003,7 +2003,7 @@ mod tests {
     #[tokio::test]
     async fn document_history_run_live_utd_during_drain_is_incomplete() {
         use matrix_sdk::ruma::device_id;
-        use matrix_sdk_base::crypto::OlmMachine;
+        use matrix_sdk_base::crypto::{olm::EncryptionSettings, OlmMachine};
 
         let (_server, room_id, room) = plain_room().await;
         room.client()
@@ -2015,6 +2015,10 @@ mod tests {
         let changes = chained_changes(&init, &creator, &["a", "b"]);
         let sender =
             OlmMachine::new(&UserId::parse(BOB).unwrap(), device_id!("BOBDEV")).await;
+        sender
+            .share_room_key(&room_id, std::iter::empty(), EncryptionSettings::default())
+            .await
+            .unwrap();
         let change_raw = Raw::from_json_string(
             change_content(BOB_NONCE, ROOT_ID, &changes[1]).to_string(),
         )
