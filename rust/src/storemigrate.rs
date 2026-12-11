@@ -1941,6 +1941,7 @@ mod tests {
 
     #[test]
     fn a_stale_destination_and_a_live_reservation_refuse_without_any_write() {
+        let _labs = crate::labs::LABS_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         let root = scratch("refuse-no-writes");
         make_db(&root.join(STATE_DB), b"sentinel");
         fs::write(root.join(storecrypt::MARKER_FILE), marker_text("gen-1")).unwrap();
