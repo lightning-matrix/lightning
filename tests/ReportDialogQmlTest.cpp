@@ -1180,7 +1180,7 @@ private Q_SLOTS:
         QVERIFY(reportUser);
         QTRY_VERIFY(reportUser->property("visible").toBool());
 
-        QObject *reportRoom = child(invite, "invitePreviewReport");
+        QObject *reportRoom = child(invite, "invitePreviewReportRoom");
         QVERIFY2(reportRoom, "the invite card has no room report action");
         QVERIFY(reportRoom->property("visible").toBool());
         QVERIFY(click(reportRoom));

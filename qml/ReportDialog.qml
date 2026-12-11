@@ -39,7 +39,7 @@ Dialog {
             return ""
         return draft.request[draft.request.length - 1].label || ""
     }
-    readonly property string reasonText: {
+    readonly property string currentReasonText: {
         if (!active || !draft.request || draft.request.length === 0)
             return ""
         return draft.request[draft.request.length - 1].value || ""
@@ -77,6 +77,10 @@ Dialog {
         { id: "other", label: qsTr("Other"),
           help: qsTr("Anything else the server's administrators should see.") }
     ]
+
+    function reasonText(kind) {
+        return reasonTextFor(kind)
+    }
 
     function reasonTextFor(reason) {
         if (reason === "removed")
@@ -544,7 +548,7 @@ Dialog {
                         id: reasonArea
                         objectName: "reportReasonText"
                         width: parent ? parent.width : 0
-                        text: root.reasonText
+                        text: root.currentReasonText
                         readOnly: true
                         selectByMouse: true
                         textFormat: TextEdit.PlainText
