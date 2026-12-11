@@ -4,7 +4,7 @@
 #include "storage/PassphraseSecretStore.h"
 #include "storage/SecretProviderMigration.h"
 
-#include <QApplication>
+#include <QCoreApplication>
 #include <QFile>
 #include <QLoggingCategory>
 #include <QPointer>
@@ -247,7 +247,7 @@ bool StoreUnlockController::start(const QString &mode, QString oldPassphrase,
             scrub(oldPassphrase);
             scrub(newPassphrase);
             QMetaObject::invokeMethod(
-                qApp,
+                QCoreApplication::instance(),
                 [self, opId, generation, accountId, mode, ok,
                  error = std::move(error)]() mutable {
                     if (!self)
