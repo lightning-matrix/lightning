@@ -1257,13 +1257,8 @@ private Q_SLOTS:
         QVERIFY(!loginAndRoomIdAt(controller,0).isEmpty());
         const QString roomId = QStringLiteral("!general:mock.local");
         QList<TimelineEvent> events =
-            textFixture(roomId, 3, QStringLiteral("fcpl"),
+            textFixture(roomId, 2, QStringLiteral("fcpl"),
                         QStringLiteral("facepile probe"));
-        TimelineEvent &last = events.last();
-        last.readBy = {{QStringLiteral("@r0:mock.local"), 3000},
-                       {QStringLiteral("@r1:mock.local"), 2000},
-                       {QStringLiteral("@r2:mock.local"), 1000}};
-        last.readByTotal = 3;
 
         QQmlApplicationEngine engine;
         QQuickWindow window;
@@ -1282,21 +1277,51 @@ private Q_SLOTS:
         QVERIFY(popover && profile);
         QVERIFY(!popover->property("visible").toBool());
 
+        TimelineEvent read;
+        read.eventId = QStringLiteral("$fcpl-read");
+        read.itemId = QStringLiteral("uid-fcpl-read");
+        read.roomId = roomId;
+        read.sender = QStringLiteral("@bob:mock.local");
+        read.senderDisplayName = QStringLiteral("Bob");
+        read.body = QStringLiteral("seen by three people");
+        read.timestamp = events.last().timestamp.addSecs(30);
+        read.type = TimelineEvent::TextMessage;
+        read.status = TimelineEvent::Sent;
+        for (int i = 0; i < 3; ++i)
+            read.readBy.append({QStringLiteral("@r%1:mock.local").arg(i),
+                                3000 - i * 1000});
+        read.readByTotal = 3;
+        QVERIFY(QMetaObject::invokeMethod(controller.timeline(),
+                                          "onEventAppended",
+                                          Q_ARG(QString, roomId),
+                                          Q_ARG(TimelineEvent, read)));
+
         const auto findPile = [&]() -> QQuickItem * {
-            const auto rows = root->findChildren<QQuickItem *>(
-                QStringLiteral("readReceiptRow"));
-            for (QQuickItem *row : rows)
-                if (row->isVisible() && row->width() > 0)
-                    return row;
+            QList<QQuickItem *> stack{root};
+            while (!stack.isEmpty()) {
+                QQuickItem *it = stack.takeLast();
+                if (it->objectName() == QLatin1String("readReceiptRow")
+                        && it->isVisible() && it->width() > 0) {
+                    const QPointF c = it->mapToScene(
+                        QPointF(it->width() / 2, it->height() / 2));
+                    if (c.y() > 0 && c.y() < window.height())
+                        return it;
+                }
+                stack.append(it->childItems());
+            }
             return nullptr;
         };
         QQuickItem *pile = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT((pile = findPile()) != nullptr, 5000);
-        const auto chips = pile->findChildren<QQuickItem *>(
-            QStringLiteral("readReceiptChip"));
+        QList<QQuickItem *> chips;
+        QQuickItem *pill = nullptr;
+        for (QQuickItem *c : pile->childItems()) {
+            if (c->objectName() == QLatin1String("readReceiptChip"))
+                chips.append(c);
+            if (c->objectName() == QLatin1String("readReceiptOverflow"))
+                pill = c;
+        }
         QCOMPARE(chips.size(), 3);
-        auto *pill = pile->findChild<QQuickItem *>(
-            QStringLiteral("readReceiptOverflow"));
         QVERIFY(pill && !pill->isVisible());
 
         const auto centreOf = [](QQuickItem *item) {
