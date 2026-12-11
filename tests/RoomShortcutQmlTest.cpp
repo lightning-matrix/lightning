@@ -293,27 +293,6 @@ ApplicationWindow {
         delete noteRow;
     }
 };
-        auto *row = qobject_cast<QQuickItem *>(rc.createWithInitialProperties(props));
-        QVERIFY2(row, qPrintable(rc.errorString()));
-        row->setParentItem(m_window->contentItem());
-        row->setWidth(560);
-        QTest::qWait(100);
-
-        const QStringList names = {
-            QStringLiteral("shortcutName_room.open.!evil:one.example"),
-            QStringLiteral("shortcutConflict_room.open.!evil:one.example"),
-            QStringLiteral("shortcutOverlap_room.open.!evil:one.example"),
-            QStringLiteral("shortcutShadow_room.open.!evil:one.example"),
-        };
-        for (const QString &name : names) {
-            auto *label = row->findChild<QQuickItem *>(name);
-            QVERIFY2(label, qPrintable(name));
-            QCOMPARE(label->property("textFormat").toInt(), int(Qt::PlainText));
-            QVERIFY2(!label->property("richText").toBool(), qPrintable(name));
-        }
-        delete row;
-    }
-};
 
 QTEST_MAIN(RoomShortcutQmlTest)
 #include "RoomShortcutQmlTest.moc"
