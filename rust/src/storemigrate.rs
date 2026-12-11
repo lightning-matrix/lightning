@@ -1597,6 +1597,94 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    fn sweep_sentinel(root: &Path, sentinel: &[u8]) -> Vec<String> {
+        let mut hits = Vec::new();
+        let mut stack = vec![root.to_path_buf()];
+        while let Some(dir) = stack.pop() {
+            for entry in fs::read_dir(&dir).unwrap() {
+                let entry = entry.unwrap();
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if let Ok(bytes) = fs::read(&path) {
+                    if bytes.windows(sentinel.len()).any(|window| window == sentinel) {
+                        hits.push(
+                            path.strip_prefix(root)
+                                .unwrap()
+                                .to_string_lossy()
+                                .into_owned(),
+                        );
+                    }
+                }
+            }
+        }
+        hits.sort();
+        hits
+    }
+
+    #[test]
+    fn the_storage_tree_sentinel_sweep_finds_no_plaintext_after_cleanup() {
+        if !cfg!(feature = "sqlcipher") {
+            return;
+        }
+        let root = scratch("sweep");
+        let sentinel = b"STORAGE-TREE-SENTINEL-26c4";
+        make_db(&root.join(STATE_DB), sentinel);
+        make_db(&root.join(CRYPTO_DB), sentinel);
+        make_db(&root.join(EVENT_CACHE_DB), sentinel);
+        make_db(&root.join(SEARCH_DB), sentinel);
+        let sealed: Vec<u8> = sentinel.iter().map(|byte| byte ^ 0xA5).collect();
+        fs::write(root.join(MEDIA_DB), &sealed).unwrap();
+        fs::create_dir_all(root.join(MEDIA_FILES_DIR)).unwrap();
+        fs::write(root.join(MEDIA_FILES_DIR).join("pending.media"), &sealed).unwrap();
+        fs::write(root.join("matrix-sdk-state.sqlite3-wal"), b"").unwrap();
+        assert!(!sweep_sentinel(&root, sentinel).is_empty(), "control: plaintext must be found");
+
+        let binding = crate::secretenvelope::EnvelopeBinding::new(
+            crate::secretenvelope::EnvelopePurpose::Vault,
+            "acct-sweep",
+        )
+        .unwrap();
+        let mut vault = Vec::new();
+        crate::secretenvelope::encrypt(
+            age::secrecy::SecretString::from("sweep-passphrase".to_owned()),
+            &binding,
+            sentinel.as_slice(),
+            &mut vault,
+        )
+        .unwrap();
+        fs::write(root.join("passphrase-vault.age"), &vault).unwrap();
+
+        let mut keys = BTreeMap::new();
+        for kind in StoreKind::ALL {
+            keys.insert(kind, [0x26; 32]);
+        }
+        let mut modes = BTreeMap::new();
+        modes.insert(StoreKind::Media, StoreMode::SdkValuesV1);
+        let report = copy_generation(&root, "gen-2", &keys, &modes).unwrap();
+        let dest = root.join(GENERATIONS_DIR).join("gen-2");
+        verify_files(&root, &dest, &report, &keys).unwrap();
+        let mut journal = Journal::begin("acct-sweep", "op-1", "gen-1", "gen-2").unwrap();
+        journal.apply("op-1", Event::RecordKeyFingerprint("0".repeat(32))).unwrap();
+        journal.apply("op-1", Event::Copied).unwrap();
+        journal.apply("op-1", Event::Verified).unwrap();
+        activate(&root, &mut journal, "op-1", &report, &keys, Some(&[0x27; 32])).unwrap();
+        let rels: Vec<String> = report.items.iter().map(|item| item.rel.clone()).collect();
+        let cleanup = cleanup_retired(&root, &mut journal, "op-1", &rels).unwrap();
+        assert_eq!(cleanup.outcome, CleanupOutcome::Removed);
+        assert_eq!(
+            sweep_sentinel(&root, sentinel),
+            Vec::<String>::new(),
+            "plaintext survived migration somewhere in the tree"
+        );
+
+        fs::write(root.join("temp-viewer.scratch"), sentinel).unwrap();
+        assert_eq!(sweep_sentinel(&root, sentinel), vec!["temp-viewer.scratch".to_owned()]);
+        fs::remove_file(root.join("temp-viewer.scratch")).unwrap();
+        assert_eq!(sweep_sentinel(&root, sentinel), Vec::<String>::new());
+        let _ = fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn a_live_call_blocks_maintenance_without_enabling_it() {
         let mut admission = MaintenanceAdmission::new();

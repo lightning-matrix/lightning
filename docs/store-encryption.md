@@ -871,11 +871,11 @@ assumed from another platform's result.
 | Preservation prerequisite: rel-2/rel-3 (or an equivalent account-scoped mode) must stop destructive legacy/key-mismatch/layout cleanup before preflight | rel-2, rel-3, migration cards | BASELINE BEHAVIOUR IS DESTRUCTIVE; not in force at `83f82652` | every existing-store migration card |
 | Upstream-compatible connection hook and generic whole-database copy in the pinned SDK SQLite crate, with reviewed patch/licence/provenance and negative tests | PJ-EHM-09 | Hook, Linux copy adapter and the SDK preservation fixture (custom value, Olm session, cross-signing secrets, tracked user/device, Megolm, queued attachment upload/dependent link/cached bytes) proved in `rust/src/store_hook_spike.rs`; Opus review of the patch pending; Windows/macOS lanes unproved | dependent existing-store migration cards until this proof and review pass |
 | `age` release pin, source/lock hashes, licence and KDF bounds for the passphrase vault | PJ-EHM-12 | PINNED: `age 0.12.1`, see section 11; envelope module and tests landed | keyringless protected path (the pin itself does not unlock anything until the dependent cards wire it up) |
-| Keyring and keyringless existing-account migration on packaged builds | PJ-EHM-25 | NOT RUN | any live support claim |
-| Typed key custody (`StoreKeyKind`, six resolution states, confirmed write/read-back) | PJ-EHM-02 | NOT STARTED | fresh protected stores, vault keys |
-| Protection marker and open-plan state machine | PJ-EHM-03 | NOT STARTED | every computed state and refusal path |
-| Fresh-store native key wiring | PJ-EHM-04 | NOT STARTED | fresh protected accounts |
-| Migration journal, interruption tests, downgrade refusal, platform matrix | migration cards | NOT STARTED | claiming D8 migration complete |
+| Keyring and keyringless existing-account migration on packaged builds | PJ-EHM-25 | NOT RUN live; deterministic rehearsal only (section 7.4) and the production driver is not yet wired to the dialog backend | any live support claim |
+| Typed key custody (`StoreKeyKind`, six resolution states, confirmed write/read-back) | PJ-EHM-02 | Landed in the integrated base (`StoreKeyCustody`, mediastore suites); not re-measured by this chain | fresh protected stores, vault keys |
+| Protection marker and open-plan state machine | PJ-EHM-03 | Landed in the integrated base (`storecrypt`); journal-routed generations accepted only with an activating journal | every computed state and refusal path |
+| Fresh-store native key wiring | PJ-EHM-04 | Landed in the integrated base for fresh accounts; search remains separately gated | fresh protected accounts |
+| Migration journal, interruption tests, downgrade refusal, platform matrix | migration cards PJ-EHM-19..24 | Journal, quiesce, copy, offline verify, activation and cleanup implemented with Rust+C++ focused suites on this branch (section 7.4); live/platform rows remain NOT TESTED | claiming D8 migration complete |
 | Live GUI/live account evidence for every state and the keyringless restart | dependent feature cards | NOT RUN | calling any flow shipped |
 
 A failing or unproven gate leaves the existing account usable and the affected
