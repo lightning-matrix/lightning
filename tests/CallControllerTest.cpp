@@ -1113,6 +1113,7 @@ struct BlockedMediaCall {
             member.rtcIdentity = userId + QLatin1Char(':') + deviceId;
             member.intent = QStringLiteral("audio");
             member.wireFormat = QStringLiteral("session");
+            member.focusSelection = QStringLiteral("multi_sfu");
             if (ownOldest) {
                 member.focusSelection = QStringLiteral("oldest_membership");
                 member.joinedAtMs = userId.startsWith(QStringLiteral("@alice"))
@@ -9323,8 +9324,15 @@ true);
         QCOMPARE(call.delayedRefusalReason(),
                  QStringLiteral("unrecognized"));
 
+        const quint64 firstPublish = client.lastPublishOp;
+        client.answerPublish(firstPublish, true, QStringLiteral("stale-delay"));
+        QCOMPARE(call.delayedRefusalReason(), QStringLiteral("unrecognized"));
+
+        call.setMembershipForTest(QStringLiteral("!room:example.org"),
+                                  QString());
         QVERIFY(QMetaObject::invokeMethod(&call, "refreshMembership",
                                           Qt::DirectConnection));
+        QVERIFY(client.lastPublishOp > firstPublish);
         client.answerPublish(client.lastPublishOp, true,
                              QStringLiteral("delay-9"));
         QVERIFY(call.delayedRefusalReason().isEmpty());

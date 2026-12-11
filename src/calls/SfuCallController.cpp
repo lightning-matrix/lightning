@@ -5308,35 +5308,7 @@ qint64 SfuCallController::keyRepairNowMs() const
 
 bool SfuCallController::keyRepairWouldMoveFocus() const
 {
-    if (!m_rtc || m_roomId.isEmpty() || !m_rtc->usesLegacyFocusFor(m_roomId))
-        return false;
-    const QVariantList rows = m_rtc->participants(m_roomId);
-    QVariantMap own;
-    bool haveOwn = false;
-    for (const QVariant &value : rows) {
-        const QVariantMap row = value.toMap();
-        if (row.value(QStringLiteral("ownDevice")).toBool()) {
-            own = row;
-            haveOwn = true;
-        }
-    }
-    if (!haveOwn)
-        return false;
-    const qint64 ownJoined = own.value(QStringLiteral("joinedAtMs")).toLongLong();
-    const QString ownUser = own.value(QStringLiteral("userId")).toString();
-    bool otherExists = false;
-    for (const QVariant &value : rows) {
-        const QVariantMap row = value.toMap();
-        if (row.value(QStringLiteral("ownDevice")).toBool())
-            continue;
-        otherExists = true;
-        const qint64 joined = row.value(QStringLiteral("joinedAtMs")).toLongLong();
-        if (joined < ownJoined
-            || (joined == ownJoined
-                && row.value(QStringLiteral("userId")).toString() < ownUser))
-            return false;
-    }
-    return otherExists;
+    return m_rtc && !m_rtc->legacyFocusAllowsFreshMembership(m_roomId);
 }
 
 QString SfuCallController::callKeyRepairBlockReason(
