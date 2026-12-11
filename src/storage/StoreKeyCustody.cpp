@@ -2,6 +2,9 @@
 
 #include "storage/SecretStore.h"
 
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonValue>
 #include <QRandomGenerator>
 
 namespace matrix::store_key {
@@ -53,6 +56,90 @@ bool known(StoreKeyKind kind)
     return nameFor(kind) != nullptr;
 }
 
+}
+
+AccountProtection classifyProtectionMarker(const QByteArray &markerJson,
+                                           const QString &accountRecordId)
+{
+    if (markerJson.isEmpty() || accountRecordId.trimmed().isEmpty())
+        return AccountProtection::Unknown;
+    QJsonParseError error;
+    const QJsonDocument document = QJsonDocument::fromJson(markerJson, &error);
+    if (error.error != QJsonParseError::NoError || !document.isObject())
+        return AccountProtection::Unknown;
+    const QJsonObject marker = document.object();
+    if (marker.value(QStringLiteral("layout_version")).toInt(-1) != 1)
+        return AccountProtection::Unknown;
+    if (marker.value(QStringLiteral("account_record_id")).toString()
+        != accountRecordId)
+        return AccountProtection::Unknown;
+    const QJsonValue storesValue = marker.value(QStringLiteral("stores"));
+    if (!storesValue.isObject())
+        return AccountProtection::Unknown;
+    bool anyProtected = false;
+    const QJsonObject stores = storesValue.toObject();
+    if (stores.begin() == stores.end())
+        return AccountProtection::Unknown;
+    for (auto it = stores.begin(); it != stores.end(); ++it) {
+        if (!it.value().isObject())
+            return AccountProtection::Unknown;
+        const QString mode =
+            it.value().toObject().value(QStringLiteral("mode")).toString();
+        if (mode == QLatin1String("plain"))
+            continue;
+        if (mode == QLatin1String("sdk-values-v1")
+            || mode == QLatin1String("sqlcipher-v4-v1")) {
+            anyProtected = true;
+            continue;
+        }
+        return AccountProtection::Unknown;
+    }
+    return anyProtected ? AccountProtection::Protected
+                        : AccountProtection::Unprotected;
+}
+
+SearchKeyDecision decideSearchKey(const AccountBinding &account,
+                                  const Resolution &search,
+                                  bool credentialBackendAvailable,
+                                  AccountProtection protection)
+{
+    SearchKeyDecision out;
+    out.state = ResolutionState::Locked;
+    if (!account.isBound() || protection == AccountProtection::Unknown
+        || !credentialBackendAvailable)
+        return out;
+    const bool present =
+        search.state == ResolutionState::Present
+        && search.key.size() == kKeyBytes;
+    if (search.state == ResolutionState::Present && !present) {
+        out.state = ResolutionState::Corrupt;
+        return out;
+    }
+    if (present) {
+        out.state = ResolutionState::Present;
+        out.key = search.key;
+        return out;
+    }
+    if (protection == AccountProtection::Protected)
+        return out;
+    out.state = search.state == ResolutionState::AbsentConfirmed
+        ? ResolutionState::AbsentConfirmed
+        : ResolutionState::Locked;
+    return out;
+}
+
+int searchKeyFfiState(const SearchKeyDecision &decision)
+{
+    switch (decision.state) {
+    case ResolutionState::Present: return 1;
+    case ResolutionState::AbsentConfirmed: return 0;
+    case ResolutionState::Locked:
+    case ResolutionState::Unreadable:
+    case ResolutionState::Corrupt:
+    case ResolutionState::Unsupported:
+        break;
+    }
+    return 2;
 }
 
 const char *secretName(StoreKeyKind kind)

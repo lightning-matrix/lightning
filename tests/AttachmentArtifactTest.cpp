@@ -320,6 +320,54 @@ private Q_SLOTS:
         QTRY_COMPARE_WITH_TIMEOUT(store.ownedFileCountForTest(), 0, 5000);
     }
 
+    void clearingAccountCancelsQueuedCopiesButKeepsRunningPermit()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        useScratchRoot(root);
+        const auto restore = qScopeGuard(
+            [] { lightning::portable::setMediaScratchRootOverrideForTest({}); });
+
+        QSemaphore entered;
+        QSemaphore release;
+        auto permits = std::make_shared<lightning::WorkPermits>();
+        permits->setOptionalLimit(1);
+        AttachmentArtifactStore store;
+        store.setWorkPermits(permits);
+        QSignalSpy ready(&store, &AttachmentArtifactStore::ready);
+        QSignalSpy failed(&store, &AttachmentArtifactStore::failed);
+        store.setChunkHookForTest([&](qint64) {
+            entered.release();
+            release.acquire();
+        });
+        const auto unblock = qScopeGuard([&] {
+            store.setChunkHookForTest({});
+            release.release();
+        });
+        QVERIFY(!store.beginFromBytes(patternBytes(AttachmentArtifactStore::kChunkBytes, 3),
+                                      QStringLiteral("application/octet-stream")).isEmpty());
+        QVERIFY(entered.tryAcquire(1, 5000));
+        QVERIFY(!store.beginFromBytes(QByteArrayLiteral("queued"),
+                                      QStringLiteral("text/plain")).isEmpty());
+        QCOMPARE(permits->optionalActive(), 1);
+        QCOMPARE(permits->optionalQueued(), 1);
+        store.clearAccount();
+        QCOMPARE(permits->optionalActive(), 1);
+        QCOMPARE(permits->optionalQueued(), 0);
+        store.setChunkHookForTest({});
+        release.release();
+        QTRY_COMPARE_WITH_TIMEOUT(permits->optionalActive(), 0, 5000);
+        QCOMPARE(ready.size(), 0);
+        QCOMPARE(failed.size(), 0);
+        QCOMPARE(store.ownedFileCountForTest(), 0);
+
+        const QString next = store.beginFromBytes(QByteArrayLiteral("new account"),
+                                                   QStringLiteral("text/plain"));
+        QVERIFY(!next.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(ready.size(), 1, 5000);
+        QCOMPARE(ready.first().at(0).toString(), next);
+    }
+
     void anotherStoreCannotResolveTheId()
     {
         QTemporaryDir root;

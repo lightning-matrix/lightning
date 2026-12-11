@@ -1,5 +1,7 @@
 #pragma once
 
+#include "app/WorkPermits.h"
+
 #include <QByteArray>
 #include <QHash>
 #include <QList>
@@ -74,6 +76,8 @@ public:
     // The returned token may outlive this store and be destroyed on a worker.
     std::shared_ptr<const void> retainRevision(const QString &id, quint64 revision) const;
 
+    void setWorkPermits(std::shared_ptr<lightning::WorkPermits> permits);
+
     bool release(const QString &id);
     void cancel(const QString &id);
     void clearAccount();
@@ -132,6 +136,9 @@ private:
 
     QHash<QString, Entry> m_entries;
     QHash<quint64, QString> m_liveTasks;
+    QHash<quint64, quint64> m_permitRequests;
+    QHash<quint64, std::shared_ptr<lightning::WorkPermits::Permit>> m_jobPermits;
+    std::shared_ptr<lightning::WorkPermits> m_permits;
     quint64 m_nextSerial = 1;
     quint64 m_generation = 0;
     std::shared_ptr<QTemporaryDir> m_dir;

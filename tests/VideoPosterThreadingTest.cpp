@@ -2,6 +2,8 @@
 #include "media/VideoPosterExtractor.h"
 #include "media/ShutdownThreadJoin.h"
 
+#include "app/WorkPermits.h"
+
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QDataStream>
@@ -15,6 +17,7 @@
 #include <QPointer>
 
 #include <atomic>
+#include <memory>
 
 namespace {
 
@@ -189,6 +192,51 @@ private Q_SLOTS:
         QCOMPARE(ready.count(), 2);
         QCOMPARE(ready.at(0).at(0).toString(), QStringLiteral("first"));
         QCOMPARE(ready.at(1).at(0).toString(), QStringLiteral("last"));
+    }
+
+
+    void saturatedPermitsHoldPosterWorkUntilAGrant()
+    {
+        auto permits = std::make_shared<lightning::WorkPermits>();
+        permits->setOptionalLimit(0);
+        VideoPosterExtractor extractor;
+        extractor.setWorkPermits(permits);
+        QSignalSpy ready(&extractor, &VideoPosterExtractor::posterReady);
+
+        extractor.requestPoster(QStringLiteral("held"), m_path);
+        QTest::qWait(100);
+        QCOMPARE(ready.count(), 0);
+        QCOMPARE(permits->optionalQueued(), 1);
+        QCOMPARE(permits->optionalActive(), 0);
+
+        permits->setOptionalLimit(1);
+        QVERIFY2(ready.wait(15000), "the granted poster never ran");
+        QCOMPARE(ready.at(0).at(0).toString(), QStringLiteral("held"));
+        QCOMPARE(permits->optionalQueued(), 0);
+        QCOMPARE(permits->optionalActive(), 0);
+    }
+
+    void cancellingAQueuedPosterNeverStartsIt()
+    {
+        auto permits = std::make_shared<lightning::WorkPermits>();
+        permits->setOptionalLimit(0);
+        VideoPosterExtractor extractor;
+        extractor.setWorkPermits(permits);
+        QSignalSpy ready(&extractor, &VideoPosterExtractor::posterReady);
+
+        extractor.requestPoster(QStringLiteral("kept"), m_path);
+        extractor.requestPoster(QStringLiteral("dropped"), m_path);
+        QTest::qWait(100);
+        QCOMPARE(permits->optionalQueued(), 2);
+
+        extractor.cancel(QStringLiteral("dropped"));
+        QCOMPARE(permits->optionalQueued(), 1);
+        permits->setOptionalLimit(1);
+        QVERIFY2(ready.wait(15000), "the kept poster never ran");
+        QTest::qWait(100);
+        QCOMPARE(ready.count(), 1);
+        QCOMPARE(ready.at(0).at(0).toString(), QStringLiteral("kept"));
+        QCOMPARE(permits->optionalActive(), 0);
     }
 
     void workerStartsItsWatchdogWithoutACrossThreadWarning()
