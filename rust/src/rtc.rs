@@ -3562,11 +3562,9 @@ pub(crate) fn publish_membership(
     if !accept_membership_operation(
         &bridge.rtc_membership_operations, &publish_key, op_id, write)
     {
-        if !bridge.emit_correlated_terminal(
-            crate::opoutcome::Family::Calls, op_id,
-            cancelled_publish_event(lifecycle, &room_id, op_id)) {
-            return Err("the operation queue is busy".to_owned());
-        }
+        crate::enqueue_terminal_routed(&bridge.command_events, None, None,
+            cancelled_publish_event(lifecycle, &room_id, op_id));
+        action.finish_emitted();
         return Ok(());
     }
 
@@ -3576,8 +3574,8 @@ pub(crate) fn publish_membership(
     let timelines = Arc::clone(&bridge.timelines);
     let rollback_key = publish_key.clone();
 
-    if !bridge.spawn_correlated_action_emitting(
-        crate::opoutcome::Family::Calls, op_id, async move {
+    if !bridge.spawn_admitted_correlated_action(
+        action, async move {
         if !timelines.lifecycle_current(lifecycle) { return; }
         let selection = if multi_sfu {
             FocusSelection::MultiSfu
@@ -3892,6 +3890,8 @@ pub(crate) fn publish_membership(
                 &delay_id, &delayed_category, indeterminate),
             cancelled_publish_event(lifecycle, &room_id, op_id));
     }) {
+        rollback_membership_operation(
+            &bridge.rtc_membership_operations, &rollback_key, op_id);
         return Err("the operation queue is busy".to_owned());
     }
     Ok(())
@@ -4174,22 +4174,19 @@ pub(crate) fn retract_membership(
         &bridge.rtc_membership_operations, &publish_key, op_id,
         MembershipWrite::Leave)
     {
-        if !bridge.emit_correlated_terminal(
-            crate::opoutcome::Family::Calls, op_id,
-            cancelled_retract_event(lifecycle, &room_id, op_id)) {
-            return Err("the operation queue is busy".to_owned());
-        }
+        crate::enqueue_terminal_routed(&bridge.command_events, None, None,
+            cancelled_retract_event(lifecycle, &room_id, op_id));
+        action.finish_emitted();
         return Ok(());
     }
 
     let delays = Arc::clone(&bridge.rtc_membership_delays);
     let operations = Arc::clone(&bridge.rtc_membership_operations);
-    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let rollback_key = publish_key.clone();
 
-    if !bridge.spawn_correlated_action_emitting(
-        crate::opoutcome::Family::Calls, op_id, async move {
+    if !bridge.spawn_admitted_correlated_action(
+        action, async move {
         let mut registry = delays.lock().await;
         if !membership_operation_current(&operations, &publish_key, op_id) {
             crate::enqueue_terminal_routed(&terminal, None, None,
@@ -4239,6 +4236,8 @@ pub(crate) fn retract_membership(
             }),
             cancelled_retract_event(lifecycle, &room_id, op_id));
     }) {
+        rollback_membership_operation(
+            &bridge.rtc_membership_operations, &rollback_key, op_id);
         return Err("the operation queue is busy".to_owned());
     }
     Ok(())
@@ -7067,7 +7066,7 @@ mod tests {
                 .find("accept_membership_operation(")
                 .expect("admission");
             let spawn = body
-                .find("spawn_correlated_action_emitting(")
+                .find("spawn_admitted_correlated_action(")
                 .expect("worker spawn");
             assert!(
                 accept < spawn,

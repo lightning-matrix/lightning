@@ -1132,6 +1132,20 @@ impl RustClient {
         true
     }
 
+    /// Runs an already-admitted wrapper that publishes its typed result.
+    fn spawn_admitted_correlated_action<F>(
+        &self, mut action: CorrelatedAction, future: F,
+    ) -> bool
+    where
+        F: std::future::Future<Output = ()> + Send + 'static,
+    {
+        self.try_spawn_room_action(async move {
+            if CatchPanic::new(future).await.is_ok() {
+                action.finish_emitted();
+            }
+        })
+    }
+
     /// Runs the next phase of an operation whose guard was already admitted.
     /// The phase settles its own typed terminal; a panic or a spawn failure
     /// still emits exactly one generic failure for the same key.
