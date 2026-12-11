@@ -243,19 +243,20 @@ private Q_SLOTS:
         settle(50);
         QVERIFY(field->hasActiveFocus());
         for (const auto key : {Qt::Key_H, Qt::Key_O, Qt::Key_S, Qt::Key_T, Qt::Key_I, Qt::Key_L, Qt::Key_E})
-            QTest::keyClick(window, key);
+            QTest::keyClick(viewer, key);
         settle();
+        QCOMPARE(field->property("text").toString(), QStringLiteral("hostile"));
         QCOMPARE(app->archiveModel()->rowCount(), 1);
 
-        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
-        QTest::keyClick(window, Qt::Key_Backspace);
+        QTest::keyClick(viewer, Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(viewer, Qt::Key_Backspace);
         settle();
         QCOMPARE(app->archiveModel()->rowCount(), 5);
 
         QQuickItem *linkButton = findVisible(viewer->contentItem(), QStringLiteral("archiveLinkButton"));
         QVERIFY(linkButton);
         const int mediaBefore = backend->mediaCalls;
-        testsupport::clickWhenSettled(window, linkButton);
+        testsupport::clickWhenSettled(viewer, linkButton);
         settle();
         QCOMPARE(eval(QStringLiteral("linkConfirm.opened")).toBool(), true);
         QCOMPARE(eval(QStringLiteral("root.pendingLink")).toString(),
