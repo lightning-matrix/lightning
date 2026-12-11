@@ -2109,6 +2109,7 @@ mod tests {
             let scopes = DocumentEvents::default();
             let root_id = EventId::parse(ROOT_ID).unwrap();
             let input = scopes.activate(&room, root_id.clone(), 7, sink);
+            input.with_scope(|scope| scope.reducer.history = super::history::Coverage::Complete);
             let (root, creator, init) = root_payload();
             assert_eq!(
                 input.admit(
