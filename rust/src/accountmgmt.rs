@@ -894,7 +894,12 @@ mod round_trip_tests {
         let rt = runtime();
         let emails = rt.block_on(async {
             let client = signed_in_client(&addr).await;
-            list_emails_attempt(&client).await
+            let direct = client.account().get_3pids().await;
+            let hint = format!("direct={direct:?}");
+            match list_emails_attempt(&client).await {
+                Ok(emails) => Ok(emails),
+                Err(category) => panic!("list failed category={category} {hint}"),
+            }
         });
         assert_eq!(
             emails,
