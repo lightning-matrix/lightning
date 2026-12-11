@@ -162,6 +162,8 @@ QVariantMap historyEntry(const QString &key)
 {
     return QVariantMap{
         { QStringLiteral("row"), 0 },
+        { QStringLiteral("eventId"), key },
+        { QStringLiteral("roomId"), QStringLiteral("!general:mock.local") },
         { QStringLiteral("mediaKey"), key },
         { QStringLiteral("filename"), key + QStringLiteral(".png") },
         { QStringLiteral("sender"), QStringLiteral("@alice:mock.local") },
@@ -351,6 +353,31 @@ private Q_SLOTS:
         QCOMPARE(call("currentKey").toString(), QStringLiteral("$a"));
         QMetaObject::invokeMethod(m_root, "showAt", Q_ARG(QVariant, QVariant(-1)));
         QCOMPARE(call("currentKey").toString(), QStringLiteral("$c"));
+    }
+
+    void aRedactedImageLeavesTheViewerOnlyWithItsOwnEntries()
+    {
+        const QString room = QStringLiteral("!general:mock.local");
+        const QVariantList history = { historyEntry(QStringLiteral("$redact1")),
+                                       historyEntry(QStringLiteral("$keep2")) };
+        QVERIFY(QMetaObject::invokeMethod(
+            m_root, "openAt", Q_ARG(QVariant, QVariant(history)),
+            Q_ARG(QVariant, QVariant(0))));
+        QVERIFY(call("isOpen").toBool());
+        QCOMPARE(call("currentKey").toString(), QStringLiteral("$redact1"));
+
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        QVERIFY(QMetaObject::invokeMethod(
+            mock, "eventRedacted", Qt::DirectConnection,
+            Q_ARG(QString, room), Q_ARG(QString, QStringLiteral("$redact1"))));
+        QTRY_COMPARE(call("currentKey").toString(), QStringLiteral("$keep2"));
+        QVERIFY(call("isOpen").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(
+            mock, "eventRedacted", Qt::DirectConnection,
+            Q_ARG(QString, room), Q_ARG(QString, QStringLiteral("$keep2"))));
+        QTRY_VERIFY(!call("isOpen").toBool());
     }
 
     void aMediaTabEntryRenamesItsSenderWhenTheMembersArrive()

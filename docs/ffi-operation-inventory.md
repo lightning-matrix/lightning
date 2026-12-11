@@ -47,7 +47,7 @@ specification.
 
 ## Totals
 
-- Exported declarations: **373** (345 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
+- Exported declarations: **375** (347 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
 - Kinds: accepted 162, send 73, auth 35, sub 36, sync 38, control 15, job 14.
 - Asynchronous rows without a usable correlation key: **51** (recorded per row above).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **56**
@@ -298,8 +298,8 @@ mx_rust_media_history_replay	job	requestMediaHistoryPage	op_id	checked (error st
 mx_rust_room_export_start	job	startRoomExport	op_id	checked (error string)	room_export_page, room_export_failed	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	Long-running job with progress events.
 mx_rust_room_export_cancel	control	cancelRoomExport	op_id	n/a (no terminal)	n/a (cancel; no terminal)	none	none (no poll event)	ffi-wrapper-contract	Synchronous control; no terminal event by design.
 mx_rust_local_search	accepted	localSearch	op_id	checked (error string)	local_search_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
-mx_rust_search_index_stats	accepted	searchIndexStats	op_id	checked (error string)	search_index_stats	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
-mx_rust_search_index_sweep	job	sweepSearchIndex	op_id	checked (error string)	search_index_swept	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	Long-running job with progress events.
+mx_rust_search_index_stats	accepted	searchIndexStats	op_id	checked (error string)	search_index_stats / op_outcome	lifecycle	operation ledger	ffi-wrapper-contract	Nonterminal search_index_rebuild_progress while opening an old plaintext projection; exactly one terminal.
+mx_rust_search_index_sweep	job	sweepSearchIndex	op_id	checked (error string)	search_index_swept / op_outcome	lifecycle	operation ledger	ffi-wrapper-contract	Shares a single open/rebuild with stats; nonterminal search_index_rebuild_progress.
 mx_rust_search_index_deep	job	deepenSearchIndex	op_id	checked (error string)	search_index_deepened	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	Long-running job with progress events.
 mx_rust_room_search_coverage	accepted	requestRoomSearchCoverage	op_id	checked (error string)	room_search_coverage	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_cancel_room_search_index	control	cancelRoomSearchIndex	op_id	n/a (no terminal)	n/a (control)	none	none (no poll event)	ffi-wrapper-contract	Synchronous control; no terminal event by design.
@@ -430,6 +430,8 @@ mx_rust_report_room	accepted	reportRoom	op_id	checked (error string)	report_room
 mx_rust_report_user	accepted	reportUser	op_id	checked (error string)	report_user_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	Submits a user report.
 mx_rust_set_store_protection	control	applyStoreProtection	none	checked (error string)	n/a (synchronous config)	lifecycle	none (no poll event)	ffi-wrapper-contract	Records the store protection preference before opening.
 mx_rust_set_store_key	control	applyStoreProtection	none	checked (error string)	n/a (synchronous config)	lifecycle	none (no poll event)	ffi-wrapper-contract	Copies one typed store key into the opening handle.
+mx_rust_set_search_store_key	control	applySearchStoreKey	none	checked (error string)	n/a (synchronous config)	lifecycle	none (no poll event)	ffi-wrapper-contract	Copies the search key and protection decision before index use.
+mx_rust_forget_event_media	sync	evictEventMedia	none	checked (JSON report or error)	n/a (synchronous value)	lifecycle+room	none (no poll event)	ffi-wrapper-contract	Evicts the derived media for a redacted event.
 mx_rust_store_protection_plan	sync	applyStoreProtection	none	n/a (synchronous)	n/a (synchronous value)	lifecycle	none (no poll event)	ffi-wrapper-contract	Describes the next store open without creating keys.
 mx_rust_store_protection_state	sync	storeProtectionState	none	n/a (synchronous)	n/a (synchronous value)	lifecycle	none (no poll event)	ffi-wrapper-contract	Describes protection established by the last store open.
 mx_rust_rtc_check_media_key_envelope	sync	RtcBridgePayloadTest	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Validates the shared Rust and C++ media-key envelope fixtures.
