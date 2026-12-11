@@ -637,6 +637,7 @@ public:
     QString mediaKeepState() const;
     QString storeProtectionState() const { return m_storeProtectionState; }
     bool storeProtectionAvailable() const;
+    void setStoreProtectionActualForTest(const QString &actualState);
 
     SettingsManager *settings() const;
     AppLockController *appLock() const { return m_appLock.get(); }
@@ -1572,6 +1573,8 @@ private:
     QString m_storeProtectionUserId;
     quint64 m_storeProtectionGeneration = 0;
     bool m_lastStoreProtectionAvailable = false;
+    QString m_storeProtectionActualForTest;
+    bool m_storeProtectionActualForTestSet = false;
     qint64 m_appStartWallMs = 0;
     std::unique_ptr<AccountActivityModel> m_accountActivity;
     // Owned by m_accountActivity (its QObject child).

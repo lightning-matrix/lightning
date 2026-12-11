@@ -4497,9 +4497,10 @@ void AppController::applyStoreProtectionPreference()
 
 bool AppController::storeProtectionAvailable() const
 {
-    bool rustBackend = false;
+    bool rustBackend = m_storeProtectionActualForTestSet;
 #ifdef ENABLE_RUST_SDK_BACKEND
-    rustBackend = m_client && qobject_cast<RustSdkMatrixClient *>(m_client.get());
+    rustBackend = rustBackend
+        || (m_client && qobject_cast<RustSdkMatrixClient *>(m_client.get()));
 #endif
     const bool secureBackend = m_settings && m_settings->secretsAreSecure();
     const bool passphrasePathAvailable =
@@ -4517,6 +4518,8 @@ void AppController::refreshStoreProtectionState()
             actual = rust->storeProtectionState();
     }
 #endif
+    if (m_storeProtectionActualForTestSet)
+        actual = m_storeProtectionActualForTest;
     const QString token = SettingsManager::computedStoreProtectionStatus(actual);
     const QString userId = m_accounts ? m_accounts->activeUserId() : QString();
     const bool available = storeProtectionAvailable();
@@ -4530,9 +4533,18 @@ void AppController::refreshStoreProtectionState()
     }
 }
 
+void AppController::setStoreProtectionActualForTest(const QString &actualState)
+{
+    m_storeProtectionActualForTest = actualState;
+    m_storeProtectionActualForTestSet = !actualState.isEmpty();
+    refreshStoreProtectionState();
+}
+
 void AppController::dropStoreProtectionState()
 {
     ++m_storeProtectionGeneration;
+    m_storeProtectionActualForTest.clear();
+    m_storeProtectionActualForTestSet = false;
     m_storeProtectionUserId.clear();
     if (m_storeProtectionState != QLatin1String("unsupported")) {
         m_storeProtectionState = QStringLiteral("unsupported");
