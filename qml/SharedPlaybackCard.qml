@@ -294,6 +294,7 @@ Rectangle {
             objectName: "sharedPlaybackStatusLabel"
             visible: text.length > 0
             text: root.localError.length > 0 ? root.localError : root.statusText
+            textFormat: Text.PlainText
             color: root.localError.length > 0 ? AppTheme.danger
                                               : AppTheme.textSecondary
             font.pixelSize: AppTheme.textMeta

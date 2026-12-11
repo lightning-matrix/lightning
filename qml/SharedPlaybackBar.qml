@@ -166,6 +166,7 @@ Rectangle {
             Label {
                 objectName: "sharedPlaybackStatusText"
                 text: root.statusText
+                textFormat: Text.PlainText
                 color: AppTheme.textMuted
                 font.pixelSize: AppTheme.textMicro
                 elide: Label.ElideRight

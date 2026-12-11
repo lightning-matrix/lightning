@@ -35,14 +35,70 @@ Item {
         }
     }
 
-    SharedPlaybackCard {
+    QtObject {
         id: sharedPlaybackMenuHelper
         objectName: "sharedPlaybackMenuHelper"
-        visible: false
-        width: 0
-        height: 0
-        enabled: false
-        controller: app.sharedPlayback
+        property var controller: app.sharedPlayback
+        readonly property string joinedSession:
+            controller && controller.sessionId ? controller.sessionId : ""
+        function isVideoSource(sourceMap) {
+            return !!sourceMap && sourceMap.kind === "video"
+        }
+        function actionFor(sourceMap) {
+            return isVideoSource(sourceMap) ? qsTr("Watch together")
+                                            : qsTr("Listen together")
+        }
+        function reasonFor(sourceMap) {
+            if (!sourceMap || !sourceMap.category)
+                return qsTr("Shared playback is not available for this message.")
+            switch (sourceMap.reason || "") {
+            case "image":
+                return qsTr("Images cannot be played together.")
+            case "sticker":
+                return qsTr("Stickers cannot be played together.")
+            case "unknown_file":
+                return qsTr("This file type cannot be played together.")
+            case "not_media":
+                return qsTr("This message has no playable media.")
+            case "nonseekable":
+                return qsTr("This source cannot be seeked, so it cannot be followed.")
+            case "spoiler":
+                return qsTr("Reveal the spoiler before starting shared playback.")
+            case "redacted":
+                return qsTr("This message was deleted.")
+            case "undecryptable":
+                return qsTr("This message could not be decrypted.")
+            case "local_echo":
+                return qsTr("Wait until the message has finished sending.")
+            case "identity":
+                return qsTr("This source is no longer available in this account and room.")
+            case "unknown_event":
+                return qsTr("The source is no longer available.")
+            case "seekability_pending":
+                return qsTr("This source is still being checked.")
+            }
+            return qsTr("Shared playback is not available for this message.")
+        }
+        function menuEntry(sourceMap) {
+            const visible = !!sourceMap && (sourceMap.category || "").length > 0
+            const active = controller !== null && joinedSession.length > 0
+            const pending = !!sourceMap && sourceMap.category === "not_ready"
+                            && sourceMap.reason === "seekability_pending"
+            var enabled = visible && (sourceMap.eligible === true || pending)
+                          && !active
+            var reason = ""
+            if (active && (sourceMap.eligible === true || pending))
+                reason = qsTr("Leave the current shared session first.")
+            else if (!enabled)
+                reason = reasonFor(sourceMap)
+            return {
+                visible: visible,
+                enabled: enabled,
+                action: actionFor(sourceMap),
+                reason: reason,
+                video: isVideoSource(sourceMap)
+            }
+        }
     }
 
     readonly property bool keyboardSelected: !!root.timelineView
