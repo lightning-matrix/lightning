@@ -197,7 +197,7 @@ fn valid_account_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= MAX_ACCOUNT_ID_BYTES && !id.chars().any(char::is_control)
 }
 
-fn valid_generation(name: &str) -> bool {
+pub(crate) fn valid_generation(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= MAX_GENERATION_BYTES
         && name != "."
