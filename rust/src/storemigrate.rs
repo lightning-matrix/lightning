@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::storecrypt;
 use crate::storecrypt::{StoreKind, StoreMode};
 
 pub(crate) const JOURNAL_FILE: &str = "lightning-store-migration.json";
@@ -1359,10 +1360,10 @@ mod tests {
         make_db(&root.join(EVENT_CACHE_DB), b"x");
         fs::create_dir_all(root.join("cache")).unwrap();
         make_db(&root.join("cache").join(EVENT_CACHE_DB), b"x");
-        assert_eq!(
+        assert!(matches!(
             copy_generation(&root, "gen-2", &event_keys, &BTreeMap::new()),
             Err(CopyRefuse::AmbiguousPlacement(_))
-        );
+        ));
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -1608,10 +1609,10 @@ mod tests {
             admission.unsettled(),
             [(WorkKind::Send, "txn-1".to_owned()), (WorkKind::Upload, "upload-1".to_owned())].as_slice()
         );
-        assert_eq!(
+        assert!(matches!(
             quiesce_and_reserve(&mut admission, &dir, 51, &[], Duration::from_millis(10)),
             Err(QuiesceRefuse::Unsettled)
-        );
+        ));
         assert!(admission.maintenance(), "an unsettled refusal keeps the wait explicit");
         assert!(admission.abort());
         admission.admit(WorkKind::Send, "txn-2").unwrap();
@@ -1671,10 +1672,10 @@ mod tests {
         admission.admit(WorkKind::Send, "txn-1").unwrap();
         admission.settle(WorkKind::Send, "txn-1");
         admission.begin().unwrap();
-        assert_eq!(
+        assert!(matches!(
             quiesce_and_reserve(&mut admission, &dir, 71, &probes, Duration::from_millis(20)),
             Err(QuiesceRefuse::TimedOutNotClosed)
-        );
+        ));
         assert!(!admission.maintenance(), "ordinary admission is restored");
         admission.admit(WorkKind::Send, "txn-2").unwrap();
         drop(store);
@@ -1697,10 +1698,10 @@ mod tests {
         crate::storeclose::register(&dir, probe);
         let mut admission = MaintenanceAdmission::new();
         admission.begin().unwrap();
-        assert_eq!(
+        assert!(matches!(
             quiesce_and_reserve(&mut admission, &dir, 82, &[], Duration::from_millis(10)),
             Err(QuiesceRefuse::ReserveRefused(81))
-        );
+        ));
         assert!(!admission.maintenance());
         drop(held_store);
         let _ = fs::remove_dir_all(&dir);
