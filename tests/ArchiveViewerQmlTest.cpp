@@ -4,7 +4,6 @@
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
-#include <QQmlExpression>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
@@ -159,15 +158,6 @@ class ArchiveViewerQmlTest : public QObject
     QQuickWindow *viewer = nullptr;
     FakeBackend *backend = nullptr;
 
-    QVariant eval(const QString &js)
-    {
-        QQmlExpression ex(qmlContext(viewer->contentItem()), viewer, js);
-        const QVariant v = ex.evaluate();
-        if (ex.hasError())
-            qWarning("%s", qPrintable(ex.error().toString()));
-        return v;
-    }
-
     QQuickItem *find(const QString &name)
     {
         return findVisual(viewer->contentItem(), name);
@@ -258,11 +248,14 @@ private Q_SLOTS:
         const int mediaBefore = backend->mediaCalls;
         testsupport::clickWhenSettled(viewer, linkButton);
         settle();
-        QCOMPARE(eval(QStringLiteral("linkConfirm.opened")).toBool(), true);
-        QCOMPARE(eval(QStringLiteral("root.pendingLink")).toString(),
+        QObject *linkConfirm = viewer->findChild<QObject *>(QStringLiteral("archiveLinkConfirm"));
+        QVERIFY(linkConfirm);
+        QCOMPARE(linkConfirm->property("opened").toBool(), true);
+        QCOMPARE(viewer->property("pendingLink").toString(),
                  QStringLiteral("https://example.org/page"));
         QCOMPARE(backend->mediaCalls, mediaBefore);
-        QVERIFY(eval(QStringLiteral("linkConfirm.reject(); true")).toBool());
+        QVERIFY(QMetaObject::invokeMethod(linkConfirm, "reject")
+                || QMetaObject::invokeMethod(linkConfirm, "close"));
         settle();
         teardown();
     }
