@@ -11,6 +11,7 @@
 
 #include "app/AppController.h"
 #include "auth/AuthManager.h"
+#include "matrix/MockMatrixClient.h"
 
 namespace {
 
@@ -162,6 +163,65 @@ private Q_SLOTS:
         QCOMPARE(popover()->property("roomScoped").toBool(), false);
         QCOMPARE(discoverLink(), QString());
         closePopover();
+    }
+
+    void aJoinedRoomLinkNavigatesThroughDiscover()
+    {
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString room = QStringLiteral("!general:mock.local");
+        mock->mockResolveResult = {
+            {QStringLiteral("ok"), true},
+            {QStringLiteral("previewOk"), true},
+            {QStringLiteral("target"), room},
+            {QStringLiteral("roomId"), room},
+            {QStringLiteral("membership"), QStringLiteral("joined")}};
+        m_controller->openRoom(QStringLiteral("!devs:mock.local"));
+        m_controller->openMatrixLink(QStringLiteral("https://matrix.to/#/") + room);
+        QTRY_COMPARE(m_controller->currentRoomId(), room);
+        QTRY_COMPARE(discoverLink(), QString());
+        mock->mockResolveResult.clear();
+    }
+
+    void aLinkJoinUsesTheRequestUntilCompletion_data()
+    {
+        QTest::addColumn<bool>("cancel");
+        QTest::newRow("joined") << false;
+        QTest::newRow("closed-before-join-result") << true;
+    }
+
+    void aLinkJoinUsesTheRequestUntilCompletion()
+    {
+        QFETCH(bool, cancel);
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        auto *dialog = m_root->findChild<QObject *>(QStringLiteral("discoverJoinDialog"));
+        QVERIFY(dialog);
+        const QString room = QStringLiteral("!general:mock.local");
+        const QString other = QStringLiteral("!devs:mock.local");
+        mock->mockResolveResult = {
+            {QStringLiteral("ok"), true},
+            {QStringLiteral("previewOk"), true},
+            {QStringLiteral("target"), room},
+            {QStringLiteral("roomId"), room},
+            {QStringLiteral("membership"), QStringLiteral("left")},
+            {QStringLiteral("joinRule"), QStringLiteral("public")}};
+        m_controller->openRoom(other);
+        QSignalSpy joins(mock, &MatrixClient::roomJoinFinished);
+        m_controller->openMatrixLink(QStringLiteral("https://matrix.to/#/") + room);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        auto *join = dialog->findChild<QObject *>(QStringLiteral("resolvedJoinButton"));
+        QVERIFY(join);
+        QVERIFY(join->property("visible").toBool());
+        QVERIFY(join->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(join, "clicked"));
+        if (cancel)
+            QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        QTRY_COMPARE(joins.count(), 1);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(m_controller->currentRoomId(), cancel ? other : room);
+        QTRY_COMPARE(discoverLink(), QString());
+        mock->mockResolveResult.clear();
     }
 
     void aRoomLinkStillGoesToDiscover()

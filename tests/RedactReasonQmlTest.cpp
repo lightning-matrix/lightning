@@ -423,6 +423,39 @@ private Q_SLOTS:
         QCOMPARE(mock->redactionCallsForTest(), 0);
     }
 
+    void sharedDismissClosesTheMenuWhenCopyTextIsDisabled()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(login(controller));
+        const QString roomId = firstRoomId(controller);
+        QVERIFY(!roomId.isEmpty());
+        const auto event = message(roomId, QStringLiteral("$menu-no-copy:mock.local"),
+                                   QStringLiteral("@peer:mock.local"), TimelineEvent::Sent);
+        seed(controller, roomId, {event});
+        auto *shortcuts = controller.shortcuts();
+        QCOMPARE(shortcuts->resetToDefault(QStringLiteral("dialog.close")), QString());
+        QCOMPARE(shortcuts->resetToDefault(QStringLiteral("menu.copyText")), QString());
+        QCOMPARE(shortcuts->sequenceFor(QStringLiteral("dialog.close")), QStringLiteral("Ctrl+C"));
+        QCOMPARE(shortcuts->sequenceFor(QStringLiteral("menu.copyText")), QStringLiteral("Ctrl+C"));
+
+        auto fixture = baseFixture(event, false);
+        fixture.insert(QStringLiteral("undecryptable"), true);
+        Delegate d;
+        QVERIFY(buildDelegate(controller, fixture, d));
+        QVERIFY(QMetaObject::invokeMethod(d.root, "openContextMenu", Q_ARG(QVariant, 40),
+                                          Q_ARG(QVariant, 40), Q_ARG(QVariant, false)));
+        auto *menu = d.root->findChild<QObject *>(QStringLiteral("messageContextMenu"));
+        QVERIFY(menu);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        auto *copy = menu->findChild<QQuickItem *>(QStringLiteral("copyTextMenuItem"));
+        QVERIFY(copy && copy->isVisible() && !copy->isEnabled());
+        auto *clipboard = QGuiApplication::clipboard();
+        clipboard->setText(QStringLiteral("untouched"));
+        QTest::keyClick(d.window.get(), Qt::Key_C, Qt::ControlModifier);
+        QTRY_VERIFY_WITH_TIMEOUT(!menu->property("visible").toBool(), 2000);
+        QCOMPARE(clipboard->text(), QStringLiteral("untouched"));
+    }
+
     void anEmptyReasonSendsNone()
     {
         AppController controller(AppController::MockBackend);

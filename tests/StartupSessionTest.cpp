@@ -202,6 +202,33 @@ QQuickWindow *loadMainWindow(QQmlApplicationEngine &engine, AppController &app)
         return nullptr;
     return qobject_cast<QQuickWindow *>(createdSpy.at(0).at(0).value<QObject *>());
 }
+
+QQuickItem *findItem(QQuickItem *parent, const QString &name)
+{
+    if (!parent)
+        return nullptr;
+    if (parent->objectName() == name)
+        return parent;
+    const auto children = parent->childItems();
+    for (QQuickItem *child : children) {
+        if (QQuickItem *hit = findItem(child, name))
+            return hit;
+    }
+    return nullptr;
+}
+
+bool composerHasFocus(QQuickWindow *window)
+{
+    QQuickItem *composer = findItem(window->contentItem(),
+                                    QStringLiteral("messageComposer"));
+    if (!composer)
+        return false;
+    for (QQuickItem *it = window->activeFocusItem(); it; it = it->parentItem()) {
+        if (it == composer)
+            return true;
+    }
+    return false;
+}
 }
 
 class StartupSessionTest : public QObject
@@ -271,6 +298,34 @@ private Q_SLOTS:
         QVERIFY(!sawLogin);
         QVERIFY(app.loggedIn());
         QCOMPARE(app.auth()->currentUserId(), kUser);
+    }
+
+    // A launch that restores a room leaves the keyboard in the composer so
+    // the first keystroke is a message, not a search.
+    void theRestoredRoomLeavesTheKeyboardInTheComposer()
+    {
+        const QString room = QStringLiteral("!general:mock.local");
+        seedSavedAccount();
+        {
+            SettingsManager settings;
+            settings.setLastOpenedRoom(kUser, room);
+        }
+        qputenv("LIGHTNING_MOCK_RESTORE_DELAY_MS", "400");
+        AppController app(AppController::MockBackend);
+        qunsetenv("LIGHTNING_MOCK_RESTORE_DELAY_MS");
+        QCOMPARE(app.currentScreen(), AppController::BootScreen);
+
+        QQmlApplicationEngine engine;
+        QQuickWindow *window = loadMainWindow(engine, app);
+        QVERIFY(window != nullptr);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+
+        QTRY_COMPARE_WITH_TIMEOUT(app.currentScreen(),
+                                  AppController::MainScreen, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(app.currentRoomId(), room, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(composerHasFocus(window), 5000);
+        window->close();
     }
 
     void mainWindowNeverInstantiatesLoginForm()
