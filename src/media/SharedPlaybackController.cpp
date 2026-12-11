@@ -7,6 +7,8 @@
 
 
 #include <chrono>
+#include <cmath>
+#include <limits>
 
 namespace {
 qint64 steadyNowMs()
@@ -19,6 +21,83 @@ qint64 steadyNowMs()
 bool validUser(const QString &user)
 {
     return !user.isEmpty() && user.toUtf8().size() <= 255;
+}
+
+bool unsignedFieldValue(const QVariant &value, quint64 *out)
+{
+    switch (value.typeId()) {
+    case QMetaType::UChar:
+    case QMetaType::UShort:
+    case QMetaType::UInt:
+    case QMetaType::ULongLong:
+        *out = value.toULongLong();
+        return true;
+    case QMetaType::Char:
+    case QMetaType::SChar:
+    case QMetaType::Short:
+    case QMetaType::Int:
+    case QMetaType::LongLong: {
+        const qint64 signedValue = value.toLongLong();
+        if (signedValue < 0)
+            return false;
+        *out = quint64(signedValue);
+        return true;
+    }
+    case QMetaType::Float:
+    case QMetaType::Double: {
+        const double doubleValue = value.toDouble();
+        if (!std::isfinite(doubleValue) || doubleValue < 0
+            || doubleValue > double(std::numeric_limits<qint64>::max())
+            || std::floor(doubleValue) != doubleValue)
+            return false;
+        *out = quint64(doubleValue);
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
+bool signedFieldValue(const QVariant &value, qint64 *out)
+{
+    switch (value.typeId()) {
+    case QMetaType::Char:
+    case QMetaType::SChar:
+    case QMetaType::Short:
+    case QMetaType::Int:
+    case QMetaType::LongLong:
+        *out = value.toLongLong();
+        return true;
+    case QMetaType::UChar:
+    case QMetaType::UShort:
+    case QMetaType::UInt: {
+        const quint64 unsignedValue = value.toULongLong();
+        if (unsignedValue > quint64(std::numeric_limits<qint64>::max()))
+            return false;
+        *out = qint64(unsignedValue);
+        return true;
+    }
+    case QMetaType::ULongLong: {
+        const quint64 unsignedValue = value.toULongLong();
+        if (unsignedValue > quint64(std::numeric_limits<qint64>::max()))
+            return false;
+        *out = qint64(unsignedValue);
+        return true;
+    }
+    case QMetaType::Float:
+    case QMetaType::Double: {
+        const double doubleValue = value.toDouble();
+        if (!std::isfinite(doubleValue)
+            || doubleValue < double(std::numeric_limits<qint64>::min())
+            || doubleValue > double(std::numeric_limits<qint64>::max())
+            || std::floor(doubleValue) != doubleValue)
+            return false;
+        *out = qint64(doubleValue);
+        return true;
+    }
+    default:
+        return false;
+    }
 }
 } // namespace
 
@@ -93,6 +172,11 @@ qint64 SharedPlaybackController::now() const
     return m_clock ? m_clock() : steadyNowMs();
 }
 
+bool SharedPlaybackController::isEnded() const
+{
+    return m_terminalEnded || m_ended;
+}
+
 void SharedPlaybackController::startTimer()
 {
     if (!m_timer->isActive())
@@ -105,7 +189,7 @@ void SharedPlaybackController::refreshState()
     if (!m_sessionId.isEmpty()) {
         if (m_loading)
             next = State::Loading;
-        else if (m_ended)
+        else if (isEnded())
             next = State::Ended;
         else if (m_error)
             next = State::Error;
@@ -136,7 +220,7 @@ void SharedPlaybackController::refreshState()
 
 void SharedPlaybackController::updatePlayback()
 {
-    const bool shouldPlay = m_state == State::Following && !m_ended
+    const bool shouldPlay = m_state == State::Following && !isEnded()
         && !m_localPaused
         && (localWinnerPlaying()
             || (m_followArmed && m_leaseLive && m_remotePlaying));
@@ -197,6 +281,7 @@ void SharedPlaybackController::clearSession()
     m_joinedAt = 0;
     m_loading = false;
     m_ended = false;
+    m_terminalEnded = false;
     m_error = false;
     m_disconnected = false;
     m_localPaused = false;
@@ -248,7 +333,9 @@ quint64 SharedPlaybackController::join(const QString &roomId,
         return 0;
     }
     if (!m_sessionId.isEmpty()
-        && (roomId != m_roomId || sessionId != m_sessionId)) {
+        && (roomId != m_roomId || sessionId != m_sessionId
+            || sourceEventId != m_sourceEventId
+            || sourceRevision != m_sourceRevision)) {
         m_lastError = QStringLiteral("session-active");
         Q_EMIT stateChanged();
         return 0;
@@ -275,6 +362,7 @@ quint64 SharedPlaybackController::join(const QString &roomId,
     m_sessionAccountGeneration = m_accountGeneration;
     m_loading = true;
     m_ended = false;
+    m_terminalEnded = false;
     m_error = false;
     m_disconnected = false;
     m_localPaused = false;
@@ -359,7 +447,7 @@ void SharedPlaybackController::leave()
 bool SharedPlaybackController::armFollow()
 {
     expireDeadlines(now());
-    if (m_sessionId.isEmpty() || m_loading || m_ended || m_error
+    if (m_sessionId.isEmpty() || m_loading || isEnded() || m_error
         || m_disconnected) {
         return false;
     }
@@ -390,7 +478,7 @@ bool SharedPlaybackController::armFollow()
 void SharedPlaybackController::resync()
 {
     expireDeadlines(now());
-    if (!m_followArmed || m_sessionId.isEmpty() || m_loading || m_ended
+    if (!m_followArmed || m_sessionId.isEmpty() || m_loading || isEnded()
         || m_error || m_disconnected) {
         return;
     }
@@ -409,7 +497,7 @@ void SharedPlaybackController::resync()
 
 void SharedPlaybackController::pauseLocally()
 {
-    if (m_sessionId.isEmpty() || m_ended || m_error)
+    if (m_sessionId.isEmpty() || isEnded() || m_error)
         return;
     m_localPaused = true;
     refreshState();
@@ -419,7 +507,7 @@ void SharedPlaybackController::pauseLocally()
 bool SharedPlaybackController::resumeFollowing()
 {
     expireDeadlines(now());
-    if (!m_followArmed || m_sessionId.isEmpty() || m_loading || m_ended
+    if (!m_followArmed || m_sessionId.isEmpty() || m_loading || isEnded()
         || m_error || m_disconnected) {
         return false;
     }
@@ -433,7 +521,7 @@ bool SharedPlaybackController::resumeFollowing()
 
 bool SharedPlaybackController::publishPlay()
 {
-    if (m_sessionId.isEmpty() || m_loading || m_ended || m_error
+    if (m_sessionId.isEmpty() || m_loading || isEnded() || m_error
         || m_disconnected) {
         return false;
     }
@@ -444,7 +532,7 @@ bool SharedPlaybackController::publishPlay()
 
 bool SharedPlaybackController::publishPause()
 {
-    if (m_sessionId.isEmpty() || m_loading || m_ended || m_error
+    if (m_sessionId.isEmpty() || m_loading || isEnded() || m_error
         || m_disconnected) {
         return false;
     }
@@ -455,7 +543,7 @@ bool SharedPlaybackController::publishPause()
 
 bool SharedPlaybackController::publishSeek(qint64 positionMs)
 {
-    if (m_sessionId.isEmpty() || m_loading || m_ended || m_error
+    if (m_sessionId.isEmpty() || m_loading || isEnded() || m_error
         || m_disconnected || positionMs < 0) {
         return false;
     }
@@ -473,7 +561,8 @@ bool SharedPlaybackController::publishSeek(qint64 positionMs)
 
 bool SharedPlaybackController::publishEnd()
 {
-    if (m_sessionId.isEmpty() || m_loading || m_ended || m_error)
+    if (m_sessionId.isEmpty() || m_loading || isEnded() || m_error
+        || m_disconnected)
         return false;
     return publishControl(0, false, true);
 }
@@ -505,7 +594,7 @@ bool SharedPlaybackController::publishControl(qint64 positionMs, bool playing,
 bool SharedPlaybackController::localWinnerPlaying() const
 {
     const Control *winner = winningControl();
-    return winner && !winner->end && winner->playing && !m_ended
+    return winner && !winner->end && winner->playing && !isEnded()
         && !m_localControlId.isEmpty() && winner->stamp.sender == m_accountId
         && winner->stamp.controlId == m_localControlId;
 }
@@ -525,7 +614,7 @@ int SharedPlaybackController::pendingChallengeCount() const
 
 void SharedPlaybackController::handleCallStarted()
 {
-    if (m_sessionId.isEmpty() || m_ended || m_error)
+    if (m_sessionId.isEmpty() || isEnded() || m_error)
         return;
     revokeConsent();
     refreshState();
@@ -539,7 +628,7 @@ void SharedPlaybackController::handleCallEnded()
 
 void SharedPlaybackController::handleDisconnected()
 {
-    if (m_sessionId.isEmpty() || m_ended || m_error)
+    if (m_sessionId.isEmpty() || isEnded() || m_error)
         return;
     m_disconnected = true;
     revokeConsent();
@@ -549,10 +638,12 @@ void SharedPlaybackController::handleDisconnected()
 
 void SharedPlaybackController::handleReconnected()
 {
-    if (m_sessionId.isEmpty() || m_ended || m_error)
+    if (!m_disconnected || m_sessionId.isEmpty() || isEnded() || m_error)
         return;
     m_disconnected = false;
+    m_localPaused = true;
     refreshState();
+    updatePlayback();
 }
 
 void SharedPlaybackController::handleMembershipLost()
@@ -560,7 +651,7 @@ void SharedPlaybackController::handleMembershipLost()
     if (m_sessionId.isEmpty())
         return;
     m_loading = false;
-    m_ended = true;
+    m_terminalEnded = true;
     revokeConsent();
     refreshState();
     updatePlayback();
@@ -571,7 +662,7 @@ void SharedPlaybackController::handleSessionInvalidated()
     if (m_sessionId.isEmpty())
         return;
     m_loading = false;
-    m_ended = true;
+    m_terminalEnded = true;
     m_lastError = QStringLiteral("session-redacted");
     revokeConsent();
     refreshState();
@@ -796,7 +887,7 @@ QVariantList SharedPlaybackController::takeReplyBatch(qint64 nowMs,
 void SharedPlaybackController::maybePublishSample(qint64 nowMs)
 {
     const Control *winner = winningControl();
-    if (!winner || winner->end || m_ended || m_localControlId.isEmpty()
+    if (!winner || winner->end || isEnded() || m_localControlId.isEmpty()
         || winner->stamp.sender != m_accountId
         || winner->stamp.controlId != m_localControlId) {
         return;
@@ -884,9 +975,9 @@ void SharedPlaybackController::expireDeadlines(qint64 nowMs)
 {
     if (m_sessionId.isEmpty())
         return;
-    if (!m_loading && !m_ended && m_joinedAt > 0
+    if (!m_loading && !isEnded() && m_joinedAt > 0
         && nowMs - m_joinedAt >= qint64(m_maxDurationMs)) {
-        m_ended = true;
+        m_terminalEnded = true;
         revokeConsent();
         refreshState();
         updatePlayback();
@@ -908,12 +999,12 @@ void SharedPlaybackController::expireDeadlines(qint64 nowMs)
 void SharedPlaybackController::tick(qint64 nowMs)
 {
     expireDeadlines(nowMs);
-    if (m_sessionId.isEmpty() || m_loading || m_ended || m_error || m_disconnected)
+    if (m_sessionId.isEmpty() || m_loading || isEnded() || m_error || m_disconnected)
         return;
     issueRequest(nowMs);
     if (m_leaseLive && m_playing)
         applyCorrection(nowMs);
-    if (!m_ended)
+    if (!isEnded())
         maybePublishSample(nowMs);
     if (m_leaseLive)
         Q_EMIT synchronizationChanged();
@@ -953,7 +1044,8 @@ bool SharedPlaybackController::acceptReply(const QString &requestId,
         Q_EMIT synchronizationChanged();
         return true;
     }
-    return !(requester == m_accountId);
+    // An earlier attempt from our account must not mask the current batch reply.
+    return true;
 }
 
 void SharedPlaybackController::applySample(const QString &eventId,
@@ -984,9 +1076,15 @@ void SharedPlaybackController::applySample(const QString &eventId,
     bool renewed = false;
     for (const QVariant &entry : replies) {
         const QVariantMap reply = entry.toMap();
-        const QString requestId = reply.value(QStringLiteral("request_id")).toString();
-        const QString requester =
-            reply.value(QStringLiteral("requester_user_id")).toString();
+        const QVariant requestIdValue =
+            reply.value(QStringLiteral("request_id"));
+        const QVariant requesterValue =
+            reply.value(QStringLiteral("requester_user_id"));
+        if (requestIdValue.typeId() != QMetaType::QString
+            || requesterValue.typeId() != QMetaType::QString)
+            return;
+        const QString requestId = requestIdValue.toString();
+        const QString requester = requesterValue.toString();
         if (!isLowerHex(requestId, 32) || !validUser(requester))
             return;
         if (!acceptReply(requestId, requester, stamp, fromHistory, nowMs,
@@ -1082,9 +1180,9 @@ void SharedPlaybackController::applyControl(const Stamp &stamp,
         after = winningControl();
         m_positionMs = m_syncClock.clampPositionMs(after->positionMs);
         m_remotePlaying = after->playing;
+        m_ended = after->end;
         if (after->end) {
             m_loading = false;
-            m_ended = true;
             revokeConsent();
         }
         Q_EMIT positionChanged();
@@ -1094,13 +1192,14 @@ void SharedPlaybackController::applyControl(const Stamp &stamp,
     }
 
     Q_EMIT positionChanged();
+    m_ended = after->end;
     if (after->end) {
-        m_ended = true;
         revokeConsent();
         refreshState();
         updatePlayback();
         return;
     }
+    startTimer();
     refreshState();
     updatePlayback();
     if (m_followArmed && !local) {
@@ -1125,7 +1224,9 @@ void SharedPlaybackController::handlePlaybackEvent(
     }
     if (!isEventId(eventId) || !validUser(senderId))
         return;
-    if (content.value(QStringLiteral("v")).toULongLong() != 1)
+    quint64 version = 0;
+    if (!unsignedFieldValue(content.value(QStringLiteral("v")), &version)
+        || version != 1)
         return;
     if (content.value(QStringLiteral("source_revision")).toString()
         != m_sourceRevision) {
@@ -1133,7 +1234,10 @@ void SharedPlaybackController::handlePlaybackEvent(
     }
     const QVariantMap relation =
         content.value(QStringLiteral("m.relates_to")).toMap();
-    if (relation.value(QStringLiteral("event_id")).toString() != m_sessionId)
+    if (relation.value(QStringLiteral("rel_type")).toString()
+            != QStringLiteral("m.reference")
+        || relation.value(QStringLiteral("event_id")).toString()
+            != m_sessionId)
         return;
     const QString kind = content.value(QStringLiteral("kind")).toString();
     if (kind != QLatin1String("control") && kind != QLatin1String("sample")
@@ -1151,24 +1255,35 @@ void SharedPlaybackController::handlePlaybackEvent(
     if (!seenEvent(eventId))
         return;
     expireDeadlines(nowMs);
-    if (m_ended || m_error)
+    if (m_terminalEnded || m_error)
         return;
     m_maxObservedClock = qMax(m_maxObservedClock, stamp.clock);
     if (kind == QLatin1String("control")) {
-        if (content.value(QStringLiteral("rate_milli")).toULongLong() != 1000)
+        quint64 rate = 0;
+        if (!unsignedFieldValue(content.value(QStringLiteral("rate_milli")), &rate)
+            || rate != 1000)
             return;
         const QVariant playing = content.value(QStringLiteral("playing"));
         if (!playing.isValid() || playing.typeId() != QMetaType::Bool)
             return;
-        const qint64 position =
-            content.value(QStringLiteral("position_ms")).toLongLong();
-        if (position < 0 || position > qint64(kSessionMaxMs))
+        qint64 position = 0;
+        if (!signedFieldValue(content.value(QStringLiteral("position_ms")),
+                              &position)
+            || position < 0 || position > qint64(kSessionMaxMs))
             return;
         applyControl(stamp, eventId, position, playing.toBool(), false, nowMs);
     } else if (kind == QLatin1String("end")) {
         applyControl(stamp, eventId, 0, false, true, nowMs);
     } else if (kind == QLatin1String("sample")) {
-        if (!content.value(QStringLiteral("sample_seq")).isValid())
+        quint64 seq = 0;
+        qint64 position = 0;
+        const QVariant playing = content.value(QStringLiteral("playing"));
+        if (!unsignedFieldValue(content.value(QStringLiteral("sample_seq")),
+                                &seq)
+            || !signedFieldValue(content.value(QStringLiteral("position_ms")),
+                                 &position)
+            || position < 0 || position > qint64(kSessionMaxMs)
+            || !playing.isValid() || playing.typeId() != QMetaType::Bool)
             return;
         applySample(eventId, senderId, content, fromHistory, nowMs,
                     eventAgeMs);
@@ -1183,8 +1298,11 @@ void SharedPlaybackController::handlePlaybackEvent(
             || stamp.controlId != winner->stamp.controlId) {
             return;
         }
-        admitChallenge(content.value(QStringLiteral("nonce")).toString(),
-                       senderId, nowMs);
+        const QVariant nonce =
+            content.value(QStringLiteral("nonce"));
+        if (nonce.typeId() != QMetaType::QString)
+            return;
+        admitChallenge(nonce.toString(), senderId, nowMs);
     }
 }
 
@@ -1266,9 +1384,13 @@ qint64 SharedPlaybackController::synchronizationUncertaintyMs() const
 bool SharedPlaybackController::parseStamp(const QVariantMap &content,
                                           Stamp *stamp) const
 {
-    const quint64 clock = content.value(QStringLiteral("clock")).toULongLong();
-    const QString controlId =
-        content.value(QStringLiteral("control_id")).toString();
+    quint64 clock = 0;
+    const QVariant controlIdValue =
+        content.value(QStringLiteral("control_id"));
+    if (!unsignedFieldValue(content.value(QStringLiteral("clock")), &clock)
+        || controlIdValue.typeId() != QMetaType::QString)
+        return false;
+    const QString controlId = controlIdValue.toString();
     if (clock == 0 || clock > 1'000'000 || !isLowerHex(controlId, 32))
         return false;
     stamp->clock = clock;
