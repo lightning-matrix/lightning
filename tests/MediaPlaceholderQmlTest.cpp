@@ -273,6 +273,185 @@ private Q_SLOTS:
         QCOMPARE(d.warnings, QStringList{});
     }
 
+    void loadingImageShowsItsBlurhashAtTheReservedHeight()
+    {
+        AppController controller(AppController::MockBackend);
+        QVariantMap fixture = baseFixture(controller);
+        fixture.insert(QStringLiteral("isImage"), true);
+        fixture.insert(QStringLiteral("mediaWidth"), 897);
+        fixture.insert(QStringLiteral("mediaHeight"), 238);
+        fixture.insert(QStringLiteral("mediaFilename"),
+                       QStringLiteral("pasted-image.png"));
+        fixture.insert(QStringLiteral("body"),
+                       QStringLiteral("pasted-image.png"));
+        fixture.insert(QStringLiteral("mediaMimetype"),
+                       QStringLiteral("image/png"));
+        fixture.insert(QStringLiteral("mediaBlurhash"),
+                       QStringLiteral("005?}k"));
+
+        Delegate d;
+        QVERIFY(createDelegate(controller, fixture, d));
+        auto *box = d.root->findChild<QQuickItem *>(
+            QStringLiteral("imageMedia"));
+        QVERIFY2(box != nullptr, "the image box was not built while loading");
+        const qreal expectedHeight = 360.0 * 238.0 / 897.0;
+        QVERIFY2(qAbs(box->height() - expectedHeight) < 1.0,
+                 qPrintable(QStringLiteral("the reserved height is %1, not "
+                                           "the final %2")
+                                .arg(box->height())
+                                .arg(expectedHeight)));
+        auto *placeholder = d.root->findChild<QQuickItem *>(
+            QStringLiteral("imageBlurhashPlaceholder"));
+        QVERIFY(placeholder != nullptr);
+        QTRY_VERIFY2(placeholder->isVisible(),
+                     "the blurhash placeholder never became visible");
+        QCOMPARE(placeholder->height(), box->height());
+        QCOMPARE(d.warnings, QStringList{});
+    }
+
+    void loadingImageHeightDoesNotChangeWhenTheImageArrives()
+    {
+        AppController controller(AppController::MockBackend);
+        QTemporaryDir pictures;
+        QVERIFY(pictures.isValid());
+        const QString path = pictures.filePath(QStringLiteral("picture.png"));
+        QImage pixels(4, 4, QImage::Format_ARGB32_Premultiplied);
+        pixels.fill(Qt::red);
+        QVERIFY(pixels.save(path));
+
+        const auto makeFixture = [&controller, &path](bool arrived) {
+            QVariantMap fixture = baseFixture(controller);
+            fixture.insert(QStringLiteral("isImage"), true);
+            fixture.insert(QStringLiteral("mediaWidth"), 897);
+            fixture.insert(QStringLiteral("mediaHeight"), 238);
+            fixture.insert(QStringLiteral("mediaFilename"),
+                           QStringLiteral("pasted-image.png"));
+            fixture.insert(QStringLiteral("body"),
+                           QStringLiteral("pasted-image.png"));
+            fixture.insert(QStringLiteral("mediaMimetype"),
+                           QStringLiteral("image/png"));
+            fixture.insert(QStringLiteral("mediaBlurhash"),
+                           QStringLiteral("005?}k"));
+            if (arrived)
+                fixture.insert(QStringLiteral("mediaUrl"),
+                               QUrl::fromLocalFile(path));
+            return fixture;
+        };
+
+        Delegate loading;
+        QVERIFY(createDelegate(controller, makeFixture(false), loading));
+        auto *loadingBox = loading.root->findChild<QQuickItem *>(
+            QStringLiteral("imageMedia"));
+        QVERIFY(loadingBox != nullptr);
+        QTRY_VERIFY(loading.root->findChild<QQuickItem *>(
+                        QStringLiteral("imageBlurhashPlaceholder"))
+                        ->isVisible());
+        const qreal loadingHeight = loadingBox->height();
+
+        Delegate arrived;
+        QVERIFY(createDelegate(controller, makeFixture(true), arrived));
+        auto *still = arrived.root->findChild<QQuickItem *>(
+            QStringLiteral("messageStillImage"));
+        QVERIFY(still != nullptr);
+        QTRY_VERIFY(still->property("status").toInt() == 1);
+        auto *arrivedBox = arrived.root->findChild<QQuickItem *>(
+            QStringLiteral("imageMedia"));
+        QVERIFY(arrivedBox != nullptr && arrivedBox->isVisible());
+        QVERIFY2(qAbs(arrivedBox->height() - loadingHeight) < 0.5,
+                 qPrintable(QStringLiteral("the row moved from %1 to %2 when "
+                                           "the image arrived")
+                                .arg(loadingHeight)
+                                .arg(arrivedBox->height())));
+        auto *placeholder = arrived.root->findChild<QQuickItem *>(
+            QStringLiteral("imageBlurhashPlaceholder"));
+        QVERIFY(placeholder != nullptr);
+        QVERIFY(!placeholder->isVisible());
+    }
+
+    void videoPlaceholderShowsItsBlurhash()
+    {
+        AppController controller(AppController::MockBackend);
+        QVariantMap fixture = baseFixture(controller);
+        fixture.insert(QStringLiteral("isVideo"), true);
+        fixture.insert(QStringLiteral("mediaWidth"), 1280);
+        fixture.insert(QStringLiteral("mediaHeight"), 720);
+        fixture.insert(QStringLiteral("mediaFilename"),
+                       QStringLiteral("clip.mp4"));
+        fixture.insert(QStringLiteral("body"), QStringLiteral("clip.mp4"));
+        fixture.insert(QStringLiteral("mediaBlurhash"),
+                       QStringLiteral("LEHV6nWB2yk8pyo0adR*.7kCMdnj"));
+
+        Delegate d;
+        QVERIFY(createDelegate(controller, fixture, d));
+        auto *box = d.root->findChild<QQuickItem *>(
+            QStringLiteral("videoMedia"));
+        QVERIFY(box != nullptr);
+        QVERIFY(box->height() > 100.0);
+        auto *placeholder = d.root->findChild<QQuickItem *>(
+            QStringLiteral("videoBlurhashPlaceholder"));
+        QVERIFY(placeholder != nullptr);
+        QTRY_VERIFY2(placeholder->isVisible(),
+                     "the video poster blurhash never became visible");
+        QCOMPARE(placeholder->height(), box->height());
+        QCOMPARE(d.warnings, QStringList{});
+    }
+
+    void videoBlurhashCoversThePendingPosterBeforeTheThumbArrives()
+    {
+        AppController controller(AppController::MockBackend);
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock != nullptr);
+        mock->setSupportsMediaBridgeForTest(true);
+        QVariantMap fixture = baseFixture(controller);
+        const QString key = QStringLiteral("$video-blurhash-pending");
+        fixture.insert(QStringLiteral("isVideo"), true);
+        fixture.insert(QStringLiteral("mediaWidth"), 1280);
+        fixture.insert(QStringLiteral("mediaHeight"), 720);
+        fixture.insert(QStringLiteral("mediaFilename"),
+                       QStringLiteral("clip.mp4"));
+        fixture.insert(QStringLiteral("body"), QStringLiteral("clip.mp4"));
+        fixture.insert(QStringLiteral("mediaSourceAvailable"), true);
+        fixture.insert(QStringLiteral("mediaThumbAvailable"), true);
+        fixture.insert(QStringLiteral("mediaKey"), key);
+        fixture.insert(QStringLiteral("mediaBlurhash"),
+                       QStringLiteral("LEHV6nWB2yk8pyo0adR*.7kCMdnj"));
+
+        Delegate d;
+        QVERIFY(createDelegate(controller, fixture, d));
+        auto *video = d.root->findChild<QQuickItem *>(
+            QStringLiteral("videoMedia"));
+        QVERIFY(video != nullptr);
+        auto *placeholder = video->findChild<QQuickItem *>(
+            QStringLiteral("videoBlurhashPlaceholder"));
+        QVERIFY(placeholder != nullptr);
+        QTRY_VERIFY2(placeholder->isVisible(),
+                     "the blurhash placeholder never showed over the "
+                     "pending poster");
+        bool chainVisible = true;
+        for (QQuickItem *item = placeholder; item != nullptr && item != video;
+             item = item->parentItem())
+            chainVisible = chainVisible && item->isVisible();
+        QVERIFY2(chainVisible,
+                 "an ancestor hides the placeholder while the poster loads");
+
+        QImage poster(8, 8, QImage::Format_ARGB32_Premultiplied);
+        poster.fill(Qt::darkGreen);
+        QByteArray png;
+        QBuffer buffer(&png);
+        QVERIFY(buffer.open(QIODevice::WriteOnly));
+        QVERIFY(poster.save(&buffer, "PNG"));
+        buffer.close();
+        mock->setMediaBytesForTest(key, png, QStringLiteral("image/png"));
+        QVERIFY(QMetaObject::invokeMethod(video, "refreshBridgeSource"));
+        auto *thumb = video->findChild<QQuickItem *>(
+            QStringLiteral("videoPosterImage"));
+        QVERIFY(thumb != nullptr);
+        QTRY_VERIFY(thumb->property("status").toInt() == 1);
+        QTRY_VERIFY2(!placeholder->isVisible(),
+                     "the blurhash placeholder stayed over the ready poster");
+        QCOMPARE(d.warnings, QStringList{});
+    }
+
     void imageReleasesItsSourceOutsideTheRetentionBandWithoutChangingGeometry()
     {
         AppController controller(AppController::MockBackend);
@@ -342,6 +521,51 @@ private Q_SLOTS:
         auto *body = d.root->findChild<QQuickItem *>(QStringLiteral("messageBody"));
         QVERIFY(!body || !body->isVisible());
         QCOMPARE(d.warnings, QStringList{});
+    }
+
+    void aGalleryTileShowsItsBlurhashWhileLoadingAndNotWhileHidden()
+    {
+        AppController controller(AppController::MockBackend);
+        QVariantMap fixture = baseFixture(controller);
+        fixture.insert(QStringLiteral("isImage"), true);
+        fixture.insert(QStringLiteral("mediaFilename"),
+                       QStringLiteral("before.png"));
+        fixture.insert(QStringLiteral("body"), QString{});
+        fixture.insert(QStringLiteral("mediaSourceAvailable"), true);
+        fixture.insert(QStringLiteral("mediaKey"),
+                       QStringLiteral("$fixture"));
+        QVariantMap first = galleryItem(QStringLiteral("$fixture"),
+                                        QStringLiteral("image"),
+                                        QStringLiteral("before.png"));
+        first.insert(QStringLiteral("blurhash"),
+                     QStringLiteral("005?}k"));
+        fixture.insert(QStringLiteral("galleryItems"), QVariantList{
+            first,
+            galleryItem(QStringLiteral("$fixture#item1"),
+                        QStringLiteral("image"),
+                        QStringLiteral("after.png")),
+        });
+
+        Delegate d;
+        QVERIFY(createDelegate(controller, fixture, d));
+        QTRY_VERIFY(d.root->findChild<QQuickItem *>(
+                        QStringLiteral("messageGallery")) != nullptr);
+        auto *placeholder = d.root->findChild<QQuickItem *>(
+            QStringLiteral("galleryBlurhashPlaceholder"));
+        QVERIFY(placeholder != nullptr);
+        QTRY_VERIFY2(placeholder->isVisible(),
+                     "the gallery tile blurhash never showed while loading");
+
+        controller.mediaVisibility()->hide(QStringLiteral("$fixture"));
+        Delegate hidden;
+        QVERIFY(createDelegate(controller, fixture, hidden));
+        QTRY_VERIFY(hidden.root->property("mediaHidden").toBool());
+        auto *hiddenPlaceholder = hidden.root->findChild<QQuickItem *>(
+            QStringLiteral("galleryBlurhashPlaceholder"));
+        QVERIFY(hiddenPlaceholder != nullptr);
+        QTRY_VERIFY2(!hiddenPlaceholder->isVisible(),
+                     "the blurhash showed while the media was hidden");
+        controller.mediaVisibility()->show(QStringLiteral("$fixture"));
     }
 
     void aGalleryTileFetchesNothingOutsideTheBandOrWhileHidden()
@@ -625,7 +849,7 @@ private Q_SLOTS:
         QVERIFY(placeholder != nullptr);
         QVERIFY(placeholder->isVisible());
         bool foundName = false;
-        const auto children = placeholder->findChildren<QQuickItem *>();
+        const auto children = video->findChildren<QQuickItem *>();
         for (auto *child : children) {
             if (child->property("text").toString()
                 == QStringLiteral("clip.mp4"))

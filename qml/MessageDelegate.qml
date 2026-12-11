@@ -6592,6 +6592,14 @@ Item {
                             readonly property bool wanted:
                                 drawable && app.mediaBridge.supported
                                 && root.mediaInBand && !hiddenNow
+                            readonly property string blurhashText:
+                                modelData.blurhash || ""
+                            readonly property bool blurhashWanted:
+                                blurhashText.length > 0
+                                && (modelData.mimetype || "").toLowerCase()
+                                   !== "image/gif"
+                                && !hiddenNow
+                                && galleryTileImg.status !== Image.Ready
                             property int resolveTick: 0
                             property bool failed: false
                             readonly property string bridgeSource: {
@@ -6606,6 +6614,7 @@ Item {
                                              : (isVideo ? qsTr("Video") : qsTr("Image"))
 
                             Image {
+                                id: galleryTileImg
                                 anchors.fill: parent
                                 anchors.margins: 1
                                 visible: !root.mediaHidden
@@ -6615,6 +6624,24 @@ Item {
                                 sourceSize.width: Math.round(galleryBox.tile * 2)
                                 source: root.mediaPixmapRetained
                                         ? galleryTile.bridgeSource : ""
+                            }
+                            Image {
+                                objectName: "galleryBlurhashPlaceholder"
+                                anchors.fill: parent
+                                anchors.margins: 1
+                                fillMode: Image.Stretch
+                                source: galleryTile.blurhashWanted
+                                        && root.mediaPixmapRetained
+                                        ? "image://lightning-media/blurhash:"
+                                          + encodeURIComponent(
+                                                galleryTile.blurhashText)
+                                          + "|shape:round:35" : ""
+                                sourceSize.width: 32
+                                sourceSize.height: 32
+                                asynchronous: true
+                                cache: true
+                                visible: galleryTile.blurhashWanted
+                                         && status === Image.Ready
                             }
                             Icon {
                                 anchors.centerIn: parent
@@ -6860,6 +6887,15 @@ Item {
             onSkeletonHeldChanged: heldSkeleton = skeletonHeld ? (skeletonWanted ? 1 : 0) : -1
             readonly property bool skeletonBuilt: heldSkeleton >= 0 ? heldSkeleton === 1
                                                                     : skeletonWanted
+            readonly property string blurhashText: model.mediaBlurhash || ""
+            readonly property string blurhashSource: blurhashText.length > 0
+                ? "image://lightning-media/blurhash:"
+                  + encodeURIComponent(blurhashText) + "|shape:round:35" : ""
+            readonly property bool blurhashWanted: !isGif
+                && blurhashText.length > 0
+                && !root.mediaHidden && !root.spoilerHidden
+                && img.status !== Image.Ready
+                && animatedImg.status !== AnimatedImage.Ready
             Component.onCompleted: {
                 if (skeletonHeld)
                     heldSkeleton = skeletonWanted ? 1 : 0
@@ -6964,6 +7000,19 @@ Item {
                     active: root.rowOnScreen && !imageBox.bridgeFailed
                             && img.status !== Image.Error
                 }
+            }
+            Image {
+                id: blurImg
+                objectName: "imageBlurhashPlaceholder"
+                anchors.fill: parent
+                fillMode: Image.Stretch
+                source: imageBox.blurhashWanted && root.mediaPixmapRetained
+                        ? imageBox.blurhashSource : ""
+                sourceSize.width: 32
+                sourceSize.height: 32
+                asynchronous: true
+                cache: true
+                visible: imageBox.blurhashWanted && status === Image.Ready
             }
             Rectangle {
                 objectName: "imageGifBadge"
@@ -7664,6 +7713,13 @@ Item {
                 !usesBridge || bridgeFailed
                 || (model.mediaThumbAvailable !== true
                     && bridgeSource.length === 0)
+            readonly property string blurhashText: model.mediaBlurhash || ""
+            readonly property string blurhashSource: blurhashText.length > 0
+                ? "image://lightning-media/blurhash:"
+                  + encodeURIComponent(blurhashText) + "|shape:round:35" : ""
+            readonly property bool blurhashWanted: blurhashText.length > 0
+                && !root.spoilerHidden && !videoBox.playerActive
+                && thumbImg.status !== Image.Ready
             Rectangle {
                 objectName: "videoNoThumbPlaceholder"
                 anchors.fill: parent
@@ -7671,20 +7727,8 @@ Item {
                 color: AppTheme.embedSurface
                 border.color: AppTheme.border
                 border.width: 1
+                clip: true
                 visible: videoBox.showPlaceholder
-                Label {
-                    objectName: "videoPlaceholderName"
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.bottom: parent.bottom
-                    anchors.bottomMargin: 30
-                    width: Math.min(implicitWidth, videoBox.dispW - 48)
-                    horizontalAlignment: Text.AlignHCenter
-                    text: model.mediaFilename || model.body || qsTr("Video")
-                    textFormat: Text.PlainText
-                    color: AppTheme.textMuted
-                    font.pixelSize: AppTheme.textMeta
-                    elide: Label.ElideMiddle
-                }
             }
             Loader {
                 anchors.fill: parent
@@ -7696,6 +7740,33 @@ Item {
                             && !videoBox.showPlaceholder
                     active: root.rowOnScreen && !videoBox.showPlaceholder
                 }
+            }
+            Image {
+                id: videoBlurImg
+                objectName: "videoBlurhashPlaceholder"
+                anchors.fill: parent
+                fillMode: Image.Stretch
+                source: videoBox.blurhashWanted && root.mediaPixmapRetained
+                        ? videoBox.blurhashSource : ""
+                sourceSize.width: 32
+                sourceSize.height: 32
+                asynchronous: true
+                cache: true
+                visible: videoBox.blurhashWanted && status === Image.Ready
+            }
+            Label {
+                objectName: "videoPlaceholderName"
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 30
+                width: Math.min(implicitWidth, videoBox.dispW - 48)
+                horizontalAlignment: Text.AlignHCenter
+                text: model.mediaFilename || model.body || qsTr("Video")
+                textFormat: Text.PlainText
+                color: AppTheme.textMuted
+                font.pixelSize: AppTheme.textMeta
+                elide: Label.ElideMiddle
+                visible: videoBox.showPlaceholder
             }
             Image {
                 id: thumbImg

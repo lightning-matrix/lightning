@@ -181,6 +181,7 @@ public:
         ImageGridItemsRole,
         RepliesCountRole,
         TimestampIncludesDateRole,
+        MediaBlurhashRole,
     };
 
     explicit TimelineModel(QObject *parent = nullptr);
