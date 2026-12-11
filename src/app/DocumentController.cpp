@@ -9,6 +9,7 @@
 
 DocumentController::DocumentController(QObject *parent)
     : QObject(parent)
+    , m_versions(new DocumentVersionsModel(this))
 {
     m_idleTimer.setSingleShot(true);
     m_maxTimer.setSingleShot(true);
@@ -37,6 +38,16 @@ void DocumentController::setClient(MatrixClient *client)
                                    viewGeneration, ok, shared, stage, eventId,
                                    category);
         });
+    connect(m_client, &MatrixClient::productEventReceived, this,
+            [this](int kind, const QString &roomId, const QString &documentId,
+                   const QString &, const QString &eventId,
+                   const QString &senderId, const QVariantMap &content,
+                   quint64 viewGeneration) {
+                if (kind != int(MatrixClient::ProductEventKind::DocumentVersion))
+                    return;
+                handleVersionEvent(roomId, documentId, eventId, senderId,
+                                   content, viewGeneration);
+            });
 }
 
 bool DocumentController::canEdit() const
@@ -300,6 +311,245 @@ void DocumentController::flush()
     flushBuffered();
 }
 
+bool DocumentController::saveVersion(const QString &label)
+{
+    if (!m_client || !m_client->supportsProductEvents()
+        || m_documentId.isEmpty() || m_rootOp != 0
+        || m_status == QLatin1String("loading")
+        || m_status == QLatin1String("creating")
+        || m_status == QLatin1String("failed")
+        || m_status == QLatin1String("unavailable")) {
+        setVersionError(QStringLiteral("unavailable"));
+        return false;
+    }
+    const int chars = scalarCount(label);
+    if (chars == 0 || chars > 80) {
+        setVersionError(QStringLiteral("invalid_label"));
+        return false;
+    }
+    if (m_heads.isEmpty()) {
+        setVersionError(QStringLiteral("no_heads"));
+        return false;
+    }
+    if (!validHeads(m_heads)) {
+        setVersionError(QStringLiteral("invalid_heads"));
+        return false;
+    }
+    if (m_versions->rowCount() >= DocumentVersionsModel::kMaxVersions) {
+        setVersionError(QStringLiteral("limit_exceeded"));
+        return false;
+    }
+    flushBuffered();
+    const quint64 op = m_client->saveDocumentVersion(
+        m_roomId, m_documentId, label, m_heads, m_viewGeneration);
+    if (op == 0) {
+        setVersionError(QStringLiteral("unavailable"));
+        return false;
+    }
+    m_batches.insert(op,
+                     Batch{ BatchKind::Version, BatchState::Saving, {}, false, 0,
+                            label, m_heads });
+    setVersionError(QString());
+    updateStatus();
+    return true;
+}
+
+bool DocumentController::selectVersion(const QString &eventId)
+{
+    const quint64 selection = ++m_versionSelection;
+    const QString capturedAccount = m_accountId;
+    const QString capturedRoom = m_roomId;
+    const QString capturedDocument = m_documentId;
+    const quint64 capturedGeneration = m_viewGeneration;
+    clearVersionView();
+    if (!m_client || capturedDocument.isEmpty() || capturedRoom.isEmpty()) {
+        setVersionError(QStringLiteral("unavailable"));
+        return false;
+    }
+    const DocumentVersionEntry *entry = m_versions->entryFor(eventId);
+    if (!entry) {
+        setVersionError(QStringLiteral("unknown_version"));
+        return false;
+    }
+    const QString label = entry->label;
+    const QString sender = entry->sender;
+    const qint64 timestampMs = entry->timestampMs;
+    QString text;
+    QString category;
+    const bool ok = m_client->documentVersionText(
+        capturedRoom, capturedDocument, eventId, &text, &category);
+    if (selection != m_versionSelection || capturedAccount != m_accountId
+        || capturedRoom != m_roomId || capturedDocument != m_documentId
+        || capturedGeneration != m_viewGeneration)
+        return false;
+    if (!ok) {
+        setVersionError(category.isEmpty() ? QStringLiteral("unavailable") : category);
+        return false;
+    }
+    if (text.toUtf8().size() > kMaxTextUtf8Bytes || hasUnpairedSurrogate(text)) {
+        setVersionError(QStringLiteral("unknown_head"));
+        return false;
+    }
+    m_versionText = text;
+    m_versionId = eventId;
+    m_versionLabel = label;
+    m_versionSender = sender;
+    m_versionTimestampMs = timestampMs;
+    m_versionError.clear();
+    Q_EMIT versionChanged();
+    return true;
+}
+
+void DocumentController::closeVersionView()
+{
+    ++m_versionSelection;
+    clearVersionView();
+    setVersionError(QString());
+}
+
+void DocumentController::refreshVersions()
+{
+    if (!m_client || m_roomId.isEmpty() || m_documentId.isEmpty())
+        return;
+    QVariantList snapshot;
+    if (!m_client->namedDocumentVersions(m_roomId, m_documentId, &snapshot))
+        return;
+    QStringList snapshotIds;
+    for (const QVariant &value : snapshot) {
+        const QVariantMap map = value.toMap();
+        DocumentVersionEntry entry;
+        entry.eventId = map.value(QStringLiteral("event_id")).toString();
+        entry.label = map.value(QStringLiteral("label")).toString();
+        entry.sender = map.value(QStringLiteral("sender")).toString();
+        const QVariant ts = map.value(QStringLiteral("origin_server_ts_ms"));
+        entry.timestampMs = ts.isValid() ? ts.toLongLong() : -1;
+        entry.heads = map.value(QStringLiteral("heads")).toStringList();
+        const int chars = scalarCount(entry.label);
+        if (entry.eventId.isEmpty() || entry.sender.isEmpty() || chars == 0
+            || chars > 80 || !dedupHeads(&entry.heads))
+            continue;
+        snapshotIds.append(entry.eventId);
+        const QString eventId = entry.eventId;
+        const QString label = entry.label;
+        const QString sender = entry.sender;
+        const qint64 timestampMs = entry.timestampMs;
+        m_versions->upsertVersion(entry);
+        if (!m_versionId.isEmpty() && eventId == m_versionId
+            && (label != m_versionLabel || sender != m_versionSender
+                || timestampMs != m_versionTimestampMs)) {
+            m_versionLabel = label;
+            m_versionSender = sender;
+            m_versionTimestampMs = timestampMs;
+            Q_EMIT versionChanged();
+        }
+    }
+    QStringList knownIds;
+    for (int row = 0; row < m_versions->rowCount(); ++row)
+        knownIds.append(m_versions->entryAt(row)->eventId);
+    for (const QString &id : std::as_const(knownIds)) {
+        if (!snapshotIds.contains(id))
+            m_versions->removeVersion(id);
+    }
+    if (!m_versionId.isEmpty() && !m_versions->entryFor(m_versionId)) {
+        clearVersionView();
+        setVersionError(QStringLiteral("unknown_version"));
+    }
+}
+
+bool DocumentController::handleVersionEvent(const QString &roomId,
+                                            const QString &documentId,
+                                            const QString &eventId,
+                                            const QString &senderId,
+                                            const QVariantMap &content,
+                                            quint64 viewGeneration)
+{
+    if (m_documentId.isEmpty() || m_rootOp != 0)
+        return false;
+    if (!roomId.isEmpty() && roomId != m_roomId)
+        return false;
+    if (!documentId.isEmpty() && documentId != m_documentId)
+        return false;
+    if (m_viewGeneration != 0 && viewGeneration != 0
+        && viewGeneration != m_viewGeneration)
+        return false;
+    if (eventId.isEmpty() || senderId.isEmpty())
+        return false;
+    DocumentVersionEntry entry;
+    entry.eventId = eventId;
+    entry.label = content.value(QStringLiteral("label")).toString();
+    entry.sender = senderId;
+    entry.heads = content.value(QStringLiteral("heads")).toStringList();
+    const int chars = scalarCount(entry.label);
+    if (chars == 0 || chars > 80 || !dedupHeads(&entry.heads))
+        return false;
+    // Refresh first so an authoritative snapshot cannot drop the entry this
+    // event is admitting before the backend has admitted it.
+    refreshVersions();
+    return m_versions->addVersion(entry);
+}
+
+void DocumentController::clearVersionView()
+{
+    if (m_versionText.isEmpty() && m_versionId.isEmpty()
+        && m_versionLabel.isEmpty() && m_versionSender.isEmpty()
+        && m_versionTimestampMs < 0)
+        return;
+    m_versionText.clear();
+    m_versionId.clear();
+    m_versionLabel.clear();
+    m_versionSender.clear();
+    m_versionTimestampMs = -1;
+    Q_EMIT versionChanged();
+}
+
+void DocumentController::setVersionError(const QString &error)
+{
+    if (error == m_versionError)
+        return;
+    m_versionError = error;
+    Q_EMIT versionChanged();
+}
+
+int DocumentController::scalarCount(const QString &text)
+{
+    int count = 0;
+    for (int i = 0; i < text.size(); ++i) {
+        if (text.at(i).isHighSurrogate() && i + 1 < text.size()
+            && text.at(i + 1).isLowSurrogate())
+            ++i;
+        ++count;
+    }
+    return count;
+}
+
+bool DocumentController::validHeads(const QStringList &heads)
+{
+    if (heads.isEmpty() || heads.size() > kMaxHeads)
+        return false;
+    for (const QString &head : std::as_const(heads)) {
+        if (head.size() != 64)
+            return false;
+        for (const QChar ch : head) {
+            if (!(ch.isDigit() || (ch >= QLatin1Char('a') && ch <= QLatin1Char('f'))))
+                return false;
+        }
+    }
+    return true;
+}
+
+bool DocumentController::dedupHeads(QStringList *heads)
+{
+    if (!validHeads(*heads))
+        return false;
+    QStringList unique;
+    for (const QString &head : std::as_const(*heads)) {
+        if (!unique.contains(head))
+            unique.append(head);
+    }
+    *heads = unique;
+    return true;
+}
+
 void DocumentController::close()
 {
     flushBuffered();
@@ -338,6 +588,12 @@ void DocumentController::clearScope()
     m_applyingRemote = false;
     m_status = QStringLiteral("unavailable");
     m_error.clear();
+    ++m_versionSelection;
+    clearVersionView();
+    m_versionError.clear();
+    if (m_versions)
+        m_versions->clear();
+    Q_EMIT versionChanged();
     Q_EMIT scopeChanged();
     Q_EMIT textChanged();
     Q_EMIT changed();
@@ -522,6 +778,10 @@ void DocumentController::onProductEventFinished(
         if (it->state == BatchState::Shared)
             return;
         const BatchKind batchKind = it->kind;
+        if (batchKind == BatchKind::Version) {
+            m_versions->upsertVersion(
+                DocumentVersionEntry{ eventId, it->label, m_accountId, -1, it->heads });
+        }
         if (batchKind == BatchKind::Root) {
             m_documentId = eventId;
             m_rootOp = 0;

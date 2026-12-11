@@ -665,6 +665,8 @@ set(APP_SOURCES
     src/app/FollowUpController.cpp
     src/app/DocumentController.h
     src/app/DocumentController.cpp
+    src/app/DocumentVersionsModel.h
+    src/app/DocumentVersionsModel.cpp
     src/app/MeetingNotesController.h
     src/app/MeetingNotesController.cpp
     src/app/RoomKnowledgeController.h
