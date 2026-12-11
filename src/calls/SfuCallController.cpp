@@ -2787,6 +2787,8 @@ void SfuCallController::finishReconnect()
                       << "elapsedMs=" << m_reconnectClock.elapsed();
     stopReconnect();
     setState(State::Connected);
+    if (m_handoffFence == HandoffFence::Target && m_targetReleasePending)
+        applyHandoffTargetRelease(m_targetPendingIntent);
 }
 
 void SfuCallController::giveUpReconnect(const QString &error)
