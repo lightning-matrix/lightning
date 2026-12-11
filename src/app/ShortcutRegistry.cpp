@@ -895,7 +895,7 @@ void ShortcutRegistry::buildTables()
           QStringLiteral("V"), MessageMenuContext },
         { QStringLiteral("menu.forward"), menuCat, tr("Forward"),
           QStringLiteral("F"), MessageMenuContext },
-        { QStringLiteral("menu.quote"), menuCat, tr("Quote"),
+        { QStringLiteral("menu.quote"), menuCat, tr("Quote message"),
           QStringLiteral("Q"), MessageMenuContext },
     };
 

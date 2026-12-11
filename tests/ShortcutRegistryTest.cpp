@@ -1068,7 +1068,7 @@ private Q_SLOTS:
                                     .arg(id, seq)));
         }
         QVERIFY2(checkedRows > 0, "no rows at all — the sweep is inert");
-        QCOMPARE(selectionRows, 22);
+        QCOMPARE(selectionRows, 23);
     }
 
     void theDiscordStyleAdditionsShipOnExactlyTheseKeys()

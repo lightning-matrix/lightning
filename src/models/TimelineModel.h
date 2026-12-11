@@ -259,7 +259,7 @@ public:
     Q_INVOKABLE QString stableIdAt(int row) const;
     Q_INVOKABLE QString eventIdAt(int row) const;
     Q_INVOKABLE int rowForStableId(const QString &stableId) const;
-    int rowForEventId(const QString &eventId) const;
+    Q_INVOKABLE int rowForEventId(const QString &eventId) const;
     static constexpr int kImageGridMaxTiles = 4;
     // The row whose grid draws this row's image, or `row` itself.
     Q_INVOKABLE int imageGridLeaderRow(int row) const;

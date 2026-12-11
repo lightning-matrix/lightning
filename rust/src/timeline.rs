@@ -9615,6 +9615,7 @@ mod tests {
             let is_send = SENDS.iter().any(|n| stmt.contains(n))
                 && stmt.contains("timeline")
                 && !stmt.contains("fn ")
+                && !stmt.contains("count(\"")
                 && !stmt.contains("const SENDS");
             if !is_send {
                 continue;
@@ -9672,7 +9673,7 @@ mod tests {
              so the SDK adds the replied-to sender to m.mentions"
         );
         assert_eq!(
-            count("attachment_config(info, thumbnail, caption, in_reply_to)"),
+            count("attachment_config(info, thumbnail, caption, in_reply_to, mentions)"),
             2,
             "room and thread attachment sends must both preserve in_reply_to \
              in the AttachmentConfig"
