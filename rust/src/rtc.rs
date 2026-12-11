@@ -2814,30 +2814,41 @@ pub(crate) fn send_notification(
     let events = Arc::clone(&bridge.events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    bridge.spawn_room_action(async move {
-        let result =
-            tokio::time::timeout(DISCOVERY_TIMEOUT, room.send(content)).await;
-        if !timelines.lifecycle_current(lifecycle) {
-            return;
-        }
-        let (ok, category, event_id) = match result {
-            Ok(Ok(response)) => (true, String::new(), response.response.event_id.to_string()),
-            Ok(Err(err)) => (
-                false,
-                classify_room_error(&err.to_string()).to_owned(),
-                String::new(),
-            ),
-            Err(_) => (false, "network".to_owned(), String::new()),
-        };
-        enqueue(&events, json!({
-            "type": "rtc_send_result",
-            "op_id": op_id,
-            "lifecycle": lifecycle,
-            "ok": ok,
-            "category": category,
-            "event_id": event_id,
-        }));
-    });
+    if !bridge.spawn_correlated_action(
+        "rtc_notify",
+        crate::opoutcome::Family::Calls,
+        op_id,
+        async move {
+            let result =
+                tokio::time::timeout(DISCOVERY_TIMEOUT, room.send(content)).await;
+            if !timelines.lifecycle_current(lifecycle) {
+                return;
+            }
+            let (ok, category, event_id) = match result {
+                Ok(Ok(response)) => (
+                    true,
+                    String::new(),
+                    response.response.event_id.to_string(),
+                ),
+                Ok(Err(err)) => (
+                    false,
+                    classify_room_error(&err.to_string()).to_owned(),
+                    String::new(),
+                ),
+                Err(_) => (false, "network".to_owned(), String::new()),
+            };
+            enqueue(&events, json!({
+                "type": "rtc_send_result",
+                "op_id": op_id,
+                "lifecycle": lifecycle,
+                "ok": ok,
+                "category": category,
+                "event_id": event_id,
+            }));
+        },
+    ) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -4344,74 +4355,81 @@ pub(crate) fn read_raised_hands(
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
     let now_ms = now_ms();
-    bridge.spawn_room_action(async move {
-        let session = read_session(&room, now_ms, false).await;
-        if !timelines.lifecycle_current(lifecycle) {
-            return;
-        }
-        let mut hands = Vec::new();
-        for member in session.members.iter().take(MAX_HAND_PROBES) {
-            let Some(id) = sane(&member.event_id, MAX_WIRE_LEN) else {
-                continue;
-            };
-            let Ok(event_id) = EventId::parse(id) else { continue };
-            let loaded = room
-                .load_or_fetch_event_with_relations(
-                    &event_id,
-                    Some(vec![RelationType::Annotation]),
-                    None,
-                )
-                .await;
+    if !bridge.spawn_correlated_action(
+        "rtc_read_hands",
+        crate::opoutcome::Family::Calls,
+        op_id,
+        async move {
+            let session = read_session(&room, now_ms, false).await;
             if !timelines.lifecycle_current(lifecycle) {
                 return;
             }
-            let Ok((_target, relations)) = loaded else { continue };
-            for relation in &relations {
-                let Ok(parsed) = relation.raw().deserialize() else { continue };
-                if parsed.sender().as_str() != member.user_id {
-                    continue;
-                }
-                let Ok(value) =
-                    serde_json::from_str::<serde_json::Value>(relation.raw().json().get())
-                else {
+            let mut hands = Vec::new();
+            for member in session.members.iter().take(MAX_HAND_PROBES) {
+                let Some(id) = sane(&member.event_id, MAX_WIRE_LEN) else {
                     continue;
                 };
-                if value.get("type").and_then(|t| t.as_str())
-                    != Some("m.reaction")
-                {
-                    continue;
+                let Ok(event_id) = EventId::parse(id) else { continue };
+                let loaded = room
+                    .load_or_fetch_event_with_relations(
+                        &event_id,
+                        Some(vec![RelationType::Annotation]),
+                        None,
+                    )
+                    .await;
+                if !timelines.lifecycle_current(lifecycle) {
+                    return;
                 }
-                let key = value
-                    .get("content")
-                    .and_then(|c| c.get("m.relates_to"))
-                    .and_then(|r| r.get("key"))
-                    .and_then(|k| k.as_str());
-                if key != Some(HAND_RAISED_KEY) {
-                    continue;
+                let Ok((_target, relations)) = loaded else { continue };
+                for relation in &relations {
+                    let Ok(parsed) = relation.raw().deserialize() else { continue };
+                    if parsed.sender().as_str() != member.user_id {
+                        continue;
+                    }
+                    let Ok(value) =
+                        serde_json::from_str::<serde_json::Value>(relation.raw().json().get())
+                    else {
+                        continue;
+                    };
+                    if value.get("type").and_then(|t| t.as_str())
+                        != Some("m.reaction")
+                    {
+                        continue;
+                    }
+                    let key = value
+                        .get("content")
+                        .and_then(|c| c.get("m.relates_to"))
+                        .and_then(|r| r.get("key"))
+                        .and_then(|k| k.as_str());
+                    if key != Some(HAND_RAISED_KEY) {
+                        continue;
+                    }
+                    let Some(reaction_id) =
+                        value.get("event_id").and_then(|v| v.as_str())
+                    else {
+                        continue;
+                    };
+                    hands.push(json!({
+                        "user_id": member.user_id,
+                        "device_id": member.device_id,
+                        "rtc_identity": member.rtc_identity,
+                        "membership_event_id": member.event_id,
+                        "reaction_event_id": reaction_id,
+                    }));
+                    break;
                 }
-                let Some(reaction_id) =
-                    value.get("event_id").and_then(|v| v.as_str())
-                else {
-                    continue;
-                };
-                hands.push(json!({
-                    "user_id": member.user_id,
-                    "device_id": member.device_id,
-                    "rtc_identity": member.rtc_identity,
-                    "membership_event_id": member.event_id,
-                    "reaction_event_id": reaction_id,
-                }));
-                break;
             }
-        }
-        enqueue(&events, json!({
-            "type": "rtc_hands",
-            "op_id": op_id,
-            "lifecycle": lifecycle,
-            "room_id": room_id,
-            "hands": hands,
-        }));
-    });
+            enqueue(&events, json!({
+                "type": "rtc_hands",
+                "op_id": op_id,
+                "lifecycle": lifecycle,
+                "room_id": room_id,
+                "hands": hands,
+            }));
+        },
+    ) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 

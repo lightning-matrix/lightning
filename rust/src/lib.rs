@@ -25232,29 +25232,103 @@ mod event_lookup_outcome_tests {
         }
     }
 
-    /// Returns whether the match came from the reserved terminal lane.
+    fn join_actions(bridge: &super::RustClient) {
+        let tasks = std::mem::take(&mut *bridge.room_action_tasks.lock().expect("tasks"));
+        bridge.runtime.block_on(async {
+            for task in tasks {
+                tokio::time::timeout(Duration::from_secs(20), task)
+                    .await.expect("action timeout").expect("action task");
+            }
+        });
+    }
+
     unsafe fn wait_any(
         handle: *mut c_void,
         what: &str,
         mut pred: impl FnMut(&Value) -> bool,
     ) -> (bool, Value) {
         let deadline = Instant::now() + Duration::from_secs(20);
+        let mut observed = Vec::new();
         loop {
-            if let Some(found) = unsafe { drain(handle, true) }
-                .into_iter()
-                .find(|value| pred(value))
-            {
-                return (true, found);
+            for command in [true, false] {
+                observed.extend(unsafe { drain(handle, command) }
+                    .into_iter().map(|value| (command, value)));
             }
-            if let Some(found) = unsafe { drain(handle, false) }
-                .into_iter()
-                .find(|value| pred(value))
+            if let Some((command, found)) = observed.iter()
+                .find(|(_, value)| pred(value)).cloned()
             {
-                return (false, found);
+                join_actions(state(handle));
+                for command in [true, false] {
+                    observed.extend(unsafe { drain(handle, command) }
+                        .into_iter().map(|value| (command, value)));
+                }
+                let op_id = found["op_id"].as_u64().expect("operation id");
+                let terminals = observed.iter().filter(|(_, value)| {
+                    value["op_id"].as_u64() == Some(op_id)
+                        && matches!(value["type"].as_str(), Some(
+                            "media_history_page" | "media_history_failed" | "room_widgets"
+                            | "room_bridges" | "timestamp_event" | "event_source"
+                            | "local_search_result" | "room_edit_result"
+                            | "room_moderation_result" | "room_power_level_result"
+                            | "room_power_matrix_result" | "op_outcome"))
+                }).count();
+                assert_eq!(terminals, 1, "duplicate terminal for {what}: {observed:?}");
+                return (command, found);
             }
             assert!(Instant::now() < deadline, "timed out waiting for {what}");
             std::thread::sleep(Duration::from_millis(20));
         }
+    }
+
+    #[test]
+    fn wait_any_rejects_duplicate_typed_and_generic_terminals() {
+        for duplicate_type in ["room_widgets", "op_outcome"] {
+            for command in [true, false] {
+                let (handle, dir) = bridge("ffi-lookup-duplicate-batch");
+                let bridge = state(handle);
+                super::enqueue(&bridge.command_events, serde_json::json!({
+                    "type": "room_widgets", "op_id": 8001,
+                }));
+                let duplicate_queue = if command {
+                    &bridge.command_events
+                } else {
+                    &bridge.events
+                };
+                super::enqueue(duplicate_queue, serde_json::json!({
+                    "type": duplicate_type, "op_id": 8001,
+                }));
+                let rejected = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
+                    wait_any(handle, "duplicate batch", |value| {
+                        value["type"] == "room_widgets" && value["op_id"] == 8001
+                    })
+                }));
+                unsafe { finish(handle, dir) };
+                assert!(rejected.is_err(), "duplicate terminal was discarded by the test helper");
+            }
+        }
+    }
+
+    #[test]
+    fn wait_any_rejects_a_duplicate_after_the_first_drain() {
+        let (handle, dir) = bridge("ffi-lookup-duplicate-late");
+        let bridge = state(handle);
+        super::enqueue(&bridge.command_events, serde_json::json!({
+            "type": "room_widgets", "op_id": 8002,
+        }));
+        let events = Arc::clone(&bridge.events);
+        bridge.spawn_room_action(async move {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            super::enqueue(&events, serde_json::json!({
+                "type": "op_outcome", "op_id": 8002,
+            }));
+        });
+        let rejected = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
+            wait_any(handle, "late duplicate", |value| {
+                value["type"] == "room_widgets" && value["op_id"] == 8002
+            })
+        }));
+        unsafe { finish(handle, dir) };
+        assert!(rejected.is_err(), "the test helper returned before the duplicate arrived");
     }
 
     fn wait_settled(bridge: &super::RustClient, op_id: u64, lifecycle: u64) {
@@ -27457,6 +27531,53 @@ mod index_job_control_tests {
         assert!(jobs(&ordinary, 8103).is_empty(),
                 "a start with no work owns job id 8103: {ordinary:?}");
         assert_clean(bridge);
+        unsafe { finish(handle, dir) };
+    }
+
+    #[test]
+    fn a_full_completion_ledger_refuses_a_room_policy_mutation() {
+        let (handle, dir) = bridge("ffi-room-policy-busy");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let _server = attach_mock_joined(bridge, room_id!("!policy-busy:localhost"));
+        let mut held = Vec::new();
+        for op in 1..=super::COMMAND_QUEUE_CAP as u64 {
+            let key = opoutcome::OperationKey::new(bridge.bridge_id, lifecycle, op);
+            match bridge.completions.admit(key, opoutcome::Family::Generic) {
+                opoutcome::Admission::Accepted(guard) => held.push(guard),
+                _ => panic!("ledger refused a reservation below capacity"),
+            }
+        }
+        assert_eq!(bridge.completions.reserved(), super::COMMAND_QUEUE_CAP);
+        let room = CString::new("!policy-busy:localhost").unwrap();
+        let rule = CString::new("public").unwrap();
+        let visibility = CString::new("shared").unwrap();
+        let access = CString::new("can_join").unwrap();
+        let version = CString::new("10").unwrap();
+        unsafe {
+            for (op, err) in [
+                (9141, take(super::mx_rust_set_room_join_rule(
+                    handle, room.as_ptr(), rule.as_ptr(), std::ptr::null(), 9141))),
+                (9142, take(super::mx_rust_set_room_history_visibility(
+                    handle, room.as_ptr(), visibility.as_ptr(), 9142))),
+                (9143, take(super::mx_rust_set_room_guest_access(
+                    handle, room.as_ptr(), access.as_ptr(), 9143))),
+                (9144, take(super::mx_rust_set_room_directory_visibility(
+                    handle, room.as_ptr(), true, 9144))),
+                (9145, take(super::mx_rust_upgrade_room(
+                    handle, room.as_ptr(), version.as_ptr(), 9145))),
+            ] {
+                assert!(
+                    err.contains("the operation queue is busy"),
+                    "op {op} was accepted with a full completion ledger: {err}"
+                );
+            }
+            assert!(drain(handle, true).is_empty(), "a refusal queued a terminal");
+            assert!(drain(handle, false).is_empty(), "a refusal queued an event");
+        }
+        assert_eq!(bridge.completions.reserved(), super::COMMAND_QUEUE_CAP);
+        assert_eq!(delivery_reserved(bridge), 0, "a refused start leaked its reserved slot");
+        drop(held);
         unsafe { finish(handle, dir) };
     }
 }
@@ -36499,6 +36620,104 @@ mod rtc_send_outcome_tests {
         assert!(generic_terminals(&bridge).is_empty());
         assert_eq!(bridge.completions.reserved(), 0);
         assert_eq!(requests_with(&rt, &server, "/redact/"), 1);
+    }
+
+    #[test]
+    fn rtc_notify_flow_outcome_refuses_a_full_ledger_before_any_request() {
+        let rt = test_runtime();
+        let room = room_id!("!rtc-notify-busy:localhost");
+        let (server, bridge) = mock_fixture(&rt, room);
+        rt.block_on(server.mock_room_send().ok(event_id!("$sent")).mount());
+        for op in 1..=COMMAND_QUEUE_CAP as u64 {
+            assert!(reserve_terminal(&bridge.command_events, op));
+        }
+        assert_eq!(
+            crate::rtc::send_notification(
+                &bridge,
+                room.to_string(),
+                "ring".to_owned(),
+                "audio".to_owned(),
+                30_000,
+                "$membership".to_owned(),
+                93_001,
+            ),
+            Err("the operation queue is busy".to_owned())
+        );
+        assert!(
+            bridge.room_action_tasks.lock().expect("pool").is_empty(),
+            "a refused notification still started its mutation"
+        );
+        assert_eq!(requests_with(&rt, &server, "/send/"), 0);
+    }
+
+    #[test]
+    fn rtc_read_hands_flow_outcome_refuses_a_full_ledger_before_any_request() {
+        let rt = test_runtime();
+        let room = room_id!("!rtc-read-hands-busy:localhost");
+        let (_server, bridge) = mock_fixture(&rt, room);
+        for op in 1..=COMMAND_QUEUE_CAP as u64 {
+            assert!(reserve_terminal(&bridge.command_events, op));
+        }
+        assert_eq!(
+            crate::rtc::read_raised_hands(
+                &bridge,
+                room.to_string(),
+                93_002,
+            ),
+            Err("the operation queue is busy".to_owned())
+        );
+        assert!(
+            bridge.room_action_tasks.lock().expect("pool").is_empty(),
+            "a refused read still started its task"
+        );
+    }
+
+    #[test]
+    fn rtc_notify_flow_outcome_success_delivers_one_typed_result() {
+        let rt = test_runtime();
+        let room = room_id!("!rtc-notify:localhost");
+        let (server, bridge) = mock_fixture(&rt, room);
+        rt.block_on(server.mock_room_send().ok(event_id!("$sent")).mount());
+        let op = 93_003;
+        crate::rtc::send_notification(
+            &bridge,
+            room.to_string(),
+            "ring".to_owned(),
+            "audio".to_owned(),
+            30_000,
+            "$membership".to_owned(),
+            op,
+        )
+        .expect("admitted notification");
+        await_send(&rt, &bridge);
+        let events = typed_events(&bridge, "rtc_send_result");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["op_id"].as_u64(), Some(op));
+        assert_eq!(events[0]["ok"], true);
+        assert_eq!(events[0]["event_id"], "$sent");
+        assert!(generic_terminals(&bridge).is_empty());
+        assert_eq!(bridge.completions.reserved(), 0);
+        assert_eq!(requests_with(&rt, &server, "/send/"), 1);
+    }
+
+    #[test]
+    fn rtc_read_hands_flow_outcome_success_delivers_one_typed_result() {
+        let rt = test_runtime();
+        let room = room_id!("!rtc-read-hands:localhost");
+        let (_server, bridge) = mock_fixture(&rt, room);
+        let lifecycle = bridge.timelines.lifecycle();
+        let op = 93_004;
+        crate::rtc::read_raised_hands(&bridge, room.to_string(), op)
+            .expect("admitted raised-hand read");
+        await_send(&rt, &bridge);
+        let events = typed_events(&bridge, "rtc_hands");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["op_id"].as_u64(), Some(op));
+        assert_eq!(events[0]["lifecycle"].as_u64(), Some(lifecycle));
+        assert_eq!(events[0]["room_id"], room.as_str());
+        assert!(events[0]["hands"].as_array().is_some());
+        assert!(generic_terminals(&bridge).is_empty());
+        assert_eq!(bridge.completions.reserved(), 0);
     }
 }
 
