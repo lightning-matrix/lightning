@@ -12,8 +12,8 @@ Item {
     // alive across opens. An armed destructive confirmation is cleared too, or
     // coming back later would turn a two-press action into one.
     function forgetTransientBackupState() {
-        if (storeUnlockDialogItem)
-            storeUnlockDialogItem.wipe()
+        if (root.storeUnlockDialogRef)
+            root.storeUnlockDialogRef.wipe()
         if (app.backup)
             app.backup.dismissRecoveryKey()
         if (root.backupCardRef)
@@ -1933,6 +1933,7 @@ Item {
     property bool identityEditing: false
     property var nameColorPickerRef: null
     property var backupCardRef: null
+    property var storeUnlockDialogRef: null
 
     readonly property bool navNarrow: root.width < 720
     property bool navOpenAtNarrow: false
@@ -12513,6 +12514,8 @@ Item {
                             }
                             StoreUnlockDialog {
                                 id: storeUnlockDialogItem
+                                Component.onCompleted: root.storeUnlockDialogRef = storeUnlockDialogItem
+                                Component.onDestruction: if (root.storeUnlockDialogRef === storeUnlockDialogItem) root.storeUnlockDialogRef = null
                             }
                         }
 
@@ -12748,6 +12751,8 @@ Item {
                                         font.pixelSize: AppTheme.settingsOptionSize
                                         font.weight: AppTheme.weightStrong
                                         wrapMode: Text.WordWrap
+                                        lineHeight: AppTheme.lineHeightBody
+                                        lineHeightMode: Text.ProportionalHeight
                                     }
                                     AppSwitch {
                                         objectName: "labsProtectFreshStoresSwitch"
