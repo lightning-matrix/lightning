@@ -613,7 +613,6 @@ impl Outbox {
         ActionOutcome::Removed
     }
 
-    #[cfg(test)]
     fn mark_sent(&self, room_id: &RoomId, txn: &str) {
         let mut guard = self.lock();
         let key = (room_id.to_owned(), OwnedTransactionId::from(txn));
