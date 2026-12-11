@@ -56,7 +56,8 @@ Rectangle {
     }
 
     function followEnabled() {
-        return root.usable && root.playerReady
+        return root.usable && root.playerReady && player.seekable === true
+               && controller.sourceSeekable === true
     }
 
     function playEnabled() {

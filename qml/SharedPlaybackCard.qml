@@ -50,10 +50,13 @@ Rectangle {
         && !!(source && source.eventId && source.mediaKey
               && source.revision)
     readonly property bool followEnabled: joinedHere && player !== null
-        && player.loaded === true && !busy
+        && player.loaded === true && player.seekable === true
+        && controller !== null && controller.sourceSeekable === true && !busy
         && controller.stateName !== "ended"
         && controller.stateName !== "error"
         && controller.stateName !== "disconnected"
+    readonly property bool unavailableVisible: expired
+        || (!eligible && !canJoin && !joinedHere)
 
     implicitWidth: Math.min(360, AppTheme.scaled(320))
     implicitHeight: column.implicitHeight + AppTheme.spacing12 * 2
@@ -189,8 +192,13 @@ Rectangle {
     }
 
     function recordSeekability() {
-        if (!timelineModel || !source || !source.operationId || !player
-                || !player.loaded || player.duration <= 0)
+        if (!source || !player || !player.loaded || player.duration <= 0)
+            return
+        if (controller) {
+            controller.setSourceDuration(player.duration)
+            controller.setSourceSeekable(player.seekable === true)
+        }
+        if (!timelineModel || !source.operationId)
             return
         timelineModel.recordSharedPlaybackSeekability(
             source.eventId || "", source.operationId,
@@ -273,7 +281,7 @@ Rectangle {
 
         Label {
             objectName: "sharedPlaybackUnavailableLabel"
-            visible: !root.eligible || root.expired
+            visible: root.unavailableVisible
             text: root.expired ? qsTr("This invitation has expired.")
                                : root.reasonFor(root.source)
             color: AppTheme.textMuted

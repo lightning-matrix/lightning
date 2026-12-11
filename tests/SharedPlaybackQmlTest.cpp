@@ -314,7 +314,15 @@ private Q_SLOTS:
     {
         Harness h(m_wav);
         Scene scene;
-        QVERIFY(makeScene(h, eligibleSource(QStringLiteral("audio")), scene));
+        QVariantMap source = eligibleSource(QStringLiteral("audio"));
+        source.insert(QStringLiteral("eligible"), false);
+        source.insert(QStringLiteral("category"),
+                      QStringLiteral("not_ready"));
+        source.insert(QStringLiteral("reason"),
+                      QStringLiteral("seekability_pending"));
+        source.insert(QStringLiteral("seekability"),
+                      QStringLiteral("pending"));
+        QVERIFY(makeScene(h, source, scene));
 
         QCOMPARE(callBool(scene.card, "join"), true);
         QTRY_VERIFY(h.player.loaded());
@@ -325,15 +333,39 @@ private Q_SLOTS:
         QCOMPARE(h.player.pinCountForTest(), 1);
         QCOMPARE(h.pins, 1);
 
+        QTRY_VERIFY(scene.timelineStub->property("recorded").toInt() > 0);
+        QTRY_VERIFY(scene.timelineStub->property("lastSeekable").toBool());
+        QCOMPARE(scene.timelineStub->property("lastEvent").toString(), SOURCE);
+        QCOMPARE(scene.timelineStub->property("lastOperation").toString(), REV);
+        QCOMPARE(h.controller.sourceSeekable(), true);
+        QCOMPARE(h.player.seekable(), true);
+        QQuickItem *unavailable = named(
+            scene, QStringLiteral("sharedPlaybackUnavailableLabel"));
+        QVERIFY(unavailable);
+        QCOMPARE(unavailable->property("visible").toBool(), false);
+
         QCOMPARE(callBool(scene.card, "follow"), true);
         QCOMPARE(h.controller.followArmed(), true);
         QCOMPARE(h.controller.state(),
                  SharedPlaybackController::State::JoinedPaused);
         QCOMPARE(h.player.playerStartsForTest(), 0);
+    }
 
-        QTRY_VERIFY(scene.timelineStub->property("recorded").toInt() > 0);
-        QCOMPARE(scene.timelineStub->property("lastEvent").toString(), SOURCE);
-        QCOMPARE(scene.timelineStub->property("lastOperation").toString(), REV);
+    void nonseekableSourceCannotFollow()
+    {
+        Harness h(m_wav);
+        Scene scene;
+        QVERIFY(makeScene(h, eligibleSource(QStringLiteral("audio")), scene));
+        QCOMPARE(callBool(scene.card, "join"), true);
+        QTRY_VERIFY(h.player.loaded());
+        QTRY_VERIFY(scene.timelineStub->property("lastSeekable").toBool());
+
+        h.controller.setSourceSeekable(false);
+        QCOMPARE(callBool(scene.card, "follow"), false);
+        QCOMPARE(h.controller.lastError(), QStringLiteral("nonseekable"));
+        QCOMPARE(h.player.playerStartsForTest(), 0);
+        QCOMPARE(callBool(scene.bar, "followEnabled"), false);
+        QCOMPARE(callBool(scene.bar, "playEnabled"), true);
     }
 
     void expiredInvitationCannotJoin()
@@ -364,7 +396,7 @@ private Q_SLOTS:
         QTRY_VERIFY(h.player.loaded());
         QCOMPARE(propBool(scene.bar, "usable"), true);
         QCOMPARE(callBool(scene.bar, "playEnabled"), true);
-        QCOMPARE(callBool(scene.bar, "followEnabled"), true);
+        QTRY_VERIFY(callBool(scene.bar, "followEnabled"));
     }
 
     void barPlayPauseSeekAndLeaveDriveOnlyTheJoinedSession()
@@ -374,6 +406,7 @@ private Q_SLOTS:
         QVERIFY(makeScene(h, eligibleSource(QStringLiteral("video")), scene));
         QCOMPARE(callBool(scene.card, "join"), true);
         QTRY_VERIFY(h.player.loaded());
+        QTRY_VERIFY(callBool(scene.bar, "followEnabled"));
 
         QCOMPARE(callBool(scene.bar, "toggleFollowLocal"), true);
         QCOMPARE(h.controller.followArmed(), true);
@@ -412,6 +445,7 @@ private Q_SLOTS:
         QTRY_COMPARE(h.player.playerStartsForTest(), 1);
         QCOMPARE(h.controller.state(),
                  SharedPlaybackController::State::Following);
+        QTRY_VERIFY(callBool(scene.bar, "followEnabled"));
         QCOMPARE(callBool(scene.bar, "toggleFollowLocal"), true);
         QCOMPARE(h.controller.followArmed(), true);
 
@@ -471,8 +505,8 @@ private Q_SLOTS:
         QVERIFY(generation != 0);
         h.controller.sourceFailed(generation, QStringLiteral("decode"));
         QCOMPARE(h.controller.state(), SharedPlaybackController::State::Error);
-        QCOMPARE(propBool(scene.bar, "playEnabled"), false);
-        QCOMPARE(propBool(scene.bar, "followEnabled"), false);
+        QCOMPARE(callBool(scene.bar, "playEnabled"), false);
+        QCOMPARE(callBool(scene.bar, "followEnabled"), false);
         QCOMPARE(propBool(scene.bar, "usable"), false);
         QVERIFY(scene.bar->property("statusText").toString().contains(
             QStringLiteral("could not be played")));

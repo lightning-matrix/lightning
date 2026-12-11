@@ -32,6 +32,7 @@ class SharedPlaybackController : public QObject
     Q_PROPERTY(bool followArmed READ followArmed NOTIFY consentChanged)
     Q_PROPERTY(bool leaseLive READ leaseLive NOTIFY leaseChanged)
     Q_PROPERTY(qint64 synchronizationUncertaintyMs READ synchronizationUncertaintyMs NOTIFY synchronizationChanged)
+    Q_PROPERTY(bool sourceSeekable READ sourceSeekable NOTIFY synchronizationChanged)
     Q_PROPERTY(bool disconnected READ disconnected NOTIFY stateChanged)
     Q_PROPERTY(bool playing READ playing NOTIFY playbackChanged)
     Q_PROPERTY(qint64 positionMs READ positionMs NOTIFY positionChanged)
@@ -89,6 +90,7 @@ public:
     bool followArmed() const { return m_followArmed; }
     bool leaseLive() const { return m_leaseLive; }
     qint64 synchronizationUncertaintyMs() const;
+    bool sourceSeekable() const { return m_syncClock.seekable(); }
     bool disconnected() const { return m_disconnected; }
     bool playing() const { return m_playing; }
     qint64 positionMs() const { return m_positionMs; }
@@ -111,8 +113,8 @@ public:
                              quint64 maxDurationMs);
     void sourceReady(quint64 joinGeneration);
     void sourceFailed(quint64 joinGeneration, const QString &category);
-    void setSourceDuration(qint64 durationMs);
-    void setSourceSeekable(bool seekable);
+    Q_INVOKABLE void setSourceDuration(qint64 durationMs);
+    Q_INVOKABLE void setSourceSeekable(bool seekable);
     void reportSeekResult(bool ok);
     Q_INVOKABLE void leave();
     Q_INVOKABLE bool armFollow();
