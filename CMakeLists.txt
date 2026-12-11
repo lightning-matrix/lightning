@@ -1091,6 +1091,8 @@ set(APP_SOURCES
     src/backup/PortableBackupController.cpp
     src/backup/RecoveryBundleExportController.h
     src/backup/RecoveryBundleExportController.cpp
+    src/backup/ArchiveCoverage.h
+    src/backup/ArchiveCoverage.cpp
     src/crypto/SignOutKeyRisk.h
     src/crypto/SignOutKeyRisk.cpp
     src/privacy/AccountPrefs.h
@@ -10086,6 +10088,19 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME backup-file COMMAND backup-file-test)
     set_tests_properties(backup-file PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # Offline archive record schema and per-room coverage accounting.
+    qt_add_executable(archive-coverage-test
+        tests/ArchiveCoverageTest.cpp
+        src/backup/ArchiveCoverage.h
+        src/backup/ArchiveCoverage.cpp
+    )
+    target_include_directories(archive-coverage-test PRIVATE src)
+    target_link_libraries(archive-coverage-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME archive-coverage COMMAND archive-coverage-test)
+    set_tests_properties(archive-coverage PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Recovery-bundle restore: whole-envelope preview, separate SDK key import
