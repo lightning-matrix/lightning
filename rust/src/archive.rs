@@ -1053,14 +1053,23 @@ mod tests {
         let archive_path = dir.join("tampered.age");
         std::fs::write(&archive_path, &reencrypted).unwrap();
         let key_hex = "2222222222222222222222222222222222222222222222222222222222222222";
-        let result = crate::archiveindex::open_index(
-            &archive_path,
-            PASS,
-            key_hex,
-            &dir.join("scratch"),
-            &std::sync::atomic::AtomicBool::new(false),
-        );
-        assert!(result.is_err(), "digest mismatch must not open a viewer");
+        let path_c = std::ffi::CString::new(archive_path.to_str().unwrap()).unwrap();
+        let pass_c = std::ffi::CString::new(PASS).unwrap();
+        let key_c = std::ffi::CString::new(key_hex).unwrap();
+        let scratch_c = std::ffi::CString::new(dir.join("scratch").to_str().unwrap()).unwrap();
+        let raw = unsafe {
+            crate::archiveindex::mx_rust_archive_open(
+                path_c.as_ptr(),
+                pass_c.as_ptr(),
+                key_c.as_ptr(),
+                scratch_c.as_ptr(),
+                991,
+            )
+        };
+        let text = unsafe { std::ffi::CStr::from_ptr(raw) }.to_string_lossy().into_owned();
+        unsafe { crate::mx_rust_free_cstring(raw) };
+        let opened: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(opened["ok"], false, "digest mismatch must not open a viewer: {opened}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

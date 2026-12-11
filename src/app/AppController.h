@@ -1020,6 +1020,15 @@ public Q_SLOTS:
                                         bool includeAttachments,
                                         int sizeLimitMb,
                                         bool includeEncryptedText);
+    Q_INVOKABLE QString startArchiveExport(const QUrl &fileUrl,
+                                           const QString &passphrase,
+                                           bool includeMedia,
+                                           int mediaBudgetMb,
+                                           bool overwriteConsent,
+                                           bool allRooms,
+                                           const QVariantList &selectedRoomIds,
+                                           int rangeMode,
+                                           int limit);
 private:
     roomexport::Options exportOptions() const;
 public:
