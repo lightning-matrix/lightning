@@ -229,6 +229,8 @@ private:
     QString m_restoreError;
     quint64 m_restoreGeneration = 0;
     QString m_pendingRestoreCheckpoint;
+    QString m_pendingRestoreText;
+    QStringList m_pendingRestoreHeads;
     QHash<quint64, Batch> m_batches;
     QStringList m_buffer;
     QTimer m_idleTimer;

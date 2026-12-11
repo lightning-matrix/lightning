@@ -945,6 +945,21 @@ private Q_SLOTS:
         QCOMPARE(client.versionCalls, 0);
         QCOMPARE(controller.text(), QStringLiteral("old text"));
 
+        // A non-restore remote patch must not consume the checkpoint.
+        QVERIFY(controller.applyRemotePatch(
+            QStringLiteral("someone else edited"),
+            QStringList{ head64(QLatin1Char('f')) },
+            controller.viewGeneration()));
+        QCOMPARE(client.versionCalls, 0);
+        QCOMPARE(controller.versions()->rowCount(), 1);
+
+        // An echo with unusable heads fails the save without discarding it.
+        QVERIFY(controller.applyRemotePatch(
+            QStringLiteral("old text"), QStringList{ QStringLiteral("h-echo") },
+            controller.viewGeneration()));
+        QCOMPARE(client.versionCalls, 0);
+        QCOMPARE(controller.versionError(), QStringLiteral("invalid_heads"));
+
         const QStringList newHeads{ head64(QLatin1Char('e')) };
         QVERIFY(controller.applyRemotePatch(QStringLiteral("old text"), newHeads,
                                             controller.viewGeneration()));
@@ -981,6 +996,37 @@ private Q_SLOTS:
         QCOMPARE(controller.pendingLocalEdits(), 0);
         QCOMPARE(localEdits.count(), 0);
         QCOMPARE(client.sendCalls, 0);
+    }
+
+    void restoreNoopWithLabelSavesCheckpointImmediately()
+    {
+        FakeDocumentClient client;
+        DocumentController controller;
+        controller.setClient(&client);
+        QVERIFY(openWithVersion(controller, client,
+                                QStringLiteral("current text")));
+        QVERIFY(controller.prepareRestore(QStringLiteral("$v1:example.org")));
+        const QStringList heads = controller.heads();
+
+        QVERIFY(controller.confirmRestore(
+            QStringLiteral("Same text checkpoint")));
+        QVERIFY(!controller.hasRestorePreview());
+        QCOMPARE(controller.text(), QStringLiteral("current text"));
+        QCOMPARE(controller.pendingLocalEdits(), 0);
+        QCOMPARE(client.sendCalls, 0);
+        QCOMPARE(client.versionCalls, 1);
+        QCOMPARE(client.lastVersionLabel, QStringLiteral("Same text checkpoint"));
+        QCOMPARE(client.lastVersionHeads, heads);
+
+        client.finish(client.versionOp,
+                      MatrixClient::ProductEventKind::DocumentVersion, true,
+                      true, QStringLiteral("sent"),
+                      QStringLiteral("$noop:example.org"));
+        QCOMPARE(controller.versions()->rowCount(), 2);
+        const DocumentVersionEntry *entry =
+            controller.versions()->entryFor(QStringLiteral("$noop:example.org"));
+        QVERIFY(entry);
+        QCOMPARE(entry->heads, heads);
     }
 
     void restoreGatesUnknownVersionLoadingAndRetiredScope()

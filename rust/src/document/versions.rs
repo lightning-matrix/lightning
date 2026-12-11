@@ -143,6 +143,7 @@ impl VersionRegistry {
 /// One restore change must stay inside the 32 KiB single-event change budget.
 const MAX_RESTORE_CHANGE_BYTES: usize = 32 * 1024;
 const MAX_RESTORE_INSERT_CHUNK: usize = 8 * 1024;
+const MAX_RESTORE_DELETE_CHUNK: usize = 4 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RestoreRefusal {
@@ -241,7 +242,6 @@ pub fn restore_as_new_edit(
     let start = utf16_len(&prefix_text);
     let deleted: String =
         current_chars[prefix..current_chars.len() - suffix].iter().collect();
-    let delete = utf16_len(&deleted);
     let inserted: String =
         target_chars[prefix..target_chars.len() - suffix].iter().collect();
 
@@ -257,25 +257,43 @@ pub fn restore_as_new_edit(
         chunks.push(chunk);
     }
 
+    // Bound every resulting change: delete the middle in pieces first, then
+    // insert in pieces into the vacated span.
+    let mut ops: Vec<(usize, usize, String)> = Vec::new();
+    let mut delete_piece = String::new();
+    for ch in deleted.chars() {
+        if !delete_piece.is_empty()
+            && delete_piece.len() + ch.len_utf8() > MAX_RESTORE_DELETE_CHUNK
+        {
+            ops.push((start, utf16_len(&delete_piece), String::new()));
+            delete_piece = String::new();
+        }
+        delete_piece.push(ch);
+    }
+    if !delete_piece.is_empty() {
+        ops.push((start, utf16_len(&delete_piece), String::new()));
+    }
+    let mut cursor = start;
+    for piece in &chunks {
+        ops.push((cursor, 0, piece.clone()));
+        cursor += utf16_len(piece);
+    }
     // Apply on a clone so a mid-restore limit refusal cannot leave a
     // half-restored document behind.
     let mut trial = engine.clone();
-    let mut changes = Vec::with_capacity(chunks.len());
-    let mut cursor = start;
-    for (index, piece) in chunks.iter().enumerate() {
-        let piece_delete = if index == 0 { delete } else { 0 };
+    let mut changes = Vec::with_capacity(ops.len());
+    for (index, delete, insert) in &ops {
         let applied = trial
             .splice_utf16_with_change_limit(
-                cursor,
-                piece_delete,
-                piece,
+                *index,
+                *delete,
+                insert,
                 MAX_RESTORE_CHANGE_BYTES,
             )
             .map_err(RestoreRefusal::from_engine)?;
         if let Some(change) = applied {
             changes.push(change);
         }
-        cursor += utf16_len(piece);
     }
     if trial.current_text().map_err(RestoreRefusal::from_engine)? != target {
         return Err(RestoreRefusal::Malformed);
@@ -646,5 +664,31 @@ mod tests {
         }
         assert_eq!(engine.current_text().unwrap(), target);
         assert_eq!(engine.text_at(&pre_restore_heads).unwrap(), "short");
+    }
+
+    #[test]
+    fn large_delete_restore_is_split_into_bounded_changes() {
+        let creator = actor("aa");
+        let init = init_bytes(&creator);
+        let mut engine = DocumentEngine::open(&init, &creator, actor("bb")).unwrap();
+        engine.splice_utf16(0, 0, "short").unwrap().unwrap();
+        let version_heads = engine.heads().unwrap();
+        let big = "y".repeat(20_000);
+        engine.splice_utf16(0, 5, &big).unwrap().unwrap();
+        let pre_restore_heads = engine.heads().unwrap();
+        assert_eq!(engine.current_text().unwrap(), big);
+
+        let outcome = restore_as_new_edit(&mut engine, &version_heads, &pre_restore_heads)
+            .unwrap();
+        let RestoreOutcome::Restored { changes } = outcome else {
+            panic!("expected restored outcome");
+        };
+        assert!(changes.len() > 1, "deletion must be chunked: {}", changes.len());
+        for change in &changes {
+            assert!(change.bytes.len() <= MAX_RESTORE_CHANGE_BYTES);
+        }
+        assert_eq!(engine.current_text().unwrap(), "short");
+        assert_eq!(engine.text_at(&pre_restore_heads).unwrap(), big);
+        assert_eq!(engine.text_at(&version_heads).unwrap(), "short");
     }
 }

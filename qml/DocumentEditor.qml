@@ -20,7 +20,8 @@ Dialog {
     property var controller: (typeof app !== "undefined" && app && app.document)
                              ? app.document : null
     property string titleText: ""
-    property var versions: []
+    property var versions: controller && controller.versions !== undefined
+                           ? controller.versions : []
     property var returnFocusItem: null
     property bool confirmCloseVisible: false
     readonly property bool undoBlocked: true
@@ -260,7 +261,7 @@ Dialog {
     Shortcut {
         sequence: "Escape"
         context: Qt.WindowShortcut
-        enabled: root.visible
+        enabled: root.visible && !versionsSheet.visible
         onActivated: root.requestClose()
     }
     Shortcut {

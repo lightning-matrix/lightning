@@ -251,10 +251,14 @@ bool DocumentController::applyRemotePatch(const QString &newText,
     Q_EMIT textChanged();
     if (restoreWentStale)
         Q_EMIT restoreChanged();
-    if (!m_pendingRestoreCheckpoint.isEmpty()) {
+    if (!m_pendingRestoreCheckpoint.isEmpty() && newText == m_pendingRestoreText
+        && !headsEqual(newHeads, m_pendingRestoreHeads)) {
         const QString checkpoint = m_pendingRestoreCheckpoint;
-        m_pendingRestoreCheckpoint.clear();
-        saveVersion(checkpoint);
+        if (saveVersion(checkpoint)) {
+            m_pendingRestoreCheckpoint.clear();
+            m_pendingRestoreText.clear();
+            m_pendingRestoreHeads.clear();
+        }
     }
     return true;
 }
@@ -492,9 +496,17 @@ bool DocumentController::confirmRestore(const QString &checkpointLabel)
     const QString currentText = m_restoreCurrentText;
     const QStringList expectedHeads = m_restoreExpectedHeads;
     const quint64 generation = m_restoreGeneration;
-    clearRestorePreview();
-    if (m_text == target)
+    if (m_text == target) {
+        if (!trimmedLabel.isEmpty() && !saveVersion(trimmedLabel)) {
+            setRestoreError(m_versionError.isEmpty()
+                                ? QStringLiteral("unavailable")
+                                : m_versionError);
+            return false;
+        }
+        clearRestorePreview();
         return true;
+    }
+    clearRestorePreview();
     int start = 0;
     int deleteCount = 0;
     QString inserted;
@@ -511,14 +523,16 @@ bool DocumentController::confirmRestore(const QString &checkpointLabel)
         setRestoreError(QStringLiteral("invalid_edit"));
         return false;
     }
-    if (!trimmedLabel.isEmpty())
+    if (!trimmedLabel.isEmpty()) {
         m_pendingRestoreCheckpoint = trimmedLabel;
+        m_pendingRestoreText = target;
+        m_pendingRestoreHeads = expectedHeads;
+    }
     return true;
 }
 
 void DocumentController::cancelRestore()
 {
-    m_pendingRestoreCheckpoint.clear();
     clearRestorePreview();
 }
 
@@ -725,6 +739,8 @@ void DocumentController::clearScope()
     clearVersionView();
     m_versionError.clear();
     m_pendingRestoreCheckpoint.clear();
+    m_pendingRestoreText.clear();
+    m_pendingRestoreHeads.clear();
     clearRestorePreview();
     if (m_versions)
         m_versions->clear();
