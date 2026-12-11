@@ -39,6 +39,7 @@ Item {
     property int rowLeftClicks: 0
     property int rowRightClicks: 0
     property int ownerMiddleClicks: 0
+    property int tapOwnerClicks: 0
     Flickable {
         id: flick
         objectName: "flick"
@@ -65,6 +66,15 @@ Item {
                 x: 10; y: 1140; width: 300; height: 40
                 acceptedButtons: Qt.MiddleButton
                 onClicked: host.ownerMiddleClicks++
+            }
+            Item {
+                objectName: "tapOwner"
+                x: 10; y: 1560; width: 300; height: 40
+                TapHandler {
+                    acceptedButtons: Qt.MiddleButton
+                    gesturePolicy: TapHandler.WithinBounds
+                    onTapped: host.tapOwnerClicks++
+                }
             }
             MouseArea {
                 objectName: "row"
@@ -535,6 +545,17 @@ private Q_SLOTS:
         QVERIFY(owner);
         click(f, Qt::MiddleButton, centreOf(owner));
         QCOMPARE(hostInt(f, "ownerMiddleClicks"), 1);
+        QVERIFY(!active(f));
+    }
+
+    void aMiddleButtonTapHandlerOwnerGetsItsClick()
+    {
+        Fixture f;
+        QVERIFY(load(f));
+        auto *owner = f.root->findChild<QQuickItem *>(QStringLiteral("tapOwner"));
+        QVERIFY(owner);
+        click(f, Qt::MiddleButton, centreOf(owner));
+        QCOMPARE(hostInt(f, "tapOwnerClicks"), 1);
         QVERIFY(!active(f));
     }
 
