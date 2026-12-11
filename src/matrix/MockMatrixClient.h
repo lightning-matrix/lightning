@@ -480,6 +480,7 @@ public:
     void setMediaBytesForTest(const QString &mediaKey, const QByteArray &bytes,
                               const QString &mime)
     { m_mediaBytesForTest.insert(mediaKey, { bytes, mime }); }
+    void setMediaDelayForTest(int ms) { m_mediaDelayForTest = ms; }
     void setAvatarBytesForTest(const QString &mxc, const QByteArray &bytes,
                                const QString &mime)
     { m_avatarBytesForTest.insert(mxc, { bytes, mime }); }
@@ -578,6 +579,7 @@ private:
     };
     QHash<QString, AvatarBytesFixture> m_avatarBytesForTest;
     QHash<QString, AvatarBytesFixture> m_mediaBytesForTest;
+    int m_mediaDelayForTest = 0;
 
     quint64 m_eventCounter = 0;
     quint64 m_txnCounter = 0;
@@ -771,6 +773,14 @@ public:
     bool uiaSubmitPassword(quint64 uiaId, const QString &password) override;
     void uiaCancel(quint64 uiaId) override;
     quint64 requestOAuthManagementUrl(const QString &deviceId) override;
+    bool supportsAccountManagement() const override { return true; }
+    quint64 probeAccountManagement() override;
+    quint64 listAccountEmails() override;
+    quint64 requestEmailToken(const QString &email, const QString &clientSecret,
+                              quint64 sendAttempt) override;
+    quint64 addEmail(const QString &clientSecret, const QString &sid) override;
+    quint64 deleteEmail(const QString &email) override;
+    quint64 deactivateAccount(bool erase) override;
     bool supportsIgnoredUsers() const override { return true; }
     quint64 setUserIgnored(const QString &userId, bool ignored) override;
     quint64 requestIgnoredUsers() override;
@@ -809,6 +819,29 @@ public:
     QVariantMap lastSearchFilters;
     bool mockUiaRequired = false;
     QString mockUiaPassword;
+    bool mockCanChange3pid = true;
+    bool mockAccountProbeOAuth = false;
+    QString mockAccountManagementUrl;
+    QVariantList mockAccountEmails;
+    QString mockAccountEmailsFailCategory;
+    QString mockEmailTokenFailCategory;
+    QString mockEmailAddFailCategory;
+    QString mockEmailDeleteFailCategory;
+    QString mockDeactivateFailCategory;
+    QString mockEmailSid = QStringLiteral("mock-sid");
+    int emailTokenCalls = 0;
+    int addEmailCalls = 0;
+    int deleteEmailCalls = 0;
+    int deactivateCalls = 0;
+    QString lastRequestedEmail;
+    QString lastEmailClientSecret;
+    quint64 lastEmailSendAttempt = 0;
+    QString lastAddedSid;
+    QString lastAddedClientSecret;
+    QString lastDeletedEmail;
+    bool lastDeactivateErase = false;
+    quint64 lastAddEmailOp = 0;
+    quint64 lastDeactivateOp = 0;
     QString mockDeleteFailCategory;
     QString mockManagementUrl;
     QString mockReportFailCategory;

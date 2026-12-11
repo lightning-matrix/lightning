@@ -14,8 +14,18 @@ ColumnLayout {
     objectName: "networkRouteSettings"
     spacing: AppTheme.spacing8
 
+    // True on the sign-in screen: edits the pending route instead of a saved
+    // account's, and works before any account exists.
+    property bool pendingMode: false
+    signal pendingSaved
+
     readonly property var ctl: typeof app !== "undefined" && app ? app.networkRoute : null
-    readonly property var route: section.ctl ? section.ctl.route : ({})
+    readonly property var route: section.ctl
+                                 ? (section.pendingMode ? section.ctl.pendingRoute
+                                                        : section.ctl.route)
+                                 : ({})
+    readonly property bool editable: !!section.ctl
+                                     && (section.pendingMode || section.ctl.available)
     readonly property bool hasPassword: !!section.route.hasPassword
     readonly property bool proxyChosen: kindCombo.currentValue !== "none"
     property string result: ""
@@ -30,11 +40,17 @@ ColumnLayout {
     }
     function save() {
         var replace = passwordField.text.length > 0
-        section.result = section.ctl.save(kindCombo.currentValue, hostField.text.trim(),
-                                          parseInt(portField.text, 10) || 0,
-                                          userField.text.trim(), passwordField.text, replace)
+        section.result = section.pendingMode
+            ? section.ctl.savePending(kindCombo.currentValue, hostField.text.trim(),
+                                      parseInt(portField.text, 10) || 0,
+                                      userField.text.trim(), passwordField.text, replace)
+            : section.ctl.save(kindCombo.currentValue, hostField.text.trim(),
+                               parseInt(portField.text, 10) || 0,
+                               userField.text.trim(), passwordField.text, replace)
         passwordField.text = ""
         section.saved = section.result === ""
+        if (section.saved && section.pendingMode)
+            section.pendingSaved()
     }
     function errorText(code) {
         switch (code) {
@@ -63,7 +79,8 @@ ColumnLayout {
         font.weight: AppTheme.weightStrong
     }
     Label {
-        text: qsTr("Connection for this account")
+        text: section.pendingMode ? qsTr("Connection for this sign-in")
+                                  : qsTr("Connection for this account")
         color: AppTheme.stormTextSecondary
         font.pixelSize: AppTheme.settingsOptionSize
         font.weight: AppTheme.weightStrong
@@ -73,7 +90,7 @@ ColumnLayout {
         objectName: "networkRouteKindCombo"
         storm: true
         Layout.fillWidth: true
-        enabled: !!section.ctl && section.ctl.available
+        enabled: section.editable
         textRole: "label"
         valueRole: "value"
         model: [
@@ -150,7 +167,7 @@ ColumnLayout {
             storm: true
             kind: "primary"
             text: qsTr("Save")
-            enabled: !!section.ctl && section.ctl.available
+            enabled: section.editable
                      && (!section.proxyChosen
                          || (hostField.text.trim().length > 0 && portField.acceptableInput))
             onClicked: section.save()
@@ -163,7 +180,9 @@ ColumnLayout {
             color: section.result === "" ? AppTheme.stormTextSecondary : AppTheme.danger
             font.pixelSize: AppTheme.textMeta
             text: section.result !== "" ? section.errorText(section.result)
-                  : section.saved ? qsTr("Saved. It applies the next time this account connects.")
+                  : section.saved ? (section.pendingMode
+                                     ? qsTr("Saved. The next sign-in attempt uses it.")
+                                     : qsTr("Saved. It applies the next time this account connects."))
                   : ""
         }
     }
@@ -176,17 +195,27 @@ ColumnLayout {
         lineHeightMode: Text.ProportionalHeight
         color: AppTheme.stormTextSecondary
         font.pixelSize: AppTheme.textMeta
-        text: qsTr("With a proxy, everything this account sends to its homeserver "
-                   + "goes through it: sync, encryption keys, media, and signing "
-                   + "this account in again. A brand-new account's first sign-in "
-                   + "connects directly, and a sign-in page opened in your browser "
-                   + "uses the browser's own network settings. "
-                   + "If the proxy can't be reached, or its password can't be read "
-                   + "from the keyring, the account stays offline instead of "
-                   + "connecting directly. Link previews then come from your "
-                   + "homeserver only, links' videos and large images aren't "
-                   + "loaded, calls aren't available, and the account doesn't run "
-                   + "in the background. GIF search and update checks use the "
-                   + "system's network settings. Kept on this device only.")
+        text: section.pendingMode
+              ? qsTr("With a proxy, checking the server, signing in, and the "
+                     + "first sync go through it. If the sign-in succeeds, this "
+                     + "becomes the new account's proxy; if it is cancelled or "
+                     + "fails, it stays here for the next attempt. A sign-in page "
+                     + "opened in your browser uses the browser's own network "
+                     + "settings, not this proxy. If the proxy can't be reached, "
+                     + "Lightning says so instead of connecting directly. The "
+                     + "proxy password is kept in the system keyring, on this "
+                     + "device only.")
+              : qsTr("With a proxy, everything this account sends to its homeserver "
+                     + "goes through it: sync, encryption keys, media, and signing "
+                     + "this account in again. A brand-new account uses the proxy "
+                     + "picked on the sign-in screen, and a sign-in page opened in "
+                     + "your browser uses the browser's own network settings. "
+                     + "If the proxy can't be reached, or its password can't be read "
+                     + "from the keyring, the account stays offline instead of "
+                     + "connecting directly. Link previews then come from your "
+                     + "homeserver only, links' videos and large images aren't "
+                     + "loaded, calls aren't available, and the account doesn't run "
+                     + "in the background. GIF search and update checks use the "
+                     + "system's network settings. Kept on this device only.")
     }
 }

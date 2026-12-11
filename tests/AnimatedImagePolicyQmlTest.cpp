@@ -1055,6 +1055,171 @@ QtObject {
 #endif
     }
 
+    void aHiddenWindowSuspendsTheBusyIndicator()
+    {
+#ifndef LIGHTNING_HAVE_APP_STATE_SEAM
+        QSKIP("QtGui private headers are not available");
+#else
+        AppController controller(AppController::MockBackend);
+        setAppState(Qt::ApplicationActive);
+        QQuickWindow window;
+        controller.registerMainWindow(&window);
+        window.resize(96, 96);
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QSignalSpy created(&engine, &QQmlApplicationEngine::objectCreated);
+        engine.loadFromModule(QStringLiteral("MatrixClient"),
+                              QStringLiteral("AppBusyIndicator"));
+        QVERIFY(!created.isEmpty() || created.wait(kTimeoutMs));
+        auto *busy = qobject_cast<QQuickItem *>(
+            created.at(0).at(0).value<QObject *>());
+        QVERIFY(busy);
+        busy->setParentItem(window.contentItem());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTRY_COMPARE_WITH_TIMEOUT(controller.animationsSuspended(), false,
+                                  kTimeoutMs);
+
+        QObject *spinner = nullptr;
+        for (QObject *object : busy->findChildren<QObject *>()) {
+            if (QByteArray(object->metaObject()->className())
+                    .contains("RotationAnimator")) {
+                spinner = object;
+                break;
+            }
+        }
+        QVERIFY(spinner);
+        QTRY_VERIFY_WITH_TIMEOUT(spinner->property("running").toBool(),
+                                 kTimeoutMs);
+
+        window.hide();
+        QTRY_COMPARE_WITH_TIMEOUT(controller.animationsSuspended(), true,
+                                  kTimeoutMs);
+        QTRY_VERIFY_WITH_TIMEOUT(!spinner->property("running").toBool(),
+                                 kTimeoutMs);
+
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTRY_COMPARE_WITH_TIMEOUT(controller.animationsSuspended(), false,
+                                  kTimeoutMs);
+        QTRY_VERIFY_WITH_TIMEOUT(spinner->property("running").toBool(),
+                                 kTimeoutMs);
+#endif
+    }
+
+    void aCreatedHiddenApplicationWindowSuspendsTheBusyIndicator()
+    {
+#ifndef LIGHTNING_HAVE_APP_STATE_SEAM
+        QSKIP("QtGui private headers are not available");
+#else
+        AppController controller(AppController::MockBackend);
+        setAppState(Qt::ApplicationActive);
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("app", &controller);
+        QQmlComponent windowComponent(&engine);
+        windowComponent.setData(
+            "import QtQuick\nimport QtQuick.Controls\n"
+            "ApplicationWindow { width: 96; height: 96; visible: false }",
+            QUrl());
+        std::unique_ptr<QObject> windowHolder(windowComponent.create());
+        QVERIFY2(windowHolder, qPrintable(windowComponent.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(windowHolder.get());
+        QVERIFY(window);
+        QVERIFY(!window->isVisible());
+
+        QSignalSpy created(&engine, &QQmlApplicationEngine::objectCreated);
+        engine.loadFromModule(QStringLiteral("MatrixClient"),
+                              QStringLiteral("AppBusyIndicator"));
+        QVERIFY(!created.isEmpty() || created.wait(kTimeoutMs));
+        auto *busy = qobject_cast<QQuickItem *>(
+            created.at(0).at(0).value<QObject *>());
+        QVERIFY(busy);
+        busy->setParentItem(window->contentItem());
+
+        QObject *spinner = nullptr;
+        for (QObject *object : busy->findChildren<QObject *>()) {
+            if (QByteArray(object->metaObject()->className())
+                    .contains("RotationAnimator")) {
+                spinner = object;
+                break;
+            }
+        }
+        QVERIFY(spinner);
+
+        QTRY_COMPARE_WITH_TIMEOUT(controller.animationsSuspended(), true,
+                                  kTimeoutMs);
+        QTRY_VERIFY_WITH_TIMEOUT(!spinner->property("running").toBool(),
+                                 kTimeoutMs);
+
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QTRY_COMPARE_WITH_TIMEOUT(controller.animationsSuspended(), false,
+                                  kTimeoutMs);
+        QTRY_VERIFY_WITH_TIMEOUT(spinner->property("running").toBool(),
+                                 kTimeoutMs);
+#endif
+    }
+
+    void everyInfiniteAnimationHonoursTheWindowGate()
+    {
+        struct AnimationContract {
+            QString file;
+            QStringList guardedExpressions;
+        };
+        const QList<AnimationContract> contracts = {
+            { QStringLiteral("AppBusyIndicator.qml"),
+              { QStringLiteral("running: root.running && root.visible\n"
+                               "                     && !MotionPolicy.suspended") } },
+            { QStringLiteral("AppProgressBar.qml"),
+              { QStringLiteral("running: root.indeterminate && root.visible\n"
+                               "                         && !MotionPolicy.suspended") } },
+            { QStringLiteral("ImageViewerOverlay.qml"),
+              { QStringLiteral("running: viewerSpinner.visible\n"
+                               "                                 && !MotionPolicy.suspended") } },
+            { QStringLiteral("MessageComposerBar.qml"),
+              { QStringLiteral("running: root.voiceActive\n"
+                               "                                             && !MotionPolicy.suspended") } },
+            { QStringLiteral("SettingsScreen.qml"),
+              { QStringLiteral("running: keyImportProgress.indeterminate\n"
+                               "                                                         && keyImportProgress.visible\n"
+                               "                                                         && !MotionPolicy.suspended") } },
+            { QStringLiteral("Skeleton.qml"),
+              { QStringLiteral("readonly property bool animating: active && shimmer && visible\n"
+                               "                                      && !MotionPolicy.suspended"),
+                QStringLiteral("active: root.animating && root.pulseOnly"),
+                QStringLiteral("active: root.animating && !root.pulseOnly") } },
+            { QStringLiteral("StormBand.qml"),
+              { QStringLiteral("readonly property bool animating: root.onScreen\n"
+                               "                                      && !MotionPolicy.suspended"),
+                QStringLiteral("running: root.animating && item !== null"),
+                QStringLiteral("running: root.animating") } },
+            { QStringLiteral("ThreadPanel.qml"),
+              { QStringLiteral("running: panel.voiceActive\n"
+                               "                                                 && !MotionPolicy.suspended") } },
+            { QStringLiteral("VideoPlayerCard.qml"),
+              { QStringLiteral("running: cardSpinner.visible\n"
+                               "                             && !MotionPolicy.suspended\n"
+                               "                             && !AppTheme.reducedMotion") } },
+        };
+        for (const AnimationContract &contract : contracts) {
+            const QString qml = readQml(contract.file);
+            QVERIFY2(qml.contains(QStringLiteral("loops: Animation.Infinite")),
+                     qPrintable(contract.file));
+            for (const QString &expression : contract.guardedExpressions) {
+                QVERIFY2(qml.contains(expression),
+                         qPrintable(QStringLiteral("%1 is missing the window "
+                                                   "gate: %2")
+                                        .arg(contract.file, expression)));
+            }
+            if (contract.file == QLatin1String("StormBand.qml")) {
+                QCOMPARE(qml.count(QStringLiteral("running: root.animating\n")),
+                         2);
+            }
+        }
+    }
+
     void anAnimatedPackEmojiPlaysUnlessMotionIsReduced()
     {
         int checked = 0;

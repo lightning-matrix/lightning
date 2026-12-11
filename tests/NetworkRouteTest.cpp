@@ -376,6 +376,102 @@ private Q_SLOTS:
                  2080);
     }
 
+    void aPendingRouteIsKeptThroughFailureAndAdoptedOnSuccess()
+    {
+        FakeStore store;
+        SettingsManager settings;
+        settings.setSecretStore(&store);
+        NetworkRouteController controller(&settings);
+        QVERIFY(!controller.available());
+        QVERIFY(!controller.pendingConfigured());
+        QCOMPARE(state(route::rustJsonForSignIn(&settings, &store, kHs)),
+                 QStringLiteral("none"));
+
+        // No account exists yet: the pending route saves anyway, and its
+        // password reaches only the keyring, under the pending owner.
+        QCOMPARE(controller.savePending(QStringLiteral("socks5"), QStringLiteral("127.0.0.1"),
+                                        1080, QStringLiteral("alice"), kPassword, true),
+                 QString());
+        QVERIFY(controller.pendingConfigured());
+        QCOMPARE(store.get(QLatin1String(route::kPendingSecretUserId),
+                           QLatin1String(route::kSecretName)),
+                 kPassword);
+        const QVariantMap pending = controller.pendingRoute();
+        QCOMPARE(pending.value(QStringLiteral("kind")).toString(), QStringLiteral("socks5"));
+        QVERIFY(pending.value(QStringLiteral("hasPassword")).toBool());
+        for (auto it = pending.cbegin(); it != pending.cend(); ++it)
+            QVERIFY2(!it.value().toString().contains(kPassword), qPrintable(it.key()));
+        QJsonObject pendingJson = parsed(route::rustJsonPending(&settings, &store));
+        QCOMPARE(pendingJson.value(QStringLiteral("state")).toString(),
+                 QStringLiteral("configured"));
+        QCOMPARE(pendingJson.value(QStringLiteral("password")).toString(), kPassword);
+        // Sign-in discovery for a brand-new account follows the pending route.
+        QCOMPARE(parsed(route::rustJsonForSignIn(&settings, &store, kHs))
+                     .value(QStringLiteral("password"))
+                     .toString(),
+                 kPassword);
+
+        // A failed or cancelled attempt changes nothing: the route is still
+        // the pending default, and no account record appeared.
+        QVERIFY(route::pendingConfigured(&settings));
+        QVERIFY(!settings.hasSavedAccount(kUser));
+
+        // An unusable pending route is unavailable, never a direct sign-in.
+        store.locked = true;
+        QCOMPARE(state(route::rustJsonPending(&settings, &store)),
+                 QStringLiteral("unavailable"));
+        QCOMPARE(state(route::rustJsonForSignIn(&settings, &store, kHs)),
+                 QStringLiteral("unavailable"));
+        store.locked = false;
+
+        // Success: the pending route becomes the new account's route.
+        settings.saveSession(kHs, kUser, QStringLiteral("DEVICE"), QStringLiteral("syt"));
+        QVERIFY(route::adoptPending(&settings, &store, kUser));
+        QVERIFY(settings.networkRouteConfigured(kUser));
+        const QVariantMap record = settings.networkRouteRecord(kUser);
+        QCOMPARE(record.value(QStringLiteral("kind")).toString(), QStringLiteral("socks5"));
+        QCOMPARE(record.value(QStringLiteral("username")).toString(),
+                 QStringLiteral("alice"));
+        QCOMPARE(store.get(kUser, QLatin1String(route::kSecretName)), kPassword);
+        QVERIFY(!route::pendingConfigured(&settings));
+        QVERIFY(settings.pendingNetworkRouteRecord().isEmpty());
+        QVERIFY(store.get(QLatin1String(route::kPendingSecretUserId),
+                          QLatin1String(route::kSecretName))
+                    .isEmpty());
+        QCOMPARE(parsed(route::rustJson(&settings, &store, kUser))
+                     .value(QStringLiteral("password"))
+                     .toString(),
+                 kPassword);
+        QVERIFY(!route::adoptPending(&settings, &store, kUser));
+    }
+
+    void aPendingRouteWinsOverTheServerMatchedRouteButNotAnExplicitAccount()
+    {
+        FakeStore store;
+        SettingsManager settings;
+        settings.setSecretStore(&store);
+        settings.saveSession(kHs, kOther, QStringLiteral("DEVICE2"), QStringLiteral("syt2"));
+        route::Route other = socks();
+        other.port = 2080;
+        QCOMPARE(route::save(&settings, &store, kOther, other, route::PasswordChange::Keep, {}),
+                 QString());
+        QCOMPARE(parsed(route::rustJsonForSignIn(&settings, &store, kHs))
+                     .value(QStringLiteral("port"))
+                     .toInt(),
+                 2080);
+
+        QCOMPARE(route::savePending(&settings, &store, socks(), route::PasswordChange::Keep, {}),
+                 QString());
+        QCOMPARE(parsed(route::rustJsonForSignIn(&settings, &store, kHs))
+                     .value(QStringLiteral("port"))
+                     .toInt(),
+                 1080);
+        QCOMPARE(parsed(route::rustJsonForSignIn(&settings, &store, kHs, kOther))
+                     .value(QStringLiteral("port"))
+                     .toInt(),
+                 2080);
+    }
+
     void theSettingsCardKeepsThePasswordWriteOnly()
     {
         QFile card(QStringLiteral(NETWORK_ROUTE_QML_PATH));
@@ -404,8 +500,12 @@ private Q_SLOTS:
         QVERIFY(qml.contains(QLatin1String("stays offline instead of")));
         QVERIFY(qml.contains(QLatin1String("connecting directly")));
         QVERIFY(qml.contains(QLatin1String("this account in again")));
-        QVERIFY(qml.contains(QLatin1String("first sign-in")));
+        QVERIFY(qml.contains(QLatin1String("brand-new account uses the proxy")));
         QVERIFY(qml.contains(QLatin1String("browser's own network settings")));
+        QVERIFY(qml.contains(QLatin1String("pendingMode")));
+        QVERIFY(qml.contains(QLatin1String("savePending")));
+        QVERIFY(qml.contains(QLatin1String("stays here for the next attempt")));
+        QVERIFY(qml.contains(QLatin1String("not this proxy")));
 
         QFile screen(QStringLiteral(SETTINGS_SCREEN_QML_PATH));
         QVERIFY(screen.open(QIODevice::ReadOnly | QIODevice::Text));
@@ -430,6 +530,11 @@ private Q_SLOTS:
         QVERIFY(!row.isEmpty());
         QVERIFY(row.contains(QLatin1String("app.networkRoute.route.kind")));
         QCOMPARE(row.count(QStringLiteral("— never direct\")")), 2);
+        const QString login = read("LoginScreen.qml");
+        QVERIFY(!login.isEmpty());
+        QVERIFY(login.contains(QLatin1String("objectName: \"loginNetworkRouteButton\"")));
+        QVERIFY(login.contains(QLatin1String("pendingMode: true")));
+        QVERIFY(login.contains(QLatin1String("onPendingSaved")));
     }
 
 private:

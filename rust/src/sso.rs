@@ -135,10 +135,12 @@ pub unsafe extern "C" fn mx_rust_sso_begin(
                 let client = match crate::build_memory_client(&homeserver, &route_of).await {
                     Ok(client) => client,
                     Err(err) => {
+                        let reason = crate::route::failure_kind(&route_of, &err)
+                            .unwrap_or("client_build_failed");
                         enqueue(&events, json!({
                             "type": "sso_failed",
                             "stage": "begin",
-                            "reason": "client_build_failed",
+                            "reason": reason,
                             "message": err,
                         }));
                         return;
@@ -154,13 +156,18 @@ pub unsafe extern "C" fn mx_rust_sso_begin(
                         enqueue(&events, json!({ "type": "sso_url", "url": url }));
                     }
                     Err(err) => {
+                        let reason = crate::route::failure_kind_or(
+                            &route_of,
+                            &err.to_string(),
+                            &sdk_failure_reason(&err),
+                        );
                         drop(client);
                         enqueue(
                             &events,
                             json!({
                                 "type": "sso_failed",
                                 "stage": "begin",
-                                "reason": sdk_failure_reason(&err),
+                                "reason": reason,
                                 "message": "This homeserver did not provide an \
                                             SSO sign-in address.",
                             }),
@@ -189,6 +196,7 @@ pub unsafe extern "C" fn mx_rust_sso_finish(
         let client_slot = Arc::clone(&bridge.client);
         let events = Arc::clone(&bridge.events);
         let shared_runtime = Arc::clone(&bridge.runtime);
+        let route_of = crate::route::key_for(ptr as usize, &bridge.store_path);
         crate::spawn_session_thread(None, move || {
             let runtime_events = Arc::clone(&events);
             run_async_on(shared_runtime, runtime_events, "sso_finish", async move {
@@ -214,7 +222,9 @@ pub unsafe extern "C" fn mx_rust_sso_finish(
                     .initial_device_display_name(DEVICE_DISPLAY_NAME)
                     .await;
                 if let Err(err) = outcome {
-                    let reason = sdk_failure_reason(&err);
+                    let reason = crate::route::failure_kind(&route_of, &err.to_string())
+                        .map(str::to_owned)
+                        .unwrap_or_else(|| sdk_failure_reason(&err));
                     drop(client);
                     enqueue(
                         &events,

@@ -28,6 +28,8 @@ use crate::{enqueue, RustClient};
 pub(crate) enum UiaOperation {
     DeleteDevices(DeleteDevicesJob),
     CrossSigning(CrossSigningJob),
+    AddEmail { client_secret: String, sid: String },
+    Deactivate { erase: bool },
 }
 
 pub(crate) struct DeleteDevicesJob {
@@ -361,7 +363,7 @@ fn scrub_string(secret: &mut String) {
     secret.clear();
 }
 
-fn enqueue_challenge(
+pub(crate) fn enqueue_challenge(
     events: &crate::EventQueueRef,
     uia_id: u64,
     lifecycle: u64,
@@ -530,6 +532,12 @@ pub(crate) fn uia_submit_password(
             }
             _ => None,
         };
+        if matches!(
+            taken,
+            Some((UiaOperation::DeleteDevices(_) | UiaOperation::AddEmail { .. } | UiaOperation::Deactivate { .. }, _))
+        ) {
+            guard.take();
+        }
         taken
     };
     let Some((op, session)) = pending else {
@@ -574,6 +582,39 @@ pub(crate) fn uia_submit_password(
                 ),
                 None => bridge.spawn_room_action(phase),
             }
+        }
+        UiaOperation::AddEmail { client_secret, sid } => {
+            let auth_data = AuthData::Password(auth);
+            bridge.spawn_room_action(async move {
+                crate::accountmgmt::complete_add_3pid(
+                    client,
+                    client_secret,
+                    sid,
+                    auth_data,
+                    uia_id,
+                    lifecycle,
+                    events,
+                    timelines,
+                    pending_slot,
+                )
+                .await;
+            });
+        }
+        UiaOperation::Deactivate { erase } => {
+            let auth_data = AuthData::Password(auth);
+            bridge.spawn_room_action(async move {
+                crate::accountmgmt::complete_deactivate(
+                    client,
+                    erase,
+                    auth_data,
+                    uia_id,
+                    lifecycle,
+                    events,
+                    timelines,
+                    pending_slot,
+                )
+                .await;
+            });
         }
         UiaOperation::DeleteDevices(mut job) => {
             let guard = job.guard.clone();
@@ -661,6 +702,9 @@ pub(crate) fn uia_cancel(bridge: &RustClient, uia_id: u64) {
             Some(UiaOperation::DeleteDevices(job)) => {
                 guard.take();
                 delete_job = Some(job);
+            }
+            Some(UiaOperation::AddEmail { .. } | UiaOperation::Deactivate { .. }) => {
+                guard.take();
             }
             Some(UiaOperation::CrossSigning(job)) => parked_job = Some(job),
             None => {}
@@ -1412,6 +1456,7 @@ pub(crate) fn abandon_on_teardown(
             detach_cross_signing(job);
         }
         Some(UiaOperation::DeleteDevices(job)) => detach_delete(job),
+        Some(UiaOperation::AddEmail { .. } | UiaOperation::Deactivate { .. }) => {}
         None => {}
     }
     pending.cancel.as_ref().and_then(CancelToken::request)

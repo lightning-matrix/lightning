@@ -10191,6 +10191,24 @@ Item {
                         }
 
                         SettingsCard {
+                            objectName: "emailAddressesCard"
+                            visible: !!app.accountManagement
+                                     && app.accountManagement.available
+                            EmailAddressesSection {
+                                width: parent.width
+                            }
+                        }
+
+                        SettingsCard {
+                            objectName: "deactivateAccountCard"
+                            visible: !!app.accountManagement
+                                     && app.accountManagement.available
+                            DeactivateAccountSection {
+                                width: parent.width
+                            }
+                        }
+
+                        SettingsCard {
                             objectName: "networkRouteCard"
                             visible: !!app.networkRoute && app.networkRoute.available
                             NetworkRouteSettings {
@@ -12294,6 +12312,7 @@ Item {
                                             SequentialAnimation on x {
                                                 running: keyImportProgress.indeterminate
                                                          && keyImportProgress.visible
+                                                         && !MotionPolicy.suspended
                                                          && !AppTheme.reducedMotion
                                                 loops: Animation.Infinite
                                                 NumberAnimation {

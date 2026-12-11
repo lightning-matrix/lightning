@@ -1,5 +1,6 @@
 
 #include "app/SettingsManager.h"
+#include "matrix/NetworkRoute.h"
 #include "matrix/RustSdkMatrixClient.h"
 #include "matrix/RustSessionPolicy.h"
 #include "storage/AppDataPaths.h"
@@ -402,6 +403,59 @@ private slots:
             QCOMPARE(homeserver.loginDeviceIds, QStringList{QStringLiteral("OLDDEVICE")});
             if (client.isLoggedIn())
                 QVERIFY(client.detachSession());
+        }
+        QVERIFY(RustSdkMatrixClient::waitForRustRetirement(30000));
+    }
+
+    // The first sign-in leaves its Rust handle alive (the resumed lost
+    // device). A pending route configured afterwards must route the second
+    // sign-in even though building its handle releases the first: the
+    // release must not eat the pending flag.
+    void aSecondSignInIsRoutedThroughThePendingProxyLeftByTheFirst()
+    {
+        LocalpartHomeserver homeserver;
+        const quint16 port = homeserver.listen();
+        QVERIFY(port);
+        const QString server = QStringLiteral("http://127.0.0.1:%1").arg(port);
+        const QString canonical = QString::fromLatin1(kCanonical);
+        FixtureSecrets secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        QVERIFY(saveWithLostSignIn(settings, secrets, server));
+        {
+            RustSdkMatrixClient client(&settings);
+            QSignalSpy succeeded(&client, &MatrixClient::loginSucceeded);
+            QSignalSpy failed(&client, &MatrixClient::loginFailed);
+            client.login(server, QStringLiteral("bk010"), QString::fromLatin1(kPassword));
+            QTRY_VERIFY_WITH_TIMEOUT(!succeeded.isEmpty() || !failed.isEmpty(), 30000);
+            QCOMPARE(succeeded.count(), 1);
+            QCOMPARE(homeserver.loginIdentifiers.size(), 1);
+
+            QVERIFY(secrets.clearAccountSecrets(canonical));
+            QVERIFY(settings.accessTokenFor(canonical).isEmpty());
+            QTcpServer probe;
+            QVERIFY(probe.listen(QHostAddress::LocalHost, 0));
+            const quint16 deadPort = probe.serverPort();
+            probe.close();
+            matrix::network_route::Route pending;
+            pending.kind = matrix::network_route::Kind::Http;
+            pending.host = QStringLiteral("127.0.0.1");
+            pending.port = deadPort;
+            QCOMPARE(matrix::network_route::savePending(
+                         &settings, &secrets, pending,
+                         matrix::network_route::PasswordChange::Keep, {}),
+                     QString());
+
+            client.login(server, QStringLiteral("bk010"), QString::fromLatin1(kPassword));
+            QVERIFY2(client.networkRouteActive(),
+                     "the second sign-in's handle was built without the pending route");
+            QTRY_VERIFY2_WITH_TIMEOUT(!failed.isEmpty(),
+                                      "the second sign-in was never answered", 30000);
+            QVERIFY2(failed.first().at(0).toString().contains(
+                         QStringLiteral("Can't reach the proxy")),
+                     qPrintable(failed.first().at(0).toString()));
+            QCOMPARE(succeeded.count(), 1);
+            QCOMPARE(homeserver.loginIdentifiers.size(), 1);
         }
         QVERIFY(RustSdkMatrixClient::waitForRustRetirement(30000));
     }

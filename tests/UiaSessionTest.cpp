@@ -178,6 +178,57 @@ private Q_SLOTS:
         QCOMPARE(ready.size(), 1);
     }
 
+    void trackedGenericOperationUsesTheSameChallenge()
+    {
+        MockMatrixClient client;
+        client.mockUiaRequired = true;
+        client.mockUiaPassword = kGoodSecret;
+        UiaController ctl;
+        ctl.setClient(&client);
+
+        const quint64 op = client.deactivateAccount(true);
+        QVERIFY(op != 0);
+        ctl.trackOperation(op);
+        QVERIFY(ctl.busy());
+        QTRY_VERIFY_WITH_TIMEOUT(ctl.challengeActive(), kSignalTimeoutMs);
+        QVERIFY(ctl.passwordStage());
+
+        QSignalSpy cancelled(&ctl, &UiaController::operationCancelled);
+        ctl.submitPassword(kWrongSecret);
+        QTRY_VERIFY_WITH_TIMEOUT(ctl.wrongPassword(), kSignalTimeoutMs);
+        QCOMPARE(cancelled.size(), 0);
+
+        QSignalSpy finished(&client, &MatrixClient::accountDeactivateFinished);
+        ctl.submitPassword(kGoodSecret);
+        QVERIFY(finished.wait(kSignalTimeoutMs));
+        QCOMPARE(finished.size(), 1);
+        QVERIFY(finished.at(0).at(0).toBool());
+        QVERIFY(client.lastDeactivateErase);
+        ctl.clearOperation(op);
+        QVERIFY(!ctl.busy());
+    }
+
+    void trackedGenericOperationCancelReportsBack()
+    {
+        MockMatrixClient client;
+        client.mockUiaRequired = true;
+        client.mockUiaPassword = kGoodSecret;
+        UiaController ctl;
+        ctl.setClient(&client);
+
+        const quint64 op = client.addEmail(QStringLiteral("s"), QStringLiteral("sid"));
+        QVERIFY(op != 0);
+        ctl.trackOperation(op);
+        QTRY_VERIFY_WITH_TIMEOUT(ctl.challengeActive(), kSignalTimeoutMs);
+
+        QSignalSpy cancelled(&ctl, &UiaController::operationCancelled);
+        ctl.cancel();
+        QCOMPARE(cancelled.size(), 1);
+        QCOMPARE(cancelled.at(0).at(0).toULongLong(), op);
+        QVERIFY(!ctl.busy());
+        QCOMPARE(client.lastAddEmailOp, quint64(0));
+    }
+
     void loggedOutMidChallengeClearsIt()
     {
         MockMatrixClient client;

@@ -1149,6 +1149,12 @@ public:
     QVariantMap networkRouteRecord(const QString &userId) const;
     bool setNetworkRouteRecord(const QString &userId, const QVariantMap &record);
     bool networkRouteConfigured(const QString &userId) const;
+    // The route chosen on the sign-in screen, before any account exists. It
+    // is the pending default for the next sign-in attempt; a successful
+    // sign-in adopts it as that account's record.
+    QVariantMap pendingNetworkRouteRecord() const;
+    bool setPendingNetworkRouteRecord(const QVariantMap &record);
+    bool pendingNetworkRouteConfigured() const;
     QStringList keepRunningUserIds() const;
     qint64 lastLiveAtFor(const QString &userId) const;
     void setLastLiveAtFor(const QString &userId, qint64 unixMs);
@@ -1382,6 +1388,7 @@ Q_SIGNALS:
     void accountsChanged();
     void keepRunningChanged(const QString &userId);
     void networkRouteChanged(const QString &userId);
+    void pendingNetworkRouteChanged();
 
 private:
     friend class CustomThemeStore;

@@ -3,6 +3,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 
+#include <functional>
+
 #include "app/SettingsManager.h"
 #include "storage/SecretStore.h"
 
@@ -133,20 +135,23 @@ Route load(const SettingsManager *settings, const QString &userId)
     return fromRecord(record);
 }
 
-QString save(SettingsManager *settings, SecretStore *store, const QString &userId,
-             const Route &input, PasswordChange change, const QString &password)
+namespace {
+
+QString saveRoute(SettingsManager *, SecretStore *store, const QString &secretUserId,
+                  const Route &input, PasswordChange change, const QString &password,
+                  const std::function<Route()> &loadStored,
+                  const std::function<QVariantMap()> &summaryStored,
+                  const std::function<bool(const QVariantMap &)> &writeRecord)
 {
-    if (!settings || !settings->hasSavedAccount(userId))
-        return QStringLiteral("no_account");
     Route route = input;
     route.host = normalizedHost(route.host);
     route.username = route.username.trimmed();
     if (route.kind == Kind::None) {
         // Both halves go. The record first: a password left behind by a
         // failed delete is harmless without a route that names it.
-        settings->setNetworkRouteRecord(userId, {});
+        writeRecord({});
         if (store)
-            store->deleteSecret(userId, QLatin1String(kSecretName));
+            store->deleteSecret(secretUserId, QLatin1String(kSecretName));
         return {};
     }
     if (const QString error = validate(route); !error.isEmpty())
@@ -157,10 +162,10 @@ QString save(SettingsManager *settings, SecretStore *store, const QString &userI
         && (password.isEmpty() || password.size() > kMaxPassword || hasControl(password)))
         return QStringLiteral("password_required");
     if (change == PasswordChange::Keep) {
-        const Route stored = load(settings, userId);
+        const Route stored = loadStored();
         if (stored.username != route.username)
             return QStringLiteral("password_required");
-        const QVariantMap now = summary(settings, store, userId);
+        const QVariantMap now = summaryStored();
         if (!now.value(QStringLiteral("hasPassword")).toBool())
             return QStringLiteral("password_required");
     }
@@ -168,24 +173,22 @@ QString save(SettingsManager *settings, SecretStore *store, const QString &userI
         if (!store || !store->isAvailable())
             return QStringLiteral("keyring_unavailable");
         const bool ok = change == PasswordChange::Replace
-            ? store->storeSecret(userId, QLatin1String(kSecretName), password)
-            : (store->deleteSecret(userId, QLatin1String(kSecretName)), true);
+            ? store->storeSecret(secretUserId, QLatin1String(kSecretName), password)
+            : (store->deleteSecret(secretUserId, QLatin1String(kSecretName)), true);
         if (!ok)
             return QStringLiteral("keyring_unavailable");
     }
-    if (!settings->setNetworkRouteRecord(userId, toRecord(route)))
+    if (!writeRecord(toRecord(route)))
         return QStringLiteral("no_account");
     return {};
 }
 
-QVariantMap summary(const SettingsManager *settings, const SecretStore *store,
-                    const QString &userId)
+QVariantMap summaryFor(const Route &route, const SecretStore *store, const QString &secretUserId)
 {
-    const Route route = load(settings, userId);
     bool hasPassword = false;
     if (route.kind != Kind::None && !route.username.isEmpty() && store
         && store->isAvailable()) {
-        QString value = store->readSecret(userId, QLatin1String(kSecretName));
+        QString value = store->readSecret(secretUserId, QLatin1String(kSecretName));
         hasPassword = !store->lastReadFailed() && !value.isEmpty();
         value.fill(QLatin1Char('\0'));
     }
@@ -198,12 +201,8 @@ QVariantMap summary(const SettingsManager *settings, const SecretStore *store,
     };
 }
 
-QByteArray rustJson(const SettingsManager *settings, const SecretStore *store,
-                    const QString &userId)
+QByteArray rustJsonFor(const SecretStore *store, const QString &secretUserId, const Route &route)
 {
-    if (!settings || userId.isEmpty() || !settings->networkRouteConfigured(userId))
-        return stateOnly("none");
-    const Route route = load(settings, userId);
     if (route.kind == Kind::None || !validate(route).isEmpty())
         return stateOnly("unavailable");
     QJsonObject out{
@@ -215,7 +214,7 @@ QByteArray rustJson(const SettingsManager *settings, const SecretStore *store,
     if (!route.username.isEmpty()) {
         if (!store || !store->isAvailable())
             return stateOnly("unavailable");
-        QString password = store->readSecret(userId, QLatin1String(kSecretName));
+        QString password = store->readSecret(secretUserId, QLatin1String(kSecretName));
         if (store->lastReadFailed() || password.isEmpty()) {
             password.fill(QLatin1Char('\0'));
             return stateOnly("unavailable");
@@ -225,6 +224,35 @@ QByteArray rustJson(const SettingsManager *settings, const SecretStore *store,
         password.fill(QLatin1Char('\0'));
     }
     return QJsonDocument(out).toJson(QJsonDocument::Compact);
+}
+
+}
+
+QString save(SettingsManager *settings, SecretStore *store, const QString &userId,
+             const Route &input, PasswordChange change, const QString &password)
+{
+    if (!settings || !settings->hasSavedAccount(userId))
+        return QStringLiteral("no_account");
+    return saveRoute(settings, store, userId, input, change, password,
+                     [settings, userId] { return load(settings, userId); },
+                     [settings, store, userId] { return summary(settings, store, userId); },
+                     [settings, userId](const QVariantMap &record) {
+                         return settings->setNetworkRouteRecord(userId, record);
+                     });
+}
+
+QVariantMap summary(const SettingsManager *settings, const SecretStore *store,
+                    const QString &userId)
+{
+    return summaryFor(load(settings, userId), store, userId);
+}
+
+QByteArray rustJson(const SettingsManager *settings, const SecretStore *store,
+                    const QString &userId)
+{
+    if (!settings || userId.isEmpty() || !settings->networkRouteConfigured(userId))
+        return stateOnly("none");
+    return rustJsonFor(store, userId, load(settings, userId));
 }
 
 QString serverKey(const QString &value)
@@ -248,6 +276,8 @@ QByteArray rustJsonForSignIn(const SettingsManager *settings, const SecretStore 
         return stateOnly("none");
     if (!userId.isEmpty() && settings->hasSavedAccount(userId))
         return rustJson(settings, store, userId);
+    if (settings->pendingNetworkRouteConfigured())
+        return rustJsonPending(settings, store);
     const QString wanted = serverKey(homeserver);
     if (wanted.isEmpty())
         return stateOnly("none");
@@ -272,6 +302,80 @@ QByteArray rustJsonForSignIn(const SettingsManager *settings, const SecretStore 
         json.fill('\0');
     }
     return chosen.isEmpty() ? stateOnly("none") : chosen;
+}
+
+Route loadPending(const SettingsManager *settings)
+{
+    if (!settings)
+        return {};
+    const QVariantMap record = settings->pendingNetworkRouteRecord();
+    if (record.isEmpty())
+        return {};
+    return fromRecord(record);
+}
+
+bool pendingConfigured(const SettingsManager *settings)
+{
+    return settings && settings->pendingNetworkRouteConfigured();
+}
+
+QString savePending(SettingsManager *settings, SecretStore *store, const Route &input,
+                    PasswordChange change, const QString &password)
+{
+    if (!settings)
+        return QStringLiteral("no_account");
+    return saveRoute(settings, store, QLatin1String(kPendingSecretUserId), input, change,
+                     password,
+                     [settings] { return loadPending(settings); },
+                     [settings, store] { return pendingSummary(settings, store); },
+                     [settings](const QVariantMap &record) {
+                         return settings->setPendingNetworkRouteRecord(record);
+                     });
+}
+
+QVariantMap pendingSummary(const SettingsManager *settings, const SecretStore *store)
+{
+    return summaryFor(loadPending(settings), store, QLatin1String(kPendingSecretUserId));
+}
+
+QByteArray rustJsonPending(const SettingsManager *settings, const SecretStore *store)
+{
+    if (!settings || !settings->pendingNetworkRouteConfigured())
+        return stateOnly("none");
+    return rustJsonFor(store, QLatin1String(kPendingSecretUserId), loadPending(settings));
+}
+
+bool adoptPending(SettingsManager *settings, SecretStore *store, const QString &userId)
+{
+    if (!settings || userId.isEmpty() || !settings->hasSavedAccount(userId)
+        || !pendingConfigured(settings))
+        return false;
+    const Route route = loadPending(settings);
+    if (route.kind == Kind::None || !validate(route).isEmpty())
+        return false;
+    QString password;
+    PasswordChange change = PasswordChange::Clear;
+    if (!route.username.isEmpty()) {
+        if (!store || !store->isAvailable())
+            return false;
+        password = store->readSecret(QLatin1String(kPendingSecretUserId),
+                                      QLatin1String(kSecretName));
+        if (store->lastReadFailed() || password.isEmpty()) {
+            password.fill(QLatin1Char('\0'));
+            return false;
+        }
+        change = PasswordChange::Replace;
+    }
+    const QString error = save(settings, store, userId, route, change, password);
+    password.fill(QLatin1Char('\0'));
+    if (!error.isEmpty())
+        return false;
+    // The account has its route now; the pending copy goes, both halves.
+    settings->setPendingNetworkRouteRecord({});
+    if (store)
+        store->deleteSecret(QLatin1String(kPendingSecretUserId),
+                             QLatin1String(kSecretName));
+    return true;
 }
 
 QString describeJson(const QByteArray &json)

@@ -72,13 +72,15 @@ public:
     void answer(const QString &homeserver, bool password, bool oauth, bool sso,
                 bool reachable = true,
                 const QString &resolved = QString(),
-                bool canCreate = false, const QString &account = QString())
+                bool canCreate = false, const QString &account = QString(),
+                const QString &routeFailure = QString())
     {
         Q_EMIT authDiscoveryDetails(homeserver, {
             { QStringLiteral("reachable"), reachable },
             { QStringLiteral("resolvedHomeserver"), resolved },
             { QStringLiteral("oauthCanCreate"), canCreate },
             { QStringLiteral("accountManagementUrl"), account },
+            { QStringLiteral("routeFailure"), routeFailure },
         });
         Q_EMIT authMethodsDiscovered(homeserver, password, oauth, sso);
     }
@@ -128,10 +130,61 @@ Q_SIGNALS:
     void readProblemChanged();
 };
 
+class FakeNetworkRouteController : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool available READ available CONSTANT)
+    Q_PROPERTY(QVariantMap route READ route NOTIFY changed)
+    Q_PROPERTY(QVariantMap pendingRoute READ pendingRoute NOTIFY changed)
+    Q_PROPERTY(bool pendingConfigured READ pendingConfigured NOTIFY changed)
+public:
+    bool available() const { return false; }
+    QVariantMap route() const { return {{QStringLiteral("kind"), QStringLiteral("none")}}; }
+    QVariantMap pending() const { return m_pending; }
+    QVariantMap pendingRoute() const { return m_pending; }
+    bool pendingConfigured() const { return m_configured; }
+
+    Q_INVOKABLE QString save(const QString &, const QString &, int, const QString &,
+                             const QString &, bool)
+    {
+        return QStringLiteral("no_account");
+    }
+    Q_INVOKABLE QString savePending(const QString &kind, const QString &host, int port,
+                                    const QString &username, const QString &password,
+                                    bool replacePassword)
+    {
+        savedPending = {kind, host, QString::number(port), username,
+                        QString::number(replacePassword ? 1 : 0)};
+        m_pending = {{QStringLiteral("kind"), kind},
+                     {QStringLiteral("host"), host},
+                     {QStringLiteral("port"), port},
+                     {QStringLiteral("username"), username},
+                     {QStringLiteral("hasPassword"), !password.isEmpty()}};
+        m_configured = kind != QLatin1String("none");
+        Q_EMIT changed();
+        return {};
+    }
+    Q_INVOKABLE QString clear()
+    {
+        return save(QString(), QString(), 0, QString(), QString(), false);
+    }
+    Q_INVOKABLE QString clearPending()
+    {
+        return savePending(QStringLiteral("none"), QString(), 0, QString(), QString(), false);
+    }
+
+    QStringList savedPending;
+    QVariantMap m_pending{{QStringLiteral("kind"), QStringLiteral("none")}};
+    bool m_configured = false;
+Q_SIGNALS:
+    void changed();
+};
+
 class FakeApp : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QObject *auth READ authObject CONSTANT)
+    Q_PROPERTY(QObject *networkRoute READ networkRouteObject CONSTANT)
     Q_PROPERTY(QObject *settings READ settingsObject CONSTANT)
     Q_PROPERTY(QObject *accounts READ accountsObject CONSTANT)
     Q_PROPERTY(QString backendName READ backendName CONSTANT)
@@ -149,6 +202,7 @@ class FakeApp : public QObject
 public:
     explicit FakeApp(AuthManager *auth) : m_auth(auth) {}
     QObject *authObject() const { return m_auth; }
+    QObject *networkRouteObject() { return &networkRoute; }
     QObject *settingsObject() { return &settings; }
     QObject *accountsObject() const { return nullptr; }
     QString backendName() const { return QStringLiteral("rust"); }
@@ -178,6 +232,7 @@ public:
     Q_INVOKABLE void copySessionDiagnostics() {}
 
     FakeSettings settings;
+    FakeNetworkRouteController networkRoute;
     QString failureReason;
     QString failureUserId;
     QString failureHomeserver;
@@ -659,6 +714,73 @@ private slots:
         click(QStringLiteral("serverRetryButton"));
         QCOMPARE(m_client->discoveries.size(), 2);
         QCOMPARE(text(QStringLiteral("serverStatusLabel")), QStringLiteral("Checking…"));
+    }
+
+    void aProxyThatCannotBeReachedSaysSoAtDiscovery()
+    {
+        m_client->answer(kServer, false, false, false, false, QString(), false, QString(),
+                         QStringLiteral("proxy_unreachable"));
+        QCoreApplication::processEvents();
+        QCOMPARE(m_auth->discoveryProblem(), QStringLiteral("proxy_unreachable"));
+        QVERIFY2(text(QStringLiteral("serverStatusLabel"))
+                     .startsWith(QStringLiteral("Can't reach the proxy.")),
+                 qPrintable(text(QStringLiteral("serverStatusLabel"))));
+        QVERIFY(shown(QStringLiteral("serverRetryButton")));
+        QVERIFY(!shown(QStringLiteral("passwordForm")));
+    }
+
+    void theSignInScreenOffersAProxyBeforeAnyAccountExists()
+    {
+        m_client->answer(kServer, true, false, false);
+        QCoreApplication::processEvents();
+        QVERIFY(shown(QStringLiteral("loginNetworkRouteButton")));
+        QVERIFY(!effectivelyVisible(find(QStringLiteral("loginNetworkRouteSettings"))));
+
+        click(QStringLiteral("loginNetworkRouteButton"));
+        QCoreApplication::processEvents();
+        QQuickItem *editor = find(QStringLiteral("loginNetworkRouteSettings"));
+        QVERIFY(editor && effectivelyVisible(editor));
+        QCOMPARE(editor->property("pendingMode").toBool(), true);
+
+        QQuickItem *host = find(QStringLiteral("networkRouteHostField"));
+        QQuickItem *port = find(QStringLiteral("networkRoutePortField"));
+        QVERIFY(host && port);
+        host->setProperty("text", QStringLiteral("127.0.0.1"));
+        port->setProperty("text", QStringLiteral("1080"));
+        QQuickItem *kind = find(QStringLiteral("networkRouteKindCombo"));
+        QVERIFY(kind);
+        kind->setProperty("currentIndex", 2);
+        QCoreApplication::processEvents();
+
+        QQuickItem *save = find(QStringLiteral("networkRouteSaveButton"));
+        QVERIFY(save);
+        QCOMPARE(save->property("enabled").toBool(), true);
+        click(QStringLiteral("networkRouteSaveButton"));
+        QCoreApplication::processEvents();
+
+        QCOMPARE(m_app->networkRoute.savedPending,
+                 QStringList({QStringLiteral("socks5"), QStringLiteral("127.0.0.1"),
+                              QStringLiteral("1080"), QString(), QStringLiteral("0")}));
+        // Saving re-checks the server through the new proxy.
+        QCOMPARE(m_client->discoveries.size(), 2);
+        QCOMPARE(m_client->discoveries.last(), kServer);
+    }
+
+    void aForcedRecheckWhileProbingRunsWhenTheProbeAnswers()
+    {
+        // init() already started the first probe for kServer.
+        QCOMPARE(m_client->discoveries.size(), 1);
+        m_auth->discoverAuthMethods(kServer, true);
+        QCOMPARE(m_client->discoveries.size(), 1);
+
+        m_client->answer(kServer, true, false, false);
+        QCoreApplication::processEvents();
+        QCOMPARE(m_client->discoveries.size(), 2);
+        QCOMPARE(m_client->discoveries.last(), kServer);
+
+        m_client->answer(kServer, true, false, false);
+        QCoreApplication::processEvents();
+        QCOMPARE(m_client->discoveries.size(), 2);
     }
 
     void textThatIsNotAnAddressIsNotAsked()

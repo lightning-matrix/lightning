@@ -292,12 +292,17 @@ DownloadsController::DownloadsController(MediaBridge *bridge,
                         && !m_bridge->isSaving(item.saveId);
                 });
                 if (m_items.size() != before) {
+                    m_batchSettled += int(before - m_items.size());
                     persistPending();
                     Q_EMIT itemsChanged();
                 }
             });
         });
     }
+    // Batch counters are updated before each itemsChanged, so it can carry the aggregate.
+    connect(this, &DownloadsController::itemsChanged, this, [this] {
+        Q_EMIT downloadProgressChanged();
+    });
 }
 
 void DownloadsController::setSettings(SettingsManager *settings)
@@ -603,6 +608,11 @@ int DownloadsController::addItem(const QString &mediaKey, const QString &rawName
     item.asked = asked;
     item.fileName = fileName;
     item.accountKey = m_accountKey;
+    if (!hasActiveDownloads()) {
+        m_batchStarted = 0;
+        m_batchSettled = 0;
+    }
+    ++m_batchStarted;
     m_items.append(item);
     persistPending();
     if (saveId == 0)
@@ -627,6 +637,7 @@ void DownloadsController::refuseSandboxOnlySave(const QString &mediaKey,
     if (Item *item = itemById(id)) {
         item->state = State::Failed;
         item->message = sandboxOnlyMessage();
+        ++m_batchSettled;
     }
     trim();
     persistPending();
@@ -661,6 +672,7 @@ void DownloadsController::onSaveRequestFinished(quint64 saveId, bool ok,
         if (item.state != State::Saving || item.saveId != saveId)
             continue;
         if (cancelled) {
+            ++m_batchSettled;
             m_items.removeAt(i);
             persistPending();
             Q_EMIT itemsChanged();
@@ -674,6 +686,7 @@ void DownloadsController::onSaveRequestFinished(quint64 saveId, bool ok,
             item.fileName = QFileInfo(path).fileName();
             item.hostPath.clear();
         }
+        ++m_batchSettled;
         trim();
         persistPending();
         QPointer<DownloadsController> self(this);
@@ -713,6 +726,22 @@ bool DownloadsController::canOpen(const Item &item) const
     return item.state == State::Done && !item.path.isEmpty()
         && !savenaming::isRiskyToOpen(item.fileName, item.mime)
         && QFileInfo(item.path).isFile();
+}
+
+bool DownloadsController::hasActiveDownloads() const
+{
+    for (const Item &item : m_items) {
+        if (item.state == State::Saving)
+            return true;
+    }
+    return false;
+}
+
+qreal DownloadsController::downloadProgress() const
+{
+    if (m_batchStarted <= 0)
+        return 0;
+    return qreal(qMin(m_batchSettled, m_batchStarted)) / m_batchStarted;
 }
 
 QVariantList DownloadsController::items() const
@@ -817,6 +846,8 @@ void DownloadsController::clear()
     if (m_items.isEmpty())
         return;
     m_items.clear();
+    m_batchStarted = 0;
+    m_batchSettled = 0;
     Q_EMIT itemsChanged();
 }
 

@@ -15,9 +15,9 @@ chmod 700 "$imports/runtime"
 printf 'module MatrixClient\n' > "$imports/MatrixClient/qmldir"
 for name in AppTheme VideoPlayerCard VideoControlBar VideoViewerOverlay \
             MediaVolumeControl SoftwareVideoNotice IconButton Icon AppButton ControlLabel ControlIcon \
-            AppMenu AppMenuItem MenuKeycap StormNode AppBusyIndicator; do
+            AppMenu AppMenuItem MenuKeycap StormNode AppBusyIndicator MotionPolicy; do
     ln -s "$repo/qml/$name.qml" "$imports/MatrixClient/$name.qml"
-    if [[ $name = AppTheme ]]; then
+    if [[ $name = AppTheme || $name = MotionPolicy ]]; then
         printf 'singleton '
     fi
     printf '%s 1.0 %s.qml\n' "$name" "$name"

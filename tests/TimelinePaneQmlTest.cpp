@@ -14435,6 +14435,69 @@ private Q_SLOTS:
         QCOMPARE(checked, 2 * pillLocales().size());
     }
 
+    void theTopBarShowsAggregateDownloadProgress()
+    {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        AppController controller(AppController::MockBackend);
+        const QString roomId = loginAndRoomIdAt(controller, 0);
+        QVERIFY(!roomId.isEmpty());
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock != nullptr);
+        SettingsManager *settings = controller.settings();
+        const bool askedBefore = settings->alwaysAskWhereToSave();
+        const QString folderBefore = settings->downloadFolder();
+        const auto restore = qScopeGuard([&] {
+            settings->setAlwaysAskWhereToSave(askedBefore);
+            settings->setDownloadFolder(folderBefore);
+        });
+        settings->setAlwaysAskWhereToSave(false);
+        settings->setDownloadFolder(folder.path());
+        mock->setSupportsMediaBridgeForTest(true);
+
+        QQmlApplicationEngine engine;
+        QQuickWindow window;
+        QQuickItem *timeline = nullptr;
+        QQuickItem *root = paneWithEvents(
+            controller, engine, window, roomId,
+            textFixture(roomId, 10, QStringLiteral("dlbar"),
+                        QStringLiteral("body")),
+            /*paginationPages=*/0, /*viewportHeight=*/600, &timeline);
+        QVERIFY(root != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            controller.pagination()->presentationState()
+                == PaginationController::Hidden,
+            5000);
+        auto *bar = root->findChild<QQuickItem *>(
+            QStringLiteral("paginationLoadingBar"));
+        QVERIFY(bar != nullptr);
+        QTRY_VERIFY(!bar->isVisible());
+
+        mock->setMediaBytesForTest(QStringLiteral("$dlbar-pending"),
+                                   QByteArray("pending"),
+                                   QStringLiteral("application/pdf"));
+        mock->setMediaBytesForTest(QStringLiteral("$dlbar-done"),
+                                   QByteArray("done"),
+                                   QStringLiteral("application/pdf"));
+        mock->setMediaDelayForTest(600000);
+        controller.downloads()->download(
+            QStringLiteral("$dlbar-pending"),
+            QStringLiteral("pending.pdf"), QStringLiteral("application/pdf"));
+        QTRY_VERIFY(bar->isVisible());
+        QVERIFY(bar->property("indeterminate").toBool());
+        QCOMPARE(controller.downloads()->downloadProgress(), 0.0);
+
+        mock->setMediaDelayForTest(0);
+        controller.downloads()->download(
+            QStringLiteral("$dlbar-done"), QStringLiteral("done.pdf"),
+            QStringLiteral("application/pdf"));
+        QTRY_COMPARE_WITH_TIMEOUT(controller.downloads()->downloadProgress(),
+                                  0.5, 5000);
+        QTRY_VERIFY(!bar->property("indeterminate").toBool());
+        QVERIFY(bar->isVisible());
+        QCOMPARE(bar->property("position").toDouble(), 0.5);
+    }
+
     // At the room start the pills move to the trailing corner, which is the
     // left one when the layout is mirrored.
     void theTopPillsKeepToTheTrailingCornerInEveryLanguage()

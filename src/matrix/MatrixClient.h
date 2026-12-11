@@ -1437,6 +1437,28 @@ public:
         Q_UNUSED(logoutDevices); return 0;
     }
     virtual quint64 probePasswordChange() { return 0; }
+    virtual bool supportsAccountManagement() const { return false; }
+    virtual quint64 probeAccountManagement() { return 0; }
+    virtual quint64 listAccountEmails() { return 0; }
+    virtual quint64 requestEmailToken(const QString &email,
+                                      const QString &clientSecret,
+                                      quint64 sendAttempt)
+    {
+        Q_UNUSED(email); Q_UNUSED(clientSecret); Q_UNUSED(sendAttempt);
+        return 0;
+    }
+    virtual quint64 addEmail(const QString &clientSecret, const QString &sid)
+    {
+        Q_UNUSED(clientSecret); Q_UNUSED(sid); return 0;
+    }
+    virtual quint64 deleteEmail(const QString &email)
+    {
+        Q_UNUSED(email); return 0;
+    }
+    virtual quint64 deactivateAccount(bool erase)
+    {
+        Q_UNUSED(erase); return 0;
+    }
     virtual bool supportsRoomKeyExport() const { return false; }
     virtual quint64 exportRoomKeys(const QString &filePath,
                                    const QString &passphrase)
@@ -2244,6 +2266,15 @@ Q_SIGNALS:
     void passwordChangeProbed(quint64 opId, bool known, bool canChange,
                               const QString &managementUrl);
     void passwordChangeFinished(quint64 opId, bool ok, const QString &category);
+    void accountManagementProbed(quint64 opId, bool known, bool canChange3pid,
+                                 bool isOAuth, const QString &managementUrl);
+    void accountEmailsReceived(quint64 opId, bool ok, const QVariantList &emails,
+                               const QString &category);
+    void emailTokenFinished(quint64 opId, bool ok, const QString &sid,
+                            const QString &category);
+    void emailAddFinished(quint64 opId, bool ok, const QString &category);
+    void emailDeleteFinished(quint64 opId, bool ok, const QString &category);
+    void accountDeactivateFinished(quint64 opId, bool ok, const QString &category);
     void roomKeyExportProgress(quint64 opId, int collected);
     void roomKeyExportFinished(quint64 opId, bool ok, int exported,
                                const QString &category);
