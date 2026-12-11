@@ -1724,7 +1724,7 @@ Item {
             sizePreviewLabel.text = ""
             if (!counts || counts.available !== true)
                 return
-            var r = app.composer.attachments.previewSizeVariant(row, variant)
+            var r = pane.composer.attachments.previewSizeVariant(row, variant)
             if (r.pending === true) {
                 sizeVariantPreviewRequest = r.request
                 sizePreviewLabel.text = qsTr("Preparing the preview…")
@@ -1744,7 +1744,7 @@ Item {
         }
         function applyChoice(variant) {
             var result =
-                app.composer.attachments.applySizeVariantById(
+                pane.composer.attachments.applySizeVariantById(
                     sizeVariantAttachmentId, variant, sizeVariantRendition)
             if (result.pending === true) {
                 sizeVariantApplyRequest = result.request
@@ -1807,7 +1807,7 @@ Item {
         }
     }
     Connections {
-        target: app.composer.attachments
+        target: pane.composer.attachments
         function onSizeVariantsReady(request, variants) {
             if (request === 0 || request !== root.sizeVariantRequest)
                 return

@@ -3781,7 +3781,7 @@ Rectangle {
             previewVariant = "original"
             previewImage.source = ""
             previewLabel.text = ""
-            var v = app.thread.attachments.sizeVariants(index)
+            var v = pane.thread.attachments.sizeVariants(index)
             sizeVariantAttachmentId = v.attachmentId || 0
             sizeVariantRendition = v.rendition || ""
             if (v.pending === true) {
@@ -3832,7 +3832,7 @@ Rectangle {
             previewLabel.text = ""
             if (!counts || counts.available !== true)
                 return
-            var r = app.thread.attachments.previewSizeVariant(row, variant)
+            var r = pane.thread.attachments.previewSizeVariant(row, variant)
             if (r.pending === true) {
                 sizeVariantPreviewRequest = r.request
                 previewLabel.text = qsTr("Preparing the preview…")
@@ -3852,7 +3852,7 @@ Rectangle {
         }
         function applyChoice(variant) {
             var result =
-                app.thread.attachments.applySizeVariantById(
+                pane.thread.attachments.applySizeVariantById(
                     sizeVariantAttachmentId, variant, sizeVariantRendition)
             if (result.pending === true) {
                 sizeVariantApplyRequest = result.request
@@ -3915,7 +3915,7 @@ Rectangle {
         }
     }
     Connections {
-        target: app.thread.attachments
+        target: pane.thread.attachments
         function onSizeVariantsReady(request, variants) {
             if (request === 0 || request !== panel.sizeVariantRequest)
                 return
