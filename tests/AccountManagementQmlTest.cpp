@@ -126,30 +126,8 @@ private Q_SLOTS:
         QObject *root = loaded.root;
         QCOMPARE(root->property("mode").toString(), QStringLiteral("form"));
 
-        const bool buttonsReady = QTest::qWaitFor(
-            [&root] {
-                return named(root, QStringLiteral("removeEmailButton")).size() == 2;
-            },
-            5000);
-        {
-            QStringList names;
-            for (auto *item : root->findChildren<QQuickItem *>()) {
-                const QString n = item->property("objectName").toString();
-                if (!n.isEmpty())
-                    names << n;
-            }
-            auto *repeater = root->findChild<QObject *>(
-                QStringLiteral("emailRepeater"));
-            QVERIFY2(buttonsReady,
-                     qPrintable(QStringLiteral("repeater=%1 count=%2 names=%3")
-                                    .arg(repeater != nullptr
-                                             ? QStringLiteral("found")
-                                             : QStringLiteral("missing"),
-                                         repeater != nullptr
-                                             ? repeater->property("count").toString()
-                                             : QStringLiteral("-"),
-                                         names.join(QLatin1Char(',')))));
-        }
+        QTRY_COMPARE_WITH_TIMEOUT(
+            named(root, QStringLiteral("removeEmailButton")).size(), 2, 5000);
 
         QObject *field = root->findChild<QObject *>(QStringLiteral("emailAddressField"));
         QObject *addButton = root->findChild<QObject *>(QStringLiteral("addEmailButton"));
@@ -250,9 +228,9 @@ private Q_SLOTS:
         QVERIFY(!button->property("enabled").toBool());
         QVERIFY(field->property("text").toString().isEmpty());
 
+        QVERIFY(field->setProperty("text", QStringLiteral("deactivate")));
         QVERIFY(root->setProperty("visible", false));
-        QVERIFY(!root->property("busy").toBool()
-                || field->property("text").toString().isEmpty());
+        QCOMPARE(field->property("text").toString(), QString());
     }
 
     void oauthRoutesToTheManageAccountButton()

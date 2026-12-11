@@ -330,34 +330,66 @@ fn probe(bridge: &RustClient, op_id: u64) -> Result<(), String> {
     Ok(())
 }
 
+async fn list_emails_attempt(
+    client: &matrix_sdk::Client,
+) -> Result<Vec<serde_json::Value>, &'static str> {
+    match client.account().get_3pids().await {
+        Ok(response) => Ok(response
+            .threepids
+            .iter()
+            .filter(|entry| matches!(entry.medium, Medium::Email))
+            .map(|entry| {
+                json!({ "address": entry.address, "validated": u64::from(entry.validated_at.get()) > 0 })
+            })
+            .collect()),
+        Err(err) => Err(failed_category(&err)),
+    }
+}
+
+async fn request_token_attempt(
+    client: &matrix_sdk::Client,
+    email: &str,
+    client_secret: &str,
+    send_attempt: u64,
+) -> Result<String, &'static str> {
+    let Ok(secret) = ClientSecret::parse(client_secret) else {
+        return Err("failed");
+    };
+    let attempt = UInt::from(u32::try_from(send_attempt).unwrap_or(u32::MAX));
+    match client.account().request_3pid_email_token(&secret, email, attempt).await {
+        Ok(response) => Ok(response.sid.to_string()),
+        Err(err) => Err(failed_category(&err)),
+    }
+}
+
+async fn delete_email_attempt(
+    client: &matrix_sdk::Client,
+    address: &str,
+) -> Result<(), &'static str> {
+    match client.account().delete_3pid(address, Medium::Email, None).await {
+        Ok(_) => Ok(()),
+        Err(err) => Err(failed_category(&err)),
+    }
+}
+
 fn list_emails(bridge: &RustClient, op_id: u64) -> Result<(), String> {
     let client = require_client(bridge)?;
     let events = Arc::clone(&bridge.events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
     bridge.spawn_room_action(async move {
-        let result = client.account().get_3pids().await;
+        let result = list_emails_attempt(&client).await;
         if !timelines.lifecycle_current(lifecycle) {
             return;
         }
         let event = match result {
-            Ok(response) => {
-                let emails: Vec<serde_json::Value> = response
-                    .threepids
-                    .iter()
-                    .filter(|entry| matches!(entry.medium, Medium::Email))
-                    .map(|entry| {
-                        json!({ "address": entry.address, "validated": u64::from(entry.validated_at.get()) > 0 })
-                    })
-                    .collect();
-                json!({
-                    "type": "account_emails", "op_id": op_id, "lifecycle": lifecycle,
-                    "ok": true, "category": "", "emails": emails,
-                })
-            }
-            Err(err) => json!({
+            Ok(emails) => json!({
                 "type": "account_emails", "op_id": op_id, "lifecycle": lifecycle,
-                "ok": false, "category": failed_category(&err), "emails": [],
+                "ok": true, "category": "", "emails": emails,
+            }),
+            Err(category) => json!({
+                "type": "account_emails", "op_id": op_id, "lifecycle": lifecycle,
+                "ok": false, "category": category, "emails": [],
             }),
         };
         enqueue(&events, event);
@@ -377,36 +409,18 @@ fn request_email_token(
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
     bridge.spawn_room_action(async move {
-        let attempt = UInt::from(u32::try_from(send_attempt).unwrap_or(u32::MAX));
-        let parsed = ClientSecret::parse(&client_secret);
-        let result = match parsed {
-            Ok(secret) => {
-                client
-                    .account()
-                    .request_3pid_email_token(&secret, &email, attempt)
-                    .await
-            }
-            Err(_) => {
-                if timelines.lifecycle_current(lifecycle) {
-                    enqueue(&events, json!({
-                        "type": "email_token_result", "op_id": op_id, "lifecycle": lifecycle,
-                        "ok": false, "category": "failed", "sid": "",
-                    }));
-                }
-                return;
-            }
-        };
+        let result = request_token_attempt(&client, &email, &client_secret, send_attempt).await;
         if !timelines.lifecycle_current(lifecycle) {
             return;
         }
         let event = match result {
-            Ok(response) => json!({
+            Ok(sid) => json!({
                 "type": "email_token_result", "op_id": op_id, "lifecycle": lifecycle,
-                "ok": true, "category": "", "sid": response.sid.to_string(),
+                "ok": true, "category": "", "sid": sid,
             }),
-            Err(err) => json!({
+            Err(category) => json!({
                 "type": "email_token_result", "op_id": op_id, "lifecycle": lifecycle,
-                "ok": false, "category": failed_category(&err), "sid": "",
+                "ok": false, "category": category, "sid": "",
             }),
         };
         enqueue(&events, event);
@@ -420,17 +434,13 @@ fn delete_email(bridge: &RustClient, address: String, op_id: u64) -> Result<(), 
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
     bridge.spawn_room_action(async move {
-        let result = client
-            .account()
-            .delete_3pid(&address, Medium::Email, None)
-            .await;
+        let category = match delete_email_attempt(&client, &address).await {
+            Ok(()) => "",
+            Err(category) => category,
+        };
         if !timelines.lifecycle_current(lifecycle) {
             return;
         }
-        let category = match result {
-            Ok(_) => "",
-            Err(err) => failed_category(&err),
-        };
         enqueue(&events, json!({
             "type": "email_delete_result", "op_id": op_id, "lifecycle": lifecycle,
             "ok": category.is_empty(), "category": category,
@@ -658,7 +668,7 @@ mod round_trip_tests {
             respond(
                 &mut stream,
                 "200 OK",
-                r#"{"threepids":[{"medium":"email","address":"a@example.org","validated":true},{"medium":"msisdn","address":"123","validated":false}]}"#,
+                r#"{"threepids":[{"medium":"email","address":"a@example.org","validated":true,"validated_at":1700000000000},{"medium":"msisdn","address":"123","validated":false,"validated_at":0}]}"#,
             );
         } else if method == "POST" && path_only == "/_matrix/client/v3/account/3pid/email/requestToken" {
             match answer {
@@ -875,5 +885,72 @@ mod round_trip_tests {
             .await
         });
         assert!(matches!(second, Attempt::Challenge(_)));
+    }
+
+    #[test]
+    fn listing_keeps_validated_emails_and_drops_other_media() {
+        let log: Log = Arc::new(Mutex::new(Vec::new()));
+        let addr = serve(Answer::Accept, Arc::clone(&log));
+        let rt = runtime();
+        let emails = rt.block_on(async {
+            let client = signed_in_client(&addr).await;
+            list_emails_attempt(&client).await
+        });
+        assert_eq!(
+            emails,
+            Ok(vec![json!({ "address": "a@example.org", "validated": true })])
+        );
+    }
+
+    #[test]
+    fn a_token_request_surfaces_the_sid_and_a_denial_its_category() {
+        let log: Log = Arc::new(Mutex::new(Vec::new()));
+        let addr = serve(Answer::Accept, Arc::clone(&log));
+        let rt = runtime();
+        let sid = rt.block_on(async {
+            let client = signed_in_client(&addr).await;
+            request_token_attempt(&client, "a@example.org", "client-secret-1", 0).await
+        });
+        assert_eq!(sid, Ok("SID1".to_owned()));
+        let bodies: Vec<Value> = log
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, p, _)| p.ends_with("/3pid/email/requestToken"))
+            .map(|(_, _, b)| serde_json::from_str(b).expect("json body"))
+            .collect();
+        assert_eq!(bodies.len(), 1, "{bodies:?}");
+        assert_eq!(bodies[0]["email"], json!("a@example.org"));
+        assert_eq!(bodies[0]["client_secret"], json!("client-secret-1"));
+
+        let log: Log = Arc::new(Mutex::new(Vec::new()));
+        let addr = serve(Answer::DenyToken, Arc::clone(&log));
+        let denied = rt.block_on(async {
+            let client = signed_in_client(&addr).await;
+            request_token_attempt(&client, "a@example.org", "client-secret-1", 0).await
+        });
+        assert_eq!(denied, Err("threepid_denied"));
+    }
+
+    #[test]
+    fn deleting_an_email_sends_the_email_medium() {
+        let log: Log = Arc::new(Mutex::new(Vec::new()));
+        let addr = serve(Answer::Accept, Arc::clone(&log));
+        let rt = runtime();
+        let outcome = rt.block_on(async {
+            let client = signed_in_client(&addr).await;
+            delete_email_attempt(&client, "a@example.org").await
+        });
+        assert_eq!(outcome, Ok(()));
+        let bodies: Vec<Value> = log
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, p, _)| p == "/_matrix/client/v3/account/3pid/delete")
+            .map(|(_, _, b)| serde_json::from_str(b).expect("json body"))
+            .collect();
+        assert_eq!(bodies.len(), 1, "{bodies:?}");
+        assert_eq!(bodies[0]["medium"], json!("email"));
+        assert_eq!(bodies[0]["address"], json!("a@example.org"));
     }
 }
