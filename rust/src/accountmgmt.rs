@@ -668,7 +668,7 @@ mod round_trip_tests {
             respond(
                 &mut stream,
                 "200 OK",
-                r#"{"threepids":[{"medium":"email","address":"a@example.org","validated":true,"validated_at":1700000000},{"medium":"msisdn","address":"123","validated":false,"validated_at":0}]}"#,
+                r#"{"threepids":[{"medium":"email","address":"a@example.org","validated":true,"validated_at":1700000000,"added_at":1700000000},{"medium":"msisdn","address":"123","validated":false,"validated_at":0,"added_at":0}]}"#,
             );
         } else if method == "POST" && path_only == "/_matrix/client/v3/account/3pid/email/requestToken" {
             match answer {
@@ -894,14 +894,7 @@ mod round_trip_tests {
         let rt = runtime();
         let emails = rt.block_on(async {
             let client = signed_in_client(&addr).await;
-            let direct = client.account().get_3pids().await;
-            let hint = format!("direct={direct:?}");
-            let listed: Result<Vec<serde_json::Value>, &'static str> =
-                list_emails_attempt(&client).await;
-            match listed {
-                Ok(emails) => Ok(emails),
-                Err(category) => panic!("list failed category={category} {hint}"),
-            }
+            list_emails_attempt(&client).await
         });
         assert_eq!(
             emails,
