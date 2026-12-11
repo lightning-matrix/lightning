@@ -80,10 +80,12 @@ that Stage A section. Automated same-SHA evidence alone does not unblock B:
   path. No other cipher, KDF or chunk format is used.
 - **Payload:** an *uncompressed* tar stream (maintained `tar` crate pinned at
   `=0.4.46`, already vendored transitively) holding only generated entry
-  names: `format.json` first, one `rooms/<ordinal>.jsonl` per selected room,
-  optional `media/<ordinal>.bin`, optional `settings.json`, and `manifest.json`
-  last. No compression, no directory extraction, no links/devices/sparse/PAX
-  path entries, no unknown entries, no duplicate names. “Offline/read-only”
+  names: `format.json` first and `manifest.json` last are fixed; the middle
+  entries (one `rooms/<ordinal>.jsonl` per selected room, optional
+  `media/<ordinal>.bin`, optional `settings.json`) follow in the order the
+  writer emits them, so a room's media may precede that room's entry when
+  records for the room resume after the media. No compression, no directory
+  extraction, no links/devices/sparse/PAX path entries, no unknown entries, no duplicate names. “Offline/read-only”
   is a property of the viewer, never of the writer path: the writer streams
   records into the age encryptor and finishes it before publication; the
   reader decrypts into an ephemeral encrypted index and exposes nothing

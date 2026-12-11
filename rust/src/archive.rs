@@ -1,13 +1,16 @@
 //! Streaming writer for the offline age/tar archive (docs/portable-backup.md).
 //!
-//! Records are fed one at a time; each room's JSONL is buffered only until
-//! its entry completes, media streams in bounded chunks, and `finish`
-//! writes the digest-binding manifest last and finishes the age stream.
-//! Nothing here is exposed as a successful archive before that finish.
+//! Records are fed one at a time; a room's JSONL stays in memory only up to
+//! the in-flight budget and then spills to an ephemeral encrypted spool,
+//! media streams in bounded chunks, and `finish` writes the digest-binding
+//! manifest last and finishes the age stream. Nothing here is exposed as a
+//! successful archive before that finish.
 
 use std::collections::HashSet;
-use std::io::{self, Cursor, Read, Write};
+use std::io::{self, Cursor, Read, Seek, SeekFrom, Write};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender};
+use std::sync::Arc;
 use std::thread::JoinHandle;
 
 use age::secrecy::SecretString;
@@ -18,8 +21,9 @@ use crate::secretenvelope::{self, EnvelopeBinding, EnvelopeError, EnvelopePurpos
 
 pub(crate) const MAX_RECORD_BYTES: usize = 512 * 1024;
 pub(crate) const MAX_MESSAGES_PER_ROOM: usize = 100_000;
-/// In-memory room entry budget; exceeding it aborts the export unfinished.
-pub(crate) const MAX_ROOM_BYTES: usize = 256 * 1024 * 1024;
+pub(crate) const MAX_INFLIGHT_BYTES: usize = 16 * 1024 * 1024;
+/// Cap of one room entry in the reader (`archiveindex`), so output stays openable.
+pub(crate) const MAX_ROOM_PLAIN_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 pub(crate) const MAX_MEDIA_CHUNK_BYTES: usize = 2 * 1024 * 1024;
 pub(crate) const MAX_MEDIA_FILE_BYTES: u64 = 512 * 1024 * 1024;
 pub(crate) const MAX_TOTAL_BYTES: u64 = 10 * 1024 * 1024 * 1024;
@@ -49,7 +53,7 @@ impl std::fmt::Display for ArchiveWriteError {
             Self::Io(error) => write!(f, "archive I/O error: {error}"),
             Self::Invalid(why) => write!(f, "invalid archive write: {why}"),
             Self::RecordTooLarge => write!(f, "record exceeds the size bound"),
-            Self::RoomTooLarge => write!(f, "room entry exceeds the in-memory bound"),
+            Self::RoomTooLarge => write!(f, "room entry exceeds the size bound"),
             Self::DuplicateEntry => write!(f, "duplicate archive entry"),
             Self::MediaTooLarge => write!(f, "media exceeds the size bound"),
             Self::ManifestTooLarge => write!(f, "manifest exceeds the size bound"),
@@ -109,8 +113,124 @@ fn header_for(name: &str, size: u64) -> Result<tar::Header, ArchiveWriteError> {
 struct RoomBuffer {
     ordinal: u32,
     buf: Vec<u8>,
+    spool: Option<RoomSpool>,
+    plain_bytes: u64,
     count: usize,
     room_id: Option<String>,
+}
+
+struct CountingWriter {
+    inner: std::fs::File,
+    sink_bytes: Arc<AtomicU64>,
+}
+
+impl Write for CountingWriter {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let count = self.inner.write(buf)?;
+        self.sink_bytes.fetch_add(count as u64, Ordering::Relaxed);
+        Ok(count)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+/// Ephemeral encrypted spill for one room entry past the in-flight budget; the
+/// temporary file is deleted on drop, including abort and error paths.
+struct RoomSpool {
+    path: std::path::PathBuf,
+    identity: age::x25519::Identity,
+    writer: Option<age::stream::StreamWriter<CountingWriter>>,
+    sink_bytes: Arc<AtomicU64>,
+}
+
+impl RoomSpool {
+    fn write_all(&mut self, bytes: &[u8]) -> Result<(), ArchiveWriteError> {
+        let writer = self
+            .writer
+            .as_mut()
+            .ok_or(ArchiveWriteError::Poisoned)?;
+        writer.write_all(bytes)?;
+        Ok(())
+    }
+}
+
+impl Drop for RoomSpool {
+    fn drop(&mut self) {
+        self.writer.take();
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+static SPOOL_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn create_room_spool(ordinal: u32) -> Result<RoomSpool, ArchiveWriteError> {
+    for _ in 0..16 {
+        let seq = SPOOL_SEQ.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!(
+            "lightning-archive-room-{}-{ordinal}-{seq}.age",
+            std::process::id()
+        ));
+        let file = match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(file) => file,
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(ArchiveWriteError::Io(error)),
+        };
+        let identity = age::x25519::Identity::generate();
+        let recipient = identity.to_public();
+        let encryptor = match age::Encryptor::with_recipients(std::iter::once(
+            &recipient as &dyn age::Recipient,
+        )) {
+            Ok(encryptor) => encryptor,
+            Err(_) => {
+                let _ = std::fs::remove_file(&path);
+                return Err(ArchiveWriteError::Invalid(
+                    "room spool encryption unavailable",
+                ));
+            }
+        };
+        let sink_bytes = Arc::new(AtomicU64::new(0));
+        let counting = CountingWriter {
+            inner: file,
+            sink_bytes: Arc::clone(&sink_bytes),
+        };
+        return match encryptor.wrap_output(counting) {
+            Ok(writer) => Ok(RoomSpool {
+                path,
+                identity,
+                writer: Some(writer),
+                sink_bytes,
+            }),
+            Err(error) => {
+                let _ = std::fs::remove_file(&path);
+                Err(ArchiveWriteError::Io(error))
+            }
+        };
+    }
+    Err(ArchiveWriteError::Io(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "room spool temp file exists",
+    )))
+}
+
+struct HashingReader<R: Read> {
+    inner: R,
+    hasher: Sha256,
+    total: u64,
+}
+
+impl<R: Read> Read for HashingReader<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let count = self.inner.read(buf)?;
+        self.hasher.update(&buf[..count]);
+        self.total += count as u64;
+        Ok(count)
+    }
 }
 
 /// Blocking reader fed by `feed_media` from another call on the same
@@ -230,7 +350,10 @@ impl<W: Write + Send + 'static> ArchiveWriter<W> {
             return Err(ArchiveWriteError::TotalTooLarge);
         }
         let header = header_for(name, bytes.len() as u64)?;
-        let tar = self.tar.as_mut().expect("tar builder present");
+        let Some(tar) = self.tar.as_mut() else {
+            self.failed = true;
+            return Err(ArchiveWriteError::Poisoned);
+        };
         if let Err(error) = tar.append(&header, Cursor::new(bytes)) {
             self.failed = true;
             return Err(ArchiveWriteError::Io(error));
@@ -284,11 +407,16 @@ impl<W: Write + Send + 'static> ArchiveWriter<W> {
             self.room = Some(RoomBuffer {
                 ordinal,
                 buf: Vec::new(),
+                spool: None,
+                plain_bytes: 0,
                 count: 0,
                 room_id: record_room.clone(),
             });
         }
-        let current = self.room.as_mut().expect("room buffer");
+        let Some(current) = self.room.as_mut() else {
+            self.failed = true;
+            return Err(ArchiveWriteError::Poisoned);
+        };
         if let (Some(existing), Some(incoming)) = (&current.room_id, &record_room) {
             if existing != incoming {
                 return Err(ArchiveWriteError::Invalid("record room_id mismatch"));
@@ -301,11 +429,46 @@ impl<W: Write + Send + 'static> ArchiveWriter<W> {
         if current.count > MAX_MESSAGES_PER_ROOM {
             return Err(ArchiveWriteError::Invalid("room message bound reached"));
         }
-        if current.buf.len() + line.len() + 1 > MAX_ROOM_BYTES {
+        let record_bytes = line.len() as u64 + 1;
+        if current.plain_bytes + record_bytes > MAX_ROOM_PLAIN_BYTES {
             return Err(ArchiveWriteError::RoomTooLarge);
         }
-        current.buf.extend_from_slice(line);
-        current.buf.push(b'\n');
+        current.plain_bytes += record_bytes;
+        self.total_plain += record_bytes;
+        if self.total_plain > MAX_TOTAL_BYTES {
+            self.failed = true;
+            return Err(ArchiveWriteError::TotalTooLarge);
+        }
+        if current.spool.is_none()
+            && current.buf.len() as u64 + record_bytes > MAX_INFLIGHT_BYTES as u64
+        {
+            let mut spool = match create_room_spool(current.ordinal) {
+                Ok(spool) => spool,
+                Err(error) => {
+                    self.failed = true;
+                    return Err(error);
+                }
+            };
+            let buffered = std::mem::take(&mut current.buf);
+            if let Err(error) = spool.write_all(&buffered) {
+                self.failed = true;
+                return Err(error);
+            }
+            current.spool = Some(spool);
+        }
+        if let Some(spool) = current.spool.as_mut() {
+            if let Err(error) = spool.write_all(line) {
+                self.failed = true;
+                return Err(error);
+            }
+            if let Err(error) = spool.write_all(b"\n") {
+                self.failed = true;
+                return Err(error);
+            }
+        } else {
+            current.buf.extend_from_slice(line);
+            current.buf.push(b'\n');
+        }
         Ok(())
     }
 
@@ -314,7 +477,96 @@ impl<W: Write + Send + 'static> ArchiveWriter<W> {
             return Ok(());
         };
         let name = format!("rooms/{}.jsonl", room.ordinal);
-        self.append_bytes(&name, &room.buf)
+        if let Some(spool) = room.spool {
+            return self.flush_spooled_room(&name, room.plain_bytes, spool);
+        }
+        let header = header_for(&name, room.buf.len() as u64)?;
+        let Some(tar) = self.tar.as_mut() else {
+            self.failed = true;
+            return Err(ArchiveWriteError::Poisoned);
+        };
+        if let Err(error) = tar.append(&header, Cursor::new(&room.buf)) {
+            self.failed = true;
+            return Err(ArchiveWriteError::Io(error));
+        }
+        self.entries.push(EntryDigest {
+            name,
+            bytes: room.buf.len() as u64,
+            sha256: sha256_hex(&room.buf),
+        });
+        Ok(())
+    }
+
+    fn flush_spooled_room(
+        &mut self,
+        name: &str,
+        plain_bytes: u64,
+        mut spool: RoomSpool,
+    ) -> Result<(), ArchiveWriteError> {
+        let Some(writer) = spool.writer.take() else {
+            self.failed = true;
+            return Err(ArchiveWriteError::Poisoned);
+        };
+        let counting = match writer.finish() {
+            Ok(counting) => counting,
+            Err(error) => {
+                self.failed = true;
+                return Err(ArchiveWriteError::Io(error));
+            }
+        };
+        let mut file = counting.inner;
+        if let Err(error) = file.seek(SeekFrom::Start(0)) {
+            self.failed = true;
+            return Err(ArchiveWriteError::Io(error));
+        }
+        let decryptor = match age::Decryptor::new(&mut file) {
+            Ok(decryptor) => decryptor,
+            Err(age::DecryptError::Io(error)) => {
+                self.failed = true;
+                return Err(ArchiveWriteError::Io(error));
+            }
+            Err(_) => {
+                self.failed = true;
+                return Err(ArchiveWriteError::Invalid("room spool does not decrypt"));
+            }
+        };
+        let mut plain = match decryptor.decrypt(std::iter::once(&spool.identity as &dyn age::Identity))
+        {
+            Ok(plain) => plain,
+            Err(_) => {
+                self.failed = true;
+                return Err(ArchiveWriteError::Invalid("room spool does not decrypt"));
+            }
+        };
+        let header = header_for(name, plain_bytes)?;
+        let mut hashed = HashingReader {
+            inner: &mut plain,
+            hasher: Sha256::new(),
+            total: 0,
+        };
+        let result = match self.tar.as_mut() {
+            Some(tar) => tar.append(&header, &mut hashed),
+            None => {
+                self.failed = true;
+                return Err(ArchiveWriteError::Poisoned);
+            }
+        };
+        let sha256 = format!("{:x}", hashed.hasher.finalize());
+        let total = hashed.total;
+        if let Err(error) = result {
+            self.failed = true;
+            return Err(ArchiveWriteError::Io(error));
+        }
+        if total != plain_bytes {
+            self.failed = true;
+            return Err(ArchiveWriteError::Invalid("room spool size mismatch"));
+        }
+        self.entries.push(EntryDigest {
+            name: name.to_owned(),
+            bytes: plain_bytes,
+            sha256,
+        });
+        Ok(())
     }
 
     pub(crate) fn begin_media(
@@ -338,7 +590,10 @@ impl<W: Write + Send + 'static> ArchiveWriter<W> {
         }
         let name = format!("media/{ordinal}.bin");
         let header = header_for(&name, declared_size)?;
-        let mut tar = self.tar.take().expect("tar builder present");
+        let Some(mut tar) = self.tar.take() else {
+            self.failed = true;
+            return Err(ArchiveWriteError::Poisoned);
+        };
         let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<u8>>(2);
         let handle = std::thread::spawn(move || {
             let mut reader = ChunkReader {
@@ -368,11 +623,17 @@ impl<W: Write + Send + 'static> ArchiveWriter<W> {
         if bytes.len() > MAX_MEDIA_CHUNK_BYTES {
             return Err(ArchiveWriteError::Invalid("media chunk too large"));
         }
+        if self.failed {
+            return Err(ArchiveWriteError::Poisoned);
+        }
         let over_long = {
             let media = self
                 .media
                 .as_ref()
                 .ok_or(ArchiveWriteError::Invalid("no media entry in progress"))?;
+            if media.tx.is_none() {
+                return Err(ArchiveWriteError::Poisoned);
+            }
             media.fed + bytes.len() as u64 > media.declared
         };
         if over_long {
@@ -382,9 +643,14 @@ impl<W: Write + Send + 'static> ArchiveWriter<W> {
             }
             return Err(ArchiveWriteError::Invalid("media longer than declared"));
         }
-        let media = self.media.as_mut().expect("media entry present");
+        let Some(media) = self.media.as_mut() else {
+            return Err(ArchiveWriteError::Invalid("no media entry in progress"));
+        };
         media.fed += bytes.len() as u64;
-        let tx = media.tx.as_ref().expect("media sender present");
+        let Some(tx) = media.tx.as_ref() else {
+            self.failed = true;
+            return Err(ArchiveWriteError::Poisoned);
+        };
         tx.send(bytes.to_vec()).map_err(|_| {
             ArchiveWriteError::Io(io::Error::new(
                 io::ErrorKind::BrokenPipe,
@@ -400,10 +666,17 @@ impl<W: Write + Send + 'static> ArchiveWriter<W> {
             .take()
             .ok_or(ArchiveWriteError::Invalid("no media entry in progress"))?;
         media.tx.take();
-        let handle = media.handle.take().expect("media thread present");
-        let (tar, total, sha256, result) = handle
-            .join()
-            .map_err(|_| ArchiveWriteError::Invalid("media writer thread panicked"))?;
+        let Some(handle) = media.handle.take() else {
+            self.failed = true;
+            return Err(ArchiveWriteError::Poisoned);
+        };
+        let (tar, total, sha256, result) = match handle.join() {
+            Ok(joined) => joined,
+            Err(_) => {
+                self.failed = true;
+                return Err(ArchiveWriteError::Invalid("media writer thread panicked"));
+            }
+        };
         self.tar = Some(tar);
         if let Err(error) = result {
             self.failed = true;
@@ -482,6 +755,11 @@ impl<W: Write + Send + 'static> ArchiveWriter<W> {
         if manifest.contains_key("entries") {
             return Err(ArchiveWriteError::Invalid("manifest entries are writer-owned"));
         }
+        if let Some(version) = manifest.get("version") {
+            if version.as_u64() != Some(1) {
+                return Err(ArchiveWriteError::Invalid("manifest version is writer-owned"));
+            }
+        }
         manifest.insert(
             "version".to_owned(),
             json!(1),
@@ -508,7 +786,9 @@ impl<W: Write + Send + 'static> ArchiveWriter<W> {
         let finished_entries = std::mem::take(&mut self.entries);
         self.append_bytes("manifest.json", &manifest_bytes)?;
         self.finished = true;
-        let mut tar = self.tar.take().expect("tar builder present");
+        let Some(mut tar) = self.tar.take() else {
+            return Err(ArchiveWriteError::Poisoned);
+        };
         tar.finish()
             .map_err(|error| ArchiveWriteError::Io(error))?;
         let stream = tar
@@ -689,10 +969,10 @@ pub unsafe extern "C" fn mx_rust_archive_writer_finish(
         return writer_json(false, handle, "invalid-archive");
     };
     match writer.finish(extra) {
-        Ok((file, _entries)) => {
-            let _ = file.sync_all();
-            writer_json(true, handle, "")
-        }
+        Ok((file, _entries)) => match file.sync_all() {
+            Ok(()) => writer_json(true, handle, ""),
+            Err(_) => writer_json(false, handle, "io"),
+        },
         Err(_) => writer_json(false, handle, "invalid-archive"),
     }
 }
@@ -813,6 +1093,46 @@ mod tests {
     }
 
     #[test]
+    fn independent_raw_age_decryptor_reads_the_writer_payload() {
+        use std::io::BufRead as _;
+        let ciphertext = build();
+        let decryptor = age::Decryptor::new(Cursor::new(&ciphertext)).unwrap();
+        assert!(decryptor.is_scrypt());
+        let mut identity = age::scrypt::Identity::new(SecretString::from(PASS.to_owned()));
+        identity.set_max_work_factor(crate::secretenvelope::MAX_WORK_FACTOR);
+        let plain = decryptor
+            .decrypt(std::iter::once(&identity as &dyn age::Identity))
+            .unwrap();
+        let mut buffered = std::io::BufReader::new(plain);
+        let mut binding_line = Vec::new();
+        buffered.read_until(b'\n', &mut binding_line).unwrap();
+        assert_eq!(
+            binding_line,
+            b"lightning-secret-envelope/1 archive test-account\n"
+        );
+        let mut tar_plain = Vec::new();
+        buffered.read_to_end(&mut tar_plain).unwrap();
+        let entries = tar_entries(&tar_plain);
+        let names: Vec<&str> = entries.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["format.json", "media/0.bin", "rooms/0.jsonl", "settings.json", "manifest.json"]
+        );
+        let manifest_bytes = &entries
+            .iter()
+            .find(|(name, _)| name == "manifest.json")
+            .unwrap()
+            .1;
+        let manifest: Value = serde_json::from_slice(manifest_bytes).unwrap();
+        for item in manifest["entries"].as_array().unwrap() {
+            let name = item["name"].as_str().unwrap();
+            let bytes = &entries.iter().find(|(n, _)| n == name).unwrap().1;
+            assert_eq!(item["sha256"].as_str().unwrap(), sha256_hex(bytes), "{name}");
+            assert_eq!(item["bytes"].as_u64().unwrap(), bytes.len() as u64, "{name}");
+        }
+    }
+
+    #[test]
     fn wrong_passphrase_and_truncation_yield_no_plaintext() {
         let ciphertext = build();
         let wrong = decrypt(
@@ -826,19 +1146,52 @@ mod tests {
         assert!(decrypt_all(truncated).is_err());
     }
 
-    #[test]
-    fn unfinished_writer_output_does_not_decrypt() {
+    struct SharedSink(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl std::io::Write for SharedSink {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn unfinished_writer() -> (
+        ArchiveWriter<SharedSink>,
+        std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
+    ) {
+        let captured = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let mut writer = ArchiveWriter::begin(
             SecretString::from(PASS.to_owned()),
             &binding(),
             &format_json(),
-            Vec::new(),
+            SharedSink(std::sync::Arc::clone(&captured)),
         )
         .unwrap();
-        writer.write_record(0, &record("never finished")).unwrap();
+        let body = "x".repeat(70_000);
+        for _ in 0..4 {
+            writer.write_record(0, &record(&body)).unwrap();
+        }
+        writer.write_record(1, &record("next room")).unwrap();
+        (writer, captured)
+    }
+
+    #[test]
+    fn unfinished_writer_output_does_not_decrypt() {
+        let (writer, captured) = unfinished_writer();
         drop(writer);
-        // The age stream was never finished, so there is no output to take;
-        // dropping the writer is the abort path and must not panic.
+        let bytes = captured.lock().unwrap().clone();
+        assert!(!bytes.is_empty());
+        assert!(decrypt_all(&bytes).is_err());
+
+        let (writer, captured) = unfinished_writer();
+        writer.abort();
+        let bytes = captured.lock().unwrap().clone();
+        assert!(!bytes.is_empty());
+        assert!(decrypt_all(&bytes).is_err());
     }
 
     #[test]
@@ -916,6 +1269,23 @@ mod tests {
     }
 
     #[test]
+    fn feed_after_overlong_chunk_returns_error_not_panic() {
+        let mut writer = ArchiveWriter::begin(
+            SecretString::from(PASS.to_owned()),
+            &binding(),
+            &format_json(),
+            Vec::new(),
+        )
+        .unwrap();
+        writer.begin_media(0, 10).unwrap();
+        assert!(writer.feed_media(&[0u8; 11]).is_err());
+        assert!(matches!(
+            writer.feed_media(b"12345"),
+            Err(ArchiveWriteError::Poisoned)
+        ));
+    }
+
+    #[test]
     fn manifest_entries_are_writer_owned() {
         let mut writer = ArchiveWriter::begin(
             SecretString::from(PASS.to_owned()),
@@ -927,6 +1297,22 @@ mod tests {
         writer.write_record(0, &record("one")).unwrap();
         assert!(matches!(
             writer.finish(json!({"entries": []})),
+            Err(ArchiveWriteError::Invalid(_))
+        ));
+    }
+
+    #[test]
+    fn manifest_version_is_writer_owned() {
+        let mut writer = ArchiveWriter::begin(
+            SecretString::from(PASS.to_owned()),
+            &binding(),
+            &format_json(),
+            Vec::new(),
+        )
+        .unwrap();
+        writer.write_record(0, &record("one")).unwrap();
+        assert!(matches!(
+            writer.finish(json!({"version": 2})),
             Err(ArchiveWriteError::Invalid(_))
         ));
     }
@@ -1022,6 +1408,62 @@ mod tests {
         let plain = decrypt_all(&out).unwrap();
         let entries = tar_entries(&plain);
         assert_eq!(entries[1].1.len(), MAX_RECORD_BYTES + 1);
+    }
+
+    #[test]
+    fn room_spills_past_in_flight_budget_and_still_verifies() {
+        let overhead = record("").len();
+        let body = "a".repeat(MAX_RECORD_BYTES - overhead);
+        let line = record(&body);
+        assert_eq!(line.len(), MAX_RECORD_BYTES);
+        let records = MAX_INFLIGHT_BYTES / MAX_RECORD_BYTES + 8;
+        let mut writer = ArchiveWriter::begin(
+            SecretString::from(PASS.to_owned()),
+            &binding(),
+            &format_json(),
+            Vec::new(),
+        )
+        .unwrap();
+        for _ in 0..records {
+            writer.write_record(0, &line).unwrap();
+        }
+        let room = writer.room.as_ref().unwrap();
+        assert!(room.buf.is_empty());
+        let spool = room.spool.as_ref().unwrap();
+        assert!(spool.sink_bytes.load(Ordering::Relaxed) > MAX_INFLIGHT_BYTES as u64);
+        let mut expected = Vec::new();
+        for _ in 0..records {
+            expected.extend_from_slice(&line);
+            expected.push(b'\n');
+        }
+        let (out, entries) = writer.finish(json!({})).unwrap();
+        let entry = entries
+            .iter()
+            .find(|entry| entry.name == "rooms/0.jsonl")
+            .unwrap();
+        assert_eq!(entry.bytes, expected.len() as u64);
+        assert_eq!(entry.sha256, sha256_hex(&expected));
+        let plain = decrypt_all(&out).unwrap();
+        let tar = tar_entries(&plain);
+        let room_entry = tar
+            .iter()
+            .find(|(name, _)| name == "rooms/0.jsonl")
+            .unwrap();
+        assert_eq!(room_entry.1, expected);
+        let manifest_bytes = &tar
+            .iter()
+            .find(|(name, _)| name == "manifest.json")
+            .unwrap()
+            .1;
+        let manifest: Value = serde_json::from_slice(manifest_bytes).unwrap();
+        let listed = manifest["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["name"] == "rooms/0.jsonl")
+            .unwrap();
+        assert_eq!(listed["sha256"].as_str().unwrap(), entry.sha256);
+        assert_eq!(listed["bytes"].as_u64().unwrap(), entry.bytes);
     }
 
     #[test]
