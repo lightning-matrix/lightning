@@ -17,6 +17,8 @@ namespace archivebackup {
 // Backpressured sink between the SDK history walk and the archive writer.
 // Attachment records are held in walk order until their media outcome is
 // resolved, so a record never claims media that was not included.
+// Emitted ids are charged against maxQueuedBytes; past that budget the set
+// is dropped and any later redaction aborts, since emitted cannot be ruled out.
 class ArchiveHistorySink
 {
 public:
@@ -47,13 +49,17 @@ public:
 
     enum class RedactionOutcome { Unknown, QueuedScrubbed, AlreadyEmittedAbort };
 
+    enum class AcceptResult { Accepted, Paused, Rejected };
+
     void configure(const Config &config, RecordWriter writer);
     bool configured() const { return m_configured; }
 
-    bool acceptPage(quint64 opId, quint64 generation, const QString &roomId,
-                    const QVariantList &rows, qint64 undecryptableTotal, bool done,
-                    const QString &stopReason, qint64 editsUnresolved);
-    bool acceptRow(const QVariantMap &row);
+    // Paused means the queue bound was reached with the rows before
+    // lastPageConsumed() taken; re-offer the remaining suffix after draining.
+    AcceptResult acceptPage(const QString &accountId, quint64 opId, quint64 generation,
+                            const QString &roomId, const QVariantList &rows,
+                            qint64 undecryptableTotal, bool done,
+                            const QString &stopReason, qint64 editsUnresolved);
     int drain();
     bool finish();
 
@@ -65,10 +71,13 @@ public:
 
     bool aborted() const { return m_aborted; }
     QString abortReason() const { return m_abortReason; }
-    bool waitingForDrain() const { return !m_queue.isEmpty(); }
+    bool paused() const { return m_paused; }
+    bool finished() const { return m_finished; }
+    int lastPageConsumed() const { return m_lastPageConsumed; }
+    bool waitingForDrain() const { return queuedCount() > 0; }
     qint64 queuedBytes() const { return m_queuedBytes; }
     qint64 maxQueuedBytesObserved() const { return m_maxQueuedBytes; }
-    int queuedCount() const { return m_queue.size(); }
+    int queuedCount() const { return int(m_queue.size() - m_queueHead); }
     int emittedCount() const { return m_emitted; }
     qint64 nextMediaOrdinal() const { return m_nextMediaOrdinal; }
     quint64 revision() const { return m_revision; }
@@ -86,8 +95,10 @@ private:
         quint64 revisionAtAccept = 0;
     };
 
-    bool accepts(quint64 opId, quint64 generation, const QString &roomId) const;
-    bool enqueue(QueuedRecord record);
+    bool accepts(const QString &accountId, quint64 opId, quint64 generation,
+                 const QString &roomId) const;
+    AcceptResult acceptRow(const QVariantMap &row);
+    AcceptResult enqueue(QueuedRecord record);
     void recomputeLine(QueuedRecord &record);
     void abortWith(const QString &reason);
 
@@ -95,7 +106,9 @@ private:
     RecordWriter m_writer;
     bool m_configured = false;
     QList<QueuedRecord> m_queue;
+    qsizetype m_queueHead = 0;
     QSet<QString> m_emittedIds;
+    qint64 m_emittedIdBytes = 0;
     bool m_emittedOverflow = false;
     ArchiveCoverageTracker m_tracker;
     qint64 m_queuedBytes = 0;
@@ -106,6 +119,10 @@ private:
     bool m_aborted = false;
     QString m_abortReason;
     bool m_finished = false;
+    bool m_roomFinished = false;
+    bool m_paused = false;
+    bool m_draining = false;
+    int m_lastPageConsumed = 0;
 };
 
 bool isAttachmentKind(const QString &kind);

@@ -321,6 +321,12 @@ void ArchiveCoverageTracker::noteMedia(int ordinal, MediaOutcome outcome)
     }
 }
 
+void ArchiveCoverageTracker::noteRedacted(int ordinal)
+{
+    if (RoomCoverage *room = findRoom(ordinal))
+        ++room->redacted;
+}
+
 void ArchiveCoverageTracker::noteGap(int ordinal, const QString &gap)
 {
     if (RoomCoverage *room = findRoom(ordinal))

@@ -25,7 +25,9 @@ void ArchiveHistorySink::configure(const Config &config, RecordWriter writer)
     m_writer = std::move(writer);
     m_configured = true;
     m_queue.clear();
+    m_queueHead = 0;
     m_emittedIds.clear();
+    m_emittedIdBytes = 0;
     m_emittedOverflow = false;
     m_tracker = ArchiveCoverageTracker();
     if (m_config.ordinal >= 0) {
@@ -40,20 +42,24 @@ void ArchiveHistorySink::configure(const Config &config, RecordWriter writer)
     m_aborted = false;
     m_abortReason.clear();
     m_finished = false;
+    m_roomFinished = false;
+    m_paused = false;
+    m_lastPageConsumed = 0;
 }
 
-bool ArchiveHistorySink::accepts(quint64 opId, quint64 generation,
-                                 const QString &roomId) const
+bool ArchiveHistorySink::accepts(const QString &accountId, quint64 opId,
+                                 quint64 generation, const QString &roomId) const
 {
     return m_configured && !m_aborted && !m_finished && m_writer
-        && opId == m_config.opId && generation == m_config.generation
-        && roomId == m_config.roomId;
+        && accountId == m_config.accountId && opId == m_config.opId
+        && generation == m_config.generation && roomId == m_config.roomId;
 }
 
 void ArchiveHistorySink::abortWith(const QString &reason)
 {
     m_aborted = true;
     m_abortReason = reason;
+    m_paused = false;
 }
 
 void ArchiveHistorySink::recomputeLine(QueuedRecord &record)
@@ -61,101 +67,145 @@ void ArchiveHistorySink::recomputeLine(QueuedRecord &record)
     record.line = QJsonDocument(record.record).toJson(QJsonDocument::Compact);
 }
 
-bool ArchiveHistorySink::enqueue(QueuedRecord record)
+ArchiveHistorySink::AcceptResult ArchiveHistorySink::enqueue(QueuedRecord record)
 {
     const qint64 lineBytes = record.line.size();
+    if (lineBytes > m_config.maxQueuedBytes) {
+        abortWith(QStringLiteral("queue_full"));
+        return AcceptResult::Rejected;
+    }
     if (m_queuedBytes + lineBytes > m_config.maxQueuedBytes) {
         drain();
+        if (m_aborted) {
+            m_paused = false;
+            return AcceptResult::Rejected;
+        }
         if (m_queuedBytes + lineBytes > m_config.maxQueuedBytes) {
-            abortWith(QStringLiteral("queue_full"));
-            return false;
+            m_paused = true;
+            return AcceptResult::Paused;
         }
     }
+    m_paused = false;
     m_queuedBytes += lineBytes;
     m_maxQueuedBytes = qMax(m_maxQueuedBytes, m_queuedBytes);
     m_queue.append(std::move(record));
-    return true;
+    return AcceptResult::Accepted;
 }
 
-bool ArchiveHistorySink::acceptRow(const QVariantMap &row)
+ArchiveHistorySink::AcceptResult ArchiveHistorySink::acceptRow(const QVariantMap &row)
 {
     if (!m_configured || m_aborted || m_finished || !m_writer)
-        return false;
+        return AcceptResult::Rejected;
     QueuedRecord queued;
     queued.eventId = row.value(QStringLiteral("eventId")).toString();
     queued.mediaKey = row.value(QStringLiteral("mediaKey")).toString();
     queued.revisionAtAccept = m_revision;
-    m_tracker.observeRow(m_config.ordinal, row);
 
     const bool attachment = isAttachmentRow(row);
-    qint64 mediaOrdinal = -1;
-    bool pending = false;
-    if (attachment && m_config.includeMedia && !queued.mediaKey.isEmpty()) {
-        mediaOrdinal = m_nextMediaOrdinal++;
-        pending = true;
-    } else if (attachment) {
-        m_tracker.noteMedia(m_config.ordinal, MediaOutcome::Omitted);
-    }
+    const bool pending = attachment && m_config.includeMedia && !queued.mediaKey.isEmpty();
+    const qint64 mediaOrdinal = pending ? m_nextMediaOrdinal : -1;
     queued.pendingMedia = pending;
     queued.mediaOrdinal = mediaOrdinal;
     queued.record = recordFromWalkRow(row, m_config.roomId, mediaOrdinal);
     recomputeLine(queued);
-    if (!enqueue(std::move(queued)))
-        return false;
+    if (enqueue(std::move(queued)) != AcceptResult::Accepted)
+        return m_aborted ? AcceptResult::Rejected : AcceptResult::Paused;
+    if (pending)
+        ++m_nextMediaOrdinal;
+    else if (attachment)
+        m_tracker.noteMedia(m_config.ordinal, MediaOutcome::Omitted);
+    m_tracker.observeRow(m_config.ordinal, row);
     drain();
-    return true;
+    return m_aborted ? AcceptResult::Rejected : AcceptResult::Accepted;
 }
 
-bool ArchiveHistorySink::acceptPage(quint64 opId, quint64 generation,
-                                    const QString &roomId, const QVariantList &rows,
-                                    qint64 undecryptableTotal, bool done,
-                                    const QString &stopReason, qint64 editsUnresolved)
+ArchiveHistorySink::AcceptResult ArchiveHistorySink::acceptPage(
+    const QString &accountId, quint64 opId, quint64 generation, const QString &roomId,
+    const QVariantList &rows, qint64 undecryptableTotal, bool done,
+    const QString &stopReason, qint64 editsUnresolved)
 {
-    if (!accepts(opId, generation, roomId))
-        return false;
-    for (const QVariant &rowValue : rows) {
-        if (!acceptRow(rowValue.toMap()))
-            return false;
+    m_lastPageConsumed = 0;
+    if (!accepts(accountId, opId, generation, roomId))
+        return AcceptResult::Rejected;
+    for (qsizetype i = 0; i < rows.size(); ++i) {
+        const AcceptResult result = acceptRow(rows.at(i).toMap());
+        if (result != AcceptResult::Accepted) {
+            m_lastPageConsumed = int(i);
+            m_paused = result == AcceptResult::Paused;
+            return result;
+        }
     }
-    if (done) {
+    m_lastPageConsumed = rows.size();
+    m_paused = false;
+    if (done && !m_roomFinished) {
+        m_roomFinished = true;
         m_tracker.finishRoom(m_config.ordinal, stopReason,
                              int(undecryptableTotal), int(editsUnresolved));
+        m_finished = true;
     }
-    return true;
+    return AcceptResult::Accepted;
 }
 
 int ArchiveHistorySink::drain()
 {
+    if (m_draining)
+        return 0;
+    m_draining = true;
     int emittedNow = 0;
-    while (!m_queue.isEmpty() && !m_aborted) {
-        QueuedRecord &head = m_queue.first();
-        if (head.pendingMedia)
+    while (!m_aborted && m_queueHead < m_queue.size()) {
+        if (m_queue.at(m_queueHead).pendingMedia)
             break;
-        if (!m_writer(head.line))
+        const QByteArray line = m_queue.at(m_queueHead).line;
+        const QString eventId = m_queue.at(m_queueHead).eventId;
+        if (!m_writer(line))
             break;
-        m_queuedBytes -= head.line.size();
+        if (m_aborted)
+            break;
+        if (m_queueHead >= m_queue.size())
+            break;
+        m_queuedBytes -= m_queue.at(m_queueHead).line.size();
         if (!m_emittedOverflow) {
-            m_emittedIds.insert(head.eventId);
-            if (m_emittedIds.size() >= kMaxMessagesPerRoom)
+            const qint64 charge = eventId.toUtf8().size() + 16;
+            if (m_emittedIdBytes + charge > m_config.maxQueuedBytes) {
+                m_emittedIds.clear();
+                m_emittedIdBytes = 0;
                 m_emittedOverflow = true;
+            } else {
+                m_emittedIds.insert(eventId);
+                m_emittedIdBytes += charge;
+            }
         }
-        m_queue.removeFirst();
+        ++m_queueHead;
         ++m_emitted;
         ++emittedNow;
+        if (m_queueHead == m_queue.size()) {
+            m_queue.clear();
+            m_queueHead = 0;
+        } else if (m_queueHead > 1024 && m_queueHead * 2 > m_queue.size()) {
+            m_queue.erase(m_queue.begin(), m_queue.begin() + m_queueHead);
+            m_queueHead = 0;
+        }
     }
+    m_draining = false;
     return emittedNow;
 }
 
 bool ArchiveHistorySink::finish()
 {
     drain();
-    return !m_aborted && m_queue.isEmpty();
+    if (!m_aborted && queuedCount() == 0) {
+        m_finished = true;
+        m_paused = false;
+        return true;
+    }
+    return false;
 }
 
 QList<ArchiveHistorySink::PendingMedia> ArchiveHistorySink::pendingMedia() const
 {
     QList<PendingMedia> out;
-    for (const QueuedRecord &record : m_queue) {
+    for (qsizetype i = m_queueHead; i < m_queue.size(); ++i) {
+        const QueuedRecord &record = m_queue.at(i);
         if (!record.pendingMedia)
             continue;
         PendingMedia pending;
@@ -172,7 +222,8 @@ QList<ArchiveHistorySink::PendingMedia> ArchiveHistorySink::pendingMedia() const
 
 void ArchiveHistorySink::resolveMedia(const QString &eventId, MediaOutcome outcome)
 {
-    for (QueuedRecord &record : m_queue) {
+    for (qsizetype i = m_queueHead; i < m_queue.size(); ++i) {
+        QueuedRecord &record = m_queue[i];
         if (record.eventId != eventId || !record.pendingMedia)
             continue;
         record.pendingMedia = false;
@@ -194,17 +245,25 @@ void ArchiveHistorySink::resolveMedia(const QString &eventId, MediaOutcome outco
 ArchiveHistorySink::RedactionOutcome ArchiveHistorySink::noteRedacted(const QString &eventId)
 {
     ++m_revision;
-    for (QueuedRecord &record : m_queue) {
+    for (qsizetype i = m_queueHead; i < m_queue.size(); ++i) {
+        QueuedRecord &record = m_queue[i];
         if (record.eventId != eventId)
             continue;
+        const bool wasPending = record.pendingMedia;
         m_queuedBytes -= record.line.size();
         record.record.insert(QStringLiteral("body"), QString());
         record.record.insert(QStringLiteral("redacted"), true);
         record.record.remove(QStringLiteral("media_ordinal"));
+        record.record.remove(QStringLiteral("filename"));
+        record.record.remove(QStringLiteral("mimetype"));
+        record.record.remove(QStringLiteral("size"));
         record.pendingMedia = false;
         record.mediaOrdinal = -1;
         recomputeLine(record);
         m_queuedBytes += record.line.size();
+        m_tracker.noteRedacted(m_config.ordinal);
+        if (wasPending)
+            m_tracker.noteMedia(m_config.ordinal, MediaOutcome::Omitted);
         return RedactionOutcome::QueuedScrubbed;
     }
     if (m_emittedIds.contains(eventId) || m_emittedOverflow) {
@@ -223,6 +282,7 @@ void ArchiveHistorySink::noteEdited(const QString &eventId)
 void ArchiveHistorySink::cancel()
 {
     m_queue.clear();
+    m_queueHead = 0;
     m_queuedBytes = 0;
     ++m_revision;
     abortWith(QStringLiteral("cancelled"));
@@ -232,7 +292,8 @@ bool ArchiveHistorySink::revisionCurrent(const QString &eventId, quint64 revisio
 {
     if (revision != m_revision)
         return false;
-    for (const QueuedRecord &record : m_queue) {
+    for (qsizetype i = m_queueHead; i < m_queue.size(); ++i) {
+        const QueuedRecord &record = m_queue.at(i);
         if (record.eventId == eventId)
             return record.revisionAtAccept == revision;
     }

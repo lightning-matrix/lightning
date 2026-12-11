@@ -140,6 +140,14 @@ private:
     QList<archivebackup::RoomCoverage> m_allRooms;
 
     archivebackup::ArchiveHistorySink m_sink;
+    bool m_hasPausedPage = false;
+    QString m_pausedRoomId;
+    QVariantList m_pausedRows;
+    qint64 m_pausedRowsTotal = 0;
+    qint64 m_pausedUndecryptable = 0;
+    bool m_pausedDone = false;
+    QString m_pausedStopReason;
+    qint64 m_pausedEdits = 0;
     archivebackup::ArchiveMediaSink m_mediaSink;
     QList<archivebackup::ArchiveHistorySink::PendingMedia> m_pendingMedia;
     int m_mediaIndex = 0;

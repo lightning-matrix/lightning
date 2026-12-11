@@ -302,8 +302,49 @@ void ArchiveExportController::onWalkPage(quint64 opId, const QString &roomId,
 {
     if (!m_busy || m_settled || opId != m_walkOp)
         return;
-    if (!m_sink.acceptPage(opId, m_generation, roomId, rows, undecryptableTotal, done,
-                           stopReason, editsUnresolved)) {
+    if (m_hasPausedPage) {
+        const auto buffered = m_sink.acceptPage(m_request.accountId, opId, m_generation,
+                                                m_pausedRoomId, m_pausedRows,
+                                                m_pausedUndecryptable, m_pausedDone,
+                                                m_pausedStopReason, m_pausedEdits);
+        if (buffered == archivebackup::ArchiveHistorySink::AcceptResult::Paused) {
+            abortExport(QStringLiteral("queue_full"));
+            return;
+        }
+        const bool wasDone = m_pausedDone;
+        const qint64 bufferedRowsTotal = m_pausedRowsTotal;
+        m_hasPausedPage = false;
+        m_pausedRows.clear();
+        if (buffered == archivebackup::ArchiveHistorySink::AcceptResult::Rejected) {
+            if (m_sink.aborted())
+                abortExport(m_sink.abortReason());
+            return;
+        }
+        if (wasDone) {
+            m_progressText = tr("Reading room history… %1 messages").arg(bufferedRowsTotal);
+            Q_EMIT stateChanged();
+            m_walkOp = 0;
+            m_stage = Stage::Media;
+            m_phase = QStringLiteral("media");
+            startPendingMedia();
+            return;
+        }
+    }
+    const auto result = m_sink.acceptPage(m_request.accountId, opId, m_generation, roomId,
+                                          rows, undecryptableTotal, done, stopReason,
+                                          editsUnresolved);
+    if (result == archivebackup::ArchiveHistorySink::AcceptResult::Paused) {
+        m_pausedRows = rows.mid(m_sink.lastPageConsumed());
+        m_pausedRoomId = roomId;
+        m_pausedRowsTotal = rowsTotal;
+        m_pausedUndecryptable = undecryptableTotal;
+        m_pausedDone = done;
+        m_pausedStopReason = stopReason;
+        m_pausedEdits = editsUnresolved;
+        m_hasPausedPage = true;
+        return;
+    }
+    if (result == archivebackup::ArchiveHistorySink::AcceptResult::Rejected) {
         if (m_sink.aborted())
             abortExport(m_sink.abortReason());
         return;
@@ -569,6 +610,8 @@ void ArchiveExportController::settle(bool ok, const QString &message)
     m_aborting = false;
     m_resultOk = ok;
     m_resultMessage = message;
+    m_hasPausedPage = false;
+    m_pausedRows.clear();
     m_phase = QStringLiteral("idle");
     m_stage = Stage::Idle;
     m_request.passphrase.clear();

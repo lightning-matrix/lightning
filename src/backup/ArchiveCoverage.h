@@ -84,6 +84,7 @@ public:
     void finishRoom(int ordinal, const QString &stopReason, int undecryptableTotal,
                     int unresolvedEdits);
     void noteMedia(int ordinal, MediaOutcome outcome);
+    void noteRedacted(int ordinal);
     void noteGap(int ordinal, const QString &gap);
     RoomCoverage room(int ordinal) const;
     QList<RoomCoverage> rooms() const;
