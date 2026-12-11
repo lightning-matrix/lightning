@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QList>
+#include <QMutex>
 #include <QObject>
 #include <QString>
 
@@ -50,6 +52,7 @@ public:
 private:
     std::unique_ptr<PassphraseSecretStore> m_store;
     std::unique_ptr<PassphraseVaultCodec> m_rewrapCodec;
+    mutable QRecursiveMutex m_mutex;
 };
 
 class StoreUnlockController : public QObject
@@ -77,7 +80,7 @@ public:
     quint64 generation() const { return m_accountGeneration; }
 
     bool available() const { return m_available; }
-    bool busy() const { return m_op != 0; }
+    bool busy() const;
     bool vaultExists() const { return m_vaultExists; }
     bool unlocked() const { return m_unlocked; }
     QString mode() const { return m_mode; }
@@ -106,6 +109,13 @@ Q_SIGNALS:
     void finished(bool ok, const QString &mode);
 
 private:
+    struct RetiredOperation {
+        quint64 opId = 0;
+        std::shared_ptr<StoreUnlockBackend> backend;
+    };
+
+    void retireCurrentOperation();
+    bool retiredOnCurrentBackend() const;
     void refreshCachedState();
     bool start(const QString &mode, QString oldPassphrase,
                QString newPassphrase);
@@ -116,6 +126,7 @@ private:
                          const std::shared_ptr<StoreUnlockBackend> &backend);
 
     std::shared_ptr<StoreUnlockBackend> m_backend;
+    QList<RetiredOperation> m_retired;
     QString m_accountId;
     quint64 m_accountGeneration = 0;
     quint64 m_epoch = 0;

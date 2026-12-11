@@ -45,22 +45,26 @@ PassphraseStoreUnlockBackend::PassphraseStoreUnlockBackend(
 
 bool PassphraseStoreUnlockBackend::isAvailable() const
 {
+    const QMutexLocker locker(&m_mutex);
     return m_store && m_store->isAvailable() && m_rewrapCodec;
 }
 
 bool PassphraseStoreUnlockBackend::vaultExists() const
 {
+    const QMutexLocker locker(&m_mutex);
     return m_store && QFile::exists(m_store->vaultPath());
 }
 
 bool PassphraseStoreUnlockBackend::isUnlocked() const
 {
+    const QMutexLocker locker(&m_mutex);
     return m_store && !m_store->isLocked() && m_store->isAvailable();
 }
 
 bool PassphraseStoreUnlockBackend::enroll(const QString &passphrase,
                                           QString *error)
 {
+    const QMutexLocker locker(&m_mutex);
     if (!isAvailable() || !m_store->enroll(passphrase))
         return failed(m_store.get(), error);
     return true;
@@ -69,6 +73,7 @@ bool PassphraseStoreUnlockBackend::enroll(const QString &passphrase,
 bool PassphraseStoreUnlockBackend::unlock(const QString &passphrase,
                                           QString *error)
 {
+    const QMutexLocker locker(&m_mutex);
     if (!isAvailable() || !m_store->unlock(passphrase))
         return failed(m_store.get(), error);
     return true;
@@ -77,6 +82,7 @@ bool PassphraseStoreUnlockBackend::unlock(const QString &passphrase,
 bool PassphraseStoreUnlockBackend::changePassphrase(
     const QString &oldPassphrase, const QString &newPassphrase, QString *error)
 {
+    const QMutexLocker locker(&m_mutex);
     if (!isAvailable()) {
         if (error)
             *error = QStringLiteral("the passphrase vault is not available");
@@ -103,6 +109,7 @@ bool PassphraseStoreUnlockBackend::changePassphrase(
 
 void PassphraseStoreUnlockBackend::lockAndDiscard()
 {
+    const QMutexLocker locker(&m_mutex);
     if (m_store && !m_store->isLocked())
         m_store->lock();
 }
@@ -120,9 +127,30 @@ StoreUnlockController::~StoreUnlockController()
     m_op = 0;
 }
 
+bool StoreUnlockController::busy() const
+{
+    return m_op != 0 || retiredOnCurrentBackend();
+}
+
+void StoreUnlockController::retireCurrentOperation()
+{
+    if (m_op != 0)
+        m_retired.append({m_op, m_backend});
+}
+
+bool StoreUnlockController::retiredOnCurrentBackend() const
+{
+    for (const RetiredOperation &retired : m_retired) {
+        if (retired.backend == m_backend)
+            return true;
+    }
+    return false;
+}
+
 void StoreUnlockController::setBackend(
     std::unique_ptr<StoreUnlockBackend> backend)
 {
+    retireCurrentOperation();
     ++m_epoch;
     m_op = 0;
     m_backend = std::shared_ptr<StoreUnlockBackend>(std::move(backend));
@@ -137,6 +165,7 @@ void StoreUnlockController::setAccount(const QString &userId,
 {
     if (m_accountId == userId && m_accountGeneration == generation)
         return;
+    retireCurrentOperation();
     ++m_epoch;
     m_op = 0;
     m_accountId = userId;
@@ -271,9 +300,13 @@ void StoreUnlockController::finishOperation(
 {
     if (opId == 0 || opId != m_op || epoch != m_epoch
         || accountId != m_accountId) {
+        for (int i = m_retired.size() - 1; i >= 0; --i) {
+            if (m_retired.at(i).opId == opId)
+                m_retired.removeAt(i);
+        }
         if (backend)
             backend->lockAndDiscard();
-        if (accountId == m_accountId) {
+        if (accountId == m_accountId && backend == m_backend) {
             refreshCachedState();
             Q_EMIT stateChanged();
         }
@@ -297,6 +330,7 @@ void StoreUnlockController::cancel()
     if (!busy())
         return;
     const QString mode = m_mode;
+    retireCurrentOperation();
     ++m_epoch;
     m_op = 0;
     m_mode.clear();
@@ -341,9 +375,16 @@ QString StoreUnlockController::describe(const QString &category,
     if (category == QLatin1String("too_weak"))
         return tr("This passphrase is too weak. Use at least 12 characters, "
                   "or 10 that mix upper and lower case, digits or symbols.");
-    if (category == QLatin1String("cancelled"))
+    if (category == QLatin1String("cancelled")) {
+        if (mode == QLatin1String("enroll"))
+            return tr("Cancelled. If a vault was created by this attempt, "
+                      "unlock it with the passphrase you entered.");
+        if (mode == QLatin1String("change"))
+            return tr("Cancelled. If the change had already finished, use "
+                      "the new passphrase.");
         return tr("Cancelled. Any finished attempt is discarded and the "
                   "vault is locked again.");
+    }
     if (category == QLatin1String("unavailable"))
         return tr("Passphrase storage is not available in this build. Your "
                   "system credential store remains unchanged.");

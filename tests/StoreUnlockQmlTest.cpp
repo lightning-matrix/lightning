@@ -21,7 +21,7 @@ public:
     struct Shared {
         bool available = true;
         bool exists = false;
-        bool unlocked = false;
+        std::atomic<bool> unlocked{false};
         QString passphrase;
         std::atomic<int> changeCalls{0};
         std::atomic<int> lockCalls{0};
@@ -338,11 +338,11 @@ void StoreUnlockQmlTest::busyStateShowsProgressAndCancelRetiresTheOperation()
     QObject *cancel = dialog.find(QStringLiteral("storeUnlockCancelButton"));
     QVERIFY(cancel);
     QVERIFY(QMetaObject::invokeMethod(cancel, "clicked"));
-    QVERIFY(!controller.busy());
+    QVERIFY(controller.busy());
 
     backend->state->hold = false;
     backend->state->gate.release();
-    QTest::qWait(150);
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 8000);
     QVERIFY(!controller.unlocked());
     QVERIFY(!backend->state->unlocked);
     QCOMPARE(backend->state->lockCalls.load(), 1);

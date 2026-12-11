@@ -27,7 +27,7 @@ public:
     struct Shared {
         bool available = true;
         bool exists = false;
-        bool unlocked = false;
+        std::atomic<bool> unlocked{false};
         QString passphrase;
         std::atomic<int> enrollCalls{0};
         std::atomic<int> unlockCalls{0};
@@ -235,6 +235,8 @@ private Q_SLOTS:
     void enrollRunsOffTheGuiThreadAndRefusesDoubleSubmit();
     void wrongPassphraseLeavesTheVaultAloneAndCanRetry();
     void cancelDiscardsTheWorkerResult();
+    void cancelThenImmediateRetryWaitsForTheDiscard();
+    void cancelledTextIsHonestPerMode();
     void accountChangeDiscardsTheWorkerResult();
     void sameAccountGenerationBumpDiscardsAndRefreshes();
     void missingProviderNeverStartsAnOperation();
@@ -310,14 +312,14 @@ void StoreUnlockControllerTest::cancelDiscardsTheWorkerResult()
     QTRY_COMPARE(fix.backend->state->unlockCalls.load(), 1);
 
     fix.controller.cancel();
-    QVERIFY(!fix.controller.busy());
+    QVERIFY(fix.controller.busy());
     QVERIFY(!fix.controller.resultOk());
     QVERIFY(fix.controller.resultMessage().contains(QStringLiteral("Cancelled")));
 
     fix.backend->state->hold = false;
     fix.backend->state->gate.release();
     QTRY_COMPARE(fix.backend->state->completions.load(), 1);
-    QTest::qWait(100);
+    QTRY_VERIFY_WITH_TIMEOUT(!fix.controller.busy(), 8000);
     QCOMPARE(fix.spy.count(), finishedBefore);
     QVERIFY(!fix.controller.unlocked());
     QVERIFY(!fix.backend->state->unlocked);
@@ -326,6 +328,63 @@ void StoreUnlockControllerTest::cancelDiscardsTheWorkerResult()
     QVERIFY(fix.controller.unlock(kPassphrase));
     QVERIFY(fix.finishOk());
     QVERIFY(fix.controller.unlocked());
+    QVERIFY(fix.backend->state->unlocked);
+    QCOMPARE(fix.backend->state->lockCalls.load(), 1);
+}
+
+void StoreUnlockControllerTest::cancelThenImmediateRetryWaitsForTheDiscard()
+{
+    Fixture fix;
+    QVERIFY(fix.controller.enroll(kPassphrase, kPassphrase));
+    QVERIFY(fix.finishOk());
+    fix.backend->state->unlocked = false;
+    fix.controller.setAccount(QStringLiteral("@alice:example.org"), 2);
+    fix.backend->state->completions = 0;
+
+    const int finishedBefore = fix.spy.count();
+    fix.backend->state->hold = true;
+    QVERIFY(fix.controller.unlock(kPassphrase));
+    QTRY_COMPARE(fix.backend->state->unlockCalls.load(), 1);
+
+    fix.controller.cancel();
+    QVERIFY(fix.controller.busy());
+    QVERIFY(!fix.controller.unlock(kPassphrase));
+    QCOMPARE(fix.backend->state->unlockCalls.load(), 1);
+
+    fix.backend->state->hold = false;
+    fix.backend->state->gate.release();
+    QTRY_COMPARE(fix.backend->state->completions.load(), 1);
+    QTRY_VERIFY_WITH_TIMEOUT(!fix.controller.busy(), 8000);
+    QCOMPARE(fix.spy.count(), finishedBefore);
+    QVERIFY(!fix.controller.unlocked());
+    QVERIFY(!fix.backend->state->unlocked);
+    QCOMPARE(fix.backend->state->lockCalls.load(), 1);
+
+    QVERIFY(fix.controller.unlock(kPassphrase));
+    QVERIFY(fix.finishOk());
+    QVERIFY(fix.controller.unlocked());
+    QVERIFY(fix.backend->state->unlocked);
+    QCOMPARE(fix.backend->state->lockCalls.load(), 1);
+}
+
+void StoreUnlockControllerTest::cancelledTextIsHonestPerMode()
+{
+    const QString unlockText =
+        StoreUnlockController::describe(QStringLiteral("cancelled"),
+                                        QStringLiteral("unlock"));
+    QVERIFY(unlockText.contains(QStringLiteral("locked again")));
+
+    const QString enrollText =
+        StoreUnlockController::describe(QStringLiteral("cancelled"),
+                                        QStringLiteral("enroll"));
+    QVERIFY(enrollText.contains(QStringLiteral("was created")));
+    QVERIFY(!enrollText.contains(QStringLiteral("discarded")));
+
+    const QString changeText =
+        StoreUnlockController::describe(QStringLiteral("cancelled"),
+                                        QStringLiteral("change"));
+    QVERIFY(changeText.contains(QStringLiteral("new passphrase")));
+    QVERIFY(!changeText.contains(QStringLiteral("discarded")));
 }
 
 void StoreUnlockControllerTest::accountChangeDiscardsTheWorkerResult()
@@ -342,14 +401,14 @@ void StoreUnlockControllerTest::accountChangeDiscardsTheWorkerResult()
     QTRY_COMPARE(fix.backend->state->unlockCalls.load(), 1);
 
     fix.controller.setAccount(QStringLiteral("@bob:example.org"), 2);
-    QVERIFY(!fix.controller.busy());
+    QVERIFY(fix.controller.busy());
     QCOMPARE(fix.controller.accountId(), QStringLiteral("@bob:example.org"));
     QVERIFY(fix.controller.resultMessage().isEmpty());
 
     fix.backend->state->hold = false;
     fix.backend->state->gate.release();
     QTRY_COMPARE(fix.backend->state->completions.load(), 1);
-    QTest::qWait(100);
+    QTRY_VERIFY_WITH_TIMEOUT(!fix.controller.busy(), 8000);
     QCOMPARE(fix.spy.count(), finishedBefore);
     QVERIFY(!fix.controller.unlocked());
     QVERIFY(!fix.backend->state->unlocked);
@@ -374,13 +433,13 @@ void StoreUnlockControllerTest::sameAccountGenerationBumpDiscardsAndRefreshes()
     QTRY_COMPARE(fix.backend->state->unlockCalls.load(), 1);
 
     fix.controller.setAccount(QStringLiteral("@alice:example.org"), 3);
-    QVERIFY(!fix.controller.busy());
+    QVERIFY(fix.controller.busy());
     QVERIFY(!fix.controller.unlocked());
 
     fix.backend->state->hold = false;
     fix.backend->state->gate.release();
     QTRY_COMPARE(fix.backend->state->completions.load(), 1);
-    QTest::qWait(100);
+    QTRY_VERIFY_WITH_TIMEOUT(!fix.controller.busy(), 8000);
     QCOMPARE(fix.spy.count(), finishedBefore);
     QVERIFY(!fix.controller.unlocked());
     QVERIFY(!fix.backend->state->unlocked);
@@ -590,17 +649,21 @@ void StoreUnlockControllerTest::realBackendDiscardLocksTheStore()
                                   QStringLiteral("access-token-fixture")));
     QVERIFY(storePtr->lock());
 
+    QSignalSpy stateSpy(&controller, &StoreUnlockController::stateChanged);
     const int readsBefore = storeCodec->reads.load();
     storeCodec->holdRead = true;
     QVERIFY(controller.unlock(kPassphrase));
     QTRY_COMPARE(storeCodec->reads.load(), readsBefore + 1);
     controller.cancel();
-    QVERIFY(!controller.busy());
+    QVERIFY(controller.busy());
 
+    const int statesBefore = stateSpy.count();
     storeCodec->holdRead = false;
     storeCodec->readGate.release();
-    QTRY_VERIFY_WITH_TIMEOUT(storePtr->isLocked(), 8000);
-    QTest::qWait(100);
+    QTRY_VERIFY_WITH_TIMEOUT(stateSpy.count() > statesBefore
+                                 && storePtr->isLocked()
+                                 && !controller.busy(),
+                             8000);
     QVERIFY(storePtr->isLocked());
     QVERIFY(!controller.unlocked());
 
