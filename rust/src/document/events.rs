@@ -2091,6 +2091,10 @@ mod tests {
             let client = server.client_builder().build().await;
             let room_id = RoomId::parse(ROOM).unwrap();
             let room = server.sync_joined_room(&client, &room_id).await;
+            assert_eq!(
+                room.latest_encryption_state().await.unwrap().is_encrypted(),
+                encrypted
+            );
 
             let worker = crate::document::worker::in_memory(7);
             let sink = WorkerSink::new(worker, &room, ROOT_NONCE.to_owned());
