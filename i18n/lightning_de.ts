@@ -10446,7 +10446,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../src/models/TimelineModel.cpp" line="+3997"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+3992"/>
         <source>Voice message</source>
         <translation>Sprachnachricht</translation>
     </message>
@@ -16669,14 +16669,14 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <location line="-688"/>
         <location line="+57"/>
         <location line="+628"/>
-        <location line="+5358"/>
-        <location line="+1150"/>
-        <location line="+82"/>
+        <location line="+5350"/>
+        <location line="+1076"/>
+        <location line="+93"/>
         <source>Video</source>
         <translation>Video</translation>
     </message>
     <message>
-        <location line="-7273"/>
+        <location line="-7202"/>
         <source>Voice message</source>
         <translation>Sprachnachricht</translation>
     </message>
@@ -16691,30 +16691,30 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <location line="+679"/>
         <location line="+4459"/>
         <location line="+468"/>
-        <location line="+854"/>
+        <location line="+805"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-6460"/>
+        <location line="-6411"/>
         <location line="+53"/>
         <location line="+625"/>
-        <location line="+5360"/>
+        <location line="+5352"/>
         <source>Image</source>
         <translation>Bild</translation>
     </message>
     <message>
-        <location line="-6037"/>
+        <location line="-6029"/>
         <location line="+681"/>
-        <location line="+5481"/>
-        <location line="+1323"/>
+        <location line="+5454"/>
+        <location line="+1279"/>
         <location line="+2"/>
         <location line="+29"/>
         <source>File</source>
         <translation>Datei</translation>
     </message>
     <message>
-        <location line="-7515"/>
+        <location line="-7444"/>
         <source>Attachment</source>
         <translation>Anhang</translation>
     </message>
@@ -16984,13 +16984,13 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     <message>
         <location line="+14"/>
         <location line="+3079"/>
-        <location line="+1373"/>
-        <location line="+1304"/>
+        <location line="+1324"/>
+        <location line="+1282"/>
         <source>Retry</source>
         <translation>Wiederholen</translation>
     </message>
     <message>
-        <location line="-5739"/>
+        <location line="-5668"/>
         <location line="+1614"/>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
@@ -17103,12 +17103,12 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+69"/>
-        <location line="+5170"/>
+        <location line="+5099"/>
         <source>Replies (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5158"/>
+        <location line="-5087"/>
         <location line="+1154"/>
         <source>View replies</source>
         <translation type="unfinished"></translation>
@@ -17450,7 +17450,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1227"/>
+        <location line="+1178"/>
         <source>Remove from the GIF picker</source>
         <translation>Aus der GIF-Auswahl entfernen</translation>
     </message>
@@ -17465,7 +17465,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1048"/>
+        <location line="+1026"/>
         <source>Updated %1</source>
         <translation>Aktualisiert %1</translation>
     </message>
@@ -17500,7 +17500,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Noch keine Position empfangen.</translation>
     </message>
     <message>
-        <location line="-5284"/>
+        <location line="-5213"/>
         <location line="+1245"/>
         <location line="+1173"/>
         <source>Delete</source>
@@ -17686,27 +17686,27 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>Vorschau nicht verfügbar</translation>
     </message>
     <message>
-        <location line="+672"/>
-        <location line="+1102"/>
+        <location line="+645"/>
+        <location line="+1058"/>
         <location line="+306"/>
         <source>Download %1</source>
         <translation>%1 herunterladen</translation>
     </message>
     <message>
-        <location line="-1407"/>
-        <location line="+1408"/>
+        <location line="-1363"/>
+        <location line="+1364"/>
         <source>file</source>
         <translation>Datei</translation>
     </message>
     <message>
-        <location line="-1407"/>
-        <location line="+1102"/>
+        <location line="-1363"/>
+        <location line="+1058"/>
         <location line="+309"/>
         <source>Download</source>
         <translation>Herunterladen</translation>
     </message>
     <message>
-        <location line="-913"/>
+        <location line="-891"/>
         <source>Media server unreachable — retrying in %1 min</source>
         <translation>Medienserver nicht erreichbar – neuer Versuch in %1 Min.</translation>
     </message>
@@ -17728,12 +17728,12 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
     </message>
     <message>
         <location line="+231"/>
-        <location line="+180"/>
+        <location line="+158"/>
         <source>video</source>
         <translation>Video</translation>
     </message>
     <message>
-        <location line="-164"/>
+        <location line="-142"/>
         <source>Replay %1</source>
         <translation>%1 erneut abspielen</translation>
     </message>
@@ -17748,7 +17748,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation>%1 abspielen</translation>
     </message>
     <message>
-        <location line="+114"/>
+        <location line="+92"/>
         <source>Resume from %1</source>
         <translation>Ab %1 fortsetzen</translation>
     </message>
@@ -28256,7 +28256,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
 <context>
     <name>RustTimeline</name>
     <message>
-        <location filename="../src/matrix/RustTimelineIngest.cpp" line="+502"/>
+        <location filename="../src/matrix/RustTimelineIngest.cpp" line="+496"/>
         <source>[unable to decrypt yet]</source>
         <translation>[noch nicht entschlüsselbar]</translation>
     </message>
@@ -37711,12 +37711,11 @@ Hinweis: Der Import von Schlüsseln verifiziert diese Sitzung nicht.</translatio
     </message>
     <message>
         <location line="+2"/>
-        <location line="+28"/>
         <source>Quote</source>
         <translation>Zitat</translation>
     </message>
     <message>
-        <location line="-26"/>
+        <location line="+2"/>
         <source>Underline</source>
         <translation>Unterstrichen</translation>
     </message>
@@ -37781,7 +37780,12 @@ Hinweis: Der Import von Schlüsseln verifiziert diese Sitzung nicht.</translatio
         <translation>Weiterleiten</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+2"/>
+        <source>Quote message</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>the emoji picker&apos;s skin-tone selector</source>
         <translation>die Hautfarbenauswahl der Emoji-Auswahl</translation>
     </message>
@@ -44110,7 +44114,7 @@ Vorgeschlagene Zielgruppe
 <context>
     <name>TimelineModel</name>
     <message>
-        <location filename="../src/models/TimelineModel.cpp" line="-2458"/>
+        <location filename="../src/models/TimelineModel.cpp" line="-2455"/>
         <source>%1 changed their display name from “%2” to “%3” and changed their avatar.</source>
         <translation>%1 hat den Anzeigenamen von „%2“ in „%3“ geändert und den Avatar geändert.</translation>
     </message>
@@ -44160,7 +44164,7 @@ Vorgeschlagene Zielgruppe
         <translation>%1 hat einen Anruf gestartet.</translation>
     </message>
     <message>
-        <location line="+1808"/>
+        <location line="+1806"/>
         <source>%1 is typing…</source>
         <translation>%1 schreibt …</translation>
     </message>
@@ -44175,7 +44179,7 @@ Vorgeschlagene Zielgruppe
         <translation>%1 Personen schreiben …</translation>
     </message>
     <message>
-        <location line="+273"/>
+        <location line="+272"/>
         <source>hidden spoiler</source>
         <translation type="unfinished"></translation>
     </message>

@@ -10432,7 +10432,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../src/models/TimelineModel.cpp" line="+3997"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+3992"/>
         <source>Voice message</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16783,13 +16783,13 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+14"/>
         <location line="+3079"/>
-        <location line="+1373"/>
-        <location line="+1304"/>
+        <location line="+1324"/>
+        <location line="+1282"/>
         <source>Retry</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5739"/>
+        <location line="-5668"/>
         <location line="+1614"/>
         <source>Cancel</source>
         <translation type="unfinished"></translation>
@@ -16989,12 +16989,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+238"/>
-        <location line="+5170"/>
+        <location line="+5099"/>
         <source>Replies (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5158"/>
+        <location line="-5087"/>
         <location line="+1154"/>
         <source>View replies</source>
         <translation type="unfinished"></translation>
@@ -17251,7 +17251,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1175"/>
+        <location line="+1126"/>
         <source>Remove from the GIF picker</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17286,7 +17286,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+114"/>
+        <location line="+92"/>
         <source>Resume from %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17377,7 +17377,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4999"/>
+        <location line="-4928"/>
         <location line="+1621"/>
         <source>Edit</source>
         <translation type="unfinished"></translation>
@@ -17419,20 +17419,20 @@ Signing out and signing in again is the only fix.</source>
         <location line="+679"/>
         <location line="+4459"/>
         <location line="+468"/>
-        <location line="+854"/>
+        <location line="+805"/>
         <source>GIF</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6460"/>
+        <location line="-6411"/>
         <location line="+53"/>
         <location line="+625"/>
-        <location line="+5360"/>
+        <location line="+5352"/>
         <source>Image</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6036"/>
+        <location line="-6028"/>
         <source>Attachment</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17728,21 +17728,21 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+672"/>
-        <location line="+1102"/>
+        <location line="+645"/>
+        <location line="+1058"/>
         <location line="+306"/>
         <source>Download %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1406"/>
-        <location line="+1102"/>
+        <location line="-1362"/>
+        <location line="+1058"/>
         <location line="+309"/>
         <source>Download</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-913"/>
+        <location line="-891"/>
         <source>Media server unreachable — retrying in %1 min</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17758,26 +17758,26 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6881"/>
+        <location line="-6832"/>
         <location line="+57"/>
         <location line="+628"/>
-        <location line="+5358"/>
-        <location line="+1150"/>
-        <location line="+82"/>
+        <location line="+5350"/>
+        <location line="+1076"/>
+        <location line="+93"/>
         <source>Video</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-163"/>
-        <location line="+180"/>
+        <location line="-141"/>
+        <location line="+158"/>
         <source>video</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7286"/>
+        <location line="-7215"/>
         <location line="+681"/>
-        <location line="+5481"/>
-        <location line="+1323"/>
+        <location line="+5454"/>
+        <location line="+1279"/>
         <location line="+2"/>
         <location line="+29"/>
         <source>File</source>
@@ -17804,8 +17804,8 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1350"/>
-        <location line="+1408"/>
+        <location line="-1306"/>
+        <location line="+1364"/>
         <source>file</source>
         <translation type="unfinished"></translation>
     </message>
@@ -28240,7 +28240,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>RustTimeline</name>
     <message>
-        <location filename="../src/matrix/RustTimelineIngest.cpp" line="+502"/>
+        <location filename="../src/matrix/RustTimelineIngest.cpp" line="+496"/>
         <source>[unable to decrypt yet]</source>
         <translation type="unfinished"></translation>
     </message>
@@ -37686,12 +37686,11 @@ Note: importing keys does not verify this session.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+28"/>
         <source>Quote</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-26"/>
+        <location line="+2"/>
         <source>Underline</source>
         <translation type="unfinished"></translation>
     </message>
@@ -37756,7 +37755,12 @@ Note: importing keys does not verify this session.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+2"/>
+        <source>Quote message</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>the emoji picker&apos;s skin-tone selector</source>
         <translation type="unfinished"></translation>
     </message>
@@ -44077,7 +44081,7 @@ Proposed audience
 <context>
     <name>TimelineModel</name>
     <message>
-        <location filename="../src/models/TimelineModel.cpp" line="-2458"/>
+        <location filename="../src/models/TimelineModel.cpp" line="-2455"/>
         <source>%1 changed their display name from “%2” to “%3” and changed their avatar.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -44127,7 +44131,7 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1808"/>
+        <location line="+1806"/>
         <source>%1 is typing…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -44142,7 +44146,7 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+273"/>
+        <location line="+272"/>
         <source>hidden spoiler</source>
         <translation type="unfinished"></translation>
     </message>

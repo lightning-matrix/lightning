@@ -10446,7 +10446,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../src/models/TimelineModel.cpp" line="+3997"/>
+        <location filename="../src/models/TimelineModel.cpp" line="+3992"/>
         <source>Voice message</source>
         <translation>Message vocal</translation>
     </message>
@@ -16797,13 +16797,13 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     <message>
         <location line="+14"/>
         <location line="+3079"/>
-        <location line="+1373"/>
-        <location line="+1304"/>
+        <location line="+1324"/>
+        <location line="+1282"/>
         <source>Retry</source>
         <translation>Réessayer</translation>
     </message>
     <message>
-        <location line="-5739"/>
+        <location line="-5668"/>
         <location line="+1614"/>
         <source>Cancel</source>
         <translation>Annuler</translation>
@@ -17003,12 +17003,12 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
     </message>
     <message>
         <location line="+238"/>
-        <location line="+5170"/>
+        <location line="+5099"/>
         <source>Replies (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5158"/>
+        <location line="-5087"/>
         <location line="+1154"/>
         <source>View replies</source>
         <translation type="unfinished"></translation>
@@ -17265,7 +17265,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Votre serveur le charge — jamais en direct</translation>
     </message>
     <message>
-        <location line="+1175"/>
+        <location line="+1126"/>
         <source>Remove from the GIF picker</source>
         <translation>Retirer du sélecteur de GIF</translation>
     </message>
@@ -17300,7 +17300,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Lire %1</translation>
     </message>
     <message>
-        <location line="+114"/>
+        <location line="+92"/>
         <source>Resume from %1</source>
         <translation>Reprendre à %1</translation>
     </message>
@@ -17391,7 +17391,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Aucune position reçue pour l’instant.</translation>
     </message>
     <message>
-        <location line="-4999"/>
+        <location line="-4928"/>
         <location line="+1621"/>
         <source>Edit</source>
         <translation>Modifier</translation>
@@ -17433,20 +17433,20 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <location line="+679"/>
         <location line="+4459"/>
         <location line="+468"/>
-        <location line="+854"/>
+        <location line="+805"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-6460"/>
+        <location line="-6411"/>
         <location line="+53"/>
         <location line="+625"/>
-        <location line="+5360"/>
+        <location line="+5352"/>
         <source>Image</source>
         <translation>Image</translation>
     </message>
     <message>
-        <location line="-6036"/>
+        <location line="-6028"/>
         <source>Attachment</source>
         <translation>Pièce jointe</translation>
     </message>
@@ -17742,21 +17742,21 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Aperçu indisponible</translation>
     </message>
     <message>
-        <location line="+672"/>
-        <location line="+1102"/>
+        <location line="+645"/>
+        <location line="+1058"/>
         <location line="+306"/>
         <source>Download %1</source>
         <translation>Télécharger %1</translation>
     </message>
     <message>
-        <location line="-1406"/>
-        <location line="+1102"/>
+        <location line="-1362"/>
+        <location line="+1058"/>
         <location line="+309"/>
         <source>Download</source>
         <translation>Télécharger</translation>
     </message>
     <message>
-        <location line="-913"/>
+        <location line="-891"/>
         <source>Media server unreachable — retrying in %1 min</source>
         <translation>Serveur média injoignable — nouvelle tentative dans %1 min</translation>
     </message>
@@ -17772,26 +17772,26 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Échec du chargement de l&apos;autocollant — cliquez pour réessayer</translation>
     </message>
     <message>
-        <location line="-6881"/>
+        <location line="-6832"/>
         <location line="+57"/>
         <location line="+628"/>
-        <location line="+5358"/>
-        <location line="+1150"/>
-        <location line="+82"/>
+        <location line="+5350"/>
+        <location line="+1076"/>
+        <location line="+93"/>
         <source>Video</source>
         <translation>Vidéo</translation>
     </message>
     <message>
-        <location line="-163"/>
-        <location line="+180"/>
+        <location line="-141"/>
+        <location line="+158"/>
         <source>video</source>
         <translation>vidéo</translation>
     </message>
     <message>
-        <location line="-7286"/>
+        <location line="-7215"/>
         <location line="+681"/>
-        <location line="+5481"/>
-        <location line="+1323"/>
+        <location line="+5454"/>
+        <location line="+1279"/>
         <location line="+2"/>
         <location line="+29"/>
         <source>File</source>
@@ -17818,8 +17818,8 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Échec de l&apos;enregistrement</translation>
     </message>
     <message>
-        <location line="-1350"/>
-        <location line="+1408"/>
+        <location line="-1306"/>
+        <location line="+1364"/>
         <source>file</source>
         <translation>fichier</translation>
     </message>
@@ -28256,7 +28256,7 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
 <context>
     <name>RustTimeline</name>
     <message>
-        <location filename="../src/matrix/RustTimelineIngest.cpp" line="+502"/>
+        <location filename="../src/matrix/RustTimelineIngest.cpp" line="+496"/>
         <source>[unable to decrypt yet]</source>
         <translation>[déchiffrement impossible pour l&apos;instant]</translation>
     </message>
@@ -37711,12 +37711,11 @@ Remarque : importer des clés ne vérifie pas cette session.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+28"/>
         <source>Quote</source>
         <translation>Citation</translation>
     </message>
     <message>
-        <location line="-26"/>
+        <location line="+2"/>
         <source>Underline</source>
         <translation>Souligner</translation>
     </message>
@@ -37781,7 +37780,12 @@ Remarque : importer des clés ne vérifie pas cette session.</translation>
         <translation>Transférer</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+2"/>
+        <source>Quote message</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>the emoji picker&apos;s skin-tone selector</source>
         <translation>le sélecteur de tons chair du sélecteur d&apos;emoji</translation>
     </message>
@@ -44110,7 +44114,7 @@ Audience proposée
 <context>
     <name>TimelineModel</name>
     <message>
-        <location filename="../src/models/TimelineModel.cpp" line="-2458"/>
+        <location filename="../src/models/TimelineModel.cpp" line="-2455"/>
         <source>%1 changed their display name from “%2” to “%3” and changed their avatar.</source>
         <translation>%1 a changé son nom affiché de « %2 » en « %3 » et a changé son avatar.</translation>
     </message>
@@ -44160,7 +44164,7 @@ Audience proposée
         <translation>%1 a démarré un appel.</translation>
     </message>
     <message>
-        <location line="+1808"/>
+        <location line="+1806"/>
         <source>%1 is typing…</source>
         <translation>%1 est en train d&apos;écrire…</translation>
     </message>
@@ -44175,7 +44179,7 @@ Audience proposée
         <translation>%1 personnes sont en train d&apos;écrire…</translation>
     </message>
     <message>
-        <location line="+273"/>
+        <location line="+272"/>
         <source>hidden spoiler</source>
         <translation type="unfinished"></translation>
     </message>
