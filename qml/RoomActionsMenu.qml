@@ -287,6 +287,39 @@ AppMenu {
         text: qsTr("Copy room link")
         onTriggered: root.copyRoomLink()
     }
+    function boundRoomShortcut() {
+        return (typeof app !== "undefined" && app && app.shortcuts
+                && root.roomId.length > 0)
+               ? app.shortcuts.sequenceForRoom(root.roomId) : ""
+    }
+    Connections {
+        target: root
+        function onAboutToShow() {
+            if (root.boundRoomShortcut() !== "")
+                app.shortcuts.setRoomShortcutName(root.roomId, root.roomName)
+        }
+    }
+    AppMenuItem {
+        objectName: "roomAssignShortcutItem"
+        visible: !root.isInvite && root.roomId.length > 0
+        enabled: visible
+        iconName: "keyboard"
+        text: qsTr("Assign keyboard shortcut…")
+        onTriggered: app.requestRoomShortcutCapture(root.roomId, root.roomName)
+    }
+    AppMenuItem {
+        objectName: "roomRemoveShortcutItem"
+        visible: {
+            if (typeof app !== "undefined" && app && app.shortcuts)
+                app.shortcuts.bindingRevision
+            return !root.isInvite && root.roomId.length > 0
+                   && root.boundRoomShortcut() !== ""
+        }
+        enabled: visible
+        iconName: "key"
+        text: qsTr("Remove keyboard shortcut")
+        onTriggered: app.shortcuts.removeRoomShortcut(root.roomId)
+    }
     AppMenuItem {
         objectName: "roomReportItem"
         visible: !root.isInvite && root.roomId.length > 0

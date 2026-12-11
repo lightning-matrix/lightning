@@ -139,6 +139,7 @@ GridLayout {
         Label {
             objectName: "shortcutName_" + row.actionId
             Layout.fillWidth: true
+            textFormat: Text.PlainText
             text: row.description
             color: AppTheme.stormText
             font.pixelSize: AppTheme.textBody
@@ -154,6 +155,7 @@ GridLayout {
                 objectName: "shortcutUsageHelp_" + row.actionId
                 width: parent ? parent.width : implicitWidth
                 wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
                 text: row.usageHelp
                 color: AppTheme.stormTextMuted
                 font.pixelSize: AppTheme.textMeta
@@ -167,6 +169,7 @@ GridLayout {
                 objectName: "shortcutConflict_" + row.actionId
                 width: parent ? parent.width : implicitWidth
                 wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
                 text: row.conflictsWith
                 color: AppTheme.stormDanger
                 font.pixelSize: AppTheme.textMeta
@@ -180,6 +183,7 @@ GridLayout {
                 objectName: "shortcutOverlap_" + row.actionId
                 width: parent ? parent.width : implicitWidth
                 wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
                 text: row.overlapNote
                 color: AppTheme.warning
                 font.pixelSize: AppTheme.textMeta
@@ -192,6 +196,7 @@ GridLayout {
             sourceComponent: Label {
                 width: parent ? parent.width : implicitWidth
                 wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
                 objectName: "shortcutShadow_" + row.actionId
                 text: row.shadowNote
                 color: AppTheme.stormTextMuted
@@ -220,6 +225,7 @@ GridLayout {
                 objectName: "shortcutCaptureError_" + row.actionId
                 width: parent ? parent.width : implicitWidth
                 wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
                 text: row.captureError
                 color: AppTheme.stormDanger
                 font.pixelSize: AppTheme.textMeta

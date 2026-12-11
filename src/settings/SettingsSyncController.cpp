@@ -1229,6 +1229,8 @@ QString SettingsSyncController::exportSettings(const QUrl &file)
         for (int row = 0; row < m_shortcuts->rowCount() && doc.shortcuts.size() < kMaxShortcuts; ++row) {
             const QModelIndex idx = m_shortcuts->index(row);
             const QString id = m_shortcuts->data(idx, ShortcutRegistry::IdRole).toString();
+            if (m_shortcuts->isRoomShortcutAction(id))
+                continue;
             const QString cur = m_shortcuts->sequenceFor(id);
             if (!id.isEmpty() && cur != m_shortcuts->defaultSequenceFor(id))
                 doc.shortcuts.insert(id, cur);

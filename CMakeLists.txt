@@ -7317,6 +7317,19 @@ if(BUILD_TESTING)
     set_tests_properties(composer-focus-shortcut-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # Per-account shortcuts that open a specific room: capture dialog,
+    # activation through the real shell, drop on leave, gone-room removal.
+    qt_add_executable(room-shortcut-qml-test
+        tests/RoomShortcutQmlTest.cpp
+    )
+    lightning_configure_qml_test(room-shortcut-qml-test)
+    target_include_directories(room-shortcut-qml-test PRIVATE src)
+    target_compile_definitions(room-shortcut-qml-test PRIVATE
+        QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
+    add_test(NAME room-shortcut-qml COMMAND room-shortcut-qml-test)
+    set_tests_properties(room-shortcut-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # Runtime keyboard accessibility gate: compose, reply, edit, search,
     # navigation, Settings and a call join/leave complete with key events
     # alone on the real shell.

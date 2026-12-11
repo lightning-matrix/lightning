@@ -11,6 +11,8 @@
 #include <QVariantMap>
 #include <QWindow>
 
+#include <algorithm>
+
 #if defined(LIGHTNING_HAVE_QPA_KEYMAPPER)
 #include <QtGui/private/qguiapplication_p.h>
 #include <qpa/qplatformintegration.h>
@@ -192,15 +194,26 @@ bool isFocusOrNavigationKey(const QKeySequence &seq)
     }
 }
 
+bool isRoomShortcutId(const QString &actionId)
+{
+    return actionId.startsWith(QStringLiteral("room.open."));
+}
+
+QString roomIdOfAction(const QString &actionId)
+{
+    return actionId.mid(QStringLiteral("room.open.").size());
+}
+
 }
 
 QString ShortcutRegistry::blockingReservedOwner(const QString &portable,
-                                                ActionContext context,
-                                                const QString &actionId) const
+                                                const Action &action) const
 {
     const QString owner = reservedOwner(portable);
     if (owner.isEmpty())
         return {};
+    const ActionContext context = action.context;
+    const QString &actionId = action.id;
     if (context == MessageSelectionContext
         && (portable == QStringLiteral("R") || portable == QStringLiteral("T")
             || portable == QStringLiteral("E")
@@ -229,7 +242,7 @@ QString ShortcutRegistry::blockingReservedOwner(const QString &portable,
         if (context == GlobalContext && actionId == QStringLiteral("thread.close"))
             return {};
     }
-    if (const Action *action = find(actionId); action && popupReserved(portable, *action))
+    if (popupReserved(portable, action))
         return {};
     return owner;
 }
@@ -497,6 +510,7 @@ void ShortcutRegistry::retranslate()
     // English for the life of the process.
     beginResetModel();
     buildTables();
+    appendRoomActions();
     endResetModel();
     reload();
 }
@@ -905,6 +919,25 @@ void ShortcutRegistry::buildTables()
         if (!portable.isEmpty())
             r.sequence = portable;
     }
+    m_builtinCount = static_cast<int>(m_actions.size());
+}
+
+ShortcutRegistry::Action ShortcutRegistry::roomActionFor(const QString &roomId,
+                                                        const QString &roomName) const
+{
+    Action action;
+    action.id = QStringLiteral("room.open.") + roomId;
+    action.category = tr("Rooms");
+    action.description =
+        tr("Open %1").arg(roomName.isEmpty() ? roomId : roomName);
+    action.context = GlobalContext;
+    return action;
+}
+
+void ShortcutRegistry::appendRoomActions()
+{
+    for (const QString &roomId : m_roomIds)
+        m_actions.append(roomActionFor(roomId, m_roomNames.value(roomId)));
 }
 
 int ShortcutRegistry::rowCount(const QModelIndex &parent) const
@@ -1040,6 +1073,9 @@ QString ShortcutRegistry::storedOverride(const QString &actionId) const
 {
     if (!m_settings)
         return {};
+    if (isRoomShortcutId(actionId))
+        return normalize(
+            m_settings->roomShortcutBindings().value(roomIdOfAction(actionId)).toString());
     return normalize(m_settings->shortcutSequence(actionId));
 }
 
@@ -1210,6 +1246,14 @@ QString ShortcutRegistry::validationError(const QString &actionId,
     const Action *action = find(actionId);
     if (!action)
         return tr("Unknown action.");
+    return validationErrorForAction(*action, sequence);
+}
+
+QString ShortcutRegistry::validationErrorForAction(const Action &actionRef,
+                                                   const QString &sequence) const
+{
+    const Action *action = &actionRef;
+    const QString &actionId = actionRef.id;
 
     const QString portable = normalize(sequence);
     if (portable.isEmpty())
@@ -1243,6 +1287,10 @@ QString ShortcutRegistry::validationError(const QString &actionId,
         return tr("Use a single key combination for message selection.");
     if (menuOnly && seq.count() != 1)
         return tr("Use a single key combination for the message menu.");
+    if (isRoomShortcutId(actionId) && !hasCommandModifier(seq)) {
+        return tr("Use Ctrl, Alt or Super for a room shortcut, so it cannot "
+                  "fire while you are typing or moving through the lists.");
+    }
     const bool globalKey = action->context == GlobalContext && isSingleBareKey(seq);
     if (globalKey && isNavigationOrEditingKey(combo.key())) {
         return tr("%1 moves focus, navigates or edits text, so it cannot be a "
@@ -1284,7 +1332,7 @@ QString ShortcutRegistry::validationError(const QString &actionId,
             .arg(portable);
     }
 
-    const QString owner = blockingReservedOwner(portable, action->context, actionId);
+    const QString owner = blockingReservedOwner(portable, *action);
     if (!owner.isEmpty()) {
         return tr("%1 is already used for %2. Two shortcuts on one key make "
                   "Qt fire neither of them.")
@@ -1323,6 +1371,10 @@ QString ShortcutRegistry::setBinding(const QString &actionId,
         return tr("Unknown action.");
 
     const QString portable = normalize(sequence);
+    if (isRoomShortcutId(actionId)) {
+        const QString roomId = roomIdOfAction(actionId);
+        return setRoomShortcut(roomId, m_roomNames.value(roomId), portable);
+    }
     if (portable == normalize(action->defaultSequence)) {
         m_settings->clearShortcutSequence(actionId);
     } else {
@@ -1334,6 +1386,10 @@ QString ShortcutRegistry::setBinding(const QString &actionId,
 
 QString ShortcutRegistry::resetToDefault(const QString &actionId)
 {
+    if (isRoomShortcutId(actionId)) {
+        removeRoomShortcut(roomIdOfAction(actionId));
+        return {};
+    }
     const Action *action = find(actionId);
     if (!m_settings || !action)
         return {};
@@ -1352,7 +1408,78 @@ void ShortcutRegistry::resetAll()
         return;
     for (const Action &a : m_actions)
         m_settings->clearShortcutSequence(a.id);
+    m_settings->clearAllRoomShortcuts();
     reload();
+}
+
+QString ShortcutRegistry::roomShortcutActionId(const QString &roomId) const
+{
+    return QStringLiteral("room.open.") + roomId;
+}
+
+bool ShortcutRegistry::isRoomShortcutAction(const QString &actionId) const
+{
+    return isRoomShortcutId(actionId);
+}
+
+QString ShortcutRegistry::sequenceForRoom(const QString &roomId) const
+{
+    return sequenceFor(roomShortcutActionId(roomId));
+}
+
+QString ShortcutRegistry::roomShortcutName(const QString &roomId) const
+{
+    const QString name = m_roomNames.value(roomId);
+    return name.isEmpty() ? roomId : name;
+}
+
+QString ShortcutRegistry::setRoomShortcut(const QString &roomId,
+                                          const QString &roomName,
+                                          const QString &sequence)
+{
+    if (roomId.isEmpty() || !m_settings)
+        return tr("Unknown action.");
+    if (sequence.trimmed().isEmpty()) {
+        removeRoomShortcut(roomId);
+        return {};
+    }
+    const Action *existing = find(roomShortcutActionId(roomId));
+    const Action temp = roomActionFor(roomId, roomName);
+    const Action &action = existing ? *existing : temp;
+    const QString error = validationErrorForAction(action, sequence);
+    if (!error.isEmpty())
+        return error;
+    m_settings->setRoomShortcut(roomId, roomName, normalize(sequence));
+    reload();
+    return {};
+}
+
+void ShortcutRegistry::removeRoomShortcut(const QString &roomId)
+{
+    if (roomId.isEmpty() || !m_settings)
+        return;
+    m_settings->clearRoomShortcut(roomId);
+    reload();
+}
+
+void ShortcutRegistry::setRoomShortcutName(const QString &roomId,
+                                           const QString &roomName)
+{
+    if (roomId.isEmpty() || !m_settings || !m_roomIds.contains(roomId))
+        return;
+    if (m_roomNames.value(roomId) == roomName)
+        return;
+    m_settings->setRoomShortcutName(roomId, roomName);
+    m_roomNames.insert(roomId, roomName);
+    const QString actionId = roomShortcutActionId(roomId);
+    for (int i = 0; i < m_actions.size(); ++i) {
+        if (m_actions.at(i).id == actionId) {
+            m_actions[i].description = roomActionFor(roomId, roomName).description;
+            Q_EMIT dataChanged(index(i), index(i));
+            break;
+        }
+    }
+    Q_EMIT bindingsChanged();
 }
 
 QStringList ShortcutRegistry::categories() const
@@ -1411,7 +1538,7 @@ QString ShortcutRegistry::conflictNote(int row) const
     const QString mine = m_resolved.at(row);
     if (mine.isEmpty())
         return {};
-    const QString owner = blockingReservedOwner(mine, a.context, a.id);
+    const QString owner = blockingReservedOwner(mine, a);
     if (!owner.isEmpty())
         return tr("Also used for %1 — neither will work.").arg(owner);
     for (int i = 0; i < m_actions.size(); ++i) {
@@ -1565,6 +1692,34 @@ void ShortcutRegistry::announceAll()
 
 void ShortcutRegistry::reload()
 {
+    QStringList roomIds;
+    QHash<QString, QString> roomNames;
+    if (m_settings) {
+        const QVariantMap bindings = m_settings->roomShortcutBindings();
+        const QVariantMap names = m_settings->roomShortcutNames();
+        for (auto it = names.constBegin(); it != names.constEnd(); ++it)
+            roomNames.insert(it.key(), it.value().toString());
+        for (auto it = bindings.constBegin(); it != bindings.constEnd(); ++it) {
+            if (!normalize(it.value().toString()).isEmpty())
+                roomIds.append(it.key());
+        }
+        std::sort(roomIds.begin(), roomIds.end(),
+                  [&roomNames](const QString &a, const QString &b) {
+                      const QString na = roomNames.value(a, a);
+                      const QString nb = roomNames.value(b, b);
+                      return na != nb ? na < nb : a < b;
+                  });
+    }
+    const bool countChanged =
+        m_builtinCount + static_cast<int>(roomIds.size())
+        != static_cast<int>(m_actions.size());
+    if (countChanged)
+        beginResetModel();
+    m_actions.resize(m_builtinCount);
+    m_roomIds = roomIds;
+    m_roomNames = roomNames;
+    appendRoomActions();
+
     const qsizetype n = m_actions.size();
     m_resolved.resize(n);
     m_custom.resize(n);
@@ -1591,6 +1746,9 @@ void ShortcutRegistry::reload()
     }
     recomputeSummary();
     ++m_revision;
-    announceAll();
+    if (countChanged)
+        endResetModel();
+    else
+        announceAll();
     Q_EMIT bindingsChanged();
 }

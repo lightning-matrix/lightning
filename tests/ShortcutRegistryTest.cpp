@@ -64,6 +64,12 @@ bool allowsUnboundDefault(const QString &id, int context)
            || id == QStringLiteral("dialog.activate")
            || id == QStringLiteral("dialog.submit");
 }
+
+bool saveTestAccount(SettingsManager &settings, const QString &userId)
+{
+    return settings.saveSession(QStringLiteral("https://example.invalid"), userId,
+                                QStringLiteral("DEV"), QString());
+}
 }
 
 class ShortcutRegistryTest : public QObject
@@ -616,6 +622,195 @@ private Q_SLOTS:
         QCOMPARE(restored.resetToDefault(QStringLiteral("settings.nextPage")), QString());
         QVERIFY(restored.sequenceFor(QStringLiteral("settings.nextPage")).isEmpty());
         QCOMPARE(ShortcutRegistry::normalize(QStringLiteral("Shift+Backtab")), QStringLiteral("Shift+Tab"));
+    }
+
+    void roomShortcutAssignsPersistsAndRemovesPerAccount()
+    {
+        SettingsManager settings;
+        const QString alice = QStringLiteral("@alice:one.example");
+        QVERIFY(saveTestAccount(settings, alice));
+        settings.setActiveAccountUserId(alice);
+        ShortcutRegistry registry(&settings);
+        const QString room = QStringLiteral("!savedthings:one.example");
+        const QString id = registry.roomShortcutActionId(room);
+        QCOMPARE(id, QStringLiteral("room.open.!savedthings:one.example"));
+        QVERIFY(registry.isRoomShortcutAction(id));
+        QVERIFY(!registry.isRoomShortcutAction(QStringLiteral("app.quit")));
+        QCOMPARE(registry.sequenceForRoom(room), QString());
+        QCOMPARE(registry.conflictCount(), 0);
+
+        QCOMPARE(registry.setRoomShortcut(room, QStringLiteral("Saved things"),
+                                          QStringLiteral("Ctrl+Alt+1")), QString());
+        QCOMPARE(registry.sequenceForRoom(room), QStringLiteral("Ctrl+Alt+1"));
+        QCOMPARE(registry.sequenceFor(id), QStringLiteral("Ctrl+Alt+1"));
+        QCOMPARE(registry.actionForSequence(QStringLiteral("Ctrl+Alt+1")), id);
+        QCOMPARE(registry.descriptionFor(id), QStringLiteral("Open Saved things"));
+        QCOMPARE(roleFor(registry, id, ShortcutRegistry::ContextRole),
+                 QString::number(int(ShortcutRegistry::GlobalContext)));
+        QVERIFY(registry.categories().contains(registry.categoryFor(id)));
+        QCOMPARE(registry.conflictCount(), 0);
+
+        {
+            ShortcutRegistry reopened(&settings);
+            QCOMPARE(reopened.sequenceForRoom(room), QStringLiteral("Ctrl+Alt+1"));
+            QCOMPARE(reopened.descriptionFor(id),
+                     QStringLiteral("Open Saved things"));
+        }
+
+        QCOMPARE(registry.setRoomShortcut(room, QStringLiteral("Saved things"),
+                                          QString()), QString());
+        QCOMPARE(registry.sequenceForRoom(room), QString());
+        QCOMPARE(roleFor(registry, id, ShortcutRegistry::IdRole),
+                 QStringLiteral("<no such action>"));
+    }
+
+    void roomShortcutRefusesModifierLessReservedAndConflictingKeys()
+    {
+        SettingsManager settings;
+        const QString alice = QStringLiteral("@alice:one.example");
+        QVERIFY(saveTestAccount(settings, alice));
+        settings.setActiveAccountUserId(alice);
+        ShortcutRegistry registry(&settings);
+        const QString room = QStringLiteral("!savedthings:one.example");
+
+        QVERIFY(!registry.setRoomShortcut(room, QStringLiteral("Saved things"),
+                                          QStringLiteral("A")).isEmpty());
+        QVERIFY(!registry.setRoomShortcut(room, QStringLiteral("Saved things"),
+                                          QStringLiteral("F5")).isEmpty());
+        QVERIFY(!registry.setRoomShortcut(room, QStringLiteral("Saved things"),
+                                          QStringLiteral("Esc")).isEmpty());
+        QCOMPARE(registry.sequenceForRoom(room), QString());
+
+        QCOMPARE(registry.setBinding(QStringLiteral("nav.quickSwitcher"),
+                                     QStringLiteral("Ctrl+Alt+9")), QString());
+        const QString refused = registry.setRoomShortcut(
+            room, QStringLiteral("Saved things"), QStringLiteral("Ctrl+Alt+9"));
+        QVERIFY2(refused.contains(QStringLiteral("already used for")),
+                 qPrintable(refused));
+        QVERIFY2(refused.contains(QStringLiteral("Open the quick switcher")),
+                 qPrintable(refused));
+        QCOMPARE(registry.sequenceForRoom(room), QString());
+
+        QCOMPARE(registry.setRoomShortcut(room, QStringLiteral("Saved things"),
+                                          QStringLiteral("Ctrl+Alt+1")), QString());
+        const QString other = QStringLiteral("!otherroom:one.example");
+        const QString roomVsRoom = registry.setRoomShortcut(
+            other, QStringLiteral("Other room"), QStringLiteral("Ctrl+Alt+1"));
+        QVERIFY2(roomVsRoom.contains(QStringLiteral("Open Saved things")),
+                 qPrintable(roomVsRoom));
+        QCOMPARE(registry.sequenceForRoom(other), QString());
+
+        // A built-in holding the key only by default yields, and says so.
+        const QString taker = QStringLiteral("!taker:one.example");
+        QCOMPARE(registry.setRoomShortcut(taker, QStringLiteral("Taker room"),
+                                          QStringLiteral("Ctrl+B")), QString());
+        QCOMPARE(registry.sequenceFor(QStringLiteral("shell.toggleRoomList")),
+                 QString());
+        QVERIFY(roleFor(registry, QStringLiteral("shell.toggleRoomList"),
+                        ShortcutRegistry::OverlapNoteRole)
+                    .contains(QStringLiteral("Open Taker room")));
+
+        // Alt+V is reserved only while the emoji picker popup is open,
+        // which blocks window shortcuts, so a first-time room binding may
+        // take it and the row says so.
+        const QString popupRoom = QStringLiteral("!popuproom:one.example");
+        QCOMPARE(registry.setRoomShortcut(popupRoom, QStringLiteral("Popup room"),
+                                          QStringLiteral("Alt+V")), QString());
+        QCOMPARE(registry.sequenceForRoom(popupRoom), QStringLiteral("Alt+V"));
+        QVERIFY2(roleFor(registry, registry.roomShortcutActionId(popupRoom),
+                         ShortcutRegistry::OverlapNoteRole)
+                     .contains(QStringLiteral("emoji picker")),
+                 qPrintable(roleFor(registry,
+                                    registry.roomShortcutActionId(popupRoom),
+                                    ShortcutRegistry::OverlapNoteRole)));
+        QCOMPARE(registry.conflictCount(), 0);
+    }
+
+    void roomShortcutsSwapWithAccountAndDropWithRemovalAndReset()
+    {
+        SettingsManager settings;
+        const QString alice = QStringLiteral("@alice:one.example");
+        const QString bob = QStringLiteral("@bob:one.example");
+        QVERIFY(saveTestAccount(settings, alice));
+        QVERIFY(saveTestAccount(settings, bob));
+        const QString room = QStringLiteral("!savedthings:one.example");
+        const QString id = QStringLiteral("room.open.!savedthings:one.example");
+
+        settings.setActiveAccountUserId(alice);
+        ShortcutRegistry registry(&settings);
+        QCOMPARE(registry.setRoomShortcut(room, QStringLiteral("Saved things"),
+                                          QStringLiteral("Ctrl+Alt+1")), QString());
+
+        settings.setActiveAccountUserId(bob);
+        registry.reload();
+        QCOMPARE(registry.sequenceForRoom(room), QString());
+        QCOMPARE(registry.setRoomShortcut(room, QStringLiteral("Saved things"),
+                                          QStringLiteral("Ctrl+Alt+2")), QString());
+        QCOMPARE(registry.sequenceForRoom(room), QStringLiteral("Ctrl+Alt+2"));
+
+        settings.setActiveAccountUserId(alice);
+        registry.reload();
+        QCOMPARE(registry.sequenceForRoom(room), QStringLiteral("Ctrl+Alt+1"));
+
+        QSettings raw;
+        raw.sync();
+        QVERIFY(!raw.contains(QStringLiteral("shortcuts/rooms/bindings")));
+
+        QCOMPARE(registry.resetToDefault(id), QString());
+        QCOMPARE(registry.sequenceForRoom(room), QString());
+
+        QCOMPARE(registry.setRoomShortcut(room, QStringLiteral("Saved things"),
+                                          QStringLiteral("Ctrl+Alt+3")), QString());
+        registry.resetAll();
+        QCOMPARE(registry.sequenceForRoom(room), QString());
+
+        QCOMPARE(registry.setRoomShortcut(room, QStringLiteral("Saved things"),
+                                          QStringLiteral("Ctrl+Alt+4")), QString());
+        QVERIFY(settings.clearSessionForAccount(alice));
+        QVERIFY(saveTestAccount(settings, alice));
+        settings.setActiveAccountUserId(alice);
+        registry.reload();
+        QCOMPARE(registry.sequenceForRoom(room), QString());
+    }
+
+    void settingsOutlineAndSearchListBoundRooms()
+    {
+        SettingsManager settings;
+        const QString alice = QStringLiteral("@alice:one.example");
+        QVERIFY(saveTestAccount(settings, alice));
+        settings.setActiveAccountUserId(alice);
+        ShortcutRegistry registry(&settings);
+        const QString room = QStringLiteral("!savedthings:one.example");
+        QCOMPARE(registry.setRoomShortcut(room, QStringLiteral("Saved things"),
+                                          QStringLiteral("Ctrl+Alt+5")), QString());
+
+        const QString category = registry.categoryFor(
+            registry.roomShortcutActionId(room));
+        QVERIFY(!category.isEmpty());
+        bool inOutline = false;
+        for (const QVariant &entry : registry.categoryOutline()) {
+            if (entry.toMap().value(QStringLiteral("label")).toString() == category)
+                inOutline = true;
+        }
+        QVERIFY(inOutline);
+
+        bool inSearch = false;
+        for (const QVariant &entry : registry.searchEntries()) {
+            const QVariantMap map = entry.toMap();
+            if (map.value(QStringLiteral("id")).toString()
+                == registry.roomShortcutActionId(room)) {
+                inSearch = true;
+                QCOMPARE(map.value(QStringLiteral("description")).toString(),
+                         QStringLiteral("Open Saved things"));
+                QCOMPARE(map.value(QStringLiteral("sequence")).toString(),
+                         QStringLiteral("Ctrl+Alt+5"));
+                QCOMPARE(map.value(QStringLiteral("category")).toString(), category);
+            }
+        }
+        QVERIFY(inSearch);
+
+        registry.removeRoomShortcut(room);
+        QCOMPARE(registry.sequenceForRoom(room), QString());
     }
 
     void initTestCase()
