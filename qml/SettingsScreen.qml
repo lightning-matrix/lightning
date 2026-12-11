@@ -12,6 +12,8 @@ Item {
     // alive across opens. An armed destructive confirmation is cleared too, or
     // coming back later would turn a two-press action into one.
     function forgetTransientBackupState() {
+        if (storeUnlockDialogItem)
+            storeUnlockDialogItem.wipe()
         if (app.backup)
             app.backup.dismissRecoveryKey()
         if (root.backupCardRef)
@@ -923,6 +925,10 @@ Item {
           keywords: QT_TR_NOOP("recovery bundle room keys backup restore passphrase encrypted history"),
           section: "privacy", breadcrumb: qsTr("Privacy & security · Recovery bundle"),
           anchor: "recoveryBundleCard" },
+        { title: qsTr("Local storage passphrase"),
+          keywords: QT_TR_NOOP("storage passphrase vault unlock enroll keyringless encrypted local"),
+          section: "privacy", breadcrumb: qsTr("Privacy & security · Local storage"),
+          anchor: "storeUnlockCard" },
 
         { title: qsTr("About"), keywords: QT_TR_NOOP("about version license"),
           section: "about", breadcrumb: qsTr("About"),
@@ -1251,6 +1257,8 @@ Item {
               anchors: ["cryptoHealthSummary", "privacyStorageFactsCard"] },
             { label: qsTr("Recovery key"),
               anchors: ["recoveryKeyCard", "recoveryEntry"] },
+            { label: qsTr("Local storage passphrase"),
+              anchors: ["storeUnlockCard"] },
         ],
     })
     function outlineEntries(sectionKey) {
@@ -12346,6 +12354,86 @@ Item {
                         }
 
                         SettingsRecoveryBundleCard {}
+
+                        SettingsCard {
+                            id: storeUnlockCard
+                            objectName: "storeUnlockCard"
+                            readonly property var storeUnlock:
+                                (typeof app !== "undefined" && app && app.storeUnlock)
+                                ? app.storeUnlock : null
+                            readonly property string storeMode:
+                                storeUnlock === null || !storeUnlock.available ? ""
+                                : !storeUnlock.vaultExists ? "enroll"
+                                : storeUnlock.unlocked ? "change" : "unlock"
+                            ColumnLayout {
+                                width: parent.width
+                                spacing: AppTheme.spacing8
+                                Label {
+                                    text: qsTr("Local storage passphrase")
+                                    color: AppTheme.stormTextSecondary
+                                    font.pixelSize: AppTheme.settingsOptionSize
+                                    font.weight: AppTheme.weightStrong
+                                }
+                                Label {
+                                    objectName: "storeUnlockStatus"
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    textFormat: Text.PlainText
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    text: {
+                                        var unlock = storeUnlockCard.storeUnlock
+                                        if (unlock === null || !unlock.available)
+                                            return qsTr("Passphrase storage is not available in this build.")
+                                        if (!unlock.vaultExists)
+                                            return qsTr("No passphrase vault for this account yet. "
+                                                        + "If your system has a secure credential store "
+                                                        + "(keyring), using it is recommended; a "
+                                                        + "passphrase vault is the alternative for "
+                                                        + "systems without one.")
+                                        return unlock.unlocked
+                                               ? qsTr("A passphrase vault protects this account's "
+                                                      + "local secrets and is unlocked.")
+                                               : qsTr("A passphrase vault protects this account's "
+                                                      + "local secrets and is locked.")
+                                    }
+                                    Accessible.name: text
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    textFormat: Text.PlainText
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    visible: storeUnlockCard.storeMode === "enroll"
+                                    color: AppTheme.stormDanger
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    text: qsTr("If you forget the passphrase, the local data it "
+                                               + "protects may become unreadable.")
+                                }
+                                AppButton {
+                                    storm: true
+                                    kind: "primary"
+                                    objectName: "storeUnlockOpenButton"
+                                    Layout.alignment: Qt.AlignLeft
+                                    text: storeUnlockCard.storeMode === "enroll"
+                                          ? qsTr("Set a passphrase…")
+                                          : storeUnlockCard.storeMode === "change"
+                                            ? qsTr("Change passphrase…")
+                                            : qsTr("Unlock with passphrase…")
+                                    Accessible.name: text
+                                    enabled: storeUnlockCard.storeMode.length > 0
+                                             && app.loggedIn
+                                    onClicked: storeUnlockDialogItem.openFor(
+                                                   storeUnlockCard.storeMode)
+                                }
+                            }
+                            StoreUnlockDialog {
+                                id: storeUnlockDialogItem
+                            }
+                        }
 
                         SettingsCard {
                             visible: app.backendName === "rust"
