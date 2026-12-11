@@ -116,6 +116,8 @@ mod sendrecovery;
 mod outbox;
 #[cfg_attr(not(test), allow(dead_code))]
 mod secretenvelope;
+#[cfg_attr(not(test), allow(dead_code))]
+mod archive;
 mod secretvault;
 mod vaultffi;
 mod sessiontokens;

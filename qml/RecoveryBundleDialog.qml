@@ -76,6 +76,8 @@ AppDialog {
     }
 
     function resetDialog() {
+        saveDialog.discardSelection()
+        openDialog.discardSelection()
         allRooms = true
         selectedRooms = []
         includeSettings = true
@@ -188,6 +190,11 @@ AppDialog {
         wipe()
     }
 
+    onAboutToHide: {
+        saveDialog.discardSelection()
+        openDialog.discardSelection()
+    }
+
     onClosed: {
         wipe()
         fileError = ""
@@ -199,10 +206,8 @@ AppDialog {
         target: (typeof app !== "undefined" && app) ? app.accounts : null
         ignoreUnknownSignals: true
         function onActiveUserIdChanged() {
-            root.wipe()
-            root.previewShown = false
-            root.restorePreviewReady = false
-            root.fileError = ""
+            root.resetDialog()
+            root.close()
             if (root.bundle)
                 root.bundle.clear()
             if (root.restore)

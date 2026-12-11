@@ -5,6 +5,7 @@
 #include <QFileInfo>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
+#include <QQmlContext>
 #include <QQmlEngine>
 #include <QQmlProperty>
 #include <QQuickItem>
@@ -353,6 +354,35 @@ QtObject {
 }
 )";
 
+const char *kLegacyImportAppFake = R"(
+import QtQml
+QtObject {
+    property bool loggedIn: true
+    property string roomKeyImportState: ""
+    property int roomKeyImportImportedCount: 0
+    property int roomKeyImportTotalCount: 0
+    property int roomKeyImportAffectedRoomCount: 0
+    property string roomKeyImportLastMessage: ""
+    property url lastImportUrl: ""
+    property string lastImportPassphrase: ""
+    property QtObject accounts: QtObject {
+        property string activeUserId: "account-a"
+    }
+    property QtObject files: QtObject {
+        property int nextRequestId: 0
+        signal finished(int id, bool ok, var urls, string filter)
+        function open(options) { return ++nextRequestId }
+    }
+    function finishChoosing(id, url) { files.finished(id, true, [url], "") }
+    function switchAccount() { accounts.activeUserId = "account-b" }
+    function defaultFileDialogFolder() { return "" }
+    function importRoomKeys(url, passphrase) {
+        lastImportUrl = url
+        lastImportPassphrase = passphrase
+    }
+}
+)";
+
 const char *kDialogWindow = R"(
 import QtQuick
 import QtQuick.Window
@@ -581,6 +611,105 @@ private Q_SLOTS:
                  settingsResult->property("text").toString());
         QCOMPARE(accessibleName(overall),
                  overall->property("text").toString());
+
+        restore->setProperty("keyState", QStringLiteral("failed"));
+        restore->setProperty(
+            "keyMessage",
+            QStringLiteral("The passphrase is incorrect or the key export is corrupted."));
+        restore->setProperty("settingsState", QStringLiteral("skipped"));
+        restore->setProperty(
+            "settingsMessage",
+            QStringLiteral("The passphrase is incorrect, so portable settings "
+                           "were not changed."));
+        restore->setProperty("state", QStringLiteral("failed"));
+        restore->setProperty(
+            "message",
+            QStringLiteral("The passphrase is incorrect or the key export is corrupted."));
+        QVERIFY(settingsResult->property("text").toString().contains(
+            QStringLiteral("portable settings were not changed")));
+        QCOMPARE(accessibleName(settingsResult),
+                 settingsResult->property("text").toString());
+    }
+
+    void legacyImportPanelDropsThePreviousAccountsResultOnAccountChange()
+    {
+        QQmlApplicationEngine engine;
+        QObject *fakeApp = createFake(&engine, QByteArray(kLegacyImportAppFake));
+        QVERIFY(fakeApp);
+        engine.rootContext()->setContextProperty(QStringLiteral("app"), fakeApp);
+
+        QSignalSpy created(&engine, &QQmlApplicationEngine::objectCreated);
+        engine.loadFromModule(QStringLiteral("MatrixClient"),
+                              QStringLiteral("RoomKeyImportPanel"));
+        if (created.isEmpty())
+            QVERIFY(created.wait(8000));
+        QObject *panel = engine.rootObjects().value(0);
+        QVERIFY(panel);
+        QObject *status = panel->findChild<QObject *>(
+            QStringLiteral("roomKeyImportStatus"));
+        QObject *fileName = panel->findChild<QObject *>(
+            QStringLiteral("roomKeyImportFileName"));
+        QObject *chooser = panel->findChild<QObject *>(
+            QStringLiteral("roomKeyImportFileDialog"));
+        QVERIFY(status);
+        QVERIFY(fileName);
+        QVERIFY(chooser);
+
+        fakeApp->setProperty("roomKeyImportImportedCount", 5);
+        fakeApp->setProperty("roomKeyImportAffectedRoomCount", 2);
+        fakeApp->setProperty("roomKeyImportState", QStringLiteral("done"));
+        QVERIFY(QMetaObject::invokeMethod(fakeApp, "roomKeyImportStateChanged"));
+        QTRY_VERIFY(status->property("text").toString().contains(
+            QStringLiteral("Room-key import complete")));
+
+        panel->setProperty("selectedFileUrl",
+                           QUrl::fromLocalFile(QStringLiteral(
+                               "/tmp/account-a-keys.txt")));
+        panel->setProperty("selectedFileName",
+                           QStringLiteral("account-a-keys.txt"));
+        QCOMPARE(fileName->property("text").toString(),
+                 QStringLiteral("account-a-keys.txt"));
+        QVERIFY(QMetaObject::invokeMethod(chooser, "open"));
+        QCOMPARE(chooser->property("requestId").toInt(), 1);
+
+        fakeApp->setProperty("roomKeyImportState", QString());
+        QVERIFY(QMetaObject::invokeMethod(fakeApp, "roomKeyImportStateChanged"));
+        QTRY_COMPARE(status->property("text").toString(), QString());
+        QCOMPARE(panel->property("selectedFileName").toString(), QString());
+        QVERIFY(panel->property("selectedFileUrl").toUrl().isEmpty());
+        QCOMPARE(fileName->property("text").toString(),
+                 QStringLiteral("(no file selected)"));
+        QVERIFY(QMetaObject::invokeMethod(fakeApp, "finishChoosing",
+            Q_ARG(QVariant, QVariant(1)), Q_ARG(QVariant, QVariant(QUrl::fromLocalFile(
+                QStringLiteral("/tmp/late-a-keys.txt"))))));
+        QVERIFY(panel->property("selectedFileUrl").toUrl().isEmpty());
+    }
+
+    void recoveryBundleIgnoresAChooserReplyFromThePreviousAccount()
+    {
+        QQmlApplicationEngine engine;
+        QObject *fakeApp = createFake(&engine, QByteArray(kLegacyImportAppFake));
+        QVERIFY(fakeApp);
+        engine.rootContext()->setContextProperty(QStringLiteral("app"), fakeApp);
+        LoadedDialog dialog(&engine);
+        QVERIFY(dialog.root());
+        QObject *restore = createFake(&engine, QByteArray(kRestoreFake));
+        QVERIFY(restore);
+        dialog.root()->setProperty("restore", QVariant::fromValue(restore));
+        QVERIFY(QMetaObject::invokeMethod(dialog.root(), "openRestore"));
+        QTRY_VERIFY(dialog.root()->property("opened").toBool());
+        QObject *chooser = dialog.find(QStringLiteral("recoveryBundleOpenDialog"));
+        QVERIFY(chooser);
+        QVERIFY(QMetaObject::invokeMethod(chooser, "open"));
+        QCOMPARE(chooser->property("requestId").toInt(), 1);
+
+        QVERIFY(QMetaObject::invokeMethod(fakeApp, "switchAccount"));
+        QVERIFY(QMetaObject::invokeMethod(fakeApp, "finishChoosing",
+            Q_ARG(QVariant, QVariant(1)), Q_ARG(QVariant, QVariant(QUrl::fromLocalFile(
+                QStringLiteral("/tmp/late-a-bundle.zip"))))));
+        QTRY_VERIFY(!dialog.root()->property("visible").toBool());
+        QVERIFY(!restore->property("previewReady").toBool());
+        QCOMPARE(dialog.root()->property("chosenFileName").toString(), QString());
     }
 
     void restoreConfirmsTheChosenOperationsAndClearsThePassphrase()
@@ -700,6 +829,19 @@ private Q_SLOTS:
         QVERIFY(settingsResult);
         QTRY_VERIFY(effectiveVisible(keyResult));
         QTRY_VERIFY(effectiveVisible(settingsResult));
+
+        restore->setProperty("keyState", QStringLiteral("failed"));
+        restore->setProperty(
+            "keyMessage",
+            QStringLiteral("The passphrase is incorrect or the key export is corrupted."));
+        restore->setProperty("settingsState", QStringLiteral("skipped"));
+        restore->setProperty(
+            "settingsMessage",
+            QStringLiteral("The passphrase is incorrect, so portable settings "
+                           "were not changed."));
+        QTRY_VERIFY(effectiveVisible(settingsResult));
+        QVERIFY(settingsResult->property("text").toString().contains(
+            QStringLiteral("portable settings were not changed")));
     }
 
     void replacementConsentIsExplicitAfterTheFailedAttempt()

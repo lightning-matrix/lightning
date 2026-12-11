@@ -436,9 +436,41 @@ private Q_SLOTS:
 
         QCOMPARE(controller.keyState(), QStringLiteral("failed"));
         QCOMPARE(controller.settingsState(), QStringLiteral("skipped"));
+        QCOMPARE(controller.settingsMessage(),
+                 QStringLiteral("The passphrase is incorrect, so portable "
+                                "settings were not changed."));
         QCOMPARE(controller.state(), QStringLiteral("failed"));
         QCOMPARE(settings.textScale(), 100);
         QCOMPARE(importer.calls, 1);
+    }
+
+    void failedKeyImportExplainsTheSkippedSettingsOutcome()
+    {
+        QSettings().clear();
+        SettingsManager settings;
+        settings.setTextScale(100);
+        FakeImporter importer;
+        PortableBackupController controller;
+        prepareController(&controller, &importer, &settings);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QByteArray bundle = recoveryBundle(
+            validKeyExport(),
+            settingsDocument({ { QStringLiteral("textScale"), 125 } }));
+        const QString path = writeFile(dir.path(), QStringLiteral("ok.zip"), bundle);
+        QVERIFY(controller.preview(QUrl::fromLocalFile(path)));
+
+        QVERIFY(controller.confirm(QStringLiteral("wrong"), true, true));
+        importer.emitFailed(QStringLiteral("read_failed"));
+
+        QCOMPARE(controller.keyState(), QStringLiteral("failed"));
+        QCOMPARE(controller.settingsState(), QStringLiteral("skipped"));
+        QVERIFY(!controller.settingsMessage().isEmpty());
+        QVERIFY(controller.settingsMessage().contains(
+            QStringLiteral("settings were not changed")));
+        QCOMPARE(controller.state(), QStringLiteral("failed"));
+        QCOMPARE(settings.textScale(), 100);
     }
 
     void keySuccessThenSettingsFailureIsPartialAndNotRolledBack()
@@ -1144,6 +1176,8 @@ private Q_SLOTS:
         QCOMPARE(controller.state(), QStringLiteral("canceled"));
         QCOMPARE(controller.keyState(), QStringLiteral("indeterminate"));
         QCOMPARE(controller.settingsState(), QStringLiteral("skipped"));
+        QCOMPARE(controller.settingsMessage(),
+                 QStringLiteral("Portable settings were not changed."));
         QCOMPARE(settings.textScale(), 100);
 
         importer.emitFinished(2, 2, 1, { QStringLiteral("!room:example.org") });
@@ -1175,6 +1209,8 @@ private Q_SLOTS:
         QTRY_COMPARE(controller.state(), QStringLiteral("timed_out"));
         QCOMPARE(controller.keyState(), QStringLiteral("indeterminate"));
         QCOMPARE(controller.settingsState(), QStringLiteral("skipped"));
+        QCOMPARE(controller.settingsMessage(),
+                 QStringLiteral("Portable settings were not changed."));
         QCOMPARE(settings.textScale(), 100);
 
         importer.emitFinished(1, 1, 1, { QStringLiteral("!room:example.org") });

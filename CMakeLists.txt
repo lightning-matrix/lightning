@@ -1558,6 +1558,7 @@ set(APP_QML_FILES
     qml/ChatBackgroundEditor.qml
     qml/ChatBackgroundSettings.qml
     qml/SettingsBackupSection.qml
+    qml/RoomKeyImportPanel.qml
     qml/SettingsRecoveryBundleCard.qml
     qml/RecoveryBundleDialog.qml
     qml/MediaPreviewSettings.qml
