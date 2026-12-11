@@ -376,7 +376,7 @@ async fn run<S: DocumentSink + Send + 'static>(
                 break;
             }
             if is_version(event) {
-                versions.push(event.clone());
+                versions.push((Origin::Live, event.clone()));
             } else {
                 observe(input, room, &mut report, &mut stop, Origin::Live, event);
             }
@@ -430,7 +430,7 @@ async fn run<S: DocumentSink + Send + 'static>(
                 break;
             }
             if is_version(&event) {
-                versions.push(event);
+                versions.push((Origin::Fetched, event));
             } else {
                 observe(input, room, &mut report, &mut stop, Origin::Fetched, &event);
             }
@@ -459,12 +459,12 @@ async fn run<S: DocumentSink + Send + 'static>(
     }
 
     if stop.is_none() {
-        for event in &versions {
+        for (origin, event) in &versions {
             if !current(input) {
                 stop = Some(Stop::StaleGeneration);
                 break;
             }
-            observe(input, room, &mut report, &mut stop, Origin::Fetched, event);
+            observe(input, room, &mut report, &mut stop, *origin, event);
             if stop.is_some() {
                 break;
             }
@@ -1865,6 +1865,65 @@ mod tests {
             Some("abc".to_owned())
         );
         assert_eq!(input.with_scope(|scope| scope.reducer.sink.applies), Some(3));
+    }
+
+    #[tokio::test]
+    async fn document_history_cached_foreign_version_does_not_block_completion() {
+        let (_server, _room_id, room) = plain_room().await;
+        let (root_content, creator, init) = root_payload();
+        let root_event = sdk_event(ROOT_ID, DOCUMENT, ALICE, &root_content);
+        let changes = chained_changes(&init, &creator, &["a", "b", "c"]);
+        let mut live = subscribe_live(&room).await.expect("cache subscription");
+        let foreign_version = json!({
+            "v": 1,
+            "label": "Other document",
+            "heads": [UNKNOWN_HEAD],
+            "m.relates_to": {
+                "rel_type": "m.reference",
+                "event_id": "$other-root:localhost",
+            },
+        });
+        live.initial = vec![sdk_event(
+            "$foreign-version:localhost",
+            VERSION,
+            BOB,
+            &foreign_version,
+        )];
+        let scopes = DocumentEvents::default();
+        let input = scopes.activate(
+            &room,
+            EventId::parse(ROOT_ID).unwrap(),
+            36,
+            RealSink::default(),
+        );
+        let mut source = FakeSource::new(vec![page(
+            vec![
+                sdk_event("$a:localhost", CHANGE, BOB, &change_content(BOB_NONCE, ROOT_ID, &changes[0])),
+                sdk_event("$b:localhost", CHANGE, BOB, &change_content(BOB_NONCE, ROOT_ID, &changes[1])),
+                sdk_event("$c:localhost", CHANGE, BOB, &change_content(BOB_NONCE, ROOT_ID, &changes[2])),
+            ],
+            None,
+        )]);
+        let report = run(
+            &input,
+            &room,
+            &root_event,
+            &mut source,
+            LiveSeam::Subscribed(live),
+            fast(),
+        )
+        .await;
+        assert_eq!(report.coverage, Coverage::Complete);
+        assert_eq!(report.rejected, 1);
+        assert_eq!(report.applied, 4);
+        assert_eq!(
+            input.with_scope(|scope| scope.reducer.sink.text()).flatten(),
+            Some("abc".to_owned())
+        );
+        assert_eq!(
+            input.with_scope(|scope| scope.reducer.editable(ROOT_ID)),
+            Some(true)
+        );
     }
 
     #[tokio::test]
