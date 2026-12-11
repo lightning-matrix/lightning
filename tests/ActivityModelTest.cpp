@@ -2433,6 +2433,22 @@ private Q_SLOTS:
         QCOMPARE(h.model.count(), 2);
     }
 
+    void aLateDecryptionOfARedactedMessageIsNotListed()
+    {
+        Harness h;
+        const QString eventId = QStringLiteral("$redacted-late");
+        Q_EMIT h.client.eventRedacted(kRoom, eventId);
+        Q_EMIT h.client.eventRedacted(kRoom, eventId);
+
+        TimelineEvent dec = text(eventId, QStringLiteral("@bob:mock.local"),
+                                 QStringLiteral("late private mention"), 1000);
+        dec.mentionsMe = true;
+        Q_EMIT h.client.eventDecrypted(kRoom, dec);
+        QCOMPARE(h.model.count(), 0);
+        QVERIFY(!h.model.ingest(dec, QStringLiteral("Lounge")));
+        QCOMPARE(h.model.count(), 0);
+    }
+
     void aPendingInviteKeepsItsTimeAndSeenStateAcrossARestart()
     {
         Harness h;

@@ -99,6 +99,28 @@ wedges it (unreadable/permanent error). Neither state proves the event is
 absent, so the outbox must expose "outcome unknown" rather than "failed" or
 "sent"; only a `SentEvent` or a reconciled event id proves acceptance. The
 server deduplicates by transaction id, so resending the same id is safe.
+A save writes a hidden sibling and only publishes the destination name after
+the whole payload is on disk, so a failed or cancelled write leaves no
+partial file and an account switch drops the write and its completion.
+Interrupted downloads survive a restart as an account-scoped descriptor
+(media id, display name and type; no destination path and no file contents):
+they appear as failed with "Interrupted when Lightning closed. Retrying starts
+the download from the beginning." and Retry makes a new fetch from the start.
+A Save As never replaces an existing file, including the one the dialog
+offered to replace: it may have been swapped while the bytes were fetched or
+staged. The save is published under a free numbered sibling instead. Publication
+uses an atomic create-if-absent primitive: a hard link where available, else
+a no-replace rename (`renameat2(RENAME_NOREPLACE)`/`renameatx_np(RENAME_EXCL)`)
+or a no-replace move on Windows, with no copy fallback; a destination without
+any of them fails rather than risk a partial or symlink-followed write. The
+staged plaintext sibling has a short name independent of the destination (a
+valid long UTF-8 name must not make staging exceed NAME_MAX), lives in the
+chosen directory, is owner-only and is removed on every handled failure or
+cancellation path. A save
+dialog answered after a session or account change is dropped before any item,
+fetch or settings write; pending descriptors are stored only under the account
+that started them, and are restored after an account switch's cache clearing
+without ordering a signed-out account's items into the new view.
 
 ## Attachment routes and source identity
 
