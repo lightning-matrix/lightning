@@ -7182,8 +7182,13 @@ void RustSdkMatrixClient::dispatchGenericOperationTerminal(
         } else if (settled.context.kind == QLatin1String("rtc_restart")
                    || settled.context.kind == QLatin1String("rtc_retract"))
             Q_EMIT rtcMembershipRetracted(opId, false, error);
-        else if (settled.context.kind == QLatin1String("rtc_session"))
+        else if (settled.context.kind == QLatin1String("rtc_session")) {
             Q_EMIT rtcSessionReadFinished(opId, ok, error);
+            Q_EMIT rtcSessionReadFailed(
+                opId, settled.context.roomId,
+                ok ? matrix::operations::categoryLabel(
+                         matrix::operations::Category::Unknown) : error);
+        }
         else if (settled.context.kind == QLatin1String("rtc_media_key"))
             Q_EMIT rtcMediaKeySent(opId, false, error, 0, 0, {});
         else if (settled.context.kind == QLatin1String("rtc_call_reaction"))
@@ -7196,8 +7201,12 @@ void RustSdkMatrixClient::dispatchGenericOperationTerminal(
                                  error, QString());
         else if (settled.context.kind == QLatin1String("rtc_notify"))
             Q_EMIT rtcSendFinished(opId, false, error, QString());
-        else if (settled.context.kind == QLatin1String("rtc_read_hands"))
-            qCInfo(lcRust) << "raised-hand read ended without a typed answer";
+        else if (settled.context.kind == QLatin1String("rtc_read_hands")) {
+            Q_EMIT rtcHandsReadFailed(
+                opId, settled.context.roomId,
+                ok ? matrix::operations::categoryLabel(
+                         matrix::operations::Category::Unknown) : error);
+        }
         else
             Q_EMIT callSendFinished(opId, ok, error, QString(), QString());
         break;

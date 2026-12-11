@@ -2771,6 +2771,7 @@ pub(crate) fn request_transports(
     Ok(())
 }
 
+
 pub(crate) fn send_notification(
     bridge: &RustClient,
     room_id: String,
@@ -2811,11 +2812,10 @@ pub(crate) fn send_notification(
         call_intent: Some(intent.to_owned()),
     };
 
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    if !bridge.spawn_correlated_action(
-        "rtc_notify",
+    if !bridge.spawn_correlated_action_emitting(
         crate::opoutcome::Family::Calls,
         op_id,
         async move {
@@ -2837,7 +2837,7 @@ pub(crate) fn send_notification(
                 ),
                 Err(_) => (false, "network".to_owned(), String::new()),
             };
-            enqueue(&events, json!({
+            crate::enqueue_terminal_routed(&terminal, None, None, json!({
                 "type": "rtc_send_result",
                 "op_id": op_id,
                 "lifecycle": lifecycle,
@@ -3032,6 +3032,12 @@ impl MembershipOperations {
         true
     }
 
+    fn rollback(&mut self, key: &str, operation: u64) -> bool {
+        if !self.is_current(key, operation) { return false; }
+        self.latest.remove(key);
+        true
+    }
+
     #[cfg(test)]
     fn fresh_pending(&self, key: &str) -> bool {
         self.latest.get(key).is_some_and(|latest| latest.fresh_pending)
@@ -3109,6 +3115,14 @@ impl MembershipOperations {
     #[cfg(test)]
     fn fresh_instance_floor(&self, key: &str) -> Option<u64> {
         self.latest.get(key).and_then(|latest| latest.fresh_origin_ms)
+    }
+}
+
+fn rollback_membership_operation(
+    operations: &Mutex<MembershipOperations>, key: &str, operation: u64,
+) {
+    if let Ok(mut map) = operations.lock() {
+        map.rollback(key, operation);
     }
 }
 
@@ -3528,6 +3542,10 @@ pub(crate) fn publish_membership(
     // op ids are ordered the way C++ submitted them even if the runtime starts
     // the workers in a different order.
     let lifecycle = bridge.timelines.lifecycle();
+    let Some(mut action) = bridge.admit_correlated_action(
+        crate::opoutcome::Family::Calls, op_id) else {
+        return Err("the operation queue is busy".to_owned());
+    };
     let published_before = membership_published_in_this_process(&publish_key);
     let write_seen = bridge
         .rtc_membership_operations
@@ -3556,6 +3574,7 @@ pub(crate) fn publish_membership(
     let operations = Arc::clone(&bridge.rtc_membership_operations);
     let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
+    let rollback_key = publish_key.clone();
 
     if !bridge.spawn_correlated_action_emitting(
         crate::opoutcome::Family::Calls, op_id, async move {
@@ -3626,19 +3645,70 @@ pub(crate) fn publish_membership(
                         cancelled_publish_event(lifecycle, &room_id, op_id));
                     return;
                 }
-            }
-        } else if let Some(fresh_id) = fresh_event_id.as_deref() {
-            let caught_up = existing_state
-                .as_ref()
-                .and_then(|state| state.event_id.as_deref()) == Some(fresh_id);
-            if caught_up {
-                if fresh_origin.is_none() {
-                    fresh_origin = existing_state
-                        .as_ref()
-                        .and_then(|state| state.created_ts);
+            };
+            if reusable_delay.is_empty() { registry.delays.remove(&publish_key); }
+
+            let existing_state = if is_refresh && !fresh_session {
+                read_own_membership_state(&room, &state_key).await
+            } else {
+                None
+            };
+            let (fresh_event_id, mut fresh_origin, fresh_unresolved) =
+                if is_refresh && !fresh_session {
+                    membership_fresh_identity(&operations, &publish_key)
+                } else {
+                    (None, None, false)
+                };
+            let mut reconciled_identity: Option<Option<u64>> = None;
+            if fresh_unresolved {
+                let fetched =
+                    fetch_server_membership_identity(&client, &room, &state_key)
+                        .await;
+                match reconcile_indeterminate_fresh(
+                    &operations, &publish_key, op_id, fetched)
+                {
+                    Ok(identity) => reconciled_identity = Some(identity),
+                    Err(()) => {
+                        // The server state could not be established, so neither
+                        // the old local echo nor the fresh identity is safe to
+                        // write.
+                        if !timelines.lifecycle_current(lifecycle) { return; }
+                        enqueue_membership_result(
+                            &operations, &terminal, &publish_key, op_id,
+                            cancelled_publish_event(lifecycle, &room_id, op_id),
+                            cancelled_publish_event(lifecycle, &room_id, op_id));
+                        return;
+                    }
+                }
+            } else if let Some(fresh_id) = fresh_event_id.as_deref() {
+                let caught_up = existing_state
+                    .as_ref()
+                    .and_then(|state| state.event_id.as_deref()) == Some(fresh_id);
+                if caught_up {
+                    if fresh_origin.is_none() {
+                        fresh_origin = existing_state
+                            .as_ref()
+                            .and_then(|state| state.created_ts);
+                        if let Some(origin) = fresh_origin {
+                            note_fresh_membership_origin(
+                                &operations, &publish_key, op_id, origin);
+                        }
+                    }
+                } else if fresh_origin.is_none() {
+                    fresh_origin = fetch_event_origin_ts_ms(&room, fresh_id).await;
                     if let Some(origin) = fresh_origin {
                         note_fresh_membership_origin(
                             &operations, &publish_key, op_id, origin);
+                    } else {
+                        // The accepted fresh event is not in the local state and
+                        // the server did not answer: writing the stale echo would
+                        // restore the identity the repair replaced.
+                        if !timelines.lifecycle_current(lifecycle) { return; }
+                        enqueue_membership_result(
+                            &operations, &terminal, &publish_key, op_id,
+                            cancelled_publish_event(lifecycle, &room_id, op_id),
+                            cancelled_publish_event(lifecycle, &room_id, op_id));
+                        return;
                     }
                 }
             } else if fresh_origin.is_none() {
@@ -4112,6 +4182,10 @@ pub(crate) fn retract_membership(
         membership_publish_key(room.room_id().as_str(), &state_key);
 
     let lifecycle = bridge.timelines.lifecycle();
+    let Some(mut action) = bridge.admit_correlated_action(
+        crate::opoutcome::Family::Calls, op_id) else {
+        return Err("the operation queue is busy".to_owned());
+    };
     if !accept_membership_operation(
         &bridge.rtc_membership_operations, &publish_key, op_id,
         MembershipWrite::Leave)
@@ -4128,6 +4202,7 @@ pub(crate) fn retract_membership(
     let operations = Arc::clone(&bridge.rtc_membership_operations);
     let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
+    let rollback_key = publish_key.clone();
 
     if !bridge.spawn_correlated_action_emitting(
         crate::opoutcome::Family::Calls, op_id, async move {
@@ -4351,12 +4426,11 @@ pub(crate) fn read_raised_hands(
 
     let client = require_client(bridge)?;
     let room = joined_room(&client, &room_id)?;
-    let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
     let now_ms = now_ms();
-    if !bridge.spawn_correlated_action(
-        "rtc_read_hands",
+    if !bridge.spawn_correlated_action_emitting(
         crate::opoutcome::Family::Calls,
         op_id,
         async move {
@@ -4419,7 +4493,7 @@ pub(crate) fn read_raised_hands(
                     break;
                 }
             }
-            enqueue(&events, json!({
+            crate::enqueue_terminal_routed(&terminal, None, None, json!({
                 "type": "rtc_hands",
                 "op_id": op_id,
                 "lifecycle": lifecycle,
@@ -5021,6 +5095,7 @@ where
     }
     Ok(())
 }
+
 
 const MAX_KEY_TARGET_ROWS: usize = 4 * MAX_MEMBERS;
 

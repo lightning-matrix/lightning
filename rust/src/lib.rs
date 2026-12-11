@@ -36622,6 +36622,27 @@ mod rtc_send_outcome_tests {
         assert_eq!(requests_with(&rt, &server, "/redact/"), 1);
     }
 
+    fn assert_protected_flow_terminal(bridge: &RustClient, kind: &str, op: u64) {
+        for i in 0..=super::EVENT_QUEUE_CAP {
+            super::enqueue(&bridge.events, serde_json::json!({
+                "type": "fixture_update", "index": i,
+            }));
+        }
+        for i in 0..=COMMAND_QUEUE_CAP {
+            super::enqueue_terminal_routed(
+                &bridge.command_events, None, None, serde_json::json!({
+                    "type": "fixture_legacy_terminal", "op_id": 100_000 + i,
+                }));
+        }
+        let events = typed_events(bridge, kind);
+        assert_eq!(events.iter()
+            .filter(|event| event["op_id"].as_u64() == Some(op)).count(), 1);
+        assert!(generic_terminals(bridge).is_empty());
+        assert!(bridge.command_events.lock().expect("command events").iter()
+            .any(|raw| serde_json::from_str::<serde_json::Value>(raw)
+                .expect("event JSON")["op_id"].as_u64() == Some(op)));
+    }
+
     #[test]
     fn rtc_notify_flow_outcome_refuses_a_full_ledger_before_any_request() {
         let rt = test_runtime();
@@ -36697,7 +36718,31 @@ mod rtc_send_outcome_tests {
         assert_eq!(events[0]["event_id"], "$sent");
         assert!(generic_terminals(&bridge).is_empty());
         assert_eq!(bridge.completions.reserved(), 0);
+        assert_protected_flow_terminal(&bridge, "rtc_send_result", op);
         assert_eq!(requests_with(&rt, &server, "/send/"), 1);
+    }
+
+    #[test]
+    fn rtc_notify_flow_outcome_failure_keeps_one_protected_terminal() {
+        let rt = test_runtime();
+        let room = room_id!("!rtc-notify-failed:localhost");
+        let (server, bridge) = mock_fixture(&rt, room);
+        rt.block_on(server.mock_room_send().error500().mount());
+        let op = 93_005;
+        crate::rtc::send_notification(
+            &bridge, room.to_string(), "ring".to_owned(), "audio".to_owned(),
+            30_000, "$membership".to_owned(), op,
+        ).expect("admitted notification");
+        await_send(&rt, &bridge);
+        let events = typed_events(&bridge, "rtc_send_result");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["op_id"].as_u64(), Some(op));
+        assert_eq!(events[0]["ok"], false);
+        assert_eq!(events[0]["category"], "network");
+        assert!(generic_terminals(&bridge).is_empty());
+        assert_eq!(bridge.completions.reserved(), 0);
+        assert_eq!(requests_with(&rt, &server, "/send/"), 1);
+        assert_protected_flow_terminal(&bridge, "rtc_send_result", op);
     }
 
     #[test]

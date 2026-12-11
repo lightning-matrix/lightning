@@ -576,6 +576,7 @@ public:
     void setConnectionFocusUrlsForTest(const QStringList &urls)
     { m_connectionFocusUrls = urls; }
     quint64 sfuGenerationForTest() const { return m_sfuGeneration; }
+    quint64 handsReadOpForTest() const { return m_handsReadOp; }
     QString streamIdForIdentityForTest(const QString &identity) const
     { return streamIdForIdentity(identity); }
     void setReactionWindowMsForTest(int ms)
@@ -728,6 +729,8 @@ private Q_SLOTS:
                        const QString &reactionEventId, bool raised);
     void onHandsReceived(quint64 opId, const QString &roomId,
                          const QVariantList &hands);
+    void onHandsReadFailed(quint64 opId, const QString &roomId,
+                           const QString &category);
     void onCallReactionReceived(const QString &roomId, const QString &sender,
                                 const QString &membershipEventId,
                                 const QString &emoji);
@@ -892,6 +895,7 @@ private:
                          const QString &identity);
     void applyCallReaction(const QString &identity, const QString &emoji);
     void retryPendingAnnotations();
+    bool finishHandsRead(quint64 opId, const QString &roomId);
     QString trackKeyForSource(const QString &identity,
                               const QString &source) const;
 
@@ -1124,6 +1128,7 @@ private:
     bool m_handRaised = false;
     QString m_handReactionId;
     quint64 m_handOp = 0;
+    quint64 m_handsReadOp = 0;
     QHash<QString, QString> m_handReactions;
     struct PendingAnnotation {
         QString sender;
