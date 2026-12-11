@@ -523,6 +523,101 @@ true);
         QCOMPARE(client.requestedUrls.size(), 1);
     }
 
+    void emptySuccessBecomesNoPreviewNotALoadedCard()
+    {
+        FakeClient client;
+        LinkPreviewController controller;
+        controller.setAutoLoadUnencrypted(true);
+        controller.setClient(&client);
+
+        controller.previewFor(QStringLiteral("$1"),
+                               QStringLiteral("https://example.org/a"), false);
+        client.succeed(client.lastOp, {});
+        QCOMPARE(controller.previewFor(QStringLiteral("$1"),
+                                       QStringLiteral("https://example.org/a"), false)
+                     .value(QStringLiteral("state")).toString(),
+                 QStringLiteral("none"));
+
+        controller.previewFor(QStringLiteral("$2"),
+                               QStringLiteral("https://example.org/b"), false);
+        client.succeed(client.lastOp,
+                       { { QStringLiteral("title"), QStringLiteral("   ") } });
+        QCOMPARE(controller.previewFor(QStringLiteral("$2"),
+                                       QStringLiteral("https://example.org/b"), false)
+                     .value(QStringLiteral("state")).toString(),
+                 QStringLiteral("none"));
+
+        controller.previewFor(QStringLiteral("$3"),
+                               QStringLiteral("https://example.org/c"), false);
+        client.succeed(client.lastOp,
+                       { { QStringLiteral("description"),
+                           QStringLiteral("Only a description") } });
+        QCOMPARE(controller.previewFor(QStringLiteral("$3"),
+                                       QStringLiteral("https://example.org/c"), false)
+                     .value(QStringLiteral("state")).toString(),
+                 QStringLiteral("loaded"));
+    }
+
+    void noMetadataFailureShowsNoPreview()
+    {
+        FakeClient client;
+        LinkPreviewController controller;
+        controller.setAutoLoadUnencrypted(true);
+        controller.setClient(&client);
+        controller.previewFor(QStringLiteral("$1"),
+                               QStringLiteral("https://consent.example.org/watch"),
+                               false);
+        client.fail(client.lastOp, QStringLiteral("no_metadata"));
+        QCOMPARE(controller.previewFor(
+                     QStringLiteral("$1"),
+                     QStringLiteral("https://consent.example.org/watch"), false)
+                     .value(QStringLiteral("state")).toString(),
+                 QStringLiteral("none"));
+    }
+
+    void aFetchThatNeverAnswersStopsLoading()
+    {
+        FakeClient client;
+        LinkPreviewController controller;
+        controller.setAutoLoadUnencrypted(true);
+        controller.setLoadingTimeoutMs(50);
+        controller.setClient(&client);
+        QSignalSpy changed(&controller, &LinkPreviewController::previewChanged);
+
+        controller.previewFor(QStringLiteral("$1"),
+                               QStringLiteral("https://example.org/a"), false);
+        QCOMPARE(controller.previewFor(QStringLiteral("$1"),
+                                       QStringLiteral("https://example.org/a"), false)
+                     .value(QStringLiteral("state")).toString(),
+                 QStringLiteral("loading"));
+        const quint64 lateOp = client.lastOp;
+
+        QVERIFY(changed.wait(2000));
+        const QVariantMap timedOut = controller.previewFor(
+            QStringLiteral("$1"), QStringLiteral("https://example.org/a"), false);
+        QCOMPARE(timedOut.value(QStringLiteral("state")).toString(),
+                 QStringLiteral("failed"));
+        QCOMPARE(timedOut.value(QStringLiteral("category")).toString(),
+                 QStringLiteral("timeout"));
+        QCOMPARE(timedOut.value(QStringLiteral("retryable")).toBool(), true);
+
+        client.succeed(lateOp,
+                       { { QStringLiteral("title"), QStringLiteral("Late") } });
+        QCOMPARE(controller.previewFor(QStringLiteral("$1"),
+                                       QStringLiteral("https://example.org/a"), false)
+                     .value(QStringLiteral("state")).toString(),
+                 QStringLiteral("failed"));
+
+        controller.retry(QStringLiteral("$1"));
+        QCOMPARE(client.requestedUrls.size(), 2);
+        client.succeed(client.lastOp,
+                       { { QStringLiteral("title"), QStringLiteral("Example") } });
+        QCOMPARE(controller.previewFor(QStringLiteral("$1"),
+                                       QStringLiteral("https://example.org/a"), false)
+                     .value(QStringLiteral("state")).toString(),
+                 QStringLiteral("loaded"));
+    }
+
     void retryImmediatelyReentersLoadingAndRemainsSingleFlight()
     {
         FakeClient client;

@@ -7,6 +7,7 @@
 
 #include <QCryptographicHash>
 #include <QLoggingCategory>
+#include <QTimer>
 #include <QUrl>
 
 Q_LOGGING_CATEGORY(lcPreview, "lightning.timeline.linkpreview")
@@ -58,6 +59,16 @@ qint64 heldBytesOf(const QVariantMap &fields)
     const QString src = fields.value(QStringLiteral("imageSource")).toString();
     return src.startsWith(QLatin1String("data:"))
         ? static_cast<qint64>(src.size()) * 2 : 0;
+}
+
+bool fieldsHavePreview(const QVariantMap &fields)
+{
+    const auto text = [&fields](const char *key) {
+        return fields.value(QLatin1String(key)).toString().trimmed();
+    };
+    return !text("title").isEmpty() || !text("description").isEmpty()
+        || !mediaKindOf(fields).isEmpty()
+        || !text("imageSource").isEmpty() || !text("imageMxc").isEmpty();
 }
 }
 
@@ -410,11 +421,38 @@ void LinkPreviewController::dispatch(const QString &url)
         qCWarning(lcPreview) << "url preview dispatch rejected host=" << host;
         return;
     }
-    m_urls.insert(url, UrlEntry{});
+    UrlEntry entry;
+    entry.loadGeneration = ++m_nextLoadGeneration;
+    const quint64 generation = entry.loadGeneration;
+    m_urls.insert(url, entry);
     m_urlOrder.append(url);
     evictIfNeeded();
     m_inflight.insert(opId, url);
+    QTimer::singleShot(m_loadingTimeoutMs, this, [this, url, generation]() {
+        expireLoading(url, generation);
+    });
     qCInfo(lcPreview) << "url preview requested host=" << host;
+}
+
+void LinkPreviewController::expireLoading(const QString &url, quint64 generation)
+{
+    auto it = m_urls.find(url);
+    if (it == m_urls.end() || it->state != QLatin1String("loading")
+        || it->loadGeneration != generation)
+        return;
+    it->state = QStringLiteral("failed");
+    it->category = QStringLiteral("timeout");
+    for (auto op = m_inflight.begin(); op != m_inflight.end();) {
+        if (op.value() == url)
+            op = m_inflight.erase(op);
+        else
+            ++op;
+    }
+    qCWarning(lcPreview) << "url preview loading timed out host="
+                         << matrix::link_preview::sanitizedHost(url);
+    const QStringList interested = m_urlItems.value(url);
+    for (const QString &itemKey : interested)
+        Q_EMIT previewChanged(itemKey);
 }
 
 void LinkPreviewController::evictIfNeeded(const QString &keep)
@@ -538,7 +576,9 @@ void LinkPreviewController::onPreviewFinished(quint64 opId, bool ok,
     auto urlIt = m_urls.find(url);
     if (urlIt == m_urls.end())
         return;
-    if (ok) {
+    const bool usable = ok && fieldsHavePreview(fields);
+    QString resultCategory = category;
+    if (usable) {
         urlIt->state = QStringLiteral("loaded");
         urlIt->fields = fields;
         urlIt->heldBytes = heldBytesOf(fields);
@@ -547,11 +587,13 @@ void LinkPreviewController::onPreviewFinished(quint64 opId, bool ok,
             m_mediaKeys.insert(mediaKeyForUrl(url), url);
     } else {
         urlIt->state = QStringLiteral("failed");
-        urlIt->category = category;
+        urlIt->category = ok ? QStringLiteral("no_metadata") : category;
+        resultCategory = urlIt->category;
     }
     qCInfo(lcPreview) << "url preview completed host="
                       << matrix::link_preview::sanitizedHost(url)
-                      << "result=" << (ok ? QStringLiteral("loaded") : category)
+                      << "result=" << (usable ? QStringLiteral("loaded")
+                                               : resultCategory)
                       << "httpStatus=" << httpStatus
                       << "redirects=" << redirectCount;
 

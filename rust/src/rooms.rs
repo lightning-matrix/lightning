@@ -402,6 +402,8 @@ const MAX_IMAGE_PIXELS: u64 = 25_000_000;
 const MAX_REDIRECTS: usize = 4;
 const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(12);
+// The SDK client default retries indefinitely, so a preview must be bounded itself.
+const SERVER_PREVIEW_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
 const PREVIEW_HEAD_BYTES: usize = 64 * 1024;
 
 pub(crate) fn public_ip(ip: std::net::IpAddr) -> bool {
@@ -614,6 +616,14 @@ fn html_fields(input: &str) -> (std::collections::HashMap<String,String>, String
 fn pick(fields: &std::collections::HashMap<String,String>, keys: &[&str]) -> String {
     keys.iter().find_map(|k| fields.get(*k).cloned()).unwrap_or_default()
 }
+fn has_preview_metadata(fields: &std::collections::HashMap<String,String>) -> bool {
+    !pick(fields, &["og:title", "twitter:title"]).is_empty()
+        || !pick(fields, &["og:description", "twitter:description", "description"]).is_empty()
+        || !pick(fields, &["og:image", "twitter:image"]).is_empty()
+}
+fn is_youtube_consent(page: &url::Url) -> bool {
+    page.host_str().is_some_and(|h| h.eq_ignore_ascii_case("consent.youtube.com"))
+}
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct PreviewFailure {
     pub category: &'static str,
@@ -753,6 +763,9 @@ async fn preview(page: url::Url) -> Result<serde_json::Value, PreviewFailure> {
         status: Some(status.as_u16()),
         redirects,
     };
+    if is_youtube_consent(&final_page) {
+        return Err(fail("no_metadata"));
+    }
     let declared = response_mime(&response);
     let declared_len = response.content_length();
     let mut bytes = read_head(&mut response, PREVIEW_HEAD_BYTES).await.map_err(fail)?;
@@ -799,11 +812,7 @@ async fn preview(page: url::Url) -> Result<serde_json::Value, PreviewFailure> {
             } else {
                 final_page.join(&image_url).ok()
             };
-            if title.is_empty()
-                && html_title.is_empty()
-                && description.is_empty()
-                && image.is_none()
-            {
+            if !has_preview_metadata(&metadata) {
                 return Err(fail("no_metadata"));
             }
             let mut fields = json!({
@@ -879,13 +888,23 @@ pub(crate) fn image_dimensions(mime: &str, b: &[u8]) -> Option<(u32,u32)> {
     }} None
 }
 
+pub(crate) fn server_preview_request_config() -> matrix_sdk::config::RequestConfig {
+    matrix_sdk::config::RequestConfig::new()
+        .disable_retry()
+        .timeout(SERVER_PREVIEW_TIMEOUT)
+}
+
 async fn server_preview(
     client: &matrix_sdk::Client,
     page: &url::Url,
 ) -> Option<serde_json::Value> {
     use matrix_sdk::ruma::api::client::authenticated_media::get_media_preview;
     let request = get_media_preview::v1::Request::new(page.to_string());
-    let response = client.send(request).await.ok()?;
+    let response = client
+        .send(request)
+        .with_request_config(server_preview_request_config())
+        .await
+        .ok()?;
     let raw = response.data?;
     let data: serde_json::Value = serde_json::from_str(raw.get()).ok()?;
     server_preview_fields(&data)
@@ -7359,6 +7378,35 @@ mod tests {
         }))
         .expect("usable");
         assert_eq!(site["preview_kind"], "metadata");
+    }
+
+    #[test]
+    fn consent_page_without_preview_metadata_is_no_preview() {
+        use super::{has_preview_metadata, html_fields, is_youtube_consent};
+        let consent_html = "<html><head><title>Before you continue</title></head>\
+            <body><form>consent</form></body></html>";
+        let (fields, html_title) = html_fields(consent_html);
+        assert_eq!(html_title, "Before you continue");
+        assert!(
+            !has_preview_metadata(&fields),
+            "a bare <title> is not preview metadata"
+        );
+        let consent =
+            url::Url::parse("https://consent.youtube.com/ml?continue=https://www.youtube.com/")
+                .unwrap();
+        assert!(is_youtube_consent(&consent));
+        let watch = url::Url::parse("https://www.youtube.com/watch?v=abc").unwrap();
+        assert!(!is_youtube_consent(&watch));
+        let (og, _) = html_fields(r#"<meta property="og:title" content="Video">"#);
+        assert!(has_preview_metadata(&og), "og:title is preview metadata");
+    }
+
+    #[test]
+    fn server_preview_request_is_bounded_and_not_retried() {
+        use super::server_preview_request_config;
+        let ours = format!("{:?}", server_preview_request_config());
+        assert!(ours.contains("retry_limit: 0"), "{ours}");
+        assert!(ours.contains("timeout: Some(15s)"), "{ours}");
     }
 
     #[test]
