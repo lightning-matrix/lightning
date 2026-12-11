@@ -40,6 +40,11 @@ Dialog {
     readonly property bool _busy: _status === "creating" || _status === "loading"
                                   || _status === "saving"
     property bool _syncing: false
+    property bool _compositionActive: false
+    property bool _syncPending: false
+    property string _compositionBaseText: ""
+    property string _compAreaStartText: ""
+    property string _lastSyncedAreaText: ""
 
     signal saveVersionRequested(string label)
 
@@ -123,14 +128,82 @@ Dialog {
     function syncFromController() {
         if (!controller)
             return
+        if (area.inputMethodComposing || root._compositionActive) {
+            root._syncPending = true
+            return
+        }
         root._syncing = true
         var wanted = controller.text || ""
         if (area.text !== wanted)
             area.text = wanted
-        var cursor = Math.max(0, Math.min(controller.selectionStart || 0, area.length))
-        if (area.cursorPosition !== cursor)
-            area.cursorPosition = cursor
+        var selStart = Math.max(0, Math.min(controller.selectionStart || 0, area.length))
+        var selEnd = Math.max(selStart,
+                              Math.min(controller.selectionEnd || 0, area.length))
+        if (area.selectionStart !== selStart || area.selectionEnd !== selEnd)
+            area.select(selStart, selEnd)
+        root._lastSyncedAreaText = wanted
         root._syncing = false
+    }
+
+    function reportSelection() {
+        if (root._syncing || !root.controller || root._compositionActive
+                || area.inputMethodComposing)
+            return
+        if (typeof root.controller.setSelection !== "function")
+            return
+        root.controller.setSelection(area.selectionStart, area.selectionEnd)
+    }
+
+    function beginCompositionCapture() {
+        if (root._compositionActive)
+            return
+        root._compositionActive = true
+        root._compositionBaseText = root.controller
+                                    ? (root.controller.text || "")
+                                    : root._lastSyncedAreaText
+        root._compAreaStartText = root._lastSyncedAreaText
+        root._syncPending = false
+    }
+
+    function finishComposition() {
+        if (!root._compositionActive) {
+            root.syncFromController()
+            return
+        }
+        var base = root._compositionBaseText
+        var areaStart = root._compAreaStartText
+        root._compositionActive = false
+        root._compositionBaseText = ""
+        root._compAreaStartText = ""
+        root._syncPending = false
+        if (!root.controller)
+            return
+        var local = root.spanBetween(areaStart, area.text)
+        if (local.deleteCount === 0 && local.inserted.length === 0) {
+            root.syncFromController()
+            return
+        }
+        var current = root.controller.text || ""
+        var remote = root.spanBetween(base, current)
+        var overlap = remote.start < local.start + local.deleteCount
+                      && local.start < remote.start + remote.deleteCount
+        if (remote.deleteCount === 0 && remote.inserted.length > 0
+                && remote.start > local.start
+                && remote.start < local.start + local.deleteCount)
+            overlap = true
+        if (overlap) {
+            root.syncFromController()
+            return
+        }
+        var newStart = remote.start + remote.deleteCount <= local.start
+                       ? local.start + remote.inserted.length - remote.deleteCount
+                       : local.start
+        if (newStart < 0 || newStart + local.deleteCount > current.length) {
+            root.syncFromController()
+            return
+        }
+        root.controller.applyLocalEdit(newStart, local.deleteCount, local.inserted)
+        root.syncFromController()
     }
 
     function openEditor() {
@@ -156,7 +229,7 @@ Dialog {
             return
         if (root.hasUnsavedChanges) {
             root.confirmCloseVisible = true
-            Qt.callLater(function () { discardButton.forceActiveFocus() })
+            Qt.callLater(function () { keepEditingButton.forceActiveFocus() })
             return
         }
         root.finishClose()
@@ -165,6 +238,10 @@ Dialog {
     function saveAndClose() {
         if (controller && typeof controller.flush === "function")
             controller.flush()
+        if (controller && controller.status === "failed") {
+            root.confirmCloseVisible = true
+            return
+        }
         root.finishClose()
     }
 
@@ -293,9 +370,26 @@ Dialog {
                         && (event.key === Qt.Key_Z || event.key === Qt.Key_Y))
                     event.accepted = true
             }
+            onCursorPositionChanged: root.reportSelection()
+            onSelectionStartChanged: root.reportSelection()
+            onSelectionEndChanged: root.reportSelection()
+            onInputMethodComposingChanged: {
+                if (area.inputMethodComposing)
+                    root.beginCompositionCapture()
+                else
+                    root.finishComposition()
+            }
             onTextChanged: {
                 if (root._syncing || !root.controller)
                     return
+                if (area.inputMethodComposing) {
+                    root.beginCompositionCapture()
+                    return
+                }
+                if (root._compositionActive) {
+                    root._syncPending = true
+                    return
+                }
                 if (!root._canEdit) {
                     root.syncFromController()
                     return
@@ -404,11 +498,15 @@ Dialog {
             RowLayout {
                 spacing: AppTheme.spacing8
                 AppButton {
+                    id: keepEditingButton
                     objectName: "documentKeepEditingButton"
                     text: qsTr("Keep editing")
                     storm: true
                     Accessible.name: qsTr("Keep editing")
-                    onClicked: root.confirmCloseVisible = false
+                    onClicked: {
+                        root.confirmCloseVisible = false
+                        area.forceActiveFocus()
+                    }
                 }
                 AppButton {
                     objectName: "documentSaveCloseButton"

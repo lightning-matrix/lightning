@@ -1202,6 +1202,7 @@ Rectangle {
         id: documentsSheet
         objectName: "documentsSheetHost"
         parent: Overlay.overlay
+        canCreate: root.documentsCanCreate
         onDocumentChosen: (doc) => root.openDocumentEntry(doc)
         onNewDocumentRequested: (title) => root.requestNewDocument(title)
     }
@@ -1220,27 +1221,30 @@ Rectangle {
     readonly property bool documentsCanCreate: root.documentsJoinable && !!app.document
         && !(pane.openRoomPermissions && pane.openRoomPermissions.roomId === pane.roomId
              && pane.openRoomPermissions.canSendMessages === false)
+    property string documentsSheetRoomId: ""
 
     function openDocumentsSheet() {
+        documentsSheetRoomId = pane.roomId
         documentsSheet.returnFocusItem = roomHeaderOverflowButton
-        documentsSheet.canCreate = root.documentsCanCreate
         documentsSheet.openSheet()
     }
 
     function openNewDocumentSheet() {
+        documentsSheetRoomId = pane.roomId
         documentsSheet.returnFocusItem = roomHeaderOverflowButton
-        documentsSheet.canCreate = root.documentsCanCreate
         documentsSheet.openForCreate()
     }
 
     function openDocumentEntry(doc) {
-        if (!doc || !app.document)
+        if (!doc || !app.document || root.documentsSheetRoomId.length === 0)
+            return
+        if ((doc.roomId || "").length > 0 && doc.roomId !== root.documentsSheetRoomId)
             return
         documentsSheet.close()
         documentEditor.returnFocusItem = roomHeaderOverflowButton
         documentEditor.titleText = doc.title || ""
         app.document.openDocument(doc.accountId || "",
-                                  doc.roomId || pane.roomId,
+                                  root.documentsSheetRoomId,
                                   doc.rootEventId || doc.documentId || "",
                                   doc.docUuid || "", doc.actorNonce || "")
         documentEditor.openEditor()
@@ -1249,10 +1253,14 @@ Rectangle {
     function requestNewDocument(title) {
         if (!app.document || title.length === 0)
             return
+        if (!root.documentsCanCreate
+                || pane.roomId !== root.documentsSheetRoomId
+                || root.documentsSheetRoomId.length === 0)
+            return
         documentsSheet.close()
         documentEditor.returnFocusItem = roomHeaderOverflowButton
         documentEditor.titleText = title
-        app.document.createDocument(pane.roomId, title, "")
+        app.document.createDocument(root.documentsSheetRoomId, title, "")
         documentEditor.openEditor()
     }
 
