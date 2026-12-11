@@ -785,6 +785,21 @@ TestCase {
         verify(!findChild(card, "videoRetryButton").visible,
                "a permanent failure offers a Retry that cannot help")
     }
+    function test_aBadRequestGoneVideoSaysSoAndOffersNoRetry() {
+        bridge.holdFetch = true
+        var card = createTemporaryObject(cardComponent, test,
+                                         { width: 480, height: 270, y: 300,
+                                           canSave: true })
+        bridge.mediaFetchFailed("full:$video", "bad_request")
+        compare(card.fetchState, "failed")
+        compare(card.failureReason, "unavailable")
+        verify(failureText(card).indexOf("no longer available") >= 0,
+               failureText(card))
+        verify(!findChild(card, "videoRetryButton").visible,
+               "a permanent failure offers a Retry that cannot help")
+        verify(!findChild(card, "videoFailedDownloadButton").visible,
+               "an unavailable video offered itself as a download")
+    }
     function test_bytesTheBridgeRefusesReadAsAPolicyRefusal() {
         bridge.holdFetch = true
         var card = createTemporaryObject(cardComponent, test,
