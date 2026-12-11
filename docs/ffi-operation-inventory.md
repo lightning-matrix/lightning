@@ -47,8 +47,8 @@ specification.
 
 ## Totals
 
-- Exported declarations: **367** (339 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
-- Kinds: accepted 159, send 73, auth 35, sub 36, sync 36, control 15, job 13.
+- Exported declarations: **373** (345 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
+- Kinds: accepted 165, send 73, auth 35, sub 36, sync 36, control 15, job 13.
 - Asynchronous rows without a usable correlation key: **51** (recorded per row above).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **55**
   (31 legacy-contract, 24 fire-and-forget).
@@ -361,6 +361,12 @@ mx_rust_uia_cancel	control	uiaCancel	uia_id	n/a (no terminal)	n/a (control)	none
 mx_rust_oauth_management_url	accepted	requestOAuthManagementUrl	op_id	checked (error string)	oauth_management_url	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_change_password	accepted	changePassword	op_id	checked (error string)	password_change_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_password_change_probe	accepted	probePasswordChange	op_id	checked (error string)	password_change_probe	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
+mx_rust_account_probe	accepted	probeAccountManagement	op_id	checked (error string)	account_probe	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
+mx_rust_account_emails	accepted	listAccountEmails	op_id	checked (error string)	account_emails	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
+mx_rust_email_token_request	accepted	requestEmailToken	op_id	checked (error string)	email_token_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
+mx_rust_add_email	accepted	addEmail	op_id	checked (error string)	email_add_result / uia_required	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event; a password challenge parks in the shared UIA slot and is answered via mx_rust_uia_submit_password.
+mx_rust_delete_email	accepted	deleteEmail	op_id	checked (error string)	email_delete_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
+mx_rust_deactivate_account	accepted	deactivateAccount	op_id	checked (error string)	account_deactivate_result / uia_required	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event; a password challenge parks in the shared UIA slot and is answered via mx_rust_uia_submit_password.
 mx_rust_homeserver_info	accepted	requestHomeserverInfo	op_id	checked (error string)	homeserver_info	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_account_data_listing	accepted	requestAccountDataListing	op_id	checked (error string)	account_data_listing	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_event_cache_clear	accepted	clearEventCache	op_id	checked (error string)	event_cache_cleared	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
