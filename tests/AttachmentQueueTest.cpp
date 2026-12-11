@@ -2409,6 +2409,45 @@ private Q_SLOTS:
         QCOMPARE(composer.text(), QString());
     }
 
+    void aRoomOnlyMentionStillTakesTheCaption()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        composer.setSendTextAsCaption(true);
+        QTemporaryDir dir;
+        composer.addAttachment(QUrl::fromLocalFile(
+            writeFile(dir, QStringLiteral("photo.png"), tinyPng())));
+
+        QVERIFY(composer.takeTextAsCaption(
+            QStringLiteral("@room look at this"),
+            QStringList{ QStringLiteral("@room") }));
+        QCOMPARE(composer.attachments()->entries().first().caption,
+                 QStringLiteral("@room look at this"));
+        QVERIFY(!composer.takeTextAsCaption(
+            QStringLiteral("hi @alice"),
+            QStringList{ QStringLiteral("@alice:example.org") }));
+    }
+
+    void anAttachmentTakesARoomMentionAsItsCaption()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        composer.setSendTextAsCaption(true);
+        QTemporaryDir dir;
+        composer.addAttachment(QUrl::fromLocalFile(
+            writeFile(dir, QStringLiteral("photo.png"), tinyPng())));
+        composer.setText(QStringLiteral("@room look at this"));
+
+        composer.send();
+        QCOMPARE(client.fileSends, 1);
+        QCOMPARE(client.lastCaption, QStringLiteral("@room look at this"));
+        QCOMPARE(composer.text(), QString());
+    }
+
     void aPastedImageInAReplyOrThreadIsOneCaptionedEvent()
     {
         for (const QString &root : { QString(), QStringLiteral("$root:example.org") }) {

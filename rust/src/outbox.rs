@@ -845,6 +845,28 @@ async fn read_rows(client: &Client) -> Option<ReadResult> {
             }
             Err(_) => return None,
         }
+        // A wedged media upload stores its error on the upload request, which
+        // no echo carries; surface it on the event row it related to.
+        match client.state_store().load_send_queue_requests(&room_id).await {
+            Ok(requests) => {
+                for request in requests {
+                    let Some(error) = &request.error else { continue };
+                    use matrix_sdk_base::store::QueuedRequestKind;
+                    let txn = match &request.kind {
+                        QueuedRequestKind::MediaUpload { related_to, .. } => related_to.clone(),
+                        _ => request.transaction_id.clone(),
+                    };
+                    if let Some(row) = rows.get_mut(&(room_id.clone(), txn)) {
+                        if !row.state.terminal() {
+                            row.state = State::ActionNeeded;
+                            row.retryable = true;
+                            row.error_category = Some(wedge_category(error));
+                        }
+                    }
+                }
+            }
+            Err(_) => return None,
+        }
     }
     let complete = unreachable_rooms.is_empty();
     Some(ReadResult {

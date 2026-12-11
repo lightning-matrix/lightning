@@ -433,6 +433,12 @@ Item {
           section: "chat", breadcrumb: qsTr("Chat · Message box"),
           control: "vimComposer",
           anchor: "vimComposerCheck" },
+        { title: qsTr("Show the Vim mode badge"),
+          keywords: QT_TR_NOOP("vim insert normal mode badge indicator cursor "
+                         + "block bar message box"),
+          section: "chat", breadcrumb: qsTr("Chat · Message box"),
+          control: "vimShowModeBadge",
+          anchor: "vimShowModeBadgeCheck" },
         { title: qsTr("Send text with an attachment as its caption"),
           keywords: QT_TR_NOOP("caption attachment upload text description"),
           section: "chat", breadcrumb: qsTr("Chat · Message box"),
@@ -498,6 +504,14 @@ Item {
           section: "shortcuts",
           breadcrumb: qsTr("Keyboard shortcuts · Message formatting"),
           anchor: "shortcutRow_composer.bold" },
+        { title: qsTr("Send to the selected message's thread"),
+          keywords: QT_TR_NOOP("inline threads composer target send keyboard shortcut"),
+          section: "shortcuts", breadcrumb: qsTr("Keyboard shortcuts · Threads"),
+          anchor: "shortcutRow_thread.targetSelectedMessage" },
+        { title: qsTr("Send to the room instead of a thread"),
+          keywords: QT_TR_NOOP("inline threads reset composer target room keyboard shortcut"),
+          section: "shortcuts", breadcrumb: qsTr("Keyboard shortcuts · Threads"),
+          anchor: "shortcutRow_thread.resetComposerTarget" },
         { title: qsTr("Reserved keys"),
           keywords: QT_TR_NOOP("esc escape reserved keys close thread find bar "
                          + "room information settings"),
@@ -886,6 +900,10 @@ Item {
           anchor: "localAiMasterSwitch" },
         { title: qsTr("Dictation"),
           keywords: QT_TR_NOOP("dictation speech to text microphone voice typing"),
+          section: "labs", breadcrumb: qsTr("Labs · Local AI"),
+          anchor: "localAiMasterSwitch" },
+        { title: qsTr("Summarize messages"),
+          keywords: QT_TR_NOOP("summarize summary messages local ai"),
           section: "labs", breadcrumb: qsTr("Labs · Local AI"),
           anchor: "localAiMasterSwitch" },
         { title: qsTr("Game activity"),
@@ -2730,6 +2748,15 @@ Item {
                                         Accessible.name: qsTr("Vim-style editing in the composer")
                                         onToggled: app.settings.vimComposer =
                                             !app.settings.vimComposer
+                                    }
+                                    AppSwitch {
+                                        objectName: "settingsSearchInlineVimShowModeBadge_" + resultRow.index
+                                        visible: resultRow.modelData.control === "vimShowModeBadge"
+                                        checked: app.settings.vimShowModeBadge
+                                        enabled: app.settings.vimComposer
+                                        Accessible.name: qsTr("Show the Vim mode badge")
+                                        onToggled: app.settings.vimShowModeBadge =
+                                            !app.settings.vimShowModeBadge
                                     }
                                     AppSwitch {
                                         objectName: "settingsSearchInlineTextAsCaption_" + resultRow.index
@@ -5815,9 +5842,30 @@ Item {
                                     lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.settingsHintSize
-                                    text: qsTr("Esc switches to Normal mode for hjkl, w b e, "
-                                               + "d c y with counts, p, u and Ctrl+R; "
+                                    text: qsTr("The Normal-mode key is rebindable under "
+                                               + "Keyboard shortcuts. Normal mode supports hjkl, "
+                                               + "w b e, d c y with counts, p, u and Ctrl+R; "
                                                + "i or a returns to typing, and Enter in Normal mode sends.")
+                                }
+                                SettingsCheckBox {
+                                    palette.windowText: AppTheme.stormText
+                                    objectName: "vimShowModeBadgeCheck"
+                                    Layout.topMargin: AppTheme.spacing8
+                                    text: qsTr("Show the Vim mode badge")
+                                    checked: app.settings.vimShowModeBadge
+                                    enabled: app.settings.vimComposer
+                                    onToggled: app.settings.vimShowModeBadge = checked
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    Layout.leftMargin: AppTheme.spacing4
+                                    wrapMode: Text.WordWrap
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    text: qsTr("When the badge is hidden, the cursor is a bar "
+                                               + "while typing and a coloured block in Normal mode.")
                                 }
                                 SettingsCheckBox {
                                     palette.windowText: AppTheme.stormText
@@ -6711,6 +6759,7 @@ Item {
                                         app.settings.strictDeviceTrust = checked
                                 }
                                 Label {
+                                    objectName: "strictDeviceTrustDetail"
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
                                     lineHeight: AppTheme.lineHeightBody
@@ -6720,14 +6769,16 @@ Item {
                                     text: qsTr("Room keys are not shared with "
                                                + "devices their owner has not "
                                                + "cross-signed, and messages "
-                                               + "from such devices are not "
-                                               + "decrypted. This is stricter "
-                                               + "and it has a cost: anyone "
-                                               + "who has not verified their "
-                                               + "own devices becomes "
-                                               + "unreadable to you, and you "
-                                               + "to them. Messages you can "
-                                               + "already read stay readable.")
+                                               + "from unsigned devices are not "
+                                               + "decrypted. Messages already "
+                                               + "readable through a legacy "
+                                               + "session stay readable. Calls "
+                                               + "follow the same rule, so a "
+                                               + "call can be silent in one "
+                                               + "direction. Anyone who has "
+                                               + "not cross-signed their own "
+                                               + "devices becomes unreadable "
+                                               + "to you, and you to them.")
                                 }
                                 Label {
                                     Layout.fillWidth: true

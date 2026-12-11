@@ -31,3 +31,10 @@ handed to the user is not rewritten or deleted.
 | Disposable caches | mock/HTTP `CacheStore` (`events` table); SDK media cache | event id / media key | `CacheStore` (`markEventRedacted`), SDK media store | app-owned SQLite for the mock backend; SDK cache for the Rust backend | mock backend sets `redacted=1` and clears `body` only; the Rust SDK owns its cache | reply preview, media filename/mxc and reactions columns of the mock row survive; SDK cache eviction is not event-keyed | `tests/CacheStoreSecurityTest.cpp` does not cover redaction |
 | Local-AI derived results | not present in this tree; `AiController::invalidateEvent` is owned by lai-2 | event id | lai-2 | not present | none until lai-2 lands: its event invalidation must be called from the same redaction signal | a summary/OCR/transcript derived from a redacted event must be purged by its source reference | none in this tree |
 | Private exports | user-written room export / saved media file | not tracked | user file | outside app storage | none by design | an exported copy is not recalled; document it as out of scope | `tests/RoomExportTest.cpp` covers export only |
+
+## Kept-media clear failures
+
+`rooms::clear_kept_media` counts the kept files it removed and the ones the OS
+refused to remove. Any refused file makes the outcome `clean_failed`, so the
+Settings action reports a failed clear instead of a success and can be run
+again; the count of what was already removed is kept.

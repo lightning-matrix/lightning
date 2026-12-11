@@ -20,6 +20,11 @@ Popup {
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
     readonly property bool connected: app.connectionStatus === qsTr("Connected")
+    // Only the chooser host the current layout shows answers the link prompt.
+    property bool chooserHostActive: true
+    // Set only by the host that opened the prompt, so a duplicate cannot cancel it.
+    property bool linkChoiceHosted: false
+    property var linkChoiceCandidates: []
 
     readonly property int rowH: AppTheme.scaled(44)
     readonly property int maxVisibleRows: 6
@@ -108,7 +113,25 @@ Popup {
         workspaceList.positionViewAtIndex(workspaceList.currentIndex,
                                           ListView.Contain)
     }
-    onClosed: root.syncRowIds(true)
+    onClosed: {
+        root.syncRowIds(true)
+        if (root.linkChoiceHosted && app.matrixLinkAccountChoicePending
+                && typeof app.cancelMatrixLinkChoice === "function")
+            app.cancelMatrixLinkChoice()
+        root.linkChoiceHosted = false
+        root.linkChoiceCandidates = []
+    }
+    Connections {
+        target: app
+        ignoreUnknownSignals: true
+        function onMatrixLinkAccountChoiceRequested(link, accountUserIds) {
+            if (root.chooserHostActive) {
+                root.linkChoiceHosted = true
+                root.linkChoiceCandidates = accountUserIds
+                root.open()
+            }
+        }
+    }
     Connections {
         target: app
         // The signal only exists in builds that carry Labs.
@@ -336,6 +359,16 @@ Popup {
             MenuSectionLabel { text: qsTr("Accounts") }
         }
 
+        Label {
+            objectName: "accountLinkChoiceHint"
+            visible: app.matrixLinkAccountChoicePending
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            text: qsTr("Choose an account to open this link.")
+            color: AppTheme.stormText
+            font.pixelSize: AppTheme.textMeta
+        }
+
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: AppTheme.stormBorder }
 
         ListView {
@@ -382,7 +415,11 @@ Popup {
                 objectName: "identityCard_" + card.modelData
                 width: cardList.width
                 rowHeight: root.rowH
-                enabled: !app.accountSwitching && !(app.auth && app.auth.logoutPending)
+                enabled: !app.accountSwitching
+                         && !(app.auth && app.auth.logoutPending)
+                         && (!app.matrixLinkAccountChoicePending
+                             || root.linkChoiceCandidates.indexOf(
+                                    card.modelData) >= 0)
 
                 active: card.account.isActive === true
                 displayName: card.account.displayName || ""
@@ -405,6 +442,12 @@ Popup {
                     cardList.positionViewAtIndex(card.index, ListView.Contain)
 
                 onActivated: {
+                    if (app.matrixLinkAccountChoicePending
+                            && typeof app.chooseMatrixLinkAccount === "function") {
+                        if (app.chooseMatrixLinkAccount(card.modelData))
+                            root.close()
+                        return
+                    }
                     if (card.modelData
                             === (app.accounts ? app.accounts.activeUserId : ""))
                         return

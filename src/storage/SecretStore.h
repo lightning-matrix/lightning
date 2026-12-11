@@ -5,6 +5,10 @@
 #include <functional>
 #include <memory>
 
+// The recorded provider kind for the explicit passphrase vault; never selected
+// automatically when the OS keyring is merely unavailable.
+inline constexpr char kPassphraseVaultBackendKind[] = "passphrase-vault";
+
 class SecretStore : public QObject
 {
     Q_OBJECT

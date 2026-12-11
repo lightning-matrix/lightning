@@ -1,6 +1,7 @@
 #include "app/RichComposerBridge.h"
 
 #include "models/MessageComposer.h"
+#include "models/MentionTokenizer.h"
 #include "models/RichComposition.h"
 #include "threads/ThreadController.h"
 
@@ -49,12 +50,15 @@ void RichComposerBridge::sendDocument(QQuickTextDocument *document)
     }
     const bool escaped = plain.startsWith(QLatin1String("//"));
     const QString verbatim = escaped ? plain.mid(1) : plain;
+    QStringList mentionIds = composed.mentionUserIds;
+    mention::addTypedRoomMention(verbatim, composed.html, &mentionIds,
+                                 m_composer->roomMentionAllowed());
     // An escaped slash is literal; drop formatting that would show the escape.
     if (escaped || composed.html.isEmpty()) {
-        m_composer->sendPrepared(verbatim, QString(), composed.mentionUserIds);
+        m_composer->sendPrepared(verbatim, QString(), mentionIds);
         return;
     }
-    m_composer->sendPrepared(verbatim, composed.html, composed.mentionUserIds);
+    m_composer->sendPrepared(verbatim, composed.html, mentionIds);
 }
 
 void RichComposerBridge::sendDocumentToThread(QQuickTextDocument *document)
@@ -77,11 +81,14 @@ void RichComposerBridge::sendDocumentToThread(QQuickTextDocument *document)
     }
     const bool escaped = plain.startsWith(QLatin1String("//"));
     const QString verbatim = escaped ? plain.mid(1) : plain;
+    QStringList mentionIds = composed.mentionUserIds;
+    mention::addTypedRoomMention(verbatim, composed.html, &mentionIds,
+                                 m_thread->roomMentionAllowed());
     if (escaped || composed.html.isEmpty()) {
-        m_thread->sendPrepared(verbatim, QString(), composed.mentionUserIds);
+        m_thread->sendPrepared(verbatim, QString(), mentionIds);
         return;
     }
-    m_thread->sendPrepared(verbatim, composed.html, composed.mentionUserIds);
+    m_thread->sendPrepared(verbatim, composed.html, mentionIds);
 }
 
 QVariantMap RichComposerBridge::composeDocument(QQuickTextDocument *document) const
@@ -90,10 +97,16 @@ QVariantMap RichComposerBridge::composeDocument(QQuickTextDocument *document) co
     if (!doc)
         return {};
     const RichComposition::Composed composed = RichComposition::compose(*doc);
+    const QString body = composed.plainBody.trimmed();
+    QStringList mentionIds = composed.mentionUserIds;
+    if (m_composer) {
+        mention::addTypedRoomMention(body, composed.html, &mentionIds,
+                                     m_composer->roomMentionAllowed());
+    }
     return QVariantMap{
-        { QStringLiteral("body"), composed.plainBody.trimmed() },
+        { QStringLiteral("body"), body },
         { QStringLiteral("html"), composed.html },
-        { QStringLiteral("mentionIds"), composed.mentionUserIds },
+        { QStringLiteral("mentionIds"), mentionIds },
     };
 }
 

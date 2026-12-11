@@ -12,7 +12,7 @@ use std::{
     panic::{catch_unwind, AssertUnwindSafe},
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering},
         Arc, Mutex,
     },
 };
@@ -115,6 +115,8 @@ mod sendrecovery;
 mod outbox;
 #[cfg_attr(not(test), allow(dead_code))]
 mod secretenvelope;
+mod secretvault;
+mod vaultffi;
 mod sessiontokens;
 mod namecolor;
 mod widgets;
@@ -130,6 +132,11 @@ mod search;
 mod sso;
 mod stablepoll;
 pub mod document;
+// The credential-free document helper compiles document/mod.rs without this.
+#[path = "document/events.rs"]
+pub mod document_events;
+#[path = "document/send.rs"]
+pub mod document_send;
 mod stickers;
 mod uia;
 mod warm_rooms;
@@ -182,6 +189,16 @@ fn notify_recovery_nudge(slot: &RecoveryNudgeSlot, nudge: RecoveryNudge) -> bool
     false
 }
 
+/// One accepted media fetch or room export. The guard reserves the ledger and
+/// delivery slots; the cancel sender reaches a worker that is still running.
+struct MediaOperation {
+    key: opoutcome::OperationKey,
+    family: opoutcome::Family,
+    guard: Option<opoutcome::CompletionGuard>,
+    cancel: Option<tokio::sync::oneshot::Sender<()>>,
+    cancel_requested: bool,
+}
+
 struct RustClient {
     store_path: PathBuf,
     serial: u64,
@@ -203,9 +220,10 @@ struct RustClient {
     /// Index-all job identity and the control requests that act on it.
     index_jobs: Arc<Mutex<search::IndexJobs>>,
     hierarchy_requests: Mutex<HashMap<u64, tokio::sync::oneshot::Sender<()>>>,
-    media_history: Arc<Mutex<HashMap<String, mediahistory::Cursor>>>,
+    media_history: Arc<Mutex<HashMap<String, mediahistory::Walk>>>,
     session_file: Arc<Mutex<Option<PathBuf>>>,
     client: Arc<Mutex<Option<Client>>>,
+    document_events: document_events::DocumentEvents<document_events::WorkerSink>,
     events: Arc<Mutex<VecDeque<String>>>,
     sync_task: Mutex<Option<SyncTask>>,
     sync_mode: Arc<Mutex<SyncMode>>,
@@ -278,10 +296,14 @@ struct RustClient {
     personal_background_results: bgsync::ParkedPictures,
     personal_switch_cache: bgsync::SwitchCache,
     pub(crate) media_fetch_aborts: Arc<Mutex<HashMap<u64, tokio::task::AbortHandle>>>,
-    // Admitted cleanup key for an abortable fetch; cancel settles it.
-    media_fetch_keys:
-        Arc<Mutex<HashMap<u64, (opoutcome::OperationKey, opoutcome::Family)>>>,
+    // Cancellation is cooperative: the worker owns cleanup and the one ack.
+    media_ops: Arc<Mutex<HashMap<u64, MediaOperation>>>,
     command_events: EventQueueRef,
+    // Per-user invite results have their own bounded lane; they never compete
+    // with terminal reservations or the command queue.
+    invite_outcomes: Arc<Mutex<InviteOutcomes>>,
+    #[cfg(test)]
+    before_command_lock: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     // One terminal per correlated operation; a dropped guard settles a panic.
     completions: opoutcome::Ledger,
     bootstrap_task: Mutex<Option<SyncTask>>,
@@ -340,6 +362,7 @@ impl RustClient {
             media_history: Arc::new(Mutex::new(HashMap::new())),
             session_file: Arc::new(Mutex::new(None)),
             client: Arc::new(Mutex::new(None)),
+            document_events: Default::default(),
             events: Arc::clone(&events),
             sync_task: Mutex::new(None),
             sync_mode: Arc::new(Mutex::new(SyncMode::Stopped)),
@@ -385,8 +408,11 @@ impl RustClient {
             personal_background_results: Arc::new(Mutex::new(HashMap::new())),
             personal_switch_cache: Arc::new(tokio::sync::Mutex::new(None)),
             media_fetch_aborts: Arc::new(Mutex::new(HashMap::new())),
-            media_fetch_keys: Arc::new(Mutex::new(HashMap::new())),
+            media_ops: Arc::new(Mutex::new(HashMap::new())),
             command_events,
+            invite_outcomes: Arc::new(Mutex::new(InviteOutcomes::new(INVITE_OUTCOME_CAP))),
+            #[cfg(test)]
+            before_command_lock: Mutex::new(None),
             completions: opoutcome::Ledger::new(COMMAND_QUEUE_CAP),
             bootstrap_task: Mutex::new(None),
             recovery_nudges: Arc::new(Mutex::new(None)),
@@ -527,9 +553,26 @@ impl RustClient {
         missed
     }
 
+    pub(crate) fn open_document_events(
+        &self,
+        room_id: &RoomId,
+        root_id: OwnedEventId,
+        generation: u64,
+        actor_nonce: String,
+        worker: document::worker::DocumentWorker,
+    ) -> Option<document_events::DocumentInput<document_events::WorkerSink>> {
+        let client = self.client.lock().ok()?;
+        let room = client.as_ref()?.get_room(room_id)?;
+        let sink = document_events::WorkerSink::new(worker, &room, actor_nonce);
+        let input = self.document_events.activate(&room, root_id, generation, sink);
+        input.attach(self.runtime.spawn(input.clone().watch_room(room)).abort_handle());
+        Some(input)
+    }
+
     fn shutdown_managed_tasks(&self)
         -> (bool, bool, usize, usize, u64, u64, u64) {
         let total = std::time::Instant::now();
+        self.document_events.clear();
         self.token_ledger.stop_waiting();
         // Stop the indexer first and close its connection: an open SQLite handle
         // in the store directory makes the deletion fail on Windows.
@@ -599,6 +642,9 @@ impl RustClient {
                 handle.abort();
             }
         }
+        if let Ok(mut ops) = self.media_ops.lock() {
+            ops.clear();
+        }
 
         self.abandon_uia();
         let mut actions = self.room_action_tasks.lock().ok()
@@ -667,6 +713,7 @@ impl RustClient {
                 lane.retire();
             }
         }
+        lock_invite_outcomes(&self.invite_outcomes).clear();
         if let Ok(mut guard) = self.personal_background_results.lock() {
             guard.clear();
         }
@@ -730,40 +777,222 @@ impl RustClient {
         }
     }
 
+    /// Reserves the ledger and delivery slots before a media fetch or export
+    /// has any effect. A refusal is the caller's synchronous error.
+    fn admit_media_operation(
+        &self,
+        op_id: u64,
+        family: opoutcome::Family,
+    ) -> Result<(), String> {
+        if op_id == 0 || !reserve_terminal_for_stream(
+            &self.command_events, op_id, family == opoutcome::Family::Export,
+        ) {
+            return Err("the bridge is busy".to_owned());
+        }
+        let key = opoutcome::OperationKey::new(
+            self.bridge_id,
+            self.timelines.lifecycle(),
+            op_id,
+        );
+        let guard = match self.completions.admit(key, family) {
+            opoutcome::Admission::Accepted(guard) => guard,
+            opoutcome::Admission::Refused(_) => {
+                abandon_terminal(&self.command_events, op_id);
+                return Err("the bridge is busy".to_owned());
+            }
+        };
+        let Ok(mut ops) = self.media_ops.lock() else {
+            abandon_terminal(&self.command_events, op_id);
+            let _ = guard.detach();
+            return Err("the bridge is busy".to_owned());
+        };
+        ops.insert(
+            op_id,
+            MediaOperation {
+                key,
+                family,
+                guard: Some(guard),
+                cancel: None,
+                cancel_requested: false,
+            },
+        );
+        Ok(())
+    }
+
+    /// Requests cancellation and lets the worker settle the one terminal after
+    /// it has released its payload. Returns false when the operation is gone.
+    fn cancel_media_operation(&self, op_id: u64) -> bool {
+        let entry = self.media_ops.lock().ok().and_then(|mut ops| {
+            let entry = ops.get_mut(&op_id)?;
+            entry.cancel_requested = true;
+            Some((entry.key, entry.cancel.take()))
+        });
+        let Some((key, cancel)) = entry else {
+            return false;
+        };
+        self.completions.request_cancel(&key);
+        if let Some(cancel) = cancel {
+            let _ = cancel.send(());
+        }
+        true
+    }
+
     fn spawn_media_fetch<F>(&self, op_id: u64, future: F)
     where
         F: std::future::Future<Output = ()> + Send + 'static,
     {
-        if let Ok(mut tasks) = self.room_action_tasks.lock() {
-            tasks.retain(|task| !task.is_finished());
-            let handle = self.runtime.spawn(future);
-            if let Ok(mut aborts) = self.media_fetch_aborts.lock() {
-                aborts.retain(|_, h| !h.is_finished());
-                aborts.insert(op_id, handle.abort_handle());
+        let (cancel, cancel_requested) = tokio::sync::oneshot::channel::<()>();
+        let admitted = self.media_ops.lock().ok().and_then(|mut ops| {
+            let entry = ops.get_mut(&op_id)?;
+            let guard = entry.guard.take()?;
+            if entry.cancel_requested {
+                let _ = cancel.send(());
+            } else {
+                entry.cancel = Some(cancel);
             }
-            tasks.push(handle);
-        }
-    }
-
-    fn try_spawn_room_action_media<F>(&self, op_id: u64, future: F) -> bool
-    where
-        F: std::future::Future<Output = ()> + Send + 'static,
-    {
+            Some((entry.key, entry.family, guard))
+        });
+        let Some(entry) = admitted else {
+            return;
+        };
+        let (key, family, guard) = entry;
+        let ops = Arc::clone(&self.media_ops);
+        let aborts = Arc::clone(&self.media_fetch_aborts);
+        let results = Arc::clone(&self.media_results);
+        let timelines = Arc::clone(&self.timelines);
+        let terminal = Arc::clone(&self.command_events);
         let Ok(mut tasks) = self.room_action_tasks.lock() else {
-            return false;
+            drop(future);
+            if let Ok(mut ops) = self.media_ops.lock() {
+                ops.remove(&op_id);
+            }
+            if let Ok(mut payloads) = self.media_results.lock() {
+                payloads.remove(&op_id);
+            }
+            if family == opoutcome::Family::Export {
+                self.timelines.release_export_media(&roomexport::handle_prefix(op_id));
+            }
+            if guard.finish(opoutcome::Terminal::Panicked)
+                == opoutcome::Settlement::Won
+            {
+                report_terminal(
+                    &self.command_events,
+                    key,
+                    family,
+                    opoutcome::Terminal::Panicked,
+                );
+            }
+            return;
         };
         tasks.retain(|task| !task.is_finished());
-        match catch_unwind(AssertUnwindSafe(|| self.runtime.spawn(future))) {
-            Ok(handle) => {
-                if let Ok(mut aborts) = self.media_fetch_aborts.lock() {
-                    aborts.retain(|_, h| !h.is_finished());
-                    aborts.insert(op_id, handle.abort_handle());
-                }
-                tasks.push(handle);
-                true
+        let spawn_guard = guard.clone();
+        let handle = catch_unwind(AssertUnwindSafe(|| self.runtime.spawn(async move {
+            let outcome = tokio::select! {
+                biased;
+                _ = cancel_requested => None,
+                result = CatchPanic::new(future) => Some(result),
+            };
+            if let Ok(mut aborts) = aborts.lock() {
+                aborts.remove(&op_id);
             }
-            Err(_) => false,
+            let cancel_requested = ops.lock().ok()
+                .and_then(|mut ops| ops.remove(&op_id))
+                .is_some_and(|entry| entry.cancel_requested);
+            if !timelines.lifecycle_current(key.lifecycle) {
+                if let Ok(mut results) = results.lock() {
+                    results.remove(&op_id);
+                }
+                if family == opoutcome::Family::Export {
+                    timelines.release_export_media(&roomexport::handle_prefix(op_id));
+                }
+                guard.detach();
+                abandon_terminal(&terminal, op_id);
+                return;
+            }
+            // A typed terminal may have been published while cancellation was requested.
+            let pending = match terminal_delivery(&terminal) {
+                LaneLookup::Lane(lane) => lane.lock().is_ok_and(|lane| lane.is_reserved(op_id)),
+                _ => false,
+            };
+            let outcome = if pending && cancel_requested && matches!(outcome, Some(Ok(()))) {
+                None
+            } else {
+                outcome
+            };
+            match outcome {
+                None if pending => {
+                    if let Ok(mut results) = results.lock() {
+                        results.remove(&op_id);
+                    }
+                    if family == opoutcome::Family::Export {
+                        timelines.release_export_media(&roomexport::handle_prefix(op_id));
+                    }
+                    if guard.finish_typed_as(opoutcome::Terminal::Cancelled)
+                        == opoutcome::Settlement::Won
+                    {
+                        enqueue_terminal(
+                            &terminal,
+                            &results,
+                            serde_json::json!({
+                                "type": "operation_cancelled",
+                                "op_id": op_id,
+                                "lifecycle": key.lifecycle,
+                                "family": family.label(),
+                            }),
+                        );
+                    }
+                }
+                Some(Ok(())) | Some(Err(())) | None if !pending => {
+                    if family == opoutcome::Family::Export && cancel_requested {
+                        timelines.release_export_media(&roomexport::handle_prefix(op_id));
+                    }
+                    guard.finish_typed();
+                    release_reserved_terminal(&terminal, key.op_id);
+                }
+                Some(Ok(())) | None => {
+                    guard.finish_typed();
+                    release_reserved_terminal(&terminal, key.op_id);
+                }
+                Some(Err(())) => {
+                    if let Ok(mut results) = results.lock() {
+                        results.remove(&op_id);
+                    }
+                    if family == opoutcome::Family::Export {
+                        timelines.release_export_media(&roomexport::handle_prefix(op_id));
+                    }
+                    if guard.finish(opoutcome::Terminal::Panicked)
+                        == opoutcome::Settlement::Won
+                    {
+                        report_terminal(
+                            &terminal,
+                            key,
+                            family,
+                            opoutcome::Terminal::Panicked,
+                        );
+                    }
+                }
+            }
+        })));
+        let Ok(handle) = handle else {
+            if let Ok(mut ops) = self.media_ops.lock() {
+                ops.remove(&op_id);
+            }
+            if let Ok(mut results) = self.media_results.lock() {
+                results.remove(&op_id);
+            }
+            if family == opoutcome::Family::Export {
+                self.timelines.release_export_media(&roomexport::handle_prefix(op_id));
+            }
+            if spawn_guard.finish(opoutcome::Terminal::Panicked) == opoutcome::Settlement::Won {
+                report_terminal(&self.command_events, key, family, opoutcome::Terminal::Panicked);
+            }
+            return;
+        };
+        if let Ok(mut aborts) = self.media_fetch_aborts.lock() {
+            aborts.retain(|_, h| !h.is_finished());
+            aborts.insert(op_id, handle.abort_handle());
         }
+        tasks.push(handle);
     }
 
     fn spawn_verification_task<F>(&self, future: F)
@@ -903,6 +1132,54 @@ impl RustClient {
         true
     }
 
+    /// Runs the next phase of an operation whose guard was already admitted.
+    /// The phase settles its own typed terminal; a panic or a spawn failure
+    /// still emits exactly one generic failure for the same key.
+    fn spawn_admitted_action<F>(
+        &self, family: opoutcome::Family, guard: opoutcome::CompletionGuard, future: F,
+    ) where
+        F: std::future::Future<Output = ()> + Send + 'static,
+    {
+        let key = guard.key();
+        let terminal = Arc::clone(&self.command_events);
+        let reported = guard.clone();
+        let spawned = self.try_spawn_room_action(async move {
+            if CatchPanic::new(future).await.is_err()
+                && reported.finish(opoutcome::Terminal::Panicked)
+                    == opoutcome::Settlement::Won
+            {
+                report_terminal(&terminal, key, family, opoutcome::Terminal::Panicked);
+            }
+        });
+        if !spawned
+            && guard.finish(opoutcome::Terminal::Panicked)
+                == opoutcome::Settlement::Won
+        {
+            report_terminal(
+                &self.command_events, key, family, opoutcome::Terminal::Panicked,
+            );
+        }
+    }
+
+    /// Settles an accepted operation whose typed answer is known synchronously.
+    pub(crate) fn emit_correlated_terminal(
+        &self, family: opoutcome::Family, op_id: u64,
+        event: serde_json::Value,
+    ) -> bool {
+        let Some(mut action) = self.admit_correlated_action(family, op_id) else {
+            return false;
+        };
+        let Some(event) = event.as_object().cloned() else {
+            action.complete(
+                opoutcome::Terminal::Failed(opoutcome::Category::Internal),
+                None,
+            );
+            return true;
+        };
+        action.complete(opoutcome::Terminal::Succeeded, Some(event));
+        true
+    }
+
     /// The download stays abortable after command-lane admission.
     // Scoped actions deliver the typed result before any additional work.
     fn spawn_scoped_correlated_action<F>(
@@ -945,32 +1222,10 @@ impl RustClient {
     where
         F: std::future::Future<Output = ()> + Send + 'static,
     {
-        let Some(mut action) = self.admit_correlated_action(family, op_id) else {
+        if self.admit_media_operation(op_id, family).is_err() {
             return false;
-        };
-        let key = action.guard.as_ref().expect("newly admitted").key();
-        if let Ok(mut keys) = self.media_fetch_keys.lock() {
-            keys.insert(op_id, (key, family));
         }
-        let keys = Arc::clone(&self.media_fetch_keys);
-        let results = Arc::clone(&self.media_results);
-        let spawned = self.try_spawn_room_action_media(op_id, async move {
-            if CatchPanic::new(future).await.is_ok() {
-                action.finish_emitted();
-            }
-            if let Ok(mut keys) = keys.lock() {
-                if keys.remove(&op_id).is_none() {
-                    if let Ok(mut results) = results.lock() {
-                        results.remove(&op_id);
-                    }
-                }
-            }
-        });
-        if !spawned {
-            if let Ok(mut keys) = self.media_fetch_keys.lock() {
-                keys.remove(&op_id);
-            }
-        }
+        self.spawn_media_fetch(op_id, future);
         true
     }
 
@@ -1016,6 +1271,10 @@ fn release_reserved_terminal(queue: &EventQueueRef, op_id: u64) {
             lane.release_reserved(op_id);
         }
     }
+    if let Some(pages) = terminal_page_stream(queue) {
+        pages.finish_stream(op_id);
+        pages.notify();
+    }
 }
 
 #[cfg(test)]
@@ -1051,6 +1310,12 @@ fn abandon_terminal_key(queue: &EventQueueRef, key: opoutcome::DeliveryKey) {
         if let Ok(mut lane) = lane.lock() {
             lane.abandon_key(key);
         }
+    }
+    if let Some(pages) = terminal_page_stream(queue) {
+        if let opoutcome::DeliveryKey::Request(op_id) = key {
+            pages.finish_stream(op_id);
+        }
+        pages.notify();
     }
 }
 
@@ -1683,6 +1948,7 @@ pub unsafe extern "C" fn mx_rust_login(
         let store_path = bridge.store_path.clone();
         let session_file = Arc::clone(&bridge.session_file);
         let client_slot = Arc::clone(&bridge.client);
+        let document_events = bridge.document_events.clone();
         let token_task = Arc::clone(&bridge.token_task);
         let token_sink = bridge.token_sink();
         let events = Arc::clone(&bridge.events);
@@ -1756,6 +2022,7 @@ pub unsafe extern "C" fn mx_rust_login(
                                     }
                                 }
                                 if let Ok(mut guard) = client_slot.lock() {
+                                    document_events.clear();
                                     *guard = Some(client.clone());
                                 }
                                 outbox::start(
@@ -1832,6 +2099,7 @@ pub unsafe extern "C" fn mx_rust_restore_from_file(
 
         let store_path = bridge.store_path.clone();
         let client_slot = Arc::clone(&bridge.client);
+        let document_events = bridge.document_events.clone();
         let events = Arc::clone(&bridge.events);
         let active_request = Arc::clone(&bridge.active_request);
         let active_sas = Arc::clone(&bridge.active_sas);
@@ -1916,6 +2184,7 @@ pub unsafe extern "C" fn mx_rust_restore_from_file(
                             );
                         }
                         if let Ok(mut guard) = client_slot.lock() {
+                            document_events.clear();
                             *guard = Some(client.clone());
                         }
                         outbox::start(
@@ -1974,6 +2243,7 @@ pub unsafe extern "C" fn mx_rust_restore(
 
         let store_path = bridge.store_path.clone();
         let client_slot = Arc::clone(&bridge.client);
+        let document_events = bridge.document_events.clone();
         let events = Arc::clone(&bridge.events);
         let active_request = Arc::clone(&bridge.active_request);
         let sync_notify = Arc::clone(&bridge.sync_notify);
@@ -2034,6 +2304,7 @@ pub unsafe extern "C" fn mx_rust_restore(
                             }
                         }
                         if let Ok(mut guard) = client_slot.lock() {
+                            document_events.clear();
                             *guard = Some(client.clone());
                         }
                         if !background_restore {
@@ -2087,7 +2358,10 @@ pub unsafe extern "C" fn mx_rust_logout(ptr: *mut c_void) {
         // its connections through `spawn_blocking`, which panics outside a
         // runtime (and aborts the process when it happens during cleanup).
         // The logout thread drops it inside its runtime instead.
-        let client = bridge.client.lock().ok().and_then(|mut guard| guard.take());
+        let client = bridge.client.lock().ok().and_then(|mut guard| {
+            bridge.document_events.clear();
+            guard.take()
+        });
         let events = Arc::clone(&bridge.events);
         if let Some(user) = client.as_ref().and_then(|client| client.user_id()) {
             roomaction::forget_archived_account(user);
@@ -4138,7 +4412,28 @@ pub unsafe extern "C" fn mx_rust_poll_command_event(ptr: *mut c_void) -> *mut c_
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
         bridge.token_ledger.note_drain();
-        let event = pop_terminal_event(&bridge.command_events)?;
+        let event = {
+            #[cfg(test)]
+            if let Some(before) = bridge.before_command_lock.lock().unwrap().take() {
+                before();
+            }
+            // Block final publication while choosing between progress and finals.
+            let mut commands = bridge
+                .command_events
+                .lock()
+                .map_err(|_| "Rust SDK command queue lock poisoned.".to_owned())?;
+            if let Some(event) = lock_invite_outcomes(&bridge.invite_outcomes).pop_front() {
+                return Ok(event);
+            }
+            if let LaneLookup::Lane(lane) = terminal_delivery(&bridge.command_events) {
+                if let Ok(mut lane) = lane.lock() {
+                    if let Some(event) = lane.take_overflow_custody() {
+                        return Ok(event);
+                    }
+                }
+            }
+            commands.pop_front().unwrap_or_default()
+        };
         bridge.consume_command_terminal(&event);
         Ok(event)
     })
@@ -7429,37 +7724,46 @@ pub unsafe extern "C" fn mx_rust_rename_device(
         let bridge = unsafe { bridge(ptr)? };
         let device_id = unsafe { cstr_arg(device_id) }?;
         let display_name = unsafe { cstr_arg(display_name) }?;
+        if device_id.is_empty() {
+            return Err("device id is required".to_owned());
+        }
         let Some(client) = bridge.client.lock().ok().and_then(|g| g.clone()) else {
             return Err("Rust SDK session is not logged in.".to_owned());
         };
         let events = Arc::clone(&bridge.events);
         let lifecycle = bridge.timelines.lifecycle();
         let timelines = Arc::clone(&bridge.timelines);
-        bridge.spawn_reported_action("rename_device", async move {
-            use matrix_sdk::ruma::api::client::device::update_device;
-            use matrix_sdk::ruma::OwnedDeviceId;
-            let id: OwnedDeviceId = device_id.clone().into();
-            let mut request = update_device::v3::Request::new(id);
-            request.display_name = Some(display_name);
-            let result = client.send(request).await;
-            if !timelines.lifecycle_current(lifecycle) {
-                return;
-            }
-            enqueue(
-                &events,
-                match result {
-                    Ok(_) => json!({
-                        "type": "device_renamed", "op_id": op_id,
-                        "lifecycle": lifecycle, "ok": true,
-                    }),
-                    Err(err) => json!({
-                        "type": "device_renamed", "op_id": op_id,
-                        "lifecycle": lifecycle, "ok": false,
-                        "category": rooms::classify_room_error(&err.to_string()),
-                    }),
-                },
-            );
-        });
+        if !bridge.spawn_correlated_action_emitting(
+            opoutcome::Family::Identity,
+            op_id,
+            async move {
+                use matrix_sdk::ruma::api::client::device::update_device;
+                use matrix_sdk::ruma::OwnedDeviceId;
+                let id: OwnedDeviceId = device_id.clone().into();
+                let mut request = update_device::v3::Request::new(id);
+                request.display_name = Some(display_name);
+                let result = client.send(request).await;
+                if !timelines.lifecycle_current(lifecycle) {
+                    return;
+                }
+                enqueue(
+                    &events,
+                    match result {
+                        Ok(_) => json!({
+                            "type": "device_renamed", "op_id": op_id,
+                            "lifecycle": lifecycle, "ok": true,
+                        }),
+                        Err(err) => json!({
+                            "type": "device_renamed", "op_id": op_id,
+                            "lifecycle": lifecycle, "ok": false,
+                            "category": rooms::classify_room_error(&err.to_string()),
+                        }),
+                    },
+                );
+            },
+        ) {
+            return Err("the operation queue is busy".to_owned());
+        }
         Ok(String::new())
     })
 }
@@ -7494,109 +7798,114 @@ pub unsafe extern "C" fn mx_rust_backup_action(
             "reset_key" => Some(recovery::SetupAction::ResetKey),
             _ => None,
         };
-        bridge.spawn_reported_action("backup_action", async move {
-            let marker = match marker_action {
-                Some(kind) => {
-                    match prepare_recovery_marker(
-                        &store_path,
-                        kind,
-                        lifecycle,
-                        &timelines,
-                        collect_recovery_facts(&client),
-                    )
-                    .await
-                    {
-                        MarkerStart::Started(marker) => Some(marker),
-                        MarkerStart::Refused => {
-                            if timelines.lifecycle_current(lifecycle) {
-                                enqueue(
-                                    &events,
-                                    json!({
-                                        "type": "backup_action_result", "op_id": op_id,
-                                        "lifecycle": lifecycle, "action": action,
-                                        "ok": false, "category": "local_storage",
-                                    }),
-                                );
+        if !bridge.spawn_correlated_action_emitting(
+            opoutcome::Family::Identity,
+            op_id,
+            async move {
+                let marker = match marker_action {
+                    Some(kind) => {
+                        match prepare_recovery_marker(
+                            &store_path,
+                            kind,
+                            lifecycle,
+                            &timelines,
+                            collect_recovery_facts(&client),
+                        )
+                        .await
+                        {
+                            MarkerStart::Started(marker) => Some(marker),
+                            MarkerStart::Refused => {
+                                if timelines.lifecycle_current(lifecycle) {
+                                    enqueue(
+                                        &events,
+                                        json!({
+                                            "type": "backup_action_result", "op_id": op_id,
+                                            "lifecycle": lifecycle, "action": action,
+                                            "ok": false, "category": "local_storage",
+                                        }),
+                                    );
+                                }
+                                return;
                             }
-                            return;
+                            MarkerStart::Stale => return,
                         }
-                        MarkerStart::Stale => return,
                     }
+                    None => None,
+                };
+                let encryption = client.encryption();
+                let recovery = encryption.recovery();
+                let backups = encryption.backups();
+                let mut before_change = false;
+                let result: Result<Option<String>, String> = match action.as_str() {
+                    "enable" => match recovery.enable().await {
+                        Ok(key) => Ok(Some(key)),
+                        Err(err) => {
+                            before_change = crate::recovery::setup_failed_before_change(&err);
+                            Err(err.to_string())
+                        }
+                    },
+                    "create_backup" => recovery
+                        .enable_backup()
+                        .await
+                        .map(|_| None)
+                        .map_err(|e| e.to_string()),
+                    "reset_key" => recovery
+                        .reset_key()
+                        .await
+                        .map(Some)
+                        .map_err(|e| e.to_string()),
+                    "disable_and_delete" => backups
+                        .disable_and_delete()
+                        .await
+                        .map(|_| None)
+                        .map_err(|e| e.to_string()),
+                    "disable_recovery" => recovery
+                        .disable()
+                        .await
+                        .map(|_| None)
+                        .map_err(|e| e.to_string()),
+                    _ => Err("unknown backup action".to_owned()),
+                };
+                if !timelines.lifecycle_current(lifecycle) {
+                    return;
                 }
-                None => None,
-            };
-            let encryption = client.encryption();
-            let recovery = encryption.recovery();
-            let backups = encryption.backups();
-            let mut before_change = false;
-            let result: Result<Option<String>, String> = match action.as_str() {
-                "enable" => match recovery.enable().await {
-                    Ok(key) => Ok(Some(key)),
-                    Err(err) => {
-                        before_change = crate::recovery::setup_failed_before_change(&err);
-                        Err(err.to_string())
+                let mut post_key_id = match &result {
+                    Ok(Some(key)) => recovery::verified_ssss_key_id(&client, key).await,
+                    _ => None,
+                };
+                if !timelines.lifecycle_current(lifecycle) {
+                    return;
+                }
+                if let Some(mut marker) = marker {
+                    if matches!(&result, Ok(Some(_)))
+                        && marker.result_known(post_key_id.clone()).is_err()
+                    {
+                        post_key_id = None;
                     }
-                },
-                "create_backup" => recovery
-                    .enable_backup()
-                    .await
-                    .map(|_| None)
-                    .map_err(|e| e.to_string()),
-                "reset_key" => recovery
-                    .reset_key()
-                    .await
-                    .map(Some)
-                    .map_err(|e| e.to_string()),
-                "disable_and_delete" => backups
-                    .disable_and_delete()
-                    .await
-                    .map(|_| None)
-                    .map_err(|e| e.to_string()),
-                "disable_recovery" => recovery
-                    .disable()
-                    .await
-                    .map(|_| None)
-                    .map_err(|e| e.to_string()),
-                _ => Err("unknown backup action".to_owned()),
-            };
-            if !timelines.lifecycle_current(lifecycle) {
-                return;
-            }
-            let mut post_key_id = match &result {
-                Ok(Some(key)) => recovery::verified_ssss_key_id(&client, key).await,
-                _ => None,
-            };
-            if !timelines.lifecycle_current(lifecycle) {
-                return;
-            }
-            if let Some(mut marker) = marker {
-                if matches!(&result, Ok(Some(_)))
-                    && marker.result_known(post_key_id.clone()).is_err()
-                {
-                    post_key_id = None;
+                    marker.finish_on(before_change);
                 }
-                marker.finish_on(before_change);
-            }
-            match result {
-                Ok(key) => enqueue(
-                    &events,
-                    json!({
-                        "type": "backup_action_result", "op_id": op_id,
-                        "lifecycle": lifecycle, "action": action, "ok": true,
-                        "recovery_key": key.unwrap_or_default(),
-                        "key_id": post_key_id,
-                    }),
-                ),
-                Err(message) => enqueue(
-                    &events,
-                    json!({
-                        "type": "backup_action_result", "op_id": op_id,
-                        "lifecycle": lifecycle, "action": action, "ok": false,
-                        "category": rooms::classify_room_error(&message),
-                    }),
-                ),
-            }
-        });
+                match result {
+                    Ok(key) => enqueue(
+                        &events,
+                        json!({
+                            "type": "backup_action_result", "op_id": op_id,
+                            "lifecycle": lifecycle, "action": action, "ok": true,
+                            "recovery_key": key.unwrap_or_default(), "key_id": post_key_id,
+                        }),
+                    ),
+                    Err(message) => enqueue(
+                        &events,
+                        json!({
+                            "type": "backup_action_result", "op_id": op_id,
+                            "lifecycle": lifecycle, "action": action, "ok": false,
+                            "category": rooms::classify_room_error(&message),
+                        }),
+                    ),
+                }
+            },
+        ) {
+            return Err("the operation queue is busy".to_owned());
+        }
         Ok(String::new())
     })
 }
@@ -9200,8 +9509,7 @@ pub unsafe extern "C" fn mx_rust_link_media_fetch(
         let bridge = unsafe { bridge(ptr)? };
         let url = unsafe { cstr_arg(url) }?;
         let key = unsafe { cstr_arg(key) }?;
-        linkmedia::link_media_fetch(bridge, url, key, expect, timeout_class, op_id)
-            .map(|_| String::new())
+        linkmedia::link_media_fetch(bridge, url, key, expect, timeout_class, op_id).map(|_| String::new())
     })
 }
 
@@ -9642,6 +9950,14 @@ pub unsafe extern "C" fn mx_rust_probe_delayed_events(ptr: *mut c_void) -> *mut 
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn mx_rust_probe_report_support(ptr: *mut c_void) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        ignore::probe_report_support(bridge).map(|_| String::new())
+    })
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn mx_rust_schedule_message(
     ptr: *mut c_void,
     room_id: *const c_char,
@@ -9721,14 +10037,13 @@ fn product_document_change_content(
     doc_uuid: &str,
     actor_nonce: &str,
     changes: &[String],
-) -> serde_json::Value {
-    json!({
-        "v": 1,
-        "doc_uuid": doc_uuid,
-        "actor_nonce": actor_nonce,
-        "changes": changes,
-        "m.relates_to": product_event_relation(root_event_id),
-    })
+) -> Result<serde_json::Value, String> {
+    let root = crate::document_send::ServerRoot::parse(root_event_id)
+        .map_err(|refusal| format!("document root refused: {}", refusal.label()))?;
+    let changes = crate::document_send::decode_changes(changes)
+        .map_err(|refusal| format!("document changes refused: {}", refusal.label()))?;
+    crate::document_send::encoded_change_content(&root, doc_uuid, actor_nonce, &changes)
+        .map_err(|refusal| format!("document changes refused: {}", refusal.label()))
 }
 
 fn product_document_version_content(
@@ -9805,14 +10120,24 @@ fn send_typed_product_event(
     transaction_id: Option<String>,
     op_id: u64,
 ) -> Result<(), String> {
-    crate::productevents::plan(
+    let mode = crate::productevents::plan(
         event_type,
         &room_id,
         crate::productevents::RoomFacts { joined: true },
         &content,
         transaction_id.as_deref(),
     )
-    .map_err(|refusal| format!("product event refused: {}", refusal.label()))?;
+    .map_err(|refusal| format!("product event refused: {}", refusal.label()))?
+    .mode;
+    if mode == crate::productevents::SendMode::DurableQueue {
+        return crate::document_send::send_durable(
+            bridge,
+            event_type.to_owned(),
+            room_id,
+            content,
+            op_id,
+        );
+    }
     rooms::send_product_event(
         bridge,
         event_type.to_owned(),
@@ -9872,7 +10197,7 @@ pub unsafe extern "C" fn mx_rust_send_document_changes(
             &unsafe { cstr_arg(doc_uuid) }?,
             &unsafe { cstr_arg(actor_nonce) }?,
             &unsafe { cstr_list_arg(changes) }?,
-        );
+        )?;
         send_typed_product_event(
             bridge,
             "org.lightning.document.change",
@@ -10601,7 +10926,29 @@ pub unsafe extern "C" fn mx_rust_media_history_page(
     restart: c_int,
     op_id: u64,
 ) -> *mut c_char {
-    ffi_string(|| {
+    ffi_string(|| unsafe { media_history_page(ptr, room_id, limit, restart, 0, op_id) })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_media_history_replay(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    limit: c_uint,
+    restart: c_int,
+    replay_op: u64,
+    op_id: u64,
+) -> *mut c_char {
+    ffi_string(|| unsafe { media_history_page(ptr, room_id, limit, restart, replay_op, op_id) })
+}
+
+unsafe fn media_history_page(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    limit: c_uint,
+    restart: c_int,
+    replay_op: u64,
+    op_id: u64,
+) -> Result<String, String> {
         let bridge = unsafe { bridge(ptr)? };
         let room_id = unsafe { cstr_arg(room_id) }?;
         let client = require_client_for_search(bridge)?;
@@ -10609,6 +10956,7 @@ pub unsafe extern "C" fn mx_rust_media_history_page(
         let room = client.get_room(&parsed).ok_or_else(|| "unknown room".to_owned())?;
         let terminal = Arc::clone(&bridge.command_events);
         let cursors = Arc::clone(&bridge.media_history);
+        let action_cursors = Arc::clone(&bridge.media_history);
         let timelines = Arc::clone(&bridge.timelines);
         let lifecycle = timelines.lifecycle();
         let encrypted_room = room.encryption_state().is_encrypted();
@@ -10617,20 +10965,14 @@ pub unsafe extern "C" fn mx_rust_media_history_page(
             0 => 50,
             n => std::cmp::min(u64::from(n), 200),
         };
+        let mut admitted = cursors
+            .lock()
+            .map_err(|_| "media history state is unavailable".to_owned())?;
+        let walk = admitted.entry(room_id.clone()).or_default();
+        let before = walk.clone();
+        let start = walk.admit(op_id, lifecycle, restart != 0, replay_op)?;
         let action = async move {
-            if !timelines.lifecycle_current(lifecycle) {
-                return;
-            }
-            if restart != 0 {
-                if let Ok(mut map) = cursors.lock() {
-                    map.remove(&room_id);
-                }
-            }
-            let cursor = cursors
-                .lock()
-                .ok()
-                .and_then(|m| m.get(&room_id).cloned())
-                .unwrap_or_default();
+            let cursor = start;
             if cursor.exhausted {
                 if !timelines.lifecycle_current(lifecycle) {
                     return;
@@ -10735,9 +11077,13 @@ pub unsafe extern "C" fn mx_rust_media_history_page(
                 return;
             }
             let (scanned_total, undecryptable_total) = (next.scanned_total, next.undecryptable_total);
-            if let Ok(mut map) = cursors.lock() {
-                map.insert(room_id.clone(), next);
-            }
+            // Ownership and the cursor write are one step: a superseded
+            // worker still settles its terminal, but cannot consume the page.
+            let _ = action_cursors.lock().map(|mut map| {
+                map.get_mut(&room_id)
+                    .map(|walk| walk.commit(op_id, lifecycle, next.clone()))
+                    .unwrap_or(false)
+            });
             enqueue_terminal_routed(&terminal, None, None, json!({
                 "type": "media_history_page",
                 "op_id": op_id,
@@ -10753,10 +11099,11 @@ pub unsafe extern "C" fn mx_rust_media_history_page(
         };
         if !bridge.spawn_correlated_action_emitting(
             opoutcome::Family::Media, op_id, action) {
+            *walk = before;
             return Err("the operation queue is busy".to_owned());
         }
+        drop(admitted);
         Ok(String::new())
-    })
 }
 
 #[no_mangle]
@@ -10782,6 +11129,7 @@ pub unsafe extern "C" fn mx_rust_room_export_start(
         let lifecycle = timelines.lifecycle();
         let encrypted_room = room.encryption_state().is_encrypted();
         let private_room = encrypted_room || room.encryption_state().is_unknown();
+        bridge.admit_media_operation(op_id, opoutcome::Family::Export)?;
         bridge.spawn_media_fetch(op_id, async move {
             let mut state = roomexport::WalkState::new(range);
             let mut names: HashMap<String, String> = HashMap::new();
@@ -10798,13 +11146,15 @@ pub unsafe extern "C" fn mx_rust_room_export_start(
                     Ok(messages) => messages,
                     Err(err) => {
                         if timelines.lifecycle_current(lifecycle) {
-                            enqueue_terminal(&terminal, &parked, json!({
+                            let _ = enqueue_export_final(&terminal, &parked, json!({
                                 "type": "room_export_failed",
                                 "op_id": op_id,
+                                "lifecycle": lifecycle,
                                 "room_id": room_id,
                                 "message": format_matrix_error(
                                     "could not read room history", err),
-                            }));
+                            }))
+                            .await;
                         }
                         return;
                     }
@@ -10851,9 +11201,10 @@ pub unsafe extern "C" fn mx_rust_room_export_start(
                     return;
                 }
                 let done = state.stop.is_some();
-                enqueue_terminal(&terminal, &parked, json!({
+                let event = json!({
                     "type": "room_export_page",
                     "op_id": op_id,
+                    "lifecycle": lifecycle,
                     "room_id": room_id,
                     "rows": rows,
                     "rows_total": state.rows,
@@ -10863,8 +11214,13 @@ pub unsafe extern "C" fn mx_rust_room_export_start(
                     "stop_reason": state.stop.map(|s| s.as_str()).unwrap_or(""),
                     "edits_unresolved": state.unresolved_edits,
                     "encrypted_room": encrypted_room,
-                }));
-                if done {
+                });
+                let accepted = if done {
+                    enqueue_export_final(&terminal, &parked, event).await
+                } else {
+                    enqueue_export_page(&terminal, &parked, event).await
+                };
+                if !accepted || done {
                     return;
                 }
             }
@@ -10879,17 +11235,9 @@ pub unsafe extern "C" fn mx_rust_room_export_cancel(ptr: *mut c_void, op_id: u64
         let Ok(bridge) = (unsafe { bridge(ptr) }) else {
             return;
         };
-        if let Some(handle) = bridge
-            .media_fetch_aborts
-            .lock()
-            .ok()
-            .and_then(|mut guard| guard.remove(&op_id))
-        {
-            handle.abort();
+        if !bridge.cancel_media_operation(op_id) {
+            bridge.timelines.release_export_media(&roomexport::handle_prefix(op_id));
         }
-        bridge
-            .timelines
-            .release_export_media(&roomexport::handle_prefix(op_id));
     }));
 }
 
@@ -12949,6 +13297,38 @@ pub unsafe extern "C" fn mx_rust_report_message(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn mx_rust_report_room(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    reason: *const c_char,
+    op_id: u64,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        let reason = unsafe { thread_root_arg(reason) }?;
+        ignore::report_room(bridge, room_id, reason, op_id)
+            .map(|_| String::new())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_report_user(
+    ptr: *mut c_void,
+    user_id: *const c_char,
+    reason: *const c_char,
+    op_id: u64,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let user_id = unsafe { cstr_arg(user_id) }?;
+        let reason = unsafe { thread_root_arg(reason) }?;
+        ignore::report_user(bridge, user_id, reason, op_id)
+            .map(|_| String::new())
+    })
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn mx_rust_delete_devices(
     ptr: *mut c_void,
     device_ids: *const c_char,
@@ -13558,8 +13938,7 @@ pub unsafe extern "C" fn mx_rust_media_fetch(
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
         let key = unsafe { cstr_arg(key) }?;
-        rooms::media_fetch(bridge, key, kind, op_id, timeout_class)
-            .map(|_| String::new())
+        rooms::media_fetch(bridge, key, kind, op_id, timeout_class).map(|_| String::new())
     })
 }
 
@@ -13584,33 +13963,7 @@ pub unsafe extern "C" fn mx_rust_media_cancel(ptr: *mut c_void, op_id: u64) {
         let Ok(bridge) = (unsafe { bridge(ptr) }) else {
             return;
         };
-        let admitted = bridge
-            .media_fetch_keys
-            .lock()
-            .ok()
-            .and_then(|mut keys| keys.remove(&op_id));
-        // Settle before abort can drop the task's guard and claim a panic.
-        if let Some((key, family)) = admitted {
-            if bridge
-                .completions
-                .settle_event(key, family, opoutcome::Terminal::Cancelled)
-                == opoutcome::Settlement::Won
-            {
-                let _ = bridge.completions.take_terminal(&key);
-            }
-            release_reserved_terminal(&bridge.command_events, op_id);
-        }
-        if let Some(handle) = bridge
-            .media_fetch_aborts
-            .lock()
-            .ok()
-            .and_then(|mut guard| guard.remove(&op_id))
-        {
-            handle.abort();
-        }
-        if let Ok(mut guard) = bridge.media_results.lock() {
-            guard.remove(&op_id);
-        }
+        bridge.cancel_media_operation(op_id);
     }));
 }
 
@@ -18547,9 +18900,219 @@ const EVENT_QUEUE_CAP: usize = 4096;
 
 pub(crate) const COMMAND_QUEUE_CAP: usize = 512;
 
+pub(crate) const INVITE_OUTCOME_CAP: usize = 4096;
+
+pub(crate) struct InviteOutcomes {
+    capacity: usize,
+    used: usize,
+    queued: VecDeque<(u64, String)>,
+    pending: HashMap<u64, usize>,
+    reserved: HashMap<u64, usize>,
+}
+
+impl InviteOutcomes {
+    pub(crate) fn new(capacity: usize) -> Self {
+        Self {
+            capacity,
+            used: 0,
+            queued: VecDeque::new(),
+            pending: HashMap::new(),
+            reserved: HashMap::new(),
+        }
+    }
+
+    /// Reserves every per-user slot before the first invite has a side effect.
+    pub(crate) fn reserve(&mut self, op_id: u64, count: usize) -> bool {
+        if count == 0
+            || self.pending.contains_key(&op_id)
+            || self.reserved.contains_key(&op_id)
+            || self.used.saturating_add(count) > self.capacity
+        {
+            return false;
+        }
+        self.used += count;
+        self.reserved.insert(op_id, count);
+        true
+    }
+
+    pub(crate) fn push(&mut self, op_id: u64, value: String) -> bool {
+        let Some(slots) = self.reserved.get_mut(&op_id) else {
+            return false;
+        };
+        if *slots == 0 {
+            return false;
+        }
+        *slots -= 1;
+        self.queued.push_back((op_id, value));
+        *self.pending.entry(op_id).or_insert(0) += 1;
+        true
+    }
+
+    pub(crate) fn pop_front(&mut self) -> Option<String> {
+        let (op_id, value) = self.queued.pop_front()?;
+        self.used = self.used.saturating_sub(1);
+        if let Some(count) = self.pending.get_mut(&op_id) {
+            *count = count.saturating_sub(1);
+            if *count == 0 {
+                self.pending.remove(&op_id);
+            }
+        }
+        Some(value)
+    }
+
+    /// Retired delivery: drop both queued and unused slots.
+    pub(crate) fn abandon(&mut self, op_id: u64) {
+        let pending = self.pending.remove(&op_id).unwrap_or(0);
+        let reserved = self.reserved.remove(&op_id).unwrap_or(0);
+        self.used = self.used.saturating_sub(pending + reserved);
+        self.queued.retain(|(queued, _)| *queued != op_id);
+    }
+
+    /// Release unused slots without discarding known per-user outcomes.
+    pub(crate) fn finish(&mut self, op_id: u64) {
+        if let Some(reserved) = self.reserved.remove(&op_id) {
+            self.used = self.used.saturating_sub(reserved);
+        }
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.used = 0;
+        self.queued.clear();
+        self.pending.clear();
+        self.reserved.clear();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn used(&self) -> usize {
+        self.used
+    }
+}
+
+pub(crate) fn lock_invite_outcomes(
+    store: &Arc<Mutex<InviteOutcomes>>,
+) -> std::sync::MutexGuard<'_, InviteOutcomes> {
+    match store.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    }
+}
+
+/// A panic must preserve known results before the generic batch terminal.
+pub(crate) struct InviteOutcomeLease {
+    store: Arc<Mutex<InviteOutcomes>>,
+    op_id: u64,
+    finished: bool,
+}
+
+impl InviteOutcomeLease {
+    pub(crate) fn new(store: Arc<Mutex<InviteOutcomes>>, op_id: u64) -> Self {
+        Self { store, op_id, finished: false }
+    }
+
+    pub(crate) fn push(&mut self, value: serde_json::Value) -> bool {
+        let Ok(serialized) = serde_json::to_string(&value) else {
+            return false;
+        };
+        lock_invite_outcomes(&self.store).push(self.op_id, serialized)
+    }
+
+    pub(crate) fn finish(mut self) {
+        lock_invite_outcomes(&self.store).finish(self.op_id);
+        self.finished = true;
+    }
+
+    pub(crate) fn abandon(mut self) {
+        lock_invite_outcomes(&self.store).abandon(self.op_id);
+        self.finished = true;
+    }
+}
+
+impl Drop for InviteOutcomeLease {
+    fn drop(&mut self) {
+        if !self.finished {
+            lock_invite_outcomes(&self.store).finish(self.op_id);
+        }
+    }
+}
+
 type CommandLane = Arc<Mutex<opoutcome::Delivery>>;
-type LaneRegistry =
-    HashMap<usize, (std::sync::Weak<Mutex<VecDeque<String>>>, CommandLane)>;
+
+/// Non-final export pages that are accepted but not yet consumed. Bounding
+/// them separately keeps the terminal reservation and one queue slot free.
+pub(crate) const EXPORT_PAGE_WINDOW: usize = COMMAND_QUEUE_CAP / 2;
+
+pub(crate) struct PageStream {
+    streams: Mutex<HashSet<u64>>,
+    pending: Mutex<HashMap<u64, usize>>,
+    total: AtomicUsize,
+    changed: tokio::sync::Notify,
+}
+
+impl PageStream {
+    fn new() -> Self {
+        Self {
+            streams: Mutex::new(HashSet::new()),
+            pending: Mutex::new(HashMap::new()),
+            total: AtomicUsize::new(0),
+            changed: tokio::sync::Notify::new(),
+        }
+    }
+
+    fn try_acquire(&self, op_id: u64, terminal_slots: usize) -> bool {
+        let Ok(mut pending) = self.pending.lock() else {
+            return false;
+        };
+        let total = self.total.load(Ordering::SeqCst);
+        if total >= EXPORT_PAGE_WINDOW || total + terminal_slots >= COMMAND_QUEUE_CAP {
+            return false;
+        }
+        *pending.entry(op_id).or_insert(0) += 1;
+        self.total.fetch_add(1, Ordering::SeqCst);
+        true
+    }
+
+    fn release(&self, op_id: u64) {
+        let Ok(mut pending) = self.pending.lock() else {
+            return;
+        };
+        let Some(count) = pending.get_mut(&op_id) else {
+            return;
+        };
+        *count = count.saturating_sub(1);
+        if *count == 0 {
+            pending.remove(&op_id);
+        }
+        self.total.fetch_sub(1, Ordering::SeqCst);
+        drop(pending);
+        self.changed.notify_waiters();
+    }
+
+    fn is_protected(&self, op_id: u64) -> bool {
+        self.pending
+            .lock()
+            .map(|pending| pending.contains_key(&op_id))
+            .unwrap_or(false)
+    }
+
+    fn finish_stream(&self, op_id: u64) {
+        if let Ok(mut streams) = self.streams.lock() {
+            streams.remove(&op_id);
+        }
+    }
+
+    fn notify(&self) {
+        self.changed.notify_waiters();
+    }
+}
+
+type LaneRegistry = HashMap<
+    usize,
+    (
+        std::sync::Weak<Mutex<VecDeque<String>>>,
+        CommandLane,
+        Arc<PageStream>,
+    ),
+>;
 
 fn lane_registry() -> &'static Mutex<LaneRegistry> {
     static LANES: std::sync::OnceLock<Mutex<LaneRegistry>> = std::sync::OnceLock::new();
@@ -18561,10 +19124,14 @@ fn lane_registry() -> &'static Mutex<LaneRegistry> {
 pub(crate) fn register_terminal_delivery(queue: &EventQueueRef) -> CommandLane {
     let lane = Arc::new(Mutex::new(opoutcome::Delivery::new(COMMAND_QUEUE_CAP)));
     if let Ok(mut lanes) = lane_registry().lock() {
-        lanes.retain(|_, (queued, _)| queued.strong_count() > 0);
+        lanes.retain(|_, (queued, _, _)| queued.strong_count() > 0);
         lanes.insert(
             Arc::as_ptr(queue) as usize,
-            (Arc::downgrade(queue), Arc::clone(&lane)),
+            (
+                Arc::downgrade(queue),
+                Arc::clone(&lane),
+                Arc::new(PageStream::new()),
+            ),
         );
     }
     lane
@@ -18587,8 +19154,8 @@ fn terminal_delivery(queue: &EventQueueRef) -> LaneLookup {
         Ok(lanes) => lanes,
         Err(_) => return LaneLookup::Poisoned,
     };
-    lanes.retain(|_, (queued, _)| queued.strong_count() > 0);
-    let Some((queued, lane)) = lanes.get(&(Arc::as_ptr(queue) as usize)) else {
+    lanes.retain(|_, (queued, _, _)| queued.strong_count() > 0);
+    let Some((queued, lane, _)) = lanes.get(&(Arc::as_ptr(queue) as usize)) else {
         return LaneLookup::Missing;
     };
     if !queued.upgrade().is_some_and(|q| Arc::ptr_eq(&q, queue)) {
@@ -18597,17 +19164,51 @@ fn terminal_delivery(queue: &EventQueueRef) -> LaneLookup {
     LaneLookup::Lane(Arc::clone(lane))
 }
 
+fn terminal_page_stream(queue: &EventQueueRef) -> Option<Arc<PageStream>> {
+    let mut lanes = lane_registry().lock().ok()?;
+    lanes.retain(|_, (queued, _, _)| queued.strong_count() > 0);
+    let (queued, _, pages) = lanes.get(&(Arc::as_ptr(queue) as usize))?;
+    if !queued.upgrade().is_some_and(|q| Arc::ptr_eq(&q, queue)) {
+        return None;
+    }
+    Some(Arc::clone(pages))
+}
+
 /// Reserves one terminal slot before an operation has any side effect.
 /// Unregistered queues (bare test lanes) keep the legacy path.
 pub(crate) fn reserve_terminal(queue: &EventQueueRef, op_id: u64) -> bool {
-    reserve_terminal_key(queue, opoutcome::DeliveryKey::Request(op_id))
+    reserve_terminal_key_for_stream(queue, opoutcome::DeliveryKey::Request(op_id), false)
+}
+
+fn reserve_terminal_for_stream(queue: &EventQueueRef, op_id: u64, streaming: bool) -> bool {
+    reserve_terminal_key_for_stream(queue, opoutcome::DeliveryKey::Request(op_id), streaming)
 }
 
 fn reserve_terminal_key(queue: &EventQueueRef, key: opoutcome::DeliveryKey) -> bool {
+    reserve_terminal_key_for_stream(queue, key, false)
+}
+
+fn reserve_terminal_key_for_stream(queue: &EventQueueRef, key: opoutcome::DeliveryKey, streaming: bool) -> bool {
+    let pages = terminal_page_stream(queue);
     match terminal_delivery(queue) {
         LaneLookup::Lane(lane) => lane
             .lock()
-            .map(|mut lane| lane.reserve_key(key) == opoutcome::Reservation::Granted)
+            .map(|mut lane| {
+                let Some(pages) = pages.as_ref() else { return false };
+                let Ok(mut streams) = pages.streams.lock() else { return false };
+                let allowance = if streaming || !streams.is_empty() { 1 } else { 0 };
+                let used = pages.total.load(Ordering::SeqCst).max(allowance);
+                if used != 0 && used + lane.reserved() + lane.undelivered() >= COMMAND_QUEUE_CAP {
+                    return false;
+                }
+                let granted = lane.reserve_key(key) == opoutcome::Reservation::Granted;
+                if granted && streaming {
+                    if let opoutcome::DeliveryKey::Request(op_id) = key {
+                        streams.insert(op_id);
+                    }
+                }
+                granted
+            })
             .unwrap_or(false),
         LaneLookup::Missing => true,
         LaneLookup::Poisoned => false,
@@ -18660,15 +19261,15 @@ fn cleanup_owned_payload(
 fn evict_unreserved(
     queue: &mut VecDeque<String>,
     lane: Option<&Mutex<opoutcome::Delivery>>,
+    pages: Option<&PageStream>,
 ) -> Option<String> {
     let lane = lane.and_then(|lane| lane.lock().ok());
     let protected = |raw: &str| {
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(raw) else { return false };
         lane.as_ref().is_some_and(|lane| {
-            serde_json::from_str::<serde_json::Value>(raw)
-                .ok()
-                .and_then(|value| terminal_delivery_key(&value))
-                .is_some_and(|key| lane.is_undelivered_key(key))
-        })
+            terminal_delivery_key(&value).is_some_and(|key| lane.is_undelivered_key(key))
+        }) || (is_nonfinal_export_page(&value)
+            && event_op_id(&value).is_some_and(|op| pages.is_some_and(|pages| pages.is_protected(op))))
     };
     let index = (0..queue.len()).find(|index| !protected(&queue[*index]))?;
     queue.remove(index)
@@ -18705,17 +19306,27 @@ pub(crate) fn enqueue_terminal_routed(
     personal: Option<&Arc<Mutex<HashMap<u64, Vec<u8>>>>>,
     value: serde_json::Value,
 ) {
+    let _ = enqueue_terminal_routed_checked(queue, media, personal, value);
+}
+
+/// Returns whether this call delivered its record; callers that own progress
+/// slots use the false result to release or keep them.
+pub(crate) fn enqueue_terminal_routed_checked(
+    queue: &EventQueueRef,
+    media: Option<&Arc<Mutex<HashMap<u64, Vec<u8>>>>>,
+    personal: Option<&Arc<Mutex<HashMap<u64, Vec<u8>>>>>,
+    value: serde_json::Value,
+) -> bool {
     let lane = match terminal_delivery(queue) {
         LaneLookup::Lane(lane) => Some(lane),
         LaneLookup::Missing => None,
-        LaneLookup::Poisoned => return,
+        LaneLookup::Poisoned => return false,
     };
     let key = terminal_delivery_key(&value);
+    let pages = terminal_page_stream(queue);
     if labs::active() && bgsession::refuses_command(queue) {
-        if let (Some(lane), Some(key)) = (&lane, key) {
-            if let Ok(mut lane) = lane.lock() {
-                lane.abandon_key(key);
-            }
+        if let Some(key) = key {
+            abandon_terminal_key(queue, key);
         }
         if let Some(op) = event_op_id(&value) {
             for map in [media, personal].into_iter().flatten() {
@@ -18724,27 +19335,25 @@ pub(crate) fn enqueue_terminal_routed(
                 }
             }
         }
-        return;
+        return false;
     }
     let Ok(mut guard) = queue.lock() else {
-        if let (Some(lane), Some(key)) = (&lane, key) {
-            if let Ok(mut lane) = lane.lock() {
-                lane.abandon_key(key);
-            }
+        if let Some(key) = key {
+            abandon_terminal_key(queue, key);
         }
         cleanup_owned_payload(&value, media, personal);
-        return;
+        return false;
     };
     let mut holds_reservation = false;
     if let Some(lane) = &lane {
-        let Ok(mut lane) = lane.lock() else { return };
+        let Ok(mut lane) = lane.lock() else { return false };
         let kind = event_type(&value);
         if labs::classify(kind).is_none() {
             lane.note_unknown_event_name(kind);
         }
         if let Some(key) = key {
             match lane.route_final_key(key) {
-                opoutcome::Route::Duplicate | opoutcome::Route::Settled => return,
+                opoutcome::Route::Duplicate | opoutcome::Route::Settled => return false,
                 opoutcome::Route::Final => holds_reservation = true,
                 opoutcome::Route::Legacy => {}
             }
@@ -18753,7 +19362,7 @@ pub(crate) fn enqueue_terminal_routed(
         }
     }
     while guard.len() >= COMMAND_QUEUE_CAP {
-        match evict_unreserved(&mut guard, lane.as_deref()) {
+        match evict_unreserved(&mut guard, lane.as_deref(), pages.as_deref()) {
             Some(dropped) => {
                 if let Ok(value) = serde_json::from_str(&dropped) {
                     discard_command_event(lane.as_deref(), &value, media, personal);
@@ -18770,12 +19379,23 @@ pub(crate) fn enqueue_terminal_routed(
                         }
                     }
                 }
+                if holds_reservation {
+                    if let Some(key) = key {
+                        if let Some(pages) = &pages {
+                            if let opoutcome::DeliveryKey::Request(op) = key {
+                                pages.finish_stream(op);
+                            }
+                            pages.notify();
+                        }
+                    }
+                }
                 discard_command_event(lane.as_deref(), &value, media, personal);
-                return;
+                return false;
             }
         }
     }
     guard.push_back(value.to_string());
+    true
 }
 
 fn pop_terminal_event(queue: &EventQueueRef) -> Result<String, String> {
@@ -18799,6 +19419,116 @@ fn poll_terminal_event(queue: &EventQueueRef) -> Result<String, String> {
     Ok(event)
 }
 
+fn is_nonfinal_export_page(value: &serde_json::Value) -> bool {
+    value.get("type").and_then(|kind| kind.as_str()) == Some("room_export_page")
+        && value.get("done").and_then(|done| done.as_bool()) == Some(false)
+}
+
+/// A non-final export page: it owns a bounded window slot and a queue slot
+/// before it is accepted, so it can never be dropped or evicted as progress.
+pub(crate) async fn enqueue_export_page(
+    queue: &EventQueueRef,
+    parked: &Arc<Mutex<HashMap<u64, Vec<u8>>>>,
+    value: serde_json::Value,
+) -> bool {
+    let Some(pages) = terminal_page_stream(queue) else {
+        enqueue_terminal(queue, parked, value);
+        return true;
+    };
+    if labs::active() && bgsession::refuses_command(queue) {
+        return false;
+    }
+    let lane = match terminal_delivery(queue) {
+        LaneLookup::Lane(lane) => lane,
+        _ => return false,
+    };
+    let op = event_op_id(&value);
+    loop {
+        let notified = pages.changed.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        let pushed = match queue.lock() {
+            Ok(mut queue) if queue.len() < COMMAND_QUEUE_CAP => {
+                // Page and terminal admission share the lane lock and physical budget.
+                let Ok(lane) = lane.lock() else { return false };
+                let acquired = op.is_some_and(|op| {
+                    pages.try_acquire(op, lane.reserved() + lane.undelivered())
+                });
+                if acquired {
+                    queue.push_back(value.to_string());
+                }
+                acquired
+            }
+            Ok(_) => false,
+            Err(_) => return false,
+        };
+        if pushed {
+            return true;
+        }
+        notified.as_mut().await;
+    }
+}
+
+fn try_enqueue_export_final(
+    queue: &EventQueueRef,
+    parked: &Arc<Mutex<HashMap<u64, Vec<u8>>>>,
+    lane: &CommandLane,
+    value: &serde_json::Value,
+) -> bool {
+    let op = event_op_id(value);
+    if labs::active() && bgsession::refuses_command(queue) {
+        if let Some(op) = op {
+            abandon_terminal(queue, op);
+        }
+        if let Some(op) = op {
+            if let Ok(mut results) = parked.lock() {
+                results.remove(&op);
+            }
+        }
+        return true;
+    }
+    // Queue then lane matches eviction; a full queue must not settle the reservation.
+    let Ok(mut queue) = queue.lock() else { return false };
+    if queue.len() >= COMMAND_QUEUE_CAP {
+        return false;
+    }
+    if let Some(op) = op {
+        match lane.lock().map(|mut lane| lane.route_final(op)) {
+            Ok(opoutcome::Route::Duplicate | opoutcome::Route::Settled) => return true,
+            Ok(opoutcome::Route::Final | opoutcome::Route::Legacy) => {}
+            Err(_) => return false,
+        }
+    }
+    queue.push_back(value.to_string());
+    true
+}
+
+/// The one final export event waits for a physical queue slot instead of
+/// evicting an accepted page.
+pub(crate) async fn enqueue_export_final(
+    queue: &EventQueueRef,
+    parked: &Arc<Mutex<HashMap<u64, Vec<u8>>>>,
+    value: serde_json::Value,
+) -> bool {
+    let Some(pages) = terminal_page_stream(queue) else {
+        enqueue_terminal(queue, parked, value);
+        return true;
+    };
+    let lane = match terminal_delivery(queue) {
+        LaneLookup::Lane(lane) => lane,
+        _ => return false,
+    };
+    loop {
+        let notified = pages.changed.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        if try_enqueue_export_final(queue, parked, &lane, &value) {
+            return true;
+        }
+        notified.as_mut().await;
+    }
+}
+
 /// Releases the reserved slot once its final record leaves the command lane.
 pub(crate) fn release_consumed_terminal(
     queue: &EventQueueRef,
@@ -18807,14 +19537,30 @@ pub(crate) fn release_consumed_terminal(
     if event.is_empty() {
         return None;
     }
-    let LaneLookup::Lane(lane) = terminal_delivery(queue) else {
-        return None;
-    };
     let value = serde_json::from_str::<serde_json::Value>(event).ok()?;
-    let key = terminal_delivery_key(&value)?;
-    if !lane.lock().ok()?.consumed_key(key) {
+    if value.get("type").and_then(|kind| kind.as_str()) == Some("room_invite_result") {
         return None;
     }
+    let pages = terminal_page_stream(queue);
+    if is_nonfinal_export_page(&value) {
+        if let (Some(pages), Some(op)) = (&pages, event_op_id(&value)) {
+            pages.release(op);
+        }
+    }
+    let consumed = match (terminal_delivery(queue), terminal_delivery_key(&value)) {
+        (LaneLookup::Lane(lane), Some(key)) => {
+            let consumed = lane.lock().map(|mut lane| lane.consumed_key(key)).unwrap_or(false);
+            consumed.then_some(key)
+        }
+        _ => None,
+    };
+    if let Some(pages) = pages {
+        if let Some(opoutcome::DeliveryKey::Request(op)) = consumed {
+            pages.finish_stream(op);
+        }
+        pages.notify();
+    }
+    let key = consumed?;
     Some((key, value.get("lifecycle")?.as_u64()?))
 }
 
@@ -19542,6 +20288,370 @@ mod thread_subscription_reason_tests {
         assert_eq!(reason(Some(&ErrorKind::NotFound)), "not_found");
         assert_eq!(reason(Some(&ErrorKind::Forbidden)), "forbidden");
         assert_eq!(reason(None), "failed");
+    }
+}
+
+#[cfg(test)]
+mod cross_signing_outcome_tests {
+    use super::*;
+    use crate::uia;
+    use matrix_sdk::test_utils::mocks::MatrixMockServer;
+    use std::sync::Mutex;
+
+    pub(crate) static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    pub(crate) struct PhaseEnv;
+
+    impl PhaseEnv {
+        pub(crate) fn set(op_id: u64, phase: &str) -> Self {
+            std::env::set_var(
+                "LIGHTNING_TEST_CROSS_SIGNING_PHASE",
+                format!("{op_id}:{phase}"),
+            );
+            Self
+        }
+    }
+
+    impl Drop for PhaseEnv {
+        fn drop(&mut self) {
+            std::env::remove_var("LIGHTNING_TEST_CROSS_SIGNING_PHASE");
+        }
+    }
+
+    struct Fixture {
+        bridge: RustClient,
+        _server: MatrixMockServer,
+    }
+
+    fn fixture() -> Fixture {
+        let dir = std::env::temp_dir().join(format!(
+            "lightning-cs-outcome-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default()
+        ));
+        let bridge = RustClient::new(dir).expect("bridge");
+        let server = bridge.runtime.block_on(MatrixMockServer::new());
+        let client = bridge
+            .runtime
+            .block_on(async { server.client_builder().build().await });
+        *bridge.client.lock().expect("client slot") = Some(client);
+        Fixture { bridge, _server: server }
+    }
+
+    fn start(bridge: &RustClient, op_id: u64) -> Result<(), String> {
+        uia::start_cross_signing(
+            bridge,
+            uia::ACTION_SETUP_CROSS_SIGNING,
+            String::new(),
+            false,
+            op_id,
+        )
+    }
+
+    fn terminals(bridge: &RustClient, op_id: u64) -> Vec<serde_json::Value> {
+        bridge
+            .command_events
+            .lock()
+            .expect("command events")
+            .iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .filter(|value| {
+                value["type"] == "op_outcome" && value["op_id"].as_u64() == Some(op_id)
+            })
+            .collect()
+    }
+
+    fn typed_results(bridge: &RustClient, op_id: u64) -> Vec<serde_json::Value> {
+        bridge
+            .events
+            .lock()
+            .expect("events")
+            .iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .filter(|value| {
+                value["type"] == "backup_action_result"
+                    && value["op_id"].as_u64() == Some(op_id)
+            })
+            .collect()
+    }
+
+    fn delivery_reserved(bridge: &RustClient) -> usize {
+        match super::terminal_delivery(&bridge.command_events) {
+            super::LaneLookup::Lane(lane) => lane.lock().expect("lane").reserved(),
+            _ => panic!("command lane missing"),
+        }
+    }
+
+    fn wait_until<T>(read: impl Fn() -> Vec<T>) -> Vec<T> {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            let seen = read();
+            if !seen.is_empty() || std::time::Instant::now() >= deadline {
+                return seen;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    fn assert_panicked_once(fixture: &Fixture, op_id: u64, lifecycle: u64) {
+        let seen = wait_until(|| terminals(&fixture.bridge, op_id));
+        assert_eq!(seen.len(), 1, "exactly one correlated failure: {seen:?}");
+        assert_eq!(seen[0]["family"], "identity");
+        assert_eq!(seen[0]["outcome"], "panicked");
+        assert_eq!(seen[0]["lifecycle"].as_u64(), Some(lifecycle));
+        assert!(
+            !seen[0].to_string().contains("LIGHTNING_TEST_CROSS_SIGNING_PANIC"),
+            "the panic payload reached the terminal"
+        );
+        assert!(typed_results(&fixture.bridge, op_id).is_empty());
+        assert_eq!(
+            delivery_reserved(&fixture.bridge),
+            0,
+            "the delivery reservation was not released"
+        );
+        assert_eq!(
+            fixture.bridge.completions.reserved(),
+            1,
+            "the terminal must stay protected until it is polled"
+        );
+        let super::LaneLookup::Lane(delivery) =
+            super::terminal_delivery(&fixture.bridge.command_events)
+            else { panic!("command lane missing") };
+        assert!(delivery.lock().expect("lane").is_undelivered(op_id));
+        let raw = fixture
+            .bridge
+            .command_events
+            .lock()
+            .expect("command events")
+            .pop_front()
+            .expect("terminal event");
+        fixture.bridge.consume_command_terminal(&raw);
+        assert_eq!(fixture.bridge.completions.reserved(), 0);
+        assert!(!delivery.lock().expect("lane").is_undelivered(op_id));
+    }
+
+    #[test]
+    fn a_correlated_identity_action_emits_one_typed_result() {
+        let fixture = fixture();
+        let op_id = 2110;
+        let lifecycle = fixture.bridge.timelines.lifecycle();
+        assert!(fixture.bridge.spawn_correlated_action(
+            opoutcome::Family::Identity,
+            op_id,
+            async { json!({"type":"device_renamed","ok":true}) },
+        ));
+        let seen = wait_until(|| {
+            fixture
+                .bridge
+                .command_events
+                .lock()
+                .expect("command events")
+                .iter()
+                .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+                .filter(|value| {
+                    value["type"] == "device_renamed"
+                        && value["op_id"].as_u64() == Some(op_id)
+                })
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0]["lifecycle"].as_u64(), Some(lifecycle));
+        assert_eq!(
+            terminals(&fixture.bridge, op_id).len(),
+            0,
+            "a typed result must not be followed by a generic outcome"
+        );
+        let raw = {
+            let mut events = fixture
+                .bridge
+                .command_events
+                .lock()
+                .expect("command events");
+            let index = events
+                .iter()
+                .position(|raw| {
+                    serde_json::from_str::<serde_json::Value>(raw)
+                        .is_ok_and(|value| {
+                            value["type"] == "device_renamed"
+                                && value["op_id"].as_u64() == Some(op_id)
+                        })
+                })
+                .expect("typed result");
+            events.remove(index).expect("typed result")
+        };
+        fixture.bridge.consume_command_terminal(&raw);
+        assert_eq!(fixture.bridge.completions.reserved(), 0);
+    }
+
+    #[test]
+    fn the_rename_device_wrapper_reports_a_correlated_spawn_failure() {
+        let fixture = fixture();
+        let op_id = 2111;
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _pool = fixture.bridge.room_action_tasks.lock().expect("fresh pool");
+            panic!("poison the room-action pool for the test");
+        }));
+        let lifecycle = fixture.bridge.timelines.lifecycle();
+        let ptr = &fixture.bridge as *const RustClient as *mut std::ffi::c_void;
+        let device_id = CString::new("DEVICE").expect("device id");
+        let display_name = CString::new("New name").expect("display name");
+        let reply = unsafe {
+            super::mx_rust_rename_device(
+                ptr,
+                device_id.as_ptr(),
+                display_name.as_ptr(),
+                op_id,
+            )
+        };
+        assert!(!reply.is_null(), "rename dispatch response");
+        assert_eq!(
+            unsafe { CStr::from_ptr(reply) }.to_str().expect("response text"),
+            "",
+            "the asynchronous rename was accepted"
+        );
+        unsafe { super::mx_rust_free_cstring(reply) };
+        assert_panicked_once(&fixture, op_id, lifecycle);
+    }
+
+    #[test]
+    fn the_backup_action_wrapper_reports_a_correlated_spawn_failure() {
+        let fixture = fixture();
+        let op_id = 2112;
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _pool = fixture.bridge.room_action_tasks.lock().expect("fresh pool");
+            panic!("poison the room-action pool for the test");
+        }));
+        let lifecycle = fixture.bridge.timelines.lifecycle();
+        let ptr = &fixture.bridge as *const RustClient as *mut std::ffi::c_void;
+        let action = CString::new("enable").expect("action");
+        let reply = unsafe { super::mx_rust_backup_action(ptr, action.as_ptr(), op_id) };
+        assert!(!reply.is_null(), "backup dispatch response");
+        assert_eq!(
+            unsafe { CStr::from_ptr(reply) }.to_str().expect("response text"),
+            "",
+            "the asynchronous backup action was accepted"
+        );
+        unsafe { super::mx_rust_free_cstring(reply) };
+        assert_panicked_once(&fixture, op_id, lifecycle);
+        assert!(
+            !fixture
+                .bridge
+                .store_path
+                .join("recovery-setup-pending")
+                .exists(),
+            "a backup action that never spawned must not start a mutation"
+        );
+    }
+
+    #[test]
+    fn a_cross_signing_action_that_cannot_spawn_reports_one_failure() {
+        let fixture = fixture();
+        let op_id = 2101;
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _poison = fixture.bridge.room_action_tasks.lock().expect("fresh pool");
+            panic!("poison the room-action pool for the test");
+        }));
+        assert!(fixture.bridge.room_action_tasks.lock().is_err());
+        let lifecycle = fixture.bridge.timelines.lifecycle();
+        let result = start(&fixture.bridge, op_id);
+        assert!(result.is_ok(), "the start was accepted: {result:?}");
+        assert_panicked_once(&fixture, op_id, lifecycle);
+        assert!(fixture.bridge.uia_pending.lock().expect("slot").is_none());
+    }
+
+    #[test]
+    fn a_cross_signing_panic_before_its_first_await_settles_once() {
+        let _serial = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let fixture = fixture();
+        let op_id = 2102;
+        let lifecycle = fixture.bridge.timelines.lifecycle();
+        let _env = PhaseEnv::set(op_id, "before");
+        assert!(start(&fixture.bridge, op_id).is_ok());
+        assert_panicked_once(&fixture, op_id, lifecycle);
+        fixture.bridge.shutdown_managed_tasks();
+    }
+
+    #[test]
+    fn a_cross_signing_panic_after_yielding_settles_once() {
+        let _serial = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let fixture = fixture();
+        let op_id = 2103;
+        let lifecycle = fixture.bridge.timelines.lifecycle();
+        let _env = PhaseEnv::set(op_id, "after");
+        assert!(start(&fixture.bridge, op_id).is_ok());
+        assert_panicked_once(&fixture, op_id, lifecycle);
+        fixture.bridge.shutdown_managed_tasks();
+    }
+
+    #[test]
+    fn a_typed_cross_signing_success_has_no_generic_terminal() {
+        let _serial = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let fixture = fixture();
+        let op_id = 2104;
+        let _env = PhaseEnv::set(op_id, "done");
+        assert!(start(&fixture.bridge, op_id).is_ok());
+        let typed = wait_until(|| {
+            if fixture.bridge.completions.reserved() == 0
+                && delivery_reserved(&fixture.bridge) == 0
+            {
+                typed_results(&fixture.bridge, op_id)
+            } else {
+                Vec::new()
+            }
+        });
+        assert_eq!(typed.len(), 1, "exactly one typed result: {typed:?}");
+        assert_eq!(typed[0]["ok"], true);
+        assert!(terminals(&fixture.bridge, op_id).is_empty());
+        assert_eq!(fixture.bridge.completions.reserved(), 0);
+        assert_eq!(delivery_reserved(&fixture.bridge), 0);
+        assert!(fixture.bridge.uia_pending.lock().expect("slot").is_none());
+        fixture.bridge.shutdown_managed_tasks();
+    }
+
+    #[test]
+    fn a_cancelled_cross_signing_flow_has_no_generic_terminal() {
+        let _serial = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let fixture = fixture();
+        let op_id = 2105;
+        let _env = PhaseEnv::set(op_id, "cancelled");
+        assert!(start(&fixture.bridge, op_id).is_ok());
+        let typed = wait_until(|| {
+            if fixture.bridge.completions.reserved() == 0
+                && delivery_reserved(&fixture.bridge) == 0
+            {
+                typed_results(&fixture.bridge, op_id)
+            } else {
+                Vec::new()
+            }
+        });
+        assert_eq!(typed.len(), 1, "exactly one typed result: {typed:?}");
+        assert_eq!(typed[0]["ok"], false);
+        assert_eq!(typed[0]["category"], "cancelled");
+        assert!(terminals(&fixture.bridge, op_id).is_empty());
+        assert_eq!(fixture.bridge.completions.reserved(), 0);
+        assert_eq!(delivery_reserved(&fixture.bridge), 0);
+        fixture.bridge.shutdown_managed_tasks();
+    }
+
+    #[test]
+    fn a_cross_signing_start_after_lifecycle_retirement_is_refused() {
+        let fixture = fixture();
+        let op_id = 2106;
+        let lifecycle = fixture.bridge.timelines.lifecycle();
+        fixture
+            .bridge
+            .completions
+            .retire_lifecycle(fixture.bridge.bridge_id, lifecycle);
+        let result = start(&fixture.bridge, op_id);
+        assert!(result.is_err(), "a retired lifecycle must refuse the start");
+        assert!(terminals(&fixture.bridge, op_id).is_empty());
+        assert!(typed_results(&fixture.bridge, op_id).is_empty());
+        assert_eq!(fixture.bridge.completions.reserved(), 0);
+        assert_eq!(delivery_reserved(&fixture.bridge), 0);
+        assert!(fixture.bridge.uia_pending.lock().expect("slot").is_none());
     }
 }
 
@@ -20304,6 +21414,224 @@ mod tests {
         releaser.join().expect("releaser");
     }
 
+    fn media_events(bridge: &super::RustClient, kind: &str) -> Vec<serde_json::Value> {
+        bridge
+            .command_events
+            .lock()
+            .expect("command events")
+            .iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .filter(|event| event["type"] == kind)
+            .collect()
+    }
+
+    fn wait_until(bridge: &super::RustClient, mut ready: impl FnMut() -> bool) {
+        for _ in 0..2_000 {
+            if ready() {
+                return;
+            }
+            bridge.runtime.block_on(async {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await
+            });
+        }
+        panic!("condition did not become ready");
+    }
+
+    #[test]
+    fn a_media_cancel_before_spawn_drops_the_future_before_acknowledgement() {
+        let bridge = test_bridge();
+        let op_id = 405;
+        let released = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = ReleaseFlag(std::sync::Arc::clone(&released));
+        let started = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let polled = std::sync::Arc::clone(&started);
+        assert!(bridge.admit_media_operation(op_id, super::opoutcome::Family::Media).is_ok());
+        assert!(bridge.cancel_media_operation(op_id));
+        assert!(bridge.cancel_media_operation(op_id));
+        assert!(media_events(&bridge, "operation_cancelled").is_empty());
+        bridge.spawn_media_fetch(op_id, async move {
+            let _flag = flag;
+            polled.store(true, std::sync::atomic::Ordering::SeqCst);
+            std::future::pending::<()>().await;
+        });
+        wait_until(&bridge, || !media_events(&bridge, "operation_cancelled").is_empty());
+        assert!(released.load(std::sync::atomic::Ordering::SeqCst));
+        assert!(!started.load(std::sync::atomic::Ordering::SeqCst));
+        assert_eq!(media_events(&bridge, "operation_cancelled").len(), 1);
+        assert_eq!(bridge.completions.reserved(), 0);
+        bridge.shutdown_managed_tasks();
+    }
+
+    #[test]
+    fn a_completed_export_releases_its_handles_when_the_consumer_finishes() {
+        let bridge = test_bridge();
+        let op_id = 407;
+        assert!(bridge.admit_media_operation(op_id, super::opoutcome::Family::Export).is_ok());
+        let handle = super::roomexport::media_handle(op_id, "$event");
+        let media = super::timeline::StoredMedia {
+            source: matrix_sdk::ruma::events::room::MediaSource::Plain(
+                matrix_sdk::ruma::OwnedMxcUri::from("mxc://example.org/staged")),
+            thumbnail: None,
+            filename: "staged.bin".to_owned(),
+            mimetype: None,
+            declared_size: None,
+        };
+        assert!(bridge.timelines.remember_export_media(handle.clone(), media, false));
+        bridge.spawn_media_fetch(op_id, async {});
+        wait_until(&bridge, || !bridge.media_ops.lock().expect("ops").contains_key(&op_id));
+        assert!(bridge.timelines.media_source(&handle, false).is_some());
+        unsafe {
+            super::mx_rust_room_export_cancel(
+                &bridge as *const super::RustClient as *mut std::ffi::c_void, op_id);
+        }
+        assert!(bridge.timelines.media_source(&handle, false).is_none());
+        assert!(media_events(&bridge, "operation_cancelled").is_empty());
+        bridge.shutdown_managed_tasks();
+    }
+
+    #[test]
+    fn a_cancelled_media_worker_releases_its_payload_before_one_ack() {
+        let bridge = test_bridge();
+        let op_id = 401;
+        let lifecycle = bridge.timelines.lifecycle();
+        assert!(bridge
+            .admit_media_operation(op_id, super::opoutcome::Family::Media)
+            .is_ok());
+        let key = super::opoutcome::OperationKey::new(
+            bridge.bridge_id, lifecycle, op_id,
+        );
+        let results = std::sync::Arc::clone(&bridge.media_results);
+        let parked = std::sync::Arc::clone(&results);
+        let (_release, hold) = tokio::sync::oneshot::channel::<()>();
+        bridge.spawn_media_fetch(op_id, async move {
+            if let Ok(mut guard) = parked.lock() {
+                guard.insert(op_id, vec![1, 2, 3]);
+            }
+            let _ = hold.await;
+        });
+        wait_until(&bridge, || {
+            results.lock().map(|guard| guard.contains_key(&op_id)).unwrap_or(false)
+        });
+        assert!(bridge.cancel_media_operation(op_id));
+        wait_until(&bridge, || !media_events(&bridge, "operation_cancelled").is_empty());
+        let ack = media_events(&bridge, "operation_cancelled");
+        assert_eq!(ack.len(), 1);
+        assert_eq!(ack[0]["op_id"].as_u64(), Some(op_id));
+        assert!(!results.lock().expect("payloads").contains_key(&op_id));
+        assert!(media_events(&bridge, "media_ready").is_empty());
+        assert!(media_events(&bridge, "media_failed").is_empty());
+        assert_eq!(
+            bridge.completions.state(&key),
+            None
+        );
+        assert_eq!(bridge.completions.reserved(), 0);
+        assert!(!bridge.cancel_media_operation(op_id), "a second cancel is a no-op");
+        bridge.runtime.block_on(async {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await
+        });
+        assert_eq!(media_events(&bridge, "operation_cancelled").len(), 1);
+        bridge.shutdown_managed_tasks();
+    }
+
+    #[test]
+    fn a_media_worker_that_finished_first_keeps_its_completion_not_a_cancel() {
+        let bridge = test_bridge();
+        let op_id = 402;
+        let lifecycle = bridge.timelines.lifecycle();
+        assert!(bridge
+            .admit_media_operation(op_id, super::opoutcome::Family::Media)
+            .is_ok());
+        let terminal = std::sync::Arc::clone(&bridge.command_events);
+        let results = std::sync::Arc::clone(&bridge.media_results);
+        let parked = std::sync::Arc::clone(&results);
+        bridge.spawn_media_fetch(op_id, async move {
+            if let Ok(mut guard) = parked.lock() {
+                guard.insert(op_id, vec![9]);
+            }
+            super::enqueue_terminal(&terminal, &parked, serde_json::json!({
+                "type": "media_ready",
+                "op_id": op_id,
+                "lifecycle": lifecycle,
+                "key": "$k:example.org",
+                "kind": 0u32,
+                "size": 1u64,
+                "mimetype": "application/octet-stream",
+                "filename": "",
+            }));
+        });
+        wait_until(&bridge, || !bridge.media_ops.lock().expect("ops").contains_key(&op_id));
+        assert_eq!(media_events(&bridge, "media_ready").len(), 1);
+        assert!(!bridge.cancel_media_operation(op_id));
+        bridge.runtime.block_on(async {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await
+        });
+        assert!(media_events(&bridge, "operation_cancelled").is_empty());
+        assert!(results.lock().expect("payloads").contains_key(&op_id));
+        bridge.shutdown_managed_tasks();
+    }
+
+    #[test]
+    fn a_cancelled_export_releases_its_staged_media_before_the_ack() {
+        let bridge = test_bridge();
+        let op_id = 403;
+        assert!(bridge
+            .admit_media_operation(op_id, super::opoutcome::Family::Export)
+            .is_ok());
+        let handle = super::roomexport::media_handle(op_id, "$event");
+        let media = super::timeline::StoredMedia {
+            source: matrix_sdk::ruma::events::room::MediaSource::Plain(
+                matrix_sdk::ruma::OwnedMxcUri::from("mxc://example.org/staged"),
+            ),
+            thumbnail: None,
+            filename: "staged.bin".to_owned(),
+            mimetype: None,
+            declared_size: None,
+        };
+        assert!(bridge
+            .timelines
+            .remember_export_media(handle.clone(), media, false));
+        let timelines = std::sync::Arc::clone(&bridge.timelines);
+        let staged = handle.clone();
+        let (_release, hold) = tokio::sync::oneshot::channel::<()>();
+        bridge.spawn_media_fetch(op_id, async move {
+            let _keep = staged;
+            let _ = hold.await;
+            timelines.release_export_media(&super::roomexport::handle_prefix(op_id));
+        });
+        assert!(bridge.cancel_media_operation(op_id));
+        wait_until(&bridge, || !media_events(&bridge, "operation_cancelled").is_empty());
+        assert!(
+            bridge.timelines.media_source(&handle, false).is_none(),
+            "the cancelled export left its staged media behind"
+        );
+        assert_eq!(media_events(&bridge, "operation_cancelled").len(), 1);
+        bridge.shutdown_managed_tasks();
+    }
+
+    #[test]
+    fn a_panicking_media_worker_settles_one_terminal_and_clears_its_payload() {
+        let bridge = test_bridge();
+        let op_id = 404;
+        assert!(bridge
+            .admit_media_operation(op_id, super::opoutcome::Family::Media)
+            .is_ok());
+        let results = std::sync::Arc::clone(&bridge.media_results);
+        let parked = std::sync::Arc::clone(&results);
+        bridge.spawn_media_fetch(op_id, async move {
+            if let Ok(mut guard) = parked.lock() {
+                guard.insert(op_id, vec![7]);
+            }
+            panic!("deliberate media worker panic");
+        });
+        wait_until(&bridge, || !correlated_terminals(&bridge).is_empty());
+        let terminals = correlated_terminals(&bridge);
+        assert_eq!(terminals.len(), 1);
+        assert_eq!(terminals[0]["outcome"].as_str(), Some("panicked"));
+        assert!(media_events(&bridge, "operation_cancelled").is_empty());
+        assert!(!results.lock().expect("payloads").contains_key(&op_id));
+        bridge.shutdown_managed_tasks();
+    }
+
     #[test]
     fn catch_panic_passes_a_future_that_does_not_panic_straight_through() {
         let rt = tokio::runtime::Builder::new_current_thread()
@@ -20420,12 +21748,30 @@ mod tests {
             "send_text",
             "probe_encrypted_send",
             "recover_backup",
-            "rename_device",
-            "backup_action",
             "backup_progress",
         ] {
             assert!(
                 source.contains(&format!("spawn_reported_action(\"{label}\"")),
+                "{label} no longer rides the tracked room-action pool"
+            );
+            assert!(
+                !source.contains(&format!("run_async(runtime_events, \"{label}\"")),
+                "{label} went back to a detached thread and a throwaway runtime"
+            );
+        }
+        for (entry, label) in [
+            ("mx_rust_rename_device", "rename_device"),
+            ("mx_rust_backup_action", "backup_action"),
+        ] {
+            let start = source
+                .find(&format!("fn {entry}("))
+                .unwrap_or_else(|| panic!("the scan cannot find {entry}"));
+            let segment = &source[start..];
+            let end = segment
+                .find("\n#[no_mangle]")
+                .unwrap_or_else(|| panic!("the scan cannot bound {entry}"));
+            assert!(
+                segment[..end].contains("spawn_correlated_action_emitting"),
                 "{label} no longer rides the tracked room-action pool"
             );
             assert!(
@@ -20993,6 +22339,307 @@ mod tests {
         }
         assert!(!super::reserve_terminal(&queue, 9_999));
         super::unregister_terminal_delivery(&queue);
+    }
+
+    #[test]
+    fn export_final_waiting_for_a_queue_slot_keeps_its_reservation() {
+        let bridge = test_bridge();
+        let queue = &bridge.command_events;
+        let parked = &bridge.media_results;
+        let super::LaneLookup::Lane(lane) = super::terminal_delivery(queue) else {
+            panic!("missing lane");
+        };
+        assert!(super::reserve_terminal(queue, 1));
+        for op in 1_000..1_000 + super::COMMAND_QUEUE_CAP as u64 {
+            super::enqueue_terminal(queue, parked, serde_json::json!({"op_id": op}));
+        }
+        let final_event = serde_json::json!({
+            "type": "room_export_page", "op_id": 1u64, "done": true,
+        });
+        assert!(!super::try_enqueue_export_final(queue, parked, &lane, &final_event));
+        assert_eq!(lane.lock().unwrap().reserved(), 1);
+        let event = queue.lock().unwrap().pop_front().unwrap();
+        super::release_consumed_terminal(queue, &event);
+        assert!(super::try_enqueue_export_final(queue, parked, &lane, &final_event));
+        assert_eq!(media_events(&bridge, "room_export_page").len(), 1);
+        assert_eq!(lane.lock().unwrap().undelivered(), 1);
+    }
+
+    #[test]
+    fn polling_an_export_page_preserves_the_queued_final() {
+        let bridge = test_bridge();
+        let queue = &bridge.command_events;
+        let parked = &bridge.media_results;
+        let super::LaneLookup::Lane(lane) = super::terminal_delivery(queue) else {
+            panic!("missing lane");
+        };
+        assert!(super::reserve_terminal(queue, 1));
+        bridge.runtime.block_on(async {
+            assert!(super::enqueue_export_page(queue, parked, serde_json::json!({
+                "type": "room_export_page", "op_id": 1u64, "done": false,
+            })).await);
+            assert!(super::enqueue_export_final(queue, parked, serde_json::json!({
+                "type": "room_export_page", "op_id": 1u64, "done": true,
+            })).await);
+        });
+        let page = queue.lock().unwrap().pop_front().unwrap();
+        super::release_consumed_terminal(queue, &page);
+        assert_eq!(lane.lock().unwrap().undelivered(), 1);
+        for op in 1_000..1_000 + super::COMMAND_QUEUE_CAP as u64 {
+            super::enqueue_terminal(queue, parked, serde_json::json!({"op_id": op}));
+        }
+        let finals = media_events(&bridge, "room_export_page");
+        assert_eq!(finals.len(), 1);
+        assert_eq!(finals[0]["done"].as_bool(), Some(true));
+    }
+
+    #[test]
+    fn export_pages_and_terminal_admission_share_physical_capacity() {
+        let bridge = test_bridge();
+        let queue = &bridge.command_events;
+        let parked = &bridge.media_results;
+        let cap = super::COMMAND_QUEUE_CAP as u64;
+        assert!(super::reserve_terminal(queue, 1));
+        bridge.runtime.block_on(async {
+            assert!(super::enqueue_export_page(queue, parked, serde_json::json!({
+                "type": "room_export_page", "op_id": 1u64, "done": false,
+            })).await);
+        });
+        for op in 2..cap {
+            assert!(super::reserve_terminal(queue, op));
+        }
+        assert!(!super::reserve_terminal(queue, cap));
+        for op in 2..cap {
+            super::enqueue_terminal(queue, parked, serde_json::json!({
+                "type": "media_ready", "op_id": op,
+            }));
+        }
+        bridge.runtime.block_on(async {
+            assert!(super::enqueue_export_final(queue, parked, serde_json::json!({
+                "type": "room_export_page", "op_id": 1u64, "done": true,
+            })).await);
+        });
+        assert_eq!(queue.lock().unwrap().len(), super::COMMAND_QUEUE_CAP);
+        let mut seen = std::collections::HashMap::<u64, usize>::new();
+        while let Some(event) = { queue.lock().unwrap().pop_front() } {
+            super::release_consumed_terminal(queue, &event);
+            let value: serde_json::Value = serde_json::from_str(&event).unwrap();
+            if !super::is_nonfinal_export_page(&value) {
+                *seen.entry(value["op_id"].as_u64().unwrap()).or_default() += 1;
+            }
+        }
+        assert_eq!(seen.len(), cap as usize - 1);
+        for op in 1..cap {
+            assert_eq!(seen.get(&op), Some(&1));
+        }
+    }
+
+    #[test]
+    fn export_page_waits_for_terminal_capacity_and_wakes_on_release() {
+        let bridge = test_bridge();
+        let queue = &bridge.command_events;
+        let parked = &bridge.media_results;
+        for op in 1..super::COMMAND_QUEUE_CAP as u64 {
+            assert!(super::reserve_terminal(queue, op));
+        }
+        bridge.runtime.block_on(async {
+            let page = serde_json::json!({
+                "type": "room_export_page", "op_id": 1u64, "done": false,
+            });
+            assert!(super::enqueue_export_page(queue, parked, page.clone()).await);
+            let pending = super::enqueue_export_page(queue, parked, page);
+            tokio::pin!(pending);
+            assert!(tokio::time::timeout(std::time::Duration::from_millis(10),
+                                       pending.as_mut()).await.is_err());
+            super::abandon_terminal(queue, 2);
+            assert!(tokio::time::timeout(std::time::Duration::from_secs(1),
+                                       pending.as_mut()).await.expect("page resumed"));
+        });
+        assert_eq!(queue.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn full_export_admission_progresses_from_an_empty_queue_without_cancellation() {
+        let bridge = test_bridge();
+        let mut admitted = Vec::new();
+        for op in 1..=super::COMMAND_QUEUE_CAP as u64 {
+            if bridge.admit_media_operation(op, super::opoutcome::Family::Export).is_err() {
+                break;
+            }
+            admitted.push(op);
+        }
+        assert_eq!(admitted.len(), super::COMMAND_QUEUE_CAP - 1);
+        assert!(bridge.command_events.lock().unwrap().is_empty());
+        assert!(!super::reserve_terminal(&bridge.command_events, 10_000));
+        for &op in &admitted {
+            let queue = std::sync::Arc::clone(&bridge.command_events);
+            let parked = std::sync::Arc::clone(&bridge.media_results);
+            bridge.spawn_media_fetch(op, async move {
+                assert!(super::enqueue_export_page(&queue, &parked, serde_json::json!({
+                    "type": "room_export_page", "op_id": op, "done": false,
+                })).await);
+                assert!(super::enqueue_export_final(&queue, &parked, serde_json::json!({
+                    "type": "room_export_page", "op_id": op, "done": true,
+                })).await);
+            });
+        }
+        let mut seen = std::collections::HashMap::<(u64, bool), usize>::new();
+        wait_until(&bridge, || {
+            loop {
+                let event = bridge.command_events.lock().unwrap().pop_front();
+                let Some(event) = event else { break };
+                super::release_consumed_terminal(&bridge.command_events, &event);
+                let value: serde_json::Value = serde_json::from_str(&event).unwrap();
+                assert_eq!(value["type"], "room_export_page");
+                let key = (value["op_id"].as_u64().unwrap(), value["done"].as_bool().unwrap());
+                *seen.entry(key).or_default() += 1;
+            }
+            seen.len() == admitted.len() * 2 && bridge.completions.reserved() == 0
+        });
+        for op in admitted {
+            assert_eq!(seen.get(&(op, false)), Some(&1));
+            assert_eq!(seen.get(&(op, true)), Some(&1));
+        }
+        for op in 10_000..10_000 + super::COMMAND_QUEUE_CAP as u64 {
+            assert!(super::reserve_terminal(&bridge.command_events, op));
+        }
+        bridge.shutdown_managed_tasks();
+    }
+
+    #[test]
+    fn export_pages_stay_bounded_and_are_delivered_once_before_one_final() {
+        use std::collections::{HashMap, VecDeque};
+        use std::sync::{Arc, Mutex};
+        let queue: super::EventQueueRef = Arc::new(Mutex::new(VecDeque::new()));
+        super::register_terminal_delivery(&queue);
+        let parked: Arc<Mutex<HashMap<u64, Vec<u8>>>> =
+            Arc::new(Mutex::new(HashMap::new()));
+        assert!(super::reserve_terminal(&queue, 1));
+        assert!(super::reserve_terminal(&queue, 2));
+        let pages = super::COMMAND_QUEUE_CAP + 64;
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let producer_queue = Arc::clone(&queue);
+        let (finished, mut finished_rx) = tokio::sync::oneshot::channel();
+        runtime.spawn(async move {
+            let parked = Arc::new(Mutex::new(HashMap::new()));
+            for n in 0..pages {
+                assert!(super::enqueue_export_page(
+                    &producer_queue,
+                    &parked,
+                    serde_json::json!({
+                        "type": "room_export_page", "op_id": 1u64,
+                        "done": false, "n": n,
+                    }),
+                )
+                .await);
+            }
+            assert!(super::enqueue_export_final(
+                &producer_queue,
+                &parked,
+                serde_json::json!({
+                    "type": "room_export_page", "op_id": 1u64,
+                    "done": true, "n": pages,
+                }),
+            )
+            .await);
+            let _ = finished.send(());
+        });
+        // A second op's final shares the lane while the producer is blocked.
+        super::enqueue_terminal(
+            &queue,
+            &parked,
+            serde_json::json!({ "type": "media_ready", "op_id": 2u64 }),
+        );
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        assert!(finished_rx.try_recv().is_err(), "the producer must wait");
+        assert!(
+            queue.lock().unwrap().len() <= super::COMMAND_QUEUE_CAP,
+            "the page backlog is bounded"
+        );
+        assert_eq!(
+            queue.lock().unwrap().len(),
+            super::EXPORT_PAGE_WINDOW + 1,
+            "pages are windowed and the second final kept its slot"
+        );
+
+        let mut rows = Vec::new();
+        let mut finals = 0;
+        let mut other_finals = 0;
+        loop {
+            let event = queue.lock().unwrap().pop_front();
+            match event {
+                Some(event) => {
+                    super::release_consumed_terminal(&queue, &event);
+                    let value: serde_json::Value = serde_json::from_str(&event).unwrap();
+                    if value["type"] == "room_export_page" {
+                        if value["done"].as_bool() == Some(true) {
+                            finals += 1;
+                        } else {
+                            rows.push(value["n"].as_u64().unwrap());
+                        }
+                    } else if value["type"] == "media_ready" {
+                        other_finals += 1;
+                    }
+                }
+                None => {
+                    if finished_rx.try_recv().is_ok() {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(2));
+                }
+            }
+        }
+        rows.sort_unstable();
+        assert_eq!(rows, (0..pages as u64).collect::<Vec<u64>>());
+        assert_eq!(finals, 1);
+        assert_eq!(other_finals, 1);
+        assert!(queue.lock().unwrap().is_empty());
+        super::unregister_terminal_delivery(&queue);
+    }
+
+    #[test]
+    fn a_cancelled_export_stops_a_producer_waiting_for_page_capacity() {
+        let bridge = test_bridge();
+        let op_id = 408;
+        assert!(bridge
+            .admit_media_operation(op_id, super::opoutcome::Family::Export)
+            .is_ok());
+        let queue = std::sync::Arc::clone(&bridge.command_events);
+        let parked = std::sync::Arc::clone(&bridge.media_results);
+        bridge.spawn_media_fetch(op_id, async move {
+            for n in 0..100_000u64 {
+                if !super::enqueue_export_page(
+                    &queue,
+                    &parked,
+                    serde_json::json!({
+                        "type": "room_export_page", "op_id": op_id,
+                        "done": false, "n": n,
+                    }),
+                )
+                .await
+                {
+                    return;
+                }
+            }
+        });
+        wait_until(&bridge, || {
+            bridge
+                .command_events
+                .lock()
+                .map(|queue| queue.len() >= super::EXPORT_PAGE_WINDOW)
+                .unwrap_or(false)
+        });
+        assert!(bridge.cancel_media_operation(op_id));
+        wait_until(&bridge, || !media_events(&bridge, "operation_cancelled").is_empty());
+        let ack = media_events(&bridge, "operation_cancelled");
+        assert_eq!(ack.len(), 1);
+        assert_eq!(ack[0]["op_id"].as_u64(), Some(op_id));
+        assert_eq!(bridge.completions.reserved(), 0);
+        bridge.shutdown_managed_tasks();
     }
 
     #[test]
@@ -23926,12 +25573,12 @@ mod event_lookup_outcome_tests {
         let (handle, dir) = bridge("ffi-media-restart-refused");
         let bridge = state(handle);
         let _client = attach_joined(bridge, room_id!("!restart:localhost"));
-        let mut cursor = super::mediahistory::Cursor::default();
-        cursor.exhausted = true;
-        cursor.scanned_total = 37;
-        cursor.token = Some("older-page".to_owned());
+        let mut walk = super::mediahistory::Walk::default();
+        walk.cursor.exhausted = true;
+        walk.cursor.scanned_total = 37;
+        walk.cursor.token = Some("older-page".to_owned());
         bridge.media_history.lock().expect("cursors")
-            .insert("!restart:localhost".to_owned(), cursor);
+            .insert("!restart:localhost".to_owned(), walk);
         for op_id in 1..=super::COMMAND_QUEUE_CAP as u64 {
             assert!(super::reserve_terminal(&bridge.command_events, op_id));
         }
@@ -23942,11 +25589,11 @@ mod event_lookup_outcome_tests {
             assert_eq!(err, "error: the operation queue is busy");
             {
                 let cursors = bridge.media_history.lock().expect("cursors");
-                let cursor = cursors.get("!restart:localhost")
+                let walk = cursors.get("!restart:localhost")
                     .expect("a refused restart removed the cursor");
-                assert!(cursor.exhausted);
-                assert_eq!(cursor.scanned_total, 37);
-                assert_eq!(cursor.token.as_deref(), Some("older-page"));
+                assert!(walk.cursor.exhausted);
+                assert_eq!(walk.cursor.scanned_total, 37);
+                assert_eq!(walk.cursor.token.as_deref(), Some("older-page"));
             }
             assert!(drain(handle, true).is_empty());
             assert!(drain(handle, false).is_empty());
@@ -24012,6 +25659,55 @@ mod event_lookup_outcome_tests {
             assert!(!found["message"].as_str().unwrap_or_default().is_empty());
             assert!(drain(handle, true).iter().all(|v| v["type"] != "op_outcome"));
             wait_settled(bridge, 8401, lifecycle);
+            drop(server);
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn media_history_unmatched_replay_is_refused_without_moving_the_walk() {
+        let (handle, dir) = bridge("ffi-media-replay-refused");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let server = attach_mock_joined(bridge, room_id!("!replay:localhost"));
+        bridge.runtime.block_on(async {
+            server
+                .mock_room_messages()
+                .ok(RoomMessagesResponseTemplate::default())
+                .mount()
+                .await;
+        });
+        let room = CString::new("!replay:localhost").unwrap();
+        let snapshot = || {
+            let map = bridge.media_history.lock().expect("walk map");
+            let walk = map.get("!replay:localhost").expect("walk");
+            (
+                walk.owner,
+                walk.start.as_ref().map(|(op, cursor)| (*op, cursor.token.clone())),
+                walk.cursor.token.clone(),
+                walk.cursor.scanned_total,
+            )
+        };
+        unsafe {
+            let err = take(super::mx_rust_media_history_page(
+                handle, room.as_ptr(), 10, 1, 9001));
+            assert!(err.is_empty(), "media page refused: {err}");
+            wait_any(handle, "media page", |value| {
+                value["type"] == "media_history_page" && value["op_id"] == 9001
+            });
+            wait_settled(bridge, 9001, lifecycle);
+            let before = snapshot();
+            let err = take(super::mx_rust_media_history_replay(
+                handle, room.as_ptr(), 10, 0, 123_456, 9002));
+            assert!(err.contains("replay ticket"), "{err}");
+            assert_eq!(snapshot(), before, "a refused replay moved the walk");
+            assert_eq!(bridge.completions.reserved(), 0);
+            assert!(
+                drain(handle, true)
+                    .iter()
+                    .all(|value| value["op_id"] != 9002),
+                "a refused replay queued a terminal",
+            );
             drop(server);
             finish(handle, dir);
         }
@@ -26041,7 +27737,8 @@ mod media_family_outcome_tests {
                     value["op_id"].as_u64() == Some(op_id)
                         && matches!(value["type"].as_str(), Some(
                             "media_ready" | "media_failed" | "gif_response"
-                            | "gif_download_result" | "url_preview_result" | "op_outcome"))
+                            | "gif_download_result" | "url_preview_result" | "op_outcome"
+                            | "operation_cancelled"))
                 }).count();
                 assert_eq!(terminals, 1, "duplicate terminal for {what}: {observed:?}");
                 return (command, found);
@@ -26385,11 +28082,15 @@ mod media_family_outcome_tests {
             }));
         assert_eq!(delivery_reserved(bridge), 1);
         unsafe { super::mx_rust_media_cancel(handle, 9801) };
+        let (command, ack) = unsafe {
+            wait_any(handle, "media cancellation", |value| value["type"] == "operation_cancelled")
+        };
+        assert!(command);
+        assert_eq!(ack["op_id"], 9801);
         wait_settled(bridge, 9801, lifecycle);
-        std::thread::sleep(Duration::from_millis(100));
-        assert!(!ran.load(Ordering::SeqCst), "the aborted fetch kept running");
+        assert!(!ran.load(Ordering::SeqCst), "the cancelled fetch kept running");
         unsafe {
-            assert!(drain(handle, true).is_empty(), "a cancelled fetch queued a terminal");
+            assert!(drain(handle, true).is_empty(), "a second terminal was queued");
             finish(handle, dir);
         }
     }
@@ -26410,20 +28111,28 @@ mod media_family_outcome_tests {
             let (resume_tx, resume_rx) = std::sync::mpsc::channel::<()>();
             assert!(bridge.spawn_correlated_media_fetch(
                 "media_fetch", family, op_id, async move {
-                    start_rx.recv_timeout(Duration::from_secs(5)).expect("start");
-                    aborts.lock().expect("aborts").remove(&op_id);
-                    ready_tx.send(()).expect("ready");
-                    resume_rx.recv_timeout(Duration::from_secs(5)).expect("resume");
-                    results.lock().expect("media results").insert(op_id, vec![1, 2, 3]);
+                    tokio::task::block_in_place(|| {
+                        start_rx.recv_timeout(Duration::from_secs(5)).expect("start");
+                        aborts.lock().expect("aborts").remove(&op_id);
+                        ready_tx.send(()).expect("ready");
+                        resume_rx.recv_timeout(Duration::from_secs(5)).expect("resume");
+                        results.lock().expect("media results").insert(op_id, vec![1, 2, 3]);
+                    });
                 }));
             start_tx.send(()).expect("start worker");
             ready_rx.recv_timeout(Duration::from_secs(5)).expect("worker ready");
             unsafe { super::mx_rust_media_cancel(handle, op_id) };
+            assert!(unsafe { drain(handle, true) }.is_empty(),
+                "cancellation was published while the blocking owner still ran");
             resume_tx.send(()).expect("finish worker");
             join_actions(bridge);
             assert!(bridge.media_results.lock().expect("media results").is_empty(),
                     "cancelled worker retained its late payload");
-            assert!(bridge.media_fetch_keys.lock().expect("media keys").is_empty());
+            assert!(bridge.media_ops.lock().expect("media operations").is_empty());
+            let terminals = unsafe { drain(handle, true) };
+            assert_eq!(terminals.len(), 1);
+            assert_eq!(terminals[0]["type"], "operation_cancelled");
+            assert_eq!(terminals[0]["op_id"], op_id);
             wait_settled(bridge, op_id, lifecycle);
         }
         unsafe {
@@ -26434,7 +28143,7 @@ mod media_family_outcome_tests {
     }
 
     #[test]
-    fn cancelling_settles_before_abort_drops_the_completion_guard() {
+    fn cancelling_waits_for_worker_cleanup_before_settlement() {
         let (handle, dir) = bridge("ffi-media-cancel-order");
         let bridge = state(handle);
         let lifecycle = bridge.timelines.lifecycle();
@@ -26443,21 +28152,16 @@ mod media_family_outcome_tests {
             "media_fetch", opoutcome::Family::Media, 9802, async {
                 std::future::pending::<()>().await;
             }));
-        let task = bridge.room_action_tasks.lock().expect("tasks")
-            .pop().expect("media task");
         let results = bridge.media_results.lock().expect("media results");
-        let address = handle as usize;
-        let cancellation = std::thread::spawn(move || unsafe {
-            super::mx_rust_media_cancel(address as *mut c_void, 9802);
-        });
-        let joined = bridge.runtime.block_on(async {
-            tokio::time::timeout(Duration::from_secs(5), task).await
-        }).expect("cancel did not abort the task");
-        assert!(joined.expect_err("task must be aborted").is_cancelled());
-        let settled_before_cleanup = bridge.completions.state(&key).is_none();
+        unsafe { super::mx_rust_media_cancel(handle, 9802) };
+        assert_eq!(bridge.completions.state(&key), Some(opoutcome::State::CancelRequested));
+        assert!(unsafe { drain(handle, true) }.is_empty());
         drop(results);
-        cancellation.join().expect("cancel thread");
-        assert!(settled_before_cleanup, "abort claimed a panic before cancellation settled");
+        let (command, ack) = unsafe {
+            wait_any(handle, "media cancellation", |value| value["type"] == "operation_cancelled")
+        };
+        assert!(command);
+        assert_eq!(ack["op_id"], 9802);
         wait_settled(bridge, 9802, lifecycle);
         unsafe {
             assert!(drain(handle, true).is_empty());
@@ -26476,7 +28180,7 @@ mod media_family_outcome_tests {
         }));
         assert!(bridge.spawn_correlated_media_fetch(
             "media_fetch", opoutcome::Family::Media, 9803, async {}));
-        assert!(bridge.media_fetch_keys.lock().expect("media keys").is_empty());
+        assert!(bridge.media_ops.lock().expect("media operations").is_empty());
         unsafe {
             let terminals = drain(handle, true);
             assert_eq!(terminals.len(), 1);
@@ -26561,7 +28265,7 @@ mod media_family_outcome_tests {
             assert!(unsafe { drain(handle, false) }.is_empty());
             wait_settled(bridge, op_id, lifecycle);
         }
-        assert!(bridge.media_fetch_keys.lock().expect("media keys").is_empty());
+        assert!(bridge.media_ops.lock().expect("media operations").is_empty());
         unsafe { finish(handle, dir) };
     }
 
@@ -27094,11 +28798,15 @@ mod privacy_settings_outcome_tests {
             }));
         assert_eq!(delivery_reserved(bridge), 1);
         unsafe { super::mx_rust_media_cancel(handle, 12001) };
+        let (command, ack) = unsafe {
+            wait_any(handle, "thumbnail cancellation", 12001, |value| value["type"] == "operation_cancelled")
+        };
+        assert!(command);
+        assert_eq!(ack["op_id"], 12001);
         wait_settled(bridge, 12001, lifecycle);
-        std::thread::sleep(Duration::from_millis(100));
-        assert!(!ran.load(Ordering::SeqCst), "the aborted fetch kept running");
+        assert!(!ran.load(Ordering::SeqCst), "the cancelled fetch kept running");
         unsafe {
-            assert!(drain(handle, true).is_empty(), "a cancelled fetch queued a terminal");
+            assert!(drain(handle, true).is_empty(), "a second terminal was queued");
             finish(handle, dir);
         }
     }
@@ -27338,17 +29046,23 @@ mod group3_outcome_tests {
     enum Wrapper {
         PushRule,
         Report,
+        RoomReport,
+        UserReport,
         EventCache,
         MediaCache,
     }
 
     impl Wrapper {
-        const ALL: [Self; 4] = [Self::PushRule, Self::Report, Self::EventCache, Self::MediaCache];
+        const ALL: [Self; 6] = [
+            Self::PushRule, Self::Report, Self::RoomReport, Self::UserReport,
+            Self::EventCache, Self::MediaCache,
+        ];
 
         fn family(self) -> opoutcome::Family {
             match self {
                 Self::PushRule => opoutcome::Family::SettingsSync,
-                Self::Report | Self::EventCache => opoutcome::Family::Rooms,
+                Self::Report | Self::RoomReport | Self::UserReport
+                | Self::EventCache => opoutcome::Family::Rooms,
                 Self::MediaCache => opoutcome::Family::Media,
             }
         }
@@ -27370,6 +29084,18 @@ mod group3_outcome_tests {
                         take(super::mx_rust_report_message(
                             handle, room.as_ptr(), event.as_ptr(), reason.as_ptr(), op_id))
                     }
+                    Self::RoomReport => {
+                        let room = CString::new("!report:localhost").unwrap();
+                        let reason = CString::new("spam").unwrap();
+                        take(super::mx_rust_report_room(
+                            handle, room.as_ptr(), reason.as_ptr(), op_id))
+                    }
+                    Self::UserReport => {
+                        let user = CString::new("@troll:localhost").unwrap();
+                        let reason = CString::new("spam").unwrap();
+                        take(super::mx_rust_report_user(
+                            handle, user.as_ptr(), reason.as_ptr(), op_id))
+                    }
                     Self::EventCache => take(super::aboutinfo::mx_rust_event_cache_clear(handle, op_id)),
                     Self::MediaCache => take(super::mx_rust_media_cache_clear(handle, op_id)),
                 }
@@ -27388,7 +29114,7 @@ mod group3_outcome_tests {
         let (handle, dir) = bridge(&format!("ffi-group3-{wrapper:?}-{exception:?}-{retire}"));
         let bridge = state(handle);
         let lifecycle = bridge.timelines.lifecycle();
-        let server = if matches!(wrapper, Wrapper::Report) {
+        let server = if matches!(wrapper, Wrapper::Report | Wrapper::RoomReport) {
             attach_mock_joined(bridge, room_id!("!report:localhost"))
         } else {
             attach_mock(bridge)
@@ -27456,6 +29182,13 @@ mod group3_outcome_tests {
         assert_eq!(request_count(bridge, &server, "PUT", "/pushrules/global/"), 0);
         assert_eq!(request_count(bridge, &server, "POST", "/report/"), 0);
         unsafe { finish(handle, dir) };
+    }
+
+    #[test]
+    fn a_report_room_and_user_panic_after_lifecycle_is_dropped() {
+        for wrapper in [Wrapper::RoomReport, Wrapper::UserReport] {
+            check_exception(wrapper, Exception::AfterYield, true);
+        }
     }
 
     #[test]
@@ -27696,6 +29429,66 @@ mod group3_outcome_tests {
             assert_eq!(
                 request_count(bridge, &server, "POST", "/report/"), 1,
                 "one accepted report is exactly one backend request",
+            );
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn a_report_room_failure_is_one_reserved_typed_terminal() {
+        let (handle, dir) = bridge("ffi-group3-report-room");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let server = attach_mock_joined(bridge, room_id!("!report:localhost"));
+        let room = CString::new("!report:localhost").unwrap();
+        let reason = CString::new("spam").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_report_room(
+                handle, room.as_ptr(), reason.as_ptr(), 14301));
+            assert!(err.is_empty(), "room report refused: {err}");
+            let (command, found, _) = wait_any(handle, "room report result", 14301, |value| {
+                value["type"] == "report_room_result" && value["op_id"] == 14301
+            });
+            assert!(command, "the typed failure did not use the reserved terminal lane");
+            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
+            assert_eq!(found["room_id"], "!report:localhost");
+            assert_eq!(found["ok"], false);
+            assert!(!found["category"].as_str().unwrap_or_default().is_empty());
+            assert!(found.get("reason").is_none());
+            wait_settled(bridge, 14301, lifecycle);
+            assert_eq!(
+                request_count(bridge, &server, "POST", "/report"), 1,
+                "one accepted room report is exactly one backend request",
+            );
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn a_report_user_failure_is_one_reserved_typed_terminal() {
+        let (handle, dir) = bridge("ffi-group3-report-user");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let server = attach_mock(bridge);
+        let user = CString::new("@troll:localhost").unwrap();
+        let reason = CString::new("spam").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_report_user(
+                handle, user.as_ptr(), reason.as_ptr(), 14302));
+            assert!(err.is_empty(), "user report refused: {err}");
+            let (command, found, _) = wait_any(handle, "user report result", 14302, |value| {
+                value["type"] == "report_user_result" && value["op_id"] == 14302
+            });
+            assert!(command, "the typed failure did not use the reserved terminal lane");
+            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
+            assert_eq!(found["user_id"], "@troll:localhost");
+            assert_eq!(found["ok"], false);
+            assert!(!found["category"].as_str().unwrap_or_default().is_empty());
+            assert!(found.get("reason").is_none());
+            wait_settled(bridge, 14302, lifecycle);
+            assert_eq!(
+                request_count(bridge, &server, "POST", "/report"), 1,
+                "one accepted user report is exactly one backend request",
             );
             finish(handle, dir);
         }
@@ -34562,11 +36355,322 @@ mod utd_preview_relook_tests {
     }
 }
 
+
+#[cfg(test)]
+mod rtc_send_outcome_tests {
+    use super::{reserve_terminal, RustClient, COMMAND_QUEUE_CAP};
+    use matrix_sdk::ruma::{event_id, room_id, RoomId};
+    use matrix_sdk::test_utils::mocks::MatrixMockServer;
+
+    fn test_runtime() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("test runtime")
+    }
+
+    fn typed_events(bridge: &RustClient, kind: &str) -> Vec<serde_json::Value> {
+        [&bridge.events, &bridge.command_events]
+            .into_iter()
+            .flat_map(|queue| {
+                queue.lock().expect("events").iter()
+                    .map(|raw| serde_json::from_str::<serde_json::Value>(raw)
+                        .expect("event JSON"))
+                    .collect::<Vec<_>>()
+            })
+            .filter(|event| event["type"] == kind)
+            .collect()
+    }
+
+    fn generic_terminals(bridge: &RustClient) -> Vec<serde_json::Value> {
+        bridge
+            .command_events
+            .lock()
+            .expect("command events")
+            .iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .filter(|event| event["type"] == "op_outcome")
+            .collect()
+    }
+
+    fn fresh_bridge(name: &str) -> RustClient {
+        let dir = std::env::temp_dir().join(format!(
+            "lightning-rtc-send-outcome-{name}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        RustClient::new(dir).expect("bridge")
+    }
+
+    fn mock_fixture(rt: &tokio::runtime::Runtime, room: &RoomId) -> (MatrixMockServer, RustClient) {
+        let server = rt.block_on(MatrixMockServer::new());
+        let client = rt.block_on(server.client_builder().build());
+        rt.block_on(server.sync_joined_room(&client, room));
+        rt.block_on(server.mock_room_state_encryption().plain().mount());
+        let bridge = fresh_bridge(room.as_str());
+        *bridge.client.lock().expect("client slot") = Some(client);
+        (server, bridge)
+    }
+
+    fn requests_with(rt: &tokio::runtime::Runtime, server: &MatrixMockServer, needle: &str) -> usize {
+        rt.block_on(server.server().received_requests())
+            .unwrap_or_default()
+            .iter()
+            .filter(|request| request.url.path().contains(needle))
+            .count()
+    }
+
+    fn await_send(rt: &tokio::runtime::Runtime, bridge: &RustClient) {
+        let task = bridge
+            .room_action_tasks
+            .lock()
+            .expect("pool")
+            .pop()
+            .expect("admitted send");
+        rt.block_on(task).expect("send task");
+    }
+
+    #[test]
+    fn rtc_send_outcome_refuses_a_full_ledger_before_any_request() {
+        let rt = test_runtime();
+        let (server, bridge) = mock_fixture(&rt, room_id!("!rtc-busy:localhost"));
+        let room = room_id!("!rtc-busy:localhost");
+        rt.block_on(server.mock_room_send().ok(event_id!("$sent")).mount());
+        rt.block_on(server.mock_room_redact().ok(event_id!("$redacted")).mount());
+        for op in 1..=COMMAND_QUEUE_CAP as u64 {
+            assert!(reserve_terminal(&bridge.command_events, op));
+        }
+        let room_id = room.to_string();
+        assert_eq!(
+            crate::rtc::send_call_reaction(
+                &bridge,
+                room_id.clone(),
+                "$membership".to_owned(),
+                "👍".to_owned(),
+                String::new(),
+                90_001,
+            ),
+            Err("the operation queue is busy".to_owned())
+        );
+        assert_eq!(
+            crate::rtc::set_hand_raised(
+                &bridge,
+                room_id.clone(),
+                "$membership".to_owned(),
+                String::new(),
+                true,
+                90_002,
+            ),
+            Err("the operation queue is busy".to_owned())
+        );
+        assert_eq!(
+            crate::rtc::set_hand_raised(
+                &bridge,
+                room_id.clone(),
+                String::new(),
+                "$reaction".to_owned(),
+                false,
+                90_003,
+            ),
+            Err("the operation queue is busy".to_owned())
+        );
+        assert_eq!(
+            crate::rtc::send_media_key(
+                &bridge,
+                room_id,
+                "AAAAAAAAAAAAAAAAAAAAAA==".to_owned(),
+                1,
+                "[{\"user_id\":\"@bob:localhost\",\"device_id\":\"BOB\"}]"
+                    .to_owned(),
+                90_004,
+            ),
+            Err("the operation queue is busy".to_owned())
+        );
+        assert!(
+            bridge.room_action_tasks.lock().expect("pool").is_empty(),
+            "a refused send still started its mutation"
+        );
+        assert_eq!(requests_with(&rt, &server, "/send/"), 0);
+        assert_eq!(requests_with(&rt, &server, "/redact/"), 0);
+    }
+
+    #[test]
+    fn rtc_send_outcome_reaction_success_delivers_one_typed_result() {
+        let rt = test_runtime();
+        let room = room_id!("!rtc-reaction:localhost");
+        let (server, bridge) = mock_fixture(&rt, room);
+        rt.block_on(server.mock_room_send().ok(event_id!("$sent")).mount());
+        let op = 91_001;
+        crate::rtc::send_call_reaction(
+            &bridge,
+            room.to_string(),
+            "$membership".to_owned(),
+            "👍".to_owned(),
+            String::new(),
+            op,
+        )
+        .expect("accepted reaction");
+        await_send(&rt, &bridge);
+        let events = typed_events(&bridge, "rtc_send_result");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["kind"], "rtc_call_reaction");
+        assert_eq!(events[0]["op_id"].as_u64(), Some(op));
+        assert_eq!(events[0]["ok"], true);
+        assert_eq!(events[0]["event_id"], "$sent");
+        assert!(generic_terminals(&bridge).is_empty());
+        assert_eq!(bridge.completions.reserved(), 0);
+        assert_eq!(requests_with(&rt, &server, "/send/"), 1);
+    }
+
+    #[test]
+    fn rtc_send_outcome_reaction_failure_keeps_one_terminal() {
+        let rt = test_runtime();
+        let room = room_id!("!rtc-reaction-fail:localhost");
+        let (server, bridge) = mock_fixture(&rt, room);
+        rt.block_on(server.mock_room_send().error500().mount());
+        let op = 91_002;
+        crate::rtc::send_call_reaction(
+            &bridge,
+            room.to_string(),
+            "$membership".to_owned(),
+            "👍".to_owned(),
+            String::new(),
+            op,
+        )
+        .expect("admitted reaction");
+        await_send(&rt, &bridge);
+        let events = typed_events(&bridge, "rtc_send_result");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["kind"], "rtc_call_reaction");
+        assert_eq!(events[0]["ok"], false);
+        assert_eq!(events[0]["category"], "network");
+        assert!(generic_terminals(&bridge).is_empty());
+        assert_eq!(bridge.completions.reserved(), 0);
+        assert_eq!(requests_with(&rt, &server, "/send/"), 1);
+    }
+
+    #[test]
+    fn rtc_send_outcome_hand_raise_delivers_one_typed_result() {
+        let rt = test_runtime();
+        let room = room_id!("!rtc-hand:localhost");
+        let (server, bridge) = mock_fixture(&rt, room);
+        rt.block_on(server.mock_room_send().ok(event_id!("$sent")).mount());
+        let op = 92_001;
+        crate::rtc::set_hand_raised(
+            &bridge,
+            room.to_string(),
+            "$membership".to_owned(),
+            String::new(),
+            true,
+            op,
+        )
+        .expect("accepted hand raise");
+        await_send(&rt, &bridge);
+        let events = typed_events(&bridge, "rtc_hand_result");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["op_id"].as_u64(), Some(op));
+        assert_eq!(events[0]["ok"], true);
+        assert_eq!(events[0]["raised"], true);
+        assert_eq!(events[0]["event_id"], "$sent");
+        assert!(generic_terminals(&bridge).is_empty());
+        assert_eq!(bridge.completions.reserved(), 0);
+        assert_eq!(requests_with(&rt, &server, "/send/"), 1);
+    }
+
+    #[test]
+    fn rtc_send_outcome_terminals_survive_event_queue_saturation() {
+        let rt = test_runtime();
+        let room = room_id!("!rtc-protected-terminal:localhost");
+        let (server, bridge) = mock_fixture(&rt, room);
+        rt.block_on(server.mock_room_send().ok(event_id!("$sent")).mount());
+        rt.block_on(server.mock_room_redact().ok(event_id!("$redacted")).mount());
+        let client = bridge.client.lock().expect("client").clone().expect("session");
+        let targets = serde_json::json!([{
+            "user_id": client.user_id().expect("user").as_str(),
+            "device_id": client.device_id().expect("device").as_str(),
+        }]).to_string();
+        for (index, kind) in ["rtc_send_result", "rtc_hand_result",
+                              "rtc_hand_result", "rtc_key_sent"].iter().enumerate() {
+            let op = 93_000 + index as u64;
+            let result = match index {
+                0 => crate::rtc::send_call_reaction(
+                    &bridge, room.to_string(), "$membership".to_owned(),
+                    "👍".to_owned(), String::new(), op),
+                1 => crate::rtc::set_hand_raised(
+                    &bridge, room.to_string(), "$membership".to_owned(),
+                    String::new(), true, op),
+                2 => crate::rtc::set_hand_raised(
+                    &bridge, room.to_string(), String::new(),
+                    "$reaction".to_owned(), false, op),
+                _ => crate::rtc::send_media_key(
+                    &bridge, room.to_string(), "AAAAAAAAAAAAAAAAAAAAAA==".to_owned(),
+                    1, targets.clone(), op),
+            };
+            result.expect("accepted operation");
+            await_send(&rt, &bridge);
+            for i in 0..=super::EVENT_QUEUE_CAP {
+                super::enqueue(&bridge.events, serde_json::json!({
+                    "type": "fixture_update", "index": i,
+                }));
+            }
+            for i in 0..=COMMAND_QUEUE_CAP {
+                super::enqueue_terminal_routed(
+                    &bridge.command_events, None, None, serde_json::json!({
+                        "type": "fixture_legacy_terminal", "op_id": 100_000 + i,
+                    }));
+            }
+            let events = typed_events(&bridge, kind);
+            let matching: Vec<_> = events.iter()
+                .filter(|event| event["op_id"].as_u64() == Some(op))
+                .collect();
+            assert_eq!(matching.len(), 1);
+            assert!(generic_terminals(&bridge).is_empty());
+            assert!(bridge.command_events.lock().expect("command events").iter()
+                .any(|raw| serde_json::from_str::<serde_json::Value>(raw)
+                    .expect("event JSON")["op_id"].as_u64() == Some(op)));
+            assert_eq!(bridge.completions.reserved(), 0);
+        }
+        assert_eq!(requests_with(&rt, &server, "/send/"), 2);
+        assert_eq!(requests_with(&rt, &server, "/redact/"), 1);
+    }
+
+    #[test]
+    fn rtc_send_outcome_hand_lower_failure_keeps_one_terminal() {
+        let rt = test_runtime();
+        let room = room_id!("!rtc-hand-lower:localhost");
+        let (server, bridge) = mock_fixture(&rt, room);
+        rt.block_on(server.mock_room_redact().error500().mount());
+        let op = 92_002;
+        crate::rtc::set_hand_raised(
+            &bridge,
+            room.to_string(),
+            String::new(),
+            "$reaction".to_owned(),
+            false,
+            op,
+        )
+        .expect("admitted hand lower");
+        await_send(&rt, &bridge);
+        let events = typed_events(&bridge, "rtc_hand_result");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["ok"], false);
+        assert_eq!(events[0]["raised"], false);
+        assert_eq!(events[0]["category"], "network");
+        assert!(generic_terminals(&bridge).is_empty());
+        assert_eq!(bridge.completions.reserved(), 0);
+        assert_eq!(requests_with(&rt, &server, "/redact/"), 1);
+    }
+}
+
+
 #[cfg(test)]
 mod forged_edit_tests;
 
 #[cfg(test)]
 mod send_queue_characterization_tests;
+
+#[cfg(test)]
+mod store_hook_spike;
 
 #[cfg(test)]
 mod event_cache_burst_tests;
@@ -34599,7 +36703,8 @@ mod product_event_ffi_tests {
             HEX32,
             HEX32,
             &["AAAA".to_owned()],
-        );
+        )
+        .expect("document changes");
         assert_eq!(changes["m.relates_to"]["event_id"], ROOT);
         assert!(plan("org.lightning.document.change", ROOM, joined(), &changes, None).is_ok());
 
@@ -34646,9 +36751,16 @@ mod product_event_ffi_tests {
         );
 
         let many = vec!["AAAA".to_owned(); 9];
-        let changes = product_document_change_content(ROOT, HEX32, HEX32, &many);
+        assert!(product_document_change_content(ROOT, HEX32, HEX32, &many).is_err());
+        let raw = json!({
+            "v": 1,
+            "doc_uuid": HEX32,
+            "actor_nonce": HEX32,
+            "changes": many,
+            "m.relates_to": product_event_relation(ROOT),
+        });
         assert_eq!(
-            plan("org.lightning.document.change", ROOM, joined(), &changes, None),
+            plan("org.lightning.document.change", ROOM, joined(), &raw, None),
             Err(Refusal::InvalidContent)
         );
 
@@ -35628,5 +37740,949 @@ mod verification_failure_categories {
             .filter(|event| event["type"] == "verification_cancelled")
             .count();
         assert_eq!(cancellations, 0, "cancel reported two terminal results");
+    }
+}
+
+#[cfg(test)]
+#[cfg(test)]
+mod room_mutation_outcome_tests {
+    use std::ffi::{c_void, CStr, CString};
+    use std::path::PathBuf;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    use matrix_sdk::ruma::{room_id, RoomId};
+    use matrix_sdk::test_utils::mocks::MatrixMockServer;
+    use serde_json::{json, Value};
+
+    use super::opoutcome;
+
+    unsafe fn take(ptr: *mut std::ffi::c_char) -> String {
+        if ptr.is_null() {
+            return String::new();
+        }
+        let text = unsafe { CStr::from_ptr(ptr) }.to_string_lossy().into_owned();
+        unsafe { super::mx_rust_free_cstring(ptr) };
+        text
+    }
+
+    fn bridge(prefix: &str) -> (*mut c_void, PathBuf) {
+        let dir = std::env::temp_dir().join(format!(
+            "lightning-{prefix}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("store dir");
+        let store = CString::new(dir.to_string_lossy().as_ref()).expect("store path");
+        let handle = unsafe { super::mx_rust_create(store.as_ptr()) };
+        assert!(!handle.is_null(), "bridge handle");
+        (handle, dir)
+    }
+
+    unsafe fn finish(handle: *mut c_void, dir: PathBuf) {
+        let _ = unsafe { take(super::mx_rust_shutdown_tasks(handle)) };
+        unsafe { super::mx_rust_destroy(handle) };
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    fn state(handle: *mut c_void) -> &'static super::RustClient {
+        unsafe { &*(handle as *const super::RustClient) }
+    }
+
+    fn delivery_reserved(bridge: &super::RustClient) -> usize {
+        if let super::LaneLookup::Lane(lane) =
+            super::terminal_delivery(&bridge.command_events)
+        {
+            lane.lock().map(|lane| lane.reserved()).unwrap_or(0)
+        } else {
+            0
+        }
+    }
+
+    fn delivery_undelivered(bridge: &super::RustClient) -> usize {
+        if let super::LaneLookup::Lane(lane) =
+            super::terminal_delivery(&bridge.command_events)
+        {
+            lane.lock().map(|lane| lane.undelivered()).unwrap_or(0)
+        } else {
+            0
+        }
+    }
+
+    unsafe fn drain(handle: *mut c_void, command: bool) -> Vec<Value> {
+        let mut out = Vec::new();
+        loop {
+            let raw = if command {
+                unsafe { take(super::mx_rust_poll_command_event(handle)) }
+            } else {
+                unsafe { take(super::mx_rust_poll_event(handle)) }
+            };
+            if raw.is_empty() {
+                return out;
+            }
+            out.push(serde_json::from_str(&raw).expect("queued JSON"));
+        }
+    }
+
+    fn assert_single_terminal(events: &[(bool, Value)], op_id: u64) {
+        let count = events.iter().filter(|(_, value)| {
+            value["op_id"].as_u64() == Some(op_id)
+                && value["type"] != "room_invite_result"
+        }).count();
+        assert_eq!(count, 1, "duplicate or missing operation terminal");
+    }
+
+    #[test]
+    fn duplicate_terminals_in_one_poll_are_rejected() {
+        for duplicate_lane in [false, true] {
+            let events = vec![
+                (true, json!({"type": "room_invite_result", "op_id": 1})),
+                (true, json!({"type": "room_invite_done", "op_id": 1})),
+                (duplicate_lane, json!({"type": "op_outcome", "op_id": 1})),
+            ];
+            assert!(std::panic::catch_unwind(|| assert_single_terminal(&events, 1)).is_err());
+        }
+    }
+
+    unsafe fn wait_any(
+        handle: *mut c_void,
+        what: &str,
+        mut pred: impl FnMut(&Value) -> bool,
+    ) -> (bool, Value, Vec<(bool, Value)>) {
+        let deadline = Instant::now() + Duration::from_secs(90);
+        let mut observed = Vec::new();
+        loop {
+            observed.extend(unsafe { drain(handle, true) }.into_iter().map(|v| (true, v)));
+            observed.extend(unsafe { drain(handle, false) }.into_iter().map(|v| (false, v)));
+            let finished = state(handle).room_action_tasks.lock().expect("action owners")
+                .iter().all(|task| task.is_finished());
+            if finished {
+                observed.extend(unsafe { drain(handle, true) }.into_iter().map(|v| (true, v)));
+                observed.extend(unsafe { drain(handle, false) }.into_iter().map(|v| (false, v)));
+                let (command, found) = observed.iter()
+                    .find(|(_, value)| pred(value))
+                    .cloned()
+                    .unwrap_or_else(|| panic!("missing terminal for {what}"));
+                let op_id = found["op_id"].as_u64().expect("terminal operation id");
+                assert_single_terminal(&observed, op_id);
+                return (command, found, observed);
+            }
+            assert!(Instant::now() < deadline, "timed out waiting for {what}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn invite_progress_does_not_consume_the_batch_reservation() {
+        let (handle, dir) = bridge("ffi-invite-progress-reservation");
+        let bridge = state(handle);
+        let queue = &bridge.command_events;
+        assert!(super::reserve_terminal(queue, 9801));
+        super::enqueue(queue, json!({"type": "room_invite_result", "op_id": 9801}));
+        super::enqueue_terminal_routed(queue, None, None,
+            json!({"type": "room_invite_done", "op_id": 9801}));
+        let super::LaneLookup::Lane(lane) = super::terminal_delivery(queue) else {
+            panic!("missing terminal lane");
+        };
+        assert!(lane.lock().unwrap().is_undelivered(9801));
+        unsafe {
+            let progress: Value = serde_json::from_str(
+                &take(super::mx_rust_poll_command_event(handle))).unwrap();
+            assert_eq!(progress["type"], "room_invite_result");
+            assert!(lane.lock().unwrap().is_undelivered(9801));
+            let done: Value = serde_json::from_str(
+                &take(super::mx_rust_poll_command_event(handle))).unwrap();
+            assert_eq!(done["type"], "room_invite_done");
+            assert!(!lane.lock().unwrap().is_undelivered(9801));
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn invite_progress_published_during_poll_precedes_its_final() {
+        let (handle, dir) = bridge("ffi-invite-poll-order");
+        let bridge = state(handle);
+        let queue = Arc::clone(&bridge.command_events);
+        assert!(super::reserve_terminal(&queue, 9802));
+        assert!(super::lock_invite_outcomes(&bridge.invite_outcomes).reserve(9802, 1));
+        let mut lease = super::InviteOutcomeLease::new(
+            Arc::clone(&bridge.invite_outcomes), 9802);
+        *bridge.before_command_lock.lock().unwrap() = Some(Box::new(move || {
+            assert!(lease.push(json!({
+                "type": "room_invite_result", "op_id": 9802,
+                "user_id": "@bob:example.org", "ok": true,
+            })));
+            assert!(super::enqueue_terminal_routed_checked(&queue, None, None,
+                json!({"type": "room_invite_done", "op_id": 9802})));
+            lease.finish();
+        }));
+        unsafe {
+            let progress: Value = serde_json::from_str(
+                &take(super::mx_rust_poll_command_event(handle))).unwrap();
+            assert_eq!(progress["type"], "room_invite_result");
+            assert_eq!(progress["user_id"], "@bob:example.org");
+            assert_eq!(delivery_undelivered(bridge), 1);
+            let done: Value = serde_json::from_str(
+                &take(super::mx_rust_poll_command_event(handle))).unwrap();
+            assert_eq!(done["type"], "room_invite_done");
+            assert_eq!(delivery_undelivered(bridge), 0);
+            assert!(drain(handle, true).is_empty());
+            finish(handle, dir);
+        }
+    }
+
+    fn wait_settled(bridge: &super::RustClient, op_id: u64, lifecycle: u64) {
+        let key = opoutcome::OperationKey::new(bridge.bridge_id, lifecycle, op_id);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if bridge.completions.state(&key).is_none()
+                && bridge.completions.reserved() == 0
+                && delivery_reserved(bridge) == 0
+            {
+                return;
+            }
+            assert!(Instant::now() < deadline, "operation {op_id} did not settle");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn wait_command_event(bridge: &super::RustClient, op_id: u64, kind: &str) {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            let found = bridge.command_events.lock().expect("command events")
+                .iter()
+                .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
+                .any(|value| value["op_id"].as_u64() == Some(op_id)
+                    && value["type"] == kind);
+            if found {
+                return;
+            }
+            assert!(Instant::now() < deadline, "timed out waiting for {kind}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn attach_mock_joined(
+        bridge: &super::RustClient,
+        room: &matrix_sdk::ruma::RoomId,
+    ) -> MatrixMockServer {
+        let (server, client) = bridge.runtime.block_on(async {
+            let server = MatrixMockServer::new().await;
+            let client = server.client_builder().build().await;
+            let _ = server.sync_joined_room(&client, room).await;
+            (server, client)
+        });
+        *bridge.client.lock().expect("client slot") = Some(client);
+        server
+    }
+
+    struct RawMutationServer {
+        paths: Arc<Mutex<Vec<String>>>,
+        stop: Arc<AtomicBool>,
+        handle: Option<std::thread::JoinHandle<()>>,
+    }
+
+    impl RawMutationServer {
+        fn requests(&self, needle: &str) -> usize {
+            self.paths
+                .lock()
+                .expect("request log")
+                .iter()
+                .filter(|path| path.contains(needle))
+                .count()
+        }
+    }
+
+    impl Drop for RawMutationServer {
+        fn drop(&mut self) {
+            self.stop.store(true, Ordering::SeqCst);
+            if let Some(handle) = self.handle.take() {
+                let _ = handle.join();
+            }
+        }
+    }
+
+    /// Serves knock and leave over a raw socket: matrix-sdk 0.18 has no mock
+    /// endpoint helper for either.
+    fn attach_raw_mutation_server(
+        bridge: &super::RustClient,
+        room: &RoomId,
+        knock_status: u16,
+        gate: Option<Arc<AtomicBool>>,
+    ) -> RawMutationServer {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("listener");
+        listener.set_nonblocking(true).expect("nonblocking listener");
+        let url = format!("http://{}", listener.local_addr().expect("addr"));
+        let client = bridge.runtime.block_on(async {
+            let client = matrix_sdk::Client::builder()
+                .homeserver_url(url)
+                .build()
+                .await
+                .expect("test client");
+            let session = matrix_sdk::authentication::matrix::MatrixSession {
+                meta: matrix_sdk::SessionMeta {
+                    user_id: "@alice:example.org".parse().expect("user id"),
+                    device_id: "TESTDEVICE".to_owned().into(),
+                },
+                tokens: matrix_sdk::SessionTokens {
+                    access_token: "test-access-token".to_owned(),
+                    refresh_token: None,
+                },
+            };
+            client
+                .matrix_auth()
+                .restore_session(session, matrix_sdk::store::RoomLoadSettings::default())
+                .await
+                .expect("restore test session");
+            client
+        });
+        *bridge.client.lock().expect("client slot") = Some(client);
+        let paths = Arc::new(Mutex::new(Vec::new()));
+        let stop = Arc::new(AtomicBool::new(false));
+        let logged = Arc::clone(&paths);
+        let stopping = Arc::clone(&stop);
+        let room = room.to_owned();
+        let handle = std::thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(30);
+            while !stopping.load(Ordering::SeqCst) && Instant::now() < deadline {
+                let (mut stream, _) = match listener.accept() {
+                    Ok(connection) => connection,
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(Duration::from_millis(5));
+                        continue;
+                    }
+                    Err(_) => return,
+                };
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+                let mut buf = [0u8; 8192];
+                let read = stream.read(&mut buf).unwrap_or(0);
+                let request = String::from_utf8_lossy(&buf[..read]).to_string();
+                let path = request
+                    .split_whitespace()
+                    .nth(1)
+                    .unwrap_or_default()
+                    .to_owned();
+                logged.lock().expect("request log").push(path.clone());
+                let (status, body) = if path.contains("/knock/") {
+                    if let Some(gate) = &gate {
+                        while !gate.load(Ordering::SeqCst)
+                            && Instant::now() < deadline
+                        {
+                            std::thread::sleep(Duration::from_millis(5));
+                        }
+                    }
+                    if knock_status == 200 {
+                        ("200 OK", json!({ "room_id": room.as_str() }).to_string())
+                    } else {
+                        (
+                            "403 Forbidden",
+                            json!({
+                                "errcode": "M_FORBIDDEN",
+                                "error": "not allowed",
+                            })
+                            .to_string(),
+                        )
+                    }
+                } else if path.contains("/versions") {
+                    ("200 OK", json!({ "versions": ["v1.11"] }).to_string())
+                } else {
+                    ("200 OK", "{}".to_owned())
+                };
+                let response = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len(),
+                );
+                let _ = stream.write_all(response.as_bytes());
+            }
+        });
+        RawMutationServer { paths, stop, handle: Some(handle) }
+    }
+
+    unsafe fn collect_knock_terminals(
+        handle: *mut c_void,
+        op_id: u64,
+    ) -> Vec<(bool, Value)> {
+        let bridge = state(handle);
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let mut terminals = Vec::new();
+        loop {
+            let finished = bridge.room_action_tasks.lock().expect("action tasks")
+                .iter().all(|task| task.is_finished());
+            for command in [true, false] {
+                terminals.extend(unsafe { drain(handle, command) }.into_iter()
+                    .filter(|value| value["op_id"] == op_id)
+                    .map(|value| (command, value)));
+            }
+            if finished {
+                return terminals;
+            }
+            assert!(Instant::now() < deadline, "operation {op_id} did not finish");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    unsafe fn one_knock_terminal(
+        handle: *mut c_void,
+        op_id: u64,
+        kind: &str,
+    ) -> Value {
+        let mut terminals = unsafe { collect_knock_terminals(handle, op_id) };
+        assert_eq!(terminals.len(), 1, "operation {op_id}: {terminals:?}");
+        let (command, terminal) = terminals.pop().unwrap();
+        assert!(command, "the typed terminal did not use the reserved lane");
+        assert_eq!(terminal["type"], kind, "{terminal}");
+        terminal
+    }
+
+    #[test]
+    fn the_room_mutations_refuse_without_a_session_and_queue_nothing() {
+        let (handle, dir) = bridge("ffi-room-mutations-no-session");
+        let user = CString::new("@bob:example.org").unwrap();
+        let options = CString::new(r#"{"name":"New room"}"#).unwrap();
+        let room = CString::new("!room:example.org").unwrap();
+        let users = CString::new(r#"["@bob:example.org"]"#).unwrap();
+        unsafe {
+            for (label, err) in [
+                ("dm", take(super::mx_rust_create_dm(
+                    handle, user.as_ptr(), 9101))),
+                ("room", take(super::mx_rust_create_room(
+                    handle, options.as_ptr(), 9102))),
+                ("invite", take(super::mx_rust_invite_users(
+                    handle, room.as_ptr(), users.as_ptr(), 9103))),
+                ("leave", take(super::mx_rust_leave_room(
+                    handle, room.as_ptr(), 9104))),
+                ("join", take(super::mx_rust_join_room(
+                    handle, room.as_ptr(), room.as_ptr(), 9105))),
+                ("knock", take(super::mx_rust_knock_room(
+                    handle, room.as_ptr(), room.as_ptr(), room.as_ptr(), 9106))),
+                ("cancel knock", take(super::mx_rust_cancel_knock(
+                    handle, room.as_ptr(), 9107))),
+            ] {
+                assert!(err.contains("no active Matrix session"),
+                        "{label} accepted without a session: {err}");
+            }
+            assert!(drain(handle, true).is_empty(), "a refusal queued a terminal");
+            assert!(drain(handle, false).is_empty(), "a refusal queued an event");
+            let bridge = state(handle);
+            assert_eq!(bridge.completions.reserved(), 0);
+            assert_eq!(delivery_reserved(bridge), 0);
+            finish(handle, dir);
+        }
+    }
+
+    #[test]
+    fn invalid_room_mutations_refuse_before_any_request() {
+        let (handle, dir) = bridge("ffi-room-mutations-invalid");
+        let bridge = state(handle);
+        let joined = room_id!("!joined:localhost");
+        let server = attach_mock_joined(bridge, joined);
+        bridge.runtime.block_on(async {
+            server.mock_create_room().error500().expect(0).mount().await;
+            server.mock_room_leave().ok(joined).expect(0).mount().await;
+            server.mock_invite_user_by_id().ok().expect(0).mount().await;
+            server.mock_room_join(joined).ok().expect(0).mount().await;
+        });
+        let me = bridge
+            .client
+            .lock()
+            .expect("client")
+            .as_ref()
+            .and_then(|client| client.user_id().map(ToString::to_string))
+            .expect("user id");
+        let self_user = CString::new(me).unwrap();
+        let bad_options = CString::new("{").unwrap();
+        let room = CString::new(joined.as_str()).unwrap();
+        let empty_users = CString::new("[]").unwrap();
+        let bad_room = CString::new("not-a-room").unwrap();
+        unsafe {
+            assert!(take(super::mx_rust_create_dm(
+                handle, self_user.as_ptr(), 9201))
+                .contains("cannot start a direct message with yourself"));
+            assert!(take(super::mx_rust_create_room(
+                handle, bad_options.as_ptr(), 9202))
+                .contains("invalid room options"));
+            assert!(take(super::mx_rust_invite_users(
+                handle, room.as_ptr(), empty_users.as_ptr(), 9203))
+                .contains("no users to invite"));
+            assert!(take(super::mx_rust_leave_room(
+                handle, bad_room.as_ptr(), 9204))
+                .contains("unknown or already-left room"));
+            assert!(take(super::mx_rust_join_room(
+                handle, bad_room.as_ptr(), bad_room.as_ptr(), 9205))
+                .contains("invalid room id or alias"));
+            assert!(take(super::mx_rust_knock_room(
+                handle, bad_room.as_ptr(), bad_room.as_ptr(),
+                bad_room.as_ptr(), 9206))
+                .contains("invalid room id or alias"));
+            assert!(take(super::mx_rust_cancel_knock(
+                handle, bad_room.as_ptr(), 9207))
+                .contains("invalid room id"));
+            assert!(take(super::mx_rust_cancel_knock(
+                handle, room.as_ptr(), 9208))
+                .contains("no pending knock for that room"));
+            assert!(drain(handle, true).is_empty(), "a refusal queued a terminal");
+            assert!(drain(handle, false).is_empty(), "a refusal queued an event");
+            assert_eq!(bridge.completions.reserved(), 0);
+            assert_eq!(delivery_reserved(bridge), 0);
+        }
+        drop(server);
+        unsafe { finish(handle, dir) };
+    }
+
+    #[test]
+    fn create_room_failure_is_one_correlated_terminal() {
+        let (handle, dir) = bridge("ffi-room-create-failed");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let server = attach_mock_joined(bridge, room_id!("!create-fail:localhost"));
+        bridge.runtime.block_on(async {
+            server.mock_create_room().error500().expect(1).mount().await;
+        });
+        let options = CString::new(r#"{"name":"New room"}"#).unwrap();
+        unsafe {
+            let err = take(super::mx_rust_create_room(
+                handle, options.as_ptr(), 9301));
+            assert!(err.is_empty(), "create room refused: {err}");
+            let (command, found, _) = wait_any(handle, "room create failure", |value| {
+                value["type"] == "room_create_result" && value["op_id"] == 9301
+            });
+            assert!(command, "the typed failure did not use the reserved terminal lane");
+            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
+            assert_eq!(found["ok"], false);
+            assert!(!found["category"].as_str().unwrap_or_default().is_empty());
+            wait_settled(bridge, 9301, lifecycle);
+        }
+        drop(server);
+        unsafe { finish(handle, dir) };
+    }
+
+    #[test]
+    fn create_dm_failure_is_one_correlated_terminal() {
+        let (handle, dir) = bridge("ffi-dm-create-failed");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let server = attach_mock_joined(bridge, room_id!("!dm-fail:localhost"));
+        bridge.runtime.block_on(async {
+            server.mock_create_room().error500().expect(1).mount().await;
+        });
+        let user = CString::new("@bob:example.org").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_create_dm(
+                handle, user.as_ptr(), 9401));
+            assert!(err.is_empty(), "create DM refused: {err}");
+            let (command, found, _) = wait_any(handle, "DM create failure", |value| {
+                value["type"] == "dm_create_result" && value["op_id"] == 9401
+            });
+            assert!(command, "the typed failure did not use the reserved terminal lane");
+            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
+            assert_eq!(found["ok"], false);
+            assert!(!found["category"].as_str().unwrap_or_default().is_empty());
+            wait_settled(bridge, 9401, lifecycle);
+        }
+        drop(server);
+        unsafe { finish(handle, dir) };
+    }
+
+    #[test]
+    fn invite_success_keeps_progress_and_one_reserved_terminal() {
+        let (handle, dir) = bridge("ffi-invite-success");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let room = room_id!("!invite-success:localhost");
+        let server = attach_mock_joined(bridge, room);
+        bridge.runtime.block_on(async {
+            server.mock_invite_user_by_id().ok().expect(1).mount().await;
+        });
+        let room_c = CString::new(room.as_str()).unwrap();
+        let users = CString::new(r#"["@bob:example.org"]"#).unwrap();
+        unsafe {
+            let err = take(super::mx_rust_invite_users(
+                handle, room_c.as_ptr(), users.as_ptr(), 9501));
+            assert!(err.is_empty(), "invite refused: {err}");
+            let (command, done, observed) = wait_any(handle, "invite batch", |value| {
+                value["type"] == "room_invite_done" && value["op_id"] == 9501
+            });
+            assert!(command, "the typed terminal did not use the reserved terminal lane");
+            assert_eq!(done["lifecycle"].as_u64(), Some(lifecycle));
+            assert_eq!(done["room_id"], room.as_str());
+            assert_eq!(done["ok_count"], json!(1));
+            assert_eq!(done["fail_count"], json!(0));
+            let progress: Vec<_> = observed.iter().filter(|(_, value)| {
+                value["op_id"] == 9501 && value["type"] == "room_invite_result"
+            }).collect();
+            assert_eq!(progress.len(), 1);
+            assert!(progress[0].0);
+            assert_eq!(progress[0].1["user_id"], "@bob:example.org");
+            assert_eq!(progress[0].1["ok"], true);
+            wait_settled(bridge, 9501, lifecycle);
+        }
+        drop(server);
+        unsafe { finish(handle, dir) };
+    }
+
+    #[test]
+    fn leave_success_is_one_correlated_terminal() {
+        let (handle, dir) = bridge("ffi-leave-success");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let room = room_id!("!leave-success:localhost");
+        let server = attach_mock_joined(bridge, room);
+        bridge.runtime.block_on(async {
+            server.mock_room_leave().ok(room).expect(1).mount().await;
+        });
+        let room_c = CString::new(room.as_str()).unwrap();
+        unsafe {
+            let err = take(super::mx_rust_leave_room(
+                handle, room_c.as_ptr(), 9601));
+            assert!(err.is_empty(), "leave refused: {err}");
+            let (command, found, _) = wait_any(handle, "leave result", |value| {
+                value["type"] == "room_leave_result" && value["op_id"] == 9601
+            });
+            assert!(command, "the typed result did not use the reserved terminal lane");
+            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
+            assert_eq!(found["room_id"], room.as_str());
+            assert_eq!(found["ok"], true);
+            wait_settled(bridge, 9601, lifecycle);
+        }
+        drop(server);
+        unsafe { finish(handle, dir) };
+    }
+
+    #[test]
+    fn join_backend_failure_is_one_correlated_terminal() {
+        let (handle, dir) = bridge("ffi-join-failed");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let target = room_id!("!join-failed:localhost");
+        let server = attach_mock_joined(bridge, room_id!("!existing:localhost"));
+        let target_c = CString::new(target.as_str()).unwrap();
+        let empty_via = CString::new("").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_join_room(
+                handle, target_c.as_ptr(), empty_via.as_ptr(), 9701));
+            assert!(err.is_empty(), "join refused: {err}");
+            let (command, found, _) = wait_any(handle, "join failure", |value| {
+                value["type"] == "room_join_result" && value["op_id"] == 9701
+            });
+            assert!(command, "the typed failure did not use the reserved terminal lane");
+            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
+            assert_eq!(found["ok"], false, "{found}");
+            assert!(!found["category"].as_str().unwrap_or_default().is_empty());
+            let requests = bridge
+                .runtime
+                .block_on(server.received_requests())
+                .unwrap_or_default();
+            let joins = requests
+                .iter()
+                .filter(|request| request.url.path().contains("/join/"))
+                .count();
+            assert_eq!(joins, 1, "join request count");
+            wait_settled(bridge, 9701, lifecycle);
+        }
+        drop(server);
+        unsafe { finish(handle, dir) };
+    }
+
+    #[test]
+    fn invite_outcomes_survive_a_stalled_consumer_and_queue_flood() {
+        const USERS: usize = 512;
+        let (handle, dir) = bridge("ffi-invite-512");
+        let bridge = state(handle);
+        let room = room_id!("!invite-512:localhost");
+        let server = attach_mock_joined(bridge, room);
+        bridge.runtime.block_on(async {
+            server.mock_invite_user_by_id().ok().expect(USERS as u64).mount().await;
+        });
+        let users: Vec<String> = (0..USERS)
+            .map(|index| format!("@user{index}:example.org"))
+            .collect();
+        let users_json = CString::new(serde_json::to_string(&users).unwrap()).unwrap();
+        let room_c = CString::new(room.as_str()).unwrap();
+        unsafe {
+            let err = take(super::mx_rust_invite_users(
+                handle, room_c.as_ptr(), users_json.as_ptr(), 9901));
+            assert!(err.is_empty(), "invite refused: {err}");
+            wait_command_event(bridge, 9901, "room_invite_done");
+
+            // Stall the consumer, protect an unrelated final, then overflow
+            // the ordinary command queue.
+            assert!(super::reserve_terminal(&bridge.command_events, 9902));
+            super::enqueue_terminal_routed(
+                &bridge.command_events, None, None,
+                json!({"type": "room_leave_result", "op_id": 9902}));
+            for index in 0..(super::EVENT_QUEUE_CAP as u64 + 700) {
+                super::enqueue_terminal_routed(
+                    &bridge.command_events, None, None,
+                    json!({"type": "room_leave_result", "op_id": 100000 + index}));
+            }
+            assert!(bridge.command_events.lock().unwrap().len() <= super::COMMAND_QUEUE_CAP);
+            assert_eq!(super::lock_invite_outcomes(&bridge.invite_outcomes).used(), USERS);
+
+            let events = drain(handle, true);
+            let results: Vec<&Value> = events.iter().filter(|value| {
+                value["type"] == "room_invite_result" && value["op_id"] == 9901
+            }).collect();
+            assert_eq!(results.len(), USERS, "per-user results were lost");
+            let seen: std::collections::HashSet<&str> = results.iter()
+                .filter_map(|value| value["user_id"].as_str())
+                .collect();
+            assert_eq!(seen.len(), USERS, "per-user results were not distinct");
+            assert!(results.iter().all(|value| value["ok"] == true));
+
+            let finals: Vec<&Value> = events.iter().filter(|value| {
+                value["type"] == "room_invite_done" && value["op_id"] == 9901
+            }).collect();
+            assert_eq!(finals.len(), 1, "the batch final was duplicated or lost");
+            assert_eq!(finals[0]["ok_count"], json!(USERS));
+            assert_eq!(finals[0]["fail_count"], json!(0));
+            let final_pos = events.iter().position(|value| {
+                value["type"] == "room_invite_done" && value["op_id"] == 9901
+            }).unwrap();
+            let last_result_pos = events.iter().rposition(|value| {
+                value["type"] == "room_invite_result" && value["op_id"] == 9901
+            }).unwrap();
+            assert!(final_pos > last_result_pos,
+                "the batch final moved ahead of unreconciled user results");
+            assert!(events.iter().any(|value| {
+                value["type"] == "room_leave_result" && value["op_id"] == 9902
+            }), "invite progress evicted an unrelated reserved final");
+
+            let requests = bridge
+                .runtime
+                .block_on(server.received_requests())
+                .unwrap_or_default();
+            let invites = requests
+                .iter()
+                .filter(|request| request.url.path().contains("/invite"))
+                .count();
+            assert_eq!(invites, USERS, "invite backend call count");
+        }
+        drop(server);
+        unsafe { finish(handle, dir) };
+    }
+
+    #[test]
+    fn invite_beyond_outcome_capacity_is_refused_before_any_invite() {
+        let (handle, dir) = bridge("ffi-invite-capacity");
+        let bridge = state(handle);
+        let room = room_id!("!invite-capacity:localhost");
+        let server = attach_mock_joined(bridge, room);
+        bridge.runtime.block_on(async {
+            server.mock_invite_user_by_id().ok().expect(0).mount().await;
+        });
+        let users: Vec<String> = (0..=super::INVITE_OUTCOME_CAP)
+            .map(|index| format!("@over{index}:example.org"))
+            .collect();
+        let users_json = CString::new(serde_json::to_string(&users).unwrap()).unwrap();
+        let room_c = CString::new(room.as_str()).unwrap();
+        unsafe {
+            let err = take(super::mx_rust_invite_users(
+                handle, room_c.as_ptr(), users_json.as_ptr(), 9903));
+            assert!(err.contains("busy"), "over-capacity invite was accepted: {err}");
+            let requests = bridge
+                .runtime
+                .block_on(server.received_requests())
+                .unwrap_or_default();
+            assert!(
+                !requests.iter().any(|request| request.url.path().contains("/invite")),
+                "refused invite reached the backend");
+            assert!(drain(handle, true).is_empty(), "refusal queued a terminal");
+            assert!(drain(handle, false).is_empty(), "refusal queued an event");
+            assert_eq!(super::lock_invite_outcomes(&bridge.invite_outcomes).used(), 0);
+            assert_eq!(bridge.completions.reserved(), 0);
+        }
+        drop(server);
+        unsafe { finish(handle, dir) };
+    }
+
+    #[test]
+    fn invite_outcome_store_is_bounded_and_released() {
+        let mut store = super::InviteOutcomes::new(4);
+        assert!(store.reserve(1, 3));
+        assert!(!store.reserve(1, 1), "the same operation cannot reserve twice");
+        assert!(!store.reserve(2, 2), "capacity was not enforced");
+        assert!(store.push(1, "first".to_owned()));
+        assert!(store.push(1, "second".to_owned()));
+        assert_eq!(store.used(), 3);
+        store.finish(1);
+        assert_eq!(store.used(), 2, "unused slots were not released");
+        assert_eq!(store.pop_front().as_deref(), Some("first"));
+        assert_eq!(store.pop_front().as_deref(), Some("second"));
+        assert_eq!(store.pop_front(), None);
+        assert_eq!(store.used(), 0);
+        assert!(store.reserve(3, 4));
+        store.abandon(3);
+        assert_eq!(store.used(), 0, "abandoned slots were not released");
+    }
+
+    struct ResetInvitePanic;
+    impl Drop for ResetInvitePanic {
+        fn drop(&mut self) {
+            super::rooms::INVITE_PANIC_ON_OP.store(0, Ordering::Relaxed);
+        }
+    }
+
+    #[test]
+    fn a_panicking_invite_preserves_known_progress_and_reports_one_terminal() {
+        let (handle, dir) = bridge("ffi-invite-panic");
+        let bridge = state(handle);
+        let room = room_id!("!invite-panic:localhost");
+        let server = attach_mock_joined(bridge, room);
+        bridge.runtime.block_on(async {
+            server.mock_invite_user_by_id().ok().expect(1).mount().await;
+        });
+        super::rooms::INVITE_PANIC_ON_OP.store(9801, Ordering::Relaxed);
+        let _reset = ResetInvitePanic;
+        let users = CString::new(
+            r#"["@first:example.org","@second:example.org"]"#).unwrap();
+        let room_c = CString::new(room.as_str()).unwrap();
+        unsafe {
+            let err = take(super::mx_rust_invite_users(
+                handle, room_c.as_ptr(), users.as_ptr(), 9801));
+            assert!(err.is_empty(), "invite refused: {err}");
+            wait_command_event(bridge, 9801, "op_outcome");
+            assert_eq!(super::lock_invite_outcomes(&bridge.invite_outcomes).used(), 1);
+            let (_, found, observed) = wait_any(handle, "invite panic", |value| {
+                value["type"] == "op_outcome" && value["op_id"] == 9801
+            });
+            assert_eq!(found["family"], "rooms");
+            assert_eq!(found["outcome"], "panicked");
+            let progress: Vec<_> = observed.iter().filter(|(_, value)| {
+                value["type"] == "room_invite_result" && value["op_id"] == 9801
+            }).collect();
+            assert_eq!(progress.len(), 1);
+            assert_eq!(progress[0].1["user_id"], "@first:example.org");
+            assert_eq!(progress[0].1["ok"], true);
+            let final_pos = observed.iter().position(|(_, value)| {
+                value["type"] == "op_outcome" && value["op_id"] == 9801
+            }).unwrap();
+            let progress_pos = observed.iter().position(|(_, value)| {
+                value["type"] == "room_invite_result" && value["op_id"] == 9801
+            }).unwrap();
+            assert!(progress_pos < final_pos);
+            assert_eq!(
+                super::lock_invite_outcomes(&bridge.invite_outcomes).used(),
+                0,
+                "panic left unreconciled invite progress");
+        }
+        drop(server);
+        unsafe { finish(handle, dir) };
+    }
+
+    #[test]
+    fn knock_success_is_one_correlated_terminal() {
+        let (handle, dir) = bridge("ffi-knock-success");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let room = room_id!("!knock-success:localhost");
+        let server = attach_raw_mutation_server(bridge, room, 200, None);
+        let target = CString::new(room.as_str()).unwrap();
+        let empty_via = CString::new("").unwrap();
+        let reason = CString::new("please").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_knock_room(
+                handle, target.as_ptr(), empty_via.as_ptr(), reason.as_ptr(),
+                9801));
+            assert!(err.is_empty(), "knock refused: {err}");
+            let found = one_knock_terminal(handle, 9801, "room_knock_result");
+            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
+            assert_eq!(found["room_id"], room.as_str());
+            assert_eq!(found["ok"], true, "{found}");
+            assert_eq!(server.requests("/knock/"), 1, "knock request count");
+            wait_settled(bridge, 9801, lifecycle);
+        }
+        drop(server);
+        unsafe { finish(handle, dir) };
+    }
+
+    #[test]
+    fn knock_failure_is_one_correlated_terminal() {
+        let (handle, dir) = bridge("ffi-knock-failed");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let room = room_id!("!knock-failed:localhost");
+        let server = attach_raw_mutation_server(bridge, room, 403, None);
+        let target = CString::new(room.as_str()).unwrap();
+        let empty_via = CString::new("").unwrap();
+        let reason = CString::new("").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_knock_room(
+                handle, target.as_ptr(), empty_via.as_ptr(), reason.as_ptr(),
+                9811));
+            assert!(err.is_empty(), "knock refused: {err}");
+            let found = one_knock_terminal(handle, 9811, "room_knock_result");
+            assert_eq!(found["lifecycle"].as_u64(), Some(lifecycle));
+            assert_eq!(found["ok"], false, "{found}");
+            assert_eq!(found["category"], "forbidden", "{found}");
+            assert_eq!(server.requests("/knock/"), 1, "knock request count");
+            wait_settled(bridge, 9811, lifecycle);
+        }
+        drop(server);
+        unsafe { finish(handle, dir) };
+    }
+
+    #[test]
+    fn cancel_knock_success_is_one_correlated_terminal() {
+        let (handle, dir) = bridge("ffi-knock-cancel-success");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let room = room_id!("!knock-cancel:localhost");
+        let server = attach_raw_mutation_server(bridge, room, 200, None);
+        let target = CString::new(room.as_str()).unwrap();
+        let empty_via = CString::new("").unwrap();
+        let reason = CString::new("").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_knock_room(
+                handle, target.as_ptr(), empty_via.as_ptr(), reason.as_ptr(),
+                9821));
+            assert!(err.is_empty(), "knock refused: {err}");
+            let knocked = one_knock_terminal(handle, 9821, "room_knock_result");
+            assert_eq!(knocked["ok"], true, "{knocked}");
+            wait_settled(bridge, 9821, lifecycle);
+
+            let err = take(super::mx_rust_cancel_knock(
+                handle, target.as_ptr(), 9822));
+            assert!(err.is_empty(), "cancel knock refused: {err}");
+            let cancelled = one_knock_terminal(handle, 9822, "knock_cancel_result");
+            assert_eq!(cancelled["lifecycle"].as_u64(), Some(lifecycle));
+            assert_eq!(cancelled["room_id"], room.as_str());
+            assert_eq!(cancelled["ok"], true, "{cancelled}");
+            assert_eq!(server.requests("/knock/"), 1, "knock request count");
+            assert_eq!(server.requests("/leave"), 1, "leave request count");
+            wait_settled(bridge, 9822, lifecycle);
+        }
+        drop(server);
+        unsafe { finish(handle, dir) };
+    }
+
+    #[test]
+    fn late_knock_result_after_lifecycle_advance_is_dropped() {
+        let (handle, dir) = bridge("ffi-knock-late");
+        let bridge = state(handle);
+        let lifecycle = bridge.timelines.lifecycle();
+        let room = room_id!("!knock-late:localhost");
+        let gate = Arc::new(AtomicBool::new(false));
+        let server =
+            attach_raw_mutation_server(bridge, room, 200, Some(Arc::clone(&gate)));
+        let target = CString::new(room.as_str()).unwrap();
+        let empty_via = CString::new("").unwrap();
+        let reason = CString::new("").unwrap();
+        unsafe {
+            let err = take(super::mx_rust_knock_room(
+                handle, target.as_ptr(), empty_via.as_ptr(), reason.as_ptr(),
+                9831));
+            assert!(err.is_empty(), "knock refused: {err}");
+        }
+        bridge.timelines.advance_lifecycle();
+        gate.store(true, Ordering::SeqCst);
+        unsafe {
+            let terminals = collect_knock_terminals(handle, 9831);
+            assert!(terminals.is_empty(), "late terminals: {terminals:?}");
+            wait_settled(bridge, 9831, lifecycle);
+            assert_eq!(server.requests("/knock/"), 1, "knock request count");
+        }
+        drop(server);
+        unsafe { finish(handle, dir) };
     }
 }

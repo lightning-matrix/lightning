@@ -3,8 +3,8 @@
 #include <QByteArray>
 #include <QtGlobal>
 
-// A valid all-black 8- or 16-bit RGB PNG of any size, built without allocating the image; a
-// 9000x9000 one is about 230 KB.
+// A valid all-black 8- or 16-bit RGB/RGBA PNG of any size, built without allocating the
+// image; a 9000x9000 one is about 230 KB.
 namespace pngfixture {
 
 inline quint32 crc32(const QByteArray &data)
@@ -31,9 +31,10 @@ inline void appendChunk(QByteArray &png, const char *type, const QByteArray &dat
     appendBe32(png, crc32(body));
 }
 
-inline QByteArray blackRgb(int width, int height, int bitDepth = 8)
+inline QByteArray black(int width, int height, int bitDepth, int channels,
+                        int colorType)
 {
-    const qint64 raw = qint64(height) * (1 + 3 * qint64(width) * (bitDepth / 8));
+    const qint64 raw = qint64(height) * (1 + channels * qint64(width) * (bitDepth / 8));
     QByteArray deflate;
     quint32 acc = 0;
     int bits = 0;
@@ -89,13 +90,24 @@ inline QByteArray blackRgb(int width, int height, int bitDepth = 8)
     QByteArray ihdr;
     appendBe32(ihdr, quint32(width));
     appendBe32(ihdr, quint32(height));
-    ihdr.append(char(bitDepth)).append(char(2)).append(char(0)).append(char(0)).append(char(0));
+    ihdr.append(char(bitDepth)).append(char(colorType)).append(char(0))
+        .append(char(0)).append(char(0));
 
     QByteArray png("\x89PNG\r\n\x1a\n", 8);
     appendChunk(png, "IHDR", ihdr);
     appendChunk(png, "IDAT", idat);
     appendChunk(png, "IEND", {});
     return png;
+}
+
+inline QByteArray blackRgb(int width, int height, int bitDepth = 8)
+{
+    return black(width, height, bitDepth, 3, 2);
+}
+
+inline QByteArray blackRgba(int width, int height, int bitDepth = 8)
+{
+    return black(width, height, bitDepth, 4, 6);
 }
 
 }

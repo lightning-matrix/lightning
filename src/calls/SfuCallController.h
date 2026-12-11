@@ -443,6 +443,25 @@ public:
     Q_INVOKABLE void toggleScreenSharePaused();
     Q_INVOKABLE void setScreenSharePaused(bool paused);
     void applyShareQualityToLiveShare();
+    /// Handoff publishing fence. Captures mic/camera/share intent, stops local
+    /// capture and publishing, and emits sourceQuiesced only after the media
+    /// engine confirms no outbound track can publish another frame.
+    bool pauseForHandoff();
+    /// Call once ready may have reached the target: the previous intent is
+    /// discarded and only teardown clears the fence.
+    void commitHandoffPause();
+    /// Restores mic/camera intent after a failure before ready could be sent.
+    /// A screen share is never restarted.
+    void restoreHandoffPublishing();
+    bool handoffPauseActive() const
+    {
+        return m_handoffFence != HandoffFence::None;
+    }
+    bool handoffQuiesced() const { return m_handoffQuiesced; }
+    bool handoffReadyMayHaveBeenSent() const
+    {
+        return m_handoffReadyMayHaveBeenSent;
+    }
     Q_INVOKABLE void setHandRaised(bool raised);
     Q_INVOKABLE void toggleHandRaised();
     Q_INVOKABLE void sendCallReaction(const QString &emoji,
@@ -666,6 +685,18 @@ public:
         m_maxReconnectEpisodes = maxEpisodes > 0 ? maxEpisodes : 1;
         m_reconnectEpisodeWindowMs = windowMs > 0 ? windowMs : 1;
     }
+    void setHandoffQuiesceHookForTest(std::function<quint64()> hook)
+    {
+        m_handoffQuiesceHookForTest = std::move(hook);
+    }
+    bool confirmHandoffQuiescedForTest(quint64 generation)
+    {
+        return acceptHandoffQuiesced(generation);
+    }
+    quint64 handoffQuiesceGenerationForTest() const
+    {
+        return m_handoffEngineGeneration;
+    }
 
 Q_SIGNALS:
     void streamInfoChanged();
@@ -686,6 +717,7 @@ Q_SIGNALS:
     void shareAudioStatusChanged();
     void shareAudioCapabilityChanged();
     void screenShareSourcesAvailable();
+    void sourceQuiesced();
     void callFailed(const QString &message);
 
 private Q_SLOTS:
@@ -796,6 +828,14 @@ private:
     void giveUpReconnect(const QString &error);
     void stopReconnect();
     void onReconnectSfuState(const QString &state, const QString &category);
+    enum class HandoffFence { None, Quiescing, Paused };
+    struct HandoffIntentState {
+        bool microphone = false;
+        bool camera = false;
+        bool screenShare = false;
+    };
+    bool acceptHandoffQuiesced(quint64 generation);
+    void clearHandoffFence();
     ReconnectPhase m_reconnectPhase = ReconnectPhase::None;
     int m_reconnectAttempts = 0;
     int m_reconnectFirstBackoffMs = 0;
@@ -819,6 +859,12 @@ private:
     QElapsedTimer m_episodeClock;
     int m_maxReconnectEpisodes = 0;
     qint64 m_reconnectEpisodeWindowMs = 0;
+    HandoffFence m_handoffFence = HandoffFence::None;
+    HandoffIntentState m_handoffIntent;
+    quint64 m_handoffEngineGeneration = 0;
+    bool m_handoffQuiesced = false;
+    bool m_handoffReadyMayHaveBeenSent = false;
+    std::function<quint64()> m_handoffQuiesceHookForTest;
     void startRetraction(const QString &roomId, const QString &delayId,
                          qint64 acceptedAtMs, bool longExpiry = false);
     void dispatchRetraction();

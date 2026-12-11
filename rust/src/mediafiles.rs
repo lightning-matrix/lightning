@@ -143,30 +143,58 @@ pub(crate) fn trim(
     Ok(report)
 }
 
+/// What a clear removed, and how many kept files it could not remove. A
+/// failure is reported, never counted as a success, so a caller can keep the
+/// files it did remove and offer a retry.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ClearReport {
+    pub removed: u64,
+    pub bytes: u64,
+    pub failed: u64,
+}
+
 pub(crate) fn clear(dir: &Path) -> io::Result<(u64, u64)> {
+    clear_report(dir).map(|report| (report.removed, report.bytes))
+}
+
+pub(crate) fn clear_report(dir: &Path) -> io::Result<ClearReport> {
+    clear_with(dir, &mut |path| fs::remove_file(path))
+}
+
+fn clear_with(
+    dir: &Path,
+    remove: &mut dyn FnMut(&Path) -> io::Result<()>,
+) -> io::Result<ClearReport> {
     let listing = match fs::read_dir(dir) {
         Ok(listing) => listing,
-        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok((0, 0)),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {
+            return Ok(ClearReport::default())
+        }
         Err(err) => return Err(err),
     };
-    let mut files = 0u64;
-    let mut bytes = 0u64;
+    let mut report = ClearReport::default();
     for entry in listing.flatten() {
-        let Ok(meta) = entry.metadata() else { continue };
-        if !meta.is_file() {
-            continue;
-        }
         let file_name = entry.file_name();
         let name = file_name.to_string_lossy();
         if !(name.ends_with(SUFFIX) || name.ends_with(PARTIAL_SUFFIX)) {
             continue;
         }
-        if fs::remove_file(entry.path()).is_ok() {
-            files += 1;
-            bytes += meta.len();
+        let Ok(meta) = entry.metadata() else {
+            report.failed += 1;
+            continue;
+        };
+        if !meta.is_file() {
+            continue;
+        }
+        match remove(&entry.path()) {
+            Ok(()) => {
+                report.removed += 1;
+                report.bytes += meta.len();
+            }
+            Err(_) => report.failed += 1,
         }
     }
-    Ok((files, bytes))
+    Ok(report)
 }
 
 #[cfg(unix)]
@@ -338,5 +366,25 @@ mod tests {
         assert_eq!(clear(&dir).unwrap(), (2, 30));
         assert!(foreign.exists());
         assert_eq!(clear(&dir).unwrap(), (0, 0));
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_removed_is_reported_and_the_rest_still_clears() {
+        let store = Store::new("clear-failed");
+        let dir = store.dir();
+        write(&dir, "mxc://example.org/a", &[0; 10]).unwrap();
+        write(&dir, "mxc://example.org/b", &[0; 20]).unwrap();
+        let blocked = dir.join(entry_name("mxc://example.org/b"));
+        let mut remove = |path: &Path| {
+            if path == blocked.as_path() {
+                Err(io::Error::new(io::ErrorKind::PermissionDenied, "blocked"))
+            } else {
+                fs::remove_file(path)
+            }
+        };
+        let report = clear_with(&dir, &mut remove).unwrap();
+        assert_eq!(report, ClearReport { removed: 1, bytes: 10, failed: 1 });
+        assert!(blocked.exists());
+        assert!(!dir.join(entry_name("mxc://example.org/a")).exists());
     }
 }

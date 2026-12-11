@@ -1845,6 +1845,65 @@ private Q_SLOTS:
         QVERIFY(timeline->property("stickToBottom").toBool());
     }
 
+    void settledJumpDoesNotOverrideAReaderWhoScrolledAway()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(!loginAndRoomIdAt(controller, 0).isEmpty());
+        const QString roomId = QStringLiteral("!general:mock.local");
+        QQmlApplicationEngine engine;
+        QQuickWindow window;
+        QQuickItem *timeline = nullptr;
+        auto *root = paneWithEvents(controller, engine, window, roomId,
+                                    textFixture(roomId, 220, "late", "late"),
+                                    0, 400, &timeline);
+        QVERIFY(root != nullptr);
+        QVERIFY(timeline != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(timeline->property("count").toInt() > 200,
+                                 5000);
+        QVERIFY2(waitForRowsToStopArriving(controller),
+                 "the wheel bounds would be read while rows still arrive");
+
+        QQmlExpression minY(qmlContext(timeline), timeline,
+                            QStringLiteral("wheelMinY()"));
+        const qreal bottomY = minY.evaluate().toReal();
+        QVERIFY(!minY.hasError());
+        QQmlExpression maxY(qmlContext(timeline), timeline,
+                            QStringLiteral("wheelMaxY()"));
+        const qreal topY = maxY.evaluate().toReal();
+        QVERIFY(!maxY.hasError());
+        const qreal viewportHeight = timeline->property("height").toReal();
+        const int smoothViewports =
+            timeline->property("smoothJumpViewports").toInt();
+        QVERIFY(viewportHeight > 0);
+        QVERIFY(smoothViewports > 0);
+        QVERIFY2(topY - bottomY > viewportHeight * (smoothViewports + 1),
+                 "the fixture must be tall enough to park far from the newest");
+
+        // Schedule the deferred settle, then scroll away before the event
+        // loop runs the deferred re-position.
+        QVERIFY(timeline->setProperty("stickToBottom", false));
+        QQmlExpression settle(qmlContext(timeline), timeline,
+                              QStringLiteral("settleAtLatest()"));
+        settle.evaluate();
+        QVERIFY2(!settle.hasError(),
+                 settle.error().toString().toUtf8().constData());
+        QVERIFY(timeline->setProperty("stickToBottom", false));
+        const qreal parkedY =
+            bottomY + viewportHeight * (smoothViewports + 0.5);
+        timeline->setProperty("contentY", parkedY);
+        QCoreApplication::processEvents();
+        QTest::qWait(50);
+
+        QTRY_VERIFY2_WITH_TIMEOUT(
+            timeline->property("contentY").toReal()
+                > bottomY + viewportHeight * smoothViewports,
+            qPrintable(QStringLiteral("contentY %1 bottomY %2 vp %3 smooth %4 "
+                                      "max %5")
+                           .arg(timeline->property("contentY").toReal())
+                           .arg(bottomY).arg(viewportHeight)
+                           .arg(smoothViewports).arg(topY)), 5000);
+    }
+
     static QQuickItem *deepHistoryPane(AppController &controller,
                                        QQmlApplicationEngine &engine,
                                        QQuickWindow &window,
@@ -5561,6 +5620,81 @@ false);
         }
         root->setSize(QSizeF(700, 700));
         QCoreApplication::processEvents();
+    }
+
+    // Nheko compact used a fixed 48px strip while the identity column is two
+    // scaled labels; at the top of the text-size slider the topic was cut in
+    // half by the band's clip. The band now follows the two line boxes.
+    void theCompactHeaderFitsTheTopicInsideItsBandAtEveryTextScale()
+    {
+        AppController controller(AppController::MockBackend);
+        QQmlApplicationEngine engine;
+        QQuickWindow window;
+        QQuickItem *timeline = nullptr;
+        QQuickItem *root = paneWithEvents(controller, engine, window,
+                                          QStringLiteral("!general:example.org"),
+                                          {}, 0, 700, &timeline);
+        QVERIFY(root);
+        controller.settings()->setLayoutPreset(1);
+        QVariantMap room;
+        room.insert(QStringLiteral("name"), QStringLiteral("Minecraft"));
+        room.insert(QStringLiteral("topic"),
+                    QStringLiteral("Cutefunny minecraft server, all welcome"));
+        root->setProperty("currentRoom", room);
+
+        auto *band = root->findChild<QQuickItem *>(QStringLiteral("roomHeaderBand"));
+        auto *identity = root->findChild<QQuickItem *>(
+            QStringLiteral("roomHeaderIdentity"));
+        QVERIFY(band);
+        QVERIFY(identity);
+        const QString topicText = room.value(QStringLiteral("topic")).toString();
+        // Located by its text: the old tree has no objectName to find it by,
+        // and this case has to measure that tree, not skip it.
+        const auto findTopic = [&]() -> QQuickItem * {
+            for (QQuickItem *child : identity->childItems())
+                if (child->property("text").toString() == topicText)
+                    return child;
+            return nullptr;
+        };
+        QTRY_VERIFY2(findTopic() != nullptr, "the room header has no topic label");
+        QQuickItem *topic = findTopic();
+        QVERIFY(topic);
+        QQmlExpression compact(qmlContext(root), root,
+                               QStringLiteral("AppTheme.compactDensity"));
+        QTRY_VERIFY2(compact.evaluate().toBool(),
+                     "the Nheko compact layout did not take");
+        QTRY_VERIFY(topic->isVisible());
+
+        const auto topicFits = [&](double scale) -> QString {
+            QQmlExpression set(qmlContext(root), root,
+                               QStringLiteral("AppTheme.textScale = %1").arg(scale));
+            set.evaluate();
+            QTest::qWait(60);
+            QCoreApplication::processEvents();
+            const QPointF top = topic->mapToItem(band, QPointF(0, 0));
+            const qreal bottom = top.y() + topic->height();
+            if (topic->height() + 0.5 < topic->implicitHeight())
+                return QStringLiteral(
+                    "at textScale %1 the %2px topic label was squeezed to %3px")
+                    .arg(scale).arg(topic->implicitHeight())
+                    .arg(topic->height());
+            if (top.y() < -0.5 || bottom > band->height() + 0.5)
+                return QStringLiteral(
+                    "at textScale %1 the topic label needs %2px and occupies "
+                    "%3..%4px inside a %5px header band")
+                    .arg(scale).arg(topic->implicitHeight())
+                    .arg(top.y()).arg(bottom).arg(band->height());
+            return {};
+        };
+
+        for (const double scale : { 1.0, 1.5 }) {
+            const QString failure = topicFits(scale);
+            QVERIFY2(failure.isEmpty(), qPrintable(failure));
+        }
+        QQmlExpression reset(qmlContext(root), root,
+                             QStringLiteral("AppTheme.textScale = 1.0"));
+        reset.evaluate();
+        controller.settings()->setLayoutPreset(0);
     }
 
     void aDmHeaderAvatarCarriesThePeersPresenceDot()
