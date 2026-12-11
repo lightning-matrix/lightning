@@ -4697,6 +4697,16 @@ pub(crate) struct CallKeyDelivery {
     pub failed: Option<&'static str>,
 }
 
+/// A local encryption-policy refusal keeps its fixed category; anything else
+/// keeps the room-error classification. Never label a policy refusal
+/// "network": the remedy (verify/cross-sign) differs from a reconnect.
+pub(crate) fn media_key_send_failure_category(err: &matrix_sdk::Error) -> &'static str {
+    match crate::rooms::send_policy_refusal(err) {
+        Some(refusal) => refusal.category,
+        None => classify_room_error(&err.to_string()),
+    }
+}
+
 pub(crate) fn send_media_key(
     bridge: &RustClient,
     room_id: String,
@@ -4834,9 +4844,17 @@ pub(crate) fn send_media_key(
                         },
                         Err(err) => CallKeyDelivery {
                             sent: 0,
-                            failures: Vec::new(),
+                            failures: resolved
+                                .iter()
+                                .map(|device| {
+                                    (
+                                        device.user_id().to_string(),
+                                        device.device_id().to_string(),
+                                    )
+                                })
+                                .collect(),
                             unresolved,
-                            failed: Some(classify_room_error(&err.to_string())),
+                            failed: Some(media_key_send_failure_category(&err)),
                         },
                     }
                 }
@@ -10283,6 +10301,30 @@ mod tests {
             authenticated,
             RoomEncryptionState::Plain
         ));
+    }
+
+    #[test]
+    fn policy_refusal_is_categorized_and_marks_resolved_targets_undelivered() {
+        use matrix_sdk_base::crypto::SessionRecipientCollectionError as Cause;
+        let policy_err = matrix_sdk::Error::OlmError(Box::new(
+            matrix_sdk_base::crypto::OlmError::SessionRecipientCollectionError(
+                Cause::CrossSigningNotSetup,
+            ),
+        ));
+        assert_eq!(
+            super::media_key_send_failure_category(&policy_err),
+            "cross_signing_missing"
+        );
+        let resolved = [("@peer:x".to_owned(), "DEV1".to_owned())];
+        let report =
+            key_send_report(0, &resolved, &[], Some("cross_signing_missing"));
+        assert!(!report.ok);
+        assert_eq!(report.category, "cross_signing_missing");
+        assert_eq!(report.delivered, 0);
+        assert_eq!(
+            report.undelivered,
+            vec![json!({ "user_id": "@peer:x", "device_id": "DEV1" })]
+        );
     }
 
     #[test]
