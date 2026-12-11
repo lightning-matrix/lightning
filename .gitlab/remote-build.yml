@@ -9,6 +9,49 @@ include:
   - local: .gitlab/packages.yml
   - local: .gitlab/release-checks.yml
 
+# .ci-nix: file:// binary cache of the realised dev-shell closure, keyed on the flake inputs.
+.nix-cache-restore:
+  script:
+    - |
+      if [ -f .ci-nix/nix-cache-info ]; then
+        _t0=$(date +%s)
+        echo "nix closure cache: restoring $(du -sh .ci-nix 2>/dev/null | cut -f1) from .ci-nix"
+        if nix copy --all --from "file://$PWD/.ci-nix" --no-check-sigs; then
+          export CI_NIX_CACHE_HIT=1
+          echo "nix closure cache: restored in $(( $(date +%s) - _t0 ))s"
+        else
+          echo "nix closure cache: restore failed, falling back to cache.nixos.org"
+        fi
+      else
+        echo "nix closure cache: miss (no .ci-nix/nix-cache-info)"
+      fi
+
+.nix-cache-populate:
+  script:
+    - |
+      if [ "${CI_NIX_CACHE_HIT:-}" = "1" ]; then
+        echo "nix closure cache: hit from GitLab cache, not repopulating"
+      else
+        _t0=$(date +%s)
+        echo "nix closure cache: populating .ci-nix from realised dev shell"
+        _sys=$(nix eval --raw --impure --expr 'builtins.currentSystem' 2>/dev/null || echo x86_64-linux)
+        _devshell=$(nix build --no-link --print-out-paths ".#devShells.$_sys.default" || true)
+        _extra=""
+        if [ -n "${RUSTC_WRAPPER:-}" ] && [ -x "$RUSTC_WRAPPER" ]; then _extra=$(dirname "$(dirname "$RUSTC_WRAPPER")"); fi
+        if [ -n "$_devshell" ]; then
+          nix path-info --recursive --size "$_devshell" $_extra 2>/dev/null | awk '{s+=$2} END {printf "nix closure cache: closure size %.0f bytes\n", s}'
+          mkdir -p .ci-nix
+          if nix copy --to "file://$PWD/.ci-nix" "$_devshell" $_extra; then
+            echo "nix closure cache: populated in $(( $(date +%s) - _t0 ))s, $(du -sh .ci-nix 2>/dev/null | cut -f1)"
+          else
+            echo "nix closure cache: populate failed (non-fatal)"
+          fi
+        else
+          echo "nix closure cache: could not realise dev shell for populate (non-fatal)"
+        fi
+      fi
+      du -sh .ci-cargo .ci-ccache .ci-ccache-nonrust .ci-sccache .ci-nix 2>/dev/null || true
+
 build-nixos:
   image: nixos/nix:latest
   tags: [saas-linux-2xlarge-amd64]
@@ -22,12 +65,23 @@ build-nixos:
     CARGO_PROFILE_RELEASE_LTO: thin
     CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
   cache:
-    key: remote-build
-    paths: [.ci-cargo/]
-    unprotect: true
+    - key: remote-build
+      paths: [.ci-cargo/]
+      unprotect: true
+    - key:
+        files:
+          - flake.lock
+          - flake.nix
+          - nix/*.nix
+        prefix: nix-closure
+      paths: [.ci-nix/]
+      when: always
+      unprotect: true
   script:
+    - !reference [.nix-cache-restore, script]
     - export CARGO_HOME=$PWD/.ci-cargo
     - nix develop -c cargo fetch --locked --manifest-path rust/Cargo.toml
+    - !reference [.nix-cache-populate, script]
     - nix develop -c cmake -S . -B build-remote -G Ninja -DCMAKE_BUILD_TYPE=Release -DENABLE_RUST_SDK_BACKEND=ON -DBUILD_TESTING=OFF
     - nix develop -c cmake --build build-remote --target lightning-matrix -j32
     - strip build-remote/lightning-matrix || nix develop -c strip build-remote/lightning-matrix
@@ -116,10 +170,21 @@ test-nixos:
       paths: [.ci-ccache/, .ci-sccache/]
       when: always
       unprotect: true
+    - key:
+        files:
+          - flake.lock
+          - flake.nix
+          - nix/*.nix
+        prefix: nix-closure
+      paths: [.ci-nix/]
+      when: always
+      unprotect: true
   script:
+    - !reference [.nix-cache-restore, script]
     - export CARGO_HOME=$PWD/.ci-cargo
     - export RUSTC_WRAPPER=$(nix build --no-link --print-out-paths --inputs-from . nixpkgs#sccache)/bin/sccache
     - nix develop -c cargo fetch --locked --manifest-path rust/Cargo.toml
+    - !reference [.nix-cache-populate, script]
     - nix develop -c cmake -S . -B build-test -G Ninja -DENABLE_RUST_SDK_BACKEND=ON -DCMAKE_CXX_FLAGS=-g0 -DCMAKE_C_FLAGS=-g0 "-DCMAKE_EXE_LINKER_FLAGS=-Wl,--strip-debug" -DCMAKE_JOB_POOLS=lk=12 -DCMAKE_JOB_POOL_LINK=lk
     - nix develop -c ccache -z
     - mkdir -p out
@@ -169,14 +234,25 @@ test-rust:
   variables:
     NIX_CONFIG: "experimental-features = nix-command flakes"
   cache:
-    key: remote-build
-    paths: [.ci-cargo/]
-    policy: pull
-    unprotect: true
+    - key: remote-build
+      paths: [.ci-cargo/]
+      policy: pull
+      unprotect: true
+    - key:
+        files:
+          - flake.lock
+          - flake.nix
+          - nix/*.nix
+        prefix: nix-closure
+      paths: [.ci-nix/]
+      when: always
+      unprotect: true
   script:
+    - !reference [.nix-cache-restore, script]
     - export CARGO_HOME=$PWD/.ci-cargo
     - mkdir -p out
     - nix develop -c cargo fetch --locked --manifest-path rust/Cargo.toml
+    - !reference [.nix-cache-populate, script]
     - rc=0; nix develop -c cargo test --manifest-path rust/Cargo.toml -j32 $RUST_FILTER >out/cargo.log 2>&1 || rc=$?; echo "$rc" >out/cargo.rc
     - grep -E '^test result|FAILED|panicked|^error' out/cargo.log | head -40 || true
     - echo "cargo test exited $(cat out/cargo.rc)"; test "$(cat out/cargo.rc)" = 0
@@ -205,8 +281,19 @@ test-nonrust:
       paths: [.ci-ccache-nonrust/]
       when: always
       unprotect: true
+    - key:
+        files:
+          - flake.lock
+          - flake.nix
+          - nix/*.nix
+        prefix: nix-closure
+      paths: [.ci-nix/]
+      when: always
+      unprotect: true
   script:
+    - !reference [.nix-cache-restore, script]
     - nix develop -c cmake -S . -B build-nonrust -G Ninja -DCMAKE_CXX_FLAGS=-g0 -DCMAKE_C_FLAGS=-g0 "-DCMAKE_EXE_LINKER_FLAGS=-Wl,--strip-debug" -DCMAKE_JOB_POOLS=lk=12 -DCMAKE_JOB_POOL_LINK=lk
+    - !reference [.nix-cache-populate, script]
     - nix develop -c cmake --build build-nonrust -j32
     - mkdir -p out
     - !reference [.qt-test-env, script]
