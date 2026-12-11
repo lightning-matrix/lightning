@@ -469,7 +469,7 @@ Rectangle {
 
             Item {
                 Layout.fillWidth: true
-                implicitHeight: 18
+                implicitHeight: Math.max(18, seekSlider.seekHoverLabelHeight)
                 visible: root.fetchState !== "failed"
 
                 VoiceSeekBar {

@@ -32,7 +32,10 @@ use matrix_sdk_ui::timeline::AttachmentSource;
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::{enqueue, enqueue_terminal_routed, opoutcome, RustClient};
+use crate::{
+    enqueue, enqueue_terminal_routed, enqueue_terminal_routed_checked,
+    lock_invite_outcomes, opoutcome, InviteOutcomeLease, RustClient,
+};
 
 const MEMBER_SNAPSHOT_CAP: usize = 500;
 
@@ -56,6 +59,23 @@ pub(crate) fn joined_room(
         .and_then(|id| client.get_room(&id))
         .filter(|room| room.state() == RoomState::Joined)
         .ok_or_else(|| "unknown or not-joined room".to_owned())
+}
+
+/// The same `notifications.room` check the mention popup uses.
+pub(crate) fn member_can_notify_room(
+    member: &matrix_sdk::room::RoomMember,
+) -> bool {
+    member.can_do(PowerLevelAction::TriggerNotification(
+        NotificationPowerLevelType::Room,
+    ))
+}
+
+pub(crate) async fn can_notify_room(room: &matrix_sdk::Room) -> bool {
+    room.get_member_no_sync(room.own_user_id())
+        .await
+        .ok()
+        .flatten()
+        .is_some_and(|member| member_can_notify_room(&member))
 }
 
 pub(crate) fn classify_room_error(message: &str) -> &'static str {
@@ -1204,11 +1224,12 @@ pub(crate) fn create_dm(bridge: &RustClient, user_id: String, op_id: u64) -> Res
         return Err("cannot start a direct message with yourself".to_owned());
     }
     let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let registry = Arc::clone(&bridge.dm_creates);
     let lifecycle = timelines.lifecycle();
     let attempt = matrix_sdk::ruma::TransactionId::new().to_string();
-    bridge.spawn_room_action(async move {
+    let action = async move {
         let before: std::collections::HashSet<OwnedRoomId> =
             client.rooms().iter().map(|r| r.room_id().to_owned()).collect();
         let started_ms = now_ms();
@@ -1251,7 +1272,7 @@ pub(crate) fn create_dm(bridge: &RustClient, user_id: String, op_id: u64) -> Res
         }
         match result {
             Ok(room_id) => {
-                enqueue(&events, json!({
+                enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "dm_create_result",
                     "op_id": op_id,
                     "lifecycle": lifecycle,
@@ -1269,7 +1290,7 @@ pub(crate) fn create_dm(bridge: &RustClient, user_id: String, op_id: u64) -> Res
             }
             Err(err) => {
                 let category = classify_room_error(&err.to_string());
-                enqueue(&events, json!({
+                enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "dm_create_result",
                     "op_id": op_id,
                     "lifecycle": lifecycle,
@@ -1285,7 +1306,11 @@ pub(crate) fn create_dm(bridge: &RustClient, user_id: String, op_id: u64) -> Res
                 }
             }
         }
-    });
+    };
+    if !bridge.spawn_correlated_action_emitting(
+        opoutcome::Family::Rooms, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -1535,9 +1560,10 @@ pub(crate) fn create_room(
     let mut request = build_create_room_request(&opts)?;
     let is_space = opts.is_space;
     let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    bridge.spawn_room_action(async move {
+    let action = async move {
         if !is_space {
             let creator_power = default_room_version_privileges_creators(&client).await;
             request = with_call_override(request, creator_power);
@@ -1559,7 +1585,7 @@ pub(crate) fn create_room(
                         warning = "space_add_failed".to_owned();
                     }
                 }
-                enqueue(&events, json!({
+                enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "room_create_result",
                     "op_id": op_id,
                     "lifecycle": lifecycle,
@@ -1577,7 +1603,7 @@ pub(crate) fn create_room(
                 }
             }
             Err(category) => {
-                enqueue(&events, json!({
+                enqueue_terminal_routed(&terminal, None, None, json!({
                     "type": "room_create_result",
                     "op_id": op_id,
                     "lifecycle": lifecycle,
@@ -1586,7 +1612,11 @@ pub(crate) fn create_room(
                 }));
             }
         }
-    });
+    };
+    if !bridge.spawn_correlated_action_emitting(
+        opoutcome::Family::Rooms, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -1861,6 +1891,10 @@ pub(crate) fn set_space_child_suggested(
 
 const INVITE_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(40);
 
+#[cfg(test)]
+pub(crate) static INVITE_PANIC_ON_OP: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+
 pub(crate) fn invite_users(
     bridge: &RustClient,
     room_id: String,
@@ -1871,21 +1905,29 @@ pub(crate) fn invite_users(
     let room = joined_room(&client, &room_id)?;
     let users: Vec<String> =
         serde_json::from_str(&users_json).map_err(|_| "invalid invite list".to_owned())?;
-    if users.is_empty() {
+    let mut unique = Vec::with_capacity(users.len());
+    for user in users {
+        if !unique.contains(&user) {
+            unique.push(user);
+        }
+    }
+    if unique.is_empty() {
         return Err("no users to invite".to_owned());
     }
-    let events = Arc::clone(&bridge.events);
+    // Every per-user result is reserved before the first invite can reach the
+    // server; a batch that cannot be delivered is refused instead.
+    if !lock_invite_outcomes(&bridge.invite_outcomes).reserve(op_id, unique.len()) {
+        return Err("the operation queue is busy".to_owned());
+    }
+    let lease = InviteOutcomeLease::new(Arc::clone(&bridge.invite_outcomes), op_id);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    bridge.spawn_room_action(async move {
+    let action = async move {
+        let mut lease = lease;
         let mut ok_count = 0u32;
         let mut fail_count = 0u32;
-        let mut seen: Vec<String> = Vec::new();
-        for user in users {
-            if seen.contains(&user) {
-                continue;
-            }
-            seen.push(user.clone());
+        for user in unique {
             let outcome = match UserId::parse(&user) {
                 Err(_) => Err("invalid_user".to_owned()),
                 Ok(uid) => match tokio::time::timeout(
@@ -1910,13 +1952,14 @@ pub(crate) fn invite_users(
                 },
             };
             if !timelines.lifecycle_current(lifecycle) {
+                lease.abandon();
                 return;
             }
             match outcome {
                 Ok(()) => ok_count += 1,
                 Err(_) => fail_count += 1,
             }
-            enqueue(&events, json!({
+            if !lease.push(json!({
                 "type": "room_invite_result",
                 "op_id": op_id,
                 "lifecycle": lifecycle,
@@ -1924,17 +1967,31 @@ pub(crate) fn invite_users(
                 "user_id": user,
                 "ok": outcome.is_ok(),
                 "category": outcome.err().unwrap_or_default(),
-            }));
+            })) {
+                panic!("invite outcome reservation lost");
+            }
+            #[cfg(test)]
+            if op_id == INVITE_PANIC_ON_OP.load(Ordering::Relaxed) {
+                panic!("deliberate invite panic");
+            }
         }
-        enqueue(&events, json!({
+        if enqueue_terminal_routed_checked(&terminal, None, None, json!({
             "type": "room_invite_done",
             "op_id": op_id,
             "lifecycle": lifecycle,
             "room_id": room_id,
             "ok_count": ok_count,
             "fail_count": fail_count,
-        }));
-    });
+        })) {
+            lease.finish();
+        } else {
+            lease.abandon();
+        }
+    };
+    if !bridge.spawn_correlated_action_emitting(
+        opoutcome::Family::Rooms, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -2961,6 +3018,64 @@ fn member_content_active(content: &str) -> Option<bool> {
     Some(membership == "join" || membership == "invite")
 }
 
+/// Ordered `?via=` servers for a room-id link: the room's own server first,
+/// then the servers with the most joined members. ACL-denied and IP-literal
+/// servers are dropped, and the list is capped at three.
+fn permalink_via_from_servers<'a>(
+    room_server: Option<&matrix_sdk::ruma::ServerName>,
+    joined_servers: impl Iterator<Item = &'a matrix_sdk::ruma::ServerName>,
+    acl: Option<&matrix_sdk::ruma::events::room::server_acl::RoomServerAclEventContent>,
+) -> Vec<String> {
+    let allowed = |server: &matrix_sdk::ruma::ServerName| {
+        !server.is_ip_literal() && acl.map_or(true, |acl| acl.is_allowed(server))
+    };
+    let mut counts = std::collections::BTreeMap::<String, u32>::new();
+    for server in joined_servers {
+        if allowed(server) {
+            *counts.entry(server.to_string()).or_default() += 1;
+        }
+    }
+    let mut out = Vec::new();
+    if let Some(server) = room_server.filter(|server| allowed(*server)) {
+        out.push(server.to_string());
+        counts.remove(&server.to_string());
+    }
+    let mut ranked: Vec<(String, u32)> = counts.into_iter().collect();
+    ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    for (server, _) in ranked {
+        if out.len() >= 3 {
+            break;
+        }
+        out.push(server);
+    }
+    out.truncate(3);
+    out
+}
+
+async fn permalink_via_servers(
+    room: &matrix_sdk::Room,
+    members: &[matrix_sdk::room::RoomMember],
+) -> Vec<String> {
+    use matrix_sdk::ruma::events::room::member::MembershipState;
+    use matrix_sdk::ruma::events::room::server_acl::RoomServerAclEventContent;
+    let acl_ev = room
+        .get_state_event_static::<RoomServerAclEventContent>()
+        .await
+        .ok()
+        .flatten()
+        .and_then(|ev| ev.deserialize().ok());
+    let acl = acl_ev.as_ref().and_then(|ev| match ev {
+        SyncOrStrippedState::Sync(ev) => ev.as_original().map(|ev| &ev.content),
+        SyncOrStrippedState::Stripped(ev) => Some(&ev.content),
+    });
+    let joined: Vec<_> = members
+        .iter()
+        .filter(|member| *member.membership() == MembershipState::Join)
+        .map(|member| member.user_id().server_name())
+        .collect();
+    permalink_via_from_servers(room.room_id().server_name(), joined.into_iter(), acl)
+}
+
 async fn members_snapshot_json(
     room: &matrix_sdk::Room,
     members: &[matrix_sdk::room::RoomMember],
@@ -3045,11 +3160,8 @@ async fn members_snapshot_json(
         let can_edit_avatar = own_member
             .as_ref()
             .is_some_and(|m| m.can_send_state(StateEventType::RoomAvatar));
-        let can_notify_room = own_member.as_ref().is_some_and(|m| {
-            m.can_do(PowerLevelAction::TriggerNotification(
-                NotificationPowerLevelType::Room,
-            ))
-        });
+        let can_notify_room =
+            own_member.as_ref().is_some_and(member_can_notify_room);
         let can_kick = own_member.as_ref().is_some_and(|m| m.can_kick());
         let can_ban = own_member.as_ref().is_some_and(|m| m.can_ban());
         let can_unban = own_member
@@ -3168,6 +3280,7 @@ async fn members_snapshot_json(
             "own_can_change_history_visibility": can_change_history_visibility,
             "own_can_change_guest_access": can_change_guest_access,
         });
+        let via = permalink_via_servers(room, members).await;
 
         json!({
             "type": "room_members",
@@ -3207,6 +3320,7 @@ async fn members_snapshot_json(
             "canonical_space_parent": canonical_space_parent,
             "access": access_json,
             "members": rows,
+            "via": via,
         })
     }
 }
@@ -4771,18 +4885,22 @@ pub(crate) fn event_at_timestamp(
             return;
         }
         match answer {
-            Ok(response) => enqueue_terminal_routed(&terminal, None, None, json!({
-                "type": "timestamp_event", "lifecycle": lifecycle,
-                "op_id": op_id, "room_id": room_id, "ok": true,
-                "event_id": response.event_id.to_string(),
-                "timestamp_ms": u64::from(response.origin_server_ts.0),
-            })),
-            Err(error) => enqueue_terminal_routed(&terminal, None, None, json!({
-                "type": "timestamp_event", "lifecycle": lifecycle,
-                "op_id": op_id, "room_id": room_id, "ok": false,
-                "event_id": "",
-                "category": classify_room_error(&error.to_string()),
-            })),
+            Ok(response) => {
+                enqueue_terminal_routed(&terminal, None, None, json!({
+                    "type": "timestamp_event", "lifecycle": lifecycle,
+                    "op_id": op_id, "room_id": room_id, "ok": true,
+                    "event_id": response.event_id.to_string(),
+                    "timestamp_ms": u64::from(response.origin_server_ts.0),
+                }));
+            }
+            Err(error) => {
+                enqueue_terminal_routed(&terminal, None, None, json!({
+                    "type": "timestamp_event", "lifecycle": lifecycle,
+                    "op_id": op_id, "room_id": room_id, "ok": false,
+                    "event_id": "",
+                    "category": classify_room_error(&error.to_string()),
+                }));
+            }
         }
     };
     if !bridge.spawn_correlated_action_emitting(
@@ -5587,9 +5705,10 @@ pub(crate) fn leave_room(
     let client = require_client(bridge)?;
     let room = leavable_room(&client, &room_id)?;
     let events = Arc::clone(&bridge.events);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let lifecycle = timelines.lifecycle();
-    bridge.spawn_room_action(async move {
+    let action = async move {
         let result = crate::invites::leave_or_retire(&room, || {
             crate::invites::fetch_server_invites(&client)
         })
@@ -5597,7 +5716,7 @@ pub(crate) fn leave_room(
         if !timelines.lifecycle_current(lifecycle) {
             return;
         }
-        enqueue(&events, json!({
+        enqueue_terminal_routed(&terminal, None, None, json!({
             "type": "room_leave_result",
             "op_id": op_id,
             "lifecycle": lifecycle,
@@ -5609,7 +5728,11 @@ pub(crate) fn leave_room(
                 .unwrap_or(""),
         }));
         crate::enqueue_rooms(&events, &client).await;
-    });
+    };
+    if !bridge.spawn_correlated_action_emitting(
+        opoutcome::Family::Rooms, op_id, action) {
+        return Err("the operation queue is busy".to_owned());
+    }
     Ok(())
 }
 
@@ -6268,13 +6391,13 @@ impl MediaCacheClear for matrix_sdk::Media {
     }
 }
 
-async fn clear_kept_files(store_path: &std::path::Path) -> (u64, u64, bool) {
+async fn clear_kept_files(store_path: &std::path::Path) -> (crate::mediafiles::ClearReport, bool) {
     let Some(dir) = crate::cachelayout::kept_files_dir(store_path) else {
-        return (0, 0, true);
+        return (crate::mediafiles::ClearReport::default(), true);
     };
-    match tokio::task::spawn_blocking(move || crate::mediafiles::clear(&dir)).await {
-        Ok(Ok(counts)) => (counts.0, counts.1, true),
-        _ => (0, 0, false),
+    match tokio::task::spawn_blocking(move || crate::mediafiles::clear_report(&dir)).await {
+        Ok(Ok(report)) => (report, true),
+        _ => (crate::mediafiles::ClearReport { failed: 1, ..Default::default() }, false),
     }
 }
 
@@ -6299,14 +6422,13 @@ pub(crate) async fn clear_kept_media(
         .await
         .unwrap_or(0) > 0
     };
-    let (files, bytes, kept_ok) = clear_kept_files(store_path).await;
-    clear_media(&client.media(), files, bytes, kept_ok, media_on_disk).await
+    let (counts, kept_ok) = clear_kept_files(store_path).await;
+    clear_media(&client.media(), counts, kept_ok, media_on_disk).await
 }
 
 async fn clear_media<M: MediaCacheClear>(
     media: &M,
-    files: u64,
-    bytes: u64,
+    counts: crate::mediafiles::ClearReport,
     kept_ok: bool,
     media_on_disk: bool,
 ) -> ClearReport {
@@ -6315,18 +6437,20 @@ async fn clear_media<M: MediaCacheClear>(
         .with_max_file_size(Some(0));
     let clean_ok = media.set_retention_policy(empty).await && media.clean().await;
     let restored = media.set_retention_policy(media_retention_policy()).await;
-    let outcome = if !kept_ok || !clean_ok {
+    // A kept file the OS refuses to remove leaves a copy the user asked to
+    // clear; report the clear failed but keep the counts of what did go.
+    let outcome = if !kept_ok || !clean_ok || counts.failed > 0 {
         ClearOutcome::CleanFailed
     } else if !restored {
         ClearOutcome::PolicyRestoreFailed
-    } else if files > 0 {
+    } else if counts.removed > 0 {
         ClearOutcome::Cleaned
     } else if media_on_disk {
         ClearOutcome::CleanUnverified
     } else {
         ClearOutcome::NothingToClean
     };
-    ClearReport { outcome, files, bytes }
+    ClearReport { outcome, files: counts.removed, bytes: counts.bytes }
 }
 
 fn emit_media_failed(
@@ -6437,12 +6561,13 @@ pub(crate) fn media_fetch(
         };
         let request = MediaRequestParameters { source, format };
         let kept = match kept_file.clone() {
-            Some((dir, uri)) => tokio::task::spawn_blocking(move || {
-                crate::mediafiles::read(&dir, &uri, cap)
-            })
-            .await
-            .ok()
-            .flatten(),
+            // The cancellable owner must not detach a disk task that still
+            // holds file or payload state when its future is dropped.
+            Some((dir, uri)) => tokio::task::block_in_place(|| {
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    crate::mediafiles::read(&dir, &uri, cap)
+                })).ok().flatten()
+            }),
             None => None,
         };
         let from_kept_file = kept.is_some();
@@ -6488,18 +6613,19 @@ pub(crate) fn media_fetch(
                     Some((dir, uri))
                         if !from_kept_file && size > MEDIA_STORE_MAX_FILE_BYTES =>
                     {
-                        let written = tokio::task::spawn_blocking(move || {
-                            if crate::mediafiles::write(&dir, &uri, &bytes).is_ok() {
-                                let _ = crate::mediafiles::trim(
-                                    &dir,
-                                    crate::mediafiles::MAX_TOTAL_BYTES,
-                                    crate::mediafiles::MAX_AGE,
-                                    std::time::SystemTime::now(),
-                                );
-                            }
-                            bytes
-                        })
-                        .await;
+                        let written = tokio::task::block_in_place(move || {
+                            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                if crate::mediafiles::write(&dir, &uri, &bytes).is_ok() {
+                                    let _ = crate::mediafiles::trim(
+                                        &dir,
+                                        crate::mediafiles::MAX_TOTAL_BYTES,
+                                        crate::mediafiles::MAX_AGE,
+                                        std::time::SystemTime::now(),
+                                    );
+                                }
+                                bytes
+                            }))
+                        });
                         match written {
                             Ok(bytes) => bytes,
                             Err(_) => {
@@ -6684,6 +6810,63 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn permalink_via_puts_the_room_server_first_then_the_most_joined() {
+        use matrix_sdk::ruma::ServerName;
+        let server = |name: &str| ServerName::parse(name).unwrap().to_owned();
+        let room_server = server("example.org");
+        let joined = [
+            server("chat.example"),
+            server("chat.example"),
+            server("other.example"),
+            server("fourth.example"),
+            server("fourth.example"),
+            server("fifth.example"),
+        ];
+        let via = permalink_via_from_servers(
+            Some(&*room_server),
+            joined.iter().map(|server| &**server),
+            None,
+        );
+        assert_eq!(
+            via.iter().map(String::as_str).collect::<Vec<_>>(),
+            vec!["example.org", "chat.example", "fourth.example"]
+        );
+        let ip = ServerName::parse("[::1]").unwrap();
+        assert!(
+            permalink_via_from_servers(
+                None,
+                std::iter::once(&*ip),
+                None,
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn permalink_via_drops_servers_the_room_acl_denies() {
+        use matrix_sdk::ruma::events::room::server_acl::RoomServerAclEventContent;
+        use matrix_sdk::ruma::ServerName;
+        let server = |name: &str| ServerName::parse(name).unwrap().to_owned();
+        let acl: RoomServerAclEventContent = serde_json::from_value(json!({
+            "allow": ["example.org", "good.example"],
+            "deny": ["blocked.example"],
+            "allow_ip_literals": false,
+        }))
+        .expect("acl content");
+        let room_server = server("example.org");
+        let joined = [server("blocked.example"), server("good.example")];
+        let via = permalink_via_from_servers(
+            Some(&*room_server),
+            joined.iter().map(|server| &**server),
+            Some(&acl),
+        );
+        assert_eq!(
+            via.iter().map(String::as_str).collect::<Vec<_>>(),
+            vec!["example.org", "good.example"]
+        );
+    }
 
     fn original() -> serde_json::Value {
         json!({"type": "m.room.message", "event_id": "$o", "sender": "@a:x",
@@ -7252,7 +7435,7 @@ mod tests {
         leave_room(&bridge, room.to_string(), 41).expect("an invitation can be left");
         let started = std::time::Instant::now();
         let result = loop {
-            let found = bridge.events.lock().unwrap().iter().find_map(|raw| {
+            let found = bridge.command_events.lock().unwrap().iter().find_map(|raw| {
                 let value: serde_json::Value = serde_json::from_str(raw).ok()?;
                 (value["type"] == "room_leave_result").then_some(value)
             });
@@ -8548,20 +8731,30 @@ mod member_freshness_tests {
 
     fn invite_outcomes(bridge: &crate::RustClient, op_id: u64) -> Vec<serde_json::Value> {
         let started = std::time::Instant::now();
+        let mut rows = Vec::new();
         loop {
-            let mut rows = Vec::new();
             let mut done = false;
-            for raw in bridge.events.lock().unwrap().iter() {
-                let Ok(value) = serde_json::from_str::<serde_json::Value>(raw) else { continue };
-                if value["op_id"] != json!(op_id) {
-                    continue;
-                }
-                match value["type"].as_str() {
-                    Some("room_invite_result") => rows.push(value),
-                    Some("room_invite_done") => done = true,
-                    _ => {}
+            let commands = bridge.command_events.lock().unwrap();
+            {
+                let mut progress = crate::lock_invite_outcomes(&bridge.invite_outcomes);
+                while let Some(raw) = progress.pop_front() {
+                    let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) else { continue };
+                    if value["op_id"] == json!(op_id)
+                        && value["type"] == "room_invite_result"
+                    {
+                        rows.push(value);
+                    }
                 }
             }
+            for raw in commands.iter() {
+                let Ok(value) = serde_json::from_str::<serde_json::Value>(raw) else { continue };
+                if value["op_id"] == json!(op_id)
+                    && value["type"] == "room_invite_done"
+                {
+                    done = true;
+                }
+            }
+            drop(commands);
             if done {
                 return rows;
             }
@@ -8709,6 +8902,7 @@ mod member_freshness_tests {
         assert_eq!(first["ok"], json!(true), "{first}");
         assert_eq!(first["current"], json!(true), "{first}");
         assert_eq!(first["joined_count"], json!(3), "{first}");
+        assert_eq!(first["via"], json!(["example.org", "localhost"]), "{first}");
 
         rt.block_on(async {
             let ban = json!({
@@ -10316,7 +10510,7 @@ mod rel_s04 {
             restore_ok: true,
             sets: AtomicUsize::new(0),
         };
-        let report = clear_media(&unverified, 0, 0, true, true).await;
+        let report = clear_media(&unverified, Default::default(), true, true).await;
         assert_eq!(report.outcome, ClearOutcome::CleanUnverified);
         assert_ne!(report.outcome, ClearOutcome::Cleaned);
         assert_ne!(report.outcome, ClearOutcome::NothingToClean);
@@ -10326,7 +10520,7 @@ mod rel_s04 {
             restore_ok: true,
             sets: AtomicUsize::new(0),
         };
-        let report = clear_media(&clean_failed, 0, 0, true, false).await;
+        let report = clear_media(&clean_failed, Default::default(), true, false).await;
         assert_eq!(report.outcome, ClearOutcome::CleanFailed);
 
         let restore_failed = FakeMedia {
@@ -10334,8 +10528,16 @@ mod rel_s04 {
             restore_ok: false,
             sets: AtomicUsize::new(0),
         };
-        let report = clear_media(&restore_failed, 0, 0, true, false).await;
+        let report = clear_media(&restore_failed, Default::default(), true, false).await;
         assert_eq!(report.outcome, ClearOutcome::PolicyRestoreFailed);
+
+        let blocked = crate::mediafiles::ClearReport {
+            removed: 2, bytes: 5, failed: 1,
+        };
+        let report = clear_media(&unverified, blocked, true, true).await;
+        assert_eq!(report.outcome, ClearOutcome::CleanFailed);
+        assert_eq!((report.files, report.bytes), (2, 5));
+        assert!(!report.outcome.ok(), "a partial clear must ask for a retry");
     }
 }
 

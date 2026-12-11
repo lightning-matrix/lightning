@@ -1471,6 +1471,12 @@ private Q_SLOTS:
         QCOMPARE(mark(QStringLiteral("@roomba")), QStringLiteral("@roomba"));
         QCOMPARE(mark(QStringLiteral("bot@room.example")),
                  QStringLiteral("bot@room.example"));
+        QCOMPARE(mark(QStringLiteral("@room.example")),
+                 QStringLiteral("@room.example"));
+        QCOMPARE(mark(QStringLiteral("@room:example.org")),
+                 QStringLiteral("@room:example.org"));
+        QVERIFY(mark(QStringLiteral("@room.")).contains(QStringLiteral("<span")));
+        QVERIFY(mark(QStringLiteral("@room: hi")).contains(QStringLiteral("<span")));
         const QString tag =
             QStringLiteral("<a href=\"https://x/@room\">click</a> @room");
         const QString marked = mark(tag);

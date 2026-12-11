@@ -413,6 +413,56 @@ false);
         QCOMPARE(client.inviteCalls, 1);
     }
 
+    void inviteBackWithoutATypedResultIsReportedOnce()
+    {
+        FakeClient client;
+        RoomInfoController controller;
+        controller.setClient(&client);
+        controller.setRoomId(QStringLiteral("!room:example.org"));
+        const QVariantList members = {
+            memberRow(QStringLiteral("@banned:example.org"), 0,
+false, QStringLiteral("banned")),
+        };
+        Q_EMIT client.roomMembersReceived(
+            client.lastOpId, QStringLiteral("!room:example.org"),
+            snapshotWithMembers(true, true, 100, members));
+
+        controller.unbanMember(QStringLiteral("@banned:example.org"), {},
+true);
+        QSignalSpy done(&controller,
+                        &RoomInfoController::moderationActionFinished);
+        Q_EMIT client.moderationFinished(client.lastOpId,
+                                         QStringLiteral("!room:example.org"),
+                                         QStringLiteral("@banned:example.org"),
+                                         QStringLiteral("unban"), true, {});
+        QCOMPARE(client.inviteCalls, 1);
+        const quint64 inviteOp = client.lastInviteOpId;
+
+        Q_EMIT client.inviteBatchFinished(
+            inviteOp, QStringLiteral("!room:example.org"), -1, -1);
+        int inviteBackResults = 0;
+        for (const auto &args : done) {
+            if (args.at(2).toString() != QLatin1String("invite_back"))
+                continue;
+            ++inviteBackResults;
+            QCOMPARE(args.at(1).toString(),
+                     QStringLiteral("@banned:example.org"));
+            QCOMPARE(args.at(3).toBool(), false);
+            QVERIFY(!args.at(4).toString().isEmpty());
+        }
+        QCOMPARE(inviteBackResults, 1);
+        QCOMPARE(client.inviteCalls, 1);
+
+        Q_EMIT client.inviteBatchFinished(
+            inviteOp, QStringLiteral("!room:example.org"), -1, -1);
+        inviteBackResults = 0;
+        for (const auto &args : done) {
+            if (args.at(2).toString() == QLatin1String("invite_back"))
+                ++inviteBackResults;
+        }
+        QCOMPARE(inviteBackResults, 1);
+    }
+
     void successfulActionRefreshesRoster()
     {
         FakeClient client;

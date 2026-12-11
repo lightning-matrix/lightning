@@ -1252,6 +1252,127 @@ AudioPlayerCard { width: 360; isVoice: true; durationMs: 4000
         vp->stop();
     }
 
+    void seekHoverLabelSitsOnTheBarInsideTheCardAndOffTheTitle_data()
+    {
+        QTest::addColumn<double>("scale");
+        QTest::newRow("default") << 1.0;
+        QTest::newRow("largest") << 1.5;
+    }
+
+    void seekHoverLabelSitsOnTheBarInsideTheCardAndOffTheTitle()
+    {
+        QFETCH(double, scale);
+        QQuickWindow window;
+        window.resize(440, 260);
+        QQmlApplicationEngine engine;
+        auto *app = new AppController(AppController::MockBackend, false,
+                                      &engine);
+        engine.rootContext()->setContextProperty(QStringLiteral("app"), app);
+        auto *mock = app->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        mock->setSupportsMediaBridgeForTest(true);
+        QVERIFY(app->mediaBridge()->supported());
+
+        QQmlComponent component(&engine);
+        component.setData(R"(
+import QtQuick
+import MatrixClient
+AudioPlayerCard { width: 360; isVoice: false; durationMs: 224000
+                  eventId: "$seek"; roomId: "!a:one.example"
+                  mediaKey: "mk-one"; filename: "song.mp3" }
+)", QUrl(QStringLiteral("qrc:/voiceSeekHoverCard.qml")));
+        QVERIFY2(component.errors().isEmpty(),
+                 qPrintable(component.errorString()));
+        std::unique_ptr<QObject> card(component.create(engine.rootContext()));
+        auto *cardItem = qobject_cast<QQuickItem *>(card.get());
+        QVERIFY(cardItem);
+        cardItem->setParentItem(window.contentItem());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTest::qWait(50);
+
+        auto *theme = engine.singletonInstance<QObject *>(
+            QStringLiteral("MatrixClient"), QStringLiteral("AppTheme"));
+        QVERIFY(theme != nullptr);
+        const qreal originalScale = theme->property("textScale").toReal();
+        const auto restore = qScopeGuard(
+            [&] { theme->setProperty("textScale", originalScale); });
+        QVERIFY(theme->setProperty("textScale", scale));
+        QTest::qWait(50);
+        cardItem->setHeight(cardItem->implicitHeight());
+
+        auto *title = cardItem->findChild<QQuickItem *>(
+            QStringLiteral("audioTitle"));
+        auto *seek = cardItem->findChild<QQuickItem *>(
+            QStringLiteral("audioSeekSlider"));
+        auto *label = cardItem->findChild<QQuickItem *>(
+            QStringLiteral("voiceSeekHoverLabel"));
+        auto *time = cardItem->findChild<QQuickItem *>(
+            QStringLiteral("voiceSeekHoverTime"));
+        QVERIFY(title && seek && label && time);
+        QVERIFY2(!label->isVisible(), "the hover label shows before a hover");
+        QTRY_VERIFY(seek->width() > 100);
+        QTRY_VERIFY(title->isVisible());
+
+        const auto rectInCard = [&](QQuickItem *item) {
+            return QRectF(item->mapToItem(cardItem, QPointF(0, 0)),
+                          item->size());
+        };
+        const auto checkLabel = [&](const char *where, bool atRightEdge) {
+            QTRY_VERIFY(label->isVisible());
+            QTRY_VERIFY(seek->property("hovered").toBool());
+            const QRectF cardRect(QPointF(0, 0), cardItem->size());
+            const QRectF labelRect = rectInCard(label);
+            const QRectF titleRect = rectInCard(title);
+            const QRectF seekRect = rectInCard(seek);
+            QVERIFY2(!labelRect.intersects(titleRect),
+                     qPrintable(QStringLiteral("%1: label %2,%3 %4x%5 covers "
+                                               "the title %6,%7 %8x%9")
+                         .arg(QLatin1String(where))
+                         .arg(labelRect.x()).arg(labelRect.y())
+                         .arg(labelRect.width()).arg(labelRect.height())
+                         .arg(titleRect.x()).arg(titleRect.y())
+                         .arg(titleRect.width()).arg(titleRect.height())));
+            QVERIFY2(labelRect.left() >= cardRect.left() - 0.5
+                         && labelRect.top() >= cardRect.top() - 0.5
+                         && labelRect.right() <= cardRect.right() + 0.5
+                         && labelRect.bottom() <= cardRect.bottom() + 0.5,
+                     qPrintable(QStringLiteral("%1: label escapes the card")
+                         .arg(QLatin1String(where))));
+            QVERIFY2(labelRect.intersects(seekRect),
+                     qPrintable(QStringLiteral("%1: label is off the bar")
+                         .arg(QLatin1String(where))));
+            if (atRightEdge) {
+                QVERIFY2(qAbs(labelRect.right() - seekRect.right()) <= 1.0,
+                         "the label is not clamped to the bar's right edge");
+            } else {
+                QVERIFY2(qAbs(labelRect.left() - seekRect.left()) <= 1.0,
+                         "the label is not clamped to the bar's left edge");
+            }
+            const QString text = time->property("text").toString();
+            QVERIFY2(!text.isEmpty() && !text.contains(QLatin1String("Seek"))
+                         && !text.contains(QLatin1Char('\n'))
+                         && time->property("lineCount").toInt() == 1,
+                     qPrintable(QStringLiteral("%1: hover text is %2")
+                         .arg(QLatin1String(where), text)));
+            QVERIFY2(labelRect.width() >= time->width()
+                         && labelRect.width() <= time->width() + 20.0,
+                     qPrintable(QStringLiteral("%1: label is not sized to "
+                                               "its time text")
+                         .arg(QLatin1String(where))));
+        };
+
+        const QPointF rightAt = seek->mapToScene(
+            QPointF(seek->width() * 0.98, seek->height() / 2));
+        QTest::mouseMove(&window, rightAt.toPoint());
+        checkLabel("right edge", true);
+
+        const QPointF leftAt = seek->mapToScene(
+            QPointF(seek->width() * 0.02, seek->height() / 2));
+        QTest::mouseMove(&window, leftAt.toPoint());
+        checkLabel("left edge", false);
+    }
+
     void thePopOutCardShowsWhereverTheRowIsNotAndPersists()
     {
         QQuickWindow window;

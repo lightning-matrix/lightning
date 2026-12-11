@@ -88,6 +88,63 @@ private slots:
         QVERIFY(expand(QStringLiteral("@juz:"), {}).userIds.isEmpty());
     }
 
+    void typedRoomMentionBecomesAnIdOutsideCodeAndLinks()
+    {
+        const Expansion e = expand(QStringLiteral("hey @room, please"), {});
+        QCOMPARE(e.userIds, QStringList{ QStringLiteral("@room") });
+        QCOMPARE(e.body, QStringLiteral("hey @room, please"));
+
+        for (const QString &text : { QStringLiteral("@room."),
+                                     QStringLiteral("@room: hi") }) {
+            QCOMPARE(expand(text, {}).userIds,
+                     QStringList{ QStringLiteral("@room") });
+        }
+
+        // ":example.org" makes it a user id, never the room mention.
+        QVERIFY(!expand(QStringLiteral("@room:example.org"), {})
+                     .userIds.contains(QStringLiteral("@room")));
+
+        const QStringList rejected{
+            QStringLiteral("x@room"),
+            QStringLiteral("@roomba"),
+            QStringLiteral("@room.example"),
+            QStringLiteral("`@room`"),
+            QStringLiteral("```\n@room\n```"),
+            QStringLiteral("[@room](https://example.org/x)"),
+            QStringLiteral("https://example.org/@room"),
+        };
+        for (const QString &text : rejected) {
+            QVERIFY2(expand(text, {}).userIds.isEmpty(), qPrintable(text));
+        }
+    }
+
+    void typedRoomMentionNeedsNotificationPermission()
+    {
+        QVERIFY(expand(QStringLiteral("hey @room"), {}, false).userIds.isEmpty());
+        QCOMPARE(expand(QStringLiteral("hey @room"), {}).userIds,
+                 QStringList{ QStringLiteral("@room") });
+    }
+
+    void typedRoomMentionInRichHtmlSkipsCodeAndLinks()
+    {
+        QVERIFY(containsTypedRoomMentionInHtml(
+            QStringLiteral("<p>hey @room</p>")));
+        QVERIFY(!containsTypedRoomMentionInHtml(
+            QStringLiteral("<p><code>@room</code></p>")));
+        QVERIFY(!containsTypedRoomMentionInHtml(
+            QStringLiteral("<p><a href=\"https://example.org/\">@room</a></p>")));
+        QVERIFY(!containsTypedRoomMentionInHtml(
+            QStringLiteral("<p>@roomba</p>")));
+        QVERIFY(containsTypedRoomMentionInHtml(
+            QStringLiteral("<p>@room.</p>")));
+        QVERIFY(containsTypedRoomMentionInHtml(
+            QStringLiteral("<p>@room: hi</p>")));
+        QVERIFY(!containsTypedRoomMentionInHtml(
+            QStringLiteral("<p>@room.example</p>")));
+        QVERIFY(!containsTypedRoomMentionInHtml(
+            QStringLiteral("<p>@room:example.org</p>")));
+    }
+
     void cursorOutsideTokenIsInactive()
     {
         QVERIFY(!activeToken(QStringLiteral("@bob, hi"), 8).active);

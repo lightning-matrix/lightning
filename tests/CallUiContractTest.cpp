@@ -6660,6 +6660,7 @@ Item {
         int dialogRows = 0;
         int settingsRows = 0;
         int repliesRows = 0;
+        int composerRows = 0;
         const QStringList dialogFiles = {
             QStringLiteral("ActivityCenterPanel.qml"),
             QStringLiteral("QuickSwitcher.qml"),
@@ -6672,6 +6673,22 @@ Item {
                 continue;
             const QString id =
                 registry.data(idx, ShortcutRegistry::IdRole).toString();
+            if (context == ShortcutRegistry::ComposerInsertContext
+                || context == ShortcutRegistry::ComposerNormalContext) {
+                ++composerRows;
+                const bool handler =
+                    context == ShortcutRegistry::ComposerInsertContext
+                        ? (all.contains(QStringLiteral("_vimInsertEscape("))
+                           || all.contains(QStringLiteral("vimInsertEscape(")))
+                        : (all.contains(QStringLiteral("_vimNormalEscape("))
+                           || all.contains(QStringLiteral("vimNormalEscape(")));
+                if (!all.contains(QStringLiteral("\"%1\"").arg(id))
+                    || !all.contains(QStringLiteral("actionChords("))
+                    || !all.contains(QStringLiteral("actionMatches("))
+                    || !handler)
+                    unwired.append(id);
+                continue;
+            }
             if (context == ShortcutRegistry::SettingsContext) {
                 ++settingsRows;
                 const QString source = code(read(dir.filePath(QStringLiteral("SettingsScreen.qml"))));
@@ -6722,6 +6739,7 @@ Item {
         QCOMPARE(dialogRows, 6);
         QCOMPARE(settingsRows, 6);
         QCOMPARE(repliesRows, 3);
+        QCOMPARE(composerRows, 2);
         const QString settingsSource = code(read(dir.filePath(QStringLiteral("SettingsScreen.qml"))));
         QVERIFY(settingsSource.contains(QStringLiteral("installSettingsNavigation(root)")));
         for (const QString &id : {QStringLiteral("dialog.previousItem"),
@@ -7634,6 +7652,52 @@ Item {
         QCOMPARE(call->participantCount(), count);
         QCOMPARE(share->property("unsupportedCodec").toString(), QString());
         QCOMPARE(camera->property("unsupportedCodec").toString(), QString());
+#endif
+    }
+
+    void anAv1OnlyScreenShareStillGetsATileAndItsReason()
+    {
+#ifndef HAVE_LIGHTNING_WEBRTC
+        QSKIP("the group-call media engine is not built in");
+#else
+        AppController controller(AppController::MockBackend);
+        QSignalSpy loginSpy(controller.auth(), &AuthManager::loginSucceeded);
+        controller.auth()->login(QStringLiteral("https://mock.local"),
+                                 QStringLiteral("alice"),
+                                 QStringLiteral("unused"));
+        QVERIFY(loginSpy.wait(3000));
+
+        SfuCallController *call = controller.groupCall();
+        QVERIFY(call);
+
+        QVariantMap track;
+        track.insert(QStringLiteral("source"), QStringLiteral("screen_share"));
+        track.insert(QStringLiteral("kind"), QStringLiteral("video"));
+        track.insert(QStringLiteral("sid"), QStringLiteral("TR_av1_tile"));
+        track.insert(QStringLiteral("muted"), false);
+        track.insert(QStringLiteral("codecs"),
+                     QStringList{QStringLiteral("video/AV1")});
+        QVariantMap sharer;
+        sharer.insert(QStringLiteral("identity"), QStringLiteral("bob"));
+        sharer.insert(QStringLiteral("sid"), QStringLiteral("PA_bob"));
+        sharer.insert(QStringLiteral("tracks"), QVariantList{track});
+        call->ingestParticipantsForTest({sharer});
+
+        // An undecodable share must still have a tile, or its reason has
+        // nowhere to appear and the viewer waits for a picture that cannot come.
+        QCOMPARE(call->shareModel()->rowCount(), 1);
+        const QVariantMap share = call->shareModel()->get(0);
+        QCOMPARE(share.value(QStringLiteral("trackKey")).toString(),
+                 QStringLiteral("TR_av1_tile"));
+        QCOMPARE(share.value(QStringLiteral("ownerIdentity")).toString(),
+                 QStringLiteral("bob"));
+        QCOMPARE(call->unsupportedVideoCodec(QStringLiteral("TR_av1_tile")),
+                 QStringLiteral("AV1"));
+
+        track.insert(QStringLiteral("muted"), true);
+        sharer.insert(QStringLiteral("tracks"), QVariantList{track});
+        call->ingestParticipantsForTest({sharer});
+        QCOMPARE(call->shareModel()->rowCount(), 0);
 #endif
     }
 

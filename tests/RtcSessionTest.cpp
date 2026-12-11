@@ -208,6 +208,7 @@ private Q_SLOTS:
     void unsupportedBackendDoesNothingAtAll();
     void availabilityNeedsAPositiveTransport();
     void anUnansweredReadReleasesItsRoom();
+    void aFailedReadReleasesItsRoomImmediately();
     void aReplacedClientsLateReplyCannotBeDelivered();
     void oneRoomsFocusDoesNotDecideAnothers();
     void anEncryptedRoomRefusesWithoutMediaEncryption();
@@ -1053,6 +1054,27 @@ void RtcSessionTest::anUnansweredReadReleasesItsRoom()
     QTest::qWait(60);
     controller.refresh(kRoom);
     QCOMPARE(client.sessionReads.count(), 2);
+}
+
+void RtcSessionTest::aFailedReadReleasesItsRoomImmediately()
+{
+    FakeClient client;
+    RtcController controller;
+    controller.setClient(&client);
+
+    controller.refresh(kRoom);
+    QCOMPARE(client.sessionReads.count(), 1);
+    const quint64 failedOp = client.lastSessionOp;
+
+    Q_EMIT client.rtcSessionReadFinished(failedOp, false,
+                                         QStringLiteral("panicked"));
+    controller.refresh(kRoom);
+    QCOMPARE(client.sessionReads.count(), 2);
+
+    Q_EMIT client.rtcSessionReceived(
+        failedOp, sessionFor(kRoom, {person(QStringLiteral("@a:example.org"),
+                                            QStringLiteral("D1"))}));
+    QCOMPARE(controller.participantCount(kRoom), 0);
 }
 
 void RtcSessionTest::aReplacedClientsLateReplyCannotBeDelivered()

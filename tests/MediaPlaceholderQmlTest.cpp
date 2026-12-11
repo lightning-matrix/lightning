@@ -1390,6 +1390,67 @@ QtObject {
         }
     }
 
+    void mediaCaptionsUseTheBodyFontSize_data()
+    {
+        QTest::addColumn<double>("scale");
+        QTest::newRow("default") << 1.0;
+        QTest::newRow("largest") << 1.5;
+    }
+
+    void mediaCaptionsUseTheBodyFontSize()
+    {
+        QFETCH(double, scale);
+        AppController controller(AppController::MockBackend);
+
+        const auto setScale = [&](Delegate &d) {
+            auto *theme = d.engine->singletonInstance<QObject *>(
+                QStringLiteral("MatrixClient"), QStringLiteral("AppTheme"));
+            QVERIFY(theme != nullptr);
+            QVERIFY(theme->setProperty("textScale", scale));
+            for (int i = 0; i < 8; ++i)
+                QCoreApplication::processEvents();
+        };
+        const auto pixelSize = [](QQuickItem *item) {
+            return item->property("font").value<QFont>().pixelSize();
+        };
+
+        QVariantMap ordinaryFixture = baseFixture(controller);
+        ordinaryFixture.insert(QStringLiteral("body"),
+                               QStringLiteral("Ordinary message"));
+        Delegate ordinary;
+        QVERIFY(createDelegate(controller, ordinaryFixture, ordinary));
+        auto *ordinaryBody = ordinary.root->findChild<QQuickItem *>(
+            QStringLiteral("messageBody"));
+        QVERIFY(ordinaryBody != nullptr && ordinaryBody->isVisible());
+
+        QVariantMap captionFixture = baseFixture(controller);
+        captionFixture.insert(QStringLiteral("isImage"), true);
+        captionFixture.insert(QStringLiteral("mediaWidth"), 800);
+        captionFixture.insert(QStringLiteral("mediaHeight"), 600);
+        captionFixture.insert(QStringLiteral("mediaFilename"),
+                              QStringLiteral("IMG_2041.jpg"));
+        captionFixture.insert(QStringLiteral("body"),
+                              QStringLiteral("Sunset over the harbour"));
+        captionFixture.insert(QStringLiteral("mediaSourceAvailable"), true);
+        captionFixture.insert(QStringLiteral("mediaKey"),
+                              QStringLiteral("$fixture"));
+        Delegate caption;
+        QVERIFY(createDelegate(controller, captionFixture, caption));
+        QVERIFY2(QQmlProperty::read(caption.root,
+                                     QStringLiteral("mediaCaptionBody"))
+                     .toBool(),
+                 "probe sanity: the fixture body is not a caption");
+        auto *captionBody = caption.root->findChild<QQuickItem *>(
+            QStringLiteral("messageBody"));
+        QVERIFY(captionBody != nullptr && captionBody->isVisible());
+
+        setScale(ordinary);
+        setScale(caption);
+
+        QCOMPARE(pixelSize(captionBody), pixelSize(ordinaryBody));
+        QCOMPARE(caption.warnings, QStringList{});
+    }
+
     void doubleClickOnTheEmptyPartOfABubbleStartsAReply()
     {
         AppController controller(AppController::MockBackend);

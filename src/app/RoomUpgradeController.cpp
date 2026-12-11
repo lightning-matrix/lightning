@@ -153,6 +153,7 @@ void RoomUpgradeController::refresh()
                 break;
             case RoomInfo::Knocked:
             case RoomInfo::Left:
+            case RoomInfo::Banned:
                 m_successorAccess = NotAccessible;
                 break;
             }

@@ -13,6 +13,8 @@ GridLayout {
 
     visible: app.loggedIn && app.settings
              && !app.settings.spacesRailVisible
+    // Only the instance the current room-list layout shows may answer a link prompt.
+    property bool chooserHost: true
 
     readonly property bool updateBadge:
         app.updateManager && app.updateManager.updateAvailable
@@ -122,6 +124,8 @@ GridLayout {
             x: accountTile.width - width
             y: accountTile.height + AppTheme.spacing4
             margins: AppTheme.spacing12
+            chooserHostActive: root.chooserHost
+                               && (app.settings ? !app.settings.spacesRailVisible : false)
         }
     }
 }
