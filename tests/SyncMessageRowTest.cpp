@@ -445,7 +445,7 @@ private slots:
         bobEvent.insert(QStringLiteral("sender"), QStringLiteral("@bob:example.org"));
         fromBob.insert(QStringLiteral("event"), bobEvent);
         client.handleRustEventForTest(fromBob);
-        QVERIFY(sink.rows.isEmpty(), "the event took the mirror path, not PreviewOnly");
+        QVERIFY2(sink.rows.isEmpty(), "the event took the mirror path, not PreviewOnly");
         QVERIFY2(client.roomInfo(room).lastMessagePreview.isEmpty(),
                  "an ignored sender refilled the preview on the PreviewOnly path");
 
