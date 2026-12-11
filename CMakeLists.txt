@@ -6310,6 +6310,18 @@ if(BUILD_TESTING)
     set_tests_properties(backup-controller PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # The fresh-device rehearsal's result contract: a restore is exercised only
+    # after an unreadable fixture, a partial secret import stays visible, and a
+    # failed revocation is cleanupPending.
+    qt_add_executable(restore-rehearsal-report-test
+        tests/RestoreRehearsalReportTest.cpp
+    )
+    target_include_directories(restore-rehearsal-report-test PRIVATE src)
+    target_link_libraries(restore-rehearsal-report-test PRIVATE Qt6::Test)
+    add_test(NAME restore-rehearsal-report COMMAND restore-rehearsal-report-test)
+    set_tests_properties(restore-rehearsal-report PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # MSC4278 media-preview config and Element's m.recent_emoji.
     qt_add_executable(account-prefs-test
         src/app/GuiStallTracer.h
