@@ -2003,7 +2003,7 @@ mod tests {
     #[tokio::test]
     async fn document_history_run_live_utd_during_drain_is_incomplete() {
         use matrix_sdk::ruma::device_id;
-        use matrix_sdk_base::crypto::olm::OlmMachine;
+        use matrix_sdk_base::crypto::OlmMachine;
 
         let (_server, room_id, room) = plain_room().await;
         room.client()
