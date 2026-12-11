@@ -239,6 +239,48 @@ impl Registry {
         self.publish(events, room_id, generation, changes, fingerprints, false)
     }
 
+    /// Rooms with a live subscription in the current epoch, with the
+    /// generation their events will be stamped with.
+    pub fn subscribed_rooms(&self) -> Vec<(String, u64)> {
+        let Ok(inner) = self.inner.lock() else {
+            return Vec::new();
+        };
+        let epoch = self.epoch.load(Ordering::SeqCst);
+        inner
+            .rooms
+            .iter()
+            .filter(|(_, sub)| sub.epoch == epoch)
+            .map(|(room, sub)| (room.clone(), sub.generation))
+            .collect()
+    }
+
+    /// Republishes one user's SDK-computed state into one subscribed room.
+    /// Generation and epoch are rechecked by `publish`, so a stale caller
+    /// cannot stamp another view's snapshot.
+    pub fn publish_user_state(
+        &self,
+        events: &EventQueueRef,
+        room_id: &str,
+        generation: u64,
+        user_id: &matrix_sdk::ruma::UserId,
+        changed_to: IdentityState,
+        fingerprint: &str,
+    ) -> bool {
+        let change = IdentityStatusChange {
+            user_id: user_id.to_owned(),
+            changed_to,
+        };
+        let mut fingerprints = BTreeMap::new();
+        fingerprints.insert(user_id.to_string(), fingerprint.to_owned());
+        self.publish_update_with_fingerprints(
+            events,
+            room_id,
+            generation,
+            &[change],
+            &fingerprints,
+        )
+    }
+
     /// Reports a subscription that could not start. Category labels only, so
     /// no SDK error text can reach the UI.
     pub fn publish_failed(
@@ -509,6 +551,50 @@ pub async fn drive<S>(
         ) {
             break;
         }
+    }
+}
+
+/// After an other-user verification completes, the identity the SDK signs
+/// during SAS is not necessarily the copy in the local store, and the room
+/// streams are not guaranteed to re-emit. Refetch the identity and republish
+/// each subscribed room's SDK-computed state for this user, scoped by the
+/// registry's current generation and epoch. Trust is never promoted here:
+/// the published state is whatever the SDK reports after the refetch.
+pub(crate) async fn republish_after_verification(
+    client: &Client,
+    registry: &Registry,
+    events: &EventQueueRef,
+    user_id: &matrix_sdk::ruma::UserId,
+) {
+    let _ = tokio::time::timeout(
+        IDENTITY_REFETCH_TIMEOUT,
+        client.encryption().request_user_identity(user_id),
+    )
+    .await;
+    let fingerprint = match client.encryption().get_user_identity(user_id).await {
+        Ok(Some(identity)) => identity
+            .master_key()
+            .get_first_key()
+            .map(|key| key.to_base64())
+            .unwrap_or_default(),
+        _ => return,
+    };
+    for (room_id, generation) in registry.subscribed_rooms() {
+        let Some(parsed) = matrix_sdk::ruma::OwnedRoomId::try_from(room_id.as_str()).ok()
+        else {
+            continue;
+        };
+        let Some(room) = client.get_room(&parsed) else {
+            continue;
+        };
+        let changed_to = RoomIdentityState::new(room)
+            .await
+            .current_state()
+            .into_iter()
+            .find(|change| change.user_id.as_str() == user_id.as_str())
+            .map(|change| change.changed_to)
+            .unwrap_or(IdentityState::Pinned);
+        registry.publish_user_state(events, &room_id, generation, user_id, changed_to, &fingerprint);
     }
 }
 
@@ -884,7 +970,7 @@ mod tests {
 
     use futures_util::stream;
     use matrix_sdk::ruma::UserId;
-    use matrix_sdk_base::crypto::{IdentityState, IdentityStatusChange};
+use matrix_sdk_base::crypto::{IdentityState, IdentityStatusChange, RoomIdentityState};
     use serde_json::Value;
 
     use super::*;
@@ -1018,6 +1104,71 @@ mod tests {
         assert_eq!(events[1]["complete"], false);
         assert_eq!(events[1]["revision"], 2);
         assert_eq!(events[1]["added"][0]["user_id"], "@bob:example.org");
+    }
+
+    #[test]
+    fn verified_republish_removes_the_warning_entry() {
+        let registry = Arc::new(Registry::new());
+        let events = queue();
+        let generation = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
+        let bob = UserId::parse("@bob:example.org").unwrap().to_owned();
+        let mut fingerprints = BTreeMap::new();
+        fingerprints.insert(bob.to_string(), "FP-ONE".to_owned());
+        assert!(registry.publish_snapshot_with_fingerprints(
+            &events,
+            "!room:example.org",
+            generation,
+            &[change("@bob:example.org", IdentityState::PinViolation)],
+            &fingerprints,
+        ));
+        let snapshot = take(&events);
+        assert_eq!(snapshot[0]["warnings"][0]["fingerprint"], "FP-ONE");
+
+        assert!(registry.publish_user_state(
+            &events,
+            "!room:example.org",
+            generation,
+            &bob,
+            IdentityState::Verified,
+            "FP-ONE",
+        ));
+        let update = take(&events);
+        assert_eq!(update.len(), 1, "verified republish emits one update: {update:?}");
+        assert_eq!(update[0]["state"], "update");
+        assert_eq!(update[0]["warnings"], serde_json::json!([]));
+        assert_eq!(update[0]["removed"], serde_json::json!(["@bob:example.org"]));
+
+        assert!(registry.publish_user_state(
+            &events,
+            "!room:example.org",
+            generation,
+            &bob,
+            IdentityState::PinViolation,
+            "FP-TWO",
+        ));
+        let update = take(&events);
+        assert_eq!(update[0]["warnings"][0]["fingerprint"], "FP-TWO");
+    }
+
+    #[test]
+    fn stale_generation_republish_is_scoped_out() {
+        let registry = Arc::new(Registry::new());
+        let events = queue();
+        let generation = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
+        let bob = UserId::parse("@bob:example.org").unwrap().to_owned();
+        assert!(!registry.publish_user_state(
+            &events,
+            "!room:example.org",
+            generation + 999,
+            &bob,
+            IdentityState::Verified,
+            "FP-ONE",
+        ));
+        assert!(take(&events).is_empty(), "stale republish must not emit");
+        assert_eq!(
+            registry.subscribed_rooms(),
+            vec![("!room:example.org".to_owned(), generation)]
+        );
     }
 
     #[tokio::test]

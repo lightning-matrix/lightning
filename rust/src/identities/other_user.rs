@@ -157,6 +157,7 @@ pub(crate) fn start(
     };
 
     let timelines = Arc::clone(&bridge.timelines);
+    let identities = Arc::clone(&bridge.identities);
     let events = Arc::clone(&bridge.events);
     let request_slot = Arc::clone(&bridge.active_request);
     let sas_slot = Arc::clone(&bridge.active_sas);
@@ -347,6 +348,15 @@ pub(crate) fn start(
             &shutdown,
         )
         .await;
+        if request.is_done()
+            && timelines.lifecycle_current(lifecycle)
+            && starts.attempt.load(Ordering::SeqCst) == attempt
+        {
+            crate::identities::republish_after_verification(
+                &client, &identities, &events, &target,
+            )
+            .await;
+        }
     }));
     Ok(())
 }
