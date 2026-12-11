@@ -1001,8 +1001,8 @@ async fn cancelled_category(client: &Client, job: &CrossSigningJob) -> &'static 
 
 #[cfg(test)]
 static AFTER_LIFECYCLE_CHECK_HOOKS: std::sync::Mutex<
-    std::collections::HashMap<u64, Box<dyn FnOnce() + Send + Sync>>,
-> = std::sync::Mutex::new(std::collections::HashMap::new());
+    Vec<(u64, Box<dyn FnOnce() + Send + Sync>)>,
+> = std::sync::Mutex::new(Vec::new());
 
 #[cfg(test)]
 pub(crate) fn set_after_lifecycle_check_hook(
@@ -1012,13 +1012,15 @@ pub(crate) fn set_after_lifecycle_check_hook(
     AFTER_LIFECYCLE_CHECK_HOOKS
         .lock()
         .unwrap()
-        .insert(op_id, Box::new(hook));
+        .push((op_id, Box::new(hook)));
 }
 
 #[cfg(test)]
 fn after_lifecycle_check(op_id: u64) {
-    let hook = AFTER_LIFECYCLE_CHECK_HOOKS.lock().unwrap().remove(&op_id);
-    if let Some(hook) = hook {
+    let mut hooks = AFTER_LIFECYCLE_CHECK_HOOKS.lock().unwrap();
+    if let Some(position) = hooks.iter().position(|(pending, _)| *pending == op_id) {
+        let (_, hook) = hooks.remove(position);
+        drop(hooks);
         hook();
     }
 }
