@@ -2828,8 +2828,10 @@ void MediaBridge::writeSaveFile(const QUrl &destination, const QByteArray &bytes
                                   publishHook();
                               }
                             : std::function<void()>{};
-            if (hook)
+            if (hook) {
+                publishing->store(true);
                 hook();
+            }
             const SaveWriteResult result = writeSaveFileBlocking(
                 folder, leaf, payload, publishGate, forceRename, unavailable,
                 *cancelled);
