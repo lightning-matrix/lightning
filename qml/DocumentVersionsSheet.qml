@@ -95,6 +95,7 @@ Dialog {
         function onRowsInserted() { root._refreshVersionList() }
         function onRowsRemoved() { root._refreshVersionList() }
         function onDataChanged() { root._refreshVersionList() }
+        function onCountChanged() { root._refreshVersionList() }
         function onModelReset() { root._refreshVersionList() }
     }
 

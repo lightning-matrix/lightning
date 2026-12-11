@@ -41,6 +41,7 @@ bool DocumentVersionsModel::addVersion(const DocumentVersionEntry &entry)
     m_entries.append(entry);
     m_index.insert(entry.eventId, row);
     endInsertRows();
+    Q_EMIT countChanged();
     return true;
 }
 
@@ -72,6 +73,7 @@ bool DocumentVersionsModel::removeVersion(const QString &eventId)
     for (int i = row; i < m_entries.size(); ++i)
         m_index[m_entries.at(i).eventId] = i;
     endRemoveRows();
+    Q_EMIT countChanged();
     return true;
 }
 
@@ -83,6 +85,19 @@ void DocumentVersionsModel::clear()
     m_entries.clear();
     m_index.clear();
     endResetModel();
+    Q_EMIT countChanged();
+}
+
+QVariantMap DocumentVersionsModel::get(int row) const
+{
+    const DocumentVersionEntry *entry = entryAt(row);
+    if (!entry)
+        return {};
+    return {
+        { QStringLiteral("eventId"), entry->eventId },
+        { QStringLiteral("label"), entry->label },
+        { QStringLiteral("sender"), entry->sender },
+    };
 }
 
 int DocumentVersionsModel::indexOfEventId(const QString &eventId) const

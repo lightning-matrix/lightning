@@ -13,6 +13,7 @@
 #include <QSignalSpy>
 
 #include "app/AppController.h"
+#include "app/DocumentVersionsModel.h"
 #include "auth/AuthManager.h"
 #include "matrix/MockMatrixClient.h"
 #include "models/RoomListModel.h"
@@ -1137,6 +1138,60 @@ private Q_SLOTS:
             Q_ARG(QVariant, QStringLiteral("$v2:example.org")),
             Q_ARG(QVariant, QStringLiteral("Newer")),
             Q_ARG(QVariant, QStringLiteral("@me:example.org"))));
+        Fixture::settle();
+
+        rows = findItems(f.window->contentItem(),
+                         QStringLiteral("documentVersionRow"));
+        if (rows.isEmpty())
+            rows = f.window->findChildren<QQuickItem *>(
+                QStringLiteral("documentVersionRow"));
+        QCOMPARE(rows.size(), 2);
+        auto *secondLabel = findItem(rows.at(1),
+                                     QStringLiteral("documentVersionLabel"));
+        QVERIFY(secondLabel);
+        QCOMPARE(secondLabel->property("text").toString(),
+                 QStringLiteral("Newer"));
+        QVERIFY2(realWarnings(f.warnings).isEmpty(),
+                 qPrintable(realWarnings(f.warnings).join('\n')));
+    }
+
+    void versionsSheetBindsRealVersionsModelAndLiveAppend()
+    {
+        Fixture f;
+        QVERIFY(f.create());
+        f.setController("shared", "", true, QStringLiteral("current text"));
+        QVERIFY(f.controller->setProperty(
+            "heads", QVariantList{ QStringLiteral("h1") }));
+
+        auto *model = new DocumentVersionsModel(f.engine.get());
+        QVERIFY(model->addVersion(DocumentVersionEntry{
+            QStringLiteral("$v1:example.org"), QStringLiteral("Old"),
+            QStringLiteral("@bob:example.org"), -1, {}}));
+        QVERIFY(f.controller->setProperty(
+            "versions", QVariant::fromValue<QObject *>(model)));
+
+        QVERIFY(f.open(kEditorWindowQml));
+        QVERIFY(QMetaObject::invokeMethod(f.editor(), "openEditor"));
+        QVERIFY(clickItem(f.item(QStringLiteral("documentVersionsButton"))));
+        Fixture::settle();
+
+        QList<QQuickItem *> rows = findItems(f.window->contentItem(),
+                                             QStringLiteral("documentVersionRow"));
+        if (rows.isEmpty())
+            rows = f.window->findChildren<QQuickItem *>(
+                QStringLiteral("documentVersionRow"));
+        QCOMPARE(rows.size(), 1);
+        auto *rowLabel = findItem(rows.first(),
+                                  QStringLiteral("documentVersionLabel"));
+        auto *restore = findItem(rows.first(),
+                                 QStringLiteral("documentVersionRestoreButton"));
+        QVERIFY(rowLabel && restore);
+        QCOMPARE(rowLabel->property("text").toString(), QStringLiteral("Old"));
+        QTRY_VERIFY(restore->property("enabled").toBool());
+
+        QVERIFY(model->addVersion(DocumentVersionEntry{
+            QStringLiteral("$v2:example.org"), QStringLiteral("Newer"),
+            QStringLiteral("@me:example.org"), -1, {}}));
         Fixture::settle();
 
         rows = findItems(f.window->contentItem(),
