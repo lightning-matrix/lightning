@@ -64,40 +64,6 @@ ApplicationWindow {
 }
 )QML";
 
-QVariantList modelPairs(const QList<QPair<QString, QString>> &pairs)
-{
-    QVariantList list;
-    for (const auto &pair : pairs) {
-        list.append(QVariantMap{
-            { QStringLiteral("source"), pair.first },
-            { QStringLiteral("target"), pair.second },
-        });
-    }
-    return list;
-}
-
-QVariantMap installedModel(const QString &id,
-                           const QList<QPair<QString, QString>> &pairs)
-{
-    QStringList languages;
-    for (const auto &pair : pairs) {
-        if (!languages.contains(pair.first))
-            languages.append(pair.first);
-        if (!languages.contains(pair.second))
-            languages.append(pair.second);
-    }
-    return QVariantMap{
-        { QStringLiteral("id"), id },
-        { QStringLiteral("engine"), QStringLiteral("mock") },
-        { QStringLiteral("format"), QStringLiteral("mock") },
-        { QStringLiteral("displayName"), id },
-        { QStringLiteral("state"), QStringLiteral("installed") },
-        { QStringLiteral("compatibility"), QStringLiteral("ok") },
-        { QStringLiteral("languages"), languages },
-        { QStringLiteral("languagePairs"), modelPairs(pairs) },
-    };
-}
-
 class FakeLocalization final : public QObject
 {
     Q_OBJECT
@@ -150,11 +116,7 @@ public:
     {
         return m_result;
     }
-    Q_INVOKABLE QVariantList models(const QString &capability) const
-    {
-        return capability == QLatin1String("translation") ? m_models
-                                                          : QVariantList{};
-    }
+    Q_INVOKABLE QVariantMap translationRoutes() const { return m_routes; }
     Q_INVOKABLE QString translationTarget() const { return m_target; }
     Q_INVOKABLE void setTranslationTarget(const QString &target)
     {
@@ -200,7 +162,7 @@ public:
                                   const QString &, const QString &) {}
     Q_INVOKABLE void cancel(quint64) {}
 
-    QVariantList m_models;
+    QVariantMap m_routes;
     QString m_target;
     QVariantMap m_result;
     int m_revision = 0;
@@ -484,10 +446,10 @@ private:
                                   QStringLiteral("done"), 20000);
     }
 
-    void loadBlockScene(const QVariantList &models, const QString &target)
+    void loadBlockScene(const QVariantMap &routes, const QString &target)
     {
         m_fakeAi = std::make_unique<FakeAi>();
-        m_fakeAi->m_models = models;
+        m_fakeAi->m_routes = routes;
         m_fakeAi->m_target = target;
         m_fakeLocalization = std::make_unique<FakeLocalization>();
         m_fakeApp = std::make_unique<FakeApp>(m_fakeAi.get(),
@@ -514,10 +476,10 @@ private:
         QCoreApplication::processEvents();
     }
 
-    void loadOptionsScene(const QVariantList &models, const QString &target)
+    void loadOptionsScene(const QVariantMap &routes, const QString &target)
     {
         m_fakeAi = std::make_unique<FakeAi>();
-        m_fakeAi->m_models = models;
+        m_fakeAi->m_routes = routes;
         m_fakeAi->m_target = target;
         m_fakeLocalization = std::make_unique<FakeLocalization>();
         m_fakeApp = std::make_unique<FakeApp>(m_fakeAi.get(),
@@ -540,17 +502,15 @@ private:
         QCoreApplication::processEvents();
     }
 
-    QVariantList fakeModels()
+    QVariantMap fakeRoutes()
     {
         return {
-            installedModel(QStringLiteral("en-de"),
-                           { { QStringLiteral("en"), QStringLiteral("de") } }),
-            installedModel(QStringLiteral("de-en"),
-                           { { QStringLiteral("de"), QStringLiteral("en") } }),
-            installedModel(QStringLiteral("en-fr"),
-                           { { QStringLiteral("en"), QStringLiteral("fr") } }),
-            installedModel(QStringLiteral("en-ar"),
-                           { { QStringLiteral("en"), QStringLiteral("ar") } }),
+            { QStringLiteral("en"), QStringList{ QStringLiteral("ar"),
+                                                  QStringLiteral("de"),
+                                                  QStringLiteral("fr") } },
+            { QStringLiteral("de"), QStringList{ QStringLiteral("ar"),
+                                                  QStringLiteral("en"),
+                                                  QStringLiteral("fr") } },
         };
     }
 
@@ -583,7 +543,7 @@ private Q_SLOTS:
 
     void resultBarLabelPickersAndRerun()
     {
-        loadBlockScene(fakeModels(), QStringLiteral("de"));
+        loadBlockScene(fakeRoutes(), QStringLiteral("de"));
         m_fakeAi->setResult(
             QStringLiteral("done"),
             QStringLiteral("[de] %1").arg(kOriginal), QStringLiteral("de"),
@@ -642,14 +602,14 @@ private Q_SLOTS:
                  QStringLiteral("de"));
         const QString pivotedTarget =
             m_fakeAi->lastParams.value(QStringLiteral("target")).toString();
-        QVERIFY(!pivotedTarget.isEmpty()
-                && pivotedTarget != QLatin1String("de"));
-        QVERIFY(comboOffers(targetCombo, pivotedTarget));
+        QCOMPARE(pivotedTarget, QStringLiteral("ar"));
+        QVERIFY(comboOffers(targetCombo, QStringLiteral("fr")));
+        QVERIFY(!comboOffers(targetCombo, QStringLiteral("de")));
     }
 
     void arabicTargetLaysTheResultOutRightToLeft()
     {
-        loadBlockScene(fakeModels(), QStringLiteral("ar"));
+        loadBlockScene(fakeRoutes(), QStringLiteral("ar"));
         m_fakeAi->setResult(
             QStringLiteral("done"),
             QStringLiteral("[ar] %1").arg(kOriginal), QStringLiteral("ar"),
@@ -676,7 +636,7 @@ private Q_SLOTS:
 
     void showOriginalOnlyHidesOnlyTheTranslationText()
     {
-        loadBlockScene(fakeModels(), QStringLiteral("de"));
+        loadBlockScene(fakeRoutes(), QStringLiteral("de"));
         m_fakeAi->setResult(
             QStringLiteral("done"),
             QStringLiteral("[de] %1").arg(kOriginal), QStringLiteral("de"),
@@ -699,11 +659,31 @@ private Q_SLOTS:
         QVERIFY(QMetaObject::invokeMethod(toggle, "click"));
         QTRY_VERIFY(text->isVisible());
         QVERIFY(!toggle->property("checked").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(toggle, "click"));
+        QTRY_VERIFY(!text->isVisible());
+        m_root->setProperty("eventId", QStringLiteral("$other"));
+        QTRY_VERIFY(text->isVisible());
+        QVERIFY(!toggle->property("checked").toBool());
+    }
+
+    void pickerUsesTheInstalledRoutePlanner()
+    {
+        loginController();
+        writeRealModel(QStringLiteral("two-directions"),
+                       { { QStringLiteral("it"), QStringLiteral("en") },
+                         { QStringLiteral("en"), QStringLiteral("es") } });
+        m_ai->modelManager()->rescan();
+        const auto routes = m_ai->translationRoutes();
+        const auto targets = routes.value(QStringLiteral("it")).toStringList();
+        QVERIFY(targets.contains(QStringLiteral("en")));
+        QVERIFY(targets.contains(QStringLiteral("fr")));
+        QVERIFY(!targets.contains(QStringLiteral("es")));
     }
 
     void optionsPersistTheDefaultTarget()
     {
-        loadOptionsScene(fakeModels(), QStringLiteral(""));
+        loadOptionsScene(fakeRoutes(), QStringLiteral(""));
         auto *combo = findItem(m_root,
                                QStringLiteral("translationDefaultTargetCombo"));
         QVERIFY(combo);
@@ -722,7 +702,7 @@ private Q_SLOTS:
 
     void emptyCatalogClaimsNoReadyTranslation()
     {
-        loadOptionsScene(QVariantList{}, QStringLiteral("de"));
+        loadOptionsScene(QVariantMap{}, QStringLiteral("de"));
         auto *hint = findItem(m_root,
                               QStringLiteral("translationNoModelLabel"));
         QVERIFY(hint);

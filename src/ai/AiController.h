@@ -139,6 +139,7 @@ public:
     Q_INVOKABLE void removeModel(const QString &modelId);
     Q_INVOKABLE void importModel(const QUrl &localPath, const QString &capability);
     Q_INVOKABLE double modelProgress(const QString &modelId) const;
+    Q_INVOKABLE QVariantMap translationRoutes() const;
     Q_INVOKABLE QString translationTarget() const;
     Q_INVOKABLE void setTranslationTarget(const QString &language);
 
@@ -205,7 +206,7 @@ private:
         double progress = 0;
         ErrorCode error = ErrorCode::None;
         QVariantMap params;
-        QVariantMap resolvedParams;
+        QVariantMap translationLanguages;
         QString capability;
         quint64 attempt = 0;
         SourceScope scope;

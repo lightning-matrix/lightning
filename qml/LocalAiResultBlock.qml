@@ -13,7 +13,8 @@ Rectangle {
     property string viewRootId: ""
     property string paneId: ""
     property bool hidden: false
-    property bool translationHidden: false
+    readonly property bool translationHidden:
+        translationLoader.item ? !translationLoader.item.showTranslation : false
 
     readonly property var ai: (typeof app !== "undefined" && app && app.ai)
                               ? app.ai : null
@@ -28,10 +29,8 @@ Rectangle {
         ? qsTr("Transcript:") : capability === "ocr" ? qsTr("Text in image:")
         : capability === "translation" ? qsTr("Translation:") : qsTr("Result:")
     readonly property string resultText: state.text || ""
-    readonly property bool targetRightToLeft: {
-        var code = String(state.language || "").toLowerCase().split(/[-_]/)[0]
-        return code === "ar" || code === "he" || code === "fa" || code === "ur"
-    }
+    readonly property bool targetRightToLeft:
+        translationLoader.item ? translationLoader.item.targetRightToLeft : false
     readonly property var segments: state.segments || []
 
     visible: !hidden
@@ -48,7 +47,7 @@ Rectangle {
         function onRevisionChanged() { root.revisionTick++ }
     }
 
-    Accessible.name: titlePrefix + " " + resultText
+    Accessible.name: translationHidden ? titlePrefix : titlePrefix + " " + resultText
 
     ColumnLayout {
         id: blockLayout
@@ -102,15 +101,6 @@ Rectangle {
                 item.eventId = Qt.binding(function() { return root.eventId })
                 item.paneId = Qt.binding(function() { return root.paneId })
                 item.viewRootId = Qt.binding(function() { return root.viewRootId })
-            }
-        }
-
-        Connections {
-            target: translationLoader.item
-            function onShowTranslationChanged() {
-                root.translationHidden = translationLoader.item
-                                         ? !translationLoader.item.showTranslation
-                                         : false
             }
         }
 

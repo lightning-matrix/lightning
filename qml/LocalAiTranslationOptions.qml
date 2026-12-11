@@ -15,32 +15,18 @@ ColumnLayout {
     readonly property var ai: (typeof app !== "undefined" && app && app.ai)
                               ? app.ai : null
     readonly property int revision: ai ? ai.revision : 0
-    readonly property var installedPairs: {
-        var pairs = []
+    readonly property var routes: {
         revision
-        if (!ai || typeof ai.models !== "function")
-            return pairs
-        var models = ai.models("translation") || []
-        for (var i = 0; i < models.length; ++i) {
-            if (models[i].state !== "installed")
-                continue
-            var listed = models[i].languagePairs || []
-            for (var j = 0; j < listed.length; ++j) {
-                var pair = listed[j]
-                if (pair && pair.source && pair.target)
-                    pairs.push([String(pair.source), String(pair.target)])
-                else if (pair && pair.length >= 2)
-                    pairs.push([String(pair[0]), String(pair[1])])
-            }
-        }
-        return pairs
+        return ai ? ai.translationRoutes() : ({})
     }
     readonly property var targetRows: {
         var codes = []
-        for (var i = 0; i < installedPairs.length; ++i) {
-            var code = installedPairs[i][1]
-            if (code && codes.indexOf(code) < 0)
-                codes.push(code)
+        for (var source in routes) {
+            var targets = routes[source]
+            for (var i = 0; i < targets.length; ++i) {
+                if (codes.indexOf(targets[i]) < 0)
+                    codes.push(targets[i])
+            }
         }
         codes.sort()
         var rows = [{ label: qsTr("Interface language"), value: "" }]
@@ -83,7 +69,7 @@ ColumnLayout {
             id: targetCombo
             objectName: "translationDefaultTargetCombo"
             Layout.fillWidth: true
-            enabled: root.installedPairs.length > 0
+            enabled: root.targetRows.length > 1
             textRole: "label"
             valueRole: "value"
             model: root.targetRows
@@ -100,7 +86,7 @@ ColumnLayout {
     Label {
         objectName: "translationNoModelLabel"
         Layout.fillWidth: true
-        visible: root.ai && root.installedPairs.length === 0
+        visible: root.ai && root.targetRows.length === 1
         text: qsTr("No translation model is installed. Download or import one to translate messages on this device.")
         color: AppTheme.stormTextMuted
         font.pixelSize: AppTheme.settingsHintSize
@@ -110,7 +96,7 @@ ColumnLayout {
     Label {
         objectName: "translationTargetHint"
         Layout.fillWidth: true
-        visible: root.installedPairs.length > 0
+        visible: root.targetRows.length > 1
         text: qsTr("New translations use this target unless you choose another for a message.")
         color: AppTheme.stormTextMuted
         font.pixelSize: AppTheme.settingsHintSize

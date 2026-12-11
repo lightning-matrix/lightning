@@ -29,39 +29,17 @@ ColumnLayout {
             return ai.result(eventId, "translation")
         return ({ state: "none" })
     }
-    readonly property var installedPairs: {
-        var pairs = []
+    readonly property var routes: {
         revisionTick
-        if (!ai || typeof ai.models !== "function")
-            return pairs
-        var models = ai.models("translation") || []
-        for (var i = 0; i < models.length; ++i) {
-            if (models[i].state !== "installed")
-                continue
-            var listed = models[i].languagePairs || []
-            for (var j = 0; j < listed.length; ++j) {
-                var pair = listed[j]
-                if (pair && pair.source && pair.target)
-                    pairs.push([String(pair.source), String(pair.target)])
-                else if (pair && pair.length >= 2)
-                    pairs.push([String(pair[0]), String(pair[1])])
-            }
-        }
-        return pairs
+        return ai ? ai.translationRoutes() : ({})
     }
     readonly property var resultParams: state.params || ({})
     readonly property string resultSource: String(resultParams.source || "")
     readonly property string resultTarget: String(
         resultParams.target || state.language || "")
-    readonly property string effectiveSource: resultSource
-        || String(sourceCombo.currentValue || "")
-    readonly property string effectiveTarget: resultTarget
-        || String(targetCombo.currentValue || "")
-    readonly property bool targetRightToLeft: root.isRtlCode(effectiveTarget)
+    readonly property bool targetRightToLeft: root.isRtlCode(resultTarget)
     readonly property var sourceRows: {
-        var codes = []
-        for (var i = 0; i < installedPairs.length; ++i)
-            root.addCode(codes, installedPairs[i][0])
+        var codes = Object.keys(routes)
         if (resultSource && codes.indexOf(resultSource) < 0)
             codes.push(resultSource)
         codes.sort()
@@ -76,8 +54,8 @@ ColumnLayout {
         return rows
     }
     readonly property string statusText: {
-        var code = effectiveTarget
-        var source = effectiveSource
+        var code = resultTarget
+        var source = resultSource
         if (!(source && code) || source === code)
             return ""
         if (state.state === "done")
@@ -111,11 +89,6 @@ ColumnLayout {
         return String(code).toUpperCase()
     }
 
-    function addCode(codes, code) {
-        if (code && codes.indexOf(code) < 0)
-            codes.push(code)
-    }
-
     function rowsFor(codes) {
         var rows = []
         for (var i = 0; i < codes.length; ++i)
@@ -131,46 +104,16 @@ ColumnLayout {
         return false
     }
 
-    function hasPair(source, target) {
-        for (var i = 0; i < installedPairs.length; ++i) {
-            if (installedPairs[i][0] === source
-                    && installedPairs[i][1] === target)
-                return true
-        }
-        return false
-    }
-
-    function pairUsable(source, target) {
-        if (!source || !target || source === target)
-            return false
-        if (hasPair(source, target))
-            return true
-        return hasPair(source, "en") && hasPair("en", target)
-    }
-
     function targetRowsFor(source) {
-        var codes = []
-        for (var i = 0; i < installedPairs.length; ++i)
-            root.addCode(codes, installedPairs[i][1])
-        if (!source) {
-            codes.sort()
-            return root.rowsFor(codes)
-        }
-        var usable = []
-        for (var j = 0; j < codes.length; ++j) {
-            if (pairUsable(source, codes[j]))
-                usable.push(codes[j])
-        }
-        usable.sort()
-        return root.rowsFor(usable)
+        return root.rowsFor(routes[source] || [])
     }
 
     function preferredTarget(source) {
         var current = String(targetCombo.currentValue || "")
-        if (pairUsable(source, current))
-            return current
         var rows = targetRowsFor(source)
-        return rows.length > 0 ? String(rows[0].value) : current
+        if (rowsContain(rows, current))
+            return current
+        return rows.length > 0 ? String(rows[0].value) : ""
     }
 
     function syncPickers() {
@@ -181,7 +124,7 @@ ColumnLayout {
     }
 
     function rerunWith(source, target) {
-        if (!ai || !source || !target || source === target
+        if (!ai || !rowsContain(targetRowsFor(source), target)
                 || roomId.length === 0 || eventId.length === 0)
             return
         var params = { source: source, target: target }
@@ -196,7 +139,11 @@ ColumnLayout {
 
     onResultSourceChanged: root.syncPickers()
     onResultTargetChanged: root.syncPickers()
-    onInstalledPairsChanged: root.syncPickers()
+    onRoutesChanged: root.syncPickers()
+    onEventIdChanged: showOriginalToggle.checked = false
+    onRoomIdChanged: showOriginalToggle.checked = false
+    onPaneIdChanged: showOriginalToggle.checked = false
+    onViewRootIdChanged: showOriginalToggle.checked = false
 
     Label {
         objectName: "translationLabel"
@@ -217,7 +164,7 @@ ColumnLayout {
             objectName: "translationSourceCombo"
             Layout.fillWidth: true
             storm: true
-            enabled: root.installedPairs.length > 0
+            enabled: Object.keys(root.routes).length > 0
             textRole: "label"
             valueRole: "value"
             model: root.sourceRows
@@ -232,7 +179,8 @@ ColumnLayout {
             objectName: "translationTargetCombo"
             Layout.fillWidth: true
             storm: true
-            enabled: root.installedPairs.length > 0
+            enabled: root.targetRowsFor(String(sourceCombo.currentValue
+                                               || root.resultSource)).length > 0
             textRole: "label"
             valueRole: "value"
             model: root.targetRows

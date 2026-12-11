@@ -5,6 +5,7 @@
 #include "ai/DictationController.h"
 #include "ai/AiRuntimeClient.h"
 #include "ai/AiSettings.h"
+#include "ai/TranslationPairs.h"
 
 #include <QJsonArray>
 #include <QTimer>
@@ -233,6 +234,35 @@ double AiController::modelProgress(const QString &modelId) const
 QString AiController::translationTarget() const
 {
     return m_settings ? m_settings->translationTarget() : QString();
+}
+
+QVariantMap AiController::translationRoutes() const
+{
+    if (!m_settings->enabled())
+        return {};
+
+    const auto installed = installedFor(Capability::Translation);
+    QSet<QString> sources;
+    QSet<QString> targets;
+    for (const ModelInfo &model : installed) {
+        for (const auto &pair : model.languagePairs) {
+            sources.insert(pair.first.toLower());
+            targets.insert(pair.second.toLower());
+        }
+    }
+    QVariantMap routes;
+    for (const QString &source : sources) {
+        QStringList available;
+        for (const QString &target : targets) {
+            if (TranslationPairs::resolve(installed, source, target).usable())
+                available.append(target);
+        }
+        if (!available.isEmpty()) {
+            available.sort();
+            routes.insert(source, available);
+        }
+    }
+    return routes;
 }
 
 void AiController::setTranslationTarget(const QString &language)
@@ -490,14 +520,7 @@ QVariantList AiController::models(const QString &capability) const
         map.insert(QStringLiteral("homepage"), info.homepage);
         map.insert(QStringLiteral("sizeBytes"), info.sizeBytes);
         map.insert(QStringLiteral("languages"), info.languages);
-        QVariantList pairs;
-        for (const auto &pair : info.languagePairs) {
-            pairs.append(QVariantMap{
-                { QStringLiteral("source"), pair.first },
-                { QStringLiteral("target"), pair.second },
-            });
-        }
-        map.insert(QStringLiteral("languagePairs"), pairs);
+        map.insert(QStringLiteral("languagePairs"), info.languagePairs.size());
         map.insert(QStringLiteral("minEngineVersion"), info.minEngineVersion);
         map.insert(QStringLiteral("imported"), info.imported);
         map.insert(QStringLiteral("recommended"), info.recommended);
@@ -945,7 +968,12 @@ void AiController::submitRequest(const QString &key, JobRequest request,
     pendingIt = m_pending.find(key);
     if (pendingIt != m_pending.end()) {
         pendingIt->modelIds = ids;
-        pendingIt->resolvedParams = request.params.toVariantMap();
+        if (request.capability == Capability::Translation) {
+            pendingIt->translationLanguages = {
+                { QStringLiteral("source"), request.params.value(QStringLiteral("source")).toString() },
+                { QStringLiteral("target"), request.params.value(QStringLiteral("target")).toString() },
+            };
+        }
     }
     ensureEngineVerified(
         engine.id, request.capability,
@@ -1167,7 +1195,8 @@ QVariantMap AiController::resultForView(const QString &eventId,
     map.insert(QStringLiteral("state"), it->state);
     map.insert(QStringLiteral("progress"), it->progress);
     map.insert(QStringLiteral("jobId"), QVariant::fromValue(it->jobId));
-    map.insert(QStringLiteral("params"), it->resolvedParams);
+    if (!it->translationLanguages.isEmpty())
+        map.insert(QStringLiteral("params"), it->translationLanguages);
 
     const auto capabilityValue = capabilityFromId(capability);
     if (!capabilityValue)
@@ -1224,7 +1253,8 @@ QVariantMap AiController::resultForPane(const QString &paneId,
     map.insert(QStringLiteral("state"), it->state);
     map.insert(QStringLiteral("progress"), it->progress);
     map.insert(QStringLiteral("jobId"), QVariant::fromValue(it->jobId));
-    map.insert(QStringLiteral("params"), it->resolvedParams);
+    if (!it->translationLanguages.isEmpty())
+        map.insert(QStringLiteral("params"), it->translationLanguages);
     const auto capabilityValue = capabilityFromId(capability);
     if (!capabilityValue)
         return map;
