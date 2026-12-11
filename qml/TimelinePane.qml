@@ -1239,8 +1239,71 @@ Rectangle {
         objectName: "exportRoomDialogHost"
         parent: Overlay.overlay
     }
+
+    DocumentsSheet {
+        id: documentsSheet
+        objectName: "documentsSheetHost"
+        parent: Overlay.overlay
+        canCreate: root.documentsCanCreate
+        onDocumentChosen: (doc) => root.openDocumentEntry(doc)
+        onNewDocumentRequested: (title) => root.requestNewDocument(title)
+    }
+
+    DocumentEditor {
+        id: documentEditor
+        objectName: "documentEditorHost"
+        parent: Overlay.overlay
+    }
     function openExportRoom() {
         exportRoomDialog.openDialog()
+    }
+
+    readonly property bool documentsJoinable: pane.roomId !== ""
+        && root.currentRoom.membership === "joined" && root.currentRoom.isSpace !== true
+    readonly property bool documentsCanCreate: root.documentsJoinable && !!app.document
+        && !(pane.openRoomPermissions && pane.openRoomPermissions.roomId === pane.roomId
+             && pane.openRoomPermissions.canSendMessages === false)
+    property string documentsSheetRoomId: ""
+
+    function openDocumentsSheet() {
+        documentsSheetRoomId = pane.roomId
+        documentsSheet.returnFocusItem = roomHeaderOverflowButton
+        documentsSheet.openSheet()
+    }
+
+    function openNewDocumentSheet() {
+        documentsSheetRoomId = pane.roomId
+        documentsSheet.returnFocusItem = roomHeaderOverflowButton
+        documentsSheet.openForCreate()
+    }
+
+    function openDocumentEntry(doc) {
+        if (!doc || !app.document || root.documentsSheetRoomId.length === 0)
+            return
+        if ((doc.roomId || "").length > 0 && doc.roomId !== root.documentsSheetRoomId)
+            return
+        documentsSheet.close()
+        documentEditor.returnFocusItem = roomHeaderOverflowButton
+        documentEditor.titleText = doc.title || ""
+        app.document.openDocument(doc.accountId || "",
+                                  root.documentsSheetRoomId,
+                                  doc.rootEventId || doc.documentId || "",
+                                  doc.docUuid || "", doc.actorNonce || "")
+        documentEditor.openEditor()
+    }
+
+    function requestNewDocument(title) {
+        if (!app.document || title.length === 0)
+            return
+        if (!root.documentsCanCreate
+                || pane.roomId !== root.documentsSheetRoomId
+                || root.documentsSheetRoomId.length === 0)
+            return
+        documentsSheet.close()
+        documentEditor.returnFocusItem = roomHeaderOverflowButton
+        documentEditor.titleText = title
+        app.document.createDocument(root.documentsSheetRoomId, title, "")
+        documentEditor.openEditor()
     }
 
     function closeRowAnchoredSurfaces() {
@@ -1968,6 +2031,21 @@ Rectangle {
                             iconName: "description"
                             text: qsTr("Reader mode")
                             onTriggered: root.openReaderMode()
+                        }
+                        AppMenuItem {
+                            objectName: "overflowDocuments"
+                            visible: root.documentsJoinable
+                            iconName: "description"
+                            text: qsTr("Documents…")
+                            onTriggered: root.openDocumentsSheet()
+                        }
+                        AppMenuItem {
+                            objectName: "overflowNewDocument"
+                            visible: root.documentsJoinable
+                            iconName: "add"
+                            text: qsTr("New document…")
+                            enabled: root.documentsCanCreate
+                            onTriggered: root.openNewDocumentSheet()
                         }
                         AppMenuItem {
                             objectName: "overflowRoomInfo"
