@@ -79,6 +79,7 @@ pub(crate) enum Event {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Refuse {
     MalformedJournal,
+    MalformedMarker,
     UnsupportedVersion,
     InvalidField,
     InvalidGeneration,
@@ -87,6 +88,25 @@ pub(crate) enum Refuse {
     MissingKeyRecord,
     InconsistentRouting,
     Io,
+}
+
+fn marker_refuse(error: storecrypt::Refuse) -> Refuse {
+    match error {
+        storecrypt::Refuse::UnsupportedVersion => Refuse::UnsupportedVersion,
+        storecrypt::Refuse::InvalidGeneration => Refuse::InvalidGeneration,
+        storecrypt::Refuse::InvalidField => Refuse::InvalidField,
+        _ => Refuse::MalformedMarker,
+    }
+}
+
+fn read_marker(path: &Path) -> Result<Option<storecrypt::ProtectionMarker>, Refuse> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(
+            storecrypt::parse_marker(&bytes).map_err(marker_refuse)?,
+        )),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err(Refuse::Io),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -306,15 +326,14 @@ fn switch_marker(
     media_key: Option<&[u8; 32]>,
 ) -> Result<(), Refuse> {
     let marker_path = root.join(storecrypt::MARKER_FILE);
-    let mut marker = match fs::read(&marker_path) {
-        Ok(bytes) => storecrypt::parse_marker(&bytes).map_err(|_| Refuse::MalformedJournal)?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => storecrypt::ProtectionMarker {
+    let mut marker = match read_marker(&marker_path)? {
+        Some(marker) => marker,
+        None => storecrypt::ProtectionMarker {
             account_record_id: journal.account_record_id.clone(),
             active_generation: journal.from_generation.clone(),
             layout_version: storecrypt::MARKER_VERSION,
             stores: BTreeMap::new(),
         },
-        Err(_) => return Err(Refuse::Io),
     };
     if marker.account_record_id != journal.account_record_id {
         return Err(Refuse::InconsistentRouting);
@@ -341,7 +360,7 @@ fn switch_marker(
     }
     marker.active_generation = journal.to_generation.clone();
     marker.stores = stores;
-    let json = marker.to_json_pretty().map_err(|_| Refuse::MalformedJournal)?;
+    let json = marker.to_json_pretty().map_err(marker_refuse)?;
     atomic_write(root, storecrypt::MARKER_FILE, json.as_bytes())?;
     let destination = generation_dir(root, &journal.to_generation)
         .map_err(|_| Refuse::InconsistentRouting)?;
@@ -359,6 +378,7 @@ pub(crate) fn activate(
     connection_keys: &BTreeMap<StoreKind, [u8; 32]>,
     media_key: Option<&[u8; 32]>,
 ) -> Result<Phase, Refuse> {
+    read_marker(&root.join(storecrypt::MARKER_FILE))?;
     journal.apply(operation_id, Event::Activated)?;
     write_journal(root, journal)?;
     switch_marker(root, journal, report, connection_keys, media_key)?;
@@ -381,19 +401,13 @@ pub(crate) fn reconcile_marker(
     if !journal.phase.activates() {
         return Ok(false);
     }
-    let marker_generation = match fs::read(root.join(storecrypt::MARKER_FILE)) {
-        Ok(bytes) => Some(storecrypt::parse_marker(&bytes).map_err(|_| Refuse::MalformedJournal)?.active_generation),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(_) => return Err(Refuse::Io),
-    };
+    let marker_generation =
+        read_marker(&root.join(storecrypt::MARKER_FILE))?.map(|marker| marker.active_generation);
     let destination = generation_dir(root, &journal.to_generation)
         .map_err(|_| Refuse::InconsistentRouting)?;
     let destination_generation = if destination != root && destination.is_dir() {
-        match fs::read(destination.join(storecrypt::MARKER_FILE)) {
-            Ok(bytes) => Some(storecrypt::parse_marker(&bytes).map_err(|_| Refuse::MalformedJournal)?.active_generation),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-            Err(_) => return Err(Refuse::Io),
-        }
+        read_marker(&destination.join(storecrypt::MARKER_FILE))?
+            .map(|marker| marker.active_generation)
     } else {
         None
     };
@@ -1526,6 +1540,68 @@ mod tests {
     }
 
     #[test]
+    fn corrupt_and_future_markers_refuse_typed_and_leave_marker_and_journal_untouched() {
+        let cases: Vec<(Vec<u8>, Refuse)> = vec![
+            (b"{".to_vec(), Refuse::MalformedMarker),
+            (
+                br#"{"account_record_id":"acct-1","active_generation":"gen-1","layout_version":99,"stores":{}}"#
+                    .to_vec(),
+                Refuse::UnsupportedVersion,
+            ),
+            (
+                br#"{"account_record_id":"acct-1","active_generation":"../escape","layout_version":1,"stores":{}}"#
+                    .to_vec(),
+                Refuse::InvalidGeneration,
+            ),
+            (
+                br#"{"account_record_id":"","active_generation":"gen-1","layout_version":1,"stores":{}}"#
+                    .to_vec(),
+                Refuse::InvalidField,
+            ),
+        ];
+        let report = activation_report();
+        let mut keys = BTreeMap::new();
+        keys.insert(StoreKind::State, [0x71; 32]);
+        keys.insert(StoreKind::Crypto, [0x72; 32]);
+        for (bytes, expected) in &cases {
+            let root = scratch("marker-typed-activate");
+            let dest = root.join(GENERATIONS_DIR).join("gen-2");
+            fs::create_dir_all(&dest).unwrap();
+            fs::write(root.join(storecrypt::MARKER_FILE), bytes).unwrap();
+            let mut j = fingerprint_journal(Phase::Verified);
+            write_journal(&root, &j).unwrap();
+            let journal_before = fs::read(root.join(JOURNAL_FILE)).unwrap();
+            assert_eq!(
+                activate(&root, &mut j, "op-1", &report, &keys, Some(&[0x73; 32])),
+                Err(*expected),
+                "{}",
+                String::from_utf8_lossy(bytes)
+            );
+            assert_eq!(j.phase, Phase::Verified);
+            assert_eq!(fs::read(root.join(storecrypt::MARKER_FILE)).unwrap(), *bytes);
+            assert_eq!(fs::read(root.join(JOURNAL_FILE)).unwrap(), journal_before);
+            let _ = fs::remove_dir_all(&root);
+
+            let root = scratch("marker-typed-reconcile");
+            let dest = root.join(GENERATIONS_DIR).join("gen-2");
+            fs::create_dir_all(&dest).unwrap();
+            fs::write(root.join(storecrypt::MARKER_FILE), bytes).unwrap();
+            let j = fingerprint_journal(Phase::Activated);
+            write_journal(&root, &j).unwrap();
+            let journal_before = fs::read(root.join(JOURNAL_FILE)).unwrap();
+            assert_eq!(
+                reconcile_marker(&root, &j, &report, &keys, Some(&[0x73; 32])),
+                Err(*expected),
+                "{}",
+                String::from_utf8_lossy(bytes)
+            );
+            assert_eq!(fs::read(root.join(storecrypt::MARKER_FILE)).unwrap(), *bytes);
+            assert_eq!(fs::read(root.join(JOURNAL_FILE)).unwrap(), journal_before);
+            let _ = fs::remove_dir_all(&root);
+        }
+    }
+
+    #[test]
     fn cleanup_removes_only_the_inventoried_legacy_files() {
         let root = scratch("cleanup");
         let dest = root.join(GENERATIONS_DIR).join("gen-2");
@@ -1687,7 +1763,7 @@ mod tests {
     }
 
     #[test]
-    fn a_concurrent_second_client_refuses_the_reservation() {
+    fn an_in_process_reservation_refuses_a_second_quiesce() {
         let dir = scratch("quiesce-second-client");
         let id = crate::storeclose::path_id(&dir).unwrap();
         let first = crate::storeclose::reserve(id.clone(), 81).unwrap();
@@ -1818,8 +1894,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn an_unwritable_destination_parent_fails_the_copy_without_touching_the_source() {
-        use std::os::unix::fs::{MetadataExt, PermissionsExt};
-        if !cfg!(feature = "sqlcipher") || matches!(fs::metadata("/"), Ok(m) if m.uid() == 0) {
+        use std::os::unix::fs::PermissionsExt;
+        if !cfg!(feature = "sqlcipher") {
             return;
         }
         let root = scratch("copy-denied");
@@ -1828,6 +1904,13 @@ mod tests {
         fs::create_dir_all(&generations).unwrap();
         let before = tree_digest(&root);
         fs::set_permissions(&generations, fs::Permissions::from_mode(0o500)).unwrap();
+        let probe = generations.join(".write-probe");
+        if let Ok(file) = fs::File::create(&probe) {
+            drop(file);
+            let _ = fs::remove_file(&probe);
+            fs::set_permissions(&generations, fs::Permissions::from_mode(0o700)).unwrap();
+            return;
+        }
         let mut keys = BTreeMap::new();
         keys.insert(StoreKind::State, [0x51; 32]);
         let result = copy_generation(&root, "gen-2", &keys, &BTreeMap::new());
@@ -1839,7 +1922,7 @@ mod tests {
     }
 
     #[test]
-    fn a_stale_destination_and_a_live_reservation_refuse_without_any_write() {
+    fn a_stale_destination_and_an_in_process_reservation_refuse_without_any_write() {
         let root = scratch("refuse-no-writes");
         make_db(&root.join(STATE_DB), b"sentinel");
         fs::write(root.join(storecrypt::MARKER_FILE), marker_text("gen-1")).unwrap();
@@ -1903,6 +1986,216 @@ mod tests {
         assert_eq!(report.outcome, CleanupOutcome::NoOp);
         assert_eq!(load_journal(&root).unwrap().unwrap().phase, Phase::Complete);
         assert_eq!(fs::read(dest.join(STATE_DB)).unwrap(), b"new");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    fn assert_restart_admits_exactly_one_queue_item() {
+        let mut admission = MaintenanceAdmission::new();
+        admission.admit(WorkKind::Send, "restart-1").unwrap();
+        assert_eq!(admission.unsettled().len(), 1);
+        assert!(admission.settle(WorkKind::Send, "restart-1"));
+        admission.begin().unwrap();
+        assert_eq!(admission.admit(WorkKind::Send, "restart-2"), Err(RefuseWork::Maintenance));
+        assert!(admission.abort());
+        admission.admit(WorkKind::Send, "restart-2").unwrap();
+        assert_eq!(admission.unsettled().len(), 1);
+    }
+
+    fn run_crash_child(mode: &str, root: &Path) {
+        use std::process::{Command, Stdio};
+        let exact = format!(
+            "{}::migration_crash_child_boundary",
+            module_path!().split_once("::").expect("crate path").1
+        );
+        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let log_path = std::env::temp_dir().join(format!(
+            "lightning-storemigrate-child-{mode}-{}-{stamp}.log",
+            std::process::id()
+        ));
+        let log = fs::File::create(&log_path).unwrap();
+        let status = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", exact.as_str(), "--test-threads=1"])
+            .env("LIGHTNING_STOREMIGRATE_CRASH_MODE", mode)
+            .env("LIGHTNING_STOREMIGRATE_CRASH_ROOT", root)
+            .stdout(Stdio::from(log.try_clone().unwrap()))
+            .stderr(Stdio::from(log))
+            .status()
+            .unwrap();
+        assert!(
+            status.success(),
+            "crash child {mode} failed: {}",
+            fs::read_to_string(&log_path).unwrap_or_default()
+        );
+        let _ = fs::remove_file(&log_path);
+    }
+
+    #[test]
+    fn migration_crash_child_boundary() {
+        let Ok(mode) = std::env::var("LIGHTNING_STOREMIGRATE_CRASH_MODE") else { return };
+        let root = PathBuf::from(std::env::var("LIGHTNING_STOREMIGRATE_CRASH_ROOT").unwrap());
+        match mode.as_str() {
+            "planned" => {
+                let j = Journal::begin("acct-1", "op-1", "gen-1", "gen-2").unwrap();
+                write_journal(&root, &j).unwrap();
+            }
+            "copied" | "verified" => {
+                let mut j = Journal::begin("acct-1", "op-1", "gen-1", "gen-2").unwrap();
+                j.apply("op-1", Event::RecordKeyFingerprint(FINGERPRINT.to_owned())).unwrap();
+                j.apply("op-1", Event::Copied).unwrap();
+                if mode == "verified" {
+                    j.apply("op-1", Event::Verified).unwrap();
+                }
+                write_journal(&root, &j).unwrap();
+            }
+            "activated" => {
+                let mut j = fingerprint_journal(Phase::Verified);
+                j.apply("op-1", Event::Activated).unwrap();
+                write_journal(&root, &j).unwrap();
+            }
+            "activate-switch-failure" => {
+                let report = activation_report();
+                let mut j = fingerprint_journal(Phase::Verified);
+                let _ = activate(&root, &mut j, "op-1", &report, &BTreeMap::new(), Some(&[0x73; 32]));
+            }
+            "copied-generation" => {
+                let mut keys = BTreeMap::new();
+                keys.insert(StoreKind::State, [0x51; 32]);
+                copy_generation(&root, "gen-2", &keys, &BTreeMap::new()).unwrap();
+                let mut j = Journal::begin("acct-1", "op-1", "gen-1", "gen-2").unwrap();
+                j.apply("op-1", Event::RecordKeyFingerprint(FINGERPRINT.to_owned())).unwrap();
+                j.apply("op-1", Event::Copied).unwrap();
+                write_journal(&root, &j).unwrap();
+            }
+            "cleanup-partial" => {
+                fs::create_dir_all(root.join(format!("{STATE_DB}-wal"))).unwrap();
+                let mut j = fingerprint_journal(Phase::Activated);
+                write_journal(&root, &j).unwrap();
+                let report = cleanup_retired(&root, &mut j, "op-1", &[STATE_DB.to_owned()]).unwrap();
+                assert_eq!(report.outcome, CleanupOutcome::Partial);
+            }
+            other => panic!("unknown crash child mode {other}"),
+        }
+        std::process::exit(0);
+    }
+
+    #[test]
+    fn crash_child_processes_restart_at_every_boundary_to_one_generation() {
+        let report = activation_report();
+        let mut keys = BTreeMap::new();
+        keys.insert(StoreKind::State, [0x71; 32]);
+        keys.insert(StoreKind::Crypto, [0x72; 32]);
+        let cases: &[(&str, Phase, bool)] = &[
+            ("planned", Phase::Planned, false),
+            ("copied", Phase::Copied, false),
+            ("verified", Phase::Verified, false),
+            ("activated", Phase::Activated, true),
+            ("activate-switch-failure", Phase::Activated, true),
+        ];
+        for (mode, phase, activates) in cases {
+            let root = scratch("crash-child");
+            let dest = root.join(GENERATIONS_DIR).join("gen-2");
+            fs::create_dir_all(&dest).unwrap();
+            fs::write(root.join(STATE_DB), b"old-state").unwrap();
+            fs::write(dest.join(STATE_DB), b"new-state").unwrap();
+            let marker_before = marker_text("gen-1");
+            fs::write(root.join(storecrypt::MARKER_FILE), &marker_before).unwrap();
+            run_crash_child(mode, &root);
+            let loaded = load_journal(&root).unwrap().unwrap();
+            assert_eq!(loaded.phase, *phase, "{mode}");
+            if *activates {
+                assert_eq!(
+                    fs::read_to_string(root.join(storecrypt::MARKER_FILE)).unwrap(),
+                    marker_before,
+                    "{mode} the switch did not happen in the child"
+                );
+                assert_eq!(
+                    restart_action(Some(&loaded), "gen-1"),
+                    Ok(Restart::Authoritative { generation: "gen-2".to_owned() }),
+                    "{mode}"
+                );
+                assert!(reconcile_marker(&root, &loaded, &report, &keys, Some(&[0x73; 32])).unwrap(), "{mode}");
+                assert!(!reconcile_marker(&root, &loaded, &report, &keys, Some(&[0x73; 32])).unwrap(), "{mode}");
+                let marker = storecrypt::parse_marker(
+                    &fs::read(root.join(storecrypt::MARKER_FILE)).unwrap(),
+                )
+                .unwrap();
+                assert_eq!(marker.active_generation, "gen-2", "{mode}");
+                fs::write(dest.join(STATE_DB), b"post-activation-write").unwrap();
+                assert!(!reconcile_marker(&root, &loaded, &report, &keys, Some(&[0x73; 32])).unwrap(), "{mode}");
+                assert_eq!(fs::read(dest.join(STATE_DB)).unwrap(), b"post-activation-write", "{mode}");
+            } else {
+                assert_eq!(
+                    restart_action(Some(&loaded), "gen-1"),
+                    Ok(Restart::Authoritative { generation: "gen-1".to_owned() }),
+                    "{mode}"
+                );
+                assert_eq!(
+                    restart_action(Some(&loaded), "gen-2"),
+                    Err(Refuse::InconsistentRouting),
+                    "{mode}"
+                );
+                assert!(!reconcile_marker(&root, &loaded, &report, &keys, Some(&[0x73; 32])).unwrap(), "{mode}");
+                assert_eq!(
+                    fs::read_to_string(root.join(storecrypt::MARKER_FILE)).unwrap(),
+                    marker_before,
+                    "{mode}"
+                );
+                assert_eq!(fs::read(root.join(STATE_DB)).unwrap(), b"old-state", "{mode}");
+            }
+            assert_restart_admits_exactly_one_queue_item();
+            let _ = fs::remove_dir_all(&root);
+        }
+
+        if cfg!(feature = "sqlcipher") {
+            let root = scratch("crash-child-copy");
+            make_db(&root.join(STATE_DB), b"sentinel");
+            let marker_before = marker_text("gen-1");
+            fs::write(root.join(storecrypt::MARKER_FILE), &marker_before).unwrap();
+            let source_before = fs::read(root.join(STATE_DB)).unwrap();
+            run_crash_child("copied-generation", &root);
+            let loaded = load_journal(&root).unwrap().unwrap();
+            assert_eq!(loaded.phase, Phase::Copied);
+            let dest_state = root.join(GENERATIONS_DIR).join("gen-2").join(STATE_DB);
+            assert!(dest_state.exists());
+            assert!(!fs::read(&dest_state).unwrap().starts_with(b"SQLite format 3\0"));
+            assert_eq!(fs::read(root.join(STATE_DB)).unwrap(), source_before);
+            assert_eq!(
+                restart_action(Some(&loaded), "gen-1"),
+                Ok(Restart::Authoritative { generation: "gen-1".to_owned() })
+            );
+            assert!(!reconcile_marker(&root, &loaded, &report, &keys, Some(&[0x73; 32])).unwrap());
+            assert_eq!(
+                fs::read_to_string(root.join(storecrypt::MARKER_FILE)).unwrap(),
+                marker_before
+            );
+            assert_restart_admits_exactly_one_queue_item();
+            let _ = fs::remove_dir_all(&root);
+        }
+
+        let root = scratch("crash-child-cleanup");
+        let dest = root.join(GENERATIONS_DIR).join("gen-2");
+        fs::create_dir_all(&dest).unwrap();
+        fs::write(dest.join(STATE_DB), b"new").unwrap();
+        fs::write(root.join(STATE_DB), b"old").unwrap();
+        fs::write(root.join(storecrypt::MARKER_FILE), marker_text("gen-1")).unwrap();
+        run_crash_child("cleanup-partial", &root);
+        let mut loaded = load_journal(&root).unwrap().unwrap();
+        assert_eq!(loaded.phase, Phase::CleanupPending);
+        assert_eq!(
+            restart_action(Some(&loaded), "gen-1"),
+            Ok(Restart::CleanupPending {
+                generation: "gen-2".to_owned(),
+                retired: "gen-1".to_owned()
+            })
+        );
+        assert!(reconcile_marker(&root, &loaded, &report, &keys, Some(&[0x73; 32])).unwrap());
+        assert_eq!(fs::read(dest.join(STATE_DB)).unwrap(), b"new");
+        fs::remove_dir_all(root.join(format!("{STATE_DB}-wal"))).unwrap();
+        let report = cleanup_retired(&root, &mut loaded, "op-1", &[STATE_DB.to_owned()]).unwrap();
+        assert_eq!(report.outcome, CleanupOutcome::NoOp);
+        assert_eq!(load_journal(&root).unwrap().unwrap().phase, Phase::Complete);
+        assert_eq!(fs::read(dest.join(STATE_DB)).unwrap(), b"new");
+        assert_restart_admits_exactly_one_queue_item();
         let _ = fs::remove_dir_all(&root);
     }
 }
