@@ -67,6 +67,10 @@ private Q_SLOTS:
         });
         int nextId = 0;
         for (int page = 0; page < 200; ++page) {
+            // The producer only advances while the sink has room, like the
+            // bounded walk queue upstream of it.
+            for (int guard = 0; guard < 10000 && sink.queuedBytes() > 32 * 1024; ++guard)
+                sink.drain();
             const bool done = page == 199;
             QVERIFY2(sink.acceptPage(7, 3, QStringLiteral("!a:x"), pageOf(nextId, 10),
                                      0, done, done ? QStringLiteral("history_end") : QString(), 0),
@@ -74,6 +78,8 @@ private Q_SLOTS:
             nextId += 10;
             sink.drain();
         }
+        for (int guard = 0; guard < 100000 && sink.waitingForDrain(); ++guard)
+            sink.drain();
         QVERIFY(sink.finish());
         QCOMPARE(sink.maxQueuedBytesObserved() <= 64 * 1024, true);
         QCOMPARE(sink.emittedCount(), 2000);

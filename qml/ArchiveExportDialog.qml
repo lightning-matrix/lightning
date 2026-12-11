@@ -474,8 +474,8 @@ AppDialog {
                 color: AppTheme.stormTextMuted
                 font.pixelSize: AppTheme.textMeta
                 text: root.exporter
-                      ? qsTr("%n room(s) exported. %1 media omitted, %2 media failed.",
-                              "", root.exporter.roomsCompleted)
+                      ? qsTr("%1 room(s) exported. %2 media omitted, %3 media failed.")
+                            .arg(root.exporter.roomsCompleted)
                             .arg(root.exporter.mediaOmitted)
                             .arg(root.exporter.mediaFailed)
                       : ""

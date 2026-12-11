@@ -90,14 +90,34 @@ private:
     FakeExporter *m_exporter;
 };
 
+const char *kDialogWindow = R"(
+import QtQuick
+import QtQuick.Window
+import MatrixClient
+Window {
+    width: 560
+    height: 720
+    visible: true
+    ArchiveExportDialog { id: archiveDialog }
+}
+)";
+
 QObject *loadDialog(QQmlApplicationEngine &engine)
 {
     QSignalSpy created(&engine, &QQmlApplicationEngine::objectCreated);
-    engine.loadFromModule(QStringLiteral("MatrixClient"),
-                          QStringLiteral("ArchiveExportDialog"));
+    engine.loadData(QByteArray(kDialogWindow),
+                    QUrl(QStringLiteral("file:///archive-dialog-window.qml")));
     if (created.isEmpty())
         created.wait(8000);
-    return engine.rootObjects().value(0);
+    QObject *window = engine.rootObjects().value(0);
+    QObject *dialog = window ? window->findChild<QObject *>(
+                                     QStringLiteral("archiveExportDialog"))
+                               : nullptr;
+    if (dialog) {
+        QMetaObject::invokeMethod(dialog, "openExport");
+        QTest::qWaitFor([dialog] { return dialog->property("visible").toBool(); }, 8000);
+    }
+    return dialog;
 }
 
 }

@@ -243,12 +243,12 @@ private Q_SLOTS:
         settle(50);
         QVERIFY(field->hasActiveFocus());
         for (QChar ch : QStringLiteral("hostile"))
-            QTest::keyClick(window, static_cast<Qt::Key>(ch.toUpper().unicode()));
+            QTest::keyClick(viewer, static_cast<Qt::Key>(ch.toUpper().unicode()));
         settle();
         QCOMPARE(app->archiveModel()->rowCount(), 1);
 
-        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
-        QTest::keyClick(window, Qt::Key_Backspace);
+        QTest::keyClick(viewer, Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(viewer, Qt::Key_Backspace);
         settle();
         QCOMPARE(app->archiveModel()->rowCount(), 5);
 

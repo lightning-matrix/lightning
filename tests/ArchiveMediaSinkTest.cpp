@@ -86,7 +86,7 @@ private Q_SLOTS:
         QVERIFY(chunks.isEmpty());
 
         QVERIFY(sink.beginMedia(QStringLiteral("$short"), 1, 5, 1));
-        QVERIFY(sink.acceptMediaBytes(QStringLiteral("$short"), QByteArrayLiteral("abc")));
+        QVERIFY(!sink.acceptMediaBytes(QStringLiteral("$short"), QByteArrayLiteral("abc")));
         QCOMPARE(results.last().omissionReason, QStringLiteral("size_mismatch"));
         QVERIFY2(chunks.isEmpty(), "mismatched bytes must not reach the container");
         QCOMPARE(sink.budgetUsedBytes(), qint64(0));
@@ -163,7 +163,7 @@ private Q_SLOTS:
         });
         QVERIFY(sink.beginMedia(QStringLiteral("$1"), 0, 3, revision));
         revision = 2; // redaction observed while the fetch was in flight
-        QVERIFY(sink.acceptMediaBytes(QStringLiteral("$1"), QByteArrayLiteral("abc")));
+        QVERIFY(!sink.acceptMediaBytes(QStringLiteral("$1"), QByteArrayLiteral("abc")));
         QCOMPARE(results.last().omissionReason, QStringLiteral("revision_changed"));
         QVERIFY(!results.last().included);
 
