@@ -6589,7 +6589,7 @@ private slots:
             { "protected", "protected", "Protected", "outside this protection" },
         };
         for (const Case &c : cases) {
-            m_controller->setStoreProtectionActualForTest(QStringLiteral(c.actual));
+            m_controller->setStoreProtectionActualForTest(QString::fromLatin1(c.actual));
             QCoreApplication::processEvents();
             QCOMPARE(m_controller->storeProtectionState(),
                      QString::fromLatin1(c.token));
