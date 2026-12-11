@@ -377,9 +377,19 @@ evidence table assigns each covered example to one group):
   side but are group (c) by mechanism: `mx_rust_cross_signing_action`,
   `mx_rust_set_display_name`, `mx_rust_set_own_avatar`/
   `clear_own_avatar` and `mx_rust_room_widget_write` (see group c).
-  These
-  rows get the full admission, single-settle, panic-settle and
-  bounded-delivery claims below. The logical key is
+  These rows get the admission, single-settle and panic-settle
+  claims below. The bounded-delivery claim (reservation becomes a
+  protected undelivered final) is narrower: it covers generic
+  envelopes and typed terminals routed through
+  `enqueue_terminal_routed` on the command lane, **not** typed
+  terminals a worker `enqueue`s on the session lane — several
+  group-(a) rows do the latter (`device_renamed`/
+  `backup_action_result`, `rust/src/lib.rs:5890,5983`;
+  `call_send_result`, `rust/src/calls.rs:290`; `rtc_session`,
+  `rust/src/rtc.rs:1433`), and those records remain evictable on
+  session-lane overflow even though their admission and
+  panic-settle (a generic envelope on the command lane) apply.
+  See [Bounded delivery](#bounded-delivery). The logical key is
   `(bridge, lifecycle, op_id)`; ids are never reused within a bridge
   lifetime, and a new bridge starts fresh
   (`setBridge`/`retireBridge`).
@@ -401,7 +411,8 @@ evidence table assigns each covered example to one group):
   settles it `Unknown`/non-`Won`, logs `rejected operation outcome`
   and returns (`RustSdkMatrixClient.cpp:6199`) — and the consumer
   sees nothing. The Rust reservation, panic-settle and
-  512-slot claims below apply to group (b); the Qt normalization
+  512-slot claims below apply to group (b) with the same
+  command-lane/session-lane split as group (a); the Qt normalization
   claims do not.
 - **(c) Qt-only rows** — `auth` and `export` families
   (`mx_rust_oauth_management_url`, `mx_rust_change_password`,
@@ -580,10 +591,36 @@ and b). The command lane invariant is
 `pending reservations + undelivered terminals <= COMMAND_QUEUE_CAP (512)`.
 Admission beyond the budget refuses the start synchronously with the
 busy path above, before anything mutates; a timeout or an
-indeterminate observation never frees the slot. Completion replaces
-the reservation with one undelivered final record; polling that
-record releases the slot (`release_consumed_terminal`), and a second
-final for the same op is dropped as a duplicate. Progress is
+indeterminate observation never frees the slot.
+
+What the reservation protects depends on the lane the terminal
+actually travels, audited per enqueue site:
+
+- **Protected (undelivered-final) path.** Generic exceptional
+  envelopes (`report_terminal`) and typed terminals routed through
+  `enqueue_terminal_routed` on the command lane (e.g.
+  `user_search_result`, `rust/src/rooms.rs:178`;
+  `event_cache_cleared`, `rust/src/aboutinfo.rs:448`) convert the
+  reservation into one undelivered final record
+  (`route_final`); polling that record releases the slot
+  (`release_consumed_terminal`), and a second final for the same op
+  is dropped as a duplicate.
+- **Session-lane typed terminals.** Many group-(a)/(b) workers
+  `enqueue` their typed result on the *session* lane instead
+  (`device_renamed`/`backup_action_result`,
+  `rust/src/lib.rs:5890,5983`; `call_send_result`,
+  `rust/src/calls.rs:290`; `rtc_session`, `rust/src/rtc.rs:1433`).
+  Admission and panic-settle still apply (a panic produces a
+  generic envelope on the protected path), but on normal completion
+  the spawn wrapper calls `finish_typed` +
+  `release_reserved_terminal` (`rust/src/opoutcome.rs:752`), which
+  releases the reservation immediately — the typed record itself
+  sits unreserved in the 4096-entry session lane
+  (`enqueue`, `rust/src/lib.rs:16379`) and **remains evictable on
+  session-lane overflow**. The resulting `queue_overflow` notice
+  settles nothing and fabricates no outcome for the evicted op.
+
+Progress is
 coalesced in separate bounded storage (`PROGRESS_CAP = 64` tracked
 ops) and can never evict a reserved final; legacy and progress floods
 evict only unreserved entries. Bulk payloads stay in their existing
@@ -594,7 +631,8 @@ leaves a mutation's outcome unknown, and reconciliation on restart
 goes through the SDK-owned job or server state — never by replaying
 a request or persisting plaintext copies of it.
 
-Group (c) (`auth`/`export`) is outside this invariant: its typed
+Group (c) (`auth`/`export` plus the `identity`/`room_widgets`
+exceptions named in Scope) is outside this invariant: its typed
 terminals ride the session lane (`enqueue`, cap 4096) with no
 reservation, so a session-lane overflow can evict an undelivered
 terminal and a panic produces none. Group (c) consumers get their
