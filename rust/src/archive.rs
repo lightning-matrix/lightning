@@ -932,6 +932,139 @@ mod tests {
     }
 
     #[test]
+    fn truncation_at_sampled_prefixes_never_decrypts() {
+        let ciphertext = build();
+        let lengths: Vec<usize> = (0..ciphertext.len())
+            .step_by(211)
+            .chain([ciphertext.len() - 1, ciphertext.len() - 16])
+            .collect();
+        for len in lengths {
+            assert!(
+                decrypt_all(&ciphertext[..len]).is_err(),
+                "prefix of {len} bytes must not open"
+            );
+        }
+    }
+
+    #[test]
+    fn tampered_ciphertext_bytes_never_decrypt() {
+        let mut ciphertext = build();
+        for offset in [0usize, 40, 200, 400] {
+            if offset >= ciphertext.len() {
+                continue;
+            }
+            let original = ciphertext[offset];
+            ciphertext[offset] ^= 0xff;
+            assert!(
+                decrypt_all(&ciphertext).is_err(),
+                "tamper at {offset} must not open"
+            );
+            ciphertext[offset] = original;
+        }
+        assert!(decrypt_all(&ciphertext).is_ok());
+    }
+
+    #[test]
+    fn oversized_media_chunk_is_rejected_and_writer_stays_consistent() {
+        let mut writer = ArchiveWriter::begin(
+            SecretString::from(PASS.to_owned()),
+            &binding(),
+            &format_json(),
+            Vec::new(),
+        )
+        .unwrap();
+        let declared = (MAX_MEDIA_CHUNK_BYTES + 16) as u64;
+        writer.begin_media(0, declared).unwrap();
+        let big = vec![b'a'; MAX_MEDIA_CHUNK_BYTES + 1];
+        assert!(matches!(
+            writer.feed_media(&big),
+            Err(ArchiveWriteError::Invalid(_))
+        ));
+        let exact = vec![b'b'; MAX_MEDIA_CHUNK_BYTES];
+        writer.feed_media(&exact).unwrap();
+        let rest = vec![b'c'; 16];
+        writer.feed_media(&rest).unwrap();
+        writer.finish_media().unwrap();
+        let (out, entries) = writer.finish(json!({})).unwrap();
+        assert!(entries.iter().any(|entry| entry.name == "media/0.bin"));
+        assert!(decrypt_all(&out).is_ok());
+    }
+
+    #[test]
+    fn abort_with_media_in_progress_joins_cleanly() {
+        let mut writer = ArchiveWriter::begin(
+            SecretString::from(PASS.to_owned()),
+            &binding(),
+            &format_json(),
+            Vec::new(),
+        )
+        .unwrap();
+        writer.begin_media(0, 100).unwrap();
+        writer.feed_media(b"partial").unwrap();
+        writer.abort();
+    }
+
+    #[test]
+    fn record_at_exact_size_bound_is_accepted() {
+        let overhead = record("").len();
+        let body = "a".repeat(MAX_RECORD_BYTES - overhead);
+        let line = record(&body);
+        assert_eq!(line.len(), MAX_RECORD_BYTES);
+        let mut writer = ArchiveWriter::begin(
+            SecretString::from(PASS.to_owned()),
+            &binding(),
+            &format_json(),
+            Vec::new(),
+        )
+        .unwrap();
+        writer.write_record(0, &line).unwrap();
+        let (out, _entries) = writer.finish(json!({})).unwrap();
+        let plain = decrypt_all(&out).unwrap();
+        let entries = tar_entries(&plain);
+        assert_eq!(entries[1].1.len(), MAX_RECORD_BYTES + 1);
+    }
+
+    #[test]
+    fn reader_rejects_archive_whose_body_changed_after_manifest() {
+        if !cfg!(feature = "sqlcipher") {
+            return;
+        }
+        let ciphertext = build();
+        let mut plain = decrypt_all(&ciphertext).unwrap();
+        let at = plain
+            .windows(16)
+            .position(|window| window == b"hello archive")
+            .expect("record body inside the tar payload");
+        plain[at] = b'H';
+        let mut reencrypted = Vec::new();
+        secretenvelope::encrypt(
+            SecretString::from(PASS.to_owned()),
+            &binding(),
+            Cursor::new(&plain),
+            &mut reencrypted,
+        )
+        .unwrap();
+        let dir = std::env::temp_dir().join(format!(
+            "lightning-archive22-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let archive_path = dir.join("tampered.age");
+        std::fs::write(&archive_path, &reencrypted).unwrap();
+        let key_hex = "2222222222222222222222222222222222222222222222222222222222222222";
+        let result = crate::archiveindex::open_index(
+            &archive_path,
+            PASS,
+            key_hex,
+            &dir.join("scratch"),
+            &std::sync::atomic::AtomicBool::new(false),
+        );
+        assert!(result.is_err(), "digest mismatch must not open a viewer");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn large_media_streams_and_digests_match() {
         let payload: Vec<u8> = (0..5 * 1024 * 1024).map(|i| (i % 251) as u8).collect();
         let mut writer = ArchiveWriter::begin(

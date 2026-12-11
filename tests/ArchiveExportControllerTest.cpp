@@ -414,6 +414,58 @@ private Q_SLOTS:
         controller.cancel();
     }
 
+    void failedExportLeavesNoPlaintextSentinelInScratch()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString target = dir.filePath(QStringLiteral("archive.age"));
+        FakeClient client;
+        client.failFinish = true;
+        ArchiveExportController controller;
+        controller.setClient(&client);
+        QSignalSpy finished(&controller, &ArchiveExportController::finished);
+
+        auto request = requestFor(target, false);
+        request.rooms = request.rooms.mid(0, 1);
+        QVERIFY2(controller.startExport(request).isEmpty(), "export did not start");
+        client.emitPage({ row(QStringLiteral("$1"), QStringLiteral("text"), 10,
+                              QStringLiteral("SENTINEL-PRIVATE-9173")) },
+                        true);
+        QCOMPARE(finished.count(), 1);
+        QVERIFY(!finished.takeFirst().at(0).toBool());
+
+        QCOMPARE(dirEntries(dir), QStringList());
+    }
+
+    void cancelAtPublishingStageLeavesNoTempFile()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString target = dir.filePath(QStringLiteral("archive.age"));
+        QVERIFY(writeSentinel(target));
+        FakeClient client;
+        ArchiveExportController controller;
+        controller.setClient(&client);
+        controller.setRenameHookForTest(
+            [&controller](const QString &, const QString &) {
+                controller.cancel();
+                return false;
+            });
+        QSignalSpy finished(&controller, &ArchiveExportController::finished);
+
+        auto request = requestFor(target, false);
+        request.rooms = request.rooms.mid(0, 1);
+        request.overwriteConsent = true;
+        QVERIFY2(controller.startExport(request).isEmpty(), "export did not start");
+        client.emitPage({ row(QStringLiteral("$1"), QStringLiteral("text"), 10) }, true);
+
+        // The hook's cancel settles the export; the rename refusal must not
+        // settle a second time or leave the staging file behind.
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(readAll(target), QStringLiteral("prior-archive-sentinel"));
+        QCOMPARE(dirEntries(dir), QStringList{ QStringLiteral("archive.age") });
+    }
+
     void failedMediaFetchIsCountedAndExportStillSucceeds()
     {
         QTemporaryDir dir;
