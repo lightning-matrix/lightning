@@ -9377,6 +9377,12 @@ void AppController::startOwnVerification()
 #endif
 }
 
+void AppController::republishIdentityWarnings()
+{
+    if (m_client)
+        m_client->republishIdentityWarnings();
+}
+
 bool AppController::pinIdentityWarning(const QString &roomId,
                                        const QString &userId,
                                        const QString &expectedFingerprint)

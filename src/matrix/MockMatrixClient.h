@@ -804,6 +804,8 @@ public:
                                      const QString &expectedFingerprint,
                                      quint64 expectedLifecycle) override;
     quint64 startUserVerification(const QString &userId) override;
+    void republishIdentityWarnings() override;
+    int identityRepublishCalls = 0;
     QStringList identityActionUsers;
     QStringList identityActionFingerprints;
     QStringList startedVerifications;

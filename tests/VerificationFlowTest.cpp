@@ -473,6 +473,15 @@ private Q_SLOTS:
                  QStringLiteral("network"));
     }
 
+    void republishAsksTheClientToRefreshWarnedIdentities()
+    {
+        AppController app(AppController::MockBackend);
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        app.republishIdentityWarnings();
+        QCOMPARE(mock->identityRepublishCalls, 1);
+    }
+
     void otherUserStartRefusesWhenItCannotStart()
     {
 #ifndef ENABLE_RUST_SDK_BACKEND

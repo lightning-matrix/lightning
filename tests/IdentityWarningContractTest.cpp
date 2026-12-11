@@ -46,6 +46,9 @@ private Q_SLOTS:
                  "the reviewed fingerprint is captured when the dialog opens");
         QVERIFY2(d.contains(QStringLiteral("!changedAgain")),
                  "actions disable when the identity changed again");
+        QVERIFY2(d.contains(QStringLiteral("app.republishIdentityWarnings()"))
+                     && d.contains(QStringLiteral("Timer { interval: 15000")),
+                 "the open dialog refetches warned identities");
     }
 
     void verificationStartsOnlyAfterTheDmConsent()
@@ -61,6 +64,10 @@ private Q_SLOTS:
         QCOMPARE(p.count(QStringLiteral("startUserVerification(")), 1);
         QVERIFY2(p.contains(QStringLiteral("verifyConsent = true")),
                  "the profile arms consent explicitly, never on open");
+        QVERIFY2(p.contains(QStringLiteral("!root.verificationLive")),
+                 "verify actions disable only while a flow is live");
+        QVERIFY2(!p.contains(QStringLiteral("!app.verificationActive")),
+                 "a terminal flow id must not keep verify disabled");
         QVERIFY2(p.contains(QStringLiteral("profileTrustSection")),
                  "the profile carries a trust section");
     }

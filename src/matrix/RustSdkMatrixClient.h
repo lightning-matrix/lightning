@@ -506,6 +506,7 @@ public:
                                      const QString &expectedFingerprint,
                                      quint64 expectedLifecycle) override;
     quint64 startUserVerification(const QString &userId) override;
+    void republishIdentityWarnings() override;
     quint64 fetchMemberJoinDate(const QString &roomId,
                                 const QString &userId) override;
     bool supportsUrlPreview() const override { return true; }

@@ -60,10 +60,20 @@ Popup {
         }
     }
 
-    onOpened: root.captureReviewed()
+    onOpened: {
+        root.captureReviewed()
+        app.republishIdentityWarnings()
+    }
     onClosed: {
         root.verifyForUserId = "";
         root.withdrawForUserId = "";
+    }
+
+    Timer {
+        interval: 15000
+        repeat: true
+        running: root.visible
+        onTriggered: app.republishIdentityWarnings()
     }
 
     Connections {

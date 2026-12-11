@@ -4317,6 +4317,11 @@ quint64 MockMatrixClient::startUserVerification(const QString &userId)
     return ++mockIdentityActionOp;
 }
 
+void MockMatrixClient::republishIdentityWarnings()
+{
+    ++identityRepublishCalls;
+}
+
 quint64 MockMatrixClient::writeRoomWidget(const QString &roomId,
                                           const QString &widgetId,
                                           const QString &contentJson)

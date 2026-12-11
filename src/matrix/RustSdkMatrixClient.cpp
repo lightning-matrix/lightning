@@ -10568,6 +10568,16 @@ quint64 RustSdkMatrixClient::startUserVerification(const QString &userId)
     return opId;
 }
 
+void RustSdkMatrixClient::republishIdentityWarnings()
+{
+    if (!m_rustHandle || !m_loggedIn)
+        return;
+    const QString result =
+        takeRustString(mx_rust_republish_identity_warnings(m_rustHandle));
+    if (!result.isEmpty())
+        qCWarning(lcRust) << "identity warning republish rejected";
+}
+
 quint64 RustSdkMatrixClient::fetchMutualRooms(const QString &userId)
 {
     if (!m_rustHandle || !m_loggedIn || userId.isEmpty())

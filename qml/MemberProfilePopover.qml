@@ -85,6 +85,11 @@ Popup {
 
     property int identityTick: 0
     property bool verifyConsent: false
+    readonly property bool verificationLive:
+        app.verificationFlowId.length > 0
+        && app.verificationState !== "done"
+        && app.verificationState !== "cancelled"
+        && !app.verificationState.startsWith("failed")
     readonly property string identityWarningKind: {
         var _ = root.identityTick;
         return !root.isOwn && root.userId.length > 0 && pane
@@ -1177,7 +1182,7 @@ Popup {
                         size: "sm"
                         storm: true
                         kind: "primary"
-                        enabled: !app.verificationActive
+                        enabled: !root.verificationLive
                                  && app.verificationState !== "starting"
                         onClicked: root.verifyConsent = true
                     }
@@ -1189,6 +1194,8 @@ Popup {
                         size: "sm"
                         storm: true
                         kind: "primary"
+                        enabled: !root.verificationLive
+                                 && app.verificationState !== "starting"
                         onClicked: {
                             var target = root.userId;
                             root.verifyConsent = false;

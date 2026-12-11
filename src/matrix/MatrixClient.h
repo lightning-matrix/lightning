@@ -825,6 +825,10 @@ public:
     // Rust. The flow itself arrives via the verification signals.
     virtual quint64 startUserVerification(const QString &userId)
     { Q_UNUSED(userId); return 0; }
+    // Ask the backend to refetch warned users' identities and republish
+    // warning state from fresh SDK facts. Fire-and-forget; results arrive
+    // only as identity_warnings events. Never promotes trust locally.
+    virtual void republishIdentityWarnings() {}
     virtual quint64 fetchMemberJoinDate(const QString &roomId,
                                         const QString &userId)
     { Q_UNUSED(roomId); Q_UNUSED(userId); return 0; }

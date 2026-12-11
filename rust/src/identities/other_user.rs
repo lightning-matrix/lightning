@@ -158,6 +158,7 @@ pub(crate) fn start(
 
     let timelines = Arc::clone(&bridge.timelines);
     let identities = Arc::clone(&bridge.identities);
+    let identity_epoch = identities.lifecycle();
     let events = Arc::clone(&bridge.events);
     let request_slot = Arc::clone(&bridge.active_request);
     let sas_slot = Arc::clone(&bridge.active_sas);
@@ -353,7 +354,7 @@ pub(crate) fn start(
             && starts.attempt.load(Ordering::SeqCst) == attempt
         {
             crate::identities::republish_after_verification(
-                &client, &identities, &events, &target,
+                &client, &identities, &events, &target, identity_epoch,
             )
             .await;
         }

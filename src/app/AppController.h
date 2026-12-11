@@ -1141,6 +1141,10 @@ public:
     // Explicit other-user verification after the caller explained the
     // possible DM side effect. Opening a profile never calls this.
     Q_INVOKABLE bool startUserVerification(const QString &userId);
+    // Ask the backend to refetch warned users and republish warning state
+    // from fresh SDK facts. Results arrive only as identity_warnings;
+    // this never promotes trust locally.
+    Q_INVOKABLE void republishIdentityWarnings();
 
     Q_INVOKABLE void requestEncryptionKeys();
 
