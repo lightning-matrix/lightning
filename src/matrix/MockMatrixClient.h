@@ -2,6 +2,7 @@
 
 #include "matrix/MatrixClient.h"
 
+#include <functional>
 #include <tuple>
 #include <utility>
 #include <QHash>
@@ -20,6 +21,7 @@ class MockMatrixClient : public MatrixClient
     Q_PROPERTY(int roomTextSends MEMBER m_roomTextSends)
     Q_PROPERTY(int roomAttachmentCalls MEMBER m_roomAttachmentCalls)
     Q_PROPERTY(int threadVoiceCalls MEMBER m_threadVoiceCalls)
+    Q_PROPERTY(int roomVoiceCalls MEMBER m_roomVoiceCalls)
 public:
     explicit MockMatrixClient(QObject *parent = nullptr);
 
@@ -119,14 +121,24 @@ public:
     void setRoomSuccessorForTest(const QString &roomId,
                                  const QString &successorRoomId);
     QString lastSentBodyForTest() const { return m_lastSentBody; }
+    int roomTextSendsForTest() const { return m_roomTextSends; }
     QStringList lastMentionIdsForTest() const { return m_lastMentionIds; }
     bool supportsThreadTimelines() const override { return true; }
     void openThread(const QString &roomId, const QString &rootEventId) override;
     void closeThread() override;
     int maxRoomViews() const override { return m_maxRoomViewsForTest; }
     void setMaxRoomViewsForTest(int count) { m_maxRoomViewsForTest = count; }
+    bool initialSyncDone() const override { return m_initialSyncDone; }
+    void setInitialSyncDoneForTest(bool done)
+    {
+        if (m_initialSyncDone == done)
+            return;
+        m_initialSyncDone = done;
+        Q_EMIT initialSyncDoneChanged();
+    }
     bool openRoomView(const QString &roomId) override;
     void closeRoomView(const QString &roomId) override;
+    void closeRoomTimeline() override;
     bool openThreadView(const QString &roomId, const QString &rootEventId) override;
     void closeThreadView(const QString &roomId, const QString &rootEventId) override;
     QStringList openRoomViews() const override { return m_openRoomViews; }
@@ -134,9 +146,11 @@ public:
     {
         m_roomViewOpens = m_roomViewCloses = 0;
         m_threadViewOpens = m_threadViewCloses = 0;
+        m_roomTimelineCloses = 0;
     }
     int roomViewOpensForTest() const { return m_roomViewOpens; }
     int roomViewClosesForTest() const { return m_roomViewCloses; }
+    int roomTimelineClosesForTest() const { return m_roomTimelineCloses; }
     int threadViewOpensForTest() const { return m_threadViewOpens; }
     int threadViewClosesForTest() const { return m_threadViewCloses; }
     QStringList openThreadViewsForTest() const
@@ -150,6 +164,15 @@ public:
     { m_threadRepliesInLive = inLive; }
     void setUnthreadedReadReceipts(bool on) override
     { m_unthreadedReadReceipts = on; }
+    quint64 sendVoiceMessage(const QString &roomId, const QString &localPath,
+                             const QString &mime, qint64 durationMs,
+                             const QList<int> &waveform,
+                             const QString &replyToEventId) override;
+    void sendSticker(const QString &roomId, const QString &rootId,
+                     const QString &url, const QString &body,
+                     const QString &mimetype, quint64 width,
+                     quint64 height, quint64 size,
+                     const QString &replyToEventId) override;
     quint64 sendThreadVoiceMessage(const QString &roomId,
                                    const QString &rootEventId,
                                    const QString &localPath,
@@ -258,6 +281,7 @@ public:
     bool supportsThreadList() const override { return true; }
     void openThreadList(const QString &roomId) override;
     void closeThreadList() override;
+    QString threadListRoom() const override { return m_openThreadListRoom; }
     void paginateThreadList(const QString &roomId) override;
     void markThreadRead(const QString &roomId, const QString &rootEventId,
                         quint64 opId) override
@@ -278,6 +302,19 @@ public:
         }
         Q_EMIT roomsChanged();
     }
+    void removeRoomForTest(const QString &roomId)
+    {
+        m_rooms.removeIf([&roomId](const RoomInfo &room) { return room.id == roomId; });
+        Q_EMIT roomsChanged();
+    }
+    void setRoomNameForTest(const QString &roomId, const QString &name)
+    {
+        for (auto &r : m_rooms) {
+            if (r.id == roomId)
+                r.name = name;
+        }
+        Q_EMIT roomsChanged();
+    }
     void addRoomForTest(const QString &roomId,
                         RoomInfo::Membership membership = RoomInfo::Joined)
     {
@@ -286,6 +323,17 @@ public:
         room.name = roomId;
         room.membership = membership;
         m_rooms.append(room);
+        Q_EMIT roomsChanged();
+    }
+    void setRoomEncryptedForTest(const QString &roomId, bool encrypted,
+                                 bool known = true)
+    {
+        for (auto &r : m_rooms) {
+            if (r.id == roomId) {
+                r.encrypted = encrypted;
+                r.encryptionKnown = known;
+            }
+        }
         Q_EMIT roomsChanged();
     }
     void setRoomAvatarForTest(const QString &roomId, const QString &mxc)
@@ -351,6 +399,15 @@ public:
                         const QString &key) override;
     void sendTyping(const QString &roomId, bool isTyping, int timeoutMs) override;
     void sendReadReceipt(const QString &roomId, const QString &eventId) override;
+    void setFullyReadMarker(const QString &roomId,
+                            const QString &eventId) override;
+    int readReceiptsSentForTest() const { return m_readReceiptsSent; }
+    int fullyReadMarkersForTest() const { return m_fullyReadMarkers; }
+    void resetReceiptCountersForTest()
+    {
+        m_readReceiptsSent = 0;
+        m_fullyReadMarkers = 0;
+    }
     void sendImage(const QString &roomId, const QString &localPath) override;
     void sendFile(const QString &roomId, const QString &localPath) override;
 
@@ -441,6 +498,7 @@ private:
     int m_roomTextSends = 0;
     int m_roomAttachmentCalls = 0;
     int m_threadVoiceCalls = 0;
+    int m_roomVoiceCalls = 0;
     int m_threadTextSends = 0;
     QString m_lastThreadSendRoot;
     int m_pollCreates = 0;
@@ -531,8 +589,12 @@ private:
     QHash<QString, quint64> m_openRoomViewGenerations;
     QHash<QString, int> m_openRoomViewRefs;
     int m_maxRoomViewsForTest = 4;
+    bool m_initialSyncDone = true;
+    int m_readReceiptsSent = 0;
+    int m_fullyReadMarkers = 0;
     int m_roomViewOpens = 0;
     int m_roomViewCloses = 0;
+    int m_roomTimelineCloses = 0;
     int m_threadViewOpens = 0;
     int m_threadViewCloses = 0;
     bool m_eventContextEnabled = false;
@@ -719,6 +781,12 @@ public:
     bool supportsEventReporting() const override { return true; }
     quint64 reportMessage(const QString &roomId, const QString &eventId,
                           const QString &reason) override;
+    bool supportsRoomReporting() const override { return mockRoomReportSupported; }
+    quint64 reportRoom(const QString &roomId, const QString &reason) override;
+    bool supportsUserReporting() const override { return mockUserReportSupported; }
+    quint64 reportUser(const QString &userId, const QString &reason) override;
+    void mockEmitReportSupportChanged() { Q_EMIT reportSupportChanged(); }
+    void releaseHeldReportResultForTest();
 
     // ── Own profile. The mock answers both the write and the read-back the
     // account registry caches, so the surface is testable offline.
@@ -744,6 +812,13 @@ public:
     QString mockDeleteFailCategory;
     QString mockManagementUrl;
     QString mockReportFailCategory;
+    int mockReportCallCount = 0;
+    int mockIgnoreCallCount = 0;
+    QStringList mockReportReasons;
+    bool mockRoomReportSupported = true;
+    bool mockUserReportSupported = true;
+    bool mockHoldReportResultsForTest = false;
+    QList<std::function<void()>> m_heldReportResults;
     QStringList mockIgnoredUsers;
     // The mock account's push rules, in PushRulesSnapshot's shape; writes
     // follow the same command grammar as rust/src/pushrules.rs. A non-empty

@@ -8,6 +8,8 @@ Item {
     property int idleMs: 4000
     // A non-blinking block over the character at the caret (Vim Normal mode).
     property bool block: false
+    // The mode badge is hidden: the cursor also carries the accent colour.
+    property bool accent: false
     readonly property real blockWidth: {
         if (!root.block)
             return 0
@@ -33,7 +35,7 @@ Item {
             objectName: "idleCaretCursor"
             width: root.block ? root.blockWidth
                               : Math.max(1, Math.round(AppTheme.scaled(1.5)))
-            color: root.field.color
+            color: root.accent ? AppTheme.accent : root.field.color
             opacity: root.block ? 0.45 : 1
             property bool blinkOn: true
             visible: root.field.activeFocus

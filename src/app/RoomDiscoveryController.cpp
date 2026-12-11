@@ -58,9 +58,22 @@ bool RoomDiscoveryController::supported() const
 
 void RoomDiscoveryController::resolve(const QString &input)
 {
+    resolveInternal(input, {});
+}
+
+bool RoomDiscoveryController::resolveForLink(const QString &input,
+                                             const QString &request)
+{
+    return !request.isEmpty() && resolveInternal(input, request);
+}
+
+bool RoomDiscoveryController::resolveInternal(const QString &input,
+                                               const QString &request)
+{
     if (!supported())
-        return;
+        return false;
     m_resolved.clear();
+    m_resolveLinkRequest = request;
     const quint64 opId = m_client->resolveRoomTarget(input);
     if (opId == 0) {
         m_resolveOp = 0;
@@ -68,11 +81,18 @@ void RoomDiscoveryController::resolve(const QString &input)
         m_resolved.insert(QStringLiteral("category"),
                           QStringLiteral("invalid"));
         Q_EMIT resolveChanged();
-        return;
+        return true;
     }
     m_resolveOp = opId;
     m_resolveState = QStringLiteral("resolving");
     Q_EMIT resolveChanged();
+    return true;
+}
+
+void RoomDiscoveryController::cancelLinkResolution(const QString &request)
+{
+    if (!request.isEmpty() && request == m_resolveLinkRequest)
+        clearResolved();
 }
 
 void RoomDiscoveryController::clearResolved()
@@ -80,6 +100,7 @@ void RoomDiscoveryController::clearResolved()
     m_resolveOp = 0;
     m_resolveState = QStringLiteral("idle");
     m_resolved.clear();
+    m_resolveLinkRequest.clear();
     Q_EMIT resolveChanged();
 }
 
@@ -101,39 +122,74 @@ void RoomDiscoveryController::joinSpaceKeepingRoom(const QString &target,
     m_keepRoomOnJoin = m_joinOp != 0;
 }
 
-void RoomDiscoveryController::joinInternal(const QString &target,
+bool RoomDiscoveryController::joinForLink(const QString &request,
+                                          const QString &target,
+                                          const QStringList &via, bool isSpace)
+{
+    if (!supported() || busy() || request.isEmpty()
+        || request != m_resolveLinkRequest
+        || m_resolveState != QLatin1String("resolved"))
+        return false;
+    m_keepRoomOnJoin = false;
+    return joinInternal(target, via, isSpace, request);
+}
+
+bool RoomDiscoveryController::joinInternal(const QString &target,
                                            const QStringList &via,
-                                           bool isSpace)
+                                           bool isSpace, const QString &request)
 {
     const quint64 opId = m_client->joinRoomByIdOrAlias(target, via);
     if (opId == 0) {
         const QString message = describeJoinCategory(QStringLiteral("network"));
         setError(message);
-        Q_EMIT joinFailed(target, message);
-        return;
+        if (request.isEmpty())
+            Q_EMIT joinFailed(target, message);
+        return false;
     }
     m_joinOp = opId;
+    m_joinLinkRequest = request;
     m_joinTarget = target;
     m_awaitedIsSpace = isSpace;
     m_errorMessage.clear();
     Q_EMIT errorMessageChanged();
     Q_EMIT busyChanged();
+    return true;
 }
 
 void RoomDiscoveryController::knock(const QString &target,
                                     const QStringList &via,
                                     const QString &reason)
 {
+    knockInternal(target, via, reason, {});
+}
+
+bool RoomDiscoveryController::knockForLink(const QString &request,
+                                           const QString &target,
+                                           const QStringList &via,
+                                           const QString &reason)
+{
+    return !request.isEmpty() && request == m_resolveLinkRequest
+        && m_resolveState == QLatin1String("resolved")
+        && knockInternal(target, via, reason, request);
+}
+
+bool RoomDiscoveryController::knockInternal(const QString &target,
+                                             const QStringList &via,
+                                             const QString &reason,
+                                             const QString &request)
+{
     if (!supported() || busy() || m_knockOp != 0)
-        return;
+        return false;
     const quint64 opId = m_client->knockRoom(target, via, reason);
     if (opId == 0) {
         setError(describeJoinCategory(QStringLiteral("network")));
-        return;
+        return false;
     }
     m_knockOp = opId;
+    m_knockLinkRequest = request;
     m_errorMessage.clear();
     Q_EMIT errorMessageChanged();
+    return true;
 }
 
 void RoomDiscoveryController::cancelKnock(const QString &roomId)
@@ -224,20 +280,23 @@ void RoomDiscoveryController::onJoinFinished(quint64 opId, bool ok,
     if (!ok) {
         m_awaitedIsSpace = false;
         m_keepRoomOnJoin = false;
-        const QString target = m_joinTarget;
-        m_joinTarget.clear();
+        const QString target = std::exchange(m_joinTarget, {});
+        const QString request = std::exchange(m_joinLinkRequest, {});
+        if (!request.isEmpty() && request != m_resolveLinkRequest) {
+            Q_EMIT busyChanged();
+            return;
+        }
         const QString message = describeJoinCategory(category);
         if (category == QLatin1String("not_found")
+            && request == m_resolveLinkRequest
             && m_resolveState == QLatin1String("resolved")) {
-            m_resolveOp = 0;
-            m_resolveState = QStringLiteral("idle");
-            m_resolved.clear();
-            Q_EMIT resolveChanged();
+            clearResolved();
         }
         setError(message);
         // Emitted before busyChanged, so a consumer that releases ownership on
         // the busy edge still knows which join failed.
-        Q_EMIT joinFailed(target, message);
+        if (request.isEmpty())
+            Q_EMIT joinFailed(target, message);
         Q_EMIT busyChanged();
         return;
     }
@@ -252,6 +311,9 @@ void RoomDiscoveryController::onKnockFinished(quint64 opId, bool ok,
     if (opId == 0 || opId != m_knockOp)
         return;
     m_knockOp = 0;
+    const QString request = std::exchange(m_knockLinkRequest, {});
+    if (!request.isEmpty() && request != m_resolveLinkRequest)
+        return;
     if (!ok) {
         setError(describeJoinCategory(category));
         return;
@@ -328,8 +390,12 @@ void RoomDiscoveryController::onLoggedOut()
     m_resolveOp = 0;
     m_resolveState = QStringLiteral("idle");
     m_resolved.clear();
+    m_resolveLinkRequest.clear();
     m_joinOp = 0;
+    m_joinLinkRequest.clear();
+    m_joinTarget.clear();
     m_knockOp = 0;
+    m_knockLinkRequest.clear();
     m_cancelKnockOp = 0;
     m_waitingForRoom = false;
     m_awaitedIsSpace = false;
@@ -372,8 +438,12 @@ void RoomDiscoveryController::finishWaitForRoom()
     const bool keepRoom = m_keepRoomOnJoin;
     m_keepRoomOnJoin = false;
     m_roomWaitTimeout.stop();
+    const QString request = std::exchange(m_joinLinkRequest, {});
     Q_EMIT busyChanged();
-    if (isSpace && keepRoom)
+    // A cancelled link's join may still succeed, but it is never ordinary navigation.
+    if (!request.isEmpty())
+        Q_EMIT matrixLinkJoined(request, roomId, isSpace);
+    else if (isSpace && keepRoom)
         Q_EMIT spaceJoinedInPlace(roomId);
     else if (isSpace)
         Q_EMIT spaceJoined(roomId);

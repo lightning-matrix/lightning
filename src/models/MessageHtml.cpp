@@ -1809,10 +1809,17 @@ QString MessageHtml::markRoomMention(const QString &safeHtml,
                  || c == QLatin1Char('_') || c == QLatin1Char('-')
                  || c == QLatin1Char('.') || c == QLatin1Char('/'));
     };
-    const auto boundaryAfter = [](QChar c) {
-        return !(c.isLetterOrNumber() || c == QLatin1Char('_')
-                 || c == QLatin1Char('-') || c == QLatin1Char('.')
-                 || c == QLatin1Char(':'));
+    const auto boundaryAfter = [&safeHtml](qsizetype pos) {
+        if (pos >= safeHtml.size())
+            return true;
+        const QChar c = safeHtml.at(pos);
+        if (c.isLetterOrNumber() || c == QLatin1Char('_')
+            || c == QLatin1Char('-'))
+            return false;
+        if (c == QLatin1Char('.') || c == QLatin1Char(':'))
+            return pos + 1 >= safeHtml.size()
+                || !safeHtml.at(pos + 1).isLetterOrNumber();
+        return true;
     };
 
     QColor chip(color);
@@ -1861,8 +1868,7 @@ QString MessageHtml::markRoomMention(const QString &safeHtml,
             && QStringView(safeHtml).mid(i, kNeedle.size()) == kNeedle) {
             const QChar before = i > 0 ? safeHtml.at(i - 1) : QLatin1Char(' ');
             const qsizetype after = i + kNeedle.size();
-            const QChar next = after < n ? safeHtml.at(after) : QLatin1Char(' ');
-            if (boundaryBefore(before) && boundaryAfter(next)) {
+            if (boundaryBefore(before) && boundaryAfter(after)) {
                 out += open + kNeedle + close;
                 i = after;
                 continue;

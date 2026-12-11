@@ -93,6 +93,8 @@ public:
     void setPaneTarget(const QString &paneId, const QString &room,
                        const QString &threadRoot);
     void setThreadPanel(const QString &paneId, const QString &root, bool open);
+    void refreshAvailability();
+    void noteMembershipLoss(const QString &roomId, const QString &loss);
     Q_INVOKABLE void setRenderedPanes(const QStringList &paneIds);
     void setMainScreenShown(bool shown);
     void setPaneAtLatest(const QString &paneId, bool atLatest);
@@ -121,10 +123,15 @@ private:
         bool rendered = true;
         bool visible = false;
         bool atLatest = false;
+        bool threadFailed = false;
+        bool panelOwned = false;
         bool hydrating = false;
         QString threadRoot;
+        QString membershipLoss;
     };
 
+    void attachPane(ConversationPane *pane);
+    void evaluateAvailability(Entry &entry);
     void rebuildVisibility();
     void rebuildBackendViews();
     void syncThread(Entry &entry);
@@ -143,10 +150,15 @@ private:
     std::function<QString()> m_accountUserId;
     std::function<quint64()> m_accountGeneration;
     QString m_focusedId;
+    QSet<ConversationPane *> m_attached;
     QHash<QString, int> m_roomRefs;
     QSet<QString> m_openRooms;
     QString m_pendingSingleOpen;
     int m_lastVisibleCount = 0;
     bool m_everVisible = false;
     bool m_mainScreenShown = true;
+    bool m_singleTimelineReleased = false;
+    bool m_refreshing = false;
+    bool m_refreshAgain = false;
+    bool m_suppressRefresh = false;
 };

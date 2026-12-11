@@ -37,6 +37,58 @@ bool isBoundaryBefore(QChar c)
     return c.isSpace() || c == QLatin1Char('(') || c == QLatin1Char('>');
 }
 
+// Same boundaries the timeline renderer uses for an @room pill, so a token
+// never notifies where no pill can be drawn.
+bool isRoomBoundaryBefore(QChar c)
+{
+    return !(c.isLetterOrNumber() || c == QLatin1Char('@')
+             || c == QLatin1Char('_') || c == QLatin1Char('-')
+             || c == QLatin1Char('.') || c == QLatin1Char('/'));
+}
+
+// A word keeps "@room" inside it; '.' and ':' only do when a domain or port
+// follows, so "@room." ends the mention but "@room.example" does not.
+bool isRoomBoundaryAfter(const QString &text, int pos)
+{
+    if (pos >= text.length())
+        return true;
+    const QChar c = text.at(pos);
+    if (c.isLetterOrNumber() || c == QLatin1Char('_') || c == QLatin1Char('-'))
+        return false;
+    if (c == QLatin1Char('.') || c == QLatin1Char(':'))
+        return pos + 1 >= text.length()
+            || !text.at(pos + 1).isLetterOrNumber();
+    return true;
+}
+
+bool insideMarkdownLink(const QString &text, int pos)
+{
+    for (int open = text.indexOf(QLatin1Char('[')); open >= 0;
+         open = text.indexOf(QLatin1Char('['), open + 1)) {
+        if (open > 0 && text.at(open - 1) == QLatin1Char('\\'))
+            continue;
+        int close = open + 1;
+        while (close < text.length()) {
+            if (text.at(close) == QLatin1Char('\\')) {
+                close += 2;
+                continue;
+            }
+            if (text.at(close) == QLatin1Char(']'))
+                break;
+            ++close;
+        }
+        if (close >= text.length() || close + 1 >= text.length()
+            || text.at(close + 1) != QLatin1Char('('))
+            continue;
+        const int end = text.indexOf(QLatin1Char(')'), close + 2);
+        if (end < 0)
+            continue;
+        if (pos >= open && pos < end + 1)
+            return true;
+    }
+    return false;
+}
+
 bool insideCode(const QString &text, int atPos)
 {
     int lineStart = 0;
@@ -193,6 +245,43 @@ QList<MentionRef> shiftRefs(const QList<MentionRef> &refs, const QString &oldTex
 
 namespace {
 
+QList<MentionRef> typedRoomMentions(const QString &text,
+                                    const QList<MentionRef> &refs)
+{
+    static const QString needle = QStringLiteral("@room");
+    QList<MentionRef> out;
+    int from = 0;
+    while (true) {
+        const int at = text.indexOf(needle, from);
+        if (at < 0)
+            break;
+        from = at + int(needle.size());
+        if (at > 0 && !isRoomBoundaryBefore(text.at(at - 1)))
+            continue;
+        const int end = at + int(needle.size());
+        if (!isRoomBoundaryAfter(text, end))
+            continue;
+        if (insideCode(text, at) || insideMarkdownLink(text, at))
+            continue;
+        bool overlaps = false;
+        for (const MentionRef &r : refs) {
+            if (at < r.start + r.length && r.start < end) {
+                overlaps = true;
+                break;
+            }
+        }
+        if (overlaps)
+            continue;
+        MentionRef ref;
+        ref.userId = needle;
+        ref.displayText = needle;
+        ref.start = at;
+        ref.length = int(needle.size());
+        out.append(ref);
+    }
+    return out;
+}
+
 QList<MentionRef> typedUserIds(const QString &text,
                                const QList<MentionRef> &refs)
 {
@@ -231,11 +320,14 @@ QList<MentionRef> typedUserIds(const QString &text,
 
 }
 
-Expansion expand(const QString &text, const QList<MentionRef> &pickedRefs)
+Expansion expand(const QString &text, const QList<MentionRef> &pickedRefs,
+                 bool roomMentionAllowed)
 {
     Expansion result;
 
-    const QList<MentionRef> refs = pickedRefs + typedUserIds(text, pickedRefs);
+    QList<MentionRef> refs = pickedRefs + typedUserIds(text, pickedRefs);
+    if (roomMentionAllowed)
+        refs += typedRoomMentions(text, refs);
     QList<MentionRef> valid;
     valid.reserve(refs.size());
     for (const MentionRef &ref : refs) {
@@ -363,6 +455,65 @@ QList<MentionRef> refsFromSanitizedHtml(const QString &plainBody,
         searchFrom = at + ref.length;
     }
     return refs;
+}
+
+bool containsTypedRoomMention(const QString &text)
+{
+    return !typedRoomMentions(text, {}).isEmpty();
+}
+
+bool containsTypedRoomMentionInHtml(const QString &html)
+{
+    static const QString needle = QStringLiteral("@room");
+    if (html.isEmpty() || !html.contains(needle))
+        return false;
+
+    int codeDepth = 0;
+    int anchorDepth = 0;
+    int i = 0;
+    const int n = int(html.size());
+    while (i < n) {
+        const QChar ch = html.at(i);
+        if (ch == QLatin1Char('<')) {
+            const int gt = int(html.indexOf(QLatin1Char('>'), i));
+            const int end = gt < 0 ? n : gt + 1;
+            const QString lower = html.mid(i, end - i).toLower();
+            if (lower.startsWith(QLatin1String("<code"))
+                || lower.startsWith(QLatin1String("<pre")))
+                ++codeDepth;
+            else if (lower.startsWith(QLatin1String("</code"))
+                     || lower.startsWith(QLatin1String("</pre")))
+                codeDepth = qMax(0, codeDepth - 1);
+            else if (lower.startsWith(QLatin1String("<a "))
+                     || lower.startsWith(QLatin1String("<a>")))
+                ++anchorDepth;
+            else if (lower.startsWith(QLatin1String("</a")))
+                anchorDepth = qMax(0, anchorDepth - 1);
+            i = end;
+            continue;
+        }
+        if (codeDepth == 0 && anchorDepth == 0 && ch == QLatin1Char('@')
+            && QStringView(html).mid(i, needle.size()) == needle) {
+            const QChar before = i > 0 ? html.at(i - 1) : QLatin1Char(' ');
+            const int after = i + int(needle.size());
+            if (isRoomBoundaryBefore(before) && isRoomBoundaryAfter(html, after))
+                return true;
+        }
+        ++i;
+    }
+    return false;
+}
+
+void addTypedRoomMention(const QString &body, const QString &html,
+                         QStringList *userIds, bool roomMentionAllowed)
+{
+    if (!userIds || !roomMentionAllowed
+        || userIds->contains(QStringLiteral("@room")))
+        return;
+    const bool typed = html.isEmpty() ? containsTypedRoomMention(body)
+                                      : containsTypedRoomMentionInHtml(html);
+    if (typed)
+        userIds->append(QStringLiteral("@room"));
 }
 
 }

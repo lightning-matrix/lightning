@@ -577,7 +577,7 @@ private slots:
         QTRY_VERIFY(!switcher()->property("visible").toBool());
         QTRY_COMPARE(m_controller->currentRoomId(), target);
 
-        QSignalSpy links(m_controller, SIGNAL(matrixLinkRequested(QString)));
+        QSignalSpy links(m_controller, &AppController::matrixLinkRequested);
         const QStringList joinsBefore = mock()->joinedTargets;
         QMetaObject::invokeMethod(m_root, "openSwitcher");
         QTRY_VERIFY(switcher()->property("opened").toBool());

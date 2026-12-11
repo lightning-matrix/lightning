@@ -252,6 +252,57 @@ private Q_SLOTS:
             }
         }
     }
+
+    void reportRoomActionRequestsAReport()
+    {
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(QByteArray(
+            "import QtQuick\n"
+            "import MatrixClient\n"
+            "InvitePreviewCard { roomId: \"!r:test\"; reportRoomSupported: true }\n"),
+                          QUrl(QStringLiteral("qrc:/invite-report.qml")));
+        std::unique_ptr<QObject> card(component.create());
+        QVERIFY2(card, qPrintable(component.errorString()));
+        QSignalSpy requested(card.get(), SIGNAL(reportRoomRequested()));
+        auto *button = card->findChild<QObject *>(
+            QStringLiteral("invitePreviewReportRoom"));
+        QVERIFY2(button, "the invite card has no Report room action");
+        QVERIFY(button->property("visible").toBool());
+        QMetaObject::invokeMethod(button, "clicked");
+        QCOMPARE(requested.count(), 1);
+
+        QFile pane(QStringLiteral(LIGHTNING_SOURCE_DIR "/qml/TimelinePane.qml"));
+        QVERIFY(pane.open(QIODevice::ReadOnly));
+        const QString src = QString::fromUtf8(pane.readAll());
+        const int at = src.indexOf(QStringLiteral("id: invitePreviewCard"));
+        QVERIFY(at > 0);
+        const QString block = src.mid(at, 1600);
+        QVERIFY(block.contains(
+            QStringLiteral("reportRoomSupported: app.moderation.roomReportSupported")));
+        QVERIFY(block.contains(
+            QStringLiteral("onReportRoomRequested: app.moderation.beginRoomReport(")));
+    }
+
+    void theInviteCardReportsTheRoomOnlyWhenSupported()
+    {
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(QByteArray(
+            "import QtQuick\n"
+            "import MatrixClient\n"
+            "InvitePreviewCard { roomId: \"!r:test\"; reportRoomSupported: true }\n"),
+                          QUrl(QStringLiteral("qrc:/invite-report-gated.qml")));
+        std::unique_ptr<QObject> card(component.create());
+        QVERIFY2(card, qPrintable(component.errorString()));
+        auto *button = card->findChild<QObject *>(
+            QStringLiteral("invitePreviewReportRoom"));
+        QVERIFY2(button, "the invite card has no Report room action");
+        QVERIFY(button->property("visible").toBool());
+
+        card->setProperty("reportRoomSupported", false);
+        QVERIFY(!button->property("visible").toBool());
+    }
 };
 QTEST_MAIN(InvitePreviewCardQmlTest)
 #include "InvitePreviewCardQmlTest.moc"

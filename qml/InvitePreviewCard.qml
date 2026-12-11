@@ -24,10 +24,12 @@ Rectangle {
     property bool isSpace: false
     property bool pending: false
     property string errorText: ""
+    property bool reportRoomSupported: false
 
     signal acceptRequested()
     signal declineRequested()
     signal inviterProfileRequested(Item anchor)
+    signal reportRoomRequested()
 
     activeFocusOnTab: true
     function _focusInsideOrLost() {
@@ -186,6 +188,15 @@ Rectangle {
                 Accessible.name: qsTr("Decline the invitation")
                 onClicked: card.declineRequested()
             }
+        }
+        AppButton {
+            objectName: "invitePreviewReportRoom"
+            Layout.alignment: Qt.AlignHCenter
+            visible: card.reportRoomSupported && card.roomId !== ""
+            kind: "danger"
+            text: qsTr("Report room…")
+            Accessible.name: qsTr("Report this room to your server's administrators")
+            onClicked: card.reportRoomRequested()
         }
         Label {
             objectName: "invitePreviewError"

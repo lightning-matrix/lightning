@@ -66,7 +66,7 @@ Dialog {
 
     Connections {
         target: app.conversations
-        function onInviteBatchCompleted(okCount, failCount) {
+        function onInviteBatchCompleted(okCount, failCount, unknownCount) {
             root.batchDone = true
         }
     }
@@ -265,6 +265,7 @@ Dialog {
                     Repeater {
                         model: app.conversations.inviteResults
                         RowLayout {
+                            required property var modelData
                             Layout.fillWidth: true
                             spacing: AppTheme.spacing8
                             Label {
@@ -293,6 +294,8 @@ Dialog {
                                             return qsTr("Not confirmed")
                                         return qsTr("Failed")
                                     }
+                                    if (modelData.state === "unknown")
+                                        return qsTr("Not confirmed")
                                     return qsTr("Pending…")
                                 }
                                 color: modelData.state === "ok" ? AppTheme.stormSuccess

@@ -27,6 +27,9 @@ constexpr int kMaxBusyRejectsPerSession = 8;
 constexpr int kMaxDeferredSignals = 8;
 constexpr int kMaxPendingOps = 64;
 constexpr qint64 kMediaProductionTimeoutMs = 15000;
+// Qt coarse timers may fire a little early; a ring this close to its deadline
+// was the timer's reason, not the media production bound.
+constexpr qint64 kTimerEarlyToleranceMs = 1000;
 constexpr quint64 kNegotiateLifetimeMs = 60000;
 constexpr qint64 kNoTurnRecheckMs = 10 * 60 * 1000;
 
@@ -232,6 +235,14 @@ void CallController::onLifetimeExpired()
 {
     if (!sessionLive())
         return;
+    // The answer-production deadline can fire before the invite expires; fail the accepted call, not re-arm the ring.
+    const qint64 ringRemaining =
+        m_session.ringDeadlineMs - QDateTime::currentMSecsSinceEpoch();
+    if (m_state == State::Ringing && m_session.answerPending
+        && ringRemaining > kTimerEarlyToleranceMs) {
+        onMediaFailed(m_session.callId, QStringLiteral("media_connection"));
+        return;
+    }
     if (m_state == State::Ringing && m_session.ringDeadlineMs > 0) {
         const qint64 remaining =
             m_session.ringDeadlineMs - QDateTime::currentMSecsSinceEpoch();
@@ -1624,6 +1635,13 @@ void CallController::cancelPendingInvite()
     m_membershipTimer.stop();
 }
 
+void CallController::settlePendingInvite()
+{
+    const QString callId = m_pendingInvite.signal.callId;
+    cancelPendingInvite();
+    rememberEnded(callId);
+}
+
 void CallController::invalidateMembership(const QString &roomId)
 {
     if (!m_client || roomId.isEmpty())
@@ -1833,7 +1851,7 @@ void CallController::acceptIncomingInvite(const CallSignal &signal,
 void CallController::handleAnswer(const CallSignal &signal)
 {
     if (pendingInviteTerminal(signal)) {
-        cancelPendingInvite();
+        settlePendingInvite();
         return;
     }
     if (!matchesSession(signal))
@@ -1937,7 +1955,7 @@ void CallController::handleStreamMetadata(const CallSignal &signal)
 void CallController::handleHangup(const CallSignal &signal)
 {
     if (pendingInviteTerminal(signal)) {
-        cancelPendingInvite();
+        settlePendingInvite();
         return;
     }
     if (!matchesSession(signal))
@@ -1958,7 +1976,7 @@ void CallController::handleHangup(const CallSignal &signal)
 void CallController::handleReject(const CallSignal &signal)
 {
     if (pendingInviteTerminal(signal)) {
-        cancelPendingInvite();
+        settlePendingInvite();
         return;
     }
     if (!matchesSession(signal))
@@ -1978,7 +1996,7 @@ void CallController::handleReject(const CallSignal &signal)
 void CallController::handleSelectAnswer(const CallSignal &signal)
 {
     if (pendingInviteTerminal(signal)) {
-        cancelPendingInvite();
+        settlePendingInvite();
         return;
     }
     if (!matchesSession(signal))
