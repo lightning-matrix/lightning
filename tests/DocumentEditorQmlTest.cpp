@@ -973,7 +973,7 @@ private Q_SLOTS:
         QVERIFY(clickItem(restore));
         Fixture::settle();
 
-        auto *sheet = f.item(QStringLiteral("documentVersionsSheet"));
+        auto *sheet = f.item(QStringLiteral("documentVersionsSheetHost"));
         auto *confirm = f.item(QStringLiteral("documentRestoreConfirmButton"));
         QVERIFY(sheet && confirm);
         QVERIFY(sheet->height() <= f.window->height());
@@ -1156,7 +1156,7 @@ private Q_SLOTS:
         QVERIFY(clickItem(f.item(QStringLiteral("documentVersionsButton"))));
         Fixture::settle();
 
-        auto *sheet = f.item(QStringLiteral("documentVersionsSheet"));
+        auto *sheet = f.item(QStringLiteral("documentVersionsSheetHost"));
         QVERIFY(sheet);
         QTRY_VERIFY(sheet->isVisible());
         QVERIFY(f.editor()->property("visible").toBool());
