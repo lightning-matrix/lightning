@@ -1602,6 +1602,49 @@ AppController::AppController(Backend backend, bool screenshotDemo,
             : QString();
     });
     m_sharedPlayback = std::make_unique<SharedPlaybackController>(this);
+    m_sharedPlaybackPlayer = std::make_unique<SharedPlaybackPlayer>(this);
+    m_sharedPlaybackPlayer->setMediaBridge(m_mediaBridge.get());
+    m_sharedPlaybackPlayer->setAudibility(m_playback.get());
+    m_sharedPlaybackPlayer->setSharedPlayback(m_sharedPlayback.get());
+    connect(m_client.get(), &MatrixClient::productEventFinished, this,
+            [this](quint64 opId, int kind, const QString &roomId,
+                   const QString &, const QString &sessionId, quint64,
+                   bool ok, bool shared, const QString &stage,
+                   const QString &eventId, const QString &) {
+                Q_UNUSED(stage);
+                if (kind
+                        != int(MatrixClient::ProductEventKind::PlaybackSession)
+                    || opId == 0 || opId != m_sharedPlaybackStartOpId)
+                    return;
+                m_sharedPlaybackStartOpId = 0;
+                if (!ok || !shared || eventId.isEmpty()) {
+                    m_sharedPlaybackPendingSource.clear();
+                    m_sharedPlaybackPendingRoomId.clear();
+                    m_sharedPlaybackPendingEventId.clear();
+                    return;
+                }
+                const QString session = sessionId.isEmpty() ? eventId
+                                                            : sessionId;
+                m_sharedPlaybackInvitation = {
+                    { QStringLiteral("roomId"),
+                      m_sharedPlaybackPendingRoomId.isEmpty()
+                          ? roomId : m_sharedPlaybackPendingRoomId },
+                    { QStringLiteral("sessionId"), session },
+                    { QStringLiteral("sourceEventId"),
+                      m_sharedPlaybackPendingEventId },
+                    { QStringLiteral("sourceRevision"),
+                      m_sharedPlaybackPendingSource.value(
+                          QStringLiteral("revision")) },
+                    { QStringLiteral("accountId"),
+                      m_sharedPlayback->accountId() },
+                    { QStringLiteral("source"),
+                      m_sharedPlaybackPendingSource },
+                };
+                m_sharedPlaybackPendingSource.clear();
+                m_sharedPlaybackPendingRoomId.clear();
+                m_sharedPlaybackPendingEventId.clear();
+                Q_EMIT sharedPlaybackInvitationChanged();
+            });
     connect(m_sharedPlayback.get(),
             &SharedPlaybackController::subscriptionRequested, this,
             [this](const QString &roomId, const QString &sessionId) {
@@ -5897,6 +5940,72 @@ bool AppController::anyCallActive() const
     return legacy || (m_groupCall && m_groupCall->active());
 }
 #endif
+
+quint64 AppController::startSharedPlayback(QObject *timelineModel,
+                                             const QString &roomId,
+                                             const QString &eventId,
+                                             bool spoilerRevealed)
+{
+    auto *model = qobject_cast<TimelineModel *>(timelineModel);
+    if (!model || roomId.isEmpty() || eventId.isEmpty() || !m_client
+        || !m_client->supportsProductEvents())
+        return 0;
+    if (m_sharedPlaybackStartOpId != 0
+        || !m_sharedPlayback->sessionId().isEmpty())
+        return 0;
+    const QVariantMap source = model->sharedPlaybackSource(
+        model->ownUserId(), roomId, eventId, spoilerRevealed);
+    const bool pending =
+        source.value(QStringLiteral("category")).toString()
+            == QLatin1String("not_ready")
+        && source.value(QStringLiteral("reason")).toString()
+            == QLatin1String("seekability_pending");
+    if (!source.value(QStringLiteral("eligible")).toBool() && !pending)
+        return 0;
+    if (source.value(QStringLiteral("accountId")).toString()
+        != m_sharedPlayback->accountId())
+        return 0;
+    const QString revision =
+        source.value(QStringLiteral("revision")).toString();
+    if (revision.size() != 64
+        || source.value(QStringLiteral("mediaKey")).toString().isEmpty())
+        return 0;
+    const quint64 opId = m_client->startPlaybackSession(
+        roomId, eventId, revision,
+        static_cast<quint64>(SharedPlaybackController::kSessionMaxMs),
+        QUuid::createUuid().toString(QUuid::WithoutBraces),
+        m_sharedPlayback->viewGeneration());
+    if (!opId)
+        return 0;
+    m_sharedPlaybackStartOpId = opId;
+    m_sharedPlaybackPendingSource = source;
+    m_sharedPlaybackPendingRoomId = roomId;
+    m_sharedPlaybackPendingEventId = eventId;
+    return opId;
+}
+
+void AppController::primeSharedPlaybackStartForTest(quint64 opId,
+                                                    const QString &roomId,
+                                                    const QString &eventId,
+                                                    const QVariantMap &source)
+{
+    m_sharedPlaybackStartOpId = opId;
+    m_sharedPlaybackPendingSource = source;
+    m_sharedPlaybackPendingRoomId = roomId;
+    m_sharedPlaybackPendingEventId = eventId;
+}
+
+void AppController::clearSharedPlaybackInvitation()
+{
+    const bool hadInvitation = !m_sharedPlaybackInvitation.isEmpty();
+    m_sharedPlaybackStartOpId = 0;
+    m_sharedPlaybackPendingSource.clear();
+    m_sharedPlaybackPendingRoomId.clear();
+    m_sharedPlaybackPendingEventId.clear();
+    m_sharedPlaybackInvitation.clear();
+    if (hadInvitation)
+        Q_EMIT sharedPlaybackInvitationChanged();
+}
 
 bool AppController::startVoiceRecording(const QString &owner)
 {
@@ -10604,6 +10713,7 @@ void AppController::onLoggedOut()
     m_bridgeLabels.flush();
     m_bridgeLabels.close();
     m_voicePlayback->clearSession();
+    clearSharedPlaybackInvitation();
     resetVoicePrefetch();
     m_playback->stopAll();
     m_playback->forgetResumePositions();
@@ -10808,6 +10918,7 @@ void AppController::clearCrossAccountCaches()
     const lightning::switchtrace::StepScope traceS6(
         lightning::switchtrace::Step::S6);
     m_voicePlayback->clearSession();
+    clearSharedPlaybackInvitation();
     m_playback->stopAll();
     m_playback->forgetResumePositions();
     resetVoicePrefetch();

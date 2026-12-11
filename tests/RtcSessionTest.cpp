@@ -209,6 +209,7 @@ private Q_SLOTS:
     void availabilityNeedsAPositiveTransport();
     void anUnansweredReadReleasesItsRoom();
     void aFailedReadReleasesItsRoomImmediately();
+    void aSessionReadFailureReleasesTheRoomForARetry();
     void aReplacedClientsLateReplyCannotBeDelivered();
     void oneRoomsFocusDoesNotDecideAnothers();
     void anEncryptedRoomRefusesWithoutMediaEncryption();
@@ -1830,6 +1831,28 @@ void RtcSessionTest::onePermissionReadPerRoomAtATime()
     Q_EMIT client.roomMemberEventSeen(kRoom);
     controller.setCurrentRoom(kRoom);
     QCOMPARE(client.memberRequests.count(), 2);
+}
+
+void RtcSessionTest::aSessionReadFailureReleasesTheRoomForARetry()
+{
+    FakeClient client;
+    RtcController controller;
+    controller.setClient(&client);
+
+    controller.refresh(kRoom);
+    QCOMPARE(client.sessionReads.count(), 1);
+    const quint64 op = client.lastSessionOp;
+
+    Q_EMIT client.rtcSessionReadFailed(op + 1000, kRoom,
+                                       QStringLiteral("network"));
+    controller.refresh(kRoom);
+    QCOMPARE(client.sessionReads.count(), 1);
+
+    Q_EMIT client.rtcSessionReadFailed(op, kRoom,
+                                       QStringLiteral("network"));
+    controller.refresh(kRoom);
+    QCOMPARE(client.sessionReads.count(), 2);
+    QCOMPARE(client.sessionReads.last(), kRoom);
 }
 
 QTEST_MAIN(RtcSessionTest)

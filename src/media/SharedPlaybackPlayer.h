@@ -62,8 +62,8 @@ public:
 
     // Starts a paused load for a join generation. Returns the load
     // generation, or 0 when the arguments cannot name a source.
-    quint64 load(quint64 joinGeneration, const QString &mediaKey);
-    void unload();
+    Q_INVOKABLE quint64 load(quint64 joinGeneration, const QString &mediaKey);
+    Q_INVOKABLE void unload();
     Q_INVOKABLE void play(qint64 positionMs = 0);
     Q_INVOKABLE void pause();
     Q_INVOKABLE void seek(qint64 positionMs);

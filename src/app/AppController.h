@@ -100,6 +100,7 @@
 #include "media/MediaPlaybackController.h"
 #include "app/DocumentController.h"
 #include "media/SharedPlaybackController.h"
+#include "media/SharedPlaybackPlayer.h"
 #include "media/VoicePlaybackController.h"
 #include "media/MediaManager.h"
 #include "media/VoiceRecorder.h"
@@ -509,6 +510,11 @@ class AppController : public QObject
     Q_PROPERTY(SharedPlaybackController* sharedPlayback READ sharedPlayback
                    CONSTANT)
     Q_PROPERTY(DocumentController* document READ document CONSTANT)
+    Q_PROPERTY(SharedPlaybackPlayer* sharedPlaybackPlayer
+                   READ sharedPlaybackPlayer CONSTANT)
+    Q_PROPERTY(QVariantMap sharedPlaybackInvitation
+                   READ sharedPlaybackInvitation
+                   NOTIFY sharedPlaybackInvitationChanged)
     Q_PROPERTY(PaginationController* pagination READ pagination
                    NOTIFY focusedPaneChanged)
     Q_PROPERTY(ReadReceiptCoordinator* readReceipts READ readReceipts
@@ -935,6 +941,14 @@ public:
         return m_sharedPlayback.get();
     }
     DocumentController *document() const { return m_document.get(); }
+    SharedPlaybackPlayer *sharedPlaybackPlayer() const
+    {
+        return m_sharedPlaybackPlayer.get();
+    }
+    QVariantMap sharedPlaybackInvitation() const
+    {
+        return m_sharedPlaybackInvitation;
+    }
     QString voicePrefetchKey() const { return m_voicePrefetchKey; }
     int voicePrefetchDropsForTest() const { return m_voicePrefetchDrops; }
     PaginationController *pagination() const { return focusedPane()->pagination(); }
@@ -1008,6 +1022,27 @@ public Q_SLOTS:
     Q_INVOKABLE void requestComposerFocus(const QString &roomId);
     // Clears the launch focus request once QML has acted on it.
     Q_INVOKABLE void consumeStartupComposerFocus(const QString &roomId);
+    // Creates a paused shared-playback invitation for a validated media row.
+    // The timeline model re-resolves the account, room and source identity.
+    Q_INVOKABLE quint64 startSharedPlayback(QObject *timelineModel,
+                                            const QString &roomId,
+                                            const QString &eventId,
+                                            bool spoilerRevealed);
+    Q_INVOKABLE void clearSharedPlaybackInvitation();
+    void primeSharedPlaybackStartForTest(quint64 opId, const QString &roomId,
+                                         const QString &eventId,
+                                         const QVariantMap &source);
+    bool sharedPlaybackStartPendingForTest() const
+    {
+        return m_sharedPlaybackStartOpId != 0
+               || !m_sharedPlaybackPendingSource.isEmpty()
+               || !m_sharedPlaybackPendingRoomId.isEmpty()
+               || !m_sharedPlaybackPendingEventId.isEmpty();
+    }
+    quint64 sharedPlaybackStartOpIdForTest() const
+    {
+        return m_sharedPlaybackStartOpId;
+    }
 
     Q_INVOKABLE void setRoomNotificationMode(const QString &roomId, int mode);
     Q_INVOKABLE void setSpaceMuted(const QString &spaceId, bool mute);
@@ -1215,6 +1250,7 @@ public:
     bool roomKeyImportRunning() const { return m_roomKeyImportRunning; }
 
 Q_SIGNALS:
+    void sharedPlaybackInvitationChanged();
     void idleLiveHistoryTrimmed();
     void trayShowRequested();
     void storedMediaCleared(quint64 opId, bool ok, qint64 files, qint64 bytes,
@@ -1904,6 +1940,12 @@ private:
     std::unique_ptr<VoicePlaybackController> m_voicePlayback;
     std::unique_ptr<SharedPlaybackController> m_sharedPlayback;
     std::unique_ptr<DocumentController> m_document;
+    std::unique_ptr<SharedPlaybackPlayer> m_sharedPlaybackPlayer;
+    QVariantMap m_sharedPlaybackInvitation;
+    quint64 m_sharedPlaybackStartOpId = 0;
+    QVariantMap m_sharedPlaybackPendingSource;
+    QString m_sharedPlaybackPendingRoomId;
+    QString m_sharedPlaybackPendingEventId;
     void updateVoicePrefetch();
     void scheduleVoicePrefetchUpdate();
     void resetVoicePrefetch();

@@ -6949,6 +6949,7 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
         { "rtc_membership_published", matrix::operations::Family::Calls, "rtc_publish" },
         { "rtc_membership_retracted", matrix::operations::Family::Calls, "rtc_retract" },
         { "rtc_delayed_updated", matrix::operations::Family::Calls, "rtc_restart" },
+        { "rtc_hands", matrix::operations::Family::Calls, "rtc_read_hands" },
         { "push_rules_write", matrix::operations::Family::SettingsSync, "" },
         { "report_message_result", matrix::operations::Family::Rooms, "" },
         { "report_room_result", matrix::operations::Family::Rooms, "" },
@@ -7210,8 +7211,13 @@ void RustSdkMatrixClient::dispatchGenericOperationTerminal(
         } else if (settled.context.kind == QLatin1String("rtc_restart")
                    || settled.context.kind == QLatin1String("rtc_retract"))
             Q_EMIT rtcMembershipRetracted(opId, false, error);
-        else if (settled.context.kind == QLatin1String("rtc_session"))
+        else if (settled.context.kind == QLatin1String("rtc_session")) {
             Q_EMIT rtcSessionReadFinished(opId, ok, error);
+            Q_EMIT rtcSessionReadFailed(
+                opId, settled.context.roomId,
+                ok ? matrix::operations::categoryLabel(
+                         matrix::operations::Category::Unknown) : error);
+        }
         else if (settled.context.kind == QLatin1String("rtc_media_key"))
             Q_EMIT rtcMediaKeySent(opId, false, error, 0, 0, {});
         else if (settled.context.kind == QLatin1String("rtc_call_reaction"))
@@ -7222,6 +7228,14 @@ void RustSdkMatrixClient::dispatchGenericOperationTerminal(
                                  settled.context.kind
                                      == QLatin1String("rtc_hand_raise"),
                                  error, QString());
+        else if (settled.context.kind == QLatin1String("rtc_notify"))
+            Q_EMIT rtcSendFinished(opId, false, error, QString());
+        else if (settled.context.kind == QLatin1String("rtc_read_hands")) {
+            Q_EMIT rtcHandsReadFailed(
+                opId, settled.context.roomId,
+                ok ? matrix::operations::categoryLabel(
+                         matrix::operations::Category::Unknown) : error);
+        }
         else
             Q_EMIT callSendFinished(opId, ok, error, QString(), QString());
         break;
@@ -13377,10 +13391,21 @@ quint64 RustSdkMatrixClient::rtcReadRaisedHands(const QString &roomId)
     if (!m_rustHandle || roomId.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Calls,
+                           { QStringLiteral("rtc_read_hands"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray room = roomId.toUtf8();
     const QString result = takeRustString(
         mx_rust_rtc_read_hands(m_rustHandle, room.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "RTC raised-hand read rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::rtcNotify(const QString &roomId,
@@ -13392,6 +13417,11 @@ quint64 RustSdkMatrixClient::rtcNotify(const QString &roomId,
     if (!m_rustHandle || roomId.isEmpty() || notificationType.isEmpty())
         return 0;
     const quint64 opId = nextOpId();
+    if (m_operations.begin(opId, m_lifecycle.activeGeneration(),
+                           matrix::operations::Family::Calls,
+                           { QStringLiteral("rtc_notify"), roomId })
+        != matrix::operations::Admission::Accepted)
+        return 0;
     const QByteArray room = roomId.toUtf8();
     const QByteArray type = notificationType.toUtf8();
     const QByteArray callIntent = intent.toUtf8();
@@ -13399,7 +13429,13 @@ quint64 RustSdkMatrixClient::rtcNotify(const QString &roomId,
     const QString result = takeRustString(mx_rust_rtc_notify(
         m_rustHandle, room.constData(), type.constData(),
         callIntent.constData(), lifetimeMs, membership.constData(), opId));
-    return result.isEmpty() ? opId : 0;
+    if (!result.isEmpty()) {
+        m_operations.refuse(opId);
+        qCWarning(lcRust) << "RTC call notification rejected";
+        return 0;
+    }
+    m_operations.accept(opId);
+    return opId;
 }
 
 quint64 RustSdkMatrixClient::callCandidates(const QString &roomId,

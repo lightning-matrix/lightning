@@ -1,8 +1,10 @@
 #include "media/SharedPlaybackController.h"
 
+#include <QJsonDocument>
 #include <QRandomGenerator>
 #include <QTimer>
 #include <QVariantList>
+
 
 #include <chrono>
 
@@ -41,6 +43,7 @@ SharedPlaybackController::SharedPlaybackController(QObject *parent)
 {
     m_timer = new QTimer(this);
     m_timer->setInterval(1000);
+    m_inboundGlobal = Bucket{kInboundGlobalBurst, -1};
     connect(m_timer, &QTimer::timeout, this, [this] { tick(now()); });
 }
 
@@ -97,6 +100,13 @@ void SharedPlaybackController::refreshState()
             next = State::Error;
         else if (m_disconnected)
             next = State::Disconnected;
+        else if (localWinnerPlaying())
+            next = m_localPaused ? State::PausedLocally : State::Following;
+        else if (!m_localControlId.isEmpty() && winningControl()
+                 && winningControl()->stamp.sender == m_accountId
+                 && winningControl()->stamp.controlId == m_localControlId
+                 && !winningControl()->end)
+            next = State::PausedLocally;
         else if (m_followArmed && m_leaseLive && m_remotePlaying
                  && !m_localPaused)
             next = State::Following;
@@ -113,8 +123,10 @@ void SharedPlaybackController::refreshState()
 
 void SharedPlaybackController::updatePlayback()
 {
-    const bool shouldPlay = m_state == State::Following && m_followArmed
-        && m_leaseLive && m_remotePlaying && !m_localPaused && !m_ended;
+    const bool shouldPlay = m_state == State::Following && !m_ended
+        && !m_localPaused
+        && (localWinnerPlaying()
+            || (m_followArmed && m_leaseLive && m_remotePlaying));
     const qint64 at = now();
     if (shouldPlay && !m_playing) {
         m_playing = true;
@@ -192,6 +204,16 @@ void SharedPlaybackController::clearSession()
     m_lastSampleEvent.clear();
     m_lastError.clear();
     m_viewGeneration = 0;
+    m_maxObservedClock = 0;
+    m_localControlId.clear();
+    m_sampleSeq = 0;
+    m_lastSampleAt = -1;
+    m_lastHeartbeatAt = -1;
+    clearChallenges();
+    m_inboundBuckets.clear();
+    m_inboundUsers.clear();
+    m_inboundGlobal = Bucket{kInboundGlobalBurst, -1};
+    m_droppedInbound = 0;
     m_syncClock = SharedPlaybackClock();
     if (m_timer)
         m_timer->stop();
@@ -255,6 +277,12 @@ quint64 SharedPlaybackController::join(const QString &roomId,
     m_lastSampleEvent.clear();
     m_lastError.clear();
     m_viewGeneration = 0;
+    m_maxObservedClock = 0;
+    m_localControlId.clear();
+    m_sampleSeq = 0;
+    m_lastSampleAt = -1;
+    m_lastHeartbeatAt = -1;
+    clearChallenges();
     m_syncClock = SharedPlaybackClock();
     m_syncClock.setDurationMs(qint64(m_maxDurationMs));
     startTimer();
@@ -381,6 +409,103 @@ bool SharedPlaybackController::resumeFollowing()
     return true;
 }
 
+bool SharedPlaybackController::publishPlay()
+{
+    if (m_sessionId.isEmpty() || m_loading || m_ended || m_error
+        || m_disconnected) {
+        return false;
+    }
+    const bool wasPlaying = m_playing;
+    const qint64 position =
+        m_playing ? m_syncClock.interpolatedPositionMs(now()) : m_positionMs;
+    if (!publishControl(position, true, false))
+        return false;
+    if (wasPlaying)
+        m_syncClock.setLocalPosition(m_positionMs, true, now());
+    return true;
+}
+
+bool SharedPlaybackController::publishPause()
+{
+    if (m_sessionId.isEmpty() || m_loading || m_ended || m_error
+        || m_disconnected) {
+        return false;
+    }
+    const qint64 position =
+        m_playing ? m_syncClock.interpolatedPositionMs(now()) : m_positionMs;
+    return publishControl(position, false, false);
+}
+
+bool SharedPlaybackController::publishSeek(qint64 positionMs)
+{
+    if (m_sessionId.isEmpty() || m_loading || m_ended || m_error
+        || m_disconnected || positionMs < 0) {
+        return false;
+    }
+    const Control *winner = winningControl();
+    const bool playing = winner && !winner->end ? winner->playing : m_playing;
+    const bool wasPlaying = m_playing;
+    if (!publishControl(positionMs, playing, false))
+        return false;
+    if (wasPlaying && playing) {
+        m_syncClock.setLocalPosition(m_positionMs, true, now());
+        Q_EMIT seekRequested(m_positionMs);
+    }
+    return true;
+}
+
+bool SharedPlaybackController::publishEnd()
+{
+    if (m_sessionId.isEmpty() || m_loading || m_ended || m_error)
+        return false;
+    return publishControl(0, false, true);
+}
+
+bool SharedPlaybackController::publishControl(qint64 positionMs, bool playing,
+                                              bool end)
+{
+    const quint64 clock = nextLocalClock();
+    if (clock == 0) {
+        m_lastError = QStringLiteral("clock-exhausted");
+        Q_EMIT stateChanged();
+        return false;
+    }
+    const QString controlId = randomHex32();
+    const QString transactionId = randomHex32();
+    const qint64 position = m_syncClock.clampPositionMs(positionMs);
+    const qint64 at = now();
+    m_maxObservedClock = clock;
+    m_localControlId = controlId;
+    m_localPaused = false;
+    applyControl(Stamp{clock, m_accountId, controlId},
+                 QStringLiteral("$local:") + transactionId, position, playing,
+                 end, at);
+    Q_EMIT controlPublished(m_roomId, m_sessionId, m_sourceRevision, clock,
+                            controlId, position, playing, end, transactionId);
+    return true;
+}
+
+bool SharedPlaybackController::localWinnerPlaying() const
+{
+    const Control *winner = winningControl();
+    return winner && !winner->end && winner->playing && !m_ended
+        && !m_localControlId.isEmpty() && winner->stamp.sender == m_accountId
+        && winner->stamp.controlId == m_localControlId;
+}
+
+quint64 SharedPlaybackController::nextLocalClock() const
+{
+    return m_maxObservedClock < 1'000'000 ? m_maxObservedClock + 1 : 0;
+}
+
+int SharedPlaybackController::pendingChallengeCount() const
+{
+    int count = 0;
+    for (auto it = m_challenges.cbegin(); it != m_challenges.cend(); ++it)
+        count += int(it->size());
+    return count;
+}
+
 void SharedPlaybackController::handleCallStarted()
 {
     if (m_sessionId.isEmpty() || m_ended || m_error)
@@ -450,6 +575,250 @@ void SharedPlaybackController::setViewGeneration(quint64 generation)
     m_viewGeneration = generation;
 }
 
+bool SharedPlaybackController::admitInbound(const QString &senderId,
+                                              qint64 nowMs)
+{
+    auto consume = [](Bucket &bucket, int burst, qint64 interval,
+                      qint64 now) {
+        if (now > bucket.updatedAt && interval > 0) {
+            const qint64 gained = (now - bucket.updatedAt) / interval;
+            if (gained > 0) {
+                bucket.tokens = qMin(burst, bucket.tokens + int(gained));
+                bucket.updatedAt += gained * interval;
+            }
+        }
+        if (bucket.tokens <= 0)
+            return false;
+        --bucket.tokens;
+        return true;
+    };
+    if (!consume(m_inboundGlobal, kInboundGlobalBurst,
+                 kInboundGlobalRefillMs, nowMs)) {
+        ++m_droppedInbound;
+        return false;
+    }
+    auto it = m_inboundBuckets.find(senderId);
+    if (it == m_inboundBuckets.end()) {
+        if (m_inboundBuckets.size() >= kMaxInboundSenders
+            && !m_inboundUsers.isEmpty()) {
+            m_inboundBuckets.remove(m_inboundUsers.takeFirst());
+        }
+        it = m_inboundBuckets.insert(
+            senderId, Bucket{kInboundBurst, nowMs});
+        m_inboundUsers.append(senderId);
+    }
+    if (!consume(*it, kInboundBurst, kInboundRefillMs, nowMs)) {
+        ++m_droppedInbound;
+        return false;
+    }
+    return true;
+}
+
+bool SharedPlaybackController::admitChallenge(const QString &nonce,
+                                              const QString &requester,
+                                              qint64 nowMs)
+{
+    expireChallenges(nowMs);
+    if (!isLowerHex(nonce, 32) || !validUser(requester))
+        return false;
+    QVariantMap encodedReply;
+    encodedReply.insert(QStringLiteral("request_id"), nonce);
+    encodedReply.insert(QStringLiteral("requester_user_id"), requester);
+    if (serializedSize(encodedReply) > kMaxReplyBytes)
+        return false;
+    const QString requestKey = nonce + QLatin1Char(':') + requester;
+    if (m_challengeNonces.contains(requestKey))
+        return false;
+    if (pendingChallengeCount() >= kMaxChallenges)
+        return false;
+    const int perUser = int(m_challenges.value(requester).size());
+    if (perUser >= kMaxChallengesPerUser)
+        return false;
+
+    auto it = m_challengeBuckets.find(requester);
+    if (it == m_challengeBuckets.end()) {
+        if (m_challengeBuckets.size() >= kMaxChallengeBuckets
+            && !m_challengeBucketUsers.isEmpty()) {
+            m_challengeBuckets.remove(m_challengeBucketUsers.takeFirst());
+        }
+        it = m_challengeBuckets.insert(
+            requester, Bucket{kMaxChallengesPerUser, nowMs});
+        m_challengeBucketUsers.append(requester);
+    }
+    Bucket &bucket = *it;
+    if (nowMs > bucket.updatedAt) {
+        const qint64 gained = (nowMs - bucket.updatedAt) / 1'000;
+        if (gained > 0) {
+            bucket.tokens = qMin(kMaxChallengesPerUser,
+                                 bucket.tokens + int(gained));
+            bucket.updatedAt += gained * 1'000;
+        }
+    }
+    if (bucket.tokens <= 0)
+        return false;
+    --bucket.tokens;
+
+    if (!m_challenges.contains(requester))
+        m_challengeUsers.append(requester);
+    m_challenges[requester].append(Challenge{nonce, requester, nowMs});
+    m_challengeNonces.insert(requestKey);
+    m_challengeNonceOrder.append(requestKey);
+    while (m_challengeNonceOrder.size() > kMaxChallengeNonces)
+        m_challengeNonces.remove(m_challengeNonceOrder.takeFirst());
+    return true;
+}
+
+void SharedPlaybackController::expireChallenges(qint64 nowMs)
+{
+    QStringList empty;
+    for (auto it = m_challenges.begin(); it != m_challenges.end(); ++it) {
+        QList<Challenge> &queue = it.value();
+        while (!queue.isEmpty()
+               && nowMs >= queue.first().receivedAt + kChallengeTtlMs) {
+            queue.removeFirst();
+        }
+        if (queue.isEmpty())
+            empty.append(it.key());
+    }
+    for (const QString &user : empty) {
+        m_challenges.remove(user);
+        m_challengeUsers.removeAll(user);
+    }
+    QStringList staleBuckets;
+    for (auto it = m_challengeBuckets.cbegin();
+         it != m_challengeBuckets.cend(); ++it) {
+        if (nowMs - it->updatedAt >= kChallengeTtlMs)
+            staleBuckets.append(it.key());
+    }
+    for (const QString &user : staleBuckets) {
+        m_challengeBuckets.remove(user);
+        m_challengeBucketUsers.removeAll(user);
+    }
+}
+
+void SharedPlaybackController::clearChallenges()
+{
+    m_challenges.clear();
+    m_challengeUsers.clear();
+    m_roundRobinCursor = 0;
+    m_challengeBuckets.clear();
+    m_challengeBucketUsers.clear();
+    m_challengeNonces.clear();
+    m_challengeNonceOrder.clear();
+}
+
+QVariantList SharedPlaybackController::takeReplyBatch(qint64 nowMs,
+                                                    const QVariantMap &base)
+{
+    expireChallenges(nowMs);
+    QVariantList replies;
+    if (m_challengeUsers.isEmpty())
+        return replies;
+    const QStringList users = m_challengeUsers;
+    const int count = int(users.size());
+    const int offset = m_roundRobinCursor % count;
+    bool progressed = true;
+    bool fits = true;
+    while (fits && replies.size() < kMaxReplies && progressed) {
+        progressed = false;
+        for (int index = 0; index < count && replies.size() < kMaxReplies;
+             ++index) {
+            const QString &user = users.at((offset + index) % count);
+            auto it = m_challenges.find(user);
+            if (it == m_challenges.end() || it->isEmpty())
+                continue;
+            const Challenge &challenge = it->first();
+            QVariantMap reply;
+            reply.insert(QStringLiteral("request_id"), challenge.nonce);
+            reply.insert(QStringLiteral("requester_user_id"),
+                         challenge.requester);
+            QVariantList candidate = replies;
+            candidate.append(reply);
+            QVariantMap probe = base;
+            probe.insert(QStringLiteral("replies"), candidate);
+            if (serializedSize(probe) > kMaxSampleBytes) {
+                fits = false;
+                break;
+            }
+            replies = candidate;
+            it->removeFirst();
+            progressed = true;
+        }
+    }
+    for (auto it = m_challenges.begin(); it != m_challenges.end();) {
+        if (it->isEmpty())
+            it = m_challenges.erase(it);
+        else
+            ++it;
+    }
+    QStringList remaining;
+    for (const QString &user : users) {
+        if (m_challenges.contains(user))
+            remaining.append(user);
+    }
+    m_challengeUsers = remaining;
+    m_roundRobinCursor = m_challengeUsers.isEmpty()
+        ? 0
+        : (offset + 1) % int(m_challengeUsers.size());
+    return replies;
+}
+
+void SharedPlaybackController::maybePublishSample(qint64 nowMs)
+{
+    const Control *winner = winningControl();
+    if (!winner || winner->end || m_ended || m_localControlId.isEmpty()
+        || winner->stamp.sender != m_accountId
+        || winner->stamp.controlId != m_localControlId) {
+        return;
+    }
+    if (m_lastSampleAt >= 0
+        && nowMs - m_lastSampleAt < kSampleIntervalMs) {
+        return;
+    }
+    expireChallenges(nowMs);
+    const bool heartbeatDue = winner->playing
+        && (m_lastHeartbeatAt < 0
+            || nowMs - m_lastHeartbeatAt >= kHeartbeatIntervalMs);
+    const qint64 position = m_syncClock.clampPositionMs(
+        m_playing ? m_syncClock.interpolatedPositionMs(nowMs) : m_positionMs);
+    const quint64 sampleSeq = m_sampleSeq + 1;
+    QVariantMap content;
+    content.insert(QStringLiteral("v"), 1);
+    content.insert(QStringLiteral("kind"), QStringLiteral("sample"));
+    content.insert(QStringLiteral("clock"), winner->stamp.clock);
+    content.insert(QStringLiteral("control_id"), winner->stamp.controlId);
+    content.insert(QStringLiteral("source_revision"), m_sourceRevision);
+    content.insert(QStringLiteral("position_ms"), position);
+    content.insert(QStringLiteral("sample_seq"), sampleSeq);
+    content.insert(QStringLiteral("playing"), winner->playing);
+    QVariantMap relation;
+    relation.insert(QStringLiteral("rel_type"), QStringLiteral("m.reference"));
+    relation.insert(QStringLiteral("event_id"), m_sessionId);
+    content.insert(QStringLiteral("m.relates_to"), relation);
+    if (serializedSize(content) > kMaxBaseSampleBytes)
+        return;
+    const QVariantList replies = takeReplyBatch(nowMs, content);
+    if (replies.isEmpty() && !heartbeatDue)
+        return;
+    if (!replies.isEmpty())
+        content.insert(QStringLiteral("replies"), replies);
+    if (serializedSize(content) > kMaxSampleBytes)
+        return;
+    m_sampleSeq = sampleSeq;
+    m_lastSampleAt = nowMs;
+    m_lastHeartbeatAt = nowMs;
+    Q_EMIT samplePublished(m_roomId, m_sessionId, m_sourceRevision,
+                           winner->stamp.clock, winner->stamp.controlId,
+                           m_sampleSeq, position, winner->playing, replies,
+                           randomHex32());
+}
+
+int SharedPlaybackController::serializedSize(const QVariantMap &content)
+{
+    return int(QJsonDocument::fromVariant(content).toJson(
+                   QJsonDocument::Compact).size());
+}
+
 bool SharedPlaybackController::issueRequest(qint64 nowMs)
 {
     if (!m_followArmed || m_sessionId.isEmpty() || m_outstanding
@@ -514,6 +883,8 @@ void SharedPlaybackController::tick(qint64 nowMs)
     issueRequest(nowMs);
     if (m_leaseLive && m_playing)
         applyCorrection(nowMs);
+    if (!m_ended)
+        maybePublishSample(nowMs);
     if (m_leaseLive)
         Q_EMIT synchronizationChanged();
 }
@@ -639,6 +1010,7 @@ void SharedPlaybackController::applyControl(const Stamp &stamp,
     const auto existing = m_controls.find(stamp);
     if (existing != m_controls.end() && existing->second.eventId <= eventId)
         return;
+    m_maxObservedClock = qMax(m_maxObservedClock, stamp.clock);
     const Control *before = winningControl();
     const bool hadWinner = before != nullptr;
     const Stamp beforeStamp = hadWinner ? before->stamp : Stamp{};
@@ -651,14 +1023,44 @@ void SharedPlaybackController::applyControl(const Stamp &stamp,
     const Control *after = winningControl();
     const bool changed = !hadWinner || !(beforeStamp == after->stamp)
         || beforeEvent != after->eventId;
+    if (m_loading) {
+        while (int(m_controls.size()) > 1)
+            m_controls.erase(m_controls.begin());
+        after = winningControl();
+    }
     if (!changed)
         return;
 
     clearLease();
+    clearChallenges();
     m_lastSampleSeq.reset();
     m_lastSampleEvent.clear();
+    m_sampleSeq = 0;
+    m_lastHeartbeatAt = -1;
     m_positionMs = m_syncClock.clampPositionMs(after->positionMs);
     m_remotePlaying = after->playing;
+    const bool local = !m_localControlId.isEmpty()
+        && after->stamp.sender == m_accountId
+        && after->stamp.controlId == m_localControlId;
+    if (local && after->playing)
+        m_lastHeartbeatAt = nowMs;
+
+    if (m_loading) {
+        while (int(m_controls.size()) > 1)
+            m_controls.erase(m_controls.begin());
+        after = winningControl();
+        m_positionMs = m_syncClock.clampPositionMs(after->positionMs);
+        m_remotePlaying = after->playing;
+        if (after->end) {
+            m_ended = true;
+            revokeConsent();
+        }
+        Q_EMIT positionChanged();
+        refreshState();
+        updatePlayback();
+        return;
+    }
+
     Q_EMIT positionChanged();
     if (after->end) {
         m_ended = true;
@@ -669,7 +1071,7 @@ void SharedPlaybackController::applyControl(const Stamp &stamp,
     }
     refreshState();
     updatePlayback();
-    if (m_followArmed) {
+    if (m_followArmed && !local) {
         m_bootstrapAttempts = 0;
         issueRequest(nowMs);
     }
@@ -688,7 +1090,7 @@ void SharedPlaybackController::handlePlaybackEvent(
         || sessionId != m_sessionId) {
         return;
     }
-    if (!isEventId(eventId) || senderId.isEmpty())
+    if (!isEventId(eventId) || !validUser(senderId))
         return;
     if (content.value(QStringLiteral("v")).toULongLong() != 1)
         return;
@@ -710,12 +1112,15 @@ void SharedPlaybackController::handlePlaybackEvent(
     if (!parseStamp(content, &stamp))
         return;
     stamp.sender = senderId;
+    const qint64 nowMs = now();
+    if (!admitInbound(senderId, nowMs))
+        return;
     if (!seenEvent(eventId))
         return;
-    const qint64 nowMs = now();
     expireDeadlines(nowMs);
     if (m_ended || m_error)
         return;
+    m_maxObservedClock = qMax(m_maxObservedClock, stamp.clock);
     if (kind == QLatin1String("control")) {
         if (content.value(QStringLiteral("rate_milli")).toULongLong() != 1000)
             return;
@@ -734,6 +1139,19 @@ void SharedPlaybackController::handlePlaybackEvent(
             return;
         applySample(eventId, senderId, content, fromHistory, nowMs,
                     eventAgeMs);
+    } else if (kind == QLatin1String("request_sample")) {
+        const Control *winner = winningControl();
+        if (!winner || winner->end || m_localControlId.isEmpty()
+            || winner->stamp.sender != m_accountId
+            || winner->stamp.controlId != m_localControlId) {
+            return;
+        }
+        if (stamp.clock != winner->stamp.clock
+            || stamp.controlId != winner->stamp.controlId) {
+            return;
+        }
+        admitChallenge(content.value(QStringLiteral("nonce")).toString(),
+                       senderId, nowMs);
     }
 }
 

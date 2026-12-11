@@ -1101,6 +1101,8 @@ mod tests {
         "b_two",
         "c_three",
         "d_four",
+        "fixture_update",
+        "fixture_legacy_terminal",
     ];
 
     fn type_literals(text: &str) -> Vec<String> {

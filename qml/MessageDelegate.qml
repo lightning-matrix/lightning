@@ -35,6 +35,72 @@ Item {
         }
     }
 
+    QtObject {
+        id: sharedPlaybackMenuHelper
+        objectName: "sharedPlaybackMenuHelper"
+        property var controller: app.sharedPlayback
+        readonly property string joinedSession:
+            controller && controller.sessionId ? controller.sessionId : ""
+        function isVideoSource(sourceMap) {
+            return !!sourceMap && sourceMap.kind === "video"
+        }
+        function actionFor(sourceMap) {
+            return isVideoSource(sourceMap) ? qsTr("Watch together")
+                                            : qsTr("Listen together")
+        }
+        function reasonFor(sourceMap) {
+            if (!sourceMap || !sourceMap.category)
+                return qsTr("Shared playback is not available for this message.")
+            switch (sourceMap.reason || "") {
+            case "image":
+                return qsTr("Images cannot be played together.")
+            case "sticker":
+                return qsTr("Stickers cannot be played together.")
+            case "unknown_file":
+                return qsTr("This file type cannot be played together.")
+            case "not_media":
+                return qsTr("This message has no playable media.")
+            case "nonseekable":
+                return qsTr("This source cannot be seeked, so it cannot be followed.")
+            case "spoiler":
+                return qsTr("Reveal the spoiler before starting shared playback.")
+            case "redacted":
+                return qsTr("This message was deleted.")
+            case "undecryptable":
+                return qsTr("This message could not be decrypted.")
+            case "local_echo":
+                return qsTr("Wait until the message has finished sending.")
+            case "identity":
+                return qsTr("This source is no longer available in this account and room.")
+            case "unknown_event":
+                return qsTr("The source is no longer available.")
+            case "seekability_pending":
+                return qsTr("This source is still being checked.")
+            }
+            return qsTr("Shared playback is not available for this message.")
+        }
+        function menuEntry(sourceMap) {
+            const visible = !!sourceMap && (sourceMap.category || "").length > 0
+            const active = controller !== null && joinedSession.length > 0
+            const pending = !!sourceMap && sourceMap.category === "not_ready"
+                            && sourceMap.reason === "seekability_pending"
+            var enabled = visible && (sourceMap.eligible === true || pending)
+                          && !active
+            var reason = ""
+            if (active && (sourceMap.eligible === true || pending))
+                reason = qsTr("Leave the current shared session first.")
+            else if (!enabled)
+                reason = reasonFor(sourceMap)
+            return {
+                visible: visible,
+                enabled: enabled,
+                action: actionFor(sourceMap),
+                reason: reason,
+                video: isVideoSource(sourceMap)
+            }
+        }
+    }
+
     readonly property bool keyboardSelected: !!root.timelineView
         && root.timelineView.keyboardSelectedEventId !== undefined
         && root.timelineView.keyboardSelectedEventId !== ""
@@ -2469,6 +2535,45 @@ Item {
                     }
 
                     Loader {
+                        id: sharedPlaybackInvitationLoader
+                        objectName: "sharedPlaybackInvitationLoader"
+                        readonly property var invitation: {
+                            if (typeof app === "undefined" || !app
+                                    || !app.sharedPlaybackInvitation)
+                                return ({})
+                            return app.sharedPlaybackInvitation
+                        }
+                        active: root.mediaMsgtype !== ""
+                                && invitation.sourceEventId ===
+                                   (model.eventId || "")
+                        visible: active
+                        Layout.alignment: Qt.AlignLeft
+                        Layout.preferredWidth: item ? item.implicitWidth : 0
+                        Layout.maximumWidth: root.contentInnerCap
+                        sourceComponent: Component {
+                            SharedPlaybackCard {
+                                controller: app.sharedPlayback
+                                player: {
+                                    if (typeof app.sharedPlaybackPlayer
+                                            === "undefined"
+                                            || !app.sharedPlaybackPlayer)
+                                        return null
+                                    return app.sharedPlaybackPlayer
+                                }
+                                timelineModel: root.timelineModel
+                                source: sharedPlaybackInvitationLoader
+                                        .invitation.source || ({})
+                                sessionId: sharedPlaybackInvitationLoader
+                                           .invitation.sessionId || ""
+                                roomId: sharedPlaybackInvitationLoader
+                                        .invitation.roomId || ""
+                                inviterName: sharedPlaybackInvitationLoader
+                                             .invitation.senderDisplayName || ""
+                            }
+                        }
+                    }
+
+                    Loader {
                         id: pollLoader
                         active: model.isPoll === true
                         visible: active
@@ -4372,6 +4477,25 @@ Item {
                            : (model.body || "").length > 0)
             && !root.isGallery
     }
+    readonly property var sharedPlaybackMenuSource: {
+        if (root.menuEventId === "" || root.mediaMsgtype === "")
+            return ({})
+        return root.timelineModel.sharedPlaybackSource(
+            root.timelineModel.ownUserId(),
+            root.timelineModel.realRoomIdForEvent(root.menuEventId),
+            root.menuEventId, !root.spoilerHidden)
+    }
+    readonly property var sharedPlaybackMenuEntry:
+        sharedPlaybackMenuHelper.menuEntry(root.sharedPlaybackMenuSource)
+    function requestSharedPlayback() {
+        if (!root.sharedPlaybackMenuEntry.enabled || root.menuEventId === "")
+            return
+        const roomId =
+            root.timelineModel.realRoomIdForEvent(root.menuEventId)
+        if (typeof app.startSharedPlayback === "function")
+            app.startSharedPlayback(root.timelineModel, roomId,
+                                    root.menuEventId, !root.spoilerHidden)
+    }
     function beginForward() {
         if (!forwardEligible() || root.menuEventId === "")
             return
@@ -4969,6 +5093,24 @@ Item {
                                                true)
                     moreMenu.close()
                 }
+            }
+            AppMenuItem {
+                id: sharedPlaybackStartMenuItem
+                objectName: "sharedPlaybackStartMenuItem"
+                iconName: sharedPlaybackMenuEntry.video ? "videocam"
+                                                        : "graphic_eq"
+                text: sharedPlaybackMenuEntry.action || ""
+                visible: sharedPlaybackMenuEntry.visible
+                enabled: sharedPlaybackMenuEntry.enabled
+                onTriggered: root.requestSharedPlayback()
+            }
+            AppMenuItem {
+                objectName: "sharedPlaybackUnavailableMenuItem"
+                iconName: "info"
+                text: sharedPlaybackMenuEntry.reason || ""
+                visible: sharedPlaybackMenuEntry.visible
+                         && !sharedPlaybackMenuEntry.enabled
+                enabled: false
             }
             AppMenuItem {
                 id: copySelectionMenuItem
