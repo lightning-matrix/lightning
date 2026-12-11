@@ -452,12 +452,17 @@ private Q_SLOTS:
                 == ShortcutRegistry::MessageSelectionContext)
                 selection.append(id);
         }
-        QCOMPARE(selection.size(), 20);
+        QCOMPARE(selection.size(), 22);
         for (const QString &id : selection) {
             const QString seq = registry.sequenceFor(id);
-            QCOMPARE(bySequence.value(seq).size(), 1);
-            if (id != QStringLiteral("timeline.copyMessageText")
-                && !seq.startsWith(QStringLiteral("Shift+")))
+            if (id == QStringLiteral("timeline.focusComposerFromSelection"))
+                QCOMPARE(bySequence.value(seq).size(), 3);
+            else
+                QCOMPARE(bySequence.value(seq).size(), 1);
+            if (id == QStringLiteral("thread.targetSelectedMessage"))
+                QCOMPARE(seq, QStringLiteral("Ctrl+Shift+T"));
+            else if (id != QStringLiteral("timeline.copyMessageText")
+                     && !seq.startsWith(QStringLiteral("Shift+")))
                 QVERIFY2(!seq.contains(QLatin1Char('+')), qPrintable(id + QStringLiteral(" ") + seq));
             const QString shadow = roleFor(registry, id, ShortcutRegistry::ShadowNoteRole);
             if (id == QStringLiteral("timeline.copyMessageText"))
@@ -678,6 +683,13 @@ private Q_SLOTS:
             if (id == QStringLiteral("dialog.close"))
                 continue;
             const int ctx = registry.data(idx, ShortcutRegistry::ContextRole).toInt();
+            // Esc is mode-scoped in the composers and on the timeline: the
+            // find bar and panels are not listening there.
+            if (seq == QStringLiteral("Esc")
+                && (ctx == ShortcutRegistry::ComposerInsertContext
+                    || ctx == ShortcutRegistry::ComposerNormalContext
+                    || id == QStringLiteral("timeline.focusComposerFromSelection")))
+                continue;
             if ((ctx == ShortcutRegistry::MessageSelectionContext
                  || ctx == ShortcutRegistry::MessageMenuContext)
                 && (seq == QStringLiteral("R") || seq == QStringLiteral("T")
@@ -837,6 +849,14 @@ private Q_SLOTS:
                 continue;
             }
             ++checkedRows;
+            if (registry.data(idx, ShortcutRegistry::ContextRole).toInt()
+                    == ShortcutRegistry::ComposerInsertContext
+                || registry.data(idx, ShortcutRegistry::ContextRole).toInt()
+                       == ShortcutRegistry::ComposerNormalContext) {
+                QCOMPARE(seq, QStringLiteral("Esc"));
+                QVERIFY(registry.validationError(id, seq).isEmpty());
+                continue;
+            }
             const QKeySequence parsed =
                 QKeySequence::fromString(seq, QKeySequence::PortableText);
             QVERIFY2(parsed.count() == 1,
@@ -852,7 +872,7 @@ private Q_SLOTS:
                                     .arg(id, seq)));
         }
         QVERIFY2(checkedRows > 0, "no rows at all — the sweep is inert");
-        QCOMPARE(selectionRows, 20);
+        QCOMPARE(selectionRows, 22);
     }
 
     void theDiscordStyleAdditionsShipOnExactlyTheseKeys()
@@ -1100,7 +1120,9 @@ private Q_SLOTS:
                                QStringLiteral("Ctrl+K"),
                                QStringLiteral("Ctrl+L"),
                                QStringLiteral("Ctrl+Shift+G"),
-                               QStringLiteral("Ctrl+U") }));
+                               QStringLiteral("Ctrl+U"),
+                               QStringLiteral("Esc") }));
+        QCOMPARE(idsBySequence.value(QStringLiteral("Esc")).size(), 3);
         auto focusIds = idsBySequence.value(QStringLiteral("Ctrl+L"));
         focusIds.sort();
         QCOMPARE(focusIds, (QStringList{QStringLiteral("composer.focus"),
@@ -1366,13 +1388,15 @@ private Q_SLOTS:
             { QStringLiteral("nav.newConversation"), QStringLiteral("Ctrl+Shift+N") },
             { QStringLiteral("nav.nextUnreadRoom"), QStringLiteral("Alt+Shift+Down") },
             { QStringLiteral("nav.previousUnreadRoom"), QStringLiteral("Alt+Shift+Up") },
+            { QStringLiteral("thread.targetSelectedMessage"), QStringLiteral("Ctrl+Shift+T") },
+            { QStringLiteral("thread.resetComposerTarget"), QStringLiteral("Ctrl+Alt+Shift+T") },
         };
         for (const auto &row : expected) {
             QVERIFY2(resolved.contains(row.first), qPrintable(row.first));
             QCOMPARE(resolved.value(row.first), row.second);
         }
         for (const char *gone : { "Ctrl+Shift+U", "Ctrl+Shift+V", "Ctrl+Shift+H",
-                                  "Ctrl+Shift+T", "Ctrl+F9" }) {
+                                  "Ctrl+F9" }) {
             for (auto it = resolved.cbegin(); it != resolved.cend(); ++it)
                 QVERIFY2(it.value() != QLatin1String(gone), qPrintable(it.key()));
         }
@@ -1987,6 +2011,71 @@ private Q_SLOTS:
         QCOMPARE(registry.sequenceFor(QStringLiteral("pane.focusNext")),
                  QStringLiteral("Ctrl+F6"));
         QCOMPARE(registry.sequenceFor(QStringLiteral("pane.close")), QString());
+    }
+
+    void vimActionsAreScopedToTheirModes()
+    {
+        SettingsManager settings;
+        ShortcutRegistry registry(&settings);
+        const QString insert = QStringLiteral("composer.vimInsertEscape");
+        const QString normal = QStringLiteral("composer.vimNormalEscape");
+        const QString selection = QStringLiteral("timeline.focusComposerFromSelection");
+
+        QCOMPARE(registry.defaultSequenceFor(insert), QStringLiteral("Esc"));
+        QCOMPARE(registry.defaultSequenceFor(normal), QStringLiteral("Esc"));
+        QCOMPARE(registry.defaultSequenceFor(selection), QStringLiteral("Esc"));
+        QCOMPARE(roleFor(registry, insert, ShortcutRegistry::ContextRole),
+                 QString::number(int(ShortcutRegistry::ComposerInsertContext)));
+        QCOMPARE(roleFor(registry, normal, ShortcutRegistry::ContextRole),
+                 QString::number(int(ShortcutRegistry::ComposerNormalContext)));
+        QCOMPARE(roleFor(registry, selection, ShortcutRegistry::ContextRole),
+                 QString::number(int(ShortcutRegistry::MessageSelectionContext)));
+        QCOMPARE(registry.messageSelectionActionForKey(Qt::Key_Escape,
+                                                       Qt::NoModifier),
+                 selection);
+        QVERIFY(registry.isReserved(QStringLiteral("Esc")));
+        QCOMPARE(registry.validationError(selection, QStringLiteral("Esc")),
+                 QString());
+        QCOMPARE(registry.validationError(insert, QStringLiteral("Esc")),
+                 QString());
+        QCOMPARE(registry.conflictCount(), 0);
+
+        // Insert and Normal are exclusive, so one key may do both jobs.
+        QCOMPARE(registry.setBinding(insert, QStringLiteral("Ctrl+[")),
+                 QString());
+        QCOMPARE(registry.setBinding(normal, QStringLiteral("Ctrl+[")),
+                 QString());
+        QCOMPARE(registry.sequenceFor(insert), QStringLiteral("Ctrl+["));
+        QCOMPARE(registry.sequenceFor(normal), QStringLiteral("Ctrl+["));
+        QCOMPARE(registry.conflictCount(), 0);
+
+        // The modes are exclusive, so the same key is still allowed there.
+        QCOMPARE(registry.setBinding(normal, QStringLiteral("Ctrl+]")),
+                 QString());
+        QCOMPARE(registry.validationError(insert, QStringLiteral("Ctrl+]")),
+                 QString());
+
+        // Only Insert supports the two-key entry sequence.
+        QCOMPARE(registry.validationError(insert, QStringLiteral("J, K")),
+                 QString());
+        QVERIFY(!registry.validationError(normal, QStringLiteral("J, K"))
+                     .isEmpty());
+        QCOMPARE(registry.sequenceChords(QStringLiteral("J, K")),
+                 (QStringList{ QStringLiteral("J"), QStringLiteral("K") }));
+
+        // A Global binding is shadowed by the composer, not a conflict.
+        QCOMPARE(registry.setBinding(
+                     insert, registry.sequenceFor(QStringLiteral("room.find"))),
+                 QString());
+        QCOMPARE(registry.conflictCount(), 0);
+
+        // The non-Vim editor is the same surface, so it does conflict.
+        QCOMPARE(registry.setBinding(QStringLiteral("composer.code"),
+                                     QStringLiteral("Ctrl+Alt+B")), QString());
+        QVERIFY(!registry.validationError(insert, QStringLiteral("Ctrl+Alt+B"))
+                     .isEmpty());
+        QVERIFY(!registry.validationError(normal, QStringLiteral("Ctrl+Alt+B"))
+                     .isEmpty());
     }
 
 private:

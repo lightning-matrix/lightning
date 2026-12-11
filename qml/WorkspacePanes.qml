@@ -12,6 +12,7 @@ Item {
     signal searchAllRoomsRequested(string query)
     signal discoverRoomsRequested()
     signal discoverAddressRequested()
+    signal replacePaneRequested(string paneId)
 
     readonly property int paneCount: app.panes ? app.panes.count : 0
     readonly property int narrowPaneThreshold: AppTheme.scaled(360)
@@ -131,7 +132,7 @@ Item {
     }
 
     function savePaneSizes() {
-        if (paneRepeater.count <= 1)
+        if (paneRepeater.count <= 1 || narrowPanes)
             return
         var total = 0
         var widths = []
@@ -167,6 +168,7 @@ Item {
             id: paneHandle
             objectName: "paneSplitHandle"
             implicitWidth: 1
+            visible: !root.narrowPanes
             Accessible.role: Accessible.Separator
             Accessible.name: qsTr("Resize panes")
             containmentMask: Item {
@@ -181,7 +183,7 @@ Item {
             }
             SplitHandle.onPressedChanged: {
                 if (!paneHandle.SplitHandle.pressed)
-                    root.savePaneSizes()
+                    Qt.callLater(root.savePaneSizes)
             }
         }
 
@@ -206,6 +208,7 @@ Item {
                 required property int index
                 objectName: "paneSlot_" + slot.paneId
 
+                focus: slot.focused
                 SplitView.fillWidth: slot.index === 0
                 SplitView.minimumWidth: AppTheme.scaled(320)
                 readonly property real preferredPaneWidth:
@@ -219,8 +222,17 @@ Item {
                     paneItem && paneItem.currentRoomTitle
                         ? paneItem.currentRoomTitle : qsTr("Room")
 
-                onActiveFocusChanged: if (activeFocus)
+                onActiveFocusChanged: if (activeFocus && slot.pane) {
                     app.panes.focusPane(slot.paneId)
+                    if (slot.pane.availability === ConversationPane.Unavailable)
+                        paneItem.focusComposer()
+                }
+                Component.onCompleted: {
+                    if (!slot.focused)
+                        return
+                    if (!paneItem.focusComposer())
+                        slot.forceActiveFocus()
+                }
 
                 Accessible.role: Accessible.Pane
                 Accessible.name: qsTr("%1, pane %2 of %3")
@@ -241,6 +253,9 @@ Item {
                     objectName: slot.focused ? "timelinePane" : ""
                     anchors.fill: parent
                     pane: slot.pane
+                    narrowPaneSwitcher: root.narrowPanes
+                    onReplacePaneRequested:
+                        (paneId) => root.replacePaneRequested(paneId)
                     onNewConversationRequested:
                         (mode, options) => root.newConversationRequested(mode, options)
                     onSearchAllRoomsRequested:

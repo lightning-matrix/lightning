@@ -80,6 +80,8 @@ ColumnLayout {
         refreshFeatureTip()
     }
 
+    RecoveryCard {}
+
     SettingsGroupLabel {
         objectName: "logExportHeading"
         text: qsTr("Troubleshooting")

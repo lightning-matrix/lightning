@@ -30,6 +30,7 @@ using lightning::ai::AiRuntimeFactory;
 using lightning::ai::AiSettings;
 using lightning::ai::Capability;
 using lightning::ai::CatalogEntry;
+using lightning::ai::CatalogFile;
 using lightning::ai::JobRequest;
 using lightning::ai::JobResult;
 
@@ -175,6 +176,17 @@ QJsonObject validEntry(const QJsonObject &file)
         { QStringLiteral("allowedHosts"), QJsonArray{ QStringLiteral("example.org") } },
         { QStringLiteral("languages"), QJsonArray{ QStringLiteral("en") } },
     };
+}
+
+QJsonArray summarizationCatalogModels()
+{
+    QFile file(QStringLiteral(":/ai/catalog/summarization.json"));
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return QJsonDocument::fromJson(file.readAll())
+        .object()
+        .value(QStringLiteral("models"))
+        .toArray();
 }
 
 } // namespace
@@ -346,6 +358,125 @@ private Q_SLOTS:
         QCOMPARE(reason, QStringLiteral("host not allowed"));
     }
 
+    void summarizationCatalogEntryIsValid()
+    {
+        const QJsonArray models = summarizationCatalogModels();
+        QCOMPARE(models.size(), 1);
+
+        QString reason;
+        const auto parsed = AiCatalog::parseEntry(models.first().toObject(), &reason);
+        QVERIFY2(parsed.has_value(), qPrintable(reason));
+        const CatalogEntry &entry = *parsed;
+
+        QCOMPARE(entry.id, QStringLiteral("qwen2.5-1.5b-instruct-q4_k_m"));
+        QCOMPARE(entry.engine, QStringLiteral("llama"));
+        QCOMPARE(entry.format, QStringLiteral("gguf"));
+        QCOMPARE(entry.displayName,
+                 QStringLiteral("Qwen2.5 1.5B Instruct (Q4_K_M)"));
+        QCOMPARE(entry.publisher, QStringLiteral("Qwen (Alibaba Cloud)"));
+        QCOMPARE(entry.license, QStringLiteral("Apache-2.0"));
+        QCOMPARE(entry.licenseUrl,
+                 QStringLiteral("https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/"
+                                "blob/91cad51170dc346986eccefdc2dd33a9da36ead9/LICENSE"));
+        QCOMPARE(entry.homepage,
+                 QStringLiteral("https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF"));
+        QCOMPARE(entry.capabilities.size(), 1);
+        QVERIFY(entry.capabilities.contains(Capability::Summarization));
+        QVERIFY(entry.recommended);
+        QCOMPARE(entry.files.size(), 1);
+        const CatalogFile &file = entry.files.first();
+        QCOMPARE(file.name,
+                 QStringLiteral("qwen2.5-1.5b-instruct-q4_k_m.gguf"));
+        QCOMPARE(file.url,
+                 QStringLiteral("https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/"
+                                "resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/"
+                                "qwen2.5-1.5b-instruct-q4_k_m.gguf"));
+        QCOMPARE(file.size, qint64(1117320736));
+        QCOMPARE(file.sha256,
+                 QStringLiteral("6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970"
+                                "e434e9407e"));
+        QCOMPARE(entry.allowedHosts,
+                 QStringList({ QStringLiteral("huggingface.co"),
+                               QStringLiteral("us.aws.cdn.hf.co") }));
+
+        makeManager();
+        const auto info = m_manager->model(entry.id);
+        QVERIFY(info.has_value());
+        QVERIFY(info->state == lightning::ai::ModelInfo::State::Available);
+        QCOMPARE(info->sizeBytes, file.size);
+        QCOMPARE(info->license, entry.license);
+        QCOMPARE(info->publisher, entry.publisher);
+        QVERIFY(m_manager->modelPath(entry.id).isEmpty());
+    }
+
+    void summarizationCatalogRejectsAlteredSource()
+    {
+        const QJsonArray models = summarizationCatalogModels();
+        QCOMPARE(models.size(), 1);
+        const QJsonObject entry = models.first().toObject();
+        const QJsonObject file =
+            entry.value(QStringLiteral("files")).toArray().first().toObject();
+
+        auto parseUrl = [&entry, &file](const QString &url, QString *reason) {
+            QJsonObject changedFile = file;
+            changedFile.insert(QStringLiteral("url"), url);
+            QJsonObject changed = entry;
+            changed.insert(QStringLiteral("files"), QJsonArray{ changedFile });
+            return AiCatalog::parseEntry(changed, reason);
+        };
+
+        QString reason;
+        QVERIFY2(parseUrl(file.value(QStringLiteral("url")).toString(), &reason)
+                     .has_value(),
+                 qPrintable(reason));
+
+        QVERIFY(!parseUrl(
+            QStringLiteral("https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/"
+                           "resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf"),
+            &reason));
+        QCOMPARE(reason, QStringLiteral("mutable revision"));
+
+        QVERIFY(!parseUrl(
+            QStringLiteral("https://cdn.example.net/Qwen/Qwen2.5-1.5B-Instruct-GGUF/"
+                           "resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/"
+                           "qwen2.5-1.5b-instruct-q4_k_m.gguf"),
+            &reason));
+        QCOMPARE(reason, QStringLiteral("host not allowed"));
+
+        QVERIFY(!parseUrl(
+            QStringLiteral("http://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/"
+                           "resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/"
+                           "qwen2.5-1.5b-instruct-q4_k_m.gguf"),
+            &reason));
+        QCOMPARE(reason, QStringLiteral("insecure url"));
+    }
+
+    void summarizationCatalogRejectsAlteredDigest()
+    {
+        const QJsonArray models = summarizationCatalogModels();
+        QCOMPARE(models.size(), 1);
+        const QJsonObject entry = models.first().toObject();
+        const QJsonObject file =
+            entry.value(QStringLiteral("files")).toArray().first().toObject();
+
+        auto parseFile = [&entry](const QJsonObject &changedFile, QString *reason) {
+            QJsonObject changed = entry;
+            changed.insert(QStringLiteral("files"), QJsonArray{ changedFile });
+            return AiCatalog::parseEntry(changed, reason);
+        };
+
+        QJsonObject changed = file;
+        changed.insert(QStringLiteral("sha256"), QStringLiteral("6a1a2eb6d156"));
+        QString reason;
+        QVERIFY(!parseFile(changed, &reason));
+        QCOMPARE(reason, QStringLiteral("missing sha256"));
+
+        changed = file;
+        changed.insert(QStringLiteral("size"), 0);
+        QVERIFY(!parseFile(changed, &reason));
+        QCOMPARE(reason, QStringLiteral("missing size"));
+    }
+
     void downloaderRefusesForeignRedirect()
     {
         AiModelDownloader downloader(nullptr, { QStringLiteral("example.org") });
@@ -376,6 +507,58 @@ private Q_SLOTS:
                  int(lightning::update::TransferError::HashMismatch));
         QVERIFY(!QFile::exists(target));
         QVERIFY(!QFile::exists(target + QStringLiteral(".part")));
+    }
+
+    void summarizationDownloadRejectsChangedBytes()
+    {
+        makeManager();
+        const QString id = QStringLiteral("qwen2.5-1.5b-instruct-q4_k_m");
+        const auto entry = m_manager->catalog().entry(id);
+        QVERIFY(entry.has_value());
+        QCOMPARE(entry->files.size(), 1);
+        const CatalogFile file = entry->files.first();
+
+        QTemporaryDir targetDir;
+        QVERIFY(targetDir.isValid());
+        const QString target = targetDir.path() + QStringLiteral("/qwen.gguf");
+        AiModelDownloader downloader(nullptr, entry->allowedHosts);
+        QSignalSpy downloadSpy(&downloader,
+                               &lightning::update::UpdateTransferBase::finished);
+        downloader.deliverForTest(QUrl(file.url), mockBytes().size(),
+                                  file.sha256.toLatin1(), target, mockBytes());
+        QCOMPARE(downloadSpy.count(), 1);
+        const QList<QVariant> downloadArgs = downloadSpy.takeFirst();
+        QVERIFY(!downloadArgs.at(0).toBool());
+        QCOMPARE(downloadArgs.at(1).toInt(),
+                 int(lightning::update::TransferError::HashMismatch));
+        QVERIFY(!QFile::exists(target));
+        QVERIFY(!QFile::exists(target + QStringLiteral(".part")));
+
+        QByteArray alteredSha = file.sha256.toLatin1();
+        alteredSha[0] = alteredSha.at(0) == '0' ? '1' : '0';
+        downloader.deliverForTest(QUrl(file.url), mockBytes().size(), alteredSha,
+                                  target, mockBytes());
+        QCOMPARE(downloadSpy.count(), 1);
+        const QList<QVariant> alteredDigestArgs = downloadSpy.takeFirst();
+        QVERIFY(!alteredDigestArgs.at(0).toBool());
+        QCOMPARE(alteredDigestArgs.at(1).toInt(),
+                 int(lightning::update::TransferError::HashMismatch));
+        QVERIFY(!QFile::exists(target));
+        QVERIFY(!QFile::exists(target + QStringLiteral(".part")));
+
+        m_manager->setOfflineBytesForTest(id, mockBytes());
+        QSignalSpy managerSpy(m_manager.get(), &AiModelManager::downloadFinished);
+        QVERIFY(m_manager->startDownload(id));
+        QCOMPARE(managerSpy.count(), 1);
+        const QList<QVariant> managerArgs = managerSpy.takeFirst();
+        QVERIFY(!managerArgs.at(1).toBool());
+        QCOMPARE(managerArgs.at(2).toString(), QStringLiteral("size_mismatch"));
+        QVERIFY(m_manager->modelPath(id).isEmpty());
+        const auto info = m_manager->model(id);
+        QVERIFY(info.has_value());
+        QVERIFY(info->state != lightning::ai::ModelInfo::State::Installed);
+        QVERIFY(!QFile::exists(storeRoot() + QStringLiteral("/llama/") + id
+                               + QStringLiteral("/model.json")));
     }
 
     void correctBytesInstallTheModel()

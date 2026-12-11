@@ -1030,3 +1030,162 @@ pub(crate) struct Cursor {
     pub pending_edits: PendingEdits,
     pub pager: crate::roomexport::Pager,
 }
+
+/// A retry walks the page its predecessor started from, not the cursor it
+/// advanced. A ticket that names no held start is refused, never treated as
+/// the current cursor.
+pub(crate) fn start_cursor(
+    current: Cursor,
+    previous: Option<(u64, Cursor)>,
+    replay_op: u64,
+) -> Option<Cursor> {
+    if replay_op == 0 {
+        return Some(current);
+    }
+    previous
+        .filter(|(op, _)| *op == replay_op)
+        .map(|(_, cursor)| cursor)
+}
+
+/// One room's backward walk: its cursor, the accepted request that owns it and
+/// the start a retry of that request repeats. Ownership is scoped to the
+/// account lifecycle that admitted the request.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Walk {
+    pub cursor: Cursor,
+    pub owner: Option<(u64, u64)>,
+    pub start: Option<(u64, Cursor)>,
+}
+
+impl Walk {
+    /// Admit `op_id` as the walk's owner and return where it pages from.
+    /// Admission refuses without touching the walk when a nonzero replay
+    /// ticket does not match the held start.
+    pub(crate) fn admit(
+        &mut self,
+        op_id: u64,
+        lifecycle: u64,
+        restart: bool,
+        replay_op: u64,
+    ) -> Result<Cursor, String> {
+        let current = match self.owner {
+            Some((_, admitted)) if admitted != lifecycle => Walk::default(),
+            _ => self.clone(),
+        };
+        let start = if restart {
+            Cursor::default()
+        } else {
+            start_cursor(current.cursor.clone(), current.start.clone(), replay_op)
+                .ok_or_else(|| {
+                    "the media history replay ticket has no matching page".to_owned()
+                })?
+        };
+        *self = Walk {
+            cursor: if restart { Cursor::default() } else { current.cursor },
+            owner: Some((op_id, lifecycle)),
+            start: Some((op_id, start.clone())),
+        };
+        Ok(start)
+    }
+
+    /// Move the cursor only while `op_id` still owns the walk. A superseded
+    /// worker still settles its terminal, but it cannot move or consume a page.
+    pub(crate) fn commit(&mut self, op_id: u64, lifecycle: u64, cursor: Cursor) -> bool {
+        if self.owner != Some((op_id, lifecycle)) {
+            return false;
+        }
+        self.cursor = cursor;
+        true
+    }
+}
+
+#[cfg(test)]
+mod replay_tests {
+    use super::*;
+
+    fn cursor(token: &str) -> Cursor {
+        Cursor { token: Some(token.to_owned()), ..Cursor::default() }
+    }
+
+    #[test]
+    fn a_retry_walks_the_page_its_predecessor_started_from() {
+        let current = cursor("page-3");
+        let previous = Some((41, cursor("page-2")));
+        assert_eq!(
+            start_cursor(current.clone(), previous.clone(), 41).and_then(|c| c.token),
+            Some("page-2".to_owned()),
+        );
+        assert_eq!(
+            start_cursor(current.clone(), previous.clone(), 0).and_then(|c| c.token),
+            Some("page-3".to_owned()),
+        );
+        assert!(start_cursor(current, previous, 42).is_none());
+    }
+}
+
+#[cfg(test)]
+mod walk_tests {
+    use super::*;
+
+    fn cursor_at(token: &str, scanned: u64) -> Cursor {
+        Cursor {
+            token: Some(token.to_owned()),
+            scanned_total: scanned,
+            ..Cursor::default()
+        }
+    }
+
+    fn snapshot(walk: &Walk) -> (Option<(u64, u64)>, Option<(u64, Option<String>)>, Option<String>, u64) {
+        (
+            walk.owner,
+            walk.start.as_ref().map(|(op, cursor)| (*op, cursor.token.clone())),
+            walk.cursor.token.clone(),
+            walk.cursor.scanned_total,
+        )
+    }
+
+    #[test]
+    fn a_superseded_worker_cannot_move_the_cursor() {
+        let mut walk = Walk::default();
+        // A starts at the live edge; the caller stops waiting before its answer.
+        let a = walk.admit(1, 7, false, 0).expect("A admitted");
+        assert_eq!((a.token.as_deref(), a.scanned_total), (None, 0));
+        // B replays the page A started from.
+        let b = walk.admit(2, 7, false, 1).expect("B admitted");
+        assert_eq!((b.token.as_deref(), b.scanned_total), (None, 0));
+        assert!(walk.commit(2, 7, cursor_at("page-2", 60)));
+        // C continues from B's successor.
+        let c = walk.admit(3, 7, false, 0).expect("C admitted");
+        assert_eq!((c.token.as_deref(), c.scanned_total), (Some("page-2"), 60));
+        assert!(walk.commit(3, 7, cursor_at("page-3", 120)));
+        // A finishes last: its terminal settles, its page must not move the walk.
+        assert!(!walk.commit(1, 7, cursor_at("a-page", 1)));
+        // The next read uses C's successor and counters.
+        let next = walk.admit(4, 7, false, 0).expect("next admitted");
+        assert_eq!((next.token.as_deref(), next.scanned_total), (Some("page-3"), 120));
+    }
+
+    #[test]
+    fn a_refused_replay_leaves_the_walk_intact() {
+        let mut walk = Walk::default();
+        walk.admit(1, 7, false, 0).expect("A admitted");
+        assert!(walk.commit(1, 7, cursor_at("page-2", 60)));
+        let before = snapshot(&walk);
+        let refused = walk.admit(2, 7, false, 99);
+        assert!(refused.is_err(), "an unmatched replay ticket must be refused");
+        assert_eq!(snapshot(&walk), before);
+        // The held ticket still replays A's page afterwards.
+        let retry = walk.admit(3, 7, false, 1).expect("retry admitted");
+        assert_eq!((retry.token.as_deref(), retry.scanned_total), (None, 0));
+    }
+
+    #[test]
+    fn replay_state_does_not_cross_an_account_lifecycle() {
+        let mut walk = Walk::default();
+        walk.admit(1, 7, false, 0).expect("A admitted");
+        assert!(walk.commit(1, 7, cursor_at("page-2", 60)));
+        assert!(walk.admit(2, 8, false, 1).is_err(), "an old lifecycle ticket is refused");
+        let start = walk.admit(3, 8, false, 0).expect("fresh lifecycle admitted");
+        assert_eq!((start.token.as_deref(), start.scanned_total), (None, 0));
+    }
+}

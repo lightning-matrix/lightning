@@ -24,6 +24,7 @@
 #include <QTimer>
 
 #include "matrix/MatrixClient.h"
+#include "matrix/Permalink.h"
 #include "app/GuiStallTracer.h"
 #include "media/SvgRasterJob.h"
 #include "stickers/StickerImageModel.h"
@@ -401,7 +402,8 @@ void StickerPackManager::onPacksChanged(const QString &roomId)
 }
 
 void StickerPackManager::sendToRoom(const QString &roomId,
-                                    const QVariantMap &image)
+                                    const QVariantMap &image,
+                                    const QString &replyToEventId)
 {
     if (!m_client || roomId.isEmpty())
         return;
@@ -413,12 +415,14 @@ void StickerPackManager::sendToRoom(const QString &roomId,
                           row.body.isEmpty() ? row.shortcode : row.body,
                           row.mimetype, static_cast<quint64>(qMax(0, row.width)),
                           static_cast<quint64>(qMax(0, row.height)),
-                          static_cast<quint64>(qMax<qint64>(0, row.size)));
+                          static_cast<quint64>(qMax<qint64>(0, row.size)),
+                          replyToEventId);
 }
 
 void StickerPackManager::sendToThread(const QString &roomId,
                                       const QString &rootId,
-                                      const QVariantMap &image)
+                                      const QVariantMap &image,
+                                      const QString &replyToEventId)
 {
     if (!m_client || roomId.isEmpty() || rootId.isEmpty())
         return;
@@ -432,7 +436,8 @@ void StickerPackManager::sendToThread(const QString &roomId,
                           row.body.isEmpty() ? row.shortcode : row.body,
                           row.mimetype, static_cast<quint64>(qMax(0, row.width)),
                           static_cast<quint64>(qMax(0, row.height)),
-                          static_cast<quint64>(qMax<qint64>(0, row.size)));
+                          static_cast<quint64>(qMax<qint64>(0, row.size)),
+                          replyToEventId);
 }
 
 void StickerPackManager::uploadSticker(const QUrl &fileUrl,
@@ -2229,15 +2234,14 @@ QString StickerPackManager::shareLink(const QString &packId) const
     const stickers::Pack &pack = m_packs->packs().at(row);
     if (pack.source != QLatin1String("room") || pack.roomId.isEmpty())
         return {};
-    QString server = pack.roomId.section(QLatin1Char(':'), 1);
-    if (server.isEmpty() && m_client)
-        server = m_client->currentUserId().section(QLatin1Char(':'), 1);
-    QString link = QStringLiteral("https://matrix.to/#/")
+    QString fallbackServer = pack.roomId.section(QLatin1Char(':'), 1);
+    if (fallbackServer.isEmpty() && m_client)
+        fallbackServer = m_client->currentUserId().section(QLatin1Char(':'), 1);
+    const QString link = QStringLiteral("https://matrix.to/#/")
         + QString::fromUtf8(QUrl::toPercentEncoding(pack.roomId));
-    if (!server.isEmpty())
-        link += QStringLiteral("?via=")
-            + QString::fromUtf8(QUrl::toPercentEncoding(server));
-    return link;
+    const RoomInfo info = m_client ? m_client->roomInfo(pack.roomId) : RoomInfo{};
+    return matrix::permalink::withVia(
+        link, matrix::permalink::serversFor(info, pack.roomId, fallbackServer));
 }
 
 bool StickerPackManager::copyShareText(const QString &packId) const
