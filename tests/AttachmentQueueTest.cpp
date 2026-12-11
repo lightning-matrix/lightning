@@ -2428,9 +2428,12 @@ private Q_SLOTS:
 
         composer.setRoomId(QStringLiteral("!other:example.org"));
         QCOMPARE(queue->rowCount(), 0);
+        QSignalSpy taken(queue,
+                         SIGNAL(takenEntryPrepared()));
         release.release();
         store->setChunkHookForTest({});
         settlePool();
+        QTRY_VERIFY_WITH_TIMEOUT(taken.count() >= 1, 20000);
 
         composer.setRoomId(QStringLiteral("!room:example.org"));
         QTRY_COMPARE_WITH_TIMEOUT(queue->rowCount(), 1, 20000);
