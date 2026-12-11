@@ -163,6 +163,16 @@ private:
         return QJsonDocument::fromJson(bytes).object();
     }
 
+    static QJsonObject takeRustCommandEvent(void *handle)
+    {
+        char *raw = mx_rust_poll_command_event(handle);
+        if (!raw)
+            return {};
+        const QByteArray bytes(raw);
+        mx_rust_free_cstring(raw);
+        return QJsonDocument::fromJson(bytes).object();
+    }
+
     static quint64 admitRoomRead(RustSdkMatrixClient &client, quint64 opId,
                                  const QString &kind)
     {
@@ -899,7 +909,7 @@ private slots:
 
         QList<QJsonObject> outcomes;
         for (int i = 0; i < 64; ++i) {
-            const QJsonObject next = takeRustEvent(client.m_rustHandle);
+            const QJsonObject next = takeRustCommandEvent(client.m_rustHandle);
             if (next.isEmpty())
                 break;
             if (next.value(QStringLiteral("type")).toString()
