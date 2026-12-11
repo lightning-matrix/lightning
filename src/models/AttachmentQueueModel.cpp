@@ -644,9 +644,7 @@ void AttachmentQueueModel::onArtifactReady(const QString &id, quint64 revision,
         m_artifacts->release(id);
         return;
     }
-    // A capture that was still pending when a size variant adopted saves the
-    // original snapshot under the pre-variant id: resolve it there only, so
-    // the live rendition artifact is never overwritten by the original.
+    // A pending capture adopted by a variant resolves into the pre-variant snapshot only.
     if (entry->artifactId != id
         && entry->preVariantArtifactId == id) {
         entry->preVariantArtifactRevision = revision;
@@ -2276,8 +2274,7 @@ QString AttachmentQueueModel::adoptVariantRendition(Entry &entry,
                                                       const QSize &size,
                                                       bool alpha, qint64 bytes)
 {
-    // Capture first: a rendition with no retained snapshot must fail the
-    // choice honestly instead of being adopted unsendable.
+    // Capture first: an uncaptured rendition fails the choice instead.
     QString category;
     const QString capturedId = m_artifacts->beginFromFileNow(
         path, alpha ? QStringLiteral("image/png")
@@ -2330,9 +2327,7 @@ QString AttachmentQueueModel::adoptVariantRendition(Entry &entry,
     entry.state = QStringLiteral("queued");
     entry.error.clear();
     entry.retryable = true;
-    // The rendition's own snapshot is live now, so dispatch survives composer
-    // destruction like any reviewed bytes; a superseded rendition's snapshot
-    // is released, the kept original's stays alive for a later restore.
+    // The rendition snapshot goes live; a superseded one is released, the kept original's stays.
     if (hadKeptOriginal && !entry.artifactId.isEmpty()
         && entry.artifactId != entry.preVariantArtifactId)
         m_artifacts->release(entry.artifactId);
@@ -2447,6 +2442,7 @@ void AttachmentQueueModel::finishSizeVariantApply(
         result.value(QStringLiteral("alpha")).toBool(),
         result.value(QStringLiteral("bytes")).toLongLong());
     if (!adoptError.isEmpty()) {
+        notifyPrepared(row);
         settleWithError(adoptError);
         return;
     }

@@ -74,7 +74,8 @@ MessageComposer::MessageComposer(QObject *parent)
         [this](const QString &id) -> AttachmentQueueModel::Entry * {
             for (auto &entries : m_parkedAttachments)
                 for (auto &entry : entries)
-                    if (entry.artifactId == id)
+                    if (entry.artifactId == id
+                        || entry.preVariantArtifactId == id)
                         return &entry;
             return nullptr;
         });
