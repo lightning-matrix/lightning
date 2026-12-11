@@ -253,6 +253,11 @@ fn json_bool(object: &Value, keys: &[&str]) -> bool {
     keys.iter().any(|key| object.get(*key).and_then(Value::as_bool).unwrap_or(false))
 }
 
+
+fn normalize_entry_name(name: &str) -> String {
+    name.strip_prefix("./").unwrap_or(name).trim_end_matches('/').to_owned()
+}
+
 fn manifest_entries(manifest: &Value) -> Option<BTreeMap<String, EntryDigest>> {
     let mut out = BTreeMap::new();
     let entries = manifest.get("entries")?;
@@ -269,15 +274,15 @@ fn manifest_entries(manifest: &Value) -> Option<BTreeMap<String, EntryDigest>> {
             if name.is_empty() {
                 return None;
             }
-            push(&mut out, name, item);
+            push(&mut out, &normalize_entry_name(name), item);
         }
     } else if let Some(map) = entries.as_object() {
         for (name, value) in map {
             // A bare digest string is also accepted.
             if let Some(hex) = value.as_str() {
-                out.insert(name.clone(), EntryDigest { bytes: u64::MAX, sha256: hex.to_owned() });
+                out.insert(normalize_entry_name(name), EntryDigest { bytes: u64::MAX, sha256: hex.to_owned() });
             } else {
-                push(&mut out, name, value);
+                push(&mut out, &normalize_entry_name(name), value);
             }
         }
     } else {
@@ -324,13 +329,14 @@ fn sniff_mime(bytes: &[u8]) -> &'static str {
 }
 
 fn map_age_error(error: age::DecryptError) -> ArchiveError {
-    let text = error.to_string();
-    if text.contains("passphrase") || text.contains("no identity") {
-        ArchiveError::WrongPassphrase
-    } else if text.contains("unexpected end") || text.contains("truncated") {
-        ArchiveError::Truncated
-    } else {
-        ArchiveError::Tampered
+    match error {
+        age::DecryptError::NoMatchingKeys
+        | age::DecryptError::KeyDecryptionFailed
+        | age::DecryptError::DecryptionFailed => ArchiveError::WrongPassphrase,
+        age::DecryptError::Io(error) if error.kind() == io::ErrorKind::UnexpectedEof => {
+            ArchiveError::Truncated
+        }
+        _ => ArchiveError::Tampered,
     }
 }
 
@@ -512,11 +518,18 @@ fn open_index_keyed(
         while let Some(entry) = entries.next() {
             check_cancel(cancelled)?;
             let mut entry = entry.map_err(|_| ArchiveError::Invalid)?;
+            let name = {
+                let path = entry.path().map_err(|_| ArchiveError::Invalid)?;
+                let raw = path.to_str().ok_or(ArchiveError::Invalid)?;
+                normalize_entry_name(raw)
+            };
+            if entry.header().entry_type() == tar::EntryType::Directory
+                && (name.is_empty() || name == "rooms" || name == "media") {
+                continue;
+            }
             if entry.header().entry_type() != tar::EntryType::Regular {
                 return Err(ArchiveError::Invalid);
             }
-            let path = entry.path().map_err(|_| ArchiveError::Invalid)?;
-            let name = path.to_str().ok_or(ArchiveError::Invalid)?.to_owned();
             if name.contains('\\') || name.starts_with('/') || name.contains("..") {
                 return Err(ArchiveError::Invalid);
             }
