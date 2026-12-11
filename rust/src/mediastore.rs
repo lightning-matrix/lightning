@@ -621,11 +621,22 @@ fn classify_account(
     {
         return (Route::Refuse("SQLCipher stores are not supported yet"), probe);
     }
+    // The event cache is recreatable cache: when its recorded keyed database
+    // is wholly absent (a cache reset at the file level, or the layout
+    // migration dropping a damaged copy in a run that then failed), it is
+    // recreated under the recorded key instead of stranding state and
+    // crypto. A present-but-plain or sidecar-only cache still refuses.
+    let event_recreatable = probe.event_cache.is_empty()
+        && matches!(
+            marker.record(StoreKind::EventCache).map(|record| record.mode),
+            Some(StoreMode::SdkValuesV1)
+        );
     if matches!(state, OpenPlan::NeedsInspection | OpenPlan::Refuse(_) | OpenPlan::CreateFresh)
-        || matches!(
-            event_cache,
-            OpenPlan::NeedsInspection | OpenPlan::Refuse(_) | OpenPlan::CreateFresh
-        )
+        || (!event_recreatable
+            && matches!(
+                event_cache,
+                OpenPlan::NeedsInspection | OpenPlan::Refuse(_) | OpenPlan::CreateFresh
+            ))
         || matches!(
             crypto,
             OpenPlan::NeedsInspection | OpenPlan::Refuse(_) | OpenPlan::CreateFresh
@@ -637,23 +648,25 @@ fn classify_account(
         && matches!(event_cache, OpenPlan::OpenPlain)
         && matches!(crypto, OpenPlan::OpenPlain);
     let all_keyed = matches!(state, OpenPlan::OpenSdkKeyed)
-        && matches!(event_cache, OpenPlan::OpenSdkKeyed)
-        && matches!(crypto, OpenPlan::OpenSdkKeyed);
+        && matches!(crypto, OpenPlan::OpenSdkKeyed)
+        && (matches!(event_cache, OpenPlan::OpenSdkKeyed) || event_recreatable);
     if all_plain {
         (Route::Plain, probe)
     } else if all_keyed {
-        let mut keyed = 0;
-        for db in sdk_database_paths(store_path) {
+        let mut flags = [false; 4];
+        for (index, db) in sdk_database_paths(store_path).into_iter().enumerate() {
             match has_keyed_cipher(&db) {
-                Ok(true) => keyed += 1,
-                Ok(false) => {}
+                Ok(keyed) => flags[index] = keyed,
                 Err(()) => {
                     return (Route::Refuse("its store layout cannot be inspected"), probe)
                 }
             }
         }
-        // A marker cannot authorize creating a cipher in a missing or plain database.
-        if keyed != 3 {
+        // A marker cannot authorize creating a cipher in a missing or plain
+        // state or crypto database. A wholly absent event cache is the one
+        // exception: it is recreated under its recorded key.
+        let expected = if event_recreatable { 2 } else { 3 };
+        if !flags[0] || !flags[1] || flags.iter().filter(|keyed| **keyed).count() != expected {
             return (Route::Refuse("a protected store is missing or not readable"), probe);
         }
         (Route::Keyed(marker), probe)
@@ -924,6 +937,25 @@ fn store_config_for(
         Some(key) => crate::storecrypt::KeyCustody::Present { key_id: store_key_id(kind, &key.0) },
         None => crate::storecrypt::KeyCustody::Locked,
     };
+    // A wholly absent event cache under a keyed record is recreated with the
+    // recorded key (validated against the marker in plan_account), keeping
+    // the recorded protection mode instead of opening plain or refusing.
+    let recorded_mode = match &marker_state {
+        crate::storecrypt::MarkerState::Present(present) => {
+            present.record(kind).map(|record| record.mode)
+        }
+        _ => None,
+    };
+    if kind == StoreKind::EventCache
+        && probe.event_cache.is_empty()
+        && matches!(recorded_mode, Some(StoreMode::SdkValuesV1))
+    {
+        let Some(key) = keys.get(&kind) else {
+            set_protection_state(store_path, PROTECTION_LOCKED);
+            return Err(protection_refusal("a store key was not delivered"));
+        };
+        return Ok(base.key(Some(&key.0)));
+    }
     match crate::storecrypt::plan_open(marker_state, kind, &custody, probe.disk(kind)) {
         crate::storecrypt::OpenPlan::OpenPlain => Ok(base),
         crate::storecrypt::OpenPlan::OpenSdkKeyed => {
@@ -2885,6 +2917,146 @@ mod tests {
 
         forget_protection(711, &store.0);
         forget(711, &store.0);
+    }
+
+    async fn plant_queued_request(store: &Path) -> matrix_sdk::ruma::OwnedTransactionId {
+        use matrix_sdk::ruma::{
+            events::{room::message::RoomMessageEventContent, AnyMessageLikeEventContent},
+            serde::Raw, MilliSecondsSinceUnixEpoch, OwnedRoomId, TransactionId,
+        };
+        use matrix_sdk::store::SerializableEventContent;
+        use matrix_sdk_base::store::StateStore;
+
+        let state = SqliteStateStore::open_with_config(&keyed_state_config(store, &KEY_STATE))
+            .await
+            .expect("open keyed state store");
+        let room_id: OwnedRoomId = "!room:hs".try_into().unwrap();
+        let transaction_id = TransactionId::new();
+        let content =
+            AnyMessageLikeEventContent::RoomMessage(RoomMessageEventContent::text_plain("queued"));
+        let serializable =
+            SerializableEventContent::from_raw(Raw::new(&content).unwrap(), "m.room.message".to_owned());
+        state
+            .save_send_queue_request(
+                &room_id,
+                transaction_id.clone(),
+                MilliSecondsSinceUnixEpoch::now(),
+                serializable.into(),
+                0,
+            )
+            .await
+            .expect("plant a queued request");
+        transaction_id
+    }
+
+    fn keyed_state_config(store: &Path, key: &[u8; 32]) -> SqliteStoreConfig {
+        crate::labs::sqlite_config(store, false).key(Some(key))
+    }
+
+    fn remove_event_cache_files(store: &Path) {
+        for base in [
+            store.join(crate::cachelayout::EVENT_CACHE_DB),
+            store.join(crate::cachelayout::CACHE_DIR).join(crate::cachelayout::EVENT_CACHE_DB),
+        ] {
+            let _ = fs::remove_file(&base);
+            for suffix in ["-wal", "-shm", "-journal"] {
+                let mut name = base.as_os_str().to_owned();
+                name.push(suffix);
+                let _ = fs::remove_file(Path::new(&name));
+            }
+        }
+    }
+
+    fn event_cache_present(store: &Path) -> bool {
+        store.join(crate::cachelayout::EVENT_CACHE_DB).exists()
+            || store
+                .join(crate::cachelayout::CACHE_DIR)
+                .join(crate::cachelayout::EVENT_CACHE_DB)
+                .exists()
+    }
+
+    #[tokio::test]
+    async fn a_reset_event_cache_reopens_keyed_without_stranding_the_account() {
+        use matrix_sdk_base::store::StateStore;
+
+        let store = Store::new("protected-event-reset");
+        protect_store(761, &store.0);
+        let (config, probe) = open_in(&store.0, None).await.expect("fresh keyed open");
+        drop((config, probe));
+        plant_keyed_account(&store.0, &KEY_CRYPTO).await;
+        let transaction_id = plant_queued_request(&store.0).await;
+
+        let marker_file = marker_path(&store.0);
+        let marker_before = fs::read(&marker_file).expect("marker bytes");
+        let state_db = store.0.join(STATE_DATABASE_NAME);
+        let state_cipher_before = cipher_row(&state_db).expect("keyed state cipher");
+
+        // A cache reset at the file level: the event-cache database and its
+        // sidecars are gone from both placements, everything else stays.
+        remove_event_cache_files(&store.0);
+        assert!(!event_cache_present(&store.0));
+
+        // With a wrong event-cache key the recreation must refuse and must
+        // not create a database under any other key.
+        set_protection_key(761, &store.0, StoreKind::EventCache, Some(KeyBytes(KEY_B)));
+        open_in(&store.0, None).await.err().expect("a wrong event-cache key must refuse");
+        assert!(
+            !event_cache_present(&store.0),
+            "the refused recreation created an event-cache database"
+        );
+
+        set_protection_key(761, &store.0, StoreKind::EventCache, Some(KeyBytes(KEY_EVENT)));
+        let (config, probe) = open_in(&store.0, None)
+            .await
+            .expect("the recorded key recreates the event cache");
+        drop((config, probe));
+        assert_eq!(protection_state(&store.0), PROTECTION_PARTIAL);
+        assert_eq!(fs::read(&marker_file).unwrap(), marker_before, "the marker changed");
+        assert!(event_cache_present(&store.0), "no event cache was recreated");
+        let recreated = store
+            .0
+            .join(crate::cachelayout::CACHE_DIR)
+            .join(crate::cachelayout::EVENT_CACHE_DB);
+        let recreated = if recreated.exists() {
+            recreated
+        } else {
+            store.0.join(crate::cachelayout::EVENT_CACHE_DB)
+        };
+        assert!(
+            cipher_row(&recreated).is_some(),
+            "the recreated event cache is not keyed"
+        );
+
+        // The crypto identity is unchanged: the same device still opens.
+        let crypto = SqliteCryptoStore::open_with_config(&keyed_crypto_config(&store.0, &KEY_CRYPTO))
+            .await
+            .expect("open keyed crypto store");
+        let account = crypto.load_account().await.unwrap().expect("account still present");
+        assert_eq!(account.device_id().as_str(), "DEV");
+        drop(crypto);
+
+        // The queued send kept its transaction id in the untouched state store.
+        assert_eq!(
+            cipher_row(&state_db).as_ref(),
+            Some(&state_cipher_before),
+            "the state store was re-keyed"
+        );
+        let state = SqliteStateStore::open_with_config(&keyed_state_config(&store.0, &KEY_STATE))
+            .await
+            .expect("open keyed state store");
+        let room_id: matrix_sdk::ruma::OwnedRoomId = "!room:hs".try_into().unwrap();
+        let requests = state
+            .load_send_queue_requests(&room_id)
+            .await
+            .expect("load queued requests");
+        assert!(
+            requests.iter().any(|request| request.transaction_id == transaction_id),
+            "the queued transaction id did not survive the event-cache reset"
+        );
+        drop(state);
+
+        forget_protection(761, &store.0);
+        forget(761, &store.0);
     }
 
     #[tokio::test]

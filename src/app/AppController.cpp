@@ -11746,10 +11746,33 @@ void AppController::removeAccount(const QString &userId)
 QStringList AppController::accountRemovalLeftoversFor(
     const matrix::app_data::AccountIdentity &identity) const
 {
+    QStringList found;
+    for (const auto &artefact :
+         matrix::app_data::accountCleanupInventory(identity)) {
+        if (artefact.exists && !found.contains(artefact.path))
+            found.append(artefact.path);
+    }
     QStringList out;
+    for (const QString &path : found) {
+        bool hasChild = false;
+        for (const QString &other : found) {
+            if (other.startsWith(path + QLatin1Char('/'))) {
+                hasChild = true;
+                break;
+            }
+        }
+        if (!hasChild)
+            out.append(path);
+    }
     for (const QString &path : { identity.rustStorePath, identity.accountRoot,
                                  matrix::app_data::accountRoot(identity.userId) }) {
-        if (!path.isEmpty() && !out.contains(path) && QFileInfo::exists(path))
+        bool covered = false;
+        for (const QString &kept : out) {
+            if (path == kept || path.startsWith(kept + QLatin1Char('/'))
+                || kept.startsWith(path + QLatin1Char('/')))
+                covered = true;
+        }
+        if (!path.isEmpty() && !covered && QFileInfo::exists(path))
             out.append(path);
     }
     return out;
