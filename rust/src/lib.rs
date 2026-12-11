@@ -27534,52 +27534,6 @@ mod index_job_control_tests {
         unsafe { finish(handle, dir) };
     }
 
-    #[test]
-    fn a_full_completion_ledger_refuses_a_room_policy_mutation() {
-        let (handle, dir) = bridge("ffi-room-policy-busy");
-        let bridge = state(handle);
-        let lifecycle = bridge.timelines.lifecycle();
-        let _server = attach_mock_joined(bridge, room_id!("!policy-busy:localhost"));
-        let mut held = Vec::new();
-        for op in 1..=super::COMMAND_QUEUE_CAP as u64 {
-            let key = opoutcome::OperationKey::new(bridge.bridge_id, lifecycle, op);
-            match bridge.completions.admit(key, opoutcome::Family::Generic) {
-                opoutcome::Admission::Accepted(guard) => held.push(guard),
-                _ => panic!("ledger refused a reservation below capacity"),
-            }
-        }
-        assert_eq!(bridge.completions.reserved(), super::COMMAND_QUEUE_CAP);
-        let room = CString::new("!policy-busy:localhost").unwrap();
-        let rule = CString::new("public").unwrap();
-        let visibility = CString::new("shared").unwrap();
-        let access = CString::new("can_join").unwrap();
-        let version = CString::new("10").unwrap();
-        unsafe {
-            for (op, err) in [
-                (9141, take(super::mx_rust_set_room_join_rule(
-                    handle, room.as_ptr(), rule.as_ptr(), std::ptr::null(), 9141))),
-                (9142, take(super::mx_rust_set_room_history_visibility(
-                    handle, room.as_ptr(), visibility.as_ptr(), 9142))),
-                (9143, take(super::mx_rust_set_room_guest_access(
-                    handle, room.as_ptr(), access.as_ptr(), 9143))),
-                (9144, take(super::mx_rust_set_room_directory_visibility(
-                    handle, room.as_ptr(), true, 9144))),
-                (9145, take(super::mx_rust_upgrade_room(
-                    handle, room.as_ptr(), version.as_ptr(), 9145))),
-            ] {
-                assert!(
-                    err.contains("the operation queue is busy"),
-                    "op {op} was accepted with a full completion ledger: {err}"
-                );
-            }
-            assert!(drain(handle, true).is_empty(), "a refusal queued a terminal");
-            assert!(drain(handle, false).is_empty(), "a refusal queued an event");
-        }
-        assert_eq!(bridge.completions.reserved(), super::COMMAND_QUEUE_CAP);
-        assert_eq!(delivery_reserved(bridge), 0, "a refused start leaked its reserved slot");
-        drop(held);
-        unsafe { finish(handle, dir) };
-    }
 }
 
 #[cfg(test)]

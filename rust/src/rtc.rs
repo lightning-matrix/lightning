@@ -3711,22 +3711,6 @@ pub(crate) fn publish_membership(
                         return;
                     }
                 }
-            } else if fresh_origin.is_none() {
-                fresh_origin = fetch_event_origin_ts_ms(&room, fresh_id).await;
-                if let Some(origin) = fresh_origin {
-                    note_fresh_membership_origin(
-                        &operations, &publish_key, op_id, origin);
-                } else {
-                    // The accepted fresh event is not in the local state and
-                    // the server did not answer: writing the stale echo would
-                    // restore the identity the repair replaced.
-                    if !timelines.lifecycle_current(lifecycle) { return; }
-                    enqueue_membership_result(
-                        &operations, &terminal, &publish_key, op_id,
-                        cancelled_publish_event(lifecycle, &room_id, op_id),
-                        cancelled_publish_event(lifecycle, &room_id, op_id));
-                    return;
-                }
             }
         }
         let existing_created_ts =
