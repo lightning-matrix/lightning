@@ -46,6 +46,21 @@ public:
     bool lastErase = false;
     bool challengeOnAdd = false;
     bool challengeOnDeactivate = false;
+    int deviceDeleteCalls = 0;
+    quint64 lastDeviceDeleteOp = 0;
+
+    bool supportsDeviceDeletion() const override { return true; }
+    quint64 deleteDevices(const QStringList &) override
+    {
+        ++deviceDeleteCalls;
+        lastDeviceDeleteOp = nextOp++;
+        return lastDeviceDeleteOp;
+    }
+    void emitChallenge(quint64 opId)
+    {
+        Q_EMIT uiaRequired(opId, true, false,
+                           { QStringLiteral("m.login.password") });
+    }
     QString goodPassword = QStringLiteral("the-good-one");
 
     bool supportsAccountManagement() const override { return supported; }
@@ -126,6 +141,10 @@ public:
     void listed(quint64 opId, const QVariantList &emails)
     {
         Q_EMIT accountEmailsReceived(opId, true, emails, QString());
+    }
+    void listFailed(quint64 opId, const QString &category)
+    {
+        Q_EMIT accountEmailsReceived(opId, false, {}, category);
     }
     void tokenAnswered(quint64 opId, bool ok, const QString &sid,
                        const QString &category = {})
@@ -623,6 +642,77 @@ private Q_SLOTS:
                                   QStringLiteral("failed"));
         QCOMPARE(done.size(), 0);
         QVERIFY(!ctl.busy());
+    }
+
+    void uiaBusyWithADeviceDeleteRefusesAddAndDeactivate()
+    {
+        FakeClient client;
+        UiaController uia;
+        uia.setClient(&client);
+        AccountManagementController ctl;
+        ctl.setClient(&client);
+        ctl.setUiaController(&uia);
+        QSignalSpy done(&ctl, &AccountManagementController::deactivated);
+
+        QVERIFY(ctl.requestEmail(kEmail));
+        client.tokenAnswered(client.lastTokenOp, true, kSid);
+        QVERIFY(ctl.awaitingVerification());
+
+        uia.signOutDevices({ QStringLiteral("DEV2") }, QStringLiteral("DEV1"));
+        QCOMPARE(client.deviceDeleteCalls, 1);
+        QVERIFY(uia.busy());
+        client.emitChallenge(client.lastDeviceDeleteOp);
+        QVERIFY(uia.challengeActive());
+        QVERIFY(!uia.trackOperation(4242));
+
+        QVERIFY(!ctl.confirmEmailVerified());
+        QCOMPARE(client.addCalls, 0);
+        QVERIFY(!ctl.busy());
+        QVERIFY(ctl.awaitingVerification());
+        QCOMPARE(ctl.emailResultMessage(),
+                 AccountManagementController::describeEmail(
+                     QStringLiteral("failed")));
+
+        QVERIFY(!ctl.deactivateAccount(QStringLiteral("deactivate"), false));
+        QCOMPARE(client.deactivateCalls, 0);
+        QVERIFY(!ctl.busy());
+        QCOMPARE(done.size(), 0);
+        QCOMPARE(ctl.deactivateResultMessage(),
+                 AccountManagementController::describeDeactivate(
+                     QStringLiteral("failed")));
+
+        uia.cancel();
+        QVERIFY(!uia.busy());
+    }
+
+    void aFailedListAfterASuccessfulAddKeepsTheSuccess()
+    {
+        FakeClient client;
+        AccountManagementController ctl;
+        ctl.setClient(&client);
+
+        QVERIFY(ctl.requestEmail(kEmail));
+        client.tokenAnswered(client.lastTokenOp, true, kSid);
+        QVERIFY(ctl.confirmEmailVerified());
+        client.addAnswered(client.lastAddOp, true);
+        QVERIFY(ctl.emailResultOk());
+        const QString success =
+            AccountManagementController::describeEmail(QString());
+        QCOMPARE(ctl.emailResultMessage(), success);
+
+        client.listFailed(client.lastListOp, QStringLiteral("network"));
+        QVERIFY(!ctl.busy());
+        QVERIFY(ctl.emailResultOk());
+        QCOMPARE(ctl.emailResultMessage(), success);
+
+        // The success is consumed: a later plain list failure reports.
+        ctl.refresh();
+        client.listFailed(client.lastListOp, QStringLiteral("network"));
+        QVERIFY(!ctl.busy());
+        QVERIFY(!ctl.emailResultOk());
+        QCOMPARE(ctl.emailResultMessage(),
+                 AccountManagementController::describeEmail(
+                     QStringLiteral("network")));
     }
 
     void aBackendWithoutTheFeatureOffersNothing()

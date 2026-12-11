@@ -41,7 +41,7 @@ public:
     // Another controller's operation that may park in the same UIA slot:
     // challenges for it open the same dialog, and cancel reports back
     // through operationCancelled.
-    void trackOperation(quint64 opId);
+    bool trackOperation(quint64 opId);
     void clearOperation(quint64 opId);
 
 Q_SIGNALS:

@@ -122,6 +122,7 @@ private:
     quint64 m_tokenAttempt = 0;
     QString m_emailResultMessage;
     bool m_emailResultOk = false;
+    bool m_freshEmailSuccess = false;
     QString m_deactivateResultMessage;
     bool m_deactivateResultOk = false;
 };

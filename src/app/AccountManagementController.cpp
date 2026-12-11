@@ -147,6 +147,10 @@ bool AccountManagementController::confirmEmailVerified()
         || emailsMode() != QLatin1String("form")) {
         return false;
     }
+    if (m_uia && m_uia->busy()) {
+        setEmailResult(false, describeEmail(QStringLiteral("failed")));
+        return false;
+    }
     const quint64 opId = m_client->addEmail(m_pendingClientSecret, m_pendingSid);
     qCInfo(lcAccountMgmt) << "email add sent=" << (opId != 0);
     if (opId == 0) {
@@ -154,8 +158,12 @@ bool AccountManagementController::confirmEmailVerified()
         return false;
     }
     m_addOp = opId;
-    if (m_uia)
-        m_uia->trackOperation(opId);
+    if (m_uia && !m_uia->trackOperation(opId)) {
+        m_client->uiaCancel(opId);
+        m_addOp = 0;
+        setEmailResult(false, describeEmail(QStringLiteral("failed")));
+        return false;
+    }
     Q_EMIT stateChanged();
     return true;
 }
@@ -193,6 +201,10 @@ bool AccountManagementController::deactivateAccount(const QString &confirmation,
         setDeactivateResult(false, describeDeactivate(QStringLiteral("confirmation")));
         return false;
     }
+    if (m_uia && m_uia->busy()) {
+        setDeactivateResult(false, describeDeactivate(QStringLiteral("failed")));
+        return false;
+    }
     const quint64 opId = m_client->deactivateAccount(erase);
     qCInfo(lcAccountMgmt) << "deactivate sent=" << (opId != 0) << "erase=" << erase;
     if (opId == 0) {
@@ -200,8 +212,12 @@ bool AccountManagementController::deactivateAccount(const QString &confirmation,
         return false;
     }
     m_deactivateOp = opId;
-    if (m_uia)
-        m_uia->trackOperation(opId);
+    if (m_uia && !m_uia->trackOperation(opId)) {
+        m_client->uiaCancel(opId);
+        m_deactivateOp = 0;
+        setDeactivateResult(false, describeDeactivate(QStringLiteral("failed")));
+        return false;
+    }
     Q_EMIT stateChanged();
     return true;
 }
@@ -313,9 +329,16 @@ void AccountManagementController::onEmails(quint64 opId, bool ok,
     if (opId == 0 || opId != m_listOp)
         return;
     m_listOp = 0;
+    const bool freshSuccess = m_freshEmailSuccess;
+    m_freshEmailSuccess = false;
     if (ok) {
         m_emails = emails;
         qCInfo(lcAccountMgmt) << "email list count=" << emails.size();
+    } else if (freshSuccess) {
+        // The add/remove already succeeded; a failed refresh must not
+        // overwrite that result.
+        Q_EMIT stateChanged();
+        return;
     } else {
         setEmailResult(false,
                        describeEmail(category.isEmpty()
@@ -360,6 +383,7 @@ void AccountManagementController::onAddFinished(quint64 opId, bool ok,
     m_awaitingVerification = false;
     if (ok) {
         setEmailResult(true, describeEmail(QString()));
+        m_freshEmailSuccess = true;
         startList();
     } else {
         // The verification may not have landed yet: keep the step so the
@@ -382,6 +406,7 @@ void AccountManagementController::onDeleteFinished(quint64 opId, bool ok,
     m_deleteOp = 0;
     if (ok) {
         setEmailResult(true, describeEmail(QStringLiteral("removed")));
+        m_freshEmailSuccess = true;
         startList();
     } else {
         setEmailResult(false,
@@ -441,6 +466,7 @@ void AccountManagementController::onLoggedOut()
     m_emails.clear();
     clearPendingVerification();
     m_awaitingVerification = false;
+    m_freshEmailSuccess = false;
     m_emailResultMessage.clear();
     m_emailResultOk = false;
     m_deactivateResultMessage.clear();

@@ -70,10 +70,10 @@ void UiaController::applyChallenge(bool hasPasswordStage, bool wrongPassword,
     Q_EMIT stateChanged();
 }
 
-void UiaController::trackOperation(quint64 opId)
+bool UiaController::trackOperation(quint64 opId)
 {
     if (opId == 0 || m_deleteOp != 0 || m_op != 0)
-        return;
+        return false;
     m_op = opId;
     if (m_pendingChallengeId == opId) {
         const bool hasPassword = m_pendingHasPassword;
@@ -81,9 +81,10 @@ void UiaController::trackOperation(quint64 opId)
         const QStringList stages = m_pendingStages;
         m_pendingChallengeId = 0;
         applyChallenge(hasPassword, wrong, stages);
-        return;
+        return true;
     }
     Q_EMIT stateChanged();
+    return true;
 }
 
 void UiaController::clearOperation(quint64 opId)
