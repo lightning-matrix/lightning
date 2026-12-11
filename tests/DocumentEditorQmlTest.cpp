@@ -64,6 +64,10 @@ QtObject {
             return
         }
         pendingLocalEdits = 0
+        if (status === "failed") {
+            status = "saved_locally"
+            error = ""
+        }
         changed()
     }
     function setSelection(s, e) {
