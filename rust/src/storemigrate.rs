@@ -9,9 +9,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
-use crate::storecrypt;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use crate::storecrypt::{StoreKind, StoreMode};
 
 pub(crate) const JOURNAL_FILE: &str = "lightning-store-migration.json";
 pub(crate) const JOURNAL_VERSION: u32 = 1;
@@ -407,6 +410,307 @@ pub(crate) fn quiesce_and_reserve(
     })
 }
 
+const STATE_DB: &str = "matrix-sdk-state.sqlite3";
+const CRYPTO_DB: &str = "matrix-sdk-crypto.sqlite3";
+const MEDIA_DB: &str = "matrix-sdk-media.sqlite3";
+const EVENT_CACHE_DB: &str = "matrix-sdk-event-cache.sqlite3";
+const SEARCH_DB: &str = "lightning-search.sqlite3";
+const MEDIA_FILES_DIR: &str = "lightning-media-files";
+const SIDECAR_SUFFIXES: [&str; 3] = ["-wal", "-shm", "-journal"];
+const SPACE_MARGIN: u64 = 4 * 1024 * 1024;
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum CopyRefuse {
+    UnknownOwnership(String),
+    AmbiguousPlacement(String),
+    UnclosedSource(String),
+    DestinationExists,
+    MissingKey(StoreKind),
+    SourceMissing,
+    Adapter(String),
+    Io,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CopiedItem {
+    pub rel: String,
+    pub kind: Option<StoreKind>,
+    pub mode: StoreMode,
+    pub bytes: u64,
+    pub sha256: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CopyReport {
+    pub items: Vec<CopiedItem>,
+    pub skipped: Vec<String>,
+    pub required_bytes: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CopyHow {
+    Encrypted(StoreKind),
+    Bytes(Option<StoreKind>),
+    Skip(&'static str),
+}
+
+fn classify(rel: &str, name: &str) -> Result<CopyHow, CopyRefuse> {
+    for (db, kind) in [
+        (STATE_DB, StoreKind::State),
+        (CRYPTO_DB, StoreKind::Crypto),
+        (EVENT_CACHE_DB, StoreKind::EventCache),
+        (SEARCH_DB, StoreKind::Search),
+    ] {
+        if name == db {
+            return Ok(CopyHow::Encrypted(kind));
+        }
+    }
+    if name == MEDIA_DB {
+        return Ok(CopyHow::Bytes(Some(StoreKind::Media)));
+    }
+    if let Some(base) = SIDECAR_SUFFIXES.iter().find_map(|suffix| name.strip_suffix(suffix)) {
+        if [STATE_DB, CRYPTO_DB, EVENT_CACHE_DB, SEARCH_DB, MEDIA_DB].contains(&base) {
+            return Ok(CopyHow::Skip("sidecar"));
+        }
+    }
+    if rel.starts_with(&format!("{MEDIA_FILES_DIR}/"))
+        || rel.contains(&format!("/{MEDIA_FILES_DIR}/"))
+    {
+        if name.ends_with(".media") {
+            return Ok(CopyHow::Bytes(None));
+        }
+        if name.ends_with(".partial") {
+            return Ok(CopyHow::Skip("partial"));
+        }
+        return Err(CopyRefuse::UnknownOwnership(rel.to_owned()));
+    }
+    if matches!(
+        name,
+        "lightning-store-protection.json"
+            | "lightning-store-migration.json"
+            | "lightning-store-layout"
+            | "lightning-search-rebuild.json"
+            | "CACHEDIR.TAG"
+    ) {
+        return Ok(CopyHow::Skip("root-record"));
+    }
+    Err(CopyRefuse::UnknownOwnership(rel.to_owned()))
+}
+
+struct PlannedItem {
+    rel: String,
+    source: PathBuf,
+    how: CopyHow,
+    source_bytes: u64,
+}
+
+fn inventory(root: &Path) -> Result<Vec<PlannedItem>, CopyRefuse> {
+    if !root.is_dir() {
+        return Err(CopyRefuse::SourceMissing);
+    }
+    let mut items = Vec::new();
+    let mut kinds: Vec<(StoreKind, String)> = Vec::new();
+    let mut stack: Vec<(PathBuf, String)> = vec![(root.to_path_buf(), String::new())];
+    while let Some((dir, prefix)) = stack.pop() {
+        let entries = fs::read_dir(&dir).map_err(|_| CopyRefuse::Io)?;
+        let mut entries: Vec<_> = entries.collect::<Result<_, _>>().map_err(|_| CopyRefuse::Io)?;
+        entries.sort_by_key(|entry| entry.file_name());
+        for entry in entries {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let rel = if prefix.is_empty() { name.clone() } else { format!("{prefix}/{name}") };
+            let path = entry.path();
+            let metadata = fs::symlink_metadata(&path).map_err(|_| CopyRefuse::Io)?;
+            if metadata.file_type().is_symlink() {
+                let _ = metadata;
+                return Err(CopyRefuse::UnknownOwnership(rel));
+            }
+            if metadata.is_dir() {
+                if rel == GENERATIONS_DIR {
+                    continue;
+                }
+                if rel == MEDIA_FILES_DIR
+                    || rel == "cache"
+                    || rel.ends_with(&format!("/{MEDIA_FILES_DIR}"))
+                    || prefix == MEDIA_FILES_DIR
+                    || prefix.ends_with(&format!("/{MEDIA_FILES_DIR}"))
+                {
+                    stack.push((path, rel));
+                    continue;
+                }
+                return Err(CopyRefuse::UnknownOwnership(rel));
+            }
+            if !metadata.is_file() {
+                return Err(CopyRefuse::UnknownOwnership(rel));
+            }
+            let how = classify(&rel, &name)?;
+            let base = SIDECAR_SUFFIXES
+                .iter()
+                .find_map(|suffix| name.strip_suffix(suffix).map(|base| (base, suffix)))
+                .filter(|(base, _)| {
+                    [STATE_DB, CRYPTO_DB, EVENT_CACHE_DB, SEARCH_DB, MEDIA_DB].contains(base)
+                });
+            if let Some((_, suffix)) = base {
+                if metadata.len() > 0 && *suffix != "-shm" {
+                    return Err(CopyRefuse::UnclosedSource(rel));
+                }
+                if metadata.len() > 0 {
+                    return Err(CopyRefuse::UnclosedSource(rel));
+                }
+            }
+            if let CopyHow::Encrypted(kind) | CopyHow::Bytes(Some(kind)) = how {
+                if let Some((_, seen)) = kinds.iter().find(|(seen_kind, _)| *seen_kind == kind) {
+                    let _ = seen;
+                    return Err(CopyRefuse::AmbiguousPlacement(rel));
+                }
+                kinds.push((kind, rel.clone()));
+            }
+            items.push(PlannedItem {
+                rel,
+                source: path,
+                how,
+                source_bytes: metadata.len(),
+            });
+        }
+    }
+    items.sort_by(|a, b| a.rel.cmp(&b.rel));
+    Ok(items)
+}
+
+fn digest_file(path: &Path) -> Result<(u64, String), CopyRefuse> {
+    let bytes = fs::read(path).map_err(|_| CopyRefuse::Io)?;
+    let digest = Sha256::digest(&bytes);
+    Ok((
+        bytes.len() as u64,
+        digest.iter().map(|byte| format!("{byte:02x}")).collect(),
+    ))
+}
+
+fn sync_file(path: &Path) -> Result<(), CopyRefuse> {
+    fs::File::open(path).and_then(|file| file.sync_all()).map_err(|_| CopyRefuse::Io)
+}
+
+pub(crate) fn required_bytes(items: &[PlannedItem]) -> u64 {
+    let source: u64 = items
+        .iter()
+        .filter(|item| !matches!(item.how, CopyHow::Skip(_)))
+        .map(|item| item.source_bytes)
+        .sum();
+    source + source / 10 + SPACE_MARGIN
+}
+
+pub(crate) fn copy_generation(
+    source_root: &Path,
+    to_generation: &str,
+    encrypted_keys: &BTreeMap<StoreKind, [u8; 32]>,
+    expected_modes: &BTreeMap<StoreKind, StoreMode>,
+) -> Result<CopyReport, CopyRefuse> {
+    let destination_root = generation_dir(source_root, to_generation)
+        .map_err(|_| CopyRefuse::UnknownOwnership(to_generation.to_owned()))?;
+    if to_generation == LEGACY_GENERATION {
+        return Err(CopyRefuse::UnknownOwnership(to_generation.to_owned()));
+    }
+    if fs::symlink_metadata(&destination_root).is_ok() {
+        return Err(CopyRefuse::DestinationExists);
+    }
+    let items = inventory(source_root)?;
+    for item in &items {
+        if let CopyHow::Encrypted(kind) = item.how {
+            if !encrypted_keys.contains_key(&kind) {
+                return Err(CopyRefuse::MissingKey(kind));
+            }
+        }
+    }
+    let generations_dir = source_root.join(GENERATIONS_DIR);
+    let made_generations = !generations_dir.exists();
+    if made_generations {
+        fs::create_dir(&generations_dir).map_err(|_| CopyRefuse::Io)?;
+    }
+    if fs::symlink_metadata(&destination_root).is_ok() {
+        return Err(CopyRefuse::DestinationExists);
+    }
+    if let Err(error) = fs::create_dir(&destination_root) {
+        if error.kind() == std::io::ErrorKind::AlreadyExists {
+            return Err(CopyRefuse::DestinationExists);
+        }
+        return Err(CopyRefuse::Io);
+    }
+    let result = copy_items(
+        source_root,
+        &destination_root,
+        &items,
+        encrypted_keys,
+        expected_modes,
+    );
+    if result.is_err() {
+        let _ = fs::remove_dir_all(&destination_root);
+        if made_generations {
+            let _ = fs::remove_dir(&generations_dir);
+        }
+    }
+    result
+}
+
+fn copy_items(
+    source_root: &Path,
+    destination_root: &Path,
+    items: &[PlannedItem],
+    encrypted_keys: &BTreeMap<StoreKind, [u8; 32]>,
+    expected_modes: &BTreeMap<StoreKind, StoreMode>,
+) -> Result<CopyReport, CopyRefuse> {
+    let mut report = CopyReport {
+        items: Vec::new(),
+        skipped: Vec::new(),
+        required_bytes: required_bytes(items),
+    };
+    for item in items {
+        let destination = destination_root.join(&item.rel);
+        match item.how {
+            CopyHow::Skip(_) => report.skipped.push(item.rel.clone()),
+            CopyHow::Encrypted(kind) => {
+                if let Some(parent) = destination.parent() {
+                    fs::create_dir_all(parent).map_err(|_| CopyRefuse::Io)?;
+                }
+                let key = encrypted_keys.get(&kind).copied().ok_or(CopyRefuse::MissingKey(kind))?;
+                matrix_sdk_sqlite::copy_plain_database_to_encrypted(
+                    &item.source,
+                    &destination,
+                    &matrix_sdk_sqlite::ConnectionKey::new(&key),
+                )
+                .map_err(|error| CopyRefuse::Adapter(error.to_string()))?;
+                sync_file(&destination)?;
+                let (bytes, sha256) = digest_file(&destination)?;
+                report.items.push(CopiedItem {
+                    rel: item.rel.clone(),
+                    kind: Some(kind),
+                    mode: expected_modes.get(&kind).copied().unwrap_or(StoreMode::SqlcipherV4V1),
+                    bytes,
+                    sha256,
+                });
+            }
+            CopyHow::Bytes(kind) => {
+                if let Some(parent) = destination.parent() {
+                    fs::create_dir_all(parent).map_err(|_| CopyRefuse::Io)?;
+                }
+                fs::copy(&item.source, &destination).map_err(|_| CopyRefuse::Io)?;
+                sync_file(&destination)?;
+                let (bytes, sha256) = digest_file(&destination)?;
+                let mode = kind
+                    .and_then(|kind| expected_modes.get(&kind).copied())
+                    .unwrap_or(StoreMode::Plain);
+                report.items.push(CopiedItem {
+                    rel: item.rel.clone(),
+                    kind,
+                    mode,
+                    bytes,
+                    sha256,
+                });
+            }
+        }
+        let _ = source_root;
+    }
+    Ok(report)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -553,6 +857,193 @@ mod tests {
         assert_eq!(load_journal(&dir), Ok(Some(j)));
         assert_eq!(load_journal(&dir).unwrap().unwrap().phase, Phase::Verified);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn tree_digest(root: &Path) -> String {
+        fn walk(dir: &Path, base: &Path, out: &mut Vec<(String, Vec<u8>)>) {
+            for entry in fs::read_dir(dir).unwrap() {
+                let entry = entry.unwrap();
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, base, out);
+                } else {
+                    out.push((
+                        path.strip_prefix(base).unwrap().to_string_lossy().into_owned(),
+                        fs::read(&path).unwrap(),
+                    ));
+                }
+            }
+        }
+        let mut files = Vec::new();
+        walk(root, root, &mut files);
+        files.sort();
+        let mut hasher = Sha256::new();
+        for (rel, bytes) in files {
+            hasher.update(rel.as_bytes());
+            hasher.update(bytes);
+        }
+        hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    fn make_db(path: &Path, sentinel: &[u8]) {
+        let conn = rusqlite::Connection::open(path).unwrap();
+        conn.execute_batch("CREATE TABLE probe(v BLOB); PRAGMA user_version = 3;").unwrap();
+        conn.execute("INSERT INTO probe VALUES(?1)", [sentinel]).unwrap();
+    }
+
+    fn key_hex(key: &[u8; 32]) -> String {
+        format!("x'{}'", key.iter().map(|byte| format!("{byte:02x}")).collect::<String>())
+    }
+
+    #[test]
+    fn a_closed_generation_copies_through_the_adapter_with_source_intact() {
+        if !cfg!(feature = "sqlcipher") {
+            return;
+        }
+        let root = scratch("copy-ok");
+        let sentinel = b"COPY-SENTINEL-a1b2";
+        make_db(&root.join(STATE_DB), sentinel);
+        make_db(&root.join(CRYPTO_DB), sentinel);
+        fs::write(root.join(MEDIA_DB), b"media-value-bytes").unwrap();
+        fs::create_dir_all(root.join(MEDIA_FILES_DIR)).unwrap();
+        fs::write(root.join(MEDIA_FILES_DIR).join("pending.media"), b"pending-attachment").unwrap();
+        fs::write(root.join(storecrypt::MARKER_FILE), b"{}").unwrap();
+        fs::write(root.join("matrix-sdk-state.sqlite3-wal"), b"").unwrap();
+        let before = tree_digest(&root);
+        let mut keys = BTreeMap::new();
+        keys.insert(StoreKind::State, [0x51; 32]);
+        keys.insert(StoreKind::Crypto, [0x52; 32]);
+        let mut modes = BTreeMap::new();
+        modes.insert(StoreKind::Media, StoreMode::SdkValuesV1);
+        let report = copy_generation(&root, "gen-2", &keys, &modes).unwrap();
+
+        let dest = root.join(GENERATIONS_DIR).join("gen-2");
+        let dest_state = fs::read(dest.join(STATE_DB)).unwrap();
+        assert!(!dest_state.starts_with(b"SQLite format 3\0"), "destination kept a plaintext header");
+        assert!(!dest_state.windows(sentinel.len()).any(|w| w == sentinel));
+        let conn = rusqlite::Connection::open(dest.join(STATE_DB)).unwrap();
+        conn.execute_batch(&format!("PRAGMA key = \"{}\";", key_hex(&keys[&StoreKind::State]))).unwrap();
+        let value: Vec<u8> = conn.query_row("SELECT v FROM probe", [], |row| row.get(0)).unwrap();
+        assert_eq!(value, sentinel);
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
+        assert_eq!(version, 3);
+        assert_eq!(fs::read(dest.join(MEDIA_DB)).unwrap(), b"media-value-bytes");
+        assert_eq!(
+            fs::read(dest.join(MEDIA_FILES_DIR).join("pending.media")).unwrap(),
+            b"pending-attachment"
+        );
+        assert!(!dest.join(storecrypt::MARKER_FILE).exists());
+        assert!(report.skipped.iter().any(|rel| rel == storecrypt::MARKER_FILE));
+        for item in &report.items {
+            let (bytes, sha256) = digest_file(&dest.join(&item.rel)).unwrap();
+            assert_eq!((item.bytes, &item.sha256), (bytes, &sha256), "{}", item.rel);
+        }
+        assert!(report.items.iter().any(|item| item.kind == Some(StoreKind::Media)
+            && item.mode == StoreMode::SdkValuesV1));
+        let after_without_dest = {
+            let copy = scratch("copy-ok-source-view");
+            for entry in fs::read_dir(&root).unwrap() {
+                let entry = entry.unwrap();
+                if entry.file_name() != GENERATIONS_DIR {
+                    let target = copy.join(entry.file_name());
+                    if entry.path().is_dir() {
+                        fs::create_dir_all(&target).unwrap();
+                        for inner in fs::read_dir(entry.path()).unwrap() {
+                            let inner = inner.unwrap();
+                            fs::copy(inner.path(), target.join(inner.file_name())).unwrap();
+                        }
+                    } else {
+                        fs::copy(entry.path(), &target).unwrap();
+                    }
+                }
+            }
+            tree_digest(&copy)
+        };
+        assert_eq!(before, after_without_dest, "the source changed during the copy");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_unclosed_source_and_unknown_files_refuse_before_any_destination() {
+        let root = scratch("copy-refusals");
+        make_db(&root.join(STATE_DB), b"x");
+        fs::write(root.join("matrix-sdk-state.sqlite3-wal"), b"uncheckpointed").unwrap();
+        let before = tree_digest(&root);
+        let mut keys = BTreeMap::new();
+        keys.insert(StoreKind::State, [0x51; 32]);
+        assert_eq!(
+            copy_generation(&root, "gen-2", &keys, &BTreeMap::new()),
+            Err(CopyRefuse::UnclosedSource("matrix-sdk-state.sqlite3-wal".to_owned()))
+        );
+        assert_eq!(tree_digest(&root), before);
+        assert!(!root.join(GENERATIONS_DIR).join("gen-2").exists());
+
+        fs::remove_file(root.join("matrix-sdk-state.sqlite3-wal")).unwrap();
+        fs::write(root.join("mystery.bin"), b"?").unwrap();
+        assert_eq!(
+            copy_generation(&root, "gen-2", &keys, &BTreeMap::new()),
+            Err(CopyRefuse::UnknownOwnership("mystery.bin".to_owned()))
+        );
+        assert!(!root.join(GENERATIONS_DIR).join("gen-2").exists());
+
+        fs::remove_file(root.join("mystery.bin")).unwrap();
+        let mut event_keys = BTreeMap::new();
+        event_keys.insert(StoreKind::EventCache, [0x53; 32]);
+        make_db(&root.join(EVENT_CACHE_DB), b"x");
+        fs::create_dir_all(root.join("cache")).unwrap();
+        make_db(&root.join("cache").join(EVENT_CACHE_DB), b"x");
+        assert_eq!(
+            copy_generation(&root, "gen-2", &event_keys, &BTreeMap::new()),
+            Err(CopyRefuse::AmbiguousPlacement(_))
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_missing_key_and_a_symlinked_destination_refuse_without_writing() {
+        let root = scratch("copy-keys");
+        make_db(&root.join(STATE_DB), b"x");
+        assert_eq!(
+            copy_generation(&root, "gen-2", &BTreeMap::new(), &BTreeMap::new()),
+            Err(CopyRefuse::MissingKey(StoreKind::State))
+        );
+        assert!(!root.join(GENERATIONS_DIR).exists());
+
+        let victim = scratch("copy-victim");
+        fs::write(victim.join("keep.txt"), b"keep").unwrap();
+        fs::create_dir_all(root.join(GENERATIONS_DIR)).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&victim, root.join(GENERATIONS_DIR).join("gen-2")).unwrap();
+        let mut keys = BTreeMap::new();
+        keys.insert(StoreKind::State, [0x51; 32]);
+        assert_eq!(
+            copy_generation(&root, "gen-2", &keys, &BTreeMap::new()),
+            Err(CopyRefuse::DestinationExists)
+        );
+        assert_eq!(fs::read(victim.join("keep.txt")).unwrap(), b"keep");
+        let _ = fs::remove_dir_all(&root);
+        let _ = fs::remove_dir_all(&victim);
+    }
+
+    #[test]
+    fn a_failed_copy_discards_only_its_owned_staging() {
+        if !cfg!(feature = "sqlcipher") {
+            return;
+        }
+        let root = scratch("copy-partial");
+        make_db(&root.join(CRYPTO_DB), b"ok");
+        fs::write(root.join(STATE_DB), b"not a database").unwrap();
+        fs::create_dir_all(root.join(GENERATIONS_DIR)).unwrap();
+        fs::write(root.join(GENERATIONS_DIR).join("keep.txt"), b"keep").unwrap();
+        let source_before: Vec<u8> = fs::read(root.join(STATE_DB)).unwrap();
+        let mut keys = BTreeMap::new();
+        keys.insert(StoreKind::State, [0x51; 32]);
+        keys.insert(StoreKind::Crypto, [0x52; 32]);
+        assert!(copy_generation(&root, "gen-2", &keys, &BTreeMap::new()).is_err());
+        assert!(!root.join(GENERATIONS_DIR).join("gen-2").exists(), "partial staging survives");
+        assert_eq!(fs::read(root.join(GENERATIONS_DIR).join("keep.txt")).unwrap(), b"keep");
+        assert_eq!(fs::read(root.join(STATE_DB)).unwrap(), source_before);
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
