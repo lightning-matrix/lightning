@@ -28,8 +28,13 @@ backend must do to slot in cleanly.
    it from a backend.
 5. **Session lifecycle.** `restoreSession()` may return true (a session
    was restored, expect a `/whoami`-like verification later) or false.
-   `logout()` must eventually emit `loggedOut` even if the network call
-   fails.
+   `detachSession()` ends only the local session for an account switch:
+   no server sign-out, no store or token deletion, and `loggedOut()` is
+   emitted for model cleanup. It returns false while a sign-out is in
+   flight. `supportsLiveAdoption()`/`adoptLiveSession()` are the optional
+   warm path described under "Account switching, live accounts and store
+   ownership". `logout()` must eventually emit `loggedOut` even if the
+   network call fails.
 6. **Media URLs.** `mediaDownloadUrl` / `mediaThumbnailUrl` return
    `QUrl`s the UI can hand to `QImage` / `QDesktopServices`. If the
    backend has no media pipeline yet, return `QUrl()` — the UI already
@@ -362,18 +367,161 @@ saves debugging time).
 - Space filter state (`SpaceManager::activeSpaceId`).
 - Which SecretStore backend is used.
 
-## Multi-account contract (documented; not implemented yet)
+## Account switching, live accounts and store ownership
 
-When multi-account lands (see `docs/next-prompts.md` for the exact
-prompt), a backend instance is bound to *one* Matrix account. Switching
-account means:
+Multi-account is implemented: one `MatrixClient` is bound to the active
+account, and with Labs live accounts (`SessionPool` in
+`src/accounts/SessionPool.{h,cpp}`) one `BackgroundSessionHost` may run per
+pinned account in the same process. `StoreOwnershipRegistry`
+(`src/accounts/StoreOwnershipRegistry.h`) enforces one store, one handle: a
+store another handle opened, is opening or has not confirmed closed is
+refused rather than opened twice.
 
-1. `stopSync()` on the current client.
-2. Persist the current sync token via `SettingsManager::setSyncToken`.
-3. Swap the `MatrixClient*` inside `AppController` for the target
-   account's instance (or reconstruct it), reconnecting all signals.
-4. `restoreSession()` on the new client, then `startSync()`.
-
-Backends must therefore not hold static / global state that assumes a
-single account. `CppHttpMatrixClient` uses a per-instance
+Backends must not hold static or global state that assumes a single
+account. `CppHttpMatrixClient` uses a per-instance
 `QNetworkAccessManager`, which is fine.
+
+### Switch sequence
+
+`AppController::switchToAccount` never reconstructs a client that can be
+promoted, and never opens the outgoing account's store while the outgoing
+foreground still holds it (`src/app/AppController.cpp`;
+`tests/AccountSwitchTest.cpp`).
+
+1. **Choose the path.** `beginLiveAccountSwitch()` uses warm adoption when
+   `SessionPool::canAdopt(target)` is true. Otherwise, if the pool holds
+   the target's store or a keyring write of its sign-in is still in flight
+   (`holdsSignIn()`), it calls `SessionPool::releaseForForeground()` and
+   completes the switch asynchronously from its answer. A target the pool
+   does not hold switches cold on the spot.
+2. **Check the sign-in** (cold path). `signInStateFor()` distinguishes a
+   usable token from a genuinely absent one (`Gone`), a keyring that holds
+   this device's items but cannot return them (`KeyringLost`) and an
+   unreadable keyring (`Unreadable`). Only the first proceeds.
+3. **Detach the current local session** with `detachSession()`. A refusal
+   (a sign-out is in flight) aborts the switch and leaves the current
+   account in front.
+4. **Adopt the warm handle.** `SessionPool::takeForAdoption()` re-checks
+   the host (Running, initial sync done, not retiring, custody settled, no
+   network route), bumps the account epoch, removes the host, moves its
+   registry record Host -> Foreground on the same serial and returns a
+   `LiveSessionTicket` (`src/accounts/LiveSessionTicket.h`). The backend's
+   `adoptLiveSession()` takes ownership of the handle, begins a new
+   lifecycle/handle generation and calls `mx_rust_bg_promote`
+   (`rust/src/lib.rs`): background sync stops, the timeline lifecycle
+   advances, the handle becomes Foreground, custody is detached, UI
+   handlers are installed, stale queues are cleared, and a token-free
+   `login_ok` with `adopted:true` carries the unchanged build profile.
+   `tests/RustSessionLifecycleTest.cpp` and the Rust tests
+   `a_running_background_handle_is_promoted_in_place_to_the_foreground` /
+   `a_handle_profile_carries_only_safe_build_facts_across_promotion` cover
+   this.
+5. **Fall back honestly.** If the pool refuses the host or the handle
+   refuses promotion, the handle is retired (tokens handed back) and the
+   cold `restoreSession()` path runs. `supportsLiveAdoption() == false`
+   always takes the cold path; the pool never hands a live handle to a
+   backend that cannot take it.
+6. **Cold store handback.** `releaseForForeground()` retires the host and
+   waits up to `kStoreCloseBudgetMs` (15 s) for the store latch. It answers
+   `Free` only when the close is confirmed and no keyring write of that
+   account has landed late; otherwise `StoreBusy` refuses the switch with
+   a user-facing message and changes nothing. A release whose switch never
+   brought the account to the front is given back with `abandonRelease()`
+   so its pin can restart it. A `Starting` host is retired only after its
+   login result.
+7. **Outgoing account.** A pinned outgoing foreground is not demoted in
+   place: after its store closes it restarts as an ordinary background
+   host the cold way. A promoted client is never rebuilt to make that
+   happen.
+
+Ownership and staleness rules that fall out of this:
+
+- Every account has an epoch (`SessionPool::epochFor()`), bumped on retire
+  and adoption. Late host summaries and inbox rows, parked opens and
+  switch completions are scoped to that epoch (or to the captured account)
+  and are dropped when it has moved (`AccountActivityModel`,
+  `UnifiedInboxModel`, `AppController`).
+- A background host opens only the store its account record names and
+  never creates a missing crypto store. A removed or revoked account is
+  never restarted, and an account removed while a keyring write is in
+  flight cannot run in the background until restart.
+- `detachSession()` is local-only. Server sign-out belongs to `logout()`
+  and account removal; neither is implied by a switch.
+
+### Memory admission
+
+`SessionScheduler` (`src/accounts/SessionScheduler.{h,cpp}`) admits new
+background hosts from an injected `MemorySample {rss_bytes, total_bytes,
+available_bytes, valid}`. The RSS ceiling is `max(1536 MiB, total/4)`;
+pressure starts when RSS exceeds it or available memory is below 10% of
+total. It clears only after RSS is below 90% of the ceiling and available
+memory is above 12%, for two consecutive samples. An invalid or unsupported
+sample is `unknown`, not a healthy reading, and does not clear an existing
+pressure latch.
+
+Pressure blocks only new background starts: already-running hosts keep
+running, a foreground release/switch still proceeds, and cached account
+records remain readable without the keyring. `SessionPool::admit()` checks
+before the keyring read and re-checks after the asynchronous read, so a
+pressure change during the read leaves no store claim. Covered by
+`tests/SessionPoolTest.cpp`:
+`memoryAdmissionAppliesBothLimitsAtTheBoundary`,
+`memoryPressureNeedsTwoRecoverySamplesAndAnUnknownSampleDoesNotClearIt`,
+`memoryPressureNeverStopsARunningHost`,
+`memoryPressureBlocksANewStartBeforeTheKeyringRead`,
+`memoryPressureDuringTheKeyringReadLeavesNoStoreClaim`,
+`aForegroundReleaseStillWorksUnderMemoryPressure`,
+`clearingMemoryPressureAdmitsEachPendingHostOnce`.
+
+### Credentials unavailable
+
+Credential availability is classified as present, absent or temporarily
+unavailable. `AppController::SignInState` carries the consequence to the
+switch (`Usable`, `Gone`, `KeyringLost`, `Unreadable`), and the background
+pool reports `NeedsSignIn`, `KeyringLocked` or `OpenToFinishSetup`; the UI
+must not render the locked/unavailable states as an expired sign-in.
+`SettingsManager::hasAccessTokenFor()` is a conservative compatibility
+predicate with a positive presence cache, not an orphan detector. The
+cache is cleared on SecretStore replacement, explicit clears, sign-out and
+removal, but a failed read never invents a token, and
+`AccountManager::needsSignIn()` checks `secretBackendUnavailable()` after
+the cached predicate, so a locked keyring is never treated as "no
+account". `keyringItemsDirectlyReadableFor()` and
+`secretsWrittenHereForRecordedDevice()` separate a keyring that cannot
+return this device's items from a token that really is gone
+(`src/app/SettingsManager.cpp`, `src/auth/AccountManager.cpp`).
+
+An unavailable keyring preserves the account record, store and tokens: no
+automatic sign-out, store deletion or cleanup follows a false read. A
+switch to such an account is refused with the keyring message rather than
+the expired-sign-in one; the background pool reports `KeyringLocked` and
+retries after the backend reports itself readable. A fallback secret store
+that cannot vouch for its own misses is `missesAreInconclusive()`, and a
+miss there is not proof that a credential is absent. Written credentials
+are cleared only by an explicit sign-out, removal or replacement of this
+install's stored items. Covered by `tests/AccountSwitchTest.cpp`
+(`aLockedKeyringIsNotAnExpiredSignIn`,
+`aKeyringThatLocksAfterAPresenceCheckStillRefusesTheSwitch`,
+`aMachineWithNoKeyringStillSwitchesAccounts`,
+`anAccountWithNoTokenAndAReadableBackendIsStillExpired`),
+`tests/KeyringPauseTest.cpp` (`aFailedReadIsLockedNeverNoAccount`,
+`aFailedWriteIsReportedAndDeletesNothing`,
+`aLockedKeyringPausesStartsUntilItIsReadable`) and
+`tests/SessionDiagnosticsTest.cpp`
+(`reportDistinguishesLockedKeyringFromAbsentCredential`,
+`reportSeparatesAdoptedProfileFromPendingTrust`).
+
+### Status
+
+Implemented in source and covered by the automated tests above; the
+adoption and handback transitions are also covered by
+`tests/CrossAccountOpenTest.cpp`
+(`aRunningLiveAccountIsAdoptedWarmWithoutRetiringIt`,
+`aLiveAccountIsFreedBeforeTodaysSwitch`,
+`aPinnedOutgoingAccountResumesAsABackgroundHostAfterAWarmSwitch`,
+`aStoreThatWillNotCloseRefusesAndChangesNothing`,
+`aKeyringLockedTargetRefusesWithoutSwitching`). Live behaviour is **NOT
+TESTED**: a real-server check still needs two saved accounts with the
+second pinned, a warm switch (same store serial, no second SDK build), a
+refused/busy cold switch, a restart, and a locked keyring. A mock test,
+compile or launch is not evidence for that lane.

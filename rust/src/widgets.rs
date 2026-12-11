@@ -16,6 +16,29 @@ fn bounded(value: &str) -> String {
         .collect()
 }
 
+// A widget page could otherwise be published with a Matrix access token in it.
+fn is_credential_bearing(parsed: &url::Url) -> bool {
+    let segments: Vec<&str> = parsed.path().split('/').filter(|s| !s.is_empty()).collect();
+    for (i, segment) in segments.iter().enumerate() {
+        if !segment.eq_ignore_ascii_case("_matrix") {
+            continue;
+        }
+        let rest = &segments[i + 1..];
+        let media = rest.first().is_some_and(|s| s.eq_ignore_ascii_case("media"))
+            || (rest.first().is_some_and(|s| s.eq_ignore_ascii_case("client"))
+                && rest.len() >= 3
+                && rest[2..].iter().any(|s| s.eq_ignore_ascii_case("media")));
+        if media {
+            return true;
+        }
+    }
+    let token = |k: &str| k.eq_ignore_ascii_case("access_token");
+    parsed.query_pairs().any(|(k, _)| token(&k))
+        || parsed.fragment().is_some_and(|fragment| {
+            url::form_urlencoded::parse(fragment.as_bytes()).any(|(k, _)| token(&k))
+        })
+}
+
 pub(crate) async fn can_manage_widgets(
     client: &matrix_sdk::Client,
     room: &matrix_sdk::room::Room,
@@ -46,7 +69,8 @@ pub(crate) fn validate_widget_write(widget_id: &str, content: &Value) -> Result<
         Some(Value::String(url)) => {
             let ok = url::Url::parse(url)
                 .map(|u| u.scheme() == "https" && u.username().is_empty()
-                     && u.password().is_none() && u.host_str().is_some())
+                     && u.password().is_none() && u.host_str().is_some()
+                     && !is_credential_bearing(&u))
                 .unwrap_or(false);
             if ok { Ok(()) } else { Err("a widget address must be https".to_owned()) }
         }
@@ -200,6 +224,9 @@ pub(crate) fn refusal(url: &str) -> Option<&'static str> {
     }
     if !parsed.username().is_empty() || parsed.password().is_some() {
         return Some("has_userinfo");
+    }
+    if is_credential_bearing(&parsed) {
+        return Some("credential_bearing");
     }
     match parsed.host_str() {
         None => Some("no_host"),
@@ -687,6 +714,33 @@ mod tests {
         assert!(validate_widget_write("bad\u{7}key", &json!({})).is_err());
         assert!(validate_widget_write("  ", &json!({})).is_err());
         assert!(validate_widget_write("w1", &json!("not an object")).is_err());
+    }
+
+    #[test]
+    fn a_credential_bearing_address_is_refused_before_it_is_published() {
+        let bad_urls = [
+            "https://meet.example/room?access_token=secret",
+            "https://meet.example/room?Access_Token=secret",
+            "https://app.element.io/jitsi.html#access_token=secret",
+            "https://hs.example/_matrix/media/v3/download/example/id",
+            "https://hs.example/_matrix/client/v3/media/download/example/id",
+        ];
+        for url in bad_urls {
+            let content = json!({ "type": "m.custom", "url": url, "name": "x" });
+            assert!(validate_widget_write("w1", &content).is_err(),
+                    "{url} must not be published to room state");
+            assert_eq!(refusal(url), Some("credential_bearing"), "{url}");
+        }
+        let good_urls = [
+            "https://meet.example/room",
+            "https://app.element.io/jitsi.html#conferenceId=Standup",
+            "https://pad.example/p/notes?theme=dark",
+        ];
+        for url in good_urls {
+            let content = json!({ "type": "m.custom", "url": url, "name": "x" });
+            assert!(validate_widget_write("w1", &content).is_ok(), "{url}");
+            assert_eq!(refusal(url), None, "{url}");
+        }
     }
 
     fn widget_values() -> Vec<(&'static str, String)> {

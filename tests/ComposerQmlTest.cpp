@@ -472,7 +472,7 @@ private slots:
         m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
         QQuickItem *input = item("composerInput");
         QVERIFY(input);
-        QQuickItem *idle = findItem(input, QStringLiteral("idleCaret"));
+        QQuickItem *idle = findItem(input, QStringLiteral("composerIdleCaret"));
         QVERIFY(idle);
         QVERIFY(idle->setProperty("idleMs", 900));
         QMetaObject::invokeMethod(input, "forceActiveFocus");
@@ -1414,6 +1414,91 @@ private slots:
         QTest::qWait(20);
     }
 
+    // A typed "@room" is a room mention whether or not the popup was used.
+    void typedRoomMentionIsSentWithoutPickingIt()
+    {
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        auto *input = item("composerInput");
+        QVERIFY(input);
+        input->setProperty("text", QStringLiteral("hey @room"));
+        QTest::qWait(20);
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        m_controller->composer()->send();
+        QTest::qWait(20);
+        QCOMPARE(mock->lastMentionIdsForTest(),
+                 QStringList{ QStringLiteral("@room") });
+        QCOMPARE(mock->lastSentBodyForTest(), QStringLiteral("hey @room"));
+        input->setProperty("text", QString());
+    }
+
+    void richRoomMentionIsLiteralTextAndStillAMention()
+    {
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        auto *settings = m_controller->findChild<SettingsManager *>();
+        ModeScope scope{ settings, settings->composerMode(),
+                         m_controller->composer() };
+        auto *rich = editorFor(QStringLiteral("rich"));
+        QVERIFY(rich);
+        auto *model =
+            m_controller->property("mentionSuggestions").value<QObject *>();
+        QVERIFY(model);
+        QVERIFY(QMetaObject::invokeMethod(rich, "insert", Q_ARG(int, 0),
+                                          Q_ARG(QString, QStringLiteral("@"))));
+        QTRY_VERIFY(popupVisible());
+        int roomRow = -1;
+        for (int i = 0; i < model->property("count").toInt(); ++i) {
+            QVariantMap row;
+            QMetaObject::invokeMethod(model, "get",
+                                      Q_RETURN_ARG(QVariantMap, row),
+                                      Q_ARG(int, i));
+            if (row.value(QStringLiteral("userId")).toString()
+                == QLatin1String("@room")) {
+                roomRow = i;
+                break;
+            }
+        }
+        QVERIFY(roomRow >= 0);
+        mentionPopup()->setProperty("currentIndex", roomRow);
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTest::qWait(30);
+        QCOMPARE(editorText(rich, QStringLiteral("rich")),
+                 QStringLiteral("@room "));
+        auto *richDoc =
+            rich->property("textDocument").value<QQuickTextDocument *>();
+        QVERIFY(richDoc && richDoc->textDocument());
+        QVERIFY(!richDoc->textDocument()->toHtml().contains(
+            QStringLiteral("matrix.to")));
+
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTRY_COMPARE(mock->lastMentionIdsForTest(),
+                     QStringList{ QStringLiteral("@room") });
+        QCOMPARE(mock->lastSentBodyForTest(), QStringLiteral("@room"));
+    }
+
+    void typedRoomMentionObeysThePopupPermission()
+    {
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        auto *input = item("composerInput");
+        QObject *model =
+            m_controller->property("mentionSuggestions").value<QObject *>();
+        QVERIFY(input && model);
+        model->setProperty("roomMentionAllowed", false);
+        QTest::qWait(20);
+        input->setProperty("text", QStringLiteral("hey @room"));
+        QTest::qWait(20);
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        m_controller->composer()->send();
+        QTest::qWait(20);
+        QVERIFY(mock->lastMentionIdsForTest().isEmpty());
+        QCOMPARE(mock->lastSentBodyForTest(), QStringLiteral("hey @room"));
+        input->setProperty("text", QString());
+        model->setProperty("roomMentionAllowed", true);
+    }
+
     void mentionPopupOpensOnAtToken()
     {
         m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
@@ -1483,6 +1568,7 @@ private slots:
         QVERIFY(input);
         openMention(input, QString());
         QVERIFY(popupVisible());
+        QTest::keyClick(m_window, Qt::Key_Down);
         QTest::keyClick(m_window, Qt::Key_Return);
         QTest::qWait(20);
         const QString inserted = input->property("text").toString();

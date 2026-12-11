@@ -24,13 +24,15 @@ use automerge::{ActorId, ChangeHash};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::document::engine::{DocumentEngine, IngestOutcome, RejectReason};
+use crate::document::engine::{ConflictTombstone, DocumentEngine, IngestOutcome, RejectReason};
 
 pub const PROTOCOL_VERSION: u32 = 1;
 pub const MAX_HEADER_BYTES: usize = 16 * 1024;
 pub const MAX_PAYLOAD_BYTES: usize = 64 * 1024;
 /// A local splice must leave room for the change envelope beside its text.
 const MAX_SPLICE_INSERT: usize = 32 * 1024;
+const MAX_BATCH_CHANGES: usize = 8;
+const MAX_BATCH_BYTES: usize = 32 * 1024;
 const MAX_EVENT_CHANGE_BYTES: usize = 32 * 1024;
 const MAX_HEADS: usize = 256;
 const MAX_PENDING_CHANGES: usize = 256;
@@ -106,6 +108,7 @@ pub enum ApplyOutcome {
 pub struct ApplyResult {
     pub outcome: ApplyOutcome,
     pub text: String,
+    pub conflict: Option<ConflictTombstone>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -285,6 +288,8 @@ struct RequestHeader {
     local_actor: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     change_actor: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    change_lengths: Vec<usize>,
     #[serde(default)]
     index: u64,
     #[serde(default)]
@@ -305,6 +310,30 @@ struct ResponseHeader {
     hash: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    conflict: Option<ConflictHeader>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ConflictHeader {
+    actor: String,
+    sequence: u64,
+    hashes: [String; 2],
+}
+
+impl ConflictHeader {
+    fn into_tombstone(self) -> Option<ConflictTombstone> {
+        let [first, second] = self.hashes;
+        let hashes = [ChangeHash::from_str(&first).ok()?, ChangeHash::from_str(&second).ok()?];
+        if self.sequence == 0 || hashes[0] >= hashes[1] {
+            return None;
+        }
+        Some(ConflictTombstone {
+            actor: ActorId::from_str(&self.actor).ok()?,
+            sequence: self.sequence,
+            hashes,
+        })
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -404,6 +433,7 @@ fn state_response(
             outcome: outcome.map(str::to_owned),
             hash: None,
             reason: None,
+            conflict: None,
         },
         payload,
     )
@@ -427,6 +457,7 @@ fn patch_response(
             outcome: Some(outcome.into()),
             hash: Some(hash.into()),
             reason: None,
+            conflict: None,
         },
         payload,
     )
@@ -443,6 +474,7 @@ fn error_response(id: u64, generation: u64, error: WorkerError) -> (ResponseHead
             outcome: None,
             hash: None,
             reason: Some(error.category().into()),
+            conflict: None,
         },
         Vec::new(),
     )
@@ -540,7 +572,7 @@ impl EngineHost {
         self.last_id = Some(id);
         match request.op.as_str() {
             "open_init" => self.handle_open(&request, payload),
-            "apply_change" => self.handle_apply(&request, payload),
+            "apply_change" | "apply_changes" => self.handle_apply(&request, payload),
             "splice_utf16" => self.handle_splice(&request, payload),
             "view_heads" if payload.is_empty() => self.handle_heads(&request),
             "restore_text" => self.handle_restore(&request, payload),
@@ -597,17 +629,48 @@ impl EngineHost {
             Ok(actor) => actor,
             Err(error) => return error_response(request.id, request.generation, error),
         };
-        match engine.ingest(payload, &actor) {
+        let outcome = if request.op == "apply_change" {
+            engine.ingest(payload, &actor)
+        } else {
+            if request.change_lengths.is_empty() || request.change_lengths.len() > MAX_BATCH_CHANGES
+                || payload.len() > MAX_BATCH_BYTES
+            {
+                return error_response(request.id, request.generation, WorkerError::BadHeader);
+            }
+            let mut remaining = payload;
+            let mut changes = Vec::with_capacity(request.change_lengths.len());
+            for &length in &request.change_lengths {
+                let Some((change, rest)) = remaining.split_at_checked(length) else {
+                    return error_response(request.id, request.generation, WorkerError::BadHeader);
+                };
+                changes.push(change);
+                remaining = rest;
+            }
+            if !remaining.is_empty() {
+                return error_response(request.id, request.generation, WorkerError::BadHeader);
+            }
+            engine.ingest_batch(changes, &actor)
+        };
+        match outcome {
             IngestOutcome::Applied { .. } => Self::text_state(request, engine, "applied"),
             IngestOutcome::Duplicate => Self::text_state(request, engine, "duplicate"),
             IngestOutcome::Unresolved { .. } => Self::text_state(request, engine, "unresolved"),
-            IngestOutcome::Conflicted => state_response(
-                request.id,
-                request.generation,
-                "conflicted",
-                Some("conflicted"),
-                Vec::new(),
-            ),
+            IngestOutcome::Conflicted => {
+                let mut reply = state_response(
+                    request.id,
+                    request.generation,
+                    "conflicted",
+                    Some("conflicted"),
+                    Vec::new(),
+                );
+                let cause = engine.conflict().expect("conflict records its cause");
+                reply.0.conflict = Some(ConflictHeader {
+                    actor: cause.actor.to_hex_string(),
+                    sequence: cause.sequence,
+                    hashes: cause.hashes.map(|hash| hash.to_string()),
+                });
+                reply
+            }
             IngestOutcome::Rejected(reason) => error_response(
                 request.id,
                 request.generation,
@@ -1220,8 +1283,30 @@ impl DocumentWorker {
             return Err(WorkerError::PayloadTooLarge);
         }
         let was_failed = self.failed.is_some();
-        let result = self.apply_change_inner(change, authenticated_actor);
+        let result = self.apply_change_inner(change, authenticated_actor, Vec::new());
         self.record_failed_payload(was_failed, change);
+        result
+    }
+
+    pub fn apply_changes(
+        &mut self,
+        changes: &[Vec<u8>],
+        authenticated_actor: &ActorId,
+    ) -> Result<ApplyResult, WorkerError> {
+        if changes.is_empty() || changes.len() > MAX_BATCH_CHANGES {
+            return Err(WorkerError::Rejected(RejectReason::Malformed));
+        }
+        let lengths: Vec<_> = changes.iter().map(Vec::len).collect();
+        let mut payload = Vec::new();
+        for change in changes {
+            if change.len() > MAX_BATCH_BYTES - payload.len() {
+                return Err(WorkerError::PayloadTooLarge);
+            }
+            payload.extend_from_slice(change);
+        }
+        let was_failed = self.failed.is_some();
+        let result = self.apply_change_inner(&payload, authenticated_actor, lengths);
+        self.record_failed_payload(was_failed, &payload);
         result
     }
 
@@ -1229,9 +1314,12 @@ impl DocumentWorker {
         &mut self,
         change: &[u8],
         authenticated_actor: &ActorId,
+        lengths: Vec<usize>,
     ) -> Result<ApplyResult, WorkerError> {
         self.ensure_started()?;
-        let mut header = self.next_request("apply_change");
+        let op = if lengths.is_empty() { "apply_change" } else { "apply_changes" };
+        let mut header = self.next_request(op);
+        header.change_lengths = lengths;
         header.change_actor = Some(authenticated_actor.to_hex_string());
         let (reply, payload) = self.send(&header, change)?;
         let outcome = match (reply.kind.as_str(), reply.state.as_deref(), reply.outcome.as_deref()) {
@@ -1247,7 +1335,19 @@ impl DocumentWorker {
             Ok(text) => text,
             Err(_) => return Err(self.fail(WorkerError::MalformedReply)),
         };
-        Ok(ApplyResult { outcome, text })
+        let conflict = match (outcome, reply.conflict) {
+            (ApplyOutcome::Conflicted, Some(cause)) => {
+                let Some(cause) = cause.into_tombstone() else {
+                    return Err(self.fail(WorkerError::MalformedReply));
+                };
+                Some(cause)
+            }
+            (ApplyOutcome::Conflicted, None) | (_, Some(_)) => {
+                return Err(self.fail(WorkerError::MalformedReply));
+            }
+            (_, None) => None,
+        };
+        Ok(ApplyResult { outcome, text, conflict })
     }
 
     pub fn splice_utf16(
@@ -1424,6 +1524,67 @@ impl Drop for DocumentWorker {
 }
 
 #[cfg(test)]
+pub(crate) fn in_memory(generation: u64) -> DocumentWorker {
+    DocumentWorker::with_transport(
+        Box::new(MemoryTransport::new()),
+        generation,
+        Duration::from_millis(200),
+    )
+}
+
+#[cfg(test)]
+struct MemoryTransport {
+    host: Option<EngineHost>,
+    spawns: u32,
+}
+
+#[cfg(test)]
+impl MemoryTransport {
+    fn new() -> Self {
+        Self {
+            host: None,
+            spawns: 0,
+        }
+    }
+}
+
+#[cfg(test)]
+impl Transport for MemoryTransport {
+    fn exchange(
+        &mut self,
+        header: &[u8],
+        payload: &[u8],
+        _deadline: Duration,
+    ) -> Result<(Vec<u8>, Vec<u8>), WorkerError> {
+        if self.host.is_none() {
+            self.host = Some(EngineHost::new());
+            self.spawns = self.spawns.saturating_add(1);
+        }
+        Ok(self
+            .host
+            .as_mut()
+            .expect("host")
+            .handle_frame(header, payload))
+    }
+
+    fn terminate(&mut self) {
+        self.host = None;
+    }
+
+    fn restart(&mut self) {
+        self.host = None;
+    }
+
+    fn stderr_bytes(&self) -> u64 {
+        0
+    }
+
+    fn spawn_count(&self) -> u32 {
+        self.spawns
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use std::{
         ffi::OsString,
@@ -1505,55 +1666,6 @@ mod tests {
 
     fn worker(transport: Box<dyn Transport>, generation: u64) -> DocumentWorker {
         DocumentWorker::with_transport(transport, generation, Duration::from_millis(200))
-    }
-
-    struct MemoryTransport {
-        host: Option<EngineHost>,
-        spawns: u32,
-    }
-
-    impl MemoryTransport {
-        fn new() -> Self {
-            Self {
-                host: None,
-                spawns: 0,
-            }
-        }
-    }
-
-    impl Transport for MemoryTransport {
-        fn exchange(
-            &mut self,
-            header: &[u8],
-            payload: &[u8],
-            _deadline: Duration,
-        ) -> Result<(Vec<u8>, Vec<u8>), WorkerError> {
-            if self.host.is_none() {
-                self.host = Some(EngineHost::new());
-                self.spawns = self.spawns.saturating_add(1);
-            }
-            Ok(self
-                .host
-                .as_mut()
-                .expect("host")
-                .handle_frame(header, payload))
-        }
-
-        fn terminate(&mut self) {
-            self.host = None;
-        }
-
-        fn restart(&mut self) {
-            self.host = None;
-        }
-
-        fn stderr_bytes(&self) -> u64 {
-            0
-        }
-
-        fn spawn_count(&self) -> u32 {
-            self.spawns
-        }
     }
 
     #[test]
@@ -1697,6 +1809,46 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn document_events_worker_rejects_the_whole_malformed_batch() {
+        let creator = actor("45");
+        let remote = actor("46");
+        let init = init_bytes(&creator);
+        let mut worker = worker(Box::new(MemoryTransport::new()), 7);
+        worker.open_init(&init, &creator, &creator).unwrap();
+        let before = worker.view_heads().unwrap();
+        let mut other = DocumentEngine::open(&init, &creator, remote.clone()).unwrap();
+        let first = other.splice_utf16(0, 0, "first").unwrap().unwrap().bytes;
+        let second = other.splice_utf16(5, 0, "second").unwrap().unwrap().bytes;
+        assert_eq!(worker.apply_changes(&[first.clone(), vec![1, 2, 3]], &remote),
+            Err(WorkerError::Rejected(RejectReason::Malformed)));
+        assert_eq!(worker.view_heads().unwrap(), before);
+        assert_eq!(worker.apply_changes(&[first, second], &remote).unwrap().text, "firstsecond");
+    }
+
+    #[test]
+    fn document_events_worker_reports_exact_conflicting_hashes() {
+        let creator = actor("45");
+        let remote = actor("46");
+        let init = init_bytes(&creator);
+        let mut worker = worker(Box::new(MemoryTransport::new()), 7);
+        worker.open_init(&init, &creator, &creator).unwrap();
+        let mut left = DocumentEngine::open(&init, &creator, remote.clone()).unwrap();
+        let mut right = DocumentEngine::open(&init, &creator, remote.clone()).unwrap();
+        let first = left.splice_utf16(0, 0, "left").unwrap().unwrap();
+        let later = left.splice_utf16(4, 0, "later").unwrap().unwrap();
+        let competing = right.splice_utf16(0, 0, "right").unwrap().unwrap();
+        let mut hashes = [first.hash, competing.hash];
+        hashes.sort_unstable();
+        assert_eq!(worker.apply_changes(&[first.bytes, later.bytes], &remote).unwrap().outcome,
+            ApplyOutcome::Applied);
+        let result = worker.apply_changes(&[competing.bytes], &remote).unwrap();
+        assert_eq!(result.outcome, ApplyOutcome::Conflicted);
+        assert!(result.text.is_empty());
+        assert_eq!(result.conflict, Some(ConflictTombstone { actor: remote, sequence: 1, hashes }));
+    }
+
+    #[test]
     fn doc_worker_oversized_splice_does_not_change_the_document() {
         let creator = actor("50");
         let init = init_bytes(&creator);
@@ -1778,6 +1930,7 @@ mod tests {
                     outcome: None,
                     hash: None,
                     reason: None,
+                    conflict: None,
                 };
                 Ok((serde_json::to_vec(&reply).unwrap(), Vec::new()))
             }
@@ -1833,6 +1986,7 @@ mod tests {
                     outcome: None,
                     hash: None,
                     reason: Some("malformed".into()),
+                    conflict: None,
                 };
                 Ok((serde_json::to_vec(&reply).unwrap(), self.payload.clone()))
             }

@@ -126,7 +126,7 @@ private:
 
     static bool validRoomId(const QString &roomId);
     static bool validEventId(const QString &eventId);
-    static QString permalink(const QString &roomId, const QString &eventId);
+    QString permalink(const QString &roomId, const QString &eventId) const;
     static QString newId(const QString &prefix);
     static QString isoDate(qint64 ms);
     static QString cleanText(const QString &text, int limit);
