@@ -50,7 +50,11 @@ struct RoomCoverage
     int mediaFailed = 0;
     int mediaOmitted = 0;
     QString incompleteReason;
-    bool complete() const { return readableStartReached && incompleteReason.isEmpty(); }
+    QString stopReason;
+    bool complete() const
+    {
+        return readableStartReached && incompleteReason.isEmpty() && gaps.isEmpty();
+    }
 };
 
 enum class MediaOutcome { Included, Failed, Omitted };

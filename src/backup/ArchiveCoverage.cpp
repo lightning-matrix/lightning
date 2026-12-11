@@ -4,6 +4,7 @@
 #include <QJsonDocument>
 
 #include <algorithm>
+#include <cmath>
 
 namespace archivebackup {
 namespace {
@@ -16,6 +17,13 @@ bool rowBool(const QVariantMap &row, const char *key)
 QString rowText(const QVariantMap &row, const char *key)
 {
     return row.value(QString::fromLatin1(key)).toString();
+}
+
+bool isAttachmentWalkKind(const QString &kind)
+{
+    return kind == QLatin1String("image") || kind == QLatin1String("video")
+        || kind == QLatin1String("audio") || kind == QLatin1String("voice")
+        || kind == QLatin1String("file") || kind == QLatin1String("sticker");
 }
 
 QJsonObject relationsJson(const QVariantMap &row)
@@ -70,10 +78,11 @@ QJsonObject recordFromWalkRow(const QVariantMap &row, const QString &roomId,
     const QJsonObject relations = relationsJson(row);
     if (!relations.isEmpty())
         record.insert(QStringLiteral("relations"), relations);
-    if (mediaOrdinal >= 0)
+    const bool attachment = isAttachmentWalkKind(kind) && !redacted && !undecryptable;
+    if (attachment && mediaOrdinal >= 0)
         record.insert(QStringLiteral("media_ordinal"), mediaOrdinal);
     const QString filename = rowText(row, "filename");
-    if (!filename.isEmpty()) {
+    if (attachment && !filename.isEmpty()) {
         record.insert(QStringLiteral("filename"), filename);
         record.insert(QStringLiteral("mimetype"), rowText(row, "mimetype"));
         record.insert(QStringLiteral("size"), row.value(QStringLiteral("size")).toLongLong());
@@ -90,13 +99,37 @@ QByteArray recordLineFromWalkRow(const QVariantMap &row, const QString &roomId,
 
 bool isValidRecordLine(const QByteArray &line)
 {
-    if (line.isEmpty() || line.size() > kMaxRecordBytes)
+    if (line.isEmpty() || line.size() > kMaxRecordBytes || line.contains('\n')
+        || line.contains('\r'))
         return false;
     const QJsonDocument doc = QJsonDocument::fromJson(line);
     if (!doc.isObject())
         return false;
     const QJsonObject object = doc.object();
-    return object.value(QStringLiteral("body")).isString();
+    if (object.value(QStringLiteral("type")).toString() != QLatin1String("record"))
+        return false;
+    const QJsonValue version = object.value(QStringLiteral("version"));
+    if (!version.isDouble() || version.toDouble() != kArchiveFormatVersion)
+        return false;
+    if (!object.value(QStringLiteral("body")).isString()
+        || object.value(QStringLiteral("room_id")).toString().isEmpty()
+        || !object.value(QStringLiteral("room_id")).isString()
+        || object.value(QStringLiteral("event_id")).toString().isEmpty()
+        || !object.value(QStringLiteral("event_id")).isString())
+        return false;
+    const bool redacted = object.value(QStringLiteral("redacted")).isBool()
+        && object.value(QStringLiteral("redacted")).toBool();
+    const bool undecryptable = object.value(QStringLiteral("undecryptable")).isBool()
+        && object.value(QStringLiteral("undecryptable")).toBool();
+    if ((redacted || undecryptable) && !object.value(QStringLiteral("body")).toString().isEmpty())
+        return false;
+    if (object.contains(QStringLiteral("media_ordinal"))) {
+        const QJsonValue ordinal = object.value(QStringLiteral("media_ordinal"));
+        if (!ordinal.isDouble() || ordinal.toDouble() < 0
+            || ordinal.toDouble() != std::floor(ordinal.toDouble()))
+            return false;
+    }
+    return true;
 }
 
 QJsonObject formatJson(const QString &archiveId, const QString &scope)
@@ -121,6 +154,7 @@ QJsonObject roomCoverageJson(const RoomCoverage &coverage)
     out.insert(QStringLiteral("first_ts_ms"), coverage.firstTsMs);
     out.insert(QStringLiteral("last_ts_ms"), coverage.lastTsMs);
     out.insert(QStringLiteral("readable_start_reached"), coverage.readableStartReached);
+    out.insert(QStringLiteral("stop_reason"), coverage.stopReason);
     QJsonArray gaps;
     for (const QString &gap : coverage.gaps)
         gaps.append(gap);
@@ -162,25 +196,29 @@ bool verifyEntryDigests(const QList<EntryDigest> &expected,
 {
     if (expected.size() != actual.size())
         return false;
+    QList<bool> consumed(actual.size(), false);
     for (const EntryDigest &want : expected) {
-        const auto found = std::find_if(actual.cbegin(), actual.cend(),
-                                        [&want](const EntryDigest &got) {
-                                            return got.name == want.name;
-                                        });
-        if (found == actual.cend() || !(*found == want))
+        qsizetype match = -1;
+        for (qsizetype i = 0; i < actual.size(); ++i) {
+            if (!consumed.at(i) && actual.at(i) == want) {
+                match = i;
+                break;
+            }
+        }
+        if (match < 0)
             return false;
+        consumed[match] = true;
     }
     return true;
 }
 
 QVariantMap stopReasonCoverage(const QString &stopReason, qint64 requestedFromMs)
 {
+    Q_UNUSED(requestedFromMs);
     QVariantMap out;
     bool readableStart = false;
     QString incomplete;
     if (stopReason == QLatin1String("start") || stopReason == QLatin1String("history_end")) {
-        readableStart = true;
-    } else if (stopReason == QLatin1String("date") && requestedFromMs > 0) {
         readableStart = true;
     } else if (stopReason == QLatin1String("cap")) {
         incomplete = QStringLiteral("cap");
@@ -254,9 +292,12 @@ void ArchiveCoverageTracker::finishRoom(int ordinal, const QString &stopReason,
     RoomCoverage *room = findRoom(ordinal);
     if (!room)
         return;
+    room->stopReason = stopReason;
     const QVariantMap mapped = stopReasonCoverage(stopReason, room->requestedFromMs);
     room->readableStartReached = mapped.value(QStringLiteral("readableStartReached")).toBool();
     room->incompleteReason = mapped.value(QStringLiteral("incompleteReason")).toString();
+    if (room->incompleteReason.isEmpty() && !room->gaps.isEmpty())
+        room->incompleteReason = QStringLiteral("gap");
     if (undecryptableTotal > room->undecryptable)
         room->undecryptable = undecryptableTotal;
     room->unresolvedEdits = unresolvedEdits;
