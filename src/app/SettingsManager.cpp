@@ -6556,6 +6556,18 @@ void SettingsManager::recordPendingSignOut(
         return;
     const QString base = QLatin1String(kPendingSignOutGroup) + QLatin1Char('/')
         + identity.slug + QLatin1Char('/');
+    // A re-record after a partial failure unions with what the earlier
+    // journal knew: the marker or the secrets may already be gone, and the
+    // retry must still name them.
+    const bool sameAccount =
+        m_store->value(base + QLatin1String("userId")).toString()
+        == identity.userId;
+    const QStringList previousKeys = sameAccount
+        ? m_store->value(base + QLatin1String("storeKeys")).toStringList()
+        : QStringList{};
+    const QStringList previousCategories = sameAccount
+        ? m_store->value(base + QLatin1String("cleanupCategories")).toStringList()
+        : QStringList{};
     m_store->setValue(base + QLatin1String("userId"), identity.userId);
     m_store->setValue(base + QLatin1String("homeserver"), identity.homeserver);
     m_store->setValue(base + QLatin1String("storeSlug"), identity.effectiveStoreSlug());
@@ -6582,7 +6594,7 @@ void SettingsManager::recordPendingSignOut(
     else
         m_store->setValue(base + QLatin1String("vaultPath"), vaultPath);
 
-    QStringList categories;
+    QStringList categories = previousCategories;
     for (const auto &artefact :
          matrix::app_data::accountCleanupInventory(identity)) {
         if (artefact.exists && !categories.contains(artefact.category))
@@ -6591,7 +6603,7 @@ void SettingsManager::recordPendingSignOut(
     m_store->setValue(base + QLatin1String("cleanupCategories"),
                       categories);
 
-    QStringList storeKeys;
+    QStringList storeKeys = previousKeys;
     const auto addKey = [&](const char *name) {
         const QString secret = QLatin1String(name);
         if (!storeKeys.contains(secret))
@@ -6807,6 +6819,26 @@ QSet<QString> SettingsManager::pendingSignInStorePaths()
     return out;
 }
 
+namespace {
+
+bool hasSymlinkComponentBelow(const QString &root, const QString &path)
+{
+    QString current = QDir::cleanPath(root);
+    const QString clean = QDir::cleanPath(path);
+    const QString relative = clean.startsWith(current + QLatin1Char('/'))
+        ? clean.mid(current.size() + 1)
+        : clean;
+    for (const QString &part : relative.split(QLatin1Char('/'),
+                                               Qt::SkipEmptyParts)) {
+        current += QLatin1Char('/') + part;
+        if (QFileInfo(current).isSymLink())
+            return true;
+    }
+    return false;
+}
+
+} // namespace
+
 QList<matrix::app_data::AccountIdentity> SettingsManager::pendingSignOuts()
 {
     QList<matrix::app_data::AccountIdentity> out;
@@ -6835,12 +6867,11 @@ QList<matrix::app_data::AccountIdentity> SettingsManager::pendingSignOuts()
                           != storePath) {
             refused = "store_path_moved";
         } else if (!vaultPath.isEmpty()
-                   && QDir::cleanPath(vaultPath)
-                          != QDir::cleanPath(
-                                 matrix::app_data::passphraseVaultPath(identity))
-                   && !QDir::cleanPath(vaultPath)
-                           .startsWith(QDir::cleanPath(identity.accountRoot)
-                                           + QLatin1Char('/'))) {
+                   && (QDir::cleanPath(vaultPath)
+                           != QDir::cleanPath(
+                                  matrix::app_data::passphraseVaultPath(identity))
+                       || hasSymlinkComponentBelow(identity.accountRoot,
+                                                   vaultPath))) {
             refused = "vault_path_moved";
         } else {
             const QString owner = accountOwningStoreSlug(identity.effectiveStoreSlug());
@@ -7033,26 +7064,29 @@ bool SettingsManager::clearSessionForAccount(const QString &uid,
                                                            QLatin1String(key)))
                         sharedCopyCleared = false;
                 }
-                // The protected-store keys live beside the tokens in the
-                // same namespace; a legacy copy of this account's own key is
-                // removed, another install's differing key never is.
-                for (const char *name : kStoreKeySecretNames) {
-                    const QString ownKey = m_secretStore->readSecret(
-                        recordUserId, QLatin1String(name));
-                    if (ownKey.isEmpty() || m_secretStore->lastReadFailed())
-                        continue;
-                    const QString legacyKey = m_secretStore->readLegacySecret(
-                        recordUserId, QLatin1String(name));
-                    if (legacyKey != ownKey || m_secretStore->lastReadFailed())
-                        continue;
-                    if (!m_secretStore->deleteLegacySecret(recordUserId,
-                                                           QLatin1String(name)))
-                        sharedCopyCleared = false;
-                }
+            }
+            // The protected-store keys live beside the tokens in the same
+            // namespace; a legacy copy of this account's own key is removed
+            // on its own equality, whatever the token copies proved,
+            // another install's differing key never is.
+            for (const char *name : kStoreKeySecretNames) {
+                const QString ownKey = m_secretStore->readSecret(
+                    recordUserId, QLatin1String(name));
+                if (ownKey.isEmpty() || m_secretStore->lastReadFailed())
+                    continue;
+                const QString legacyKey = m_secretStore->readLegacySecret(
+                    recordUserId, QLatin1String(name));
+                if (legacyKey != ownKey || m_secretStore->lastReadFailed())
+                    continue;
+                if (!m_secretStore->deleteLegacySecret(recordUserId,
+                                                       QLatin1String(name)))
+                    sharedCopyCleared = false;
             }
         }
-        secretsCleared = m_secretStore->clearAccountSecrets(recordUserId)
-                         && sharedCopyCleared;
+        // A legacy copy that could not be removed keeps the current copies
+        // for a retry that can re-prove equality from them.
+        secretsCleared = sharedCopyCleared
+                         && m_secretStore->clearAccountSecrets(recordUserId);
         forgetTokenPresenceFor(recordUserId);
         forgetTokenPresenceFor(target);
         m_keyringBackendBeingCleared = {};
