@@ -257,11 +257,14 @@ private Q_SLOTS:
         const int mediaBefore = backend->mediaCalls;
         testsupport::clickWhenSettled(window, linkButton);
         settle();
-        QCOMPARE(eval(QStringLiteral("linkConfirm.opened")).toBool(), true);
-        QCOMPARE(eval(QStringLiteral("root.pendingLink")).toString(),
+        QObject *confirm = viewer->findChild<QObject *>(
+            QStringLiteral("archiveLinkConfirm"));
+        QVERIFY(confirm);
+        QCOMPARE(confirm->property("opened").toBool(), true);
+        QCOMPARE(viewer->property("pendingLink").toString(),
                  QStringLiteral("https://example.org/page"));
         QCOMPARE(backend->mediaCalls, mediaBefore);
-        QVERIFY(eval(QStringLiteral("linkConfirm.reject(); true")).toBool());
+        QVERIFY(QMetaObject::invokeMethod(confirm, "reject"));
         settle();
         teardown();
     }
