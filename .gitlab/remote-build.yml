@@ -29,26 +29,23 @@ include:
 .nix-cache-populate:
   script:
     - |
-      if [ "${CI_NIX_CACHE_HIT:-}" = "1" ]; then
-        echo "nix closure cache: hit from GitLab cache, not repopulating"
-      else
-        _t0=$(date +%s)
-        echo "nix closure cache: populating .ci-nix from realised dev shell"
-        _sys=$(nix eval --raw --impure --expr 'builtins.currentSystem' 2>/dev/null || echo x86_64-linux)
-        _devshell=$(nix build --no-link --print-out-paths ".#devShells.$_sys.default" || true)
-        _extra=""
-        if [ -n "${RUSTC_WRAPPER:-}" ] && [ -x "$RUSTC_WRAPPER" ]; then _extra=$(dirname "$(dirname "$RUSTC_WRAPPER")"); fi
-        if [ -n "$_devshell" ]; then
-          nix path-info --recursive --size "$_devshell" $_extra 2>/dev/null | awk '{s+=$2} END {printf "nix closure cache: closure size %.0f bytes\n", s}'
-          mkdir -p .ci-nix
-          if nix copy --to "file://$PWD/.ci-nix" "$_devshell" $_extra; then
-            echo "nix closure cache: populated in $(( $(date +%s) - _t0 ))s, $(du -sh .ci-nix 2>/dev/null | cut -f1)"
-          else
-            echo "nix closure cache: populate failed (non-fatal)"
-          fi
+      _t0=$(date +%s)
+      echo "nix closure cache: populating .ci-nix from realised dev shell (hit=${CI_NIX_CACHE_HIT:-0})"
+      _sys=$(nix eval --raw --impure --expr 'builtins.currentSystem' 2>/dev/null || echo x86_64-linux)
+      _devshell=$(nix build --no-link --print-out-paths ".#devShells.$_sys.default" || true)
+      _extra=""
+      if [ -n "${RUSTC_WRAPPER:-}" ] && [ -x "$RUSTC_WRAPPER" ]; then _extra=$(dirname "$(dirname "$RUSTC_WRAPPER")"); fi
+      if [ -n "$_devshell" ]; then
+        nix path-info --recursive --size "$_devshell" $_extra 2>/dev/null | awk '{s+=$2} END {printf "nix closure cache: closure size %.0f bytes\n", s}' || true
+        if [ "${CI_NIX_CACHE_HIT:-}" != "1" ]; then rm -rf .ci-nix; fi
+        mkdir -p .ci-nix
+        if nix copy --to "file://$PWD/.ci-nix" "$_devshell" $_extra; then
+          echo "nix closure cache: populated in $(( $(date +%s) - _t0 ))s, $(du -sh .ci-nix 2>/dev/null | cut -f1)"
         else
-          echo "nix closure cache: could not realise dev shell for populate (non-fatal)"
+          echo "nix closure cache: populate failed (non-fatal)"
         fi
+      else
+        echo "nix closure cache: could not realise dev shell for populate (non-fatal)"
       fi
       du -sh .ci-cargo .ci-ccache .ci-ccache-nonrust .ci-sccache .ci-nix 2>/dev/null || true
 
@@ -71,12 +68,10 @@ build-nixos:
     - key:
         files:
           - flake.lock
-          - flake.nix
           - nix/*.nix
         prefix: nix-closure
       paths: [.ci-nix/]
       when: always
-      unprotect: true
   script:
     - !reference [.nix-cache-restore, script]
     - export CARGO_HOME=$PWD/.ci-cargo
@@ -173,12 +168,10 @@ test-nixos:
     - key:
         files:
           - flake.lock
-          - flake.nix
           - nix/*.nix
         prefix: nix-closure
       paths: [.ci-nix/]
       when: always
-      unprotect: true
   script:
     - !reference [.nix-cache-restore, script]
     - export CARGO_HOME=$PWD/.ci-cargo
@@ -241,12 +234,10 @@ test-rust:
     - key:
         files:
           - flake.lock
-          - flake.nix
           - nix/*.nix
         prefix: nix-closure
       paths: [.ci-nix/]
       when: always
-      unprotect: true
   script:
     - !reference [.nix-cache-restore, script]
     - export CARGO_HOME=$PWD/.ci-cargo
@@ -284,12 +275,10 @@ test-nonrust:
     - key:
         files:
           - flake.lock
-          - flake.nix
           - nix/*.nix
         prefix: nix-closure
       paths: [.ci-nix/]
       when: always
-      unprotect: true
   script:
     - !reference [.nix-cache-restore, script]
     - nix develop -c cmake -S . -B build-nonrust -G Ninja -DCMAKE_CXX_FLAGS=-g0 -DCMAKE_C_FLAGS=-g0 "-DCMAKE_EXE_LINKER_FLAGS=-Wl,--strip-debug" -DCMAKE_JOB_POOLS=lk=12 -DCMAKE_JOB_POOL_LINK=lk
