@@ -89,7 +89,7 @@ Q_SIGNALS:
     void spaceReady(const QString &spaceId);
     void spacePlacementFailed(const QString &roomId);
     void avatarUploadFailed(const QString &roomId);
-    void inviteBatchCompleted(int okCount, int failCount);
+    void inviteBatchCompleted(int okCount, int failCount, int unknownCount);
 
 private Q_SLOTS:
     void onDmCreateFinished(quint64 opId, bool ok, const QString &roomId,

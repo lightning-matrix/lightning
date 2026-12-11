@@ -3,6 +3,7 @@
 #include "matrix/EventPreview.h"
 #include "matrix/StateRowText.h"
 #include "matrix/MatrixClient.h"
+#include "matrix/Permalink.h"
 #include "matrix/PresentableName.h"
 #include "models/MessageHtml.h"
 #include "models/TextDiff.h"
@@ -768,6 +769,7 @@ void TimelineModel::setRoomId(const QString &roomId)
     m_tooLateToCancel.clear();
     if (!m_threadFilterRootId.isEmpty()) {
         m_threadFilterRootId.clear();
+        Q_EMIT threadFilterRootIdChanged();
         Q_EMIT threadPresentationChanged();
     }
     reload();
@@ -780,8 +782,10 @@ void TimelineModel::setThreadRepliesInline(bool on)
     if (m_threadRepliesInline == on)
         return;
     m_threadRepliesInline = on;
-    if (!on)
+    if (!on && !m_threadFilterRootId.isEmpty()) {
         m_threadFilterRootId.clear();
+        Q_EMIT threadFilterRootIdChanged();
+    }
     Q_EMIT threadPresentationChanged();
     refreshImageGrid();
     if (!m_events.isEmpty())
@@ -794,6 +798,7 @@ void TimelineModel::setThreadFilterRootId(const QString &rootEventId)
     if (m_threadFilterRootId == next)
         return;
     m_threadFilterRootId = next;
+    Q_EMIT threadFilterRootIdChanged();
     Q_EMIT threadPresentationChanged();
 }
 
@@ -4070,12 +4075,11 @@ QString TimelineModel::messagePermalink(const QString &eventId) const
         event->roomId.contains(QChar(0x1f))
             ? MatrixClient::threadTimelineRoomId(event->roomId)
             : event->roomId;
-    const auto encodeId = [](const QString &id) {
-        return QString::fromLatin1(QUrl::toPercentEncoding(
-            id, QByteArrayLiteral("!$:@")));
-    };
-    return QStringLiteral("https://matrix.to/#/%1/%2")
-        .arg(encodeId(realRoomId), encodeId(event->eventId));
+    const RoomInfo info =
+        m_client ? m_client->roomInfo(realRoomId) : RoomInfo{};
+    return matrix::permalink::eventLink(
+        realRoomId, event->eventId,
+        matrix::permalink::serversFor(info, realRoomId));
 }
 
 bool TimelineModel::canRedactEvent(const QString &eventId,
@@ -4217,6 +4221,12 @@ QVariantMap TimelineModel::messageDetails(const QString &eventId) const
     details.insert(QStringLiteral("delivery"), delivery);
     details.insert(QStringLiteral("encryption"), encryption);
     details.insert(QStringLiteral("decryption"), decryption);
+    // Untranslated facts: translated display strings must not drive logic.
+    details.insert(QStringLiteral("sent"),
+                   !event->isLocalEcho
+                       && event->status == TimelineEvent::Sent);
+    details.insert(QStringLiteral("isEncrypted"), event->isEncrypted);
+    details.insert(QStringLiteral("undecryptable"), event->undecryptable);
     details.insert(QStringLiteral("redacted"), event->redacted);
     details.insert(QStringLiteral("replyTargetId"), event->replyToEventId);
     details.insert(QStringLiteral("threadRootId"), event->threadRootId);

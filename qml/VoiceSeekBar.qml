@@ -81,18 +81,17 @@ Slider {
 
     Accessible.role: Accessible.Slider
     Accessible.name: qsTr("Playback position")
+    Accessible.description: root.shownDuration > 0
+        ? qsTr("Seek to %1").arg(root.clock(root.hoverMs, false))
+        : qsTr("Seek")
 
-    ToolTip.visible: root.hovered && !root.pressed && root.enabled
-    ToolTip.delay: 600
     HoverHandler { id: hoverPoint }
     readonly property real hoverMs: root.availableWidth > 0
         ? Math.max(0, Math.min(1, (hoverPoint.point.position.x
                                    - root.leftPadding) / root.availableWidth))
           * root.shownDuration
         : 0
-    ToolTip.text: root.shownDuration > 0
-        ? qsTr("Seek to %1").arg(root.clock(root.hoverMs, false))
-        : qsTr("Seek")
+    readonly property real seekHoverLabelHeight: seekHoverLabel.height
 
     background: Item {
         x: root.leftPadding
@@ -166,6 +165,34 @@ Slider {
                 height: parent.height
                 radius: parent.radius
                 color: root.fillColor
+            }
+        }
+        Rectangle {
+            id: seekHoverLabel
+            objectName: "voiceSeekHoverLabel"
+            z: 2
+            visible: root.hovered && !root.pressed && root.enabled
+            width: seekHoverText.implicitWidth + 12
+            height: seekHoverText.implicitHeight + 4
+            radius: 3
+            color: AppTheme.surfaceElevated
+            border.width: 1
+            border.color: AppTheme.borderStrong
+            x: Math.max(0, Math.min(parent.width - width,
+                     hoverPoint.point.position.x - root.leftPadding
+                     - width / 2))
+            y: Math.max(0, Math.min(parent.height - height,
+                                    (parent.height - height) / 2))
+            Text {
+                id: seekHoverText
+                objectName: "voiceSeekHoverTime"
+                anchors.centerIn: parent
+                text: root.clock(root.hoverMs, false)
+                textFormat: Text.PlainText
+                wrapMode: Text.NoWrap
+                maximumLineCount: 1
+                font.pixelSize: AppTheme.textMeta
+                color: AppTheme.text
             }
         }
     }

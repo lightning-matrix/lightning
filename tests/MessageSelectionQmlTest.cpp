@@ -9,6 +9,7 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QFile>
 #include <QTemporaryDir>
 #include <QWheelEvent>
@@ -1378,6 +1379,28 @@ ApplicationWindow {
         QTRY_COMPARE(editor->property("text").toString(), QStringLiteral("just"));
         QVERIFY(pane->property("keyboardSelectedEventId").toString().isEmpty());
         QVERIFY(!m_controller->thread()->active());
+    }
+
+    void escapeWithTheInfoPanelOpenClosesItInsteadOfFocusingTheComposer()
+    {
+        openJoinedRoom();
+        auto *pane = item("timelinePane");
+        auto *list = item("timelineListView");
+        auto *editor = item("composerInput");
+        QVERIFY(pane && list && editor);
+        QTest::keyClick(m_window, Qt::Key_Space, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_VERIFY(list->hasActiveFocus());
+        QTRY_VERIFY(!pane->property("keyboardSelectedEventId").toString().isEmpty());
+        const QString selected = pane->property("keyboardSelectedEventId").toString();
+
+        QVERIFY(pane->setProperty("infoOpen", true));
+        QTRY_VERIFY(pane->property("infoOpen").toBool());
+        list->forceActiveFocus();
+        QTRY_VERIFY(list->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QTRY_VERIFY(!pane->property("infoOpen").toBool());
+        QCOMPARE(pane->property("keyboardSelectedEventId").toString(), selected);
+        QVERIFY(!editor->hasActiveFocus());
     }
 
     void aClickOrEscapeLeavesAKeyboardSelection()
