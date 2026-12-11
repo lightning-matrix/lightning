@@ -1398,24 +1398,120 @@ private Q_SLOTS:
                 "openReceiptList([{userId: \"@a:mock.local\","
                 " displayName: \"A\", avatarMxc: \"\", tsMs: 0}], 1,"
                 " Qt.point(40, 40), \"$fcplci-read\")"));
+        open.evaluate();
         QVERIFY2(!open.hasError(), open.error().toString().toUtf8().constData());
         QTRY_VERIFY_WITH_TIMEOUT(popover->property("visible").toBool(), 5000);
         QQmlExpression close(qmlContext(timeline), timeline,
                              QStringLiteral("receiptListPopover.close()"));
+        close.evaluate();
         QVERIFY2(!close.hasError(),
                  close.error().toString().toUtf8().constData());
         QTRY_VERIFY_WITH_TIMEOUT(!popover->property("visible").toBool(), 5000);
 
-        const QJSValue fn = qvariant_cast<QJSValue>(
-            timeline->property("receiptListCloseInfo"));
-        QVERIFY(fn.isCallable());
-        const QJSValue first = fn.call();
+        const auto readCloseInfo = [&]() {
+            QQmlExpression info(qmlContext(timeline), timeline,
+                                QStringLiteral("receiptListCloseInfo()"));
+            const QVariant v = info.evaluate();
+            QVERIFY2(!info.hasError(),
+                     info.error().toString().toUtf8().constData());
+            return qvariant_cast<QJSValue>(v);
+        };
+        const QJSValue first = readCloseInfo();
         QCOMPARE(first.property("eventId").toString(),
                  QStringLiteral("$fcplci-read"));
         QVERIFY(first.property("ms").toNumber() > 0);
-        const QJSValue second = fn.call();
+        const QJSValue second = readCloseInfo();
         QVERIFY(second.property("eventId").toString().isEmpty());
         QCOMPARE(second.property("ms").toNumber(), 0.0);
+    }
+
+    void middleClickOnAThreadFacepileOpensTheFullReceiptList()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(!loginAndRoomIdAt(controller,0).isEmpty());
+        const QString roomId = QStringLiteral("!general:mock.local");
+        QList<TimelineEvent> events =
+            textFixture(roomId, 1, QStringLiteral("tfcpl"),
+                        QStringLiteral("thread root probe"));
+        const QString rootId = events.first().eventId;
+
+        TimelineEvent read;
+        read.eventId = QStringLiteral("$tfcpl-read");
+        read.itemId = QStringLiteral("uid-tfcpl-read");
+        read.roomId = roomId;
+        read.sender = QStringLiteral("@bob:mock.local");
+        read.senderDisplayName = QStringLiteral("Bob");
+        read.body = QStringLiteral("thread reply seen by three people");
+        read.timestamp = events.first().timestamp.addSecs(30);
+        read.type = TimelineEvent::TextMessage;
+        read.status = TimelineEvent::Sent;
+        read.threadRootId = rootId;
+        for (int i = 0; i < 3; ++i)
+            read.readBy.append({QStringLiteral("@t%1:mock.local").arg(i),
+                                3000 - i * 1000});
+        read.readByTotal = 3;
+        events.append(read);
+
+        QQmlApplicationEngine engine;
+        QQuickWindow window;
+        QQuickItem *timeline = nullptr;
+        QQuickItem *root = paneWithEvents(controller, engine, window, roomId,
+                                          events, 0, 700, &timeline);
+        QVERIFY(root);
+        window.resize(1200, 700);
+        root->setSize(QSizeF(1200, 700));
+        QCoreApplication::processEvents();
+
+        auto *panel = root->findChild<QQuickItem *>(
+            QStringLiteral("threadPanel"));
+        auto *popover = root->findChild<QObject *>(
+            QStringLiteral("receiptListPopover"));
+        QVERIFY(panel && popover);
+        QVERIFY(!popover->property("visible").toBool());
+
+        controller.thread()->openThread(roomId, rootId);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.thread()->state(),
+                                  ThreadController::Ready, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(panel->property("visible").toBool(), 5000);
+
+        const auto findPile = [&]() -> QQuickItem * {
+            QList<QQuickItem *> stack{panel};
+            while (!stack.isEmpty()) {
+                QQuickItem *it = stack.takeLast();
+                if (it->objectName() == QLatin1String("readReceiptRow")
+                        && it->isVisible() && it->width() > 0) {
+                    const QPointF c = it->mapToScene(
+                        QPointF(it->width() / 2, it->height() / 2));
+                    if (c.y() > 0 && c.y() < window.height()
+                            && c.x() > 0 && c.x() < window.width())
+                        return it;
+                }
+                stack.append(it->childItems());
+            }
+            return nullptr;
+        };
+        QQuickItem *pile = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((pile = findPile()) != nullptr, 5000);
+        QList<QQuickItem *> chips;
+        for (QQuickItem *c : pile->childItems()) {
+            if (c->objectName() == QLatin1String("readReceiptChip"))
+                chips.append(c);
+        }
+        QCOMPARE(chips.size(), 3);
+
+        const auto centreOf = [](QQuickItem *item) {
+            return item->mapToScene(QPointF(item->width() / 2.0,
+                                            item->height() / 2.0)).toPoint();
+        };
+        QTest::mouseClick(&window, Qt::MiddleButton, Qt::NoModifier,
+                          centreOf(chips[1]));
+        QTRY_VERIFY_WITH_TIMEOUT(popover->property("visible").toBool(), 5000);
+        QCOMPARE(popover->property("readers").toList().size(), 3);
+        QCOMPARE(popover->property("totalOthers").toInt(), 3);
+
+        QTest::mouseClick(&window, Qt::MiddleButton, Qt::NoModifier,
+                          centreOf(chips[1]));
+        QTRY_VERIFY_WITH_TIMEOUT(!popover->property("visible").toBool(), 5000);
     }
 
     void timelineRowsCarryNoPermanentViewportObservers()
