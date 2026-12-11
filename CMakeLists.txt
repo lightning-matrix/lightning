@@ -1089,6 +1089,8 @@ set(APP_SOURCES
     src/backup/BackupFile.cpp
     src/backup/PortableBackupController.h
     src/backup/PortableBackupController.cpp
+    src/backup/ArchiveOpenController.h
+    src/backup/ArchiveOpenController.cpp
     src/backup/RecoveryBundleExportController.h
     src/backup/RecoveryBundleExportController.cpp
     src/crypto/SignOutKeyRisk.h

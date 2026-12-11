@@ -100,6 +100,7 @@ mod invites;
 mod membership_lost;
 mod keyexport;
 mod keyimport;
+mod archiveindex;
 mod localsearch;
 mod location;
 mod mediafetch;
