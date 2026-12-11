@@ -705,20 +705,17 @@ impl Outbox {
             Err(_) => return ActionOutcome::Unknown,
         };
         self.mark(&parsed, txn, State::Cancelling);
-        match handle.abort_if_unsent().await {
-            Ok(true) => self.remove(&parsed, txn),
-            Ok(false) | Err(_) => {
-                self.mark(&parsed, txn, State::Unknown);
-                if self.missing_outcome(&parsed, txn) == ActionOutcome::TooLate {
-                    ActionOutcome::TooLate
-                } else {
-                    ActionOutcome::Unknown
-                }
-            }
-        }
+        let txn_owned = matrix_sdk::ruma::OwnedTransactionId::from(txn);
+        let outcome = crate::sendrecovery::cancel_unsent(
+            &room,
+            handle,
+            &txn_owned,
+            crate::sendrecovery::CANCEL_IN_FLIGHT_WAIT,
+        )
+        .await;
+        self.finish_cancel(&parsed, txn, outcome)
     }
 
-    #[cfg(test)]
     fn finish_cancel(
         &self,
         room_id: &RoomId,
@@ -1701,12 +1698,24 @@ mod tests {
             }
         }).await.expect("send was not dispatched");
 
-        assert_eq!(outbox.cancel(&client, rid.as_str(), txn.as_str()).await, ActionOutcome::Unknown);
+        assert_eq!(outbox.cancel(&client, rid.as_str(), txn.as_str()).await, ActionOutcome::Removed);
+        assert!(outbox.snapshot().rows.is_empty());
         assert!(client.state_store().load_dependent_queued_requests(rid).await.unwrap().is_empty());
-        assert!(matches!(
-            tokio::time::timeout(Duration::from_secs(10), updates.recv()).await.unwrap().unwrap(),
-            RoomSendQueueUpdate::SentEvent { transaction_id, .. } if transaction_id == txn
-        ));
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            match tokio::time::timeout_at(deadline, updates.recv()).await {
+                Ok(Ok(RoomSendQueueUpdate::CancelledLocalEvent { transaction_id }))
+                    if transaction_id == txn =>
+                {
+                    break;
+                }
+                Ok(Ok(RoomSendQueueUpdate::SentEvent { .. })) => {
+                    panic!("a cancelled in-flight send was reported sent")
+                }
+                Ok(Ok(_)) => continue,
+                _ => panic!("no cancellation update arrived"),
+            }
+        }
         server.server().verify().await;
     }
 

@@ -513,7 +513,6 @@ fn discard_previous_view_events(events: &EventQueue, room: &str, root: Option<&s
 }
 
 const SEND_STEP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
-const CANCEL_IN_FLIGHT_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
 
 async fn bounded<T>(step: impl std::future::Future<Output = T>) -> Option<T> {
     tokio::time::timeout(SEND_STEP_TIMEOUT, step).await.ok()
@@ -4022,7 +4021,7 @@ impl TimelineRegistry {
                             timeline.room(),
                             handle,
                             &txn,
-                            CANCEL_IN_FLIGHT_WAIT,
+                            crate::sendrecovery::CANCEL_IN_FLIGHT_WAIT,
                         )
                         .await,
                     )

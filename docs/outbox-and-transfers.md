@@ -60,13 +60,17 @@ queue must also be re-enabled or the wake is lost.
 it from the store and returns `true`. On a request already in flight,
 `cancel_event` does not remove it: it stores a dependent `RedactEvent` and
 returns `true`, so the redaction is sent after the event if the send succeeds.
-Lightning's `cancel_unsent` deletes that dependent request and reports
-`TooLate(event_id)` instead of redacting. If the in-flight send turns out to
-have failed, `cancel_unsent` retries `abort()` and reports `Aborted` or
-`TooLate(None)`; a lagged or closed update channel reports `TooLate(None)`,
-which is an unknown outcome. After `SentEvent` the request is gone and
-`abort()` returns `false`. Aborting a sent event must never silently become a
-redaction.
+`abort_if_unsent()` instead aborts the in-flight request itself: the sending
+task holds a cancel trigger for event and upload requests, drops the request
+future (closing the HTTP connection), and the request is removed from the store
+so it is never resent. The task then emits `CancelledLocalEvent`; if the
+response had already arrived it wins the race and `SentEvent` is emitted
+instead. Lightning's `cancel_unsent` (timeline and outbox) uses
+`abort_if_unsent()` and waits for that confirmation: `Aborted` only once the
+future is dropped, `TooLate(event_id)` when the response had already arrived,
+`TooLate(None)` on a lagged or closed update channel, which is an unknown
+outcome. After `SentEvent` the request is gone and `abort()` returns `false`.
+Aborting a sent event must never silently become a redaction.
 
 **Send routes.** Reaching the queue today:
 
