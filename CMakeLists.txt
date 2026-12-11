@@ -2801,6 +2801,17 @@ if(BUILD_TESTING)
     target_link_libraries(app-data-paths-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME app-data-paths COMMAND app-data-paths-test)
 
+    qt_add_executable(store-migration-journal-test
+        tests/StoreMigrationJournalTest.cpp
+        src/storage/AppDataPaths.cpp
+        src/storage/PortableMode.cpp
+    )
+    target_include_directories(store-migration-journal-test PRIVATE src)
+    target_link_libraries(store-migration-journal-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME store-migration-journal COMMAND store-migration-journal-test)
+    set_tests_properties(store-migration-journal PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # Exec quoting for the AppImage launcher entry; its own unit because
     # main.cpp cannot be linked into a test.
     qt_add_executable(desktop-entry-quoting-test

@@ -111,6 +111,7 @@ mod missingtrace;
 mod cachelayout;
 mod storelocking;
 mod storecrypt;
+mod storemigrate;
 mod sendrecovery;
 mod outbox;
 #[cfg_attr(not(test), allow(dead_code))]
