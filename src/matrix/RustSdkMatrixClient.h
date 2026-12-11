@@ -158,7 +158,7 @@ public:
     // change; this never promotes trust locally.
     void confirmQrVerification(const QString &flowId);
 
-    void startOwnVerification();
+    void startOwnVerification(quint64 ownerAttempt);
     // Starts an explicit verification of another account. The user must have
     // accepted the DM/invite disclosure first; op_id correlates the answer.
     void startUserVerification(const QString &userId, quint64 opId);
@@ -970,7 +970,8 @@ Q_SIGNALS:
     void verificationRequestReceived(const QString &flowId,
                                      const QString &otherUserId,
                                      const QString &otherDeviceId,
-                                     bool isSelfVerification);
+                                     bool isSelfVerification,
+                                     bool weStarted);
     void verificationReady(const QString &flowId);
     void verificationSasReady(const QString &flowId,
                               const QVariantList &emojis,
@@ -982,9 +983,12 @@ Q_SIGNALS:
     void verificationQrConfirmed(const QString &flowId);
     void verificationQrDismissed(const QString &flowId, const QString &reason);
     void verificationDone(const QString &flowId);
-    // Closed category, never SDK prose.
-    void verificationCancelled(const QString &flowId, const QString &category);
-    void verificationFailed(const QString &flowId, const QString &category);
+    // Closed category, never SDK prose. attempt is the caller-owned outgoing
+    // start id; weStarted is -1 when the event carries no direction.
+    void verificationCancelled(const QString &flowId, const QString &category,
+                               quint64 attempt, int weStarted);
+    void verificationFailed(const QString &flowId, const QString &category,
+                            quint64 attempt, int weStarted);
 
     void verificationRequestStarted(const QString &flowId,
                                     const QString &otherUserId,
@@ -1503,6 +1507,7 @@ private:
     // Last Rust timeline lifecycle seen on a poll event; sent with an
     // explicit verification start so a stale context is refused.
     quint64 m_rustLifecycle = 0;
+    quint64 m_verificationStartOwner = 0;
     bool m_restoredOffline = false;
     QString m_mediaKeyOutcome;
     bool m_storeProtectionRequested = false;

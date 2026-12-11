@@ -211,6 +211,7 @@ QString normalizedVerificationCategory(const QString &category)
 {
     static const QStringList known{
         QStringLiteral("own_identity_missing"),
+        QStringLiteral("user_identity_missing"),
         QStringLiteral("network"),
         QStringLiteral("cancelled_remote"),
         QStringLiteral("cancelled_local"),
@@ -3902,6 +3903,7 @@ true, ringSeconds, acceptOffered,
             m_verificationRole.clear();
             m_verificationAccountId.clear();
             m_verificationDirection.clear();
+            m_verificationStartAttempt = 0;
             m_verificationCancelReason.clear();
             m_verificationFailureCategory.clear();
             m_verificationState.clear();
@@ -3938,7 +3940,8 @@ true, ringSeconds, acceptOffered,
         });
         connect(rust, &RustSdkMatrixClient::verificationRequestReceived,
                 this, [this](const QString &flowId, const QString &otherUser,
-                             const QString &otherDevice, bool isSelf) {
+                             const QString &otherDevice, bool isSelf,
+                             bool weStarted) {
             m_verificationFlowId = flowId;
             m_verificationOtherUser = otherUser;
             m_verificationOtherDevice = otherDevice;
@@ -3947,7 +3950,9 @@ true, ringSeconds, acceptOffered,
             m_verificationOpId = 0;
             m_verificationIsSelf = isSelf;
             m_verificationAccountId = m_client ? m_client->currentUserId() : QString();
-            m_verificationDirection = QStringLiteral("incoming");
+            m_verificationDirection = weStarted
+                ? QStringLiteral("outgoing") : QStringLiteral("incoming");
+            m_verificationStartAttempt = 0;
             m_verificationRole = verificationRoleAtStart(isSelf);
             m_verificationState = QStringLiteral("requested");
             m_verificationCancelReason.clear();
@@ -4031,6 +4036,7 @@ true, ringSeconds, acceptOffered,
                     == QLatin1String("outgoing")
                 ? m_verificationTargetUserId : QString();
             m_verificationState = QStringLiteral("done");
+            m_verificationStartAttempt = 0;
             m_verificationFailureCategory.clear();
             m_verificationOpId = 0;
             clearVerificationQr();
@@ -4049,19 +4055,23 @@ true, ringSeconds, acceptOffered,
             refreshCryptoHealth();
         });
         connect(rust, &RustSdkMatrixClient::verificationCancelled,
-                this, [this](const QString &flowId, const QString &category) {
-            if (!verificationEventIsCurrent(flowId)) return;
+                this, [this](const QString &flowId, const QString &category,
+                             quint64 attempt, int weStarted) {
+            if (!verificationEventIsCurrent(flowId, attempt, weStarted)) return;
             m_verificationCancelReason = normalizedVerificationCategory(category);
             m_verificationFailureCategory.clear();
+            m_verificationStartAttempt = 0;
             m_verificationState = QStringLiteral("cancelled");
             clearVerificationQr();
             Q_EMIT verificationStateChanged();
         });
         connect(rust, &RustSdkMatrixClient::verificationFailed,
-                this, [this](const QString &flowId, const QString &category) {
-            if (!verificationEventIsCurrent(flowId)) return;
+                this, [this](const QString &flowId, const QString &category,
+                             quint64 attempt, int weStarted) {
+            if (!verificationEventIsCurrent(flowId, attempt, weStarted)) return;
             m_verificationCancelReason.clear();
             m_verificationFailureCategory = normalizedVerificationCategory(category);
+            m_verificationStartAttempt = 0;
             m_verificationState = QStringLiteral("failed");
             clearVerificationQr();
             Q_EMIT verificationStateChanged();
@@ -4083,6 +4093,7 @@ true, ringSeconds, acceptOffered,
             m_verificationIsSelf = isSelf;
             m_verificationAccountId = m_client ? m_client->currentUserId() : QString();
             m_verificationDirection = QStringLiteral("outgoing");
+            m_verificationStartAttempt = 0;
             m_verificationRole = verificationRoleAtStart(isSelf);
             m_verificationState = QStringLiteral("waiting_for_other_session");
             m_verificationCancelReason.clear();
@@ -6872,7 +6883,9 @@ QString AppController::sessionTrustStateFor(const QString &sdkVerificationState,
     return QStringLiteral("Verified");
 }
 
-bool AppController::verificationEventIsCurrent(const QString &flowId) const
+bool AppController::verificationEventIsCurrent(const QString &flowId,
+                                               quint64 attempt,
+                                               int weStarted) const
 {
     if (!m_verificationAccountId.isEmpty() && m_client
         && m_client->currentUserId() != m_verificationAccountId)
@@ -6882,14 +6895,20 @@ bool AppController::verificationEventIsCurrent(const QString &flowId) const
         || m_verificationState.startsWith(QLatin1String("failed")))
         return false;
     if (flowId.isEmpty()) {
-        // An outgoing other-user start failure has its own operation-scoped
-        // signal; a bare failure must not close the consent dialog.
-        if (!m_verificationTargetUserId.isEmpty() || m_verificationOpId != 0)
+        // A pre-flow failure belongs to the outgoing start that is active now.
+        if (weStarted != 1 || m_verificationStartAttempt == 0)
             return false;
-        return m_verificationFlowId.isEmpty();
+        return attempt != 0 && attempt == m_verificationStartAttempt;
     }
-    return flowId == m_verificationFlowId
-        && !m_verificationDirection.isEmpty();
+    if (flowId != m_verificationFlowId || m_verificationDirection.isEmpty())
+        return false;
+    if (weStarted >= 0) {
+        const int expected = m_verificationDirection == QLatin1String("outgoing")
+            ? 1 : 0;
+        if (weStarted != expected)
+            return false;
+    }
+    return true;
 }
 
 #ifdef ENABLE_RUST_SDK_BACKEND
@@ -6935,6 +6954,9 @@ QString AppController::verificationTerminalText() const
         return tr("This session has no cross-signing identity yet, so it "
                   "cannot verify another session. Set up cross-signing, then "
                   "try again.");
+    if (category == QLatin1String("user_identity_missing"))
+        return tr("This person has no cross-signing identity yet. Ask them to "
+                  "set up cross-signing before trying again.");
     if (category == QLatin1String("network"))
         return tr("Lightning could not reach the server to complete "
                   "verification. Check your connection and try again.");
@@ -8863,7 +8885,9 @@ void AppController::stageDemoVerification(const QString &otherDevice,
         m_verificationFlowId.clear();
         m_verificationState.clear();
         m_verificationEmojis.clear();
+        m_verificationAccountId.clear();
         m_verificationDirection.clear();
+        m_verificationStartAttempt = 0;
         m_verificationFailureCategory.clear();
         Q_EMIT verificationStateChanged();
         return;
@@ -8873,6 +8897,7 @@ void AppController::stageDemoVerification(const QString &otherDevice,
     m_verificationOtherDevice = otherDevice;
     m_verificationIsSelf = true;
     m_verificationDirection = QStringLiteral("outgoing");
+    m_verificationStartAttempt = 0;
     m_verificationEmojis = emojis;
     m_verificationDecimals.clear();
     m_verificationState = QStringLiteral("sas_ready");
@@ -8891,7 +8916,7 @@ void AppController::cancelVerification()
 #ifdef ENABLE_RUST_SDK_BACKEND
     if (m_backend != RustBackend || !m_client)
         return;
-    if (!m_verificationFlowId.isEmpty()) {
+    if (!m_verificationFlowId.isEmpty() || m_verificationStartAttempt != 0) {
         if (auto *rust = qobject_cast<RustSdkMatrixClient *>(m_client.get()))
             rust->cancelVerification(m_verificationFlowId);
     } else if (m_verificationState.isEmpty()) {
@@ -8908,6 +8933,7 @@ void AppController::cancelVerification()
     m_verificationTargetUserId.clear();
     m_verificationTargetDisplayName.clear();
     m_verificationOpId = 0;
+    m_verificationStartAttempt = 0;
     m_verificationCancelReason.clear();
     m_verificationFailureCategory.clear();
     m_verificationEmojis.clear();
@@ -8948,8 +8974,7 @@ void AppController::startOwnVerification()
         return;
     }
     if (hasCurrentUserVerificationStart()
-        || ((!m_verificationFlowId.isEmpty()
-             || m_verificationState == QLatin1String("starting"))
+        || (verificationActive()
             && m_verificationState != QLatin1String("done")
             && m_verificationState != QLatin1String("cancelled")
             && !m_verificationState.startsWith(QLatin1String("failed")))) {
@@ -8962,6 +8987,8 @@ void AppController::startOwnVerification()
     m_verificationOpId = 0;
     m_verificationAccountId = m_client->currentUserId();
     m_verificationDirection = QStringLiteral("outgoing");
+    const quint64 attempt = ++m_verificationStartSerial;
+    m_verificationStartAttempt = attempt;
     m_verificationCancelReason.clear();
     m_verificationFailureCategory.clear();
     m_verificationEmojis.clear();
@@ -8969,8 +8996,10 @@ void AppController::startOwnVerification()
     clearVerificationQr();
     m_verificationState = QStringLiteral("starting");
     Q_EMIT verificationStateChanged();
+    if (m_verificationStartAttempt != attempt)
+        return;
     if (auto *rust = qobject_cast<RustSdkMatrixClient *>(m_client.get()))
-        rust->startOwnVerification();
+        rust->startOwnVerification(attempt);
 #endif
 }
 
@@ -10402,6 +10431,7 @@ void AppController::clearCrossAccountCaches()
     m_verificationRole.clear();
     m_verificationAccountId.clear();
     m_verificationDirection.clear();
+    m_verificationStartAttempt = 0;
     m_verificationCancelReason.clear();
     m_verificationFailureCategory.clear();
     m_verificationState.clear();

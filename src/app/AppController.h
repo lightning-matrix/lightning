@@ -1120,7 +1120,10 @@ public:
     // straight to Rust and is never stored or logged.
     Q_INVOKABLE void importRoomKeys(const QUrl &fileUrl, const QString &passphrase);
 
-    bool verificationActive() const { return !m_verificationFlowId.isEmpty(); }
+    bool verificationActive() const
+    {
+        return m_verificationStartAttempt != 0 || !m_verificationFlowId.isEmpty();
+    }
     QString verificationFlowId() const { return m_verificationFlowId; }
     QString verificationOtherUser() const { return m_verificationOtherUser; }
     QString verificationOtherDevice() const { return m_verificationOtherDevice; }
@@ -1284,7 +1287,8 @@ private:
                               const QString &threadRootId,
                               bool *known) const;
     QString verificationRoleAtStart(bool isSelf) const;
-    bool verificationEventIsCurrent(const QString &flowId) const;
+    bool verificationEventIsCurrent(const QString &flowId, quint64 attempt = 0,
+                                    int weStarted = -1) const;
 #ifdef ENABLE_RUST_SDK_BACKEND
     bool hasCurrentUserVerificationStart();
 #endif
@@ -1394,6 +1398,7 @@ private:
                                const QString &roomId, const QString &eventId,
                                const QString &threadRootId);
     friend class CrossAccountOpenTest;
+    friend class VerificationFlowTest;
     void dispatchAccountAction(const ParkedOpen &action);
     void tryFireParkedOpen();
     void cancelParkedOpenFor(const QString &accountUserId);
@@ -1898,6 +1903,8 @@ private:
     QString m_verificationRole;
     QString m_verificationAccountId;
     QString m_verificationDirection;
+    quint64 m_verificationStartSerial = 0;
+    quint64 m_verificationStartAttempt = 0;
     QString m_verificationCancelReason;
     QString m_verificationFailureCategory;
     QString m_verificationState;

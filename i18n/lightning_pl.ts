@@ -1489,21 +1489,21 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
     <name>AppController</name>
     <message>
         <location filename="../qml/LoginScreen.qml" line="+433"/>
-        <location filename="../src/app/AppController.cpp" line="+9500"/>
+        <location filename="../src/app/AppController.cpp" line="+9529"/>
         <location line="+25"/>
         <location line="+739"/>
-        <location line="+487"/>
+        <location line="+488"/>
         <source>Lightning can&apos;t read this device&apos;s saved sign-ins right now — the system keyring is locked or unavailable. Unlock it and try again.</source>
         <translation>Lightning nie może teraz odczytać zapisanych logowań tego urządzenia — systemowy pęk kluczy jest zablokowany lub niedostępny. Odblokuj go i spróbuj ponownie.</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-9626"/>
-        <location line="+3406"/>
+        <location filename="../src/app/AppController.cpp" line="-9655"/>
+        <location line="+3416"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-3405"/>
+        <location line="-3415"/>
         <source>This is a test notification. If you can read it, desktop notifications work.</source>
         <translation>To jest powiadomienie testowe. Jeśli je widzisz, powiadomienia na pulpicie działają.</translation>
     </message>
@@ -1570,13 +1570,13 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
     <message>
         <location line="+1"/>
         <location line="+44"/>
-        <location line="+6520"/>
-        <location line="+1187"/>
+        <location line="+6548"/>
+        <location line="+1188"/>
         <source>Not connected</source>
         <translation>Brak połączenia</translation>
     </message>
     <message>
-        <location line="-7748"/>
+        <location line="-7777"/>
         <source>Connecting…</source>
         <translation>Łączenie…</translation>
     </message>
@@ -1616,7 +1616,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Prośba o weryfikację</translation>
     </message>
     <message>
-        <location line="+420"/>
+        <location line="+430"/>
         <source>Imported room keys applied to the open timeline.</source>
         <translation>Zaimportowane klucze pokojów zastosowano do otwartej osi czasu.</translation>
     </message>
@@ -1642,27 +1642,27 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4986"/>
+        <location line="+5004"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning nie może odczytać wybranego pliku.</translation>
     </message>
     <message>
-        <location line="-4992"/>
+        <location line="-5010"/>
         <location line="+23"/>
-        <location line="+4984"/>
+        <location line="+5002"/>
         <source>A room-key import is already in progress.</source>
         <translation>Import kluczy pokojów już trwa.</translation>
     </message>
     <message>
-        <location line="-5004"/>
-        <location line="+5005"/>
-        <location line="+1190"/>
+        <location line="-5022"/>
+        <location line="+5023"/>
+        <location line="+1191"/>
         <source>Not signed in.</source>
         <translation>Nie zalogowano.</translation>
     </message>
     <message>
-        <location line="-6193"/>
+        <location line="-6212"/>
         <source>The room-key import stopped because the account changed.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1707,7 +1707,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Nie udało się uruchomić kamery. Połączenie trwa bez niej.</translation>
     </message>
     <message>
-        <location line="+282"/>
+        <location line="+290"/>
         <source>The security check did not match, so nothing was verified. Someone may be intercepting the connection: do not trust it until you know why.</source>
         <translation type="unfinished">Kontrola bezpieczeństwa się nie zgadza, więc niczego nie zweryfikowano. Ktoś może przechwytywać połączenie: nie ufaj mu, dopóki nie poznasz przyczyny.</translation>
     </message>
@@ -1738,6 +1738,11 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
     </message>
     <message>
         <location line="+4"/>
+        <source>This person has no cross-signing identity yet. Ask them to set up cross-signing before trying again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Lightning could not reach the server to complete verification. Check your connection and try again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1788,14 +1793,14 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2248"/>
+        <location line="+2255"/>
         <location line="+41"/>
         <location line="+201"/>
         <source>This build has no Rust SDK backend.</source>
         <translation>Ta kompilacja nie zawiera backendu Rust SDK.</translation>
     </message>
     <message>
-        <location line="-2069"/>
+        <location line="-2076"/>
         <source>Choose a local image file.</source>
         <translation>Wybierz lokalny plik obrazu.</translation>
     </message>
@@ -1890,15 +1895,15 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Schowek jest niedostępny.</translation>
     </message>
     <message>
-        <location line="+179"/>
-        <location line="+36"/>
+        <location line="+183"/>
+        <location line="+39"/>
         <location line="+39"/>
         <source>Verification is only available on the Rust backend.</source>
         <translation>Weryfikacja jest dostępna tylko w backendzie Rust.</translation>
     </message>
     <message>
-        <location line="-65"/>
-        <location line="+36"/>
+        <location line="-69"/>
+        <location line="+40"/>
         <source>A verification is already in progress.</source>
         <translation>Weryfikacja już trwa.</translation>
     </message>
@@ -1987,7 +1992,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
     </message>
     <message>
         <location line="+555"/>
-        <location line="+1166"/>
+        <location line="+1167"/>
         <location line="+896"/>
         <location line="+20"/>
         <source>Removal did not finish: the account&apos;s data is still in use. Nothing was deleted.</source>
@@ -2025,14 +2030,14 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation>Zaproszenie do pokoju</translation>
     </message>
     <message>
-        <location line="-6116"/>
-        <location line="+6166"/>
+        <location line="-6135"/>
+        <location line="+6185"/>
         <location line="+919"/>
         <source>That account is not signed in on this device.</source>
         <translation>To konto nie jest zalogowane na tym urządzeniu.</translation>
     </message>
     <message>
-        <location line="-7099"/>
+        <location line="-7118"/>
         <source>That notification&apos;s account is not available, so nothing was sent. Open that account and try again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2092,7 +2097,7 @@ Nie dotyka kluczy szyfrowania, logowania ani żadnej wiadomości na serwerze i n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4585"/>
+        <location line="+4604"/>
         <source>That account&apos;s sign-in has expired. Sign in to it again.</source>
         <translation>Logowanie tego konta wygasło. Zaloguj się do niego ponownie.</translation>
     </message>
@@ -27322,7 +27327,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
     <name>RustSdkMatrixClient</name>
     <message>
         <location filename="../src/accounts/BackgroundSessionHost.cpp" line="+504"/>
-        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+9242"/>
+        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+9261"/>
         <location line="+36"/>
         <source>[unable to decrypt yet]</source>
         <translation>[nie można jeszcze odszyfrować]</translation>
@@ -27373,7 +27378,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         <translation>Logowanie nie powiodło się. Sprawdź dane i adres serwera, a potem spróbuj ponownie.</translation>
     </message>
     <message>
-        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="-8782"/>
+        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="-8801"/>
         <source>This account&apos;s data is still in use by a background session. Wait a moment and try again.</source>
         <translation>Dane tego konta są nadal używane przez sesję w tle. Poczekaj chwilę i spróbuj ponownie.</translation>
     </message>
@@ -27383,7 +27388,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         <translation>Dane tego konta są nadal w użyciu. Poczekaj chwilę i spróbuj ponownie.</translation>
     </message>
     <message>
-        <location line="+174"/>
+        <location line="+175"/>
         <source>Lightning could not create its local storage directory for this account. Check filesystem permissions and free space.</source>
         <translation>Lightning nie mógł utworzyć lokalnego katalogu danych dla tego konta. Sprawdź uprawnienia systemu plików i wolne miejsce.</translation>
     </message>
@@ -27569,8 +27574,8 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         <location line="+197"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6182"/>
-        <location line="+156"/>
+        <location line="+6200"/>
+        <location line="+160"/>
         <location line="+48"/>
         <location line="+27"/>
         <location line="+60"/>
@@ -27578,15 +27583,15 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         <translation>Nie zalogowano.</translation>
     </message>
     <message>
-        <location line="-6668"/>
+        <location line="-6690"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6475"/>
+        <location line="+6497"/>
         <source>Unknown room: %1</source>
         <translation>Nieznany pokój: %1</translation>
     </message>
     <message>
-        <location line="-6670"/>
+        <location line="-6692"/>
         <location line="+57"/>
         <location line="+142"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
@@ -27702,7 +27707,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         <translation>Nie udało się otworzyć osi czasu pokoju.</translation>
     </message>
     <message>
-        <location line="+143"/>
+        <location line="+156"/>
         <location line="+13"/>
         <source>Room-key import failed.</source>
         <translation>Import kluczy pokojów nie powiódł się.</translation>
@@ -27713,7 +27718,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+118"/>
+        <location line="+123"/>
         <source>Rust SDK sync failed.</source>
         <translation>Synchronizacja Rust SDK nie powiodła się.</translation>
     </message>
@@ -27743,7 +27748,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         <translation>Nie można rozpocząć odzyskiwania: ta sesja nie jest zalogowana.</translation>
     </message>
     <message>
-        <location line="+194"/>
+        <location line="+198"/>
         <location line="+27"/>
         <source>No file selected.</source>
         <translation>Nie wybrano pliku.</translation>

@@ -318,7 +318,9 @@ pub(crate) fn start(
                     &timelines,
                     lifecycle,
                     &events,
-                    verification_cancelled_event(&flow_id, lifecycle, category),
+                    verification_cancelled_event(
+                        &flow_id, lifecycle, category, 0, request.we_started(),
+                    ),
                 );
             }
             return;

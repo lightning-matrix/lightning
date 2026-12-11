@@ -68,6 +68,7 @@ fn install(client: &Client) -> Queue {
         Arc::new(Mutex::new(None)),
         Arc::new(Mutex::new(None)),
         Arc::new(Mutex::new(None)),
+        Arc::new(crate::VerificationStartGate::default()),
         Arc::new(syncnotify::SyncNotify::default()),
     );
     events
