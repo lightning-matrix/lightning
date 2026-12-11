@@ -32,6 +32,7 @@ public:
         std::atomic<int> enrollCalls{0};
         std::atomic<int> unlockCalls{0};
         std::atomic<int> changeCalls{0};
+        std::atomic<int> lockCalls{0};
         std::atomic<int> completions{0};
         std::atomic<bool> hold{false};
         QSemaphore gate;
@@ -107,17 +108,30 @@ public:
         state->unlocked = true;
         return true;
     }
+
+    void lockAndDiscard() override
+    {
+        ++state->lockCalls;
+        state->unlocked = false;
+    }
 };
 
 class FakeVaultCodec final : public PassphraseVaultCodec
 {
 public:
+    std::atomic<bool> holdRead{false};
+    std::atomic<int> reads{0};
+    QSemaphore readGate;
+
     bool isAvailable() const override { return true; }
 
     bool read(const QString &path, const QString &passphrase,
               const Account &account, QHash<QString, QString> *out,
               QString *error) override
     {
+        ++reads;
+        if (holdRead.load())
+            readGate.acquire();
         QFile file(path);
         if (!file.open(QIODevice::ReadOnly)) {
             if (error)
@@ -222,11 +236,13 @@ private Q_SLOTS:
     void wrongPassphraseLeavesTheVaultAloneAndCanRetry();
     void cancelDiscardsTheWorkerResult();
     void accountChangeDiscardsTheWorkerResult();
+    void sameAccountGenerationBumpDiscardsAndRefreshes();
     void missingProviderNeverStartsAnOperation();
     void localPolicyIsReusedAndWeakInputNeverDispatches();
     void changePassphraseMovesTheVaultToTheNewPassphrase();
     void noSecretAppearsInAQmlProperty();
     void realBackendRewrapsTheSameSecrets();
+    void realBackendDiscardLocksTheStore();
 };
 
 void StoreUnlockControllerTest::enrollRunsOffTheGuiThreadAndRefusesDoubleSubmit()
@@ -285,7 +301,7 @@ void StoreUnlockControllerTest::cancelDiscardsTheWorkerResult()
     QVERIFY(fix.controller.enroll(kPassphrase, kPassphrase));
     QVERIFY(fix.finishOk());
     fix.backend->state->unlocked = false;
-    fix.controller.setAccount(QStringLiteral("@alice:example.org"), 77);
+    fix.controller.setAccount(QStringLiteral("@alice:example.org"), 2);
     fix.backend->state->completions = 0;
 
     const int finishedBefore = fix.spy.count();
@@ -304,6 +320,8 @@ void StoreUnlockControllerTest::cancelDiscardsTheWorkerResult()
     QTest::qWait(100);
     QCOMPARE(fix.spy.count(), finishedBefore);
     QVERIFY(!fix.controller.unlocked());
+    QVERIFY(!fix.backend->state->unlocked);
+    QCOMPARE(fix.backend->state->lockCalls.load(), 1);
 
     QVERIFY(fix.controller.unlock(kPassphrase));
     QVERIFY(fix.finishOk());
@@ -334,12 +352,50 @@ void StoreUnlockControllerTest::accountChangeDiscardsTheWorkerResult()
     QTest::qWait(100);
     QCOMPARE(fix.spy.count(), finishedBefore);
     QVERIFY(!fix.controller.unlocked());
+    QVERIFY(!fix.backend->state->unlocked);
+    QCOMPARE(fix.backend->state->lockCalls.load(), 1);
+}
+
+void StoreUnlockControllerTest::sameAccountGenerationBumpDiscardsAndRefreshes()
+{
+    Fixture fix;
+    QVERIFY(fix.controller.enroll(kPassphrase, kPassphrase));
+    QVERIFY(fix.finishOk());
+    QVERIFY(fix.controller.unlocked());
+
+    fix.backend->state->unlocked = false;
+    fix.controller.setAccount(QStringLiteral("@alice:example.org"), 2);
+    QVERIFY(!fix.controller.unlocked());
+    fix.backend->state->completions = 0;
+
+    const int finishedBefore = fix.spy.count();
+    fix.backend->state->hold = true;
+    QVERIFY(fix.controller.unlock(kPassphrase));
+    QTRY_COMPARE(fix.backend->state->unlockCalls.load(), 1);
+
+    fix.controller.setAccount(QStringLiteral("@alice:example.org"), 3);
+    QVERIFY(!fix.controller.busy());
+    QVERIFY(!fix.controller.unlocked());
+
+    fix.backend->state->hold = false;
+    fix.backend->state->gate.release();
+    QTRY_COMPARE(fix.backend->state->completions.load(), 1);
+    QTest::qWait(100);
+    QCOMPARE(fix.spy.count(), finishedBefore);
+    QVERIFY(!fix.controller.unlocked());
+    QVERIFY(!fix.backend->state->unlocked);
+    QCOMPARE(fix.backend->state->lockCalls.load(), 1);
+
+    QVERIFY(fix.controller.unlock(kPassphrase));
+    QVERIFY(fix.finishOk());
+    QVERIFY(fix.controller.unlocked());
 }
 
 void StoreUnlockControllerTest::missingProviderNeverStartsAnOperation()
 {
     Fixture fix;
     fix.backend->state->available = false;
+    fix.controller.setAccount(QStringLiteral("@alice:example.org"), 2);
     QVERIFY(!fix.controller.available());
     QVERIFY(!fix.controller.enroll(kPassphrase, kPassphrase));
     QVERIFY(!fix.controller.busy());
@@ -417,6 +473,24 @@ void StoreUnlockControllerTest::noSecretAppearsInAQmlProperty()
         QVERIFY2(!name.contains(QStringLiteral("secret")), qPrintable(name));
         QVERIFY2(!name.contains(QStringLiteral("token")), qPrintable(name));
     }
+
+    Fixture fix;
+    const QString distinctiveWrong =
+        QStringLiteral("distinctive-wrong-passphrase-9f3b");
+    QVERIFY(fix.controller.enroll(kPassphrase, kPassphrase));
+    QVERIFY(fix.finishOk());
+    QVERIFY(fix.controller.unlock(distinctiveWrong));
+    QVERIFY(fix.waitFinished());
+    QVERIFY(!fix.controller.resultOk());
+
+    for (int i = 0; i < meta->propertyCount(); ++i) {
+        const QMetaProperty property = meta->property(i);
+        const QString value = fix.controller.property(property.name()).toString();
+        QVERIFY2(!value.contains(distinctiveWrong),
+                 qPrintable(QString::fromLatin1(property.name())));
+        QVERIFY2(!value.contains(kPassphrase),
+                 qPrintable(QString::fromLatin1(property.name())));
+    }
 }
 
 void StoreUnlockControllerTest::realBackendRewrapsTheSameSecrets()
@@ -472,6 +546,73 @@ void StoreUnlockControllerTest::realBackendRewrapsTheSameSecrets()
 
     QVERIFY(!storePtr->unlock(kPassphrase));
     QVERIFY2(storePtr->unlock(kNewPassphrase), qPrintable(storePtr->lastError()));
+    QCOMPARE(storePtr->readSecret(user, QStringLiteral("accessToken")),
+             QStringLiteral("access-token-fixture"));
+}
+
+void StoreUnlockControllerTest::realBackendDiscardLocksTheStore()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const QString user = QStringLiteral("@alice:example.org");
+    const QString path = QDir(root.path()).filePath(QStringLiteral("alice.vault"));
+    FakeVaultCodec *storeCodec = nullptr;
+    PassphraseVaultCodec::Account account{
+        QStringLiteral("acct-alice"), QStringLiteral("https://matrix.example.org"),
+        user, QStringLiteral("LIGHTNINGDEVICE1"), user};
+    auto store = std::make_unique<PassphraseSecretStore>(
+        path, account, [&storeCodec]() {
+            auto codec = std::make_unique<FakeVaultCodec>();
+            storeCodec = codec.get();
+            return codec;
+        });
+    PassphraseSecretStore *storePtr = store.get();
+    QVERIFY(storeCodec);
+
+    StoreUnlockController controller;
+    controller.setBackend(std::make_unique<PassphraseStoreUnlockBackend>(
+        std::move(store), std::make_unique<FakeVaultCodec>()));
+    controller.setAccount(user, 1);
+    QSignalSpy spy(&controller, &StoreUnlockController::finished);
+    const auto waitFinished = [&spy, &controller]() {
+        const int before = spy.count();
+        return QTest::qWaitFor(
+                   [&spy, &controller, before] {
+                       return spy.count() > before && !controller.busy();
+                   },
+                   8000);
+    };
+
+    QVERIFY(controller.enroll(kPassphrase, kPassphrase));
+    QVERIFY(waitFinished());
+    QVERIFY(controller.resultOk());
+    QVERIFY(storePtr->storeSecret(user, QStringLiteral("accessToken"),
+                                  QStringLiteral("access-token-fixture")));
+    QVERIFY(storePtr->lock());
+
+    const int readsBefore = storeCodec->reads.load();
+    storeCodec->holdRead = true;
+    QVERIFY(controller.unlock(kPassphrase));
+    QTRY_COMPARE(storeCodec->reads.load(), readsBefore + 1);
+    controller.cancel();
+    QVERIFY(!controller.busy());
+
+    storeCodec->holdRead = false;
+    storeCodec->readGate.release();
+    QTRY_VERIFY_WITH_TIMEOUT(storePtr->isLocked(), 8000);
+    QTest::qWait(100);
+    QVERIFY(storePtr->isLocked());
+    QVERIFY(!controller.unlocked());
+
+    QVERIFY(controller.unlock(QStringLiteral("wrong passphrase entirely")));
+    QVERIFY(waitFinished());
+    QVERIFY(!controller.resultOk());
+    QVERIFY(storePtr->isLocked());
+
+    QVERIFY(controller.unlock(kPassphrase));
+    QVERIFY(waitFinished());
+    QVERIFY2(controller.resultOk(), qPrintable(controller.resultMessage()));
+    QVERIFY(!storePtr->isLocked());
     QCOMPARE(storePtr->readSecret(user, QStringLiteral("accessToken")),
              QStringLiteral("access-token-fixture"));
 }

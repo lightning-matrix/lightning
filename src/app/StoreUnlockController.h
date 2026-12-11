@@ -20,6 +20,8 @@ public:
     virtual bool changePassphrase(const QString &oldPassphrase,
                                   const QString &newPassphrase,
                                   QString *error) = 0;
+    // A discarded attempt must leave no usable secrets behind.
+    virtual void lockAndDiscard() = 0;
 };
 
 class PassphraseSecretStore;
@@ -43,6 +45,7 @@ public:
     bool changePassphrase(const QString &oldPassphrase,
                           const QString &newPassphrase,
                           QString *error) override;
+    void lockAndDiscard() override;
 
 private:
     std::unique_ptr<PassphraseSecretStore> m_store;
@@ -71,9 +74,9 @@ public:
     // generation retires any in-flight operation before it can report back.
     void setAccount(const QString &userId, quint64 generation);
     QString accountId() const { return m_accountId; }
-    quint64 generation() const { return m_generation; }
+    quint64 generation() const { return m_accountGeneration; }
 
-    bool available() const;
+    bool available() const { return m_available; }
     bool busy() const { return m_op != 0; }
     bool vaultExists() const { return m_vaultExists; }
     bool unlocked() const { return m_unlocked; }
@@ -107,15 +110,18 @@ private:
     bool start(const QString &mode, QString oldPassphrase,
                QString newPassphrase);
     void setResult(bool ok, const QString &message);
-    void finishOperation(quint64 opId, quint64 generation,
+    void finishOperation(quint64 opId, quint64 epoch,
                          const QString &accountId, const QString &mode,
-                         bool ok, const QString &error);
+                         bool ok, const QString &error,
+                         const std::shared_ptr<StoreUnlockBackend> &backend);
 
     std::shared_ptr<StoreUnlockBackend> m_backend;
     QString m_accountId;
-    quint64 m_generation = 0;
+    quint64 m_accountGeneration = 0;
+    quint64 m_epoch = 0;
     quint64 m_op = 0;
     quint64 m_nextOp = 0;
+    bool m_available = false;
     bool m_vaultExists = false;
     bool m_unlocked = false;
     QString m_mode;

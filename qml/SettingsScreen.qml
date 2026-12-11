@@ -12394,10 +12394,10 @@ Item {
                                                         + "passphrase vault is the alternative for "
                                                         + "systems without one.")
                                         return unlock.unlocked
-                                               ? qsTr("A passphrase vault protects this account's "
-                                                      + "local secrets and is unlocked.")
-                                               : qsTr("A passphrase vault protects this account's "
-                                                      + "local secrets and is locked.")
+                                               ? qsTr("A passphrase vault exists for this account "
+                                                      + "and is unlocked.")
+                                               : qsTr("A passphrase vault exists for this account "
+                                                      + "and is locked.")
                                     }
                                     Accessible.name: text
                                 }

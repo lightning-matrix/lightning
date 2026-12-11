@@ -41,7 +41,10 @@ AppDialog {
         if (storeUnlock)
             storeUnlock.clearResult()
         open()
-        currentField.forceActiveFocus()
+        if (mode === "enroll")
+            newField.forceActiveFocus()
+        else
+            currentField.forceActiveFocus()
     }
 
     function submit() {

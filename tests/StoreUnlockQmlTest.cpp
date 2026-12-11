@@ -24,6 +24,7 @@ public:
         bool unlocked = false;
         QString passphrase;
         std::atomic<int> changeCalls{0};
+        std::atomic<int> lockCalls{0};
         std::atomic<bool> hold{false};
         QSemaphore gate;
     };
@@ -79,6 +80,12 @@ public:
         state->passphrase = newPassphrase;
         state->unlocked = true;
         return true;
+    }
+
+    void lockAndDiscard() override
+    {
+        ++state->lockCalls;
+        state->unlocked = false;
     }
 };
 
@@ -209,6 +216,9 @@ void StoreUnlockQmlTest::enrollClearsTheFieldsAndClosesOnSuccess()
     QVERIFY(dialog.openFor(QStringLiteral("enroll")));
     QVERIFY(dialog.fieldVisible(QStringLiteral("storeUnlockNewField")));
     QVERIFY(!dialog.fieldVisible(QStringLiteral("storeUnlockCurrentField")));
+    QObject *newField = dialog.find(QStringLiteral("storeUnlockNewField"));
+    QVERIFY(newField);
+    QTRY_VERIFY_WITH_TIMEOUT(newField->property("activeFocus").toBool(), 8000);
 
     dialog.setField(QStringLiteral("storeUnlockNewField"), kPassphrase);
     dialog.setField(QStringLiteral("storeUnlockConfirmField"), kPassphrase);
@@ -309,7 +319,7 @@ void StoreUnlockQmlTest::busyStateShowsProgressAndCancelRetiresTheOperation()
     QVERIFY(controller.enroll(kPassphrase, kPassphrase));
     QTRY_VERIFY_WITH_TIMEOUT(controller.resultOk(), 8000);
     backend->state->unlocked = false;
-    controller.setAccount(QStringLiteral("@alice:example.org"), 77);
+    controller.setAccount(QStringLiteral("@alice:example.org"), 2);
     backend->state->hold = true;
 
     QQmlApplicationEngine engine;
@@ -334,6 +344,8 @@ void StoreUnlockQmlTest::busyStateShowsProgressAndCancelRetiresTheOperation()
     backend->state->gate.release();
     QTest::qWait(150);
     QVERIFY(!controller.unlocked());
+    QVERIFY(!backend->state->unlocked);
+    QCOMPARE(backend->state->lockCalls.load(), 1);
     QVERIFY(!controller.resultOk());
 }
 

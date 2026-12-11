@@ -101,6 +101,12 @@ bool PassphraseStoreUnlockBackend::changePassphrase(
     return true;
 }
 
+void PassphraseStoreUnlockBackend::lockAndDiscard()
+{
+    if (m_store && !m_store->isLocked())
+        m_store->lock();
+}
+
 StoreUnlockController::StoreUnlockController(QObject *parent)
     : QObject(parent)
 {
@@ -109,15 +115,15 @@ StoreUnlockController::StoreUnlockController(QObject *parent)
 StoreUnlockController::~StoreUnlockController()
 {
     // In-flight workers hold only a QPointer and the backend; the pool may
-    // outlive this controller, so retire the generation first.
-    ++m_generation;
+    // outlive this controller, so retire the epoch first.
+    ++m_epoch;
     m_op = 0;
 }
 
 void StoreUnlockController::setBackend(
     std::unique_ptr<StoreUnlockBackend> backend)
 {
-    ++m_generation;
+    ++m_epoch;
     m_op = 0;
     m_backend = std::shared_ptr<StoreUnlockBackend>(std::move(backend));
     m_resultMessage.clear();
@@ -129,21 +135,17 @@ void StoreUnlockController::setBackend(
 void StoreUnlockController::setAccount(const QString &userId,
                                        quint64 generation)
 {
-    if (m_accountId == userId && m_generation == generation)
+    if (m_accountId == userId && m_accountGeneration == generation)
         return;
-    ++m_generation;
+    ++m_epoch;
     m_op = 0;
     m_accountId = userId;
+    m_accountGeneration = generation;
     m_mode.clear();
     m_resultMessage.clear();
     m_resultOk = false;
     refreshCachedState();
     Q_EMIT stateChanged();
-}
-
-bool StoreUnlockController::available() const
-{
-    return m_backend && m_backend->isAvailable();
 }
 
 int StoreUnlockController::minimumLength() const
@@ -164,6 +166,7 @@ QString StoreUnlockController::localProblem(const QString &passphrase,
 
 void StoreUnlockController::refreshCachedState()
 {
+    m_available = m_backend && m_backend->isAvailable();
     m_vaultExists = m_backend && m_backend->vaultExists();
     m_unlocked = m_backend && m_backend->isUnlocked();
 }
@@ -225,14 +228,14 @@ bool StoreUnlockController::start(const QString &mode, QString oldPassphrase,
     m_mode = mode;
     m_resultMessage.clear();
     m_resultOk = false;
-    const quint64 generation = m_generation;
+    const quint64 epoch = m_epoch;
     const QString accountId = m_accountId;
     const std::shared_ptr<StoreUnlockBackend> backend = m_backend;
     QPointer<StoreUnlockController> self(this);
     Q_EMIT stateChanged();
 
     QThreadPool::globalInstance()->start(
-        [self, backend, opId, generation, accountId, mode,
+        [self, backend, opId, epoch, accountId, mode,
          oldPassphrase = std::move(oldPassphrase),
          newPassphrase = std::move(newPassphrase)]() mutable {
             QString error;
@@ -248,12 +251,12 @@ bool StoreUnlockController::start(const QString &mode, QString oldPassphrase,
             scrub(newPassphrase);
             QMetaObject::invokeMethod(
                 QCoreApplication::instance(),
-                [self, opId, generation, accountId, mode, ok,
+                [self, backend, opId, epoch, accountId, mode, ok,
                  error = std::move(error)]() mutable {
                     if (!self)
                         return;
-                    self->finishOperation(opId, generation, accountId, mode,
-                                          ok, error);
+                    self->finishOperation(opId, epoch, accountId, mode,
+                                          ok, error, backend);
                     scrub(error);
                 },
                 Qt::QueuedConnection);
@@ -261,14 +264,21 @@ bool StoreUnlockController::start(const QString &mode, QString oldPassphrase,
     return true;
 }
 
-void StoreUnlockController::finishOperation(quint64 opId, quint64 generation,
-                                            const QString &accountId,
-                                            const QString &mode, bool ok,
-                                            const QString &error)
+void StoreUnlockController::finishOperation(
+    quint64 opId, quint64 epoch, const QString &accountId,
+    const QString &mode, bool ok, const QString &error,
+    const std::shared_ptr<StoreUnlockBackend> &backend)
 {
-    if (opId == 0 || opId != m_op || generation != m_generation
-        || accountId != m_accountId)
+    if (opId == 0 || opId != m_op || epoch != m_epoch
+        || accountId != m_accountId) {
+        if (backend)
+            backend->lockAndDiscard();
+        if (accountId == m_accountId) {
+            refreshCachedState();
+            Q_EMIT stateChanged();
+        }
         return;
+    }
     m_op = 0;
     m_mode.clear();
     refreshCachedState();
@@ -287,7 +297,7 @@ void StoreUnlockController::cancel()
     if (!busy())
         return;
     const QString mode = m_mode;
-    ++m_generation;
+    ++m_epoch;
     m_op = 0;
     m_mode.clear();
     setResult(false, describe(QStringLiteral("cancelled"), mode));
@@ -315,7 +325,7 @@ QString StoreUnlockController::describe(const QString &category,
 {
     if (category.isEmpty()) {
         if (mode == QLatin1String("enroll"))
-            return tr("A passphrase now protects this account's local secrets.");
+            return tr("A passphrase vault was created for this account.");
         if (mode == QLatin1String("change"))
             return tr("The passphrase was changed. The new one is required "
                       "from the next start.");
@@ -332,7 +342,8 @@ QString StoreUnlockController::describe(const QString &category,
         return tr("This passphrase is too weak. Use at least 12 characters, "
                   "or 10 that mix upper and lower case, digits or symbols.");
     if (category == QLatin1String("cancelled"))
-        return tr("Cancelled. Nothing was changed by this attempt.");
+        return tr("Cancelled. Any finished attempt is discarded and the "
+                  "vault is locked again.");
     if (category == QLatin1String("unavailable"))
         return tr("Passphrase storage is not available in this build. Your "
                   "system credential store remains unchanged.");
