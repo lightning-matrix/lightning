@@ -230,6 +230,7 @@ constexpr auto kAccountNetworkRoute = "networkRoute";
 constexpr auto kAccountDismissedSpaceBanners = "dismissedSpaceBanners";
 constexpr auto kLabsConcurrentAccounts = "labs/concurrentAccounts";
 constexpr auto kLabsConcurrentAccountsWarmSlot = "labs/concurrentAccountsWarmSlot";
+constexpr auto kLabsProtectFreshStores = "labs/protectFreshStores";
 constexpr auto kActivityReadHorizonDays = "ui/activityReadHorizonDays";
 constexpr auto kActivityUnseenOnly = "ui/activityUnseenOnly";
 
@@ -2922,6 +2923,41 @@ void SettingsManager::setLabsConcurrentAccountsWarmSlot(bool on)
         return;
     m_store->setValue(QLatin1String(kLabsConcurrentAccountsWarmSlot), on);
     Q_EMIT labsConcurrentAccountsWarmSlotChanged();
+}
+
+bool SettingsManager::labsProtectFreshStores() const
+{
+    return storedTrue(m_store->value(QLatin1String(kLabsProtectFreshStores)));
+}
+
+void SettingsManager::setLabsProtectFreshStores(bool on)
+{
+    if (labsProtectFreshStores() == on)
+        return;
+    m_store->setValue(QLatin1String(kLabsProtectFreshStores), on);
+    Q_EMIT labsProtectFreshStoresChanged();
+}
+
+QString SettingsManager::computedStoreProtectionStatus(const QString &actualState)
+{
+    if (actualState == QLatin1String("protected"))
+        return QStringLiteral("protected");
+    if (actualState == QLatin1String("partial"))
+        return QStringLiteral("partial");
+    if (actualState == QLatin1String("locked"))
+        return QStringLiteral("locked");
+    if (actualState == QLatin1String("needs_inspection"))
+        return QStringLiteral("needs_inspection");
+    if (actualState == QLatin1String("unprotected"))
+        return QStringLiteral("unprotected");
+    return QStringLiteral("unsupported");
+}
+
+bool SettingsManager::storeProtectionCapabilityAvailable(bool rustBackend,
+                                                         bool secureBackend,
+                                                         bool passphrasePathAvailable)
+{
+    return rustBackend && (secureBackend || passphrasePathAvailable);
 }
 
 bool SettingsManager::developerTools() const
