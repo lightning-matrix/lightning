@@ -8657,7 +8657,8 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
             return;
         }
         if (category == QLatin1String("cancel_failed")
-            || category == QLatin1String("cancel_target_missing")) {
+            || category == QLatin1String("cancel_target_missing")
+            || category == QLatin1String("cancel_unknown_outcome")) {
             Q_EMIT errorOccurred(tr("That message could not be cancelled."));
             return;
         }

@@ -4040,7 +4040,11 @@ impl TimelineRegistry {
                             .or(target)
                             .and_then(|item| item.event_id().map(|id| id.to_string())),
                     };
-                    Some("cancel_too_late")
+                    Some(if event_id.is_some() {
+                        "cancel_too_late"
+                    } else {
+                        "cancel_unknown_outcome"
+                    })
                 }
             };
             if let Some(category) = category {

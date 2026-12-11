@@ -60,16 +60,22 @@ queue must also be re-enabled or the wake is lost.
 it from the store and returns `true`. On a request already in flight,
 `cancel_event` does not remove it: it stores a dependent `RedactEvent` and
 returns `true`, so the redaction is sent after the event if the send succeeds.
-`abort_if_unsent()` instead aborts the in-flight request itself: the sending
-task holds a cancel trigger for event and upload requests, drops the request
-future (closing the HTTP connection), and the request is removed from the store
-so it is never resent. The task then emits `CancelledLocalEvent`; if the
-response had already arrived it wins the race and `SentEvent` is emitted
-instead. Lightning's `cancel_unsent` (timeline and outbox) uses
-`abort_if_unsent()` and waits for that confirmation: `Aborted` only once the
-future is dropped, `TooLate(event_id)` when the response had already arrived,
-`TooLate(None)` on a lagged or closed update channel, which is an unknown
-outcome. After `SentEvent` the request is gone and `abort()` returns `false`.
+`abort_if_unsent()` instead aborts the in-flight request itself and reports
+whether it removed a queued request (`RemovedQueued`) or aborted an
+in-flight one (`AbortedInFlight`): the sending task holds a cancel trigger
+for event and upload requests, drops the request future (closing the HTTP
+connection), and the request is removed from the store so it is never
+resent. The task then emits `CancelledLocalEvent`; if the response had
+already arrived it wins the race and `SentEvent` is emitted instead.
+Lightning's `cancel_unsent` (timeline and outbox) uses `abort_if_unsent()`
+and waits for that confirmation: a queued removal is `Aborted`; an
+in-flight abort is `TooLate(event_id)` when the response had already
+arrived and `TooLate(None)` — an unknown outcome, since the server may
+have accepted the request before its future was dropped — when the
+cancellation update arrives; a send error retries the abort and is
+`Aborted` only if that removal succeeds. A lagged or closed update channel
+is likewise `TooLate(None)`. After `SentEvent` the request is gone and
+`abort()` returns `false`.
 Aborting a sent event must never silently become a redaction.
 
 **Send routes.** Reaching the queue today:

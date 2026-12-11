@@ -267,29 +267,32 @@ pub(crate) enum CancelOutcome {
 pub(crate) const CANCEL_IN_FLIGHT_WAIT: Duration = Duration::from_secs(60);
 
 /// Cancels a local echo at the user's request without ever scheduling a
-/// redaction. An in-flight request's HTTP future is aborted; only a response
-/// that had already arrived is reported too late, and deleting it stays the
-/// user's choice.
+/// redaction. A queued request is removed and reported aborted. An in-flight
+/// event's HTTP future is aborted, but the server may already have accepted
+/// it: only a `SentEvent` is definitive, its cancellation stays unknown.
 pub(crate) async fn cancel_unsent(
     room: &matrix_sdk::Room,
     handle: matrix_sdk::send_queue::SendHandle,
     txn: &matrix_sdk::ruma::TransactionId,
     wait: Duration,
 ) -> CancelOutcome {
+    use matrix_sdk::send_queue::SendAbortOutcome;
     let Ok((_, updates)) = room.send_queue().subscribe().await else {
         return CancelOutcome::Failed;
     };
-    match handle.abort_if_unsent().await {
-        Ok(true) => {}
-        Ok(false) => return CancelOutcome::TooLate(None),
+    let in_flight = match handle.abort_if_unsent().await {
+        Ok(SendAbortOutcome::RemovedQueued) => false,
+        Ok(SendAbortOutcome::AbortedInFlight) => true,
+        Ok(SendAbortOutcome::NotFound) => return CancelOutcome::TooLate(None),
         Err(_) => return CancelOutcome::Failed,
-    }
+    };
     match await_in_flight(updates, txn, wait).await {
         InFlight::Sent(event_id) => CancelOutcome::TooLate(Some(event_id)),
+        InFlight::Cancelled if in_flight => CancelOutcome::TooLate(None),
         InFlight::Cancelled => CancelOutcome::Aborted,
         InFlight::Failed => match handle.abort_if_unsent().await {
-            Ok(true) => CancelOutcome::Aborted,
-            _ => CancelOutcome::TooLate(None),
+            Ok(SendAbortOutcome::NotFound) | Err(_) => CancelOutcome::TooLate(None),
+            Ok(_) => CancelOutcome::Aborted,
         },
         InFlight::Unknown => CancelOutcome::TooLate(None),
     }
@@ -601,7 +604,7 @@ mod tests {
         }).await.expect("send was not dispatched");
 
         let outcome = cancel_unsent(&room, handle, &txn, Duration::from_secs(10)).await;
-        assert_eq!(outcome, CancelOutcome::Aborted);
+        assert_eq!(outcome, CancelOutcome::TooLate(None));
         // No SentEvent may follow the cancellation.
         tokio::time::sleep(Duration::from_millis(1500)).await;
         let mut sent_seen = false;

@@ -10,7 +10,10 @@ use matrix_sdk::{
         event_id, events::room::message::RoomMessageEventContent, room_id, OwnedTransactionId,
         RoomId,
     },
-    send_queue::{LocalEcho, LocalEchoContent, RoomSendQueue, RoomSendQueueUpdate, SendHandle},
+    send_queue::{
+        LocalEcho, LocalEchoContent, RoomSendQueue, RoomSendQueueUpdate, SendAbortOutcome,
+        SendHandle,
+    },
     test_utils::mocks::MatrixMockServer,
     Client, Room,
 };
@@ -414,8 +417,9 @@ async fn aborting_an_in_flight_send_aborts_the_request() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
 
-    assert!(
+    assert_eq!(
         handle.abort_if_unsent().await.unwrap(),
+        SendAbortOutcome::AbortedInFlight,
         "an in-flight request was not aborted"
     );
 

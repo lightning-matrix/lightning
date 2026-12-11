@@ -1697,8 +1697,10 @@ mod tests {
             }
         }).await.expect("send was not dispatched");
 
-        assert_eq!(outbox.cancel(&client, rid.as_str(), txn.as_str()).await, ActionOutcome::Removed);
-        assert!(outbox.snapshot().rows.is_empty());
+        assert_eq!(outbox.cancel(&client, rid.as_str(), txn.as_str()).await, ActionOutcome::Unknown);
+        let rows = outbox.snapshot().rows;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].state, State::Unknown);
         assert!(client.state_store().load_dependent_queued_requests(rid).await.unwrap().is_empty());
         let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
         loop {

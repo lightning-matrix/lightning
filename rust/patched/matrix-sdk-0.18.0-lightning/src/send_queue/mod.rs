@@ -651,8 +651,8 @@ impl RoomSendQueue {
     /// A task that must be spawned in the async runtime, running in the
     /// background for each room that has a send queue.
     ///
-    /// It only progresses forward: nothing can be cancelled at any point, which
-    /// makes the implementation not overly complicated to follow.
+    /// It progresses one request at a time; the in-flight request can be
+    /// aborted through its cancel trigger, which drops its future.
     #[allow(clippy::too_many_arguments)]
     #[instrument(skip_all, fields(room_id = %room.room_id()))]
     async fn sending_task(
@@ -1393,6 +1393,19 @@ enum CancelEventOutcome {
     NotFound,
 }
 
+/// Outcome of [`SendHandle::abort_if_unsent`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SendAbortOutcome {
+    /// The request was removed without being sent: it was still queued, or
+    /// it was an upload removed together with its dependent event.
+    RemovedQueued,
+    /// An in-flight event request was aborted and removed from the store;
+    /// the sending task reports whether a response arrived anyway.
+    AbortedInFlight,
+    /// No such request (already sent, or unrelated to this queue).
+    NotFound,
+}
+
 /// A specialized lock that guards both against the state store and the
 /// [`Self::being_sent`] data.
 #[derive(Clone)]
@@ -1610,7 +1623,9 @@ impl QueueStorage {
         let was_being_sent = guard.being_sent.take();
 
         let prev_txn = was_being_sent.as_ref().map(|info| info.transaction_id.as_ref());
-        if prev_txn != Some(transaction_id) {
+        // An in-flight abort already took being_sent and removed the row.
+        let being_sent_gone = prev_txn.is_none();
+        if prev_txn.is_some() && prev_txn != Some(transaction_id) {
             error!(
                 ?prev_txn,
                 "previous active request didn't match that we expect (after successful send)",
@@ -1628,7 +1643,11 @@ impl QueueStorage {
         let removed = store.remove_send_queue_request(&self.room_id, transaction_id).await?;
 
         if !removed {
-            warn!(txn_id = %transaction_id, "request marked as sent was missing from storage");
+            if being_sent_gone {
+                debug!(txn_id = %transaction_id, "request marked as sent was already removed by an in-flight abort");
+            } else {
+                warn!(txn_id = %transaction_id, "request marked as sent was missing from storage");
+            }
         }
 
         self.thumbnail_file_sizes.lock().remove(transaction_id);
@@ -2814,15 +2833,25 @@ impl SendHandle {
     /// event had already been sent).
     #[instrument(skip(self), fields(room_id = %self.room.inner.room.room_id(), txn_id = %self.transaction_id))]
     pub async fn abort(&self) -> Result<bool, RoomSendQueueStorageError> {
-        self.abort_inner(true).await
+        Ok(!matches!(self.abort_inner(true).await?, CancelEventOutcome::NotFound))
     }
 
     /// Cancel a queued request or upload without scheduling an event redaction.
-    pub async fn abort_if_unsent(&self) -> Result<bool, RoomSendQueueStorageError> {
-        self.abort_inner(false).await
+    pub async fn abort_if_unsent(&self) -> Result<SendAbortOutcome, RoomSendQueueStorageError> {
+        // RedactScheduled cannot occur with redact_if_in_flight = false.
+        Ok(match self.abort_inner(false).await? {
+            CancelEventOutcome::Removed => SendAbortOutcome::RemovedQueued,
+            CancelEventOutcome::AbortedInFlight => SendAbortOutcome::AbortedInFlight,
+            CancelEventOutcome::NotFound | CancelEventOutcome::RedactScheduled => {
+                SendAbortOutcome::NotFound
+            }
+        })
     }
 
-    async fn abort_inner(&self, redact_if_in_flight: bool) -> Result<bool, RoomSendQueueStorageError> {
+    async fn abort_inner(
+        &self,
+        redact_if_in_flight: bool,
+    ) -> Result<CancelEventOutcome, RoomSendQueueStorageError> {
         trace!("received an abort request");
 
         let queue = &self.room.inner.queue;
@@ -2834,7 +2863,9 @@ impl SendHandle {
                     transaction_id: self.transaction_id.clone(),
                 });
 
-                return Ok(true);
+                // The dependent event was removed with the upload, so the
+                // event itself cannot be sent anymore.
+                return Ok(CancelEventOutcome::Removed);
             }
 
             // If it failed, it means the sending of the event is not a
@@ -2842,7 +2873,8 @@ impl SendHandle {
             // code path below, that handles aborting sending of an event.
         }
 
-        match queue.cancel_event(&self.transaction_id, redact_if_in_flight).await? {
+        let outcome = queue.cancel_event(&self.transaction_id, redact_if_in_flight).await?;
+        match outcome {
             CancelEventOutcome::Removed | CancelEventOutcome::RedactScheduled => {
                 trace!("successful abort");
 
@@ -2850,17 +2882,15 @@ impl SendHandle {
                 self.room.send_update(RoomSendQueueUpdate::CancelledLocalEvent {
                     transaction_id: self.transaction_id.clone(),
                 });
-
-                Ok(true)
             }
             // The sending task emits the cancelled or sent update once the
             // aborted future settles.
-            CancelEventOutcome::AbortedInFlight => Ok(true),
+            CancelEventOutcome::AbortedInFlight => {}
             CancelEventOutcome::NotFound => {
                 debug!("local echo didn't exist anymore, can't abort");
-                Ok(false)
             }
         }
+        Ok(outcome)
     }
 
     /// Edits the content of a local echo with a raw event content.
