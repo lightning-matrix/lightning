@@ -281,6 +281,7 @@ private Q_SLOTS:
     {
         Harness h;
         h.resolved = QUrl::fromLocalFile(m_wav).toString();
+#ifdef Q_OS_LINUX
         const auto rssKb = [] {
             QFile status(QStringLiteral("/proc/self/status"));
             if (!status.open(QIODevice::ReadOnly))
@@ -295,8 +296,11 @@ private Q_SLOTS:
                         .toLongLong();
             return qint64(-1);
         };
+#endif
         QMediaPlayer *onlyPlayer = nullptr;
+#ifdef Q_OS_LINUX
         qint64 rssBaseline = -1;
+#endif
         int pinBaseline = 0;
         int startBaseline = 0;
         for (int i = 0; i < 25; ++i) {
@@ -340,7 +344,9 @@ private Q_SLOTS:
             QCOMPARE(h.pins - h.unpins, 1);
             QCOMPARE(h.player.player(), onlyPlayer);
 
+            const int pausesBeforeCall = h.player.pauseCountForTest();
             h.controller.handleCallStarted();
+            QCOMPARE(h.player.pauseCountForTest(), pausesBeforeCall + 1);
             QVERIFY(!h.controller.followArmed());
             const int startsAfterCall = h.player.playerStartsForTest();
             h.controller.handleCallEnded();
@@ -360,18 +366,24 @@ private Q_SLOTS:
             QCOMPARE(h.controller.seenEventCount(), 0);
             QCOMPARE(h.controller.candidateCount(), 0);
             if (i == 0) {
+#ifdef Q_OS_LINUX
                 rssBaseline = rssKb();
+#endif
                 pinBaseline = h.pins;
                 startBaseline = h.player.playerStartsForTest();
+#ifdef Q_OS_LINUX
                 QVERIFY(rssBaseline > 0);
+#endif
             }
         }
         QCOMPARE(h.pins - pinBaseline, 48);
         QCOMPARE(h.player.playerStartsForTest() - startBaseline, 24);
+#ifdef Q_OS_LINUX
         const qint64 rssNow = rssKb();
         qInfo() << "lifecycle RSS kB baseline" << rssBaseline << "now" << rssNow;
         QVERIFY(rssNow > 0);
         QVERIFY(rssNow - rssBaseline < 16 * 1024);
+#endif
     }
 
     void destructionReleasesAudibleOwnershipAndThePin()
