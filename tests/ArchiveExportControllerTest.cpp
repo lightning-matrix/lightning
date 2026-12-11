@@ -2,6 +2,7 @@
 #include "matrix/MatrixClient.h"
 
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -92,8 +93,18 @@ public:
     }
     bool archiveWriterFinish(quint64 handle, const QByteArray &) override
     {
-        if (failFinish || handle != writerHandle)
+        if (handle != writerHandle)
             return false;
+        if (failFinish) {
+            QFile file(writerPath);
+            if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                for (const QByteArray &line : records)
+                    file.write(line + "\n");
+                file.write(mediaBytes);
+                file.close();
+            }
+            return false;
+        }
         writerFinished = true;
         QFile file(writerPath);
         if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
@@ -131,6 +142,11 @@ public:
         fetchOp = 0;
         Q_EMIT mediaFailed(op, fetchedKey, 0, QStringLiteral("network"));
     }
+    void emitRedacted(const QString &roomId, const QString &eventId)
+    {
+        Q_EMIT eventRedacted(roomId, eventId);
+    }
+
     void emitPage(const QVariantList &rows, bool done,
                   const QString &stopReason = QStringLiteral("history_end"))
     {
@@ -213,6 +229,20 @@ QString readAll(const QString &path)
 QStringList dirEntries(const QTemporaryDir &dir)
 {
     return QDir(dir.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot);
+}
+
+bool dirContainsBytes(const QString &root, const QByteArray &needle)
+{
+    QDirIterator it(root, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString path = it.next();
+        if (!QFileInfo(path).isFile())
+            continue;
+        QFile file(path);
+        if (file.open(QIODevice::ReadOnly) && file.readAll().contains(needle))
+            return true;
+    }
+    return false;
 }
 
 bool writeSentinel(const QString &path)
@@ -437,6 +467,9 @@ private Q_SLOTS:
         QCOMPARE(finished.count(), 1);
         QVERIFY(!finished.takeFirst().at(0).toBool());
 
+        QVERIFY(!client.writerPath.isEmpty());
+        QVERIFY(!QFileInfo::exists(client.writerPath));
+        QVERIFY(!dirContainsBytes(dir.path(), QByteArrayLiteral("SENTINEL-PRIVATE-9173")));
         QCOMPARE(dirEntries(dir), QStringList());
     }
 
@@ -466,6 +499,72 @@ private Q_SLOTS:
         // settle a second time or leave the staging file behind.
         QCOMPARE(finished.count(), 1);
         QCOMPARE(readAll(target), QStringLiteral("prior-archive-sentinel"));
+        QCOMPARE(dirEntries(dir), QStringList{ QStringLiteral("archive.age") });
+    }
+
+    void redactionAfterEmitAbortsExportAndPreservesTarget()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString target = dir.filePath(QStringLiteral("archive.age"));
+        QVERIFY(writeSentinel(target));
+        FakeClient client;
+        ArchiveExportController controller;
+        controller.setClient(&client);
+        QSignalSpy finished(&controller, &ArchiveExportController::finished);
+
+        auto request = requestFor(target, false);
+        request.rooms = request.rooms.mid(0, 1);
+        request.overwriteConsent = true;
+        QVERIFY2(controller.startExport(request).isEmpty(), "export did not start");
+        client.emitPage({ row(QStringLiteral("$1"), QStringLiteral("text"), 10) }, false);
+        QVERIFY(!client.records.isEmpty());
+
+        client.emitRedacted(QStringLiteral("!a:x"), QStringLiteral("$1"));
+        QCOMPARE(finished.count(), 1);
+        QVERIFY(!finished.takeFirst().at(0).toBool());
+        QVERIFY(client.writerAborted);
+        QVERIFY(controller.resultMessage().contains(QStringLiteral("redacted"),
+                                                     Qt::CaseInsensitive));
+        QCOMPARE(readAll(target), QStringLiteral("prior-archive-sentinel"));
+        QCOMPARE(dirEntries(dir), QStringList{ QStringLiteral("archive.age") });
+    }
+
+    void redactionOfQueuedMediaRecordIsScrubbedAndExportSucceeds()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString target = dir.filePath(QStringLiteral("archive.age"));
+        FakeClient client;
+        ArchiveExportController controller;
+        controller.setClient(&client);
+        QSignalSpy finished(&controller, &ArchiveExportController::finished);
+
+        auto request = requestFor(target, true);
+        request.rooms = request.rooms.mid(0, 1);
+        QVERIFY2(controller.startExport(request).isEmpty(), "export did not start");
+        client.emitPage({ row(QStringLiteral("$pic"), QStringLiteral("image"), 30,
+                              QStringLiteral("caption-secret"),
+                              QStringLiteral("export:1:$pic")) },
+                        false);
+
+        client.emitRedacted(QStringLiteral("!a:x"), QStringLiteral("$pic"));
+        QCOMPARE(finished.count(), 0);
+        QVERIFY(client.fetchedKey.isEmpty());
+
+        client.emitPage({}, true);
+        QCOMPARE(finished.count(), 1);
+        QVERIFY(finished.takeFirst().at(0).toBool());
+        QVERIFY(controller.resultOk());
+        QCOMPARE(client.records.size(), 1);
+        const QJsonObject record = QJsonDocument::fromJson(client.records.first()).object();
+        QCOMPARE(record.value(QStringLiteral("event_id")).toString(),
+                 QStringLiteral("$pic"));
+        QVERIFY(record.value(QStringLiteral("redacted")).toBool());
+        QCOMPARE(record.value(QStringLiteral("body")).toString(), QString());
+        QVERIFY(!record.contains(QStringLiteral("media_ordinal")));
+        const QString published = readAll(target);
+        QVERIFY(!published.contains(QStringLiteral("caption-secret")));
         QCOMPARE(dirEntries(dir), QStringList{ QStringLiteral("archive.age") });
     }
 

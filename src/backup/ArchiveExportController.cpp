@@ -92,6 +92,25 @@ void ArchiveExportController::setClient(MatrixClient *client)
             if (m_client && generation == m_clientGeneration)
                 onOperationCancelled(opId);
         });
+        connect(m_client.data(), &MatrixClient::eventRedacted, this,
+                [this, generation](const QString &roomId, const QString &eventId) {
+            if (!m_client || generation != m_clientGeneration || !m_busy || m_settled)
+                return;
+            if (m_currentOrdinal < 0 || m_currentOrdinal >= m_request.rooms.size())
+                return;
+            if (roomId != m_request.rooms.at(m_currentOrdinal).roomId)
+                return;
+            const auto outcome = m_sink.noteRedacted(eventId);
+            if (outcome == archivebackup::ArchiveHistorySink::RedactionOutcome::AlreadyEmittedAbort) {
+                abortExport(m_sink.abortReason());
+                return;
+            }
+            if (outcome == archivebackup::ArchiveHistorySink::RedactionOutcome::QueuedScrubbed) {
+                m_sink.drain();
+                if (m_sink.aborted())
+                    abortExport(m_sink.abortReason());
+            }
+        });
         connect(m_client.data(), &MatrixClient::mediaReady, this,
                 [this, generation](quint64 opId, const QString &, int,
                        const QByteArray &bytes, const QString &, const QString &) {

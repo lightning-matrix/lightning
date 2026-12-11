@@ -143,6 +143,14 @@ private Q_SLOTS:
                  qPrintable(introText));
         QVERIFY2(introText.contains(QStringLiteral("room keys")), qPrintable(introText));
 
+        QObject *redactionWarning =
+            root->findChild<QObject *>(QStringLiteral("archiveExportRedactionWarning"));
+        QVERIFY(redactionWarning);
+        const QString warningText = redactionWarning->property("text").toString();
+        QVERIFY2(warningText.contains(QStringLiteral("cannot reach")), qPrintable(warningText));
+        QVERIFY2(warningText.contains(QStringLiteral("already been exported")),
+                 qPrintable(warningText));
+
         QObject *media = root->findChild<QObject *>(QStringLiteral("archiveExportMediaCheck"));
         QVERIFY(media);
         QVERIFY(!media->property("checked").toBool());

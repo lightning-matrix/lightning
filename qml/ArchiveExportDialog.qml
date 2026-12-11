@@ -174,6 +174,18 @@ AppDialog {
                        + "account can still read; anything missing is recorded "
                        + "inside the archive, never presented as complete.")
         }
+        Label {
+            objectName: "archiveExportRedactionWarning"
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            textFormat: Text.PlainText
+            color: AppTheme.stormTextMuted
+            font.pixelSize: AppTheme.textMeta
+            text: qsTr("Redacting a message later cannot reach an archive that "
+                       + "has already been exported; copies keep the message as "
+                       + "it was at export time.")
+            Accessible.name: text
+        }
 
         Label {
             text: qsTr("Rooms to include")
