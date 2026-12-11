@@ -309,7 +309,7 @@ void StoreUnlockQmlTest::busyStateShowsProgressAndCancelRetiresTheOperation()
     QVERIFY(controller.enroll(kPassphrase, kPassphrase));
     QTRY_VERIFY_WITH_TIMEOUT(controller.resultOk(), 8000);
     backend->state->unlocked = false;
-    controller.setAccount(QStringLiteral("@alice:example.org"), 2);
+    controller.setAccount(QStringLiteral("@alice:example.org"), 77);
     backend->state->hold = true;
 
     QQmlApplicationEngine engine;

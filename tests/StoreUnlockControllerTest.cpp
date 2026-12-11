@@ -4,6 +4,8 @@
 
 #include <QDir>
 #include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QHash>
 #include <QSemaphore>
 #include <QSignalSpy>
@@ -110,32 +112,40 @@ public:
 class FakeVaultCodec final : public PassphraseVaultCodec
 {
 public:
-    struct Entry {
-        QString passphrase;
-        Account account;
-        QHash<QString, QString> secrets;
-    };
-    struct Shared {
-        QHash<QString, Entry> vaults;
-    };
-    std::shared_ptr<Shared> state = std::make_shared<Shared>();
-
     bool isAvailable() const override { return true; }
 
     bool read(const QString &path, const QString &passphrase,
               const Account &account, QHash<QString, QString> *out,
               QString *error) override
     {
-        const auto it = state->vaults.constFind(path);
-        if (it == state->vaults.constEnd() || it->passphrase != passphrase
-            || it->account.recordId != account.recordId
-            || it->account.userId != account.userId) {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly)) {
             if (error)
                 *error = QStringLiteral("wrong-passphrase");
             return false;
         }
-        if (out)
-            *out = it->secrets;
+        const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
+        if (!document.isObject()) {
+            if (error)
+                *error = QStringLiteral("wrong-passphrase");
+            return false;
+        }
+        const QJsonObject object = document.object();
+        if (object.value(QStringLiteral("recordId")).toString() != account.recordId
+            || object.value(QStringLiteral("userId")).toString() != account.userId
+            || object.value(QStringLiteral("providerIdentity")).toString()
+                   != account.providerIdentity
+            || object.value(QStringLiteral("passphrase")).toString() != passphrase) {
+            if (error)
+                *error = QStringLiteral("wrong-passphrase");
+            return false;
+        }
+        if (out) {
+            out->clear();
+            const QJsonObject secrets = object.value(QStringLiteral("secrets")).toObject();
+            for (auto it = secrets.constBegin(); it != secrets.constEnd(); ++it)
+                out->insert(it.key(), it.value().toString());
+        }
         return true;
     }
 
@@ -144,16 +154,24 @@ public:
                const QHash<QString, QString> &secrets,
                QString *error) override
     {
-        Q_UNUSED(error)
-        Entry entry;
-        entry.passphrase = passphrase;
-        entry.account = account;
-        entry.secrets = secrets;
-        state->vaults.insert(path, entry);
+        QJsonObject secretObject;
+        for (auto it = secrets.constBegin(); it != secrets.constEnd(); ++it)
+            secretObject.insert(it.key(), it.value());
+        QJsonObject object;
+        object.insert(QStringLiteral("passphrase"), passphrase);
+        object.insert(QStringLiteral("recordId"), account.recordId);
+        object.insert(QStringLiteral("userId"), account.userId);
+        object.insert(QStringLiteral("providerIdentity"), account.providerIdentity);
+        object.insert(QStringLiteral("secrets"), secretObject);
         QFile file(path);
-        if (file.open(QIODevice::WriteOnly | QIODevice::Truncate))
-            file.write("sealed-vault-fixture");
-        return true;
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            if (error)
+                *error = QStringLiteral("write-failed");
+            return false;
+        }
+        file.write(QJsonDocument(object).toJson(QJsonDocument::Compact));
+        file.close();
+        return file.error() == QFileDevice::NoError;
     }
 
     QString kind() const override
@@ -267,7 +285,7 @@ void StoreUnlockControllerTest::cancelDiscardsTheWorkerResult()
     QVERIFY(fix.controller.enroll(kPassphrase, kPassphrase));
     QVERIFY(fix.finishOk());
     fix.backend->state->unlocked = false;
-    fix.controller.setAccount(QStringLiteral("@alice:example.org"), 2);
+    fix.controller.setAccount(QStringLiteral("@alice:example.org"), 77);
     fix.backend->state->completions = 0;
 
     const int finishedBefore = fix.spy.count();
@@ -407,12 +425,7 @@ void StoreUnlockControllerTest::realBackendRewrapsTheSameSecrets()
     QVERIFY(root.isValid());
     const QString user = QStringLiteral("@alice:example.org");
     const QString path = QDir(root.path()).filePath(QStringLiteral("alice.vault"));
-    auto codecProbe = std::make_shared<FakeVaultCodec::Shared>();
-    auto makeCodec = [codecProbe]() {
-        auto codec = std::make_unique<FakeVaultCodec>();
-        codec->state = codecProbe;
-        return codec;
-    };
+    const auto makeCodec = []() { return std::make_unique<FakeVaultCodec>(); };
     PassphraseVaultCodec::Account account{
         QStringLiteral("acct-alice"), QStringLiteral("https://matrix.example.org"),
         user, QStringLiteral("LIGHTNINGDEVICE1"), user};
