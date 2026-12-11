@@ -81,8 +81,10 @@ ColumnLayout {
         Item {
             id: guideHeaderGap
             height: 1
-            width: Math.max(0, guideHeader.width - guideHeader.othersWidth
-                               - guideHeader.spacing)
+            // Hidden panel: width is implicit-driven, so feeding it back loops layouts.
+            width: root.visible ? Math.max(0, guideHeader.width - guideHeader.othersWidth
+                                          - guideHeader.spacing)
+                                : 0
         }
         AppButton {
             id: editGuideButton
