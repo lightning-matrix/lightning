@@ -13359,6 +13359,77 @@ quint64 RustSdkMatrixClient::probePasswordChange()
     return opId;
 }
 
+quint64 RustSdkMatrixClient::probeAccountManagement()
+{
+    if (!m_rustHandle)
+        return 0;
+    const quint64 opId = nextOpId();
+    const QString result = takeRustString(
+        mx_rust_account_probe(m_rustHandle, opId));
+    return result.isEmpty() ? opId : 0;
+}
+
+quint64 RustSdkMatrixClient::listAccountEmails()
+{
+    if (!m_rustHandle)
+        return 0;
+    const quint64 opId = nextOpId();
+    const QString result = takeRustString(
+        mx_rust_account_emails(m_rustHandle, opId));
+    return result.isEmpty() ? opId : 0;
+}
+
+quint64 RustSdkMatrixClient::requestEmailToken(const QString &email,
+                                               const QString &clientSecret,
+                                               quint64 sendAttempt)
+{
+    if (!m_rustHandle || email.trimmed().isEmpty()
+        || clientSecret.trimmed().isEmpty())
+        return 0;
+    const quint64 opId = nextOpId();
+    const QByteArray emailBytes = email.trimmed().toUtf8();
+    const QByteArray secretBytes = clientSecret.toUtf8();
+    const QString result = takeRustString(mx_rust_email_token_request(
+        m_rustHandle, emailBytes.constData(), secretBytes.constData(),
+        sendAttempt, opId));
+    return result.isEmpty() ? opId : 0;
+}
+
+quint64 RustSdkMatrixClient::addEmail(const QString &clientSecret,
+                                      const QString &sid)
+{
+    if (!m_rustHandle || clientSecret.trimmed().isEmpty()
+        || sid.trimmed().isEmpty())
+        return 0;
+    const quint64 opId = nextOpId();
+    const QByteArray secretBytes = clientSecret.toUtf8();
+    const QByteArray sidBytes = sid.toUtf8();
+    const QString result = takeRustString(mx_rust_add_email(
+        m_rustHandle, secretBytes.constData(), sidBytes.constData(), opId));
+    return result.isEmpty() ? opId : 0;
+}
+
+quint64 RustSdkMatrixClient::deleteEmail(const QString &email)
+{
+    if (!m_rustHandle || email.trimmed().isEmpty())
+        return 0;
+    const quint64 opId = nextOpId();
+    const QByteArray emailBytes = email.toUtf8();
+    const QString result = takeRustString(mx_rust_delete_email(
+        m_rustHandle, emailBytes.constData(), opId));
+    return result.isEmpty() ? opId : 0;
+}
+
+quint64 RustSdkMatrixClient::deactivateAccount(bool erase)
+{
+    if (!m_rustHandle)
+        return 0;
+    const quint64 opId = nextOpId();
+    const QString result = takeRustString(
+        mx_rust_deactivate_account(m_rustHandle, erase, opId));
+    return result.isEmpty() ? opId : 0;
+}
+
 quint64 RustSdkMatrixClient::searchMessages(const QString &term,
                                              const QString &roomId,
                                              const QString &nextBatch,
@@ -17090,6 +17161,63 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
 
     if (type == QLatin1String("password_change_result")) {
         Q_EMIT passwordChangeFinished(
+            opId(), event.value(QStringLiteral("ok")).toBool(),
+            event.value(QStringLiteral("category")).toString());
+        return true;
+    }
+
+    if (type == QLatin1String("account_probe")) {
+        Q_EMIT accountManagementProbed(
+            opId(), event.value(QStringLiteral("known")).toBool(),
+            event.value(QStringLiteral("can_change_3pid")).toBool(true),
+            event.value(QStringLiteral("is_oauth")).toBool(),
+            event.value(QStringLiteral("management_url")).toString());
+        return true;
+    }
+
+    if (type == QLatin1String("account_emails")) {
+        QVariantList emails;
+        const QJsonArray raw = event.value(QStringLiteral("emails")).toArray();
+        emails.reserve(raw.size());
+        for (const QJsonValue &value : raw) {
+            const QJsonObject row = value.toObject();
+            QVariantMap entry;
+            entry.insert(QStringLiteral("address"),
+                         row.value(QStringLiteral("address")).toString());
+            entry.insert(QStringLiteral("validated"),
+                         row.value(QStringLiteral("validated")).toBool());
+            emails.append(entry);
+        }
+        Q_EMIT accountEmailsReceived(
+            opId(), event.value(QStringLiteral("ok")).toBool(), emails,
+            event.value(QStringLiteral("category")).toString());
+        return true;
+    }
+
+    if (type == QLatin1String("email_token_result")) {
+        Q_EMIT emailTokenFinished(
+            opId(), event.value(QStringLiteral("ok")).toBool(),
+            event.value(QStringLiteral("sid")).toString(),
+            event.value(QStringLiteral("category")).toString());
+        return true;
+    }
+
+    if (type == QLatin1String("email_add_result")) {
+        Q_EMIT emailAddFinished(
+            opId(), event.value(QStringLiteral("ok")).toBool(),
+            event.value(QStringLiteral("category")).toString());
+        return true;
+    }
+
+    if (type == QLatin1String("email_delete_result")) {
+        Q_EMIT emailDeleteFinished(
+            opId(), event.value(QStringLiteral("ok")).toBool(),
+            event.value(QStringLiteral("category")).toString());
+        return true;
+    }
+
+    if (type == QLatin1String("account_deactivate_result")) {
+        Q_EMIT accountDeactivateFinished(
             opId(), event.value(QStringLiteral("ok")).toBool(),
             event.value(QStringLiteral("category")).toString());
         return true;

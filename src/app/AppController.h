@@ -15,6 +15,7 @@
 #include "app/PushRulesController.h"
 #include "app/UiaController.h"
 #include "app/PasswordChangeController.h"
+#include "app/AccountManagementController.h"
 #include "app/RoomKeyExportController.h"
 #include "backup/PortableBackupController.h"
 #include "backup/RecoveryBundleExportController.h"
@@ -467,6 +468,7 @@ class AppController : public QObject
     Q_PROPERTY(MessageSearchController* messageSearch READ messageSearch CONSTANT)
     Q_PROPERTY(UiaController* uia READ uia CONSTANT)
     Q_PROPERTY(PasswordChangeController* passwordChange READ passwordChange CONSTANT)
+    Q_PROPERTY(AccountManagementController* accountManagement READ accountManagement CONSTANT)
     Q_PROPERTY(RoomKeyExportController* roomKeyExport READ roomKeyExport CONSTANT)
     Q_PROPERTY(PortableBackupController* portableBackup READ portableBackup CONSTANT)
     Q_PROPERTY(RecoveryBundleExportController* recoveryBundleExport
@@ -835,6 +837,10 @@ public:
     PasswordChangeController *passwordChange() const
     {
         return m_passwordChange.get();
+    }
+    AccountManagementController *accountManagement() const
+    {
+        return m_accountManagement.get();
     }
     RoomKeyExportController *roomKeyExport() const
     {
@@ -1827,6 +1833,7 @@ private:
     std::unique_ptr<MessageSearchController> m_messageSearch;
     std::unique_ptr<UiaController> m_uia;
     std::unique_ptr<PasswordChangeController> m_passwordChange;
+    std::unique_ptr<AccountManagementController> m_accountManagement;
     std::unique_ptr<RoomKeyExportController> m_roomKeyExport;
     std::unique_ptr<PortableBackupController> m_portableBackup;
     std::unique_ptr<RecoveryBundleExportController> m_recoveryBundleExport;

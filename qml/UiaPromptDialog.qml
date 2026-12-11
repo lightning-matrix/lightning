@@ -64,7 +64,7 @@ Dialog {
             Layout.fillWidth: true
             text: app.uia.passwordStage
                   ? qsTr("The server requires your account password to "
-                         + "sign out the selected session.")
+                         + "continue.")
                   : qsTr("The server requires an authentication step "
                          + "Lightning does not support yet (%1). Use "
                          + "another client or the server's account page "

@@ -144,6 +144,7 @@ mod recovery;
 mod replacement;
 #[cfg(test)] mod derived_fixtures;
 mod password;
+mod accountmgmt;
 mod policy;
 mod presence;
 mod qrlogin;
