@@ -288,7 +288,8 @@ impl<W: Write> ArchiveWriter<W> {
         if !self.seen_media.insert(ordinal) {
             return Err(ArchiveWriteError::DuplicateEntry);
         }
-        self.flush_room()?;
+        // The room entry is flushed by the next room's first record (or by
+        // finish); media entries may precede their room entry in the tar.
         self.total_plain += declared_size;
         if self.total_plain > MAX_TOTAL_BYTES {
             self.failed = true;

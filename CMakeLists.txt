@@ -1093,6 +1093,8 @@ set(APP_SOURCES
     src/backup/RecoveryBundleExportController.cpp
     src/backup/ArchiveCoverage.h
     src/backup/ArchiveCoverage.cpp
+    src/backup/ArchiveHistorySink.h
+    src/backup/ArchiveHistorySink.cpp
     src/crypto/SignOutKeyRisk.h
     src/crypto/SignOutKeyRisk.cpp
     src/privacy/AccountPrefs.h
@@ -10101,6 +10103,20 @@ if(BUILD_TESTING)
         Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME archive-coverage COMMAND archive-coverage-test)
     set_tests_properties(archive-coverage PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    qt_add_executable(archive-history-sink-test
+        tests/ArchiveHistorySinkTest.cpp
+        src/backup/ArchiveCoverage.h
+        src/backup/ArchiveCoverage.cpp
+        src/backup/ArchiveHistorySink.h
+        src/backup/ArchiveHistorySink.cpp
+    )
+    target_include_directories(archive-history-sink-test PRIVATE src)
+    target_link_libraries(archive-history-sink-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME archive-history-sink COMMAND archive-history-sink-test)
+    set_tests_properties(archive-history-sink PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Recovery-bundle restore: whole-envelope preview, separate SDK key import
