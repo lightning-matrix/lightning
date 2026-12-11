@@ -1986,6 +1986,7 @@ mod tests {
             .enable_all()
             .build()
             .expect("runtime");
+        let bridge = crate::RustClient::new(std::path::PathBuf::new()).expect("bridge");
         runtime.block_on(async {
             let server = MatrixMockServer::new().await;
             server.mock_crypto_endpoints_preset().await;
@@ -2123,7 +2124,6 @@ mod tests {
             assert_eq!(emitted["room_id"], ROOM);
 
             // Send through the production seam from the target client.
-            let bridge = crate::RustClient::new(std::path::PathBuf::new()).expect("bridge");
             *bridge.client.lock().expect("client slot") = Some(tgt.clone());
             super::begin(bridge.bridge_id, &binding_json(Role::Target)).expect("arm target");
             let queue: Arc<StdMutex<PendingToDeviceMessages>> =
