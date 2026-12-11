@@ -4121,19 +4121,33 @@ true, ringSeconds, acceptOffered,
                              quint64,
                              quint64 opId,
                              const QString &targetUserId) {
-            if (flowId.isEmpty() || m_verificationTargetUserId.isEmpty())
+            const bool pending = opId != 0
+                && opId == m_pendingUserVerificationOp
+                && !m_pendingUserVerificationTarget.isEmpty()
+                && targetUserId == m_pendingUserVerificationTarget
+                && otherUser == m_pendingUserVerificationTarget;
+            if (!pending) {
+                if (flowId.isEmpty() || m_verificationTargetUserId.isEmpty())
+                    return;
+                if (opId == 0 || opId != m_verificationOpId)
+                    return;
+                if (targetUserId != m_verificationTargetUserId
+                    || otherUser != m_verificationTargetUserId)
+                    return;
+                if (m_client
+                    && m_client->currentUserId() != m_verificationAccountId)
+                    return;
+            } else if (m_client
+                       && m_client->sessionGeneration()
+                              != m_pendingUserVerificationGeneration) {
                 return;
-            if (opId == 0 || opId != m_verificationOpId)
-                return;
-            if (targetUserId != m_verificationTargetUserId
-                || otherUser != m_verificationTargetUserId)
-                return;
-            if (m_client
-                && m_client->currentUserId() != m_verificationAccountId)
-                return;
+            }
             if (m_verificationState != QLatin1String("starting")
                 && m_verificationState != QLatin1String("confirm_target"))
                 return;
+            m_pendingUserVerificationOp = 0;
+            m_pendingUserVerificationTarget.clear();
+            m_pendingUserVerificationGeneration = 0;
             m_verificationFlowId = flowId;
             m_verificationOtherUser = otherUser;
             m_verificationOtherDevice.clear();
@@ -4155,13 +4169,21 @@ true, ringSeconds, acceptOffered,
                              const QString &category) {
             if (m_verificationState != QLatin1String("starting"))
                 return;
-            if (opId == 0 || opId != m_verificationOpId)
-                return;
-            if (targetUserId != m_verificationTargetUserId)
-                return;
-            if (m_client
-                && m_client->currentUserId() != m_verificationAccountId)
-                return;
+            const bool pending = opId != 0
+                && opId == m_pendingUserVerificationOp
+                && targetUserId == m_pendingUserVerificationTarget;
+            if (!pending) {
+                if (opId == 0 || opId != m_verificationOpId)
+                    return;
+                if (targetUserId != m_verificationTargetUserId)
+                    return;
+                if (m_client
+                    && m_client->currentUserId() != m_verificationAccountId)
+                    return;
+            }
+            m_pendingUserVerificationOp = 0;
+            m_pendingUserVerificationTarget.clear();
+            m_pendingUserVerificationGeneration = 0;
             m_verificationFlowId.clear();
             m_verificationOpId = 0;
             m_verificationCancelReason.clear();
@@ -9051,6 +9073,117 @@ void AppController::startUserVerification()
     m_verificationState = QStringLiteral("starting");
     Q_EMIT verificationStateChanged();
     rust->startUserVerification(m_verificationTargetUserId, m_verificationOpId);
+#endif
+}
+
+bool AppController::pinIdentityWarning(const QString &roomId,
+                                       const QString &userId,
+                                       const QString &expectedFingerprint)
+{
+    if (!m_client || !m_identityChanges || userId.isEmpty()
+        || m_identityActionOp != 0)
+        return false;
+    const QString current = m_identityChanges->warningFingerprint(roomId, userId);
+    if (current.isEmpty() || current != expectedFingerprint) {
+        m_identityActionKind = QStringLiteral("pin");
+        m_identityActionUserId = userId;
+        m_identityActionErrorCategory = QStringLiteral("invalid");
+        Q_EMIT identityActionStateChanged();
+        Q_EMIT errorReported(tr(
+            "That identity changed again. Review the new identity first."));
+        return false;
+    }
+    const quint64 op = m_client->pinUserIdentity(
+        userId, current, m_identityChanges->roomLifecycle(roomId));
+    if (op == 0) {
+        m_identityActionKind = QStringLiteral("pin");
+        m_identityActionUserId = userId;
+        m_identityActionErrorCategory = QStringLiteral("invalid");
+        Q_EMIT identityActionStateChanged();
+        return false;
+    }
+    m_identityActionOp = op;
+    m_identityActionKind = QStringLiteral("pin");
+    m_identityActionUserId = userId;
+    m_identityActionErrorCategory.clear();
+    Q_EMIT identityActionStateChanged();
+    return true;
+}
+
+bool AppController::withdrawVerificationWarning(const QString &roomId,
+                                                const QString &userId,
+                                                const QString &expectedFingerprint)
+{
+    if (!m_client || !m_identityChanges || userId.isEmpty()
+        || m_identityActionOp != 0)
+        return false;
+    const QString current = m_identityChanges->warningFingerprint(roomId, userId);
+    if (current.isEmpty() || current != expectedFingerprint) {
+        m_identityActionKind = QStringLiteral("withdraw_verification");
+        m_identityActionUserId = userId;
+        m_identityActionErrorCategory = QStringLiteral("invalid");
+        Q_EMIT identityActionStateChanged();
+        Q_EMIT errorReported(tr(
+            "That identity changed again. Review the new identity first."));
+        return false;
+    }
+    const quint64 op = m_client->withdrawUserVerification(
+        userId, current, m_identityChanges->roomLifecycle(roomId));
+    if (op == 0) {
+        m_identityActionKind = QStringLiteral("withdraw_verification");
+        m_identityActionUserId = userId;
+        m_identityActionErrorCategory = QStringLiteral("invalid");
+        Q_EMIT identityActionStateChanged();
+        return false;
+    }
+    m_identityActionOp = op;
+    m_identityActionKind = QStringLiteral("withdraw_verification");
+    m_identityActionUserId = userId;
+    m_identityActionErrorCategory.clear();
+    Q_EMIT identityActionStateChanged();
+    return true;
+}
+
+bool AppController::startUserVerification(const QString &userId)
+{
+#ifdef ENABLE_RUST_SDK_BACKEND
+    if (m_backend != RustBackend || !m_client || userId.isEmpty()
+        || userId == m_client->currentUserId()) {
+        Q_EMIT errorReported(tr(
+            "Verification is only available on the Rust backend."));
+        return false;
+    }
+    const bool live = !m_verificationFlowId.isEmpty()
+        && m_verificationState != QLatin1String("done")
+        && m_verificationState != QLatin1String("cancelled")
+        && !m_verificationState.startsWith(QLatin1String("failed"));
+    if (live || m_verificationState == QLatin1String("starting")
+        || m_pendingUserVerificationOp != 0) {
+        Q_EMIT errorReported(tr("A verification is already in progress."));
+        return false;
+    }
+    const quint64 op = m_client->startUserVerification(userId);
+    if (op == 0) {
+        Q_EMIT errorReported(tr("That verification could not be started."));
+        return false;
+    }
+    m_pendingUserVerificationOp = op;
+    m_pendingUserVerificationTarget = userId;
+    m_pendingUserVerificationGeneration = m_client->sessionGeneration();
+    m_verificationFlowId.clear();
+    m_verificationOtherUser = userId;
+    m_verificationOtherDevice.clear();
+    m_verificationIsSelf = false;
+    m_verificationRole = QStringLiteral("other_user");
+    m_verificationEmojis.clear();
+    m_verificationDecimals.clear();
+    clearVerificationQr();
+    m_verificationState = QStringLiteral("starting");
+    Q_EMIT verificationStateChanged();
+    return true;
+#else
+    Q_UNUSED(userId);
+    return false;
 #endif
 }
 
