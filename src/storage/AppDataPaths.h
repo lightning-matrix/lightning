@@ -168,6 +168,38 @@ QString rustSdkSmokeSessionTempPath(const QString &userId);
 // rejected so recursive deletion cannot escape through a link.
 bool isSafeAccountIdentity(const AccountIdentity &identity);
 
+// One artefact an explicit account removal must delete, named by category so
+// a failed cleanup can report exactly what is left.
+struct CleanupArtefact {
+    QString category;
+    QString path;
+    bool exists = false;
+};
+
+// Every protected-store artefact of the recorded account: the SDK store and
+// its marker, both event-cache placements, the search index, both media
+// stores, generation directories, the passphrase vault, the smoke session
+// and quarantined stores. Paths are derived only from the recorded identity.
+QList<CleanupArtefact> accountCleanupInventory(const AccountIdentity &identity);
+
+QString storeProtectionMarkerPath(const AccountIdentity &identity);
+QString searchIndexPath(const AccountIdentity &identity);
+QString passphraseVaultPath(const AccountIdentity &identity);
+
+struct StoreProtectionRecord {
+    bool markerPresent = false;
+    bool markerValid = false;
+    QString activeGeneration;
+    // Rust marker store names ("state", "event_cache", ...) whose recorded
+    // mode needs a key.
+    QStringList keyedKinds;
+};
+
+// Bounded read of lightning-store-protection.json beside the recorded store.
+// An unreadable or malformed marker reports markerPresent without validity
+// and never yields a generation or kinds.
+StoreProtectionRecord storeProtectionRecord(const AccountIdentity &identity);
+
 RemovalSummary removeAccountRustState(const AccountIdentity &identity);
 
 using RemoveDirFn = bool (*)(const QString &path, void *ctx);

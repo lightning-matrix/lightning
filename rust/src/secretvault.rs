@@ -45,11 +45,17 @@ const DOCUMENT_FIELDS: &[&str] = &[
 ];
 const ACCOUNT_FIELDS: &[&str] = &["record_id", "homeserver", "user_id", "device_id"];
 const STORE_KEY_FIELDS: &[&str] = &["key_id", "key"];
-const CREDENTIAL_FIELDS: &[&str] = &["accessToken", "refreshToken", "oauthClientId"];
+const CREDENTIAL_FIELDS: &[&str] = &[
+    "accessToken",
+    "refreshToken",
+    "oauthClientId",
+    "networkRoutePassword",
+];
 
 const ACCESS_TOKEN: &str = "accessToken";
 const REFRESH_TOKEN: &str = "refreshToken";
 const OAUTH_CLIENT_ID: &str = "oauthClientId";
+const NETWORK_ROUTE_PASSWORD: &str = "networkRoutePassword";
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(1);
 
@@ -81,6 +87,7 @@ pub(crate) struct VaultCredentials {
     pub(crate) access_token: Option<String>,
     pub(crate) refresh_token: Option<String>,
     pub(crate) oauth_client_id: Option<String>,
+    pub(crate) network_route_password: Option<String>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -188,6 +195,12 @@ fn serialize_document(document: &VaultDocument) -> Result<Vec<u8>, VaultError> {
     if let Some(client) = &document.credentials.oauth_client_id {
         credentials.insert(OAUTH_CLIENT_ID.to_owned(), client.clone().into());
     }
+    if let Some(password) = &document.credentials.network_route_password {
+        credentials.insert(
+            NETWORK_ROUTE_PASSWORD.to_owned(),
+            password.clone().into(),
+        );
+    }
 
     let root = serde_json::json!({
         "format": VAULT_FORMAT,
@@ -220,6 +233,7 @@ fn validate_document(document: &VaultDocument) -> Result<(), VaultError> {
     if !valid_optional_secret(&document.credentials.access_token)
         || !valid_optional_secret(&document.credentials.refresh_token)
         || !valid_optional_secret(&document.credentials.oauth_client_id)
+        || !valid_optional_secret(&document.credentials.network_route_password)
     {
         return Err(VaultError::InvalidDocument);
     }
@@ -342,6 +356,7 @@ struct RawCredentials {
     access_token: Option<String>,
     refresh_token: Option<String>,
     oauth_client_id: Option<String>,
+    network_route_password: Option<String>,
 }
 
 impl<'de> Deserialize<'de> for RawDocument {
@@ -550,6 +565,7 @@ impl<'de> Deserialize<'de> for RawCredentials {
                 let mut access_token = None;
                 let mut refresh_token = None;
                 let mut oauth_client_id = None;
+                let mut network_route_password = None;
                 while let Some(name) = map.next_key::<String>()? {
                     match name.as_str() {
                         ACCESS_TOKEN => {
@@ -564,6 +580,10 @@ impl<'de> Deserialize<'de> for RawCredentials {
                             reject_duplicate::<_, A::Error>(&oauth_client_id)?;
                             oauth_client_id = Some(map.next_value()?);
                         }
+                        NETWORK_ROUTE_PASSWORD => {
+                            reject_duplicate::<_, A::Error>(&network_route_password)?;
+                            network_route_password = Some(map.next_value()?);
+                        }
                         _ => return Err(de::Error::unknown_field(&name, CREDENTIAL_FIELDS)),
                     }
                 }
@@ -571,6 +591,7 @@ impl<'de> Deserialize<'de> for RawCredentials {
                     access_token,
                     refresh_token,
                     oauth_client_id,
+                    network_route_password,
                 })
             }
         }
@@ -619,10 +640,12 @@ fn parse_document(bytes: &[u8]) -> Result<VaultDocument, VaultError> {
         access_token: raw.credentials.access_token,
         refresh_token: raw.credentials.refresh_token,
         oauth_client_id: raw.credentials.oauth_client_id,
+        network_route_password: raw.credentials.network_route_password,
     };
     if !valid_optional_secret(&credentials.access_token)
         || !valid_optional_secret(&credentials.refresh_token)
         || !valid_optional_secret(&credentials.oauth_client_id)
+        || !valid_optional_secret(&credentials.network_route_password)
     {
         return Err(VaultError::InvalidDocument);
     }
@@ -931,6 +954,7 @@ mod tests {
                 access_token: Some("access-token-fixture".to_owned()),
                 refresh_token: Some("refresh-token-fixture".to_owned()),
                 oauth_client_id: Some("oauth-client-fixture".to_owned()),
+                network_route_password: Some("route-password-fixture".to_owned()),
             },
         }
     }

@@ -29,6 +29,14 @@ constexpr QLatin1String kOrganizationName{"MatrixClient"};
 constexpr QLatin1String kApplicationName{"matrix-client"};
 constexpr QLatin1String kRustStoreName{"matrix-rust-sdk-store"};
 constexpr QLatin1String kSmokeSessionName{"matrix-rust-sdk-smoke-session.json"};
+constexpr QLatin1String kMarkerName{"lightning-store-protection.json"};
+constexpr QLatin1String kCacheDirName{"cache"};
+constexpr QLatin1String kEventCacheName{"matrix-sdk-event-cache.sqlite3"};
+constexpr QLatin1String kSearchIndexName{"lightning-search.sqlite3"};
+constexpr QLatin1String kMediaStoreName{"lightning-media-store"};
+constexpr QLatin1String kGenerationsDirName{"generations"};
+constexpr QLatin1String kVaultName{"account-vault.age"};
+constexpr qint64 kMaxMarkerBytes = 64 * 1024;
 
 QString envValue(const char *name)
 {
@@ -671,6 +679,168 @@ void removeStoreDirWithRetry(const QString &path, RemoveDirFn removeDir,
         << "attempts=" << attempt;
     ++summary->failed;
 }
+}
+
+QString storeProtectionMarkerPath(const AccountIdentity &identity)
+{
+    return identity.rustStorePath.isEmpty()
+        ? QString{}
+        : identity.rustStorePath + QLatin1Char('/') + kMarkerName;
+}
+
+QString searchIndexPath(const AccountIdentity &identity)
+{
+    return identity.rustStorePath.isEmpty()
+        ? QString{}
+        : identity.rustStorePath + QLatin1Char('/') + kSearchIndexName;
+}
+
+QString passphraseVaultPath(const AccountIdentity &identity)
+{
+    return identity.accountRoot.isEmpty()
+        ? QString{}
+        : identity.accountRoot + QLatin1Char('/') + kVaultName;
+}
+
+namespace {
+
+bool validGenerationName(const QString &name)
+{
+    if (name.isEmpty() || name.size() > 64 || name == QLatin1String(".")
+        || name == QLatin1String("..") || name.contains(QLatin1Char('/'))
+        || name.contains(QLatin1Char('\\'))) {
+        return false;
+    }
+    for (const QChar c : name) {
+        const bool ok = (c >= QLatin1Char('0') && c <= QLatin1Char('9'))
+            || (c >= QLatin1Char('a') && c <= QLatin1Char('z'))
+            || (c >= QLatin1Char('A') && c <= QLatin1Char('Z'))
+            || c == QLatin1Char('-') || c == QLatin1Char('_')
+            || c == QLatin1Char('.');
+        if (!ok)
+            return false;
+    }
+    return true;
+}
+
+bool pathPresent(const QString &path)
+{
+    const QFileInfo info(path);
+    return info.exists() || info.isSymLink();
+}
+
+void addArtefact(QList<CleanupArtefact> *out, const QString &category,
+                 const QString &path)
+{
+    if (path.isEmpty())
+        return;
+    for (const CleanupArtefact &existing : *out) {
+        if (existing.path == path)
+            return;
+    }
+    out->append({category, path, pathPresent(path)});
+}
+
+} // namespace
+
+StoreProtectionRecord storeProtectionRecord(const AccountIdentity &identity)
+{
+    StoreProtectionRecord record;
+    const QString path = storeProtectionMarkerPath(identity);
+    if (path.isEmpty())
+        return record;
+    const QFileInfo info(path);
+    if (!info.exists() || info.isSymLink() || !info.isFile())
+        return record;
+    record.markerPresent = true;
+    if (info.size() <= 0 || info.size() > kMaxMarkerBytes)
+        return record;
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return record;
+    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
+    if (!doc.isObject())
+        return record;
+    const QJsonObject root = doc.object();
+    if (root.value(QStringLiteral("layout_version")).toInt(-1) != 1)
+        return record;
+    const QJsonObject stores = root.value(QStringLiteral("stores")).toObject();
+    record.markerValid = true;
+    const QString generation =
+        root.value(QStringLiteral("active_generation")).toString();
+    if (validGenerationName(generation))
+        record.activeGeneration = generation;
+    for (auto it = stores.constBegin(); it != stores.constEnd(); ++it) {
+        const QString mode = it.value().toObject()
+                                 .value(QStringLiteral("mode")).toString();
+        if (!mode.isEmpty() && mode != QLatin1String("plain"))
+            record.keyedKinds.append(it.key());
+    }
+    record.keyedKinds.sort();
+    return record;
+}
+
+QList<CleanupArtefact> accountCleanupInventory(const AccountIdentity &identity)
+{
+    QList<CleanupArtefact> out;
+    if (!isSafeAccountIdentity(identity))
+        return out;
+    const QString &store = identity.rustStorePath;
+    const QString cacheDir = store + QLatin1Char('/') + kCacheDirName;
+    addArtefact(&out, QStringLiteral("store"), store);
+    addArtefact(&out, QStringLiteral("marker"),
+                storeProtectionMarkerPath(identity));
+    addArtefact(&out, QStringLiteral("marker"),
+                storeProtectionMarkerPath(identity) + QLatin1String(".tmp"));
+    addArtefact(&out, QStringLiteral("event-cache"),
+                cacheDir + QLatin1Char('/') + kEventCacheName);
+    addArtefact(&out, QStringLiteral("event-cache"),
+                store + QLatin1Char('/') + kEventCacheName);
+    addArtefact(&out, QStringLiteral("search-index"),
+                searchIndexPath(identity));
+    addArtefact(&out, QStringLiteral("media-store"),
+                store + QLatin1Char('/') + kMediaStoreName);
+    addArtefact(&out, QStringLiteral("media-store"),
+                cacheDir + QLatin1Char('/') + kMediaStoreName);
+
+    const StoreProtectionRecord protection = storeProtectionRecord(identity);
+    const QDir generations(store + QLatin1Char('/') + kGenerationsDirName);
+    if (generations.exists() && !QFileInfo(generations.path()).isSymLink()) {
+        const QStringList dirs = generations.entryList(
+            QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+        for (const QString &name : dirs) {
+            const QString category =
+                (!protection.activeGeneration.isEmpty()
+                 && name != protection.activeGeneration)
+                ? QStringLiteral("retired-generation")
+                : QStringLiteral("generation");
+            addArtefact(&out, category,
+                        generations.absoluteFilePath(name));
+        }
+    }
+
+    addArtefact(&out, QStringLiteral("vault"),
+                passphraseVaultPath(identity));
+    const QString canonicalRoot = accountRoot(identity.userId);
+    if (!canonicalRoot.isEmpty() && canonicalRoot != identity.accountRoot) {
+        addArtefact(&out, QStringLiteral("vault"),
+                    canonicalRoot + QLatin1Char('/') + kVaultName);
+    }
+
+    addArtefact(&out, QStringLiteral("session"), identity.rustSmokeSessionPath);
+    addArtefact(&out, QStringLiteral("session"),
+                identity.rustSmokeSessionPath + QLatin1String(".tmp"));
+
+    const QDir account(identity.accountRoot);
+    if (account.exists() && !QFileInfo(identity.accountRoot).isSymLink()) {
+        const QStringList quarantined = account.entryList(
+            {QFileInfo(store).fileName() + QLatin1String(".orphaned-*")},
+            QDir::AllEntries | QDir::NoDotAndDotDot, QDir::Name);
+        for (const QString &name : quarantined)
+            addArtefact(&out, QStringLiteral("quarantine"),
+                        account.absoluteFilePath(name));
+    }
+    return out;
 }
 
 RemovalSummary removeAccountRustState(const AccountIdentity &identity)
