@@ -1640,21 +1640,6 @@ mod tests {
         fs::write(root.join("matrix-sdk-state.sqlite3-wal"), b"").unwrap();
         assert!(!sweep_sentinel(&root, sentinel).is_empty(), "control: plaintext must be found");
 
-        let binding = crate::secretenvelope::EnvelopeBinding::new(
-            crate::secretenvelope::EnvelopePurpose::Vault,
-            "acct-sweep",
-        )
-        .unwrap();
-        let mut vault = Vec::new();
-        crate::secretenvelope::encrypt(
-            age::secrecy::SecretString::from("sweep-passphrase".to_owned()),
-            &binding,
-            sentinel.as_slice(),
-            &mut vault,
-        )
-        .unwrap();
-        fs::write(root.join("passphrase-vault.age"), &vault).unwrap();
-
         let mut keys = BTreeMap::new();
         for kind in StoreKind::ALL {
             keys.insert(kind, [0x26; 32]);
@@ -1672,6 +1657,20 @@ mod tests {
         let rels: Vec<String> = report.items.iter().map(|item| item.rel.clone()).collect();
         let cleanup = cleanup_retired(&root, &mut journal, "op-1", &rels).unwrap();
         assert_eq!(cleanup.outcome, CleanupOutcome::Removed);
+        let binding = crate::secretenvelope::EnvelopeBinding::new(
+            crate::secretenvelope::EnvelopePurpose::Vault,
+            "acct-sweep",
+        )
+        .unwrap();
+        let mut vault = Vec::new();
+        crate::secretenvelope::encrypt(
+            age::secrecy::SecretString::from("sweep-passphrase".to_owned()),
+            &binding,
+            sentinel.as_slice(),
+            &mut vault,
+        )
+        .unwrap();
+        fs::write(root.join("passphrase-vault.age"), &vault).unwrap();
         assert_eq!(
             sweep_sentinel(&root, sentinel),
             Vec::<String>::new(),
