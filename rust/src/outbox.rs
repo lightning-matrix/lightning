@@ -845,6 +845,28 @@ async fn read_rows(client: &Client) -> Option<ReadResult> {
             }
             Err(_) => return None,
         }
+        // A wedged media upload stores its error on the upload request, which
+        // no echo carries; surface it on the event row it related to.
+        match client.state_store().load_send_queue_requests(&room_id).await {
+            Ok(requests) => {
+                for request in requests {
+                    let Some(error) = &request.error else { continue };
+                    use matrix_sdk_base::store::QueuedRequestKind;
+                    let txn = match &request.kind {
+                        QueuedRequestKind::MediaUpload { related_to, .. } => related_to.clone(),
+                        _ => request.transaction_id.clone(),
+                    };
+                    if let Some(row) = rows.get_mut(&(room_id.clone(), txn)) {
+                        if !row.state.terminal() {
+                            row.state = State::ActionNeeded;
+                            row.retryable = true;
+                            row.error_category = Some(wedge_category(error));
+                        }
+                    }
+                }
+            }
+            Err(_) => return None,
+        }
     }
     let complete = unreachable_rooms.is_empty();
     Some(ReadResult {
@@ -1641,9 +1663,6 @@ mod tests {
         };
         let outbox = Outbox::new();
         let wedged = outbox.refresh(&client).await;
-        eprintln!("DEBUG reject_upload={reject_upload} txn={txn} rows={:?}", wedged.rows);
-        eprintln!("DEBUG queue={:?}", client.state_store().load_send_queue_requests(&rid).await.map(|rs| rs.iter().map(|r| (r.transaction_id.to_string(), format!("{:?}", r.kind), format!("{:?}", r.error))).collect::<Vec<_>>()));
-        eprintln!("DEBUG deps={:?}", client.state_store().load_dependent_queued_requests(&rid).await.map(|ds| ds.iter().map(|d| (d.own_transaction_id.to_string(), format!("{:?}", d.kind), format!("{:?}", d.parent_key))).collect::<Vec<_>>()));
         assert_eq!(wedged.rows.len(), 1);
         assert_eq!(wedged.rows[0].transaction_id, txn);
         assert_eq!(wedged.rows[0].kind, "attachment");
@@ -1655,7 +1674,6 @@ mod tests {
         );
 
         let requests = server.server().received_requests().await.expect("recording");
-        eprintln!("DEBUG requests={:?}", requests.iter().map(|r| (r.method.to_string(), r.url.path().to_owned())).collect::<Vec<_>>());
         let uploads: Vec<_> = requests.iter()
             .filter(|request| request.url.path().ends_with("/upload")).collect();
         assert_eq!(uploads.len(), 1, "the upload was retried without user action");
