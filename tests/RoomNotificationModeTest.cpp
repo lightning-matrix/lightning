@@ -1,5 +1,6 @@
 
 #include "app/AppController.h"
+#include "app/ConversationPane.h"
 #include "app/SettingsManager.h"
 #include "matrix/MatrixClient.h"
 #include "matrix/RoomUnreadRule.h"
@@ -1096,8 +1097,12 @@ private Q_SLOTS:
         QCOMPARE(app.currentRoomId(), invite);
         publish({listed(joined, "joined")});
         QCOMPARE(app.currentRoomId(), invite);
-        QTRY_COMPARE_WITH_TIMEOUT(app.currentRoomId(), QString(),
-                                  InviteNoticeTracker::kGoneGraceMs + 2000);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            app.focusedPane()->availability()
+                != int(ConversationPane::Available),
+            InviteNoticeTracker::kGoneGraceMs + 2000);
+        QCOMPARE(app.currentRoomId(), invite);
+        QVERIFY(app.panes()->paneForRoom(invite));
 
         publish({listed(joined, "joined"), listed(invite, "invited")});
         app.openRoom(invite);
@@ -1115,7 +1120,10 @@ private Q_SLOTS:
 
         app.openRoom(joined);
         publish({listed(joined, "left")});
-        QCOMPARE(app.currentRoomId(), QString());
+        QCOMPARE(app.currentRoomId(), joined);
+        QVERIFY(app.focusedPane()->availability()
+                != int(ConversationPane::Available));
+        QVERIFY(app.panes()->paneForRoom(joined));
 
         const QString unlisted = QStringLiteral("!unlisted:example.org");
         app.openRoom(unlisted);
@@ -1159,7 +1167,10 @@ private Q_SLOTS:
         app.openRoom(open);
         QCOMPARE(app.currentRoomId(), open);
         lost(open, "kicked", QStringLiteral("Ops"));
-        QCOMPARE(app.currentRoomId(), QString());
+        QCOMPARE(app.currentRoomId(), open);
+        QVERIFY(app.focusedPane()->availability()
+                != int(ConversationPane::Available));
+        QVERIFY(app.panes()->paneForRoom(open));
         QVERIFY(!reported.isEmpty());
         QCOMPARE(reported.last().at(0).toString(),
                  QStringLiteral("You were removed from Ops."));
@@ -1175,7 +1186,10 @@ private Q_SLOTS:
 
         app.openRoom(quiet);
         lost(quiet, "left", QStringLiteral("Quiet"));
-        QCOMPARE(app.currentRoomId(), QString());
+        QCOMPARE(app.currentRoomId(), quiet);
+        QVERIFY(app.focusedPane()->availability()
+                != int(ConversationPane::Available));
+        QVERIFY(app.panes()->paneForRoom(quiet));
         QCOMPARE(reported.last().at(0).toString(),
                  QStringLiteral("You left Quiet from another session."));
 #endif
@@ -1219,7 +1233,10 @@ private Q_SLOTS:
         QVERIFY(reported.isEmpty());
 
         rust->handleRustEvent(lost, rust->m_lifecycle.activeGeneration());
-        QCOMPARE(app.currentRoomId(), QString());
+        QCOMPARE(app.currentRoomId(), shared);
+        QVERIFY(app.focusedPane()->availability()
+                != int(ConversationPane::Available));
+        QVERIFY(app.panes()->paneForRoom(shared));
         QCOMPARE(reported.size(), 1);
 #endif
     }

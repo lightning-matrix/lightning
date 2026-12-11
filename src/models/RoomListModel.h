@@ -144,8 +144,8 @@ public:
     void endTagUndoBatch();
     void discardTagUndoBatch();
     static constexpr int kArchivedFilter = 5;
-    Q_INVOKABLE static QString roomPermalink(const QString &roomId,
-                                             const QString &canonicalAlias = QString());
+    Q_INVOKABLE QString roomPermalink(const QString &roomId,
+                                      const QString &canonicalAlias = QString()) const;
     QString searchQuery() const { return m_searchQuery; }
     void setSearchQuery(const QString &query);
     quint64 filterGeneration() const { return m_filterGeneration; }

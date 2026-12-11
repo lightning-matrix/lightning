@@ -184,6 +184,7 @@ constexpr auto kClockFormat         = "ui/clockFormat";
 constexpr auto kEnterNewline        = "composer/enterInsertsNewline";
 constexpr auto kUndoSendSeconds     = "composer/undoSendSeconds";
 constexpr auto kVimComposer         = "composer/vimEditing";
+constexpr auto kVimShowModeBadge    = "composer/vimShowModeBadge";
 constexpr auto kComposerMode        = "composer/mode";
 constexpr auto kComposerMarkdownMarker = "composer/markdownDefaultMigrated";
 constexpr auto kSpellCheckEnabled   = "composer/spellCheck";
@@ -5954,6 +5955,19 @@ void SettingsManager::setVimComposer(bool enabled)
         return;
     m_store->setValue(kVimComposer, enabled);
     Q_EMIT vimComposerChanged();
+}
+
+bool SettingsManager::vimShowModeBadge() const
+{
+    return m_store->value(kVimShowModeBadge, true).toBool();
+}
+
+void SettingsManager::setVimShowModeBadge(bool show)
+{
+    if (vimShowModeBadge() == show)
+        return;
+    m_store->setValue(kVimShowModeBadge, show);
+    Q_EMIT vimShowModeBadgeChanged();
 }
 
 QString SettingsManager::composerMode() const

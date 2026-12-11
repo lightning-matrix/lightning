@@ -22,7 +22,8 @@ const QString kHex32 = QStringLiteral("0123456789abcdef0123456789abcdef");
 QJsonObject productResult(quint64 opId, bool ok, const QString &stage,
                           bool shared = false,
                           const QString &eventId = QString(),
-                          const QString &category = QString())
+                          const QString &category = QString(),
+                          bool terminal = true)
 {
     QJsonObject event{
         { QStringLiteral("type"), QStringLiteral("product_event_result") },
@@ -32,6 +33,8 @@ QJsonObject productResult(quint64 opId, bool ok, const QString &stage,
         { QStringLiteral("stage"), stage },
         { QStringLiteral("shared"), shared },
     };
+    if (!terminal)
+        event.insert(QStringLiteral("terminal"), false);
     if (!eventId.isEmpty())
         event.insert(QStringLiteral("event_id"), eventId);
     if (!category.isEmpty())
@@ -198,6 +201,40 @@ private Q_SLOTS:
         deliver(client, productResult(500, false, QStringLiteral("failed"),
                                       false, QString(), QStringLiteral("network")));
         QCOMPARE(finished.count(), 1);
+    }
+
+    void nonTerminalQueuedDoesNotSettleUntilSent()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QCOMPARE(client.admitProductOperationForTest(
+                     560, int(MatrixClient::ProductEventKind::DocumentChange),
+                     kRoom, kDocument, QString(), 8),
+                 560ull);
+        QSignalSpy finished(&client, &MatrixClient::productEventFinished);
+
+        deliver(client, productResult(560, true, QStringLiteral("queued"),
+                                      false, QString(), QString(), false));
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(finished.at(0).at(0).toULongLong(), 560ull);
+        QCOMPARE(finished.at(0).at(6).toBool(), true);
+        QCOMPARE(finished.at(0).at(7).toBool(), false);
+        QCOMPARE(finished.at(0).at(8).toString(), QStringLiteral("queued"));
+        QCOMPARE(finished.at(0).at(9).toString(), QString());
+
+        deliver(client, productResult(560, true, QStringLiteral("sent"), true,
+                                      QStringLiteral("$sent:localhost")));
+        QCOMPARE(finished.count(), 2);
+        QCOMPARE(finished.at(1).at(0).toULongLong(), 560ull);
+        QCOMPARE(finished.at(1).at(7).toBool(), true);
+        QCOMPARE(finished.at(1).at(8).toString(), QStringLiteral("sent"));
+        QCOMPARE(finished.at(1).at(9).toString(),
+                 QStringLiteral("$sent:localhost"));
+
+        deliver(client, productResult(560, true, QStringLiteral("sent"), true,
+                                      QStringLiteral("$sent:localhost")));
+        QCOMPARE(finished.count(), 2);
     }
 
     void lateGenerationAfterRetirementIsDiscarded()

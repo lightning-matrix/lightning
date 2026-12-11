@@ -2670,6 +2670,7 @@ dependencies = [
  "livekit-protocol",
  "matrix-sdk",
  "matrix-sdk-base",
+ "matrix-sdk-sqlite",
  "matrix-sdk-ui",
  "mime",
  "once_cell",
@@ -2918,8 +2919,6 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-sqlite"
 version = "0.18.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a49133429271005745f8d5a05362d2ba6567274777250236799927ca30dc0670"
 dependencies = [
  "as_variant",
  "async-trait",

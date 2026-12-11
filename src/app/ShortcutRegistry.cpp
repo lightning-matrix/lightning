@@ -206,6 +206,16 @@ QString ShortcutRegistry::blockingReservedOwner(const QString &portable,
             || portable == QStringLiteral("E")
             || portable == QStringLiteral("Ctrl+C")))
         return {};
+    if (portable == QStringLiteral("Esc")) {
+        // The find bar and panels do not see these keys: the composer's Esc
+        // only acts while it has focus, and the selection action only while a
+        // message is selected.
+        if (context == ComposerInsertContext || context == ComposerNormalContext)
+            return {};
+        if (context == MessageSelectionContext
+            && actionId == QStringLiteral("timeline.focusComposerFromSelection"))
+            return {};
+    }
     if (portable == QStringLiteral("Ctrl+C")) {
         if ((context == DialogContext && actionId == QStringLiteral("dialog.close"))
             || context == RepliesPopupContext)
@@ -238,6 +248,21 @@ ShortcutRegistry::popupReserved(const QString &portable, const Action &action) c
 
 bool ShortcutRegistry::contextsClash(ActionContext a, ActionContext b)
 {
+    const bool composerMode = a == ComposerInsertContext || a == ComposerNormalContext;
+    const bool otherComposerMode = b == ComposerInsertContext
+        || b == ComposerNormalContext;
+    if (composerMode || otherComposerMode) {
+        // Insert and Normal are exclusive, so one key may do both jobs.
+        if ((a == ComposerInsertContext && b == ComposerNormalContext)
+            || (a == ComposerNormalContext && b == ComposerInsertContext))
+            return false;
+        if (a == b)
+            return true;
+        // Both live on the composer, but Global shadows behind it and message
+        // selection lives on the timeline.
+        return (a == EditorContext && otherComposerMode)
+            || (b == EditorContext && composerMode);
+    }
     if (a == MessageMenuContext || b == MessageMenuContext)
         return a == b;
     if (a == SettingsContext || b == SettingsContext)
@@ -490,6 +515,7 @@ void ShortcutRegistry::buildTables()
     const QString dialogCat = tr("Dialogs");
     const QString settingsCat = tr("Settings navigation");
     const QString menuCat = tr("Message menu");
+    const QString threadCat = tr("Threads");
 
 #if defined(Q_OS_MACOS)
     // Qt's Ctrl is Cmd here: Cmd+Tab belongs to the system and Option+arrows
@@ -713,9 +739,18 @@ void ShortcutRegistry::buildTables()
         { QStringLiteral("timeline.extendSelectionNewer"), roomCat,
           tr("Extend the selection to the newer message"),
           QStringLiteral("Shift+J"), MessageSelectionContext },
+        { QStringLiteral("timeline.focusComposerFromSelection"), roomCat,
+          tr("Focus the message box from the selected message"),
+          QStringLiteral("Esc"), MessageSelectionContext },
         { QStringLiteral("timeline.viewMessageSource"), roomCat,
           tr("View the selected message's source"), QStringLiteral("V"),
           MessageSelectionContext },
+        { QStringLiteral("thread.targetSelectedMessage"), threadCat,
+          tr("Send to the selected message's thread"), QStringLiteral("Ctrl+Shift+T"),
+          MessageSelectionContext },
+        { QStringLiteral("thread.resetComposerTarget"), threadCat,
+          tr("Send to the room instead of a thread"),
+          QStringLiteral("Ctrl+Alt+Shift+T"), GlobalContext },
         { QStringLiteral("timeline.pageUp"), roomCat,
           tr("Scroll the conversation up by a page"), QStringLiteral("PgUp"),
           TimelineContext },
@@ -796,6 +831,13 @@ void ShortcutRegistry::buildTables()
           tr("Focus the message box"), QStringLiteral("Ctrl+L"), GlobalContext },
         { QStringLiteral("composer.toggleHeight"), composerCat,
           tr("Expand or collapse the message box"), {}, EditorContext },
+
+        { QStringLiteral("composer.vimInsertEscape"), composerCat,
+          tr("Enter Vim Normal mode"), QStringLiteral("Esc"),
+          ComposerInsertContext },
+        { QStringLiteral("composer.vimNormalEscape"), composerCat,
+          tr("Cancel the reply or edit, or leave the message box"),
+          QStringLiteral("Esc"), ComposerNormalContext },
 
         { QStringLiteral("composer.bold"), composeCat,
           tr("Bold"), QStringLiteral("Ctrl+B"), EditorContext },
@@ -945,6 +987,22 @@ QString ShortcutRegistry::normalize(const QString &sequence)
         seq = QKeySequence(QKeyCombination(seq[0].keyboardModifiers() | Qt::ShiftModifier,
                                           Qt::Key_Tab));
     return seq.toString(QKeySequence::PortableText);
+}
+
+bool ShortcutRegistry::allowsTwoChordSequence(const QString &actionId) const
+{
+    const Action *action = find(actionId);
+    return action && action->context == ComposerInsertContext;
+}
+
+QStringList ShortcutRegistry::sequenceChords(const QString &sequence) const
+{
+    QStringList out;
+    const QKeySequence seq =
+        QKeySequence::fromString(normalize(sequence), QKeySequence::PortableText);
+    for (int i = 0; i < seq.count(); ++i)
+        out.append(QKeySequence(seq[i]).toString(QKeySequence::PortableText));
+    return out;
 }
 
 QString ShortcutRegistry::sequenceFromKeyEvent(int key, int modifiers) const
@@ -1163,6 +1221,8 @@ QString ShortcutRegistry::validationError(const QString &actionId,
     const bool selectionOnly = action->context == MessageSelectionContext;
     const bool dialogOnly = action->context == DialogContext;
     const bool repliesOnly = action->context == RepliesPopupContext;
+    const bool insertOnly = action->context == ComposerInsertContext;
+    const bool normalOnly = action->context == ComposerNormalContext;
     const bool settingsOnly = action->context == SettingsContext;
     const bool menuOnly = action->context == MessageMenuContext;
     const bool settingsPage = actionId == QStringLiteral("settings.previousPage")
@@ -1174,6 +1234,10 @@ QString ShortcutRegistry::validationError(const QString &actionId,
         return tr("Use a single key combination for Settings navigation.");
     if (dialogOnly && seq.count() != 1)
         return tr("Use a single key combination for dialog navigation.");
+    if (normalOnly && seq.count() != 1)
+        return tr("Use a single key for Normal mode.");
+    if (insertOnly && seq.count() > 2)
+        return tr("Use one key, or a two-key sequence, to enter Normal mode.");
 
     if ((selectionOnly || repliesOnly) && seq.count() != 1)
         return tr("Use a single key combination for message selection.");
@@ -1185,7 +1249,8 @@ QString ShortcutRegistry::validationError(const QString &actionId,
                   "shortcut on its own.")
             .arg(displayText(portable));
     }
-    const bool bareOk = selectionOnly || repliesOnly || menuOnly || settingsTab || globalKey
+    const bool bareOk = selectionOnly || repliesOnly || menuOnly || settingsTab
+                       || globalKey || insertOnly || normalOnly
                        || (action->context == TimelineContext && isNonTextKey(seq));
     if (!hasCommandModifier(seq) && !bareOk) {
         if (action->context == TimelineContext) {
@@ -1212,7 +1277,8 @@ QString ShortcutRegistry::validationError(const QString &actionId,
                   "menu item.")
             .arg(displayText(portable));
     }
-    if ((selectionOnly || repliesOnly) && isFocusOrNavigationKey(seq)) {
+    if ((selectionOnly || repliesOnly) && isFocusOrNavigationKey(seq)
+        && actionId != QStringLiteral("timeline.focusComposerFromSelection")) {
         return tr("%1 moves focus or navigates the conversation, so it "
                   "cannot be used to select messages.")
             .arg(portable);
@@ -1398,7 +1464,9 @@ QString ShortcutRegistry::shadowNote(int row) const
         if (i == row)
             continue;
         const Action &other = m_actions.at(i);
-        if (actionsClash(other, a) || other.context == MessageMenuContext)
+        if (actionsClash(other, a) || other.context == MessageMenuContext
+            || other.context == ComposerInsertContext
+            || other.context == ComposerNormalContext)
             continue;
         if (m_resolved.at(i) != mine)
             continue;

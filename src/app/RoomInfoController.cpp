@@ -141,6 +141,8 @@ void RoomInfoController::setClient(MatrixClient *client)
                 this, &RoomInfoController::onPowerMatrixFinished);
         connect(m_client, &MatrixClient::inviteUserFinished,
                 this, &RoomInfoController::onInviteUserFinished);
+        connect(m_client, &MatrixClient::inviteBatchFinished,
+                this, &RoomInfoController::onInviteBatchFinished);
         connect(m_client, &MatrixClient::mutualRoomsReceived, this,
                 [this](quint64 opId, const QString &userId,
                        const QVariantList &rooms, bool complete) {
@@ -839,6 +841,7 @@ void RoomInfoController::onModerationFinished(quint64 opId,
                ? tr("You do not have permission to do that.")
                : tr("The action failed. Check your connection and retry."));
     Q_EMIT moderationActionFinished(roomId, userId, op, ok, message);
+    bool inviteBackPending = false;
     if (ok && op == QLatin1String("unban") && roomId == m_roomId
         && !m_inviteBackUserId.isEmpty() && userId == m_inviteBackUserId
         && m_client) {
@@ -847,9 +850,12 @@ void RoomInfoController::onModerationFinished(quint64 opId,
             Q_EMIT moderationActionFinished(
                 roomId, userId, QStringLiteral("invite_back"), false,
                 tr("The invite could not be sent."));
+        } else {
+            inviteBackPending = true;
         }
     }
-    m_inviteBackUserId.clear();
+    if (!inviteBackPending)
+        m_inviteBackUserId.clear();
     if (ok && roomId == m_roomId)
         refreshMembers();
 }
@@ -1263,6 +1269,7 @@ void RoomInfoController::onInviteUserFinished(quint64 opId,
     if (opId == 0 || opId != m_inviteBackOp)
         return;
     m_inviteBackOp = 0;
+    m_inviteBackUserId.clear();
     const QString message = ok
         ? QString()
         : (category == QLatin1String("forbidden")
@@ -1273,6 +1280,22 @@ void RoomInfoController::onInviteUserFinished(quint64 opId,
                                     message);
     if (ok && roomId == m_roomId)
         refreshMembers();
+}
+
+void RoomInfoController::onInviteBatchFinished(quint64 opId,
+                                               const QString &roomId,
+                                               int okCount, int failCount)
+{
+    Q_UNUSED(okCount);
+    Q_UNUSED(failCount);
+    if (opId == 0 || opId != m_inviteBackOp)
+        return;
+    m_inviteBackOp = 0;
+    const QString userId = m_inviteBackUserId;
+    m_inviteBackUserId.clear();
+    Q_EMIT moderationActionFinished(
+        roomId, userId, QStringLiteral("invite_back"), false,
+        tr("The invite could not be confirmed."));
 }
 
 QVariantList RoomInfoController::filterMembers(const QString &needle) const

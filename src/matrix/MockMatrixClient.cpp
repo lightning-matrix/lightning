@@ -877,6 +877,58 @@ quint64 MockMatrixClient::sendAttachment(const QString &roomId,
                                 mime, replyToEventId);
 }
 
+quint64 MockMatrixClient::sendVoiceMessage(const QString &roomId,
+                                           const QString &localPath,
+                                           const QString &mime,
+                                           qint64 durationMs,
+                                           const QList<int> &waveform,
+                                           const QString &replyToEventId)
+{
+    Q_UNUSED(durationMs); Q_UNUSED(waveform);
+    const quint64 opId = appendRoomAttachment(
+        roomId, QFileInfo(localPath).fileName(), mime, replyToEventId);
+    if (opId != 0)
+        ++m_roomVoiceCalls;
+    return opId;
+}
+
+void MockMatrixClient::sendSticker(const QString &roomId, const QString &rootId,
+                                   const QString &url, const QString &body,
+                                   const QString &mimetype, quint64 width,
+                                   quint64 height, quint64 size,
+                                   const QString &replyToEventId)
+{
+    Q_UNUSED(width); Q_UNUSED(height); Q_UNUSED(size); Q_UNUSED(replyToEventId);
+    if (!m_timelines.contains(roomId))
+        return;
+    TimelineEvent ev;
+    ev.eventId = nextEventId();
+    ev.roomId = roomId;
+    ev.sender = m_userId;
+    ev.senderDisplayName = QStringLiteral("You");
+    ev.body = body;
+    ev.mediaMxcUrl = url;
+    ev.mediaMimetype = mimetype;
+    ev.timestamp = QDateTime::currentDateTimeUtc();
+    ev.type = TimelineEvent::Sticker;
+    ev.status = TimelineEvent::Sending;
+    ev.threadRootId = rootId;
+    m_timelines[roomId].append(ev);
+    if (rootId.isEmpty() || !m_screenshotDemoMode || m_threadRepliesInLive)
+        Q_EMIT eventAppended(roomId, ev);
+    ackAfter(150, roomId, ev.eventId);
+    const QString timelineId = threadTimelineId(roomId, rootId);
+    if (!rootId.isEmpty() && m_openThreadTimelineIds.contains(timelineId)) {
+        TimelineEvent threadCopy = ev;
+        threadCopy.roomId = timelineId;
+        m_timelines[timelineId].append(threadCopy);
+        Q_EMIT eventAppended(timelineId, threadCopy);
+        ackAfter(150, timelineId, ev.eventId);
+    }
+    if (!rootId.isEmpty() && m_openThreadListRoom == roomId)
+        emitThreadList(roomId);
+}
+
 quint64 MockMatrixClient::sendThreadVoiceMessage(const QString &roomId,
                                                  const QString &rootEventId,
                                                  const QString &localPath,
@@ -1093,6 +1145,25 @@ void MockMatrixClient::closeRoomView(const QString &roomId)
     Q_EMIT roomViewClosed(roomId);
 }
 
+void MockMatrixClient::closeRoomTimeline()
+{
+    ++m_roomTimelineCloses;
+    const QStringList rooms = m_openRoomViews;
+    m_openRoomViews.clear();
+    m_openRoomViewRefs.clear();
+    m_openRoomViewGenerations.clear();
+    for (const QString &room : rooms) {
+        const QStringList threadIds = openThreadViewsForTest();
+        for (const QString &timelineId : threadIds) {
+            if (threadTimelineRoomId(timelineId) != room)
+                continue;
+            m_openThreadTimelineIds.remove(timelineId);
+            m_timelines.remove(timelineId);
+        }
+        Q_EMIT roomViewClosed(room);
+    }
+}
+
 bool MockMatrixClient::openThreadView(const QString &roomId,
                                       const QString &rootEventId)
 {
@@ -1255,6 +1326,11 @@ false);
 
 void MockMatrixClient::openThreadList(const QString &roomId)
 {
+    if (!m_openThreadListRoom.isEmpty() && m_openThreadListRoom != roomId) {
+        const QString previous = m_openThreadListRoom;
+        m_openThreadListRoom.clear();
+        Q_EMIT threadListUpdated(previous, {}, true, true);
+    }
     if (!m_timelines.contains(roomId)) {
         Q_EMIT threadListUpdated(roomId, {}, true, true);
         return;
@@ -1266,7 +1342,10 @@ void MockMatrixClient::openThreadList(const QString &roomId)
 void MockMatrixClient::closeThreadList()
 {
     recordClientRequest("closeThreadList");
+    const QString previous = m_openThreadListRoom;
     m_openThreadListRoom.clear();
+    if (!previous.isEmpty())
+        Q_EMIT threadListUpdated(previous, {}, true, true);
 }
 
 void MockMatrixClient::paginateThreadList(const QString &roomId)
@@ -1460,6 +1539,7 @@ void MockMatrixClient::sendReadReceipt(const QString &roomId, const QString &eve
 {
     if (roomId.isEmpty() || eventId.isEmpty())
         return;
+    ++m_readReceiptsSent;
     // Answer like a homeserver that accepted it: later, through the event
     // loop, never inside the call. ReadReceiptCoordinator announces a receipt
     // (receiptSent: the Activity bell, notification withdrawal) only on this
@@ -1469,6 +1549,14 @@ void MockMatrixClient::sendReadReceipt(const QString &roomId, const QString &eve
         this,
         [this, roomId, eventId] { Q_EMIT readReceiptAccepted(roomId, eventId); },
         Qt::QueuedConnection);
+}
+
+void MockMatrixClient::setFullyReadMarker(const QString &roomId,
+                                          const QString &eventId)
+{
+    Q_UNUSED(roomId);
+    Q_UNUSED(eventId);
+    ++m_fullyReadMarkers;
 }
 
 void MockMatrixClient::sendImage(const QString &roomId, const QString &localPath)
@@ -4009,6 +4097,7 @@ quint64 MockMatrixClient::setUserIgnored(const QString &userId, bool ignored)
 {
     if (userId.trimmed().isEmpty())
         return 0;
+    ++mockIgnoreCallCount;
     if (userId == m_userId)
         return 0;
     const quint64 op = ++m_opCounter;
@@ -4116,17 +4205,69 @@ quint64 MockMatrixClient::writePushRule(const QString &kind,
 
 quint64 MockMatrixClient::reportMessage(const QString &roomId,
                                         const QString &eventId,
-                                        const QString &)
+                                        const QString &reason)
 {
     if (roomId.isEmpty() || eventId.isEmpty())
         return 0;
+    ++mockReportCallCount;
+    mockReportReasons.append(reason);
     const quint64 op = ++m_opCounter;
     const QString category = mockReportFailCategory;
-    QTimer::singleShot(0, this, [this, op, roomId, eventId, category] {
+    const auto finish = [this, op, roomId, eventId, category] {
         Q_EMIT reportMessageFinished(op, roomId, eventId, category.isEmpty(),
                                      category);
-    });
+    };
+    if (mockHoldReportResultsForTest)
+        m_heldReportResults.append(finish);
+    else
+        QTimer::singleShot(0, this, finish);
     return op;
+}
+
+quint64 MockMatrixClient::reportRoom(const QString &roomId,
+                                     const QString &reason)
+{
+    if (roomId.isEmpty())
+        return 0;
+    ++mockReportCallCount;
+    mockReportReasons.append(reason);
+    const quint64 op = ++m_opCounter;
+    const QString category = mockReportFailCategory;
+    const auto finish = [this, op, roomId, category] {
+        Q_EMIT reportRoomFinished(op, roomId, category.isEmpty(), category);
+    };
+    if (mockHoldReportResultsForTest)
+        m_heldReportResults.append(finish);
+    else
+        QTimer::singleShot(0, this, finish);
+    return op;
+}
+
+quint64 MockMatrixClient::reportUser(const QString &userId,
+                                     const QString &reason)
+{
+    if (userId.isEmpty())
+        return 0;
+    ++mockReportCallCount;
+    mockReportReasons.append(reason);
+    const quint64 op = ++m_opCounter;
+    const QString category = mockReportFailCategory;
+    const auto finish = [this, op, userId, category] {
+        Q_EMIT reportUserFinished(op, userId, category.isEmpty(), category);
+    };
+    if (mockHoldReportResultsForTest)
+        m_heldReportResults.append(finish);
+    else
+        QTimer::singleShot(0, this, finish);
+    return op;
+}
+
+void MockMatrixClient::releaseHeldReportResultForTest()
+{
+    if (m_heldReportResults.isEmpty())
+        return;
+    const auto finish = m_heldReportResults.takeFirst();
+    finish();
 }
 
 quint64 MockMatrixClient::fetchUserProfile(const QString &userId)
