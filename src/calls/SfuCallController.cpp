@@ -1900,6 +1900,7 @@ bool SfuCallController::joinRoom(const QString &roomId, bool withVideo,
     const bool targetPendingPriorMicrophone = m_targetPendingPriorMicrophone;
     const bool targetPendingPriorCamera = m_targetPendingPriorCamera;
     const bool targetPendingCameraPermitted = m_targetPendingCameraPermitted;
+    const bool targetStopped = m_targetStopped;
     if (!forHandoffTarget)
         clearHandoffTargetJoin();
 
@@ -1920,6 +1921,7 @@ bool SfuCallController::joinRoom(const QString &roomId, bool withVideo,
                                            targetPendingPriorCamera,
                                            targetPendingCameraPermitted)
             : HandoffIntentState{};
+        m_targetStopped = targetStopped;
     } else if (forHandoffTarget) {
         m_handoffTargetToken = ++m_handoffTargetSerial;
         if (m_handoffTargetToken == 0)
@@ -1930,6 +1932,7 @@ bool SfuCallController::joinRoom(const QString &roomId, bool withVideo,
         m_targetPendingPriorCamera = false;
         m_targetPendingCameraPermitted = false;
         m_targetReleasePending = false;
+        m_targetStopped = false;
         m_targetTransportReady = false;
         m_handoffFence = HandoffFence::Target;
     }
@@ -3628,11 +3631,12 @@ void SfuCallController::onEnginePublishFailed(const QString &cid,
     applyVideoState();
     Q_EMIT mediaStateChanged();
     if (camera) {
-        announceCameraNotice(noticeCategory, cid);
-        if (targetToken != 0 && m_handoffTargetToken == targetToken
-            && !m_cameraOn) {
+        const bool targetFail = targetToken != 0
+            && m_handoffTargetToken == targetToken && !m_cameraOn;
+        if (!targetFail)
+            announceCameraNotice(noticeCategory, cid);
+        if (targetFail)
             failHandoffTargetJoin(targetToken);
-        }
         return;
     }
     m_shareNotice = userFacingError(category);
@@ -7075,6 +7079,7 @@ void SfuCallController::clearHandoffTargetJoin()
     m_targetPendingPriorCamera = false;
     m_targetPendingCameraPermitted = false;
     m_targetReleasePending = false;
+    m_targetStopped = false;
     m_targetTransportReady = false;
 }
 
@@ -7114,6 +7119,7 @@ quint64 SfuCallController::beginHandoffTargetJoin(bool microphone, bool camera)
     m_targetPendingPriorCamera = false;
     m_targetPendingCameraPermitted = false;
     m_targetReleasePending = false;
+    m_targetStopped = false;
     m_targetTransportReady = false;
     m_handoffFence = HandoffFence::Target;
     m_handoffQuiesced = false;
@@ -7136,6 +7142,7 @@ void SfuCallController::applyHandoffTargetRelease(
     m_targetPendingPriorMicrophone = false;
     m_targetPendingPriorCamera = false;
     m_targetPendingCameraPermitted = false;
+    m_targetStopped = false;
     m_micMuted = !effective.microphone;
     m_cameraOn = effective.camera;
     applyAudioState();
@@ -7160,7 +7167,7 @@ bool SfuCallController::releaseHandoffTargetFence(quint64 token,
 {
     if (token == 0 || token != m_handoffTargetToken
         || m_handoffFence != HandoffFence::Target
-        || m_targetReleasePending) {
+        || m_targetReleasePending || m_targetStopped) {
         return false;
     }
     const HandoffIntentState effective = effectiveHandoffTargetIntent(
@@ -7186,6 +7193,7 @@ bool SfuCallController::stopHandoffTargetPublishing(quint64 token)
     m_targetPendingPriorMicrophone = false;
     m_targetPendingPriorCamera = false;
     m_targetPendingCameraPermitted = false;
+    m_targetStopped = true;
     m_micMuted = true;
     m_cameraOn = false;
     stopLocalPublishingForHandoff();
@@ -7206,6 +7214,11 @@ void SfuCallController::completeHandoffTargetJoin(quint64 token)
     m_targetPendingPriorCamera = false;
     m_targetPendingCameraPermitted = false;
     m_targetReleasePending = false;
+    m_targetStopped = false;
+#ifdef HAVE_LIGHTNING_WEBRTC
+    if (m_audioCid.isEmpty() && sfuSessionLive())
+        publishTracks();
+#endif
 }
 
 void SfuCallController::failHandoffTargetJoin(quint64 token)
@@ -7213,7 +7226,18 @@ void SfuCallController::failHandoffTargetJoin(quint64 token)
     if (token == 0 || token != m_handoffTargetToken)
         return;
     const quint64 captured = token;
-    clearHandoffTargetJoin();
+    // Invalidate without clearing the fence: signal handlers reached while
+    // stopping must still be fenced until teardown clears it.
+    m_handoffTargetToken = 0;
+    m_targetLocalIntent = {};
+    m_targetPendingIntent = {};
+    m_targetPendingPriorMicrophone = false;
+    m_targetPendingPriorCamera = false;
+    m_targetPendingCameraPermitted = false;
+    m_targetReleasePending = false;
+    m_targetStopped = false;
+    m_targetTransportReady = false;
+    m_handoffFence = HandoffFence::Target;
     m_micMuted = true;
     m_cameraOn = false;
     stopLocalPublishingForHandoff();

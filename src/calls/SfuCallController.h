@@ -483,7 +483,9 @@ public:
     bool releaseHandoffTargetFence(quint64 token, bool priorMicrophone,
                                    bool priorCamera,
                                    bool cameraPermitted = false);
-    /// Stop local target publishing without ending the join.
+    /// Stop local target publishing without ending the join. Terminal for
+    /// release: a later same-token release is refused and publishes
+    /// nothing; the fence stays held until fail or teardown.
     bool stopHandoffTargetPublishing(quint64 token);
     /// The target join is over: ordinary publishing continues.
     void completeHandoffTargetJoin(quint64 token);
@@ -910,6 +912,7 @@ private:
     bool m_targetPendingPriorCamera = false;
     bool m_targetPendingCameraPermitted = false;
     bool m_targetReleasePending = false;
+    bool m_targetStopped = false;
     bool m_targetTransportReady = false;
     std::function<quint64()> m_handoffQuiesceHookForTest;
     void startRetraction(const QString &roomId, const QString &delayId,
