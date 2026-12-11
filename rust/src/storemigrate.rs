@@ -6,6 +6,8 @@
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -290,6 +292,121 @@ pub(crate) fn write_journal(root: &Path, journal: &Journal) -> Result<(), Refuse
     parent.sync_all().map_err(|_| Refuse::Io)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WorkKind {
+    Send,
+    Upload,
+    Export,
+    Call,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RefuseWork {
+    Maintenance,
+    LiveCall,
+    AlreadyMaintenance,
+    NotMaintenance,
+}
+
+#[derive(Default)]
+pub(crate) struct MaintenanceAdmission {
+    maintenance: bool,
+    in_flight: Vec<(WorkKind, String)>,
+}
+
+impl MaintenanceAdmission {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    pub(crate) fn maintenance(&self) -> bool {
+        self.maintenance
+    }
+
+    pub(crate) fn active_call(&self) -> bool {
+        self.in_flight.iter().any(|(kind, _)| *kind == WorkKind::Call)
+    }
+
+    pub(crate) fn begin(&mut self) -> Result<(), RefuseWork> {
+        if self.maintenance {
+            return Err(RefuseWork::AlreadyMaintenance);
+        }
+        if self.active_call() {
+            return Err(RefuseWork::LiveCall);
+        }
+        self.maintenance = true;
+        Ok(())
+    }
+
+    pub(crate) fn admit(&mut self, kind: WorkKind, token: &str) -> Result<(), RefuseWork> {
+        if self.maintenance {
+            return Err(RefuseWork::Maintenance);
+        }
+        self.in_flight.push((kind, token.to_owned()));
+        Ok(())
+    }
+
+    pub(crate) fn settle(&mut self, kind: WorkKind, token: &str) -> bool {
+        let Some(position) = self
+            .in_flight
+            .iter()
+            .position(|(known_kind, known_token)| *known_kind == kind && known_token == token)
+        else {
+            return false;
+        };
+        self.in_flight.remove(position);
+        true
+    }
+
+    pub(crate) fn unsettled(&self) -> &[(WorkKind, String)] {
+        &self.in_flight
+    }
+
+    pub(crate) fn abort(&mut self) -> bool {
+        let was = self.maintenance;
+        self.maintenance = false;
+        was
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum QuiesceRefuse {
+    NotMaintenance,
+    Unsettled,
+    TimedOutNotClosed,
+    ReserveRefused(u64),
+    InvalidPath,
+}
+
+pub(crate) fn quiesce_and_reserve(
+    admission: &mut MaintenanceAdmission,
+    store_path: &Path,
+    owner_serial: u64,
+    probes: &[Arc<crate::storeclose::StoreProbe>],
+    budget: Duration,
+) -> Result<crate::storeclose::Reservation, QuiesceRefuse> {
+    if !admission.maintenance() {
+        return Err(QuiesceRefuse::NotMaintenance);
+    }
+    if !admission.unsettled().is_empty() {
+        return Err(QuiesceRefuse::Unsettled);
+    }
+    let released =
+        crate::storeclose::wait_released(probes, budget, crate::storeclose::RuntimeShutdown::Completed);
+    if !released.closed {
+        admission.abort();
+        return Err(QuiesceRefuse::TimedOutNotClosed);
+    }
+    let id = crate::storeclose::path_id(store_path).map_err(|_| {
+        admission.abort();
+        QuiesceRefuse::InvalidPath
+    })?;
+    crate::storeclose::reserve(id, owner_serial).map_err(|holder| {
+        admission.abort();
+        QuiesceRefuse::ReserveRefused(holder)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -435,6 +552,127 @@ mod tests {
         write_journal(&dir, &j).unwrap();
         assert_eq!(load_journal(&dir), Ok(Some(j)));
         assert_eq!(load_journal(&dir).unwrap().unwrap().phase, Phase::Verified);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_live_call_blocks_maintenance_without_enabling_it() {
+        let mut admission = MaintenanceAdmission::new();
+        admission.admit(WorkKind::Call, "call-1").unwrap();
+        assert_eq!(admission.begin(), Err(RefuseWork::LiveCall));
+        assert!(!admission.maintenance());
+        assert!(admission.settle(WorkKind::Call, "call-1"));
+        admission.begin().unwrap();
+        assert_eq!(admission.admit(WorkKind::Send, "txn-1"), Err(RefuseWork::Maintenance));
+        assert_eq!(admission.begin(), Err(RefuseWork::AlreadyMaintenance));
+    }
+
+    #[test]
+    fn unsettled_work_blocks_quiesce_and_survives_an_aborted_migration() {
+        let mut admission = MaintenanceAdmission::new();
+        admission.admit(WorkKind::Send, "txn-1").unwrap();
+        admission.admit(WorkKind::Upload, "upload-1").unwrap();
+        admission.begin().unwrap();
+        let dir = scratch("quiesce-unsettled");
+        assert_eq!(
+            admission.unsettled(),
+            [(WorkKind::Send, "txn-1".to_owned()), (WorkKind::Upload, "upload-1".to_owned())].as_slice()
+        );
+        assert_eq!(
+            quiesce_and_reserve(&mut admission, &dir, 51, &[], Duration::from_millis(10)),
+            Err(QuiesceRefuse::Unsettled)
+        );
+        assert!(admission.maintenance(), "an unsettled refusal keeps the wait explicit");
+        assert!(admission.abort());
+        admission.admit(WorkKind::Send, "txn-2").unwrap();
+        assert_eq!(admission.unsettled().len(), 3, "queued work stays owned, never discarded");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_stale_settle_cannot_restart_work_during_maintenance() {
+        let mut admission = MaintenanceAdmission::new();
+        admission.admit(WorkKind::Send, "txn-1").unwrap();
+        admission.begin().unwrap();
+        assert!(!admission.settle(WorkKind::Send, "txn-ghost"));
+        assert!(!admission.settle(WorkKind::Upload, "txn-1"));
+        assert_eq!(admission.admit(WorkKind::Send, "txn-2"), Err(RefuseWork::Maintenance));
+        assert!(admission.settle(WorkKind::Send, "txn-1"));
+        assert_eq!(admission.admit(WorkKind::Send, "txn-2"), Err(RefuseWork::Maintenance));
+    }
+
+    #[test]
+    fn quiesce_reserves_only_after_the_last_owner_releases() {
+        let dir = scratch("quiesce-released");
+        let store = Arc::new(());
+        let mut probe = crate::storeclose::StoreProbe::default();
+        probe.store("state", &store);
+        let probes = [Arc::new(probe)];
+        let mut admission = MaintenanceAdmission::new();
+        admission.begin().unwrap();
+        let dropper = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(30));
+            drop(store);
+        });
+        let reservation = quiesce_and_reserve(
+            &mut admission,
+            &dir,
+            61,
+            &probes,
+            Duration::from_secs(5),
+        )
+        .expect("a delayed release inside the budget closes the store");
+        dropper.join().unwrap();
+        let id = crate::storeclose::path_id(&dir).unwrap();
+        assert_eq!(crate::storeclose::reserve(id.clone(), 62).unwrap_err(), 61);
+        drop(reservation);
+        assert!(crate::storeclose::reserve(id, 62).is_ok());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_timed_out_quiesce_restores_admission_and_holds_no_reservation() {
+        let dir = scratch("quiesce-timeout");
+        let store = Arc::new(());
+        let mut probe = crate::storeclose::StoreProbe::default();
+        probe.store("crypto", &store);
+        let probes = [Arc::new(probe)];
+        let mut admission = MaintenanceAdmission::new();
+        admission.admit(WorkKind::Send, "txn-1").unwrap();
+        admission.settle(WorkKind::Send, "txn-1");
+        admission.begin().unwrap();
+        assert_eq!(
+            quiesce_and_reserve(&mut admission, &dir, 71, &probes, Duration::from_millis(20)),
+            Err(QuiesceRefuse::TimedOutNotClosed)
+        );
+        assert!(!admission.maintenance(), "ordinary admission is restored");
+        admission.admit(WorkKind::Send, "txn-2").unwrap();
+        drop(store);
+        assert!(
+            crate::storeclose::reserve(crate::storeclose::path_id(&dir).unwrap(), 72).is_ok(),
+            "no reservation survives a refused quiesce"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_concurrent_second_client_refuses_the_reservation() {
+        let dir = scratch("quiesce-second-client");
+        let id = crate::storeclose::path_id(&dir).unwrap();
+        let first = crate::storeclose::reserve(id.clone(), 81).unwrap();
+        let mut probe = crate::storeclose::StoreProbe::default();
+        probe.hold_reservation(first);
+        let held_store = Arc::new(());
+        probe.store("state", &held_store);
+        crate::storeclose::register(&dir, probe);
+        let mut admission = MaintenanceAdmission::new();
+        admission.begin().unwrap();
+        assert_eq!(
+            quiesce_and_reserve(&mut admission, &dir, 82, &[], Duration::from_millis(10)),
+            Err(QuiesceRefuse::ReserveRefused(81))
+        );
+        assert!(!admission.maintenance());
+        drop(held_store);
         let _ = fs::remove_dir_all(&dir);
     }
 }

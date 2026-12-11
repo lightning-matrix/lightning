@@ -667,4 +667,27 @@ mod tests {
         drop(theirs);
         assert!(snapshot(&path, 1).is_empty());
     }
+
+    #[test]
+    fn a_timed_out_shutdown_with_live_probes_never_counts_as_closed() {
+        let store = Arc::new(());
+        let mut probe = StoreProbe::default();
+        probe.store("state", &store);
+        let probe = Arc::new(probe);
+        let released = wait_released(
+            &[Arc::clone(&probe)],
+            Duration::from_millis(20),
+            RuntimeShutdown::TimedOut,
+        );
+        assert!(!released.closed);
+        assert_eq!(released.still_open, vec!["state"]);
+        drop(store);
+        let released = wait_released(
+            &[probe],
+            Duration::from_millis(20),
+            RuntimeShutdown::TimedOut,
+        );
+        assert!(!released.closed, "dead probes do not redeem a timed-out shutdown");
+        assert!(released.still_open.is_empty());
+    }
 }
