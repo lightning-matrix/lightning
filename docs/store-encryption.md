@@ -746,6 +746,22 @@ protection.
     state is `ProtectedWithPlaintextRollbackCopy`. Cleanup failure reports the
     remaining plaintext. No secure erase.
 
+### 7.4 Migration rehearsal evidence (PJ-EHM-25)
+
+Deterministic, no-network rehearsal (`custody` chain tests): a two-device
+encrypted fixture with a queued offline attachment is quiesced, copied
+through the adapter into `gen-2`, verified offline (identity, cross-signing,
+session fingerprints, queue transaction IDs and attachment digests all
+compared), activated, reopened through the normal store open path with the
+file keys delivered after the fact, and the inventoried legacy files are
+then removed with the journal reaching `Complete`. Reopening without the
+delivered keys, or with a wrong file key, refuses.
+
+Still **NOT TESTED** live: a packaged build migrating a real account on a
+real homeserver (OS-keyring and keyringless-vault routes), exactly-once
+delivery of the queued attachment after reconnect, and restart unlock on a
+real desktop session. No live row is claimed by the rehearsal above.
+
 ## 8. Persistent store inventory
 
 Every row comes from the storage chain's ownership inventory (rel-1
