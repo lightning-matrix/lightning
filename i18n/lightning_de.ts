@@ -5091,7 +5091,7 @@ EXIF-Ausrichtung: %4</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+34"/>
         <source>Requested a fresh call membership for %1; waiting for their media to resume</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5121,12 +5121,12 @@ EXIF-Ausrichtung: %4</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-15"/>
         <source>Leave and rejoin the call to fix %1&apos;s audio</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+47"/>
         <source>Participant</source>
         <translation>Teilnehmer</translation>
     </message>
@@ -16010,7 +16010,7 @@ Abmelden und erneut Anmelden ist die einzige Lösung.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+132"/>
+        <location line="+138"/>
         <source>The GIF could not be sent.</source>
         <translation>Das GIF konnte nicht gesendet werden.</translation>
     </message>
@@ -27259,12 +27259,12 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <location line="+7"/>
         <location line="+10"/>
         <location line="+51"/>
-        <location line="+3283"/>
+        <location line="+3286"/>
         <source>Lightning could not completely reset the local session for this account. Check the application logs and filesystem permissions, then try again.</source>
         <translation>Lightning konnte die lokale Sitzung dieses Kontos nicht vollständig zurücksetzen. Prüfe die Anwendungsprotokolle und die Dateisystemberechtigungen und versuche es dann erneut.</translation>
     </message>
     <message>
-        <location line="-3297"/>
+        <location line="-3300"/>
         <source>Local Lightning session rebuilt. The previous encryption store was moved aside, not deleted, and is still in this account&apos;s data directory. You can sign in again.</source>
         <translation>Lokale Lightning-Sitzung neu aufgebaut. Der vorherige Verschlüsselungsspeicher wurde beiseitegelegt, nicht gelöscht, und liegt weiterhin im Datenverzeichnis dieses Kontos. Du kannst dich erneut anmelden.</translation>
     </message>
@@ -27277,7 +27277,7 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <location line="+196"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6113"/>
+        <location line="+6116"/>
         <location line="+69"/>
         <location line="+13"/>
         <location line="+48"/>
@@ -27287,22 +27287,22 @@ Diese Verknüpfungen bleiben im Raumstatus erhalten. Öffne den Nachfolger über
         <translation>Nicht angemeldet.</translation>
     </message>
     <message>
-        <location line="-6525"/>
+        <location line="-6528"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6332"/>
+        <location line="+6335"/>
         <source>Unknown room: %1</source>
         <translation>Unbekannter Raum: %1</translation>
     </message>
     <message>
-        <location line="-6527"/>
+        <location line="-6530"/>
         <location line="+57"/>
         <location line="+142"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
         <translation>An verschlüsselte Räume kann noch nicht gesendet werden: Das verschlüsselte Senden des Rust-SDK ist nicht verifiziert.</translation>
     </message>
     <message>
-        <location line="+877"/>
+        <location line="+880"/>
         <location line="+3774"/>
         <location line="+97"/>
         <source>The sticker could not be sent.</source>
@@ -35554,7 +35554,7 @@ Hinweis: Der Import von Schlüsseln verifiziert diese Sitzung nicht.</translatio
 <context>
     <name>SfuCallController</name>
     <message>
-        <location filename="../src/calls/SfuCallController.cpp" line="+702"/>
+        <location filename="../src/calls/SfuCallController.cpp" line="+703"/>
         <source>Screen sharing permission was denied. Check your desktop’s privacy settings, then try sharing again.</source>
         <translation>Die Berechtigung zur Bildschirmfreigabe wurde verweigert. Prüfe die Datenschutzeinstellungen deines Desktops und versuche dann erneut, zu teilen.</translation>
     </message>
@@ -35729,13 +35729,13 @@ Hinweis: Der Import von Schlüsseln verifiziert diese Sitzung nicht.</translatio
     </message>
     <message>
         <location line="+8"/>
-        <location line="+482"/>
+        <location line="+499"/>
         <location line="+370"/>
         <source>Couldn&apos;t connect to the call.</source>
         <translation>Verbindung zum Anruf konnte nicht hergestellt werden.</translation>
     </message>
     <message>
-        <location line="-850"/>
+        <location line="-867"/>
         <source>The calling service is having trouble.</source>
         <translation>Der Anrufdienst hat Probleme.</translation>
     </message>
@@ -35878,7 +35878,7 @@ Hinweis: Der Import von Schlüsseln verifiziert diese Sitzung nicht.</translatio
         <translation>Du konntest im Anruf nicht angekündigt werden.</translation>
     </message>
     <message>
-        <location line="+174"/>
+        <location line="+191"/>
         <source>Calling isn&apos;t available on this homeserver.</source>
         <translation>Anrufe sind auf diesem Homeserver nicht verfügbar.</translation>
     </message>
@@ -35898,7 +35898,7 @@ Hinweis: Der Import von Schlüsseln verifiziert diese Sitzung nicht.</translatio
         <translation>Anruf-Audio gestoppt: Die Tonausgabe dieses Computers wurde getrennt. Es läuft weiter, sobald wieder eine Ausgabe verfügbar ist; falls nicht, verlasse den Anruf und tritt erneut bei.</translation>
     </message>
     <message>
-        <location line="+3513"/>
+        <location line="+3491"/>
         <source>Screen-share sound is off: this package lacks the audio capture plugins it needs.</source>
         <translation>Der Ton der Bildschirmfreigabe ist aus: Diesem Paket fehlen die nötigen Audioaufnahme-Plugins.</translation>
     </message>
@@ -35973,7 +35973,7 @@ Hinweis: Der Import von Schlüsseln verifiziert diese Sitzung nicht.</translatio
         <translation>Der Anruf wurde abgelehnt.</translation>
     </message>
     <message>
-        <location line="+543"/>
+        <location line="+544"/>
         <location line="+141"/>
         <location line="+5"/>
         <location line="+7"/>
@@ -40085,7 +40085,7 @@ Vorgeschlagene Zielgruppe
 <context>
     <name>StickerPackManager</name>
     <message>
-        <location filename="../src/stickers/StickerPackManager.cpp" line="+1479"/>
+        <location filename="../src/stickers/StickerPackManager.cpp" line="+1483"/>
         <source>Enter a name.</source>
         <translation>Gib einen Namen ein.</translation>
     </message>
