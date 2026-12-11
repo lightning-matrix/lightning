@@ -978,6 +978,8 @@ Rectangle {
         property var readers: []
         property int totalOthers: 0
         property string eventId: ""
+        property real lastCloseMs: 0
+        property string lastClosedEventId: ""
         readonly property int unnamed:
             Math.max(0, totalOthers - readers.length)
         modal: false
@@ -987,7 +989,11 @@ Rectangle {
         padding: AppTheme.spacing12
         preferAbove: true
         onOpened: timeline.claimTransientInteraction("readers")
-        onClosed: timeline.releaseTransientInteraction("readers")
+        onClosed: {
+            lastCloseMs = Date.now()
+            lastClosedEventId = eventId
+            timeline.releaseTransientInteraction("readers")
+        }
         width: Math.min(280, maxWidth)
         height: {
             var want = (contentItem ? contentItem.implicitHeight : 0)
@@ -4154,6 +4160,10 @@ Rectangle {
                 property var closeReceiptList: function() {
                     receiptListPopover.close()
                 }
+                property var receiptListCloseInfo: function() {
+                    return { eventId: receiptListPopover.lastClosedEventId,
+                             ms: receiptListPopover.lastCloseMs }
+                }
 
                 property var beginReplyForEvent: function(eventId) {
                     if (!eventId || eventId.length === 0) return
@@ -6330,6 +6340,7 @@ Rectangle {
                 openReceiptList: timeline.openReceiptList
                 receiptListOpenForEvent: timeline.receiptListOpenForEvent
                 closeReceiptList: timeline.closeReceiptList
+                receiptListCloseInfo: timeline.receiptListCloseInfo
                 closeTransientRowSurfaces: timeline.closeTransientRowSurfaces
             }
         }

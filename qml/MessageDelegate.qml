@@ -4071,21 +4071,30 @@ Item {
                         readReceiptStrip.totalOthers, Qt.point(p.x, p.y),
                         model.eventId || "")
                 }
-                // Recorded at press time: a press outside the non-modal list
-                // popover already closes it before the tap is delivered.
-                property bool listOpenAtPress: false
+                // Press time lets toggleList tell a press-outside close from an older one.
+                property real pressMs: 0
                 function notePress() {
-                    var tv = root.timelineView
-                    listOpenAtPress = !!(tv && tv.receiptListOpenForEvent
-                                         && tv.receiptListOpenForEvent(
-                                                model.eventId || ""))
+                    pressMs = Date.now()
                 }
                 function toggleList(from) {
                     var tv = root.timelineView
-                    if (listOpenAtPress && tv && tv.closeReceiptList) {
-                        tv.closeReceiptList()
+                    var eid = model.eventId || ""
+                    if (tv && tv.receiptListOpenForEvent
+                            && tv.receiptListOpenForEvent(eid)) {
+                        if (tv.closeReceiptList)
+                            tv.closeReceiptList()
+                        pressMs = 0
                         return
                     }
+                    if (tv && tv.receiptListCloseInfo) {
+                        var ci = tv.receiptListCloseInfo()
+                        if (ci && ci.eventId === eid && pressMs > 0
+                                && ci.ms >= pressMs - 2) {
+                            pressMs = 0
+                            return
+                        }
+                    }
+                    pressMs = 0
                     openList(from)
                 }
                 function openProfileFor(item, reader) {
