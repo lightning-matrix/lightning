@@ -1,3 +1,4 @@
+#include <QAbstractListModel>
 #include <QFile>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -55,6 +56,30 @@ private:
     bool m_complete = false;
 };
 
+class FakeRoomsModel : public QAbstractListModel
+{
+    Q_OBJECT
+
+public:
+    int rowCount(const QModelIndex &) const override { return 1; }
+    QVariant data(const QModelIndex &, int role) const override
+    {
+        if (role == RoomIdRole)
+            return QStringLiteral("!room1:test");
+        if (role == NameRole)
+            return QStringLiteral("Room One");
+        return {};
+    }
+    QHash<int, QByteArray> roleNames() const override
+    {
+        return { { RoomIdRole, QByteArrayLiteral("roomId") },
+                 { NameRole, QByteArrayLiteral("name") } };
+    }
+
+private:
+    enum Roles { RoomIdRole = Qt::UserRole + 1, NameRole };
+};
+
 class FakeApp : public QObject
 {
     Q_OBJECT
@@ -64,15 +89,19 @@ class FakeApp : public QObject
 public:
     explicit FakeApp(FakeExporter *exporter) : m_exporter(exporter) {}
     QObject *archiveExport() const { return m_exporter; }
-    QObject *allRooms() const { return nullptr; }
+    QObject *allRooms() const { return m_allRooms; }
+    void setAllRoomsModel(QObject *model) { m_allRooms = model; }
     Q_INVOKABLE QString defaultFileDialogFolder() const { return {}; }
     Q_INVOKABLE QString startArchiveExport(const QUrl &, const QString &passphrase,
                                            bool includeMedia, int mediaBudgetMb,
                                            bool overwriteConsent, bool allRoomsValue,
-                                           const QVariantList &, int rangeMode, int)
+                                           const QVariantList &roomIds, int rangeMode, int)
     {
-        starts.append({ passphrase, includeMedia, mediaBudgetMb, overwriteConsent,
-                        allRoomsValue, rangeMode });
+        Start start{ passphrase, includeMedia, mediaBudgetMb, overwriteConsent,
+                     allRoomsValue, rangeMode };
+        for (const QVariant &id : roomIds)
+            start.selectedRoomIds.append(id.toString());
+        starts.append(start);
         return {};
     }
 
@@ -83,11 +112,13 @@ public:
         bool overwriteConsent = false;
         bool allRooms = true;
         int rangeMode = 1;
+        QStringList selectedRoomIds;
     };
     QList<Start> starts;
 
 private:
     FakeExporter *m_exporter;
+    QObject *m_allRooms = nullptr;
 };
 
 const char *kDialogWindow = R"(
@@ -235,9 +266,11 @@ private Q_SLOTS:
         QObject *media = root->findChild<QObject *>(QStringLiteral("archiveExportMediaCheck"));
         QObject *pass = root->findChild<QObject *>(QStringLiteral("archiveExportPassphraseField"));
         QObject *progress = root->findChild<QObject *>(QStringLiteral("archiveExportProgressRow"));
-        QVERIFY(media && pass && progress);
+        QObject *roomList = root->findChild<QObject *>(QStringLiteral("archiveExportRoomList"));
+        QVERIFY(media && pass && progress && roomList);
         QTRY_VERIFY(!media->property("enabled").toBool());
         QVERIFY(!pass->property("enabled").toBool());
+        QTRY_VERIFY(!roomList->property("enabled").toBool());
         QTRY_VERIFY(progress->property("visible").toBool());
     }
 
@@ -267,6 +300,125 @@ private Q_SLOTS:
         const QString text = summary->property("text").toString();
         QVERIFY2(text.contains(QStringLiteral("2 media omitted")), qPrintable(text));
         QVERIFY2(text.contains(QStringLiteral("1 media failed")), qPrintable(text));
+    }
+
+    void mediaBudgetBoundariesGateStart()
+    {
+        FakeExporter exporter;
+        FakeApp app(&exporter);
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty(QStringLiteral("app"), &app);
+        QObject *root = loadDialog(engine);
+        QVERIFY(root);
+        QVERIFY(root->setProperty("target", QUrl(QStringLiteral("file:///tmp/a.age"))));
+        QVERIFY(root->setProperty("includeMedia", true));
+        QObject *pass = root->findChild<QObject *>(QStringLiteral("archiveExportPassphraseField"));
+        QObject *confirm = root->findChild<QObject *>(QStringLiteral("archiveExportConfirmField"));
+        QObject *budget = root->findChild<QObject *>(QStringLiteral("archiveExportBudgetField"));
+        QObject *start = root->findChild<QObject *>(QStringLiteral("archiveExportStartButton"));
+        QVERIFY(pass && confirm && budget && start);
+        QVERIFY(pass->setProperty("text", QStringLiteral("archive-pass-1")));
+        QVERIFY(confirm->setProperty("text", QStringLiteral("archive-pass-1")));
+
+        for (const QString &bad : { QStringLiteral("0"), QStringLiteral("2049"),
+                                    QStringLiteral("") }) {
+            QVERIFY(budget->setProperty("text", bad));
+            QTRY_VERIFY(!start->property("enabled").toBool());
+        }
+        QVERIFY(budget->setProperty("text", QStringLiteral("1024")));
+        QTRY_VERIFY(start->property("enabled").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(root, "startExport"));
+        QCOMPARE(app.starts.size(), 1);
+        QVERIFY(app.starts.first().includeMedia);
+        QCOMPARE(app.starts.first().mediaBudgetMb, 1024);
+    }
+
+    void replaceConsentRecordedBothWays()
+    {
+        FakeExporter exporter;
+        FakeApp app(&exporter);
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty(QStringLiteral("app"), &app);
+        QObject *root = loadDialog(engine);
+        QVERIFY(root);
+        QVERIFY(root->setProperty("target", QUrl(QStringLiteral("file:///tmp/a.age"))));
+        QObject *pass = root->findChild<QObject *>(QStringLiteral("archiveExportPassphraseField"));
+        QObject *confirm = root->findChild<QObject *>(QStringLiteral("archiveExportConfirmField"));
+        QVERIFY(pass && confirm);
+
+        QVERIFY(pass->setProperty("text", QStringLiteral("archive-pass-1")));
+        QVERIFY(confirm->setProperty("text", QStringLiteral("archive-pass-1")));
+        QVERIFY(QMetaObject::invokeMethod(root, "startExport"));
+        QCOMPARE(app.starts.size(), 1);
+        QVERIFY(!app.starts.first().overwriteConsent);
+
+        QVERIFY(pass->setProperty("text", QStringLiteral("archive-pass-1")));
+        QVERIFY(confirm->setProperty("text", QStringLiteral("archive-pass-1")));
+        QVERIFY(root->setProperty("replaceConsent", true));
+        QVERIFY(QMetaObject::invokeMethod(root, "startExport"));
+        QCOMPARE(app.starts.size(), 2);
+        QVERIFY(app.starts.last().overwriteConsent);
+    }
+
+    void cancelButtonAndCloseWhileBusyCancelExport()
+    {
+        FakeExporter exporter;
+        FakeApp app(&exporter);
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty(QStringLiteral("app"), &app);
+        QObject *root = loadDialog(engine);
+        QVERIFY(root);
+        exporter.setBusy(true);
+
+        QObject *cancel = root->findChild<QObject *>(QStringLiteral("archiveExportCancelButton"));
+        QVERIFY(cancel);
+        QTRY_VERIFY(cancel->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(cancel, "click"));
+        QCOMPARE(exporter.cancels, 1);
+
+        QObject *close = root->findChild<QObject *>(QStringLiteral("archiveExportCloseButton"));
+        QVERIFY(close);
+        QVERIFY(QMetaObject::invokeMethod(close, "click"));
+        QTRY_COMPARE(exporter.cancels, 2);
+    }
+
+    void roomPickerSelectionReachesStart()
+    {
+        FakeExporter exporter;
+        FakeApp app(&exporter);
+        FakeRoomsModel rooms;
+        app.setAllRoomsModel(&rooms);
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty(QStringLiteral("app"), &app);
+        QObject *root = loadDialog(engine);
+        QVERIFY(root);
+
+        QVERIFY(root->setProperty("allRooms", false));
+        QObject *roomList = root->findChild<QObject *>(QStringLiteral("archiveExportRoomList"));
+        QVERIFY(roomList);
+        QTRY_VERIFY(roomList->property("visible").toBool());
+        QVERIFY(roomList->property("enabled").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(root, "toggleRoom",
+                                          Q_ARG(QVariant, QStringLiteral("!room1:test")),
+                                          Q_ARG(QVariant, QStringLiteral("Room One"))));
+        QVariant selected;
+        QVERIFY(QMetaObject::invokeMethod(root, "selectedRoomIds",
+                                          Q_RETURN_ARG(QVariant, selected)));
+        QCOMPARE(selected.toStringList(), QStringList({ QStringLiteral("!room1:test") }));
+
+        QVERIFY(root->setProperty("target", QUrl(QStringLiteral("file:///tmp/a.age"))));
+        QObject *pass = root->findChild<QObject *>(QStringLiteral("archiveExportPassphraseField"));
+        QObject *confirm = root->findChild<QObject *>(QStringLiteral("archiveExportConfirmField"));
+        QVERIFY(pass && confirm);
+        QVERIFY(pass->setProperty("text", QStringLiteral("archive-pass-1")));
+        QVERIFY(confirm->setProperty("text", QStringLiteral("archive-pass-1")));
+        QVERIFY(QMetaObject::invokeMethod(root, "startExport"));
+        QCOMPARE(app.starts.size(), 1);
+        QVERIFY(!app.starts.first().allRooms);
+        QCOMPARE(app.starts.first().selectedRoomIds,
+                 QStringList({ QStringLiteral("!room1:test") }));
     }
 
     void dialogNeverBindsAVaultCredential()

@@ -216,6 +216,7 @@ AppDialog {
         }
         ListView {
             objectName: "archiveExportRoomList"
+            enabled: !root.busy
             Layout.fillWidth: true
             Layout.preferredHeight: Math.min(contentHeight, 160)
             visible: !root.allRooms

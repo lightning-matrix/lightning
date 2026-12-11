@@ -10261,45 +10261,6 @@ Item {
                             Layout.fillWidth: true
                         }
 
-                        SettingsCard {
-                            objectName: "offlineArchiveCard"
-                            Layout.fillWidth: true
-                            ColumnLayout {
-                                width: parent.width
-                                spacing: AppTheme.spacing8
-                                Label {
-                                    text: qsTr("Offline archive")
-                                    color: AppTheme.stormTextSecondary
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    font.weight: AppTheme.weightStrong
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    textFormat: Text.PlainText
-                                    color: AppTheme.stormTextMuted
-                                    font.pixelSize: AppTheme.textMeta
-                                    text: qsTr("One encrypted file holding the "
-                                               + "selected rooms' messages, to open "
-                                               + "later without signing in. Different "
-                                               + "from the recovery bundle above: that "
-                                               + "holds room keys only, no message text.")
-                                }
-                                AppButton {
-                                    objectName: "offlineArchiveExportButton"
-                                    storm: true
-                                    Layout.alignment: Qt.AlignLeft
-                                    text: qsTr("Export offline archive…")
-                                    Accessible.name: qsTr("Export offline archive")
-                                    onClicked: archiveExportDialog.openExport()
-                                }
-                            }
-                        }
-
-                        ArchiveExportDialog {
-                            id: archiveExportDialog
-                            objectName: "archiveExportDialogHost"
-                        }
                         }
                     }
 
@@ -12255,6 +12216,46 @@ Item {
                         }
 
                         SettingsRecoveryBundleCard {}
+
+                        SettingsCard {
+                            objectName: "offlineArchiveCard"
+                            Layout.fillWidth: true
+                            ColumnLayout {
+                                width: parent.width
+                                spacing: AppTheme.spacing8
+                                Label {
+                                    text: qsTr("Offline archive")
+                                    color: AppTheme.stormTextSecondary
+                                    font.pixelSize: AppTheme.settingsOptionSize
+                                    font.weight: AppTheme.weightStrong
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    textFormat: Text.PlainText
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.textMeta
+                                    text: qsTr("One encrypted file holding the "
+                                               + "selected rooms' messages, to open "
+                                               + "later without signing in. Different "
+                                               + "from the recovery bundle above: that "
+                                               + "holds room keys only, no message text.")
+                                }
+                                AppButton {
+                                    objectName: "offlineArchiveExportButton"
+                                    storm: true
+                                    Layout.alignment: Qt.AlignLeft
+                                    text: qsTr("Export offline archive…")
+                                    Accessible.name: qsTr("Export offline archive")
+                                    onClicked: archiveExportDialog.openExport()
+                                }
+                            }
+                        }
+
+                        ArchiveExportDialog {
+                            id: archiveExportDialog
+                            objectName: "archiveExportDialogHost"
+                        }
 
                         SettingsCard {
                             visible: app.backendName === "rust"

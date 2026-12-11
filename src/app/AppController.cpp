@@ -8779,14 +8779,15 @@ QString AppController::startArchiveExport(const QUrl &fileUrl,
         byId.insert(info.id, info);
     if (allRooms) {
         for (const RoomInfo &info : m_client->rooms()) {
-            if (info.membership == RoomInfo::Joined)
+            if (info.membership == RoomInfo::Joined && !info.isSpace)
                 request.rooms.append({ info.id, info.name });
         }
     } else {
         for (const QVariant &value : selectedRoomIds) {
             const QString roomId = value.toString();
             const auto found = byId.constFind(roomId);
-            if (found == byId.constEnd())
+            if (found == byId.constEnd() || found->membership != RoomInfo::Joined
+                || found->isSpace)
                 return tr("One of the selected rooms is no longer available.");
             request.rooms.append({ roomId, found->name });
         }
