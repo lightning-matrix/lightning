@@ -146,6 +146,8 @@ Item {
     readonly property string _repairStatusText: {
         if (root._repairBlockReason === "focus")
             return qsTr("Leave and rejoin the call to fix %1's audio").arg(root._label)
+        if (root._repairBlockReason === "limit")
+            return qsTr("No more call-audio repair attempts in this call")
         if (root._repairState === "requested")
             return qsTr("Requested a fresh call membership for %1; waiting "
                         + "for their media to resume").arg(root._label)
@@ -157,8 +159,6 @@ Item {
         if (root._repairState === "failed")
             return qsTr("Couldn't request a fresh call key for %1").arg(root._label)
         if (root.mediaBlockReason === "missing_key") {
-            if (root._repairBlockReason === "limit")
-                return qsTr("No more call-audio repair attempts in this call")
             if (root._repairBlockReason === "cooldown")
                 return qsTr("Wait a minute before trying to fix %1's audio again").arg(root._label)
         }

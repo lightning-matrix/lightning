@@ -7538,6 +7538,16 @@ Item {
         QVERIFY2(status(aliceTile).contains(QStringLiteral("recovered")),
                  qPrintable(status(aliceTile)));
         QVERIFY(!aliceButton->property("visible").toBool());
+
+        stub.callStub()->setKeyRepair(QStringLiteral("alice-id"),
+                                      QStringLiteral("requested"), false,
+                                      QStringLiteral("limit"));
+        aliceTile->setProperty("mediaBlockReason",
+                               QStringLiteral("missing_key"));
+        settle();
+        QVERIFY2(status(aliceTile).contains(
+                     QStringLiteral("No more call-audio repair attempts")),
+                 qPrintable(status(aliceTile)));
     }
 
     void theSdkTrustRefusalReachesOnlyTheAffectedTile()
