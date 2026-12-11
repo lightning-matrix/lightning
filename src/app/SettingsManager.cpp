@@ -207,30 +207,6 @@ constexpr auto kDeviceId            = "session/deviceId";
 constexpr auto kSyncToken           = "session/syncToken";
 
 constexpr auto kAccountsGroup       = "accounts";
-
-namespace {
-
-QString roomShortcutsKey(const QString &slug, const char *sub)
-{
-    return QLatin1String(kAccountsGroup) + QLatin1Char('/') + slug
-        + QLatin1String(kShortcutsGroup) + QLatin1Char('/') + sub;
-}
-
-QVariantMap roomShortcutMapIn(QSettings *store, const QString &key)
-{
-    return store->contains(key) ? store->value(key).toMap() : QVariantMap{};
-}
-
-void roomShortcutMapOut(QSettings *store, const QString &key,
-                        const QVariantMap &map)
-{
-    if (map.isEmpty())
-        store->remove(key);
-    else
-        store->setValue(key, map);
-}
-
-} // namespace
 constexpr auto kPendingSignOutGroup = "pendingSignOut";
 constexpr auto kAppLockCleanupGroup = "security/appLockCleanup";
 constexpr auto kPendingSignInGroup = "pendingSignIn";
@@ -1389,11 +1365,8 @@ void SettingsManager::clearDemoAccounts()
     m_store->beginGroup(QLatin1String(kAccountsGroup));
     const QStringList groups = m_store->childGroups();
     m_store->endGroup();
-    for (const QString &slug : groups) {
-        m_store->remove(roomShortcutsKey(slug, "rooms/bindings"));
-        m_store->remove(roomShortcutsKey(slug, "rooms/names"));
+    for (const QString &slug : groups)
         m_store->remove(QLatin1String(kAccountsGroup) + QLatin1Char('/') + slug);
-    }
     m_store->remove(kActiveAccount);
     if (m_secretStore) {
         for (const QString &uid : ids)
@@ -6201,86 +6174,6 @@ void SettingsManager::clearShortcutSequence(const QString &actionId)
     m_store->remove(leaf);
 }
 
-QVariantMap SettingsManager::roomShortcutBindings() const
-{
-    const QString slug = slugForSavedAccount(activeAccountUserId());
-    if (slug.isEmpty())
-        return {};
-    return roomShortcutMapIn(m_store.get(),
-                             roomShortcutsKey(slug, "rooms/bindings"));
-}
-
-QVariantMap SettingsManager::roomShortcutNames() const
-{
-    const QString slug = slugForSavedAccount(activeAccountUserId());
-    if (slug.isEmpty())
-        return {};
-    return roomShortcutMapIn(m_store.get(),
-                             roomShortcutsKey(slug, "rooms/names"));
-}
-
-void SettingsManager::setRoomShortcut(const QString &roomId,
-                                      const QString &roomName,
-                                      const QString &portable)
-{
-    if (roomId.isEmpty())
-        return;
-    const QString slug = slugForSavedAccount(activeAccountUserId());
-    if (slug.isEmpty())
-        return;
-    QVariantMap bindings =
-        roomShortcutMapIn(m_store.get(), roomShortcutsKey(slug, "rooms/bindings"));
-    QVariantMap names =
-        roomShortcutMapIn(m_store.get(), roomShortcutsKey(slug, "rooms/names"));
-    if (portable.isEmpty()) {
-        bindings.remove(roomId);
-        names.remove(roomId);
-    } else {
-        bindings.insert(roomId, portable);
-        if (roomName.isEmpty())
-            names.remove(roomId);
-        else
-            names.insert(roomId, roomName);
-    }
-    roomShortcutMapOut(m_store.get(), roomShortcutsKey(slug, "rooms/bindings"),
-                       bindings);
-    roomShortcutMapOut(m_store.get(), roomShortcutsKey(slug, "rooms/names"), names);
-}
-
-void SettingsManager::setRoomShortcutName(const QString &roomId,
-                                          const QString &roomName)
-{
-    if (roomId.isEmpty())
-        return;
-    const QString slug = slugForSavedAccount(activeAccountUserId());
-    if (slug.isEmpty())
-        return;
-    if (!roomShortcutMapIn(m_store.get(), roomShortcutsKey(slug, "rooms/bindings"))
-             .contains(roomId))
-        return;
-    QVariantMap names =
-        roomShortcutMapIn(m_store.get(), roomShortcutsKey(slug, "rooms/names"));
-    if (roomName.isEmpty())
-        names.remove(roomId);
-    else
-        names.insert(roomId, roomName);
-    roomShortcutMapOut(m_store.get(), roomShortcutsKey(slug, "rooms/names"), names);
-}
-
-void SettingsManager::clearRoomShortcut(const QString &roomId)
-{
-    setRoomShortcut(roomId, QString(), QString());
-}
-
-void SettingsManager::clearAllRoomShortcuts()
-{
-    const QString slug = slugForSavedAccount(activeAccountUserId());
-    if (slug.isEmpty())
-        return;
-    m_store->remove(roomShortcutsKey(slug, "rooms/bindings"));
-    m_store->remove(roomShortcutsKey(slug, "rooms/names"));
-}
-
 int SettingsManager::textRenderingFromValue(const QVariant &stored)
 {
     bool ok = false;
@@ -7010,8 +6903,6 @@ bool SettingsManager::clearSessionForAccount(const QString &uid,
         recordedBackend = keyringBackendFor(recordUserId);
 
     if (!slug.isEmpty()) {
-        m_store->remove(roomShortcutsKey(slug, "rooms/bindings"));
-        m_store->remove(roomShortcutsKey(slug, "rooms/names"));
         m_store->beginGroup(QLatin1String(kAccountsGroup));
         m_store->remove(slug);
         m_store->endGroup();

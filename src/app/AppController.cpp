@@ -3811,13 +3811,9 @@ true, ringSeconds, acceptOffered,
                     m_panes->noteMembershipLoss(roomId, loss);
                 if (wasOpen)
                     closeCurrentRoomNoLongerIn(roomId);
-                else {
-                    if (m_voicePlayback->active()
-                        && m_voicePlayback->roomId() == roomId)
-                        m_voicePlayback->stop();
-                    if (m_shortcuts)
-                        m_shortcuts->removeRoomShortcut(roomId);
-                }
+                else if (m_voicePlayback->active()
+                         && m_voicePlayback->roomId() == roomId)
+                    m_voicePlayback->stop();
                 const QString notice =
                     lightning::rooms::membershipLostNotice(loss, roomName, wasOpen);
                 if (!notice.isEmpty())
@@ -7470,30 +7466,10 @@ void AppController::dismissStatusError()
     clearStatusError(false);
 }
 
-bool AppController::openRoomByShortcut(const QString &roomId)
-{
-    if (roomId.isEmpty() || !m_client)
-        return false;
-    const RoomInfo info = m_client->roomInfo(roomId);
-    if (info.id.isEmpty() || info.membership != RoomInfo::Joined)
-        return false;
-    openRoom(roomId);
-    return true;
-}
-
-void AppController::requestRoomShortcutCapture(const QString &roomId,
-                                               const QString &roomName)
-{
-    if (!roomId.isEmpty())
-        Q_EMIT roomShortcutCaptureRequested(roomId, roomName);
-}
-
 void AppController::closeCurrentRoomNoLongerIn(const QString &roomId)
 {
     if (roomId.isEmpty())
         return;
-    if (m_shortcuts)
-        m_shortcuts->removeRoomShortcut(roomId);
     if (m_voicePlayback && m_voicePlayback->active()
         && m_voicePlayback->roomId() == roomId)
         m_voicePlayback->stop();
@@ -10187,6 +10163,8 @@ void AppController::onLoginSucceeded()
         setCurrentRoomId(QString{});
         if (m_roomInfo)
             m_roomInfo->setRoomId(QString{});
+        if (m_shortcuts)
+            m_shortcuts->reload();
         if (m_mediaVisibility)
             m_mediaVisibility->reloadForAccount();
         if (m_moderation)
@@ -10217,8 +10195,6 @@ void AppController::onLoginSucceeded()
             });
         }
     }
-    if (m_shortcuts)
-        m_shortcuts->reload();
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
     updateAiAdmission();
 #endif
@@ -11182,8 +11158,6 @@ void AppController::failAccountSwitch(const QString &message)
         if (m_recoveryCenter)
             m_recoveryCenter->resetForAccount(m_settings->activeAccountUserId());
         clearCrossAccountCaches();
-        if (m_shortcuts)
-            m_shortcuts->reload();
         if (m_client->restoreSession())
             return;
     }
@@ -12395,8 +12369,6 @@ void AppController::finishFallbackRelease(const QString &fallback, int result)
         if (m_recoveryCenter)
             m_recoveryCenter->resetForAccount(m_settings->activeAccountUserId());
         clearCrossAccountCaches();
-        if (m_shortcuts)
-            m_shortcuts->reload();
         if (m_client->restoreSession())
             return;
     } else {

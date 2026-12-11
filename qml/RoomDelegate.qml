@@ -79,19 +79,6 @@ Item {
     readonly property bool needsAttention:
         model.membership === "invited" || model.membership === "knocked"
 
-    readonly property string roomShortcutSequence: {
-        if (typeof app === "undefined" || !app || !app.shortcuts)
-            return ""
-        app.shortcuts.bindingRevision
-        return root.roomId.length > 0
-               ? app.shortcuts.sequenceForRoom(root.roomId) : ""
-    }
-    ToolTip.text: root.roomShortcutSequence !== ""
-                  ? qsTr("Shortcut: %1").arg(app.shortcuts.displayText(root.roomShortcutSequence))
-                  : ""
-    ToolTip.visible: hover.hovered && root.roomShortcutSequence !== ""
-    ToolTip.delay: 600
-
     readonly property bool threadOnly:
         !root.muted && (model.threadUnreadKind || 0) > 0
     readonly property bool hasCountBadge:

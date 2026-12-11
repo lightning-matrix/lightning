@@ -121,19 +121,6 @@ public:
     Q_INVOKABLE QString resetToDefault(const QString &actionId);
     Q_INVOKABLE void resetAll();
 
-    // User-assigned open-this-room shortcuts, per account and with no default.
-    // An empty sequence removes the binding.
-    Q_INVOKABLE QString roomShortcutActionId(const QString &roomId) const;
-    Q_INVOKABLE bool isRoomShortcutAction(const QString &actionId) const;
-    Q_INVOKABLE QString sequenceForRoom(const QString &roomId) const;
-    Q_INVOKABLE QString roomShortcutName(const QString &roomId) const;
-    Q_INVOKABLE QString setRoomShortcut(const QString &roomId,
-                                        const QString &roomName,
-                                        const QString &sequence);
-    Q_INVOKABLE void removeRoomShortcut(const QString &roomId);
-    Q_INVOKABLE void setRoomShortcutName(const QString &roomId,
-                                         const QString &roomName);
-
     Q_INVOKABLE bool isReserved(const QString &sequence) const;
     Q_INVOKABLE QString reservedOwner(const QString &sequence) const;
 
@@ -236,15 +223,12 @@ private:
     };
 
     void buildTables();
-    QString validationErrorForAction(const Action &action,
-                                     const QString &sequence) const;
-    Action roomActionFor(const QString &roomId, const QString &roomName) const;
-    void appendRoomActions();
     const Action *find(const QString &actionId) const;
     QString storedOverride(const QString &actionId) const;
     QString conflictNote(int row) const;
     QString blockingReservedOwner(const QString &portable,
-                                  const Action &action) const;
+                                  ActionContext context,
+                                  const QString &actionId) const;
     QString shadowNote(int row) const;
     QString overlapNote(int row) const;
     const Reserved *popupReserved(const QString &portable, const Action &action) const;
@@ -253,9 +237,6 @@ private:
 
     SettingsManager *m_settings = nullptr;
     QVector<Action> m_actions;
-    int m_builtinCount = 0;
-    QStringList m_roomIds;
-    QHash<QString, QString> m_roomNames;
     QVector<Reserved> m_reserved;
     QVector<QPair<QString, QString>> m_exclusive;
     bool exclusive(const QString &a, const QString &b) const;

@@ -1027,16 +1027,6 @@ public:
     void setShortcutSequence(const QString &actionId, const QString &portable);
     void clearShortcutSequence(const QString &actionId);
 
-    // Room-open shortcuts, strictly per account (no global fallback, unlike
-    // the built-in sequences above): keyed by the real room id.
-    QVariantMap roomShortcutBindings() const;
-    QVariantMap roomShortcutNames() const;
-    void setRoomShortcut(const QString &roomId, const QString &roomName,
-                         const QString &portable);
-    void setRoomShortcutName(const QString &roomId, const QString &roomName);
-    void clearRoomShortcut(const QString &roomId);
-    void clearAllRoomShortcuts();
-
     static constexpr int kDefaultTimelineWheelSpeed = 1;
     static constexpr int kMinInterfaceZoom = 75;
     static constexpr int kMaxInterfaceZoom = 150;
