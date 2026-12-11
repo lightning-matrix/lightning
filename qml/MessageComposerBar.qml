@@ -1673,7 +1673,7 @@ Item {
             previewVariant = "original"
             sizePreviewImage.source = ""
             sizePreviewLabel.text = ""
-            var v = app.composer.attachments.sizeVariants(index)
+            var v = pane.composer.attachments.sizeVariants(index)
             sizeVariantAttachmentId = v.attachmentId || 0
             sizeVariantRendition = v.rendition || ""
             if (v.pending === true) {
