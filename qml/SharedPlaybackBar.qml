@@ -44,13 +44,23 @@ Rectangle {
     readonly property string controllerName: {
         if (controllerUserId.length === 0)
             return ""
-        if (typeof app !== "undefined" && app && app.roomInfo
-                && app.roomInfo.memberFor) {
-            const info = app.roomInfo.memberFor(controllerUserId,
-                                                controller.roomId)
+        const roomInfo = (typeof app !== "undefined" && app)
+                         ? app.roomInfo : null
+        const roster = roomInfo ? roomInfo.members : null
+        if (roomInfo && roomInfo.memberFor) {
+            const info = roomInfo.memberFor(controllerUserId,
+                                            controller.roomId)
             const name = info && info.displayName ? info.displayName : ""
             if (name.length > 0)
                 return name
+        }
+        if (roster) {
+            for (var i = 0; i < roster.length; ++i) {
+                const row = roster[i]
+                if (row && row.userId === controllerUserId
+                        && row.displayName)
+                    return row.displayName
+            }
         }
         return controllerUserId
     }
@@ -138,11 +148,60 @@ Rectangle {
     }
 
     function leave() {
+        const restoreFocus = leaveButton.visualFocus
+                             || leaveButton.activeFocus
+        const leftSession = root.controller ? root.controller.sessionId : ""
         localError = ""
         if (root.controller)
             root.controller.leave()
         if (root.player)
             root.player.unload()
+        if (restoreFocus)
+            Qt.callLater(function () { root.focusJoinedCardJoin(leftSession) })
+    }
+
+    function findObjectByName(item, name) {
+        if (!item)
+            return null
+        if (item.objectName === name)
+            return item
+        const children = item.children || []
+        for (var i = 0; i < children.length; ++i) {
+            const found = findObjectByName(children[i], name)
+            if (found)
+                return found
+        }
+        return null
+    }
+
+    function collectObjectsByName(item, name, out) {
+        if (!item)
+            return
+        if (item.objectName === name)
+            out.push(item)
+        const children = item.children || []
+        for (var i = 0; i < children.length; ++i)
+            collectObjectsByName(children[i], name, out)
+    }
+
+    function focusJoinedCardJoin(leftSession) {
+        if (!leftSession)
+            return
+        const win = root.Window.window
+        if (!win || !win.contentItem)
+            return
+        const cards = []
+        collectObjectsByName(win.contentItem, "sharedPlaybackCard", cards)
+        for (var i = 0; i < cards.length; ++i) {
+            if (cards[i].sessionId !== leftSession)
+                continue
+            const join = findObjectByName(cards[i],
+                                          "sharedPlaybackJoinButton")
+            if (join && join.visible && join.enabled) {
+                join.forceActiveFocus(Qt.TabFocusReason)
+                return
+            }
+        }
     }
 
     function stateText(name) {
@@ -254,6 +313,7 @@ Rectangle {
             }
 
             IconButton {
+                id: leaveButton
                 objectName: "sharedPlaybackLeave"
                 size: "sm"
                 focusPolicy: Qt.TabFocus

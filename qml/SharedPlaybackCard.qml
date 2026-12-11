@@ -20,6 +20,7 @@ Rectangle {
     property real invitationAgeMs: -1
     property int maxDurationMs: 4 * 60 * 60 * 1000
     property string localError: ""
+    property bool pendingFollowFocus: false
 
     readonly property string kind: source && source.kind ? source.kind : ""
     readonly property bool video: kind === "video"
@@ -54,6 +55,10 @@ Rectangle {
         && controller.stateName !== "ended"
         && controller.stateName !== "error"
         && controller.stateName !== "disconnected"
+    onFollowEnabledChanged: {
+        if (followEnabled)
+            maybeFocusFollow()
+    }
 
     implicitWidth: Math.min(360, AppTheme.scaled(320))
     implicitHeight: column.implicitHeight + AppTheme.spacing12 * 2
@@ -160,6 +165,7 @@ Rectangle {
 
     function join() {
         const restoreFocus = joinButton.visualFocus || joinButton.activeFocus
+        pendingFollowFocus = false
         localError = ""
         if (!canJoin) {
             localError = joinBlockedReason()
@@ -174,19 +180,37 @@ Rectangle {
                 : qsTr("This invitation cannot be joined.")
             return false
         }
+        var loadFailed = false
         if (player) {
             const load = player.load(generation, source.mediaKey)
-            if (!load)
+            if (!load) {
+                loadFailed = true
                 localError = qsTr("The source could not be loaded.")
+            }
         }
-        if (restoreFocus)
+        pendingFollowFocus = restoreFocus && !loadFailed
+        if (pendingFollowFocus)
             Qt.callLater(root.focusFollow)
         return true
     }
 
     function focusFollow() {
-        if (followButton.visible && followButton.enabled)
+        maybeFocusFollow()
+    }
+
+    function maybeFocusFollow() {
+        if (!pendingFollowFocus)
+            return
+        if (!joinedHere || (controller
+                && (controller.stateName === "ended"
+                    || controller.stateName === "error"))) {
+            pendingFollowFocus = false
+            return
+        }
+        if (followButton.visible && followButton.enabled) {
+            pendingFollowFocus = false
             followButton.forceActiveFocus(Qt.TabFocusReason)
+        }
     }
 
     function follow() {
@@ -204,6 +228,7 @@ Rectangle {
 
     function leave() {
         const restoreFocus = leaveButton.visualFocus || leaveButton.activeFocus
+        pendingFollowFocus = false
         localError = ""
         if (controller)
             controller.leave()
@@ -253,9 +278,27 @@ Rectangle {
     Connections {
         target: root.player
         enabled: root.player !== null
-        function onLoadedChanged() { root.recordSeekability() }
+        function onLoadedChanged() {
+            root.recordSeekability()
+            root.maybeFocusFollow()
+        }
         function onSeekableChanged() { root.recordSeekability() }
         function onDurationChanged() { root.recordSeekability() }
+    }
+
+    Connections {
+        target: root.controller
+        enabled: root.controller !== null
+        function onStateChanged() {
+            if (root.controller.stateName === "ended"
+                    || root.controller.stateName === "error")
+                root.pendingFollowFocus = false
+            root.maybeFocusFollow()
+        }
+        function onSessionChanged() {
+            if (!root.joinedHere)
+                root.pendingFollowFocus = false
+        }
     }
 
     ColumnLayout {
