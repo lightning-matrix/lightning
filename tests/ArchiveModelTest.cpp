@@ -1,6 +1,7 @@
 #include "backup/ArchiveModel.h"
 #include "backup/ArchiveOpenController.h"
 
+#include <QFileInfo>
 #include <QSignalSpy>
 #include <QTest>
 #include <QThread>
@@ -232,6 +233,98 @@ private Q_SLOTS:
         QVERIFY(!controller.busy());
         QVERIFY(!controller.opened());
         QVERIFY(controller.scratchPath().isEmpty());
+    }
+
+    void indexKeyHexHandlesWordsWithTheHighBitSet()
+    {
+        const QByteArray hex = ArchiveOpenController::keyHexForWords(
+            quint64(0xFFFFFFFFFFFFFFFFull), quint64(0x8000000000000000ull), quint64(0), quint64(1));
+        const QByteArray expected = QByteArray(16, 'f')
+            + QByteArray("8000000000000000") + QByteArray(16, '0') + QByteArray(15, '0')
+            + QByteArray("1");
+        QCOMPARE(hex.size(), 64);
+        QCOMPARE(hex, expected);
+    }
+
+    void controllerCloseDuringHookOpenLeavesNoHandle()
+    {
+        ArchiveOpenController controller;
+        auto entered = std::make_shared<std::atomic_bool>(false);
+        auto release = std::make_shared<std::atomic_bool>(false);
+        controller.setOpenHookForTest(
+            [entered, release](const QString &, const QString &,
+                               const std::shared_ptr<std::atomic_bool> &) {
+                entered->store(true);
+                while (!release->load())
+                    QThread::msleep(5);
+                return true;
+            });
+        QSignalSpy opened(&controller, &ArchiveOpenController::archiveOpened);
+        QSignalSpy cancelled(&controller, &ArchiveOpenController::openCancelled);
+        controller.openArchive(QStringLiteral("/anywhere.age"), QStringLiteral("pw"));
+        while (!entered->load())
+            QThread::msleep(5);
+        controller.closeArchive();
+        release->store(true);
+        QVERIFY(cancelled.wait(10000));
+        QCOMPARE(opened.count(), 0);
+        QVERIFY(!controller.opened());
+        QVERIFY(!controller.busy());
+        QVERIFY(controller.scratchPath().isEmpty());
+    }
+
+    void controllerDestructorDuringHookOpenRemovesScratch()
+    {
+        auto entered = std::make_shared<std::atomic_bool>(false);
+        auto controller = std::make_unique<ArchiveOpenController>();
+        controller->setOpenHookForTest(
+            [entered](const QString &, const QString &,
+                      const std::shared_ptr<std::atomic_bool> &cancelFlag) {
+                entered->store(true);
+                while (!cancelFlag->load())
+                    QThread::msleep(5);
+                return false;
+            });
+        controller->openArchive(QStringLiteral("/anywhere.age"), QStringLiteral("pw"));
+        while (!entered->load())
+            QThread::msleep(5);
+        const QString scratch = controller->scratchPath();
+        QVERIFY(!scratch.isEmpty());
+        controller.reset();
+        QVERIFY(!QFileInfo::exists(scratch));
+    }
+
+    void controllerOpensRealArchiveFixture()
+    {
+#ifndef ENABLE_RUST_SDK_BACKEND
+        QSKIP("The real archive open needs the Rust backend.");
+#else
+        ArchiveOpenController controller;
+        QSignalSpy opened(&controller, &ArchiveOpenController::archiveOpened);
+        QSignalSpy failed(&controller, &ArchiveOpenController::failed);
+        controller.openArchive(
+            QStringLiteral(LIGHTNING_SOURCE_DIR "/tests/fixtures/archive-viewer/test-archive.age"),
+            QStringLiteral("archive-fixture-passphrase"));
+        QVERIFY2(opened.wait(60000), qPrintable(controller.error()));
+        QCOMPARE(failed.count(), 0);
+        QVERIFY(controller.opened());
+        QVERIFY(!controller.busy());
+        QCOMPARE(controller.archiveId(), QStringLiteral("test-archive-1"));
+        QCOMPARE(controller.rooms().size(), 2);
+        QCOMPARE(controller.rooms().first().toMap().value(QStringLiteral("name")).toString(),
+                 QStringLiteral("Alpha"));
+        const QVariantList messages = controller.page(0, 0, 10);
+        QCOMPARE(messages.size(), 3);
+        QCOMPARE(messages.first().toMap().value(QStringLiteral("body")).toString(),
+                 QStringLiteral("ARCHIVE-SENTINEL-9173 hello"));
+        QVERIFY(controller.hasMedia(0));
+        const QString scratch = controller.scratchPath();
+        QVERIFY(!scratch.isEmpty());
+        controller.closeArchive();
+        QVERIFY(!controller.opened());
+        QVERIFY(controller.scratchPath().isEmpty());
+        QVERIFY(!QFileInfo::exists(scratch));
+#endif
     }
 
     void twoModelsAreIndependent()

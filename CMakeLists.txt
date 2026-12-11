@@ -5452,6 +5452,17 @@ if(BUILD_TESTING)
     )
     target_include_directories(archive-model-test PRIVATE src)
     target_link_libraries(archive-model-test PRIVATE Qt6::Core Qt6::Test)
+    target_compile_definitions(archive-model-test PRIVATE
+        LIGHTNING_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    if(ENABLE_RUST_SDK_BACKEND)
+        add_dependencies(archive-model-test matrix-client-rust-build)
+        target_link_libraries(archive-model-test PRIVATE matrix-client-rust)
+        if(UNIX AND NOT APPLE)
+            target_link_libraries(archive-model-test PRIVATE dl pthread m)
+        endif()
+        target_compile_definitions(archive-model-test PRIVATE
+            ENABLE_RUST_SDK_BACKEND=1)
+    endif()
     add_test(NAME archive-model COMMAND archive-model-test)
 
     # The versioned adversarial event corpus is read by Rust projections and

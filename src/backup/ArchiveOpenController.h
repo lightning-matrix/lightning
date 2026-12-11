@@ -58,6 +58,9 @@ public:
     qint64 mediaSize(qint64 ordinal);
     bool hasMedia(qint64 ordinal);
 
+    // Test seam: deterministic index-key hex from the worker's random words.
+    static QByteArray keyHexForWords(quint64 w0, quint64 w1, quint64 w2, quint64 w3);
+
     // Test seam: runs instead of the Rust open when set (worker thread).
     void setOpenHookForTest(
         std::function<bool(const QString &, const QString &,
@@ -78,7 +81,6 @@ private:
     void removeScratch();
 
     quint64 m_handle = 0;
-    quint64 m_nextOp = 1;
     bool m_busy = false;
     QString m_error;
     QString m_generation;
