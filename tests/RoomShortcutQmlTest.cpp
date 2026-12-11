@@ -249,7 +249,7 @@ ApplicationWindow {
         const QString markup =
             QStringLiteral("Open <img src=\"http://127.0.0.1/\"> room");
         const QString actionId = QStringLiteral("room.open.!evil:one.example");
-        auto makeRow = [&](bool withConflict) {
+        auto makeRow = [&](bool withConflict) -> QQuickItem * {
             QVariantMap props{
                 { QStringLiteral("actionId"), actionId },
                 { QStringLiteral("description"), markup },
