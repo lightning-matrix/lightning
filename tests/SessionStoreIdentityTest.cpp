@@ -109,6 +109,7 @@ private Q_SLOTS:
     void resetOfUnknownAccountReportsNoMatch();
     void resetOfCaseVariantMatchesTheSavedRecord();
     void removalSummaryDistinguishesMissingFromDeleted();
+    void divergentBoundRootScopesTheCleanupInventory();
 
     void everyBlockReasonHasItsOwnCode();
     void missingStoreIsNotReportedAsAForeignStore();
@@ -1008,6 +1009,101 @@ void SessionStoreIdentityTest::removalSummaryDistinguishesMissingFromDeleted()
     QVERIFY(real.ok());
     QVERIFY(real.removedAnything());
     QVERIFY(!storeExists(canonical.slug));
+}
+
+void SessionStoreIdentityTest::divergentBoundRootScopesTheCleanupInventory()
+{
+    const QString alice = QStringLiteral("@alice:matrix.example");
+    const QString bob = QStringLiteral("@bob:matrix.example");
+    m_settings->saveSession(QLatin1String(kServer), alice,
+                            QStringLiteral("ALICEDEV"),
+                            QStringLiteral("alice-token"));
+    m_settings->saveSession(QLatin1String(kServer), bob,
+                            QStringLiteral("BOBDEV"),
+                            QStringLiteral("bob-token"));
+    const QString boundSlug = QStringLiteral("Alice_matrix.example");
+    seedStore(boundSlug, QStringLiteral("bound-store"));
+    m_settings->setStoreSlugFor(alice, boundSlug);
+
+    matrix::app_data::AccountIdentity bound;
+    QVERIFY(m_settings->resolveSavedIdentity(alice, &bound));
+    const auto canonical = identityFor(alice);
+    const auto bobIdentity = identityFor(bob);
+    QVERIFY(bound.accountRoot != canonical.accountRoot);
+    QVERIFY(bound.accountRoot != bobIdentity.accountRoot);
+
+    const auto writeFile = [](const QString &path, const QByteArray &bytes) {
+        if (!QDir().mkpath(QFileInfo(path).absolutePath()))
+            return false;
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly))
+            return false;
+        file.write(bytes);
+        file.close();
+        return true;
+    };
+    QVERIFY(writeFile(matrix::app_data::storeProtectionMarkerPath(bound),
+                      R"({"account_record_id":"Alice_matrix.example",)"
+                      R"("active_generation":"gen-2","layout_version":1,)"
+                      R"("stores":{"state":{"mode":"sdk-values-v1",)"
+                      R"("key_id":"00112233445566778899aabbccddeeff"}}})"));
+    QVERIFY(writeFile(bound.rustStorePath
+                          + QStringLiteral("/generations/gen-1/state"),
+                      "retired"));
+    QVERIFY(writeFile(bound.rustStorePath
+                          + QStringLiteral("/generations/gen-2/state"),
+                      "active"));
+    QVERIFY(writeFile(matrix::app_data::searchIndexPath(bound), "index"));
+    QVERIFY(writeFile(matrix::app_data::passphraseVaultPath(bound), "vault"));
+    const QString canonicalVault = canonical.accountRoot
+        + QStringLiteral("/account-vault.age");
+    QVERIFY(writeFile(canonicalVault, "canonical-vault"));
+    QVERIFY(writeFile(matrix::app_data::storeProtectionMarkerPath(bobIdentity),
+                      "bob-marker"));
+
+    const auto inventory = matrix::app_data::accountCleanupInventory(bound);
+    const auto hasArtefact = [&inventory](const QString &category,
+                                          const QString &path) {
+        for (const auto &artefact : inventory) {
+            if (artefact.category == category && artefact.path == path
+                && artefact.exists)
+                return true;
+        }
+        return false;
+    };
+    QVERIFY(hasArtefact(QStringLiteral("store"), bound.rustStorePath));
+    QVERIFY(hasArtefact(
+        QStringLiteral("marker"),
+        matrix::app_data::storeProtectionMarkerPath(bound)));
+    QVERIFY(hasArtefact(QStringLiteral("search-index"),
+                        matrix::app_data::searchIndexPath(bound)));
+    QVERIFY(hasArtefact(
+        QStringLiteral("retired-generation"),
+        bound.rustStorePath + QStringLiteral("/generations/gen-1")));
+    QVERIFY(hasArtefact(
+        QStringLiteral("generation"),
+        bound.rustStorePath + QStringLiteral("/generations/gen-2")));
+    QVERIFY(hasArtefact(QStringLiteral("vault"),
+                        matrix::app_data::passphraseVaultPath(bound)));
+    QVERIFY(hasArtefact(QStringLiteral("vault"), canonicalVault));
+    const QString boundRoot = QDir::cleanPath(bound.accountRoot);
+    for (const auto &artefact : inventory) {
+        QVERIFY2(artefact.path.startsWith(boundRoot + QLatin1Char('/'))
+                     || artefact.path == bound.rustStorePath
+                     || artefact.path == canonicalVault,
+                 qPrintable(artefact.path));
+        QVERIFY2(!artefact.path.startsWith(
+                     QDir::cleanPath(bobIdentity.accountRoot)
+                     + QLatin1Char('/')),
+                 qPrintable(artefact.path));
+    }
+
+    m_settings->recordPendingSignOut(bound);
+    const auto pending = m_settings->pendingSignOuts();
+    QCOMPARE(pending.size(), 1);
+    QCOMPARE(pending.first().userId, alice);
+    QCOMPARE(pending.first().effectiveStoreSlug(), boundSlug);
+    QCOMPARE(pending.first().rustStorePath, bound.rustStorePath);
 }
 
 void SessionStoreIdentityTest::everyBlockReasonHasItsOwnCode()

@@ -12,10 +12,62 @@ Item {
     // alive across opens. An armed destructive confirmation is cleared too, or
     // coming back later would turn a two-press action into one.
     function forgetTransientBackupState() {
+        if (root.storeUnlockDialogRef)
+            root.storeUnlockDialogRef.wipe()
         if (app.backup)
             app.backup.dismissRecoveryKey()
         if (root.backupCardRef)
             root.backupCardRef.pendingConfirm = ""
+    }
+    readonly property string storeProtectionState:
+        (typeof app !== "undefined" && app && app.storeProtectionState)
+        ? app.storeProtectionState : "unsupported"
+    readonly property bool storeProtectionAvailable:
+        typeof app !== "undefined" && app
+        && app.storeProtectionAvailable === true
+    function storeProtectionStatusText() {
+        var state = root.storeProtectionState
+        if (state === "protected")
+            return qsTr("Protected")
+        if (state === "partial")
+            return qsTr("Partly protected")
+        if (state === "locked")
+            return qsTr("Locked")
+        if (state === "needs_inspection")
+            return qsTr("Storage needs inspection")
+        if (state === "unprotected")
+            return qsTr("Not protected")
+        return qsTr("Not available")
+    }
+    function storeProtectionDetailText() {
+        var state = root.storeProtectionState
+        var requested = typeof app !== "undefined" && app && app.settings
+                        && app.settings.labsProtectFreshStores === true
+        if (state === "protected")
+            return qsTr("This account's local storage is protected. "
+                        + "An unlocked running app, the operating system, "
+                        + "backups and snapshots remain outside this protection.")
+        if (state === "partial")
+            return qsTr("Some of this account's local stores are protected "
+                        + "and some are not.")
+        if (state === "locked")
+            return qsTr("This account's protected local storage is locked. "
+                        + "It is not missing and nothing was changed. "
+                        + "Unlock it to use it again; you do not need to sign in again.")
+        if (state === "needs_inspection")
+            return qsTr("Lightning could not classify this account's local "
+                        + "storage safely. Nothing was created or changed, "
+                        + "and no sign-in is needed. Check again after an update.")
+        if (state === "unprotected") {
+            if (requested)
+                return qsTr("This account's local storage is not protected. "
+                            + "Protection is requested for newly created accounts; "
+                            + "this existing account is unchanged.")
+            return qsTr("This account's local storage is not protected, and "
+                        + "anyone who can copy the account folder can read it.")
+        }
+        return qsTr("Local storage protection is not available for this "
+                    + "account in this session.")
     }
     onVisibleChanged: {
         if (!visible) {
@@ -881,6 +933,11 @@ Item {
                          + "in live keep running switch"),
           section: "labs", breadcrumb: qsTr("Labs"),
           anchor: "labsConcurrentAccountsSwitch" },
+        { title: qsTr("Protect storage for new accounts"),
+          keywords: QT_TR_NOOP("protect encrypted local storage new accounts "
+                         + "fresh stores passphrase vault experimental"),
+          section: "labs", breadcrumb: qsTr("Labs"),
+          anchor: "labsProtectFreshStoresSwitch" },
         { title: qsTr("Local AI"),
           keywords: QT_TR_NOOP("local ai offline on device transcription ocr "
                          + "translation dictation model download import"),
@@ -941,6 +998,10 @@ Item {
           keywords: QT_TR_NOOP("recovery bundle room keys backup restore passphrase encrypted history"),
           section: "privacy", breadcrumb: qsTr("Privacy & security · Recovery bundle"),
           anchor: "recoveryBundleCard" },
+        { title: qsTr("Local storage passphrase"),
+          keywords: QT_TR_NOOP("storage passphrase vault unlock enroll keyringless encrypted local"),
+          section: "privacy", breadcrumb: qsTr("Privacy & security · Local storage"),
+          anchor: "storeUnlockCard" },
 
         { title: qsTr("About"), keywords: QT_TR_NOOP("about version license"),
           section: "about", breadcrumb: qsTr("About"),
@@ -1269,6 +1330,8 @@ Item {
               anchors: ["cryptoHealthSummary", "privacyStorageFactsCard"] },
             { label: qsTr("Recovery key"),
               anchors: ["recoveryKeyCard", "recoveryEntry"] },
+            { label: qsTr("Local storage passphrase"),
+              anchors: ["storeUnlockCard"] },
         ],
     })
     function outlineEntries(sectionKey) {
@@ -1888,6 +1951,7 @@ Item {
     property bool identityEditing: false
     property var nameColorPickerRef: null
     property var backupCardRef: null
+    property var storeUnlockDialogRef: null
 
     readonly property bool navNarrow: root.width < 720
     property bool navOpenAtNarrow: false
@@ -12418,6 +12482,114 @@ Item {
                         SettingsRecoveryBundleCard {}
 
                         SettingsCard {
+                            id: storeUnlockCard
+                            objectName: "storeUnlockCard"
+                            readonly property var storeUnlock:
+                                (typeof app !== "undefined" && app && app.storeUnlock)
+                                ? app.storeUnlock : null
+                            readonly property string storeMode:
+                                storeUnlock === null || !storeUnlock.available ? ""
+                                : !storeUnlock.vaultExists ? "enroll"
+                                : storeUnlock.unlocked ? "change" : "unlock"
+                            ColumnLayout {
+                                width: parent.width
+                                spacing: AppTheme.spacing8
+                                Label {
+                                    text: qsTr("Local storage passphrase")
+                                    color: AppTheme.stormTextSecondary
+                                    font.pixelSize: AppTheme.settingsOptionSize
+                                    font.weight: AppTheme.weightStrong
+                                }
+                                Label {
+                                    objectName: "storeUnlockStatus"
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    textFormat: Text.PlainText
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    text: {
+                                        var unlock = storeUnlockCard.storeUnlock
+                                        if (unlock === null || !unlock.available)
+                                            return qsTr("Passphrase storage is not available in this build.")
+                                        if (!unlock.vaultExists)
+                                            return qsTr("No passphrase vault for this account yet. "
+                                                        + "If your system has a secure credential store "
+                                                        + "(keyring), using it is recommended; a "
+                                                        + "passphrase vault is the alternative for "
+                                                        + "systems without one.")
+                                        return unlock.unlocked
+                                               ? qsTr("A passphrase vault exists for this account "
+                                                      + "and is unlocked.")
+                                               : qsTr("A passphrase vault exists for this account "
+                                                      + "and is locked.")
+                                    }
+                                    Accessible.name: text
+                                }
+                                Label {
+                                    objectName: "storeProtectionStatus"
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    textFormat: Text.PlainText
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: AppTheme.stormText
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    font.weight: AppTheme.weightStrong
+                                    text: qsTr("Local storage: %1")
+                                          .arg(root.storeProtectionStatusText())
+                                    Accessible.name: text
+                                }
+                                Label {
+                                    objectName: "storeProtectionDetail"
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    textFormat: Text.PlainText
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    text: root.storeProtectionDetailText()
+                                    Accessible.name: text
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    textFormat: Text.PlainText
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    visible: storeUnlockCard.storeMode === "enroll"
+                                    color: AppTheme.stormDanger
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    text: qsTr("If you forget the passphrase, the local data it "
+                                               + "protects may become unreadable.")
+                                }
+                                AppButton {
+                                    storm: true
+                                    kind: "primary"
+                                    objectName: "storeUnlockOpenButton"
+                                    Layout.alignment: Qt.AlignLeft
+                                    text: storeUnlockCard.storeMode === "enroll"
+                                          ? qsTr("Set a passphrase…")
+                                          : storeUnlockCard.storeMode === "change"
+                                            ? qsTr("Change passphrase…")
+                                            : qsTr("Unlock with passphrase…")
+                                    Accessible.name: text
+                                    enabled: storeUnlockCard.storeMode.length > 0
+                                             && app.loggedIn
+                                    onClicked: storeUnlockDialogItem.openFor(
+                                                   storeUnlockCard.storeMode)
+                                }
+                            }
+                            StoreUnlockDialog {
+                                id: storeUnlockDialogItem
+                                Component.onCompleted: root.storeUnlockDialogRef = storeUnlockDialogItem
+                                Component.onDestruction: if (root.storeUnlockDialogRef === storeUnlockDialogItem) root.storeUnlockDialogRef = null
+                            }
+                        }
+
+                        SettingsCard {
                             visible: app.backendName === "rust"
                             background: Rectangle {
                                 color: AppTheme.stormPanel
@@ -12618,6 +12790,128 @@ Item {
                             }
                         }
                         LabsConcurrentAccountsCard {}
+                        SettingsGroupLabel {
+                            objectName: "labsProtectFreshStoresHeading"
+                            text: qsTr("Encrypted local storage")
+                        }
+                        SettingsCard {
+                            id: labsProtectCard
+                            objectName: "labsProtectFreshStoresCard"
+                            readonly property var storeUnlock:
+                                (typeof app !== "undefined" && app && app.storeUnlock)
+                                ? app.storeUnlock : null
+                            readonly property bool secureBackend:
+                                typeof app !== "undefined" && app && app.settings
+                                && app.settings.secretsAreSecure === true
+                            readonly property bool needsVault:
+                                !secureBackend && storeUnlock !== null
+                                && storeUnlock.available === true
+                                && (root.storeProtectionState === "locked"
+                                    || root.storeProtectionState === "unprotected")
+                            ColumnLayout {
+                                width: parent.width
+                                spacing: AppTheme.spacing8
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: AppTheme.spacing12
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: qsTr("Protect storage for new accounts")
+                                        color: AppTheme.stormText
+                                        font.pixelSize: AppTheme.settingsOptionSize
+                                        font.weight: AppTheme.weightStrong
+                                        wrapMode: Text.WordWrap
+                                        lineHeight: AppTheme.lineHeightBody
+                                        lineHeightMode: Text.ProportionalHeight
+                                    }
+                                    AppSwitch {
+                                        objectName: "labsProtectFreshStoresSwitch"
+                                        checked: typeof app !== "undefined" && app
+                                                 && app.settings
+                                                 && app.settings.labsProtectFreshStores === true
+                                        enabled: root.storeProtectionAvailable
+                                                 && typeof app !== "undefined" && app
+                                                 && !!app.settings
+                                        Accessible.name: qsTr("Protect storage for new accounts")
+                                        onToggled: app.settings.labsProtectFreshStores =
+                                            !(app.settings.labsProtectFreshStores === true)
+                                    }
+                                }
+                                Label {
+                                    objectName: "labsProtectFreshStoresHelp"
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    textFormat: Text.PlainText
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    text: qsTr("When on, a newly created account opens its "
+                                               + "local stores with per-account keys. "
+                                               + "This request does not protect, migrate or "
+                                               + "sign in again any existing account, and "
+                                               + "turning it off does not unprotect a store "
+                                               + "that was created protected.")
+                                    Accessible.name: text
+                                }
+                                Label {
+                                    objectName: "labsProtectFreshStoresStatus"
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    textFormat: Text.PlainText
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: AppTheme.stormText
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    font.weight: AppTheme.weightStrong
+                                    text: qsTr("Local storage: %1")
+                                          .arg(root.storeProtectionStatusText())
+                                    Accessible.name: text
+                                }
+                                Label {
+                                    objectName: "labsProtectFreshStoresDetail"
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    textFormat: Text.PlainText
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    text: root.storeProtectionDetailText()
+                                    Accessible.name: text
+                                }
+                                Label {
+                                    objectName: "labsProtectFreshStoresUnavailable"
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    textFormat: Text.PlainText
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
+                                    visible: !root.storeProtectionAvailable
+                                    color: AppTheme.stormTextMuted
+                                    font.pixelSize: AppTheme.settingsHintSize
+                                    text: qsTr("Not available in this session. A secure "
+                                               + "credential store or the passphrase vault "
+                                               + "is needed.")
+                                    Accessible.name: text
+                                }
+                                AppButton {
+                                    objectName: "labsProtectFreshStoresVaultButton"
+                                    storm: true
+                                    kind: "primary"
+                                    Layout.alignment: Qt.AlignLeft
+                                    visible: labsProtectCard.needsVault
+                                    text: labsProtectCard.storeUnlock !== null
+                                          && labsProtectCard.storeUnlock.vaultExists
+                                          ? qsTr("Unlock with passphrase…")
+                                          : qsTr("Set a passphrase…")
+                                    Accessible.name: text
+                                    enabled: labsProtectCard.needsVault
+                                    onClicked: root.revealSearchResult(
+                                        { section: "privacy", anchor: "storeUnlockCard" })
+                                }
+                            }
+                        }
                         Label {
                             objectName: "labsMemoryAdmissionReason"
                             visible: typeof app !== "undefined" && app

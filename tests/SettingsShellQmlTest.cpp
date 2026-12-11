@@ -47,6 +47,8 @@
 #include "gif/GifStarredStore.h"
 #include "models/TimelineModel.h"
 #include "storage/InMemorySecretStore.h"
+#include "storage/AppDataPaths.h"
+#include <QDir>
 #include "threads/ThreadController.h"
 #include "support/SettledClick.h"
 
@@ -100,6 +102,44 @@ double lstarOf(const QColor &c)
     const double y = relativeLuminance(c);
     return y <= 0.008856 ? y * 903.3 : 116.0 * std::cbrt(y) - 16.0;
 }
+
+class FlagSecretStore final : public SecretStore
+{
+public:
+    explicit FlagSecretStore(QObject *parent = nullptr) : SecretStore(parent) {}
+    bool secure = true;
+    bool isSecure() const override { return secure; }
+    bool isAvailable() const override { return true; }
+    QString backendName() const override { return QStringLiteral("flag-test"); }
+    bool storeSecret(const QString &userId, const QString &key,
+                     const QString &value) override
+    {
+        m_values.insert(userId + QLatin1Char('/') + key, value);
+        return true;
+    }
+    QString readSecret(const QString &userId, const QString &key) const override
+    {
+        return m_values.value(userId + QLatin1Char('/') + key);
+    }
+    bool deleteSecret(const QString &userId, const QString &key) override
+    {
+        return m_values.remove(userId + QLatin1Char('/') + key) > 0;
+    }
+    bool clearAccountSecrets(const QString &userId) override
+    {
+        const QString prefix = userId + QLatin1Char('/');
+        for (auto it = m_values.begin(); it != m_values.end();) {
+            if (it.key().startsWith(prefix))
+                it = m_values.erase(it);
+            else
+                ++it;
+        }
+        return true;
+    }
+    QString lastError() const override { return {}; }
+private:
+    QHash<QString, QString> m_values;
+};
 
 }
 
@@ -6534,6 +6574,254 @@ private slots:
         SettingsManager restored;
         QVERIFY(!restored.disableCursorBlink());
     }
+
+    void storeProtectionRowFollowsActualStateNotThePreference()
+    {
+        auto *settings = m_controller->settings();
+        const auto restore = qScopeGuard([&] {
+            m_controller->setStoreProtectionActualForTest(QString());
+            settings->setLabsProtectFreshStores(false);
+        });
+        settings->setLabsProtectFreshStores(true);
+        openSection(QStringLiteral("labs"));
+        auto *labsStatus = item("labsProtectFreshStoresStatus");
+        auto *labsDetail = item("labsProtectFreshStoresDetail");
+        auto *privacyStatus = item("storeProtectionStatus");
+        QVERIFY(labsStatus && labsDetail && privacyStatus);
+
+        struct Case {
+            const char *actual;
+            const char *token;
+            const char *status;
+            const char *detailPart;
+        };
+        const Case cases[] = {
+            { "unprotected", "unprotected", "Not protected",
+              "existing account is unchanged" },
+            { "partial", "partial", "Partly protected", "some are not" },
+            { "locked", "locked", "Locked", "you do not need to sign in again" },
+            { "needs_inspection", "needs_inspection", "Storage needs inspection",
+              "could not classify" },
+            { "", "unsupported", "Not available",
+              "is not available for this account in this session" },
+            { "protected", "protected", "Protected", "outside this protection" },
+        };
+        for (const Case &c : cases) {
+            m_controller->setStoreProtectionActualForTest(QString::fromLatin1(c.actual));
+            QCoreApplication::processEvents();
+            QCOMPARE(m_controller->storeProtectionState(),
+                     QString::fromLatin1(c.token));
+            const QString want = QStringLiteral("Local storage: ")
+                + QLatin1String(c.status);
+            QTRY_COMPARE_WITH_TIMEOUT(labsStatus->property("text").toString(),
+                                      want, 3000);
+            QTRY_COMPARE_WITH_TIMEOUT(privacyStatus->property("text").toString(),
+                                      want, 3000);
+            QTRY_VERIFY_WITH_TIMEOUT(
+                labsDetail->property("text").toString().contains(
+                    QLatin1String(c.detailPart)),
+                3000);
+            if (QString::fromLatin1(c.token) == QLatin1String("unprotected")) {
+                QVERIFY(!labsStatus->property("text").toString()
+                             .contains(QStringLiteral("Local storage: Protected")));
+                QVERIFY(labsDetail->property("text").toString()
+                            .contains(QStringLiteral("not protected")));
+            }
+        }
+        QVERIFY(settings->labsProtectFreshStores());
+    }
+
+    void storeProtectionStateIsDroppedOnAccountSwitch()
+    {
+        auto *settings = m_controller->settings();
+        const QString alice = QStringLiteral("@alice:mock.local");
+        const QString bob = QStringLiteral("@bob:mock.local");
+        const auto restore = qScopeGuard([&] {
+            m_controller->setStoreProtectionActualForTest(QString());
+            settings->setActiveAccountUserId(alice);
+            m_controller->setStoreProtectionActualForTest(QString());
+            settings->setLabsProtectFreshStores(false);
+        });
+        QVERIFY(settings->saveSession(QStringLiteral("https://mock.local"), bob,
+                                       QStringLiteral("BOBDEVICE"),
+                                       QStringLiteral("bob-fixture-token")));
+        settings->setActiveAccountUserId(alice);
+        settings->setLabsProtectFreshStores(true);
+        openSection(QStringLiteral("labs"));
+        auto *labsStatus = item("labsProtectFreshStoresStatus");
+        auto *labsDetail = item("labsProtectFreshStoresDetail");
+        QVERIFY(labsStatus && labsDetail);
+
+        m_controller->setStoreProtectionActualForTest(QStringLiteral("partial"));
+        QCOMPARE(m_controller->storeProtectionState(), QStringLiteral("partial"));
+        QTRY_COMPARE_WITH_TIMEOUT(labsStatus->property("text").toString(),
+                                  QStringLiteral("Local storage: Partly protected"),
+                                  3000);
+
+        QList<QPair<QString, QString>> seen;
+        const QMetaObject::Connection recorder = connect(
+            m_controller, &AppController::storeProtectionStateChanged, [&] {
+                seen.append({ settings->activeAccountUserId(),
+                              m_controller->storeProtectionState() });
+            });
+        settings->setActiveAccountUserId(bob);
+        QCoreApplication::processEvents();
+        QCOMPARE(settings->activeAccountUserId(), bob);
+        QVERIFY(!seen.isEmpty());
+        for (const auto &entry : seen) {
+            if (entry.first == bob)
+                QCOMPARE(entry.second, QStringLiteral("unsupported"));
+        }
+        QCOMPARE(m_controller->storeProtectionState(),
+                 QStringLiteral("unsupported"));
+        QTRY_COMPARE_WITH_TIMEOUT(labsStatus->property("text").toString(),
+                                  QStringLiteral("Local storage: Not available"),
+                                  3000);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            labsDetail->property("text").toString().contains(
+                QStringLiteral("is not available for this account")),
+            3000);
+
+        seen.clear();
+        m_controller->setStoreProtectionActualForTest(QStringLiteral("locked"));
+        QCOMPARE(m_controller->storeProtectionState(), QStringLiteral("locked"));
+        QCOMPARE(settings->activeAccountUserId(), bob);
+        QVERIFY(!seen.isEmpty());
+        QCOMPARE(seen.last().first, bob);
+        QCOMPARE(seen.last().second, QStringLiteral("locked"));
+        disconnect(recorder);
+        QTRY_COMPARE_WITH_TIMEOUT(labsStatus->property("text").toString(),
+                                  QStringLiteral("Local storage: Locked"), 3000);
+    }
+
+#ifdef ENABLE_RUST_SDK_BACKEND
+    void protectFreshStoresToggleWritesSettingWithoutChangingState()
+    {
+        auto *settings = m_controller->settings();
+        const auto restore = qScopeGuard([&] {
+            settings->setLabsProtectFreshStores(false);
+            m_controller->setStoreProtectionActualForTest(QString());
+        });
+        QVERIFY(settings->saveSession(
+            QStringLiteral("https://mock.local"),
+            QStringLiteral("@alice:mock.local"),
+            QStringLiteral("ALICEDEVICE"),
+            QStringLiteral("alice-fixture-token")));
+        settings->setLabsProtectFreshStores(false);
+        settings->setActiveAccountUserId(QString());
+        settings->setActiveAccountUserId(QStringLiteral("@alice:mock.local"));
+        QCoreApplication::processEvents();
+        openSection(QStringLiteral("labs"));
+        auto *toggle = item("labsProtectFreshStoresSwitch");
+        auto *labsStatus = item("labsProtectFreshStoresStatus");
+        QVERIFY(toggle && labsStatus);
+        m_controller->setStoreProtectionActualForTest(QStringLiteral("partial"));
+        QTRY_VERIFY(toggle->property("enabled").toBool());
+
+        clickItem(toggle);
+        QTRY_VERIFY(settings->labsProtectFreshStores());
+        QCOMPARE(QSettings().value(QStringLiteral("labs/protectFreshStores")).toBool(),
+                 true);
+        QCOMPARE(m_controller->storeProtectionState(), QStringLiteral("partial"));
+        QTRY_COMPARE_WITH_TIMEOUT(labsStatus->property("text").toString(),
+                                  QStringLiteral("Local storage: Partly protected"),
+                                  3000);
+
+        clickItem(toggle);
+        QTRY_VERIFY(!settings->labsProtectFreshStores());
+        QCOMPARE(m_controller->storeProtectionState(), QStringLiteral("partial"));
+        QTRY_COMPARE_WITH_TIMEOUT(labsStatus->property("text").toString(),
+                                  QStringLiteral("Local storage: Partly protected"),
+                                  3000);
+    }
+#endif
+
+#ifdef ENABLE_RUST_SDK_BACKEND
+    void storeProtectionVaultButtonFollowsBackendAndState()
+    {
+        auto *settings = m_controller->settings();
+        const QString alice = QStringLiteral("@alice:mock.local");
+        const QString bob = QStringLiteral("@bob:mock.local");
+        SecretStore *originalStore = settings->secretStore();
+        matrix::app_data::AccountIdentity identity;
+        QVERIFY(settings->saveSession(QStringLiteral("https://mock.local"), alice,
+                                       QStringLiteral("ALICEDEVICE"),
+                                       QStringLiteral("alice-fixture-token")));
+        QVERIFY(settings->resolveSavedIdentity(alice, &identity));
+        QVERIFY(!identity.accountRoot.isEmpty());
+        const QString vaultPath =
+            QDir(identity.accountRoot).filePath(QStringLiteral("passphrase-vault.age"));
+        QFile::remove(vaultPath);
+        FlagSecretStore secureStore(this);
+        const auto restore = qScopeGuard([&] {
+            QFile::remove(vaultPath);
+            m_controller->setStoreProtectionActualForTest(QString());
+            if (originalStore)
+                settings->setSecretStore(originalStore);
+            settings->setActiveAccountUserId(alice);
+            m_controller->setStoreProtectionActualForTest(QString());
+            settings->setLabsProtectFreshStores(false);
+        });
+
+        settings->setActiveAccountUserId(QString());
+        settings->setActiveAccountUserId(alice);
+        QCoreApplication::processEvents();
+        openSection(QStringLiteral("labs"));
+        auto *button = item("labsProtectFreshStoresVaultButton");
+        auto *toggle = item("labsProtectFreshStoresSwitch");
+        auto *unavailable = item("labsProtectFreshStoresUnavailable");
+        QVERIFY(button && toggle && unavailable);
+        m_controller->setStoreProtectionActualForTest(QStringLiteral("unprotected"));
+        QTRY_VERIFY(button->isVisible());
+        QTRY_COMPARE_WITH_TIMEOUT(button->property("text").toString(),
+                                  QStringLiteral("Set a passphrase\u2026"),
+                                  3000);
+        QTRY_VERIFY(toggle->property("enabled").toBool());
+        QTRY_VERIFY(!unavailable->isVisible());
+
+        QVERIFY(QDir().mkpath(identity.accountRoot));
+        {
+            QFile vault(vaultPath);
+            QVERIFY(vault.open(QIODevice::WriteOnly));
+        }
+        QVERIFY(settings->saveSession(QStringLiteral("https://mock.local"), bob,
+                                       QStringLiteral("BOBDEVICE"),
+                                       QStringLiteral("bob-fixture-token")));
+        settings->setActiveAccountUserId(bob);
+        settings->setActiveAccountUserId(alice);
+        QCoreApplication::processEvents();
+        m_controller->setStoreProtectionActualForTest(QStringLiteral("unprotected"));
+        QTRY_COMPARE_WITH_TIMEOUT(button->property("text").toString(),
+                                  QStringLiteral("Unlock with passphrase\u2026"),
+                                  3000);
+        QTRY_VERIFY(button->isVisible());
+
+        clickItem(button);
+        QCoreApplication::processEvents();
+        auto *screen = item("settingsScreenRoot");
+        auto *card = item("storeUnlockCard");
+        QVERIFY(screen && card);
+        QTRY_COMPARE_WITH_TIMEOUT(screen->property("section").toString(),
+                                  QStringLiteral("privacy"), 3000);
+        QTRY_VERIFY(card->isVisible());
+
+        settings->setSecretStore(&secureStore);
+        m_controller->setStoreProtectionActualForTest(QStringLiteral("unprotected"));
+        openSection(QStringLiteral("labs"));
+        QTRY_VERIFY(!button->isVisible());
+        QTRY_VERIFY(toggle->property("enabled").toBool());
+        QTRY_VERIFY(!unavailable->isVisible());
+
+        settings->setSecretStore(originalStore);
+        settings->setActiveAccountUserId(QString());
+        QCoreApplication::processEvents();
+        m_controller->setStoreProtectionActualForTest(QStringLiteral("unprotected"));
+        openSection(QStringLiteral("labs"));
+        QTRY_VERIFY(!button->isVisible());
+        QTRY_VERIFY(!toggle->property("enabled").toBool());
+        QTRY_VERIFY(unavailable->isVisible());
+    }
+#endif
 };
 
 int main(int argc, char *argv[])

@@ -140,6 +140,74 @@ private:
     QString m_lastError;
 };
 
+class SharedLegacySecretStore final : public SecretStore
+{
+    Q_OBJECT
+
+public:
+    explicit SharedLegacySecretStore(QObject *parent = nullptr)
+        : SecretStore(parent) {}
+
+    bool isSecure() const override { return true; }
+    bool isAvailable() const override { return true; }
+    bool isSharedBetweenInstalls() const override { return true; }
+    QString backendName() const override { return QStringLiteral("shared-test"); }
+
+    bool storeSecret(const QString &userId, const QString &key,
+                     const QString &value) override
+    {
+        m_values.insert(userId + QLatin1Char('/') + key, value);
+        return true;
+    }
+    QString readSecret(const QString &userId,
+                       const QString &key) const override
+    {
+        return m_values.value(userId + QLatin1Char('/') + key);
+    }
+    bool deleteSecret(const QString &userId, const QString &key) override
+    {
+        m_values.remove(userId + QLatin1Char('/') + key);
+        return true;
+    }
+    bool clearAccountSecrets(const QString &userId) override
+    {
+        const QString prefix = userId + QLatin1Char('/');
+        for (auto it = m_values.begin(); it != m_values.end();) {
+            if (it.key().startsWith(prefix))
+                it = m_values.erase(it);
+            else
+                ++it;
+        }
+        return true;
+    }
+    QString readLegacySecret(const QString &userId,
+                             const QString &key) const override
+    {
+        return m_legacy.value(userId + QLatin1Char('/') + key);
+    }
+    bool deleteLegacySecret(const QString &userId, const QString &key) override
+    {
+        legacyDeleted.append(userId + QLatin1Char('/') + key);
+        m_legacy.remove(userId + QLatin1Char('/') + key);
+        return true;
+    }
+    QString lastError() const override { return {}; }
+    void seedLegacy(const QString &userId, const QString &key,
+                    const QString &value)
+    {
+        m_legacy.insert(userId + QLatin1Char('/') + key, value);
+    }
+    bool hasLegacy(const QString &userId, const QString &key) const
+    {
+        return m_legacy.contains(userId + QLatin1Char('/') + key);
+    }
+    QStringList legacyDeleted;
+
+private:
+    QHash<QString, QString> m_values;
+    QHash<QString, QString> m_legacy;
+};
+
 class AccountRemovalRetryTest : public QObject
 {
     Q_OBJECT
@@ -264,6 +332,95 @@ private slots:
         QVERIFY2(QFileInfo::exists(identity.rustStorePath),
                  "a retry deleted the store of an account that signed in again");
         QVERIFY(controller.settings()->hasSavedAccount(uid));
+    }
+
+    void removingOneAccountDeletesItsStoreKeysAndLeavesTheOther()
+    {
+        AppController controller(AppController::MockBackend);
+        SharedLegacySecretStore secrets;
+        controller.settings()->setSecretStore(&secrets);
+        const QString server = QStringLiteral("https://example.org");
+        const QString alice = QStringLiteral("@alice:example.org");
+        const QString bob = QStringLiteral("@bob:example.org");
+        QVERIFY(controller.settings()->saveSession(
+            server, alice, QStringLiteral("ALICEDEV"),
+            QStringLiteral("alice-token"), QString(),
+            QStringLiteral("password")));
+        QVERIFY(controller.settings()->saveSession(
+            server, bob, QStringLiteral("BOBDEV"),
+            QStringLiteral("bob-token"), QString(),
+            QStringLiteral("password")));
+
+        const QStringList storeKeys{QStringLiteral("stateStoreKey"),
+                                    QStringLiteral("eventCacheStoreKey"),
+                                    QStringLiteral("cryptoStoreKey"),
+                                    QStringLiteral("mediaStoreKey"),
+                                    QStringLiteral("searchStoreKey")};
+        for (const QString &key : storeKeys) {
+            secrets.storeSecret(alice, key, QStringLiteral("alice-") + key);
+            secrets.storeSecret(bob, key, QStringLiteral("bob-") + key);
+            secrets.seedLegacy(alice, key, QStringLiteral("alice-") + key);
+            secrets.seedLegacy(bob, key, QStringLiteral("bob-") + key);
+        }
+        secrets.seedLegacy(alice, QStringLiteral("accessToken"),
+                           QStringLiteral("alice-token"));
+        secrets.seedLegacy(bob, QStringLiteral("accessToken"),
+                           QStringLiteral("bob-token"));
+
+        matrix::app_data::AccountIdentity aliceIdentity;
+        matrix::app_data::AccountIdentity bobIdentity;
+        QVERIFY(matrix::app_data::resolveAccountIdentity(server, alice,
+                                                         &aliceIdentity));
+        QVERIFY(matrix::app_data::resolveAccountIdentity(server, bob,
+                                                         &bobIdentity));
+        const auto writeArtefact = [](const QString &path) {
+            if (!QDir().mkpath(QFileInfo(path).absolutePath()))
+                return false;
+            QFile file(path);
+            if (!file.open(QIODevice::WriteOnly))
+                return false;
+            file.write("fixture");
+            file.close();
+            return true;
+        };
+        QVERIFY(writeArtefact(
+            matrix::app_data::storeProtectionMarkerPath(aliceIdentity)));
+        QVERIFY(writeArtefact(matrix::app_data::searchIndexPath(aliceIdentity)));
+        QVERIFY(writeArtefact(aliceIdentity.rustStorePath
+                              + QStringLiteral("/generations/gen-0/retired-state")));
+        QVERIFY(writeArtefact(
+            aliceIdentity.rustStorePath
+            + QStringLiteral("/lightning-media-store/matrix-sdk-media.sqlite3")));
+        QVERIFY(writeArtefact(
+            aliceIdentity.accountRoot
+            + QStringLiteral("/matrix-rust-sdk-store.orphaned-old/marker")));
+        QVERIFY(writeArtefact(
+            matrix::app_data::storeProtectionMarkerPath(bobIdentity)));
+
+        controller.setLocalSessionFailure(
+            QStringLiteral("existing_store_requires_restore"), alice, server);
+        controller.removeAccount(alice);
+
+        QCOMPARE(controller.localSessionFailureReasonCode(), QString());
+        QVERIFY(controller.accountRemovalLeftovers().isEmpty());
+        QVERIFY(!controller.settings()->hasSavedAccount(alice));
+        QVERIFY(controller.settings()->hasSavedAccount(bob));
+        QVERIFY(!QFileInfo::exists(aliceIdentity.rustStorePath));
+        QVERIFY(!QFileInfo::exists(aliceIdentity.accountRoot));
+        QVERIFY(QFileInfo::exists(
+            matrix::app_data::storeProtectionMarkerPath(bobIdentity)));
+
+        QVERIFY(secrets.readSecret(alice, QStringLiteral("accessToken")).isEmpty());
+        for (const QString &key : storeKeys) {
+            QVERIFY2(secrets.readSecret(alice, key).isEmpty(), qPrintable(key));
+            QVERIFY2(!secrets.hasLegacy(alice, key),
+                     qPrintable(QStringLiteral("legacy ") + key));
+            QCOMPARE(secrets.readSecret(bob, key),
+                     QStringLiteral("bob-") + key);
+            QVERIFY2(secrets.hasLegacy(bob, key), qPrintable(key));
+        }
+        QVERIFY(!secrets.hasLegacy(alice, QStringLiteral("accessToken")));
+        QVERIFY(secrets.hasLegacy(bob, QStringLiteral("accessToken")));
     }
 
     void aCompleteRemovalClearsTheCard()

@@ -28,6 +28,7 @@ bool allowedSecretName(const QString &key)
         QStringLiteral("accessToken"),
         QStringLiteral("refreshToken"),
         QStringLiteral("oauthClientId"),
+        QStringLiteral("networkRoutePassword"),
     };
     return names.contains(key);
 }
@@ -404,14 +405,17 @@ bool PassphraseSecretStore::clearAccountSecrets(const QString &userId)
         fail(QStringLiteral("the passphrase vault belongs to another account"));
         return false;
     }
+    if (!QFile::exists(m_path) && m_codec && m_codec->isAvailable()
+        && (m_state == State::Locked || m_state == State::Unlocked)) {
+        eraseSecrets();
+        m_state = State::Locked;
+        m_lastReadFailed = false;
+        m_lastError.clear();
+        return true;
+    }
     if (m_state != State::Unlocked) {
         fail(QStringLiteral("the passphrase vault is locked; nothing was removed"));
         return false;
-    }
-    if (!QFile::exists(m_path)) {
-        m_secrets.clear();
-        m_lastError.clear();
-        return true;
     }
     if (!QFile::remove(m_path)) {
         fail(QStringLiteral("the passphrase vault could not be removed"));
