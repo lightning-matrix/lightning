@@ -1112,6 +1112,35 @@ Item {
         root.copyToClipboard(code)
         app.noticeReported(qsTr("Copied"))
     }
+    property real pendingCopyRequestId: 0
+    property real completedCopyRequestId: 0
+    property bool completedCopyOk: true
+    property string completedCopyMessage: ""
+    function showCopyResult(requestId, ok, message) {
+        if (requestId === 0 || requestId !== root.pendingCopyRequestId)
+            return
+        root.pendingCopyRequestId = 0
+        app.noticeReported(ok ? qsTr("Copied") : message)
+    }
+    function startImageCopy() {
+        // A cached copy finishes synchronously, before its id is returned.
+        root.pendingCopyRequestId = 0
+        root.completedCopyRequestId = 0
+        var requestId = app.copyImageToClipboard(model.mediaKey || "")
+        root.pendingCopyRequestId = requestId
+        if (requestId !== 0 && root.completedCopyRequestId === requestId)
+            root.showCopyResult(requestId, root.completedCopyOk,
+                                root.completedCopyMessage)
+    }
+    Connections {
+        target: (typeof app !== "undefined" && app) ? app : null
+        function onCopyImageFinished(ok, message, requestId) {
+            root.completedCopyRequestId = requestId
+            root.completedCopyOk = ok
+            root.completedCopyMessage = message
+            root.showCopyResult(requestId, ok, message)
+        }
+    }
     readonly property bool inThreadPanel:
         root.timelineView && root.timelineView.threadContext === true
     readonly property string aiViewRootId:
@@ -5301,7 +5330,7 @@ Item {
                          && app.mediaBridge.supported
                          && !root.isGallery
                 enabled: visible && root.menuEventId !== ""
-                onTriggered: app.copyImageToClipboard(model.mediaKey || "")
+                onTriggered: root.startImageCopy()
             }
             AppMenuItem {
                 objectName: "useAsBackgroundMenuItem"

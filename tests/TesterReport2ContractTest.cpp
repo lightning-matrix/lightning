@@ -34,7 +34,11 @@ private Q_SLOTS:
         QVERIFY(scope.contains(QStringLiteral("model.isImage === true")));
         QVERIFY(scope.contains(
             QStringLiteral("model.mediaSourceAvailable === true")));
-        QVERIFY(scope.contains(
+        QVERIFY(scope.contains(QStringLiteral("root.startImageCopy()")));
+        const int start = norm.indexOf(
+            QStringLiteral("function startImageCopy()"));
+        QVERIFY(start >= 0);
+        QVERIFY(norm.mid(start, 300).contains(
             QStringLiteral("app.copyImageToClipboard(model.mediaKey")));
     }
 
