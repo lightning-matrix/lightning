@@ -216,6 +216,7 @@ struct RustClient {
     dm_creates: Arc<rooms::DmCreateRegistry>,
     call_media_capable: Arc<std::sync::atomic::AtomicBool>,
     sfu: sfu::SfuState,
+    rtc_call: rtc::RtcCallRegistry,
     rtc_membership_delays: Arc<tokio::sync::Mutex<rtc::MembershipDelayRegistry>>,
     rtc_membership_operations: Arc<Mutex<rtc::MembershipOperations>>,
     sfu_generation: Arc<std::sync::atomic::AtomicU64>,
@@ -394,6 +395,7 @@ impl RustClient {
             outbox_session: Arc::new(Mutex::new(outbox::Session::default())),
             identities: Arc::new(identities::Registry::new()),
             sfu: sfu::SfuState::default(),
+            rtc_call: Arc::new(Mutex::new(None)),
             rtc_membership_delays: Arc::new(tokio::sync::Mutex::new(rtc::MembershipDelayRegistry::default())),
             rtc_membership_operations: Arc::new(Mutex::new(rtc::MembershipOperations::default())),
             sfu_generation: Arc::new(std::sync::atomic::AtomicU64::new(0)),
@@ -2176,6 +2178,7 @@ pub unsafe extern "C" fn mx_rust_start_sync(ptr: *mut c_void) {
         let active_subscription = Arc::clone(&bridge.active_room_subscription);
         let sync_timelines = Arc::clone(&bridge.timelines);
         let sync_media_capable = Arc::clone(&bridge.call_media_capable);
+        let sync_rtc_call = Arc::clone(&bridge.rtc_call);
         let sync_verification_live: VerificationLive = {
             let request = Arc::clone(&bridge.active_request);
             let sas = Arc::clone(&bridge.active_sas);
@@ -2211,8 +2214,8 @@ pub unsafe extern "C" fn mx_rust_start_sync(ptr: *mut c_void) {
                         sync_client, events, sync_search_index, sync_index_all,
                         sync_index_shutdown, sync_mode, room_list_slot,
                         entries_slot, active_subscription, sync_timelines,
-                        sync_media_capable, sync_verification_live, sync_notify,
-                        sync_bridge_id, sync_trust, cancel_rx,
+                        sync_media_capable, sync_rtc_call, sync_verification_live,
+                        sync_notify, sync_bridge_id, sync_trust, cancel_rx,
                     )) => {}
                     _ = stale_invites => {}
                     _ = lost_rooms => {}
@@ -8710,8 +8713,8 @@ pub unsafe extern "C" fn mx_rust_stickers_create_room_pack(
 }
 
 /// Send one `m.sticker`. An empty `thread_root_id` targets the room
-/// timeline. `url` must be a plain `mxc://`, so no http URL reaches the
-/// wire.
+/// timeline; an empty `in_reply_to` is not a reply. `url` must be a plain
+/// `mxc://`, so no http URL reaches the wire.
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn mx_rust_stickers_send(
@@ -8724,6 +8727,7 @@ pub unsafe extern "C" fn mx_rust_stickers_send(
     width: u64,
     height: u64,
     size: u64,
+    in_reply_to: *const c_char,
 ) -> *mut c_char {
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
@@ -8732,9 +8736,10 @@ pub unsafe extern "C" fn mx_rust_stickers_send(
         let url = unsafe { cstr_arg(url) }?;
         let body = unsafe { cstr_arg(body) }?;
         let mimetype = unsafe { cstr_arg(mimetype) }?;
+        let in_reply_to = unsafe { cstr_arg(in_reply_to) }?;
         stickers::send_sticker(
             bridge, room_id, thread_root_id, url, body, mimetype, width, height,
-            size,
+            size, in_reply_to,
         )
         .map(|_| String::new())
     })
@@ -15735,6 +15740,7 @@ async fn run_authoritative_sync(
     active_subscription: Arc<Mutex<warm_rooms::SubscriptionSet>>,
     timelines: Arc<timeline::TimelineRegistry>,
     call_media_capable: Arc<std::sync::atomic::AtomicBool>,
+    rtc_call: rtc::RtcCallRegistry,
     verification_live: VerificationLive,
     sync_notify: Arc<syncnotify::SyncNotify>,
     bridge_id: u64,
@@ -15748,6 +15754,11 @@ async fn run_authoritative_sync(
     let _rtc_guards = background
         .is_none()
         .then(|| rtc::register_rtc_handlers(&client, &events, &timelines, bridge_id, trust));
+    let _call_key_hook = background
+        .is_none()
+        .then(|| rtc::register_call_key_hook(
+            &client, &events, &timelines, &rtc_call))
+        .flatten();
     let _aggregator = background.as_ref().map(|bg| {
         let task = tokio::spawn(bgsession::run_aggregator(client.clone(), Arc::clone(bg)));
         bg.set_aggregator(Some(task.abort_handle()));
@@ -31131,6 +31142,7 @@ mod sync_probe_selection_tests {
                     Arc::new(Mutex::new(Default::default())),
                     timelines,
                     Arc::new(AtomicBool::new(false)),
+                    Arc::new(Mutex::new(None)),
                     verification_live,
                     Arc::new(syncnotify::SyncNotify::default()),
                     0,
