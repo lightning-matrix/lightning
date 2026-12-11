@@ -48,8 +48,8 @@ specification.
 ## Totals
 
 - Exported declarations: **373** (345 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
-- Kinds: accepted 162, send 73, auth 35, sub 36, sync 38, control 15, job 14.
-- Asynchronous rows without a usable correlation key: **51** (recorded per row above).
+- Kinds: accepted 168, send 67, auth 35, sub 36, sync 38, control 15, job 14.
+- Asynchronous rows without a usable correlation key: **120** (recorded per row in the residual block below).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **56**
   (32 legacy-contract, 24 fire-and-forget).
 - Every row names `ffi-wrapper-contract` as its structural test; runtime behaviour belongs to
@@ -424,7 +424,7 @@ mx_rust_identity_withdraw_verification	accepted	ABSENT (dependent identity UI ca
 mx_rust_identity_warning_binding	sync	identityWarningBinding	none	n/a (synchronous)	n/a (synchronous value)	lifecycle+room	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
 mx_rust_room_redact_own_scheduled	accepted	requestScheduledOwnRedaction	op_id	checked (status)	scheduled_redaction_finished	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Redacts one owned event after admission.
 mx_rust_outbox_snapshot	accepted	requestOutboxSnapshot	op_id	checked (error string)	outbox_update	lifecycle	handleRustEvent	ffi-wrapper-contract	Reads the active account queue.
-mx_rust_outbox_retry	accepted	retryOutboxItem	op_id	checked (error string)	outbox_update	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Retries an existing SDK queue item.
+mx_rust_outbox_retry	accepted	retryOutboxItem	op_id	checked (error string)	outbox_update	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Retries an existing SDK queue item; it never creates a new send or a second queue.
 mx_rust_outbox_cancel	accepted	cancelOutboxItem	op_id	checked (error string)	outbox_update	lifecycle+room	handleRustEvent	ffi-wrapper-contract	Cancels an existing SDK queue item.
 mx_rust_report_room	accepted	reportRoom	op_id	checked (error string)	report_room_result	lifecycle+room	handleRoomCommandEvent	ffi-wrapper-contract	Submits a room report.
 mx_rust_report_user	accepted	reportUser	op_id	checked (error string)	report_user_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	Submits a user report.
@@ -520,13 +520,11 @@ This block names every non-sync row without a bridge operation id and every corr
 starts with `BLOCKING completion gap:`. An operation id on the normal result does not by itself
 prove that refusal, panic or delivery failure can reach the consumer.
 
-`blocking-follow-up` is unresolved work, not a completed outcome adapter. The 38 rows without a
+`blocking-follow-up` is unresolved work, not a completed outcome adapter. Those rows without a
 usable identity need additive operation-aware companion entry points under the reviewed ABI
-contract (domain specification 4.1). The three outbox rows already have `op_id`; preserve those
-signatures and the SDK queue owner while adding reliable exceptional completion. Their current
-`spawn_reported_action` calls report pool refusal/panic only as an uncorrelated `error`, and normal
-`outbox_update` results use the unreserved event lane. Each exact command remains listed below
-until its outcome adapter and runtime coverage exist. `sdk-send` rows complete through the SDK's
+contract (domain specification 4.1). The three outbox rows already have `op_id` and are not
+residual: `request_outbox` refuses synchronously with a checked error string, and the normal
+`outbox_update` answer carries the same `op_id`. `sdk-send` rows complete through the SDK's
 own transaction or timeline identity and never enter a bridge-owned send queue.
 
 Format: `name kind identity disposition`.
@@ -644,9 +642,15 @@ mx_rust_labs_enable	auth	none	lifecycle
 mx_rust_create_background	auth	none	lifecycle
 mx_rust_bg_set_local_rules	auth	none	lifecycle
 mx_rust_bg_set_send_queue_enabled	auth	none	lifecycle
-mx_rust_outbox_snapshot	accepted	op_id	blocking-follow-up
-mx_rust_outbox_retry	send	op_id, transaction_id	blocking-follow-up
-mx_rust_outbox_cancel	send	op_id, transaction_id	blocking-follow-up
+mx_rust_import_receipt_forget	control	none	control
+mx_rust_probe_report_support	accepted	none (bridge-global; additive entry point required)	blocking-follow-up
+mx_rust_timeline_view_open	sub	room_id	subscription
+mx_rust_timeline_view_close	sub	none	subscription
+mx_rust_thread_view_open	sub	room_id	subscription
+mx_rust_thread_view_close	sub	none	subscription
+mx_rust_set_store_protection	control	none	control
+mx_rust_set_store_key	control	none	control
+mx_rust_drain_room_actions	control	none	control
 ```
 <!-- ffi-residuals:end -->
 
