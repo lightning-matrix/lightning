@@ -249,9 +249,11 @@ These rules must hold:
 
 The C++ side drains one JSON-per-line event per
 `mx_rust_poll_event(handle)` call. Empty string means the queue is
-empty. All events are objects with a `"type"` discriminator. Every
-event Rust emits is documented below; unknown types are logged and
-ignored on the C++ side.
+empty. All events are objects with a `"type"` discriminator. The
+operation-outcome events are documented in
+[Operation outcome guarantee](#operation-outcome-guarantee-rust-backend)
+below; any other unrecognized type falls through `handleRustEvent`
+with no action.
 
 - `{"type":"status","state":"connecting"|"syncing"|"disconnected"|"error"}`
   — direct `ConnectionState` change. C++ mirrors into
@@ -286,11 +288,22 @@ ignored on the C++ side.
   C++ emits `errorOccurred`.
 - `{"type":"error","message":"..."}` — miscellaneous error from a
   Rust helper task or FFI validation. C++ emits `errorOccurred`.
-- `{"type":"queue_overflow","message":"..."}` — **v0.5.0-prep+3:**
-  the Rust event queue reached its `EVENT_QUEUE_CAP = 4096` bound
-  and dropped the oldest events. C++ logs `qCWarning(lcRust)` and
-  raises a non-fatal `errorOccurred`. Almost certainly a stalled
-  C++ poll timer (UI thread blocked); investigate that.
+- `{"type":"op_outcome","op_id":17,"lifecycle":4,"family":"room_widgets","outcome":"failed","category":"network"}`
+  — generic exceptional terminal for a correlated operation (see
+  [Operation outcome guarantee](#operation-outcome-guarantee-rust-backend)).
+  `family`, `outcome` and `category` are allow-listed labels; there is
+  never a generic success event, because a typed family result is the
+  success payload. No raw SDK error text, URL, path, request content,
+  token or key appears in this envelope.
+- `{"type":"queue_overflow","message":"..."}` — the Rust *session*
+  event lane reached its `EVENT_QUEUE_CAP = 4096` bound and dropped
+  the oldest session events. C++ logs `qCWarning(lcRust)`, raises a
+  non-fatal `errorOccurred`, resyncs rooms and reopens the open room
+  under a bounded recovery-reopen budget. Almost certainly a stalled
+  C++ poll timer (UI thread blocked); investigate that. This notice
+  settles **no** operation: it is not completion evidence for any
+  command, and the command lane's reserved terminals never depend on
+  it (see the guarantee below).
 
 **FFI ownership.** Every `char*` returned by an `mx_rust_*`
 function is heap-allocated by Rust (`CString::into_raw`). C++ must
@@ -319,6 +332,210 @@ restore continues to use `SettingsManager`/`SecretStore`.
 `"error: Rust SDK FFI panic was caught."` strings for string-
 returning functions, or silent no-ops for void-returning ones.
 The Qt process cannot be aborted by Rust code.
+
+## Operation outcome guarantee (Rust backend)
+
+This section states what a consumer author may rely on for correlated
+Rust operations on the current tree. Per-function routes, families and
+the rows that carry **no** such guarantee are in
+`docs/ffi-operation-inventory.md`; where the two disagree, the
+inventory row (checked by `ffi-wrapper-contract`) wins. Every claim
+below names its executable evidence; there is no guarantee beyond
+them.
+
+### ABI boundary (unchanged)
+
+No exported signature was changed by the outcome work: the header in
+`rust/include/matrix_rust.h` still returns `""` for an accepted async
+start and `"error: …"` for a synchronous refusal, and every returned
+`char*` is still released only via `mx_rust_free_cstring`. Correlation
+uses the `op_id` / `flow_id` / `transaction_id` each function already
+carried; rows whose legacy signature has no usable identity remain
+listed as `blocking-follow-up` in the inventory instead of being
+silently re-signed.
+
+### Scope
+
+The guarantee covers only operations routed through the outcome
+machinery: the Qt normalization ledger
+(`src/matrix/OperationLedger.*`, driven from
+`RustSdkMatrixClient::operationTerminalAccepted` and
+`handleGenericOperationOutcome`) for every covered row, plus — for
+the families spawned through `spawn_correlated_action` /
+`spawn_correlated_media_fetch` / `admit_correlated_read` — the Rust
+`opoutcome::Ledger` (`rust/src/opoutcome.rs`) guard and reserved
+delivery lane. A few covered rows (`auth`, `export` families) have
+no Rust ledger guard: their worker enqueues a typed terminal on
+success and failure and the Qt ledger alone provides single-settle;
+their inventory rows and the evidence table say so. The logical key is always
+`(bridge, lifecycle, op_id)`; ids are never reused within a bridge
+lifetime, and a new bridge starts fresh (`setBridge`/`retireBridge`).
+
+Everything else keeps its older, weaker route and must not be read as
+covered: lifecycle/auth flows scoped by account lifecycle (inventory
+`lifecycle` rows), generation-scoped subscriptions (`subscription`
+rows), SDK-owned sends correlated by transaction/timeline identity
+(`sdk-send` rows, which never enter a bridge queue), synchronous
+`sync`/`control` rows, the legacy ignored-return sites listed in the
+inventory, and the 41 `blocking-follow-up` rows (38 without an
+operation identity, 3 outbox commands whose pool refusal/panic path
+has no correlated terminal yet). A `queue_overflow` notice, an
+uncorrelated `error` event, or a typed event for an operation this
+bridge never admitted completes nothing except where a row
+explicitly tolerates untracked legacy callers (`room_members`,
+`room_member_check`, `room_own_permissions`, `rtc_send_result`, and
+the dual-owned room-edit/space-child families).
+
+### Admission and refusal
+
+1. The Qt wrapper allocates the op id and calls
+   `OperationLedger::begin` (tentative) before invoking Rust.
+2. On the correlated-spawn path Rust validates arguments and
+   reserves **both** the delivery lane slot and the ledger record
+   before any side effect (`reserve_terminal`, then `Ledger::admit`).
+   A full budget, a
+   duplicate id, a retired lifecycle or a poisoned ledger refuses
+   admission closed — it never returns accepted-without-tracking.
+3. Refusal is the synchronous `"error: …"` string. The wrapper calls
+   `refuse`, which tombstones the id so a late terminal is dropped as
+   a duplicate, and either returns `0` (callers that allocate the id
+   never enter a pending state) or, for caller-supplied ids, queues
+   exactly one family failure signal after the call returns
+   (`synchronousRefusalIsQueuedAfterReturnAndLateTerminalIsDropped`).
+   Rust emits no terminal for a refused start; `0` is never an
+   accepted operation.
+4. `""` means accepted: the wrapper calls `accept` and the id becomes
+   the pending key. A terminal arriving while still tentative
+   (before the synchronous call returned) is rejected, not settled.
+
+### Normalized completion
+
+One completion guard owns the single terminal transition per
+operation. Exactly one family completion reaches consumers:
+
+- a typed family result settles the ledger and releases the
+  reservation with **no** generic event (`finish_typed`), or
+- an exceptional finish (`failed` with an allow-listed category,
+  `cancelled`, `panicked`) emits one `op_outcome` envelope through
+  the same guard — never both, never twice.
+
+The Qt ledger settles each key once: duplicate typed/generic events,
+repeated finishes, foreign-family envelopes and stale generations are
+discarded and counted in bounded diagnostics (`duplicate`, `stale`,
+`foreignFamily`, `unknown`). A dropped guard (task never spawned)
+settles as `panicked`; a panicking worker settles as `panicked` with
+the panic payload kept out of the envelope. Partial member snapshots
+(`room_members` with `partial=true`) are progress, not a terminal.
+
+Generic dispatch currently exists only for the `identity`,
+`room_widgets`, `search`, `rooms` and `calls` families
+(`dispatchGenericOperationTerminal`). For any other family a generic
+envelope settles the Rust and Qt ledgers but emits no family signal
+and is logged; those consumers rely on their typed terminal alone and
+must treat a silent generic settle as *no answer*, not as failure.
+
+### Indeterminate (deadline observation, not a terminal)
+
+Both ledgers carry an `Indeterminate` state that holds the slot and
+still accepts the late matching terminal, settling it once
+(`lateSuccessAfterIndeterminateSettlesOnce`). No production caller
+marks an operation indeterminate today: there is no consumer deadline
+timer wired to `markIndeterminate`, and no 30-second read deadline is
+enforced by the bridge. An operation that never answers therefore
+stays `Pending` — visibly unsettled and still holding its slot —
+until lifecycle retirement, and consumers must not invent a timeout
+failure for it. `indeterminate` is never a backend terminal outcome
+(the only terminals are `succeeded`, `failed`, `cancelled`,
+`panicked`) and never licenses a retry.
+
+### Cancellation races
+
+Cancellation is a request, never proof of effect. The ledger's
+`CancelRequested` state exists and is tested
+(`state_transition_table_matches_the_contract`), but no production
+entry point calls `request_cancel`; the actual cancel routes are the
+ones in the inventory's cancellation table, and their limits bind:
+
+- abortable downloads (`mx_rust_media_cancel`, link media) abort the
+  worker and settle `cancelled` once, releasing the slot; a result
+  that won the race first still settles as its real outcome;
+- room export cancel aborts the worker with no terminal event — the
+  caller settles locally;
+- timeline-send cancel is SDK-owned (`cancel_*` category or echo
+  removal), not a bridge terminal;
+- a sent or possibly-sent mutation is never reported `cancelled`
+  merely because cancel was clicked.
+
+Whoever settles first wins (`simultaneous_completion_race_has_exactly_one_winner`);
+there is no second, cancelling completion afterwards.
+
+### Bounded delivery
+
+The command lane invariant is
+`pending reservations + undelivered terminals <= COMMAND_QUEUE_CAP (512)`.
+Admission beyond the budget refuses the start synchronously with the
+busy path above, before anything mutates; a timeout or an
+indeterminate observation never frees the slot. Completion replaces
+the reservation with one undelivered final record; polling that
+record releases the slot (`release_consumed_terminal`), and a second
+final for the same op is dropped as a duplicate. Progress is
+coalesced in separate bounded storage (`PROGRESS_CAP = 64` tracked
+ops) and can never evict a reserved final; legacy and progress floods
+evict only unreserved entries. Bulk payloads stay in their existing
+owners and are dropped when their terminal is consumed, evicted or
+the lifecycle retires. This is an in-process guarantee while the
+bridge lives, not durable exactly-once delivery: a process crash
+leaves a mutation's outcome unknown, and reconciliation on restart
+goes through the SDK-owned job or server state — never by replaying
+a request or persisting plaintext copies of it.
+
+### Lifecycle retirement
+
+Retirement is local detachment, not a fabricated outcome. On logout,
+sign-out, backend-handle replacement and generation advance the Qt
+bridge calls `retireOperationLifecycle`, which drops every pending
+record for that generation, clears its tombstones (the same id is
+fresh in the next generation), and refuses that generation for the
+rest of the bridge; later terminals for it are dropped as stale
+(`retirementDropsPendingOwnershipAndRejectsLaterTerminals`). Events
+also pass the pre-existing generation gate in `handleRustEvent`, so
+a stale callback never reaches a model. The Rust ledger implements
+the matching `retire_lifecycle`/`retire_bridge`, but production
+relies on the timeline lifecycle generation plus the Qt gate:
+`retire_lifecycle` has no production caller today, and a late Rust
+settle for an old lifecycle is rejected on the Qt side rather than
+projected into the next account. Resources (parked payloads,
+reservations) are released only under the same retirement; a
+retired operation is never answered as its successor.
+
+### Retry rule for consumer authors
+
+Non-idempotent operations are never automatically retried by the
+bridge, and a consumer must not retry one on an unconfirmed failure:
+a failed `sendRoomContent` (and an abandoned acknowledged send) may
+already have been sent — resend only under the same `transactionId`
+(the acknowledged-send contract above). Reads may be re-issued under
+a **new** op id; the old id stays settled/tombstoned and its late
+terminal is dropped. When in doubt, reconcile against authoritative
+state (outbox snapshot, server fetch) instead of repeating the
+mutation.
+
+### Evidence
+
+| Claim | Automated evidence |
+|---|---|
+| State machine, single winner, duplicate/stale/foreign rejection | `opoutcome` Rust tests: `state_transition_table_matches_the_contract`, `simultaneous_completion_race_has_exactly_one_winner`, `duplicate_finish_is_a_safe_no_op_with_bounded_diagnostics`, `a_retired_lifecycle_and_a_reused_bridge_cannot_settle_another_operation` |
+| Admission reserves before effects; busy/duplicate/poisoned refusal; slot held through indeterminate and until consumed | `admission_refuses_before_effects_and_holds_the_slot_through_indeterminate`, `duplicate_admission_of_one_key_is_refused_without_a_second_record`, `a_poisoned_ledger_refuses_admission_instead_of_reporting_success`, `delivery_full_budget_survives_a_progress_flood_and_refuses_a_new_start` |
+| Panic / pool-failure / guard-drop settles one sanitized terminal; typed success emits no generic | `correlated_spawn_panic_before_first_poll_settles_one_terminal`, `correlated_spawn_panic_after_yield_settles_one_terminal`, `correlated_spawn_pool_failure_settles_one_terminal`, `correlated_spawn_normal_completion_emits_no_generic_terminal`, `dropping_a_guard_before_spawn_settles_the_reservation_as_a_panic`, `the_generic_envelope_carries_only_allow_listed_labels` |
+| Reserved lane survives floods, consumes once, refuses when full | `delivery_reserved_terminals_survive_a_legacy_flood_and_consume_once`, `terminal_queue_overflow_frees_parked_bytes`, `a_full_terminal_lane_refuses_a_media_read_before_it_starts`, `a_full_completion_ledger_refuses_a_room_policy_mutation` |
+| Qt normalization: refusal queued after return, tentative/duplicates/indeterminate-late/retirement | `operation-ledger` (`tests/OperationLedgerTest.cpp`): `synchronousRefusalIsQueuedAfterReturnAndLateTerminalIsDropped`, `tentativeTerminalIsRejectedUntilTheCallerOwnsTheOperation`, `duplicateTypedAndGenericEventsSettleOnce`, `lateSuccessAfterIndeterminateSettlesOnce`, `retirementDropsPendingOwnershipAndRejectsLaterTerminals`, `tombstonesStayBoundedAndSuppressOnlyTrackedIds` |
+| Per-family typed terminals and generic-failure dispatch | `operation-ledger` family cases (rooms, identity, auth/export, calls, RTC) and the Rust `*_is_one_correlated_terminal` / `*_is_one_reserved_typed_terminal` cases in `rust/src/lib.rs`, `calls.rs`, `rtc.rs`, `aboutinfo.rs`, `rooms.rs`, `discover.rs`, `profile.rs`, `gifs.rs`, `ignore.rs`, `pushrules.rs`, `purge.rs`, `linkmedia.rs` |
+| Inventory completeness, ignored returns, residual fence | `ffi-wrapper-contract` (`tests/FfiWrapperContractTest.cpp`) over `docs/ffi-operation-inventory.md` |
+
+The Qt cases drive the real `RustSdkMatrixClient` signals that QML
+and controllers consume (e.g. `ownDisplayNameChanged`,
+`roomJoinFinished`, `callSendFinished`), including their failure
+states; they are not live-server or live-GUI runs.
 
 ## Initial sync capability (v0.4.6)
 
