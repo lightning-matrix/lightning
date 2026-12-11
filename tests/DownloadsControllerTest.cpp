@@ -963,6 +963,60 @@ private Q_SLOTS:
                  QByteArray("bbb"));
     }
 
+    void aggregateDownloadProgressFollowsTheBatch()
+    {
+        QTemporaryDir dir;
+        Fixture f(dir.path());
+        QSignalSpy progress(f.downloads.get(),
+                            &DownloadsController::downloadProgressChanged);
+        QVERIFY(!f.downloads->hasActiveDownloads());
+        QCOMPARE(f.downloads->downloadProgress(), 0.0);
+
+        f.downloads->download(QStringLiteral("$a"), QStringLiteral("a.zip"),
+                              QStringLiteral("application/zip"));
+        f.downloads->download(QStringLiteral("$b"), QStringLiteral("b.zip"),
+                              QStringLiteral("application/zip"));
+        QVERIFY(f.downloads->hasActiveDownloads());
+        QCOMPARE(f.downloads->downloadProgress(), 0.0);
+        QVERIFY(progress.count() >= 2);
+
+        f.client.succeed(f.client.fetches.at(0).opId, QByteArray("aaa"));
+        QTRY_COMPARE(f.downloads->items().value(0).toMap()
+                         .value(QStringLiteral("state")).toString(),
+                     QStringLiteral("done"));
+        QCOMPARE(f.downloads->downloadProgress(), 0.5);
+        QVERIFY(f.downloads->hasActiveDownloads());
+
+        f.client.succeed(f.client.fetches.at(1).opId, QByteArray("bbb"));
+        QTRY_VERIFY(!f.downloads->hasActiveDownloads());
+        QCOMPARE(f.downloads->downloadProgress(), 1.0);
+    }
+
+    void aggregateDownloadProgressResetsForTheNextBatchAndCountsEveryOutcome()
+    {
+        QTemporaryDir dir;
+        Fixture f(dir.path());
+        f.downloads->download(QStringLiteral("$a"), QStringLiteral("a.zip"),
+                              QStringLiteral("application/zip"));
+        f.downloads->download(QStringLiteral("$b"), QStringLiteral("b.zip"),
+                              QStringLiteral("application/zip"));
+        const int aId = f.downloads->items().value(0).toMap()
+                            .value(QStringLiteral("id")).toInt();
+        f.downloads->cancel(aId);
+        QCOMPARE(f.downloads->downloadProgress(), 0.5);
+        QVERIFY(f.downloads->hasActiveDownloads());
+
+        f.client.fail(f.client.fetches.at(1).opId,
+                      QStringLiteral("server_error"));
+        QTRY_VERIFY(!f.downloads->hasActiveDownloads());
+        QCOMPARE(f.downloads->downloadProgress(), 1.0);
+
+        f.downloads->download(QStringLiteral("$c"), QStringLiteral("c.zip"),
+                              QStringLiteral("application/zip"));
+        QVERIFY(f.downloads->hasActiveDownloads());
+        QCOMPARE(f.downloads->downloadProgress(), 0.0);
+    }
+
     void aCachedDownloadKeepsItsProgressWhenAnotherStarts()
     {
         QTemporaryDir dir;

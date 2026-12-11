@@ -480,6 +480,7 @@ public:
     void setMediaBytesForTest(const QString &mediaKey, const QByteArray &bytes,
                               const QString &mime)
     { m_mediaBytesForTest.insert(mediaKey, { bytes, mime }); }
+    void setMediaDelayForTest(int ms) { m_mediaDelayForTest = ms; }
     void setAvatarBytesForTest(const QString &mxc, const QByteArray &bytes,
                                const QString &mime)
     { m_avatarBytesForTest.insert(mxc, { bytes, mime }); }
@@ -578,6 +579,7 @@ private:
     };
     QHash<QString, AvatarBytesFixture> m_avatarBytesForTest;
     QHash<QString, AvatarBytesFixture> m_mediaBytesForTest;
+    int m_mediaDelayForTest = 0;
 
     quint64 m_eventCounter = 0;
     quint64 m_txnCounter = 0;
