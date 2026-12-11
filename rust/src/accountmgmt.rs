@@ -896,7 +896,9 @@ mod round_trip_tests {
             let client = signed_in_client(&addr).await;
             let direct = client.account().get_3pids().await;
             let hint = format!("direct={direct:?}");
-            match list_emails_attempt(&client).await {
+            let listed: Result<Vec<serde_json::Value>, &'static str> =
+                list_emails_attempt(&client).await;
+            match listed {
                 Ok(emails) => Ok(emails),
                 Err(category) => panic!("list failed category={category} {hint}"),
             }
