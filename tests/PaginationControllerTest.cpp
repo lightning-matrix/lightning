@@ -48,6 +48,7 @@ public:
     int loadOlderCalls = 0;
     QString lastLoadRoom;
     QHash<QString, QList<TimelineEvent>> timelines;
+    ConnectionState state = Syncing;
 
     void beginLoading(const QString &roomId)
     {
@@ -137,7 +138,7 @@ public:
     QString homeserverUrl() const override { return {}; }
     void startSync() override {}
     void stopSync() override {}
-    ConnectionState connectionState() const override { return Syncing; }
+    ConnectionState connectionState() const override { return state; }
     QList<RoomInfo> rooms() const override { return {}; }
     QList<TimelineEvent> timeline(const QString &roomId) const override
     { return timelines.value(roomId); }
@@ -328,6 +329,34 @@ private Q_SLOTS:
 
         controller.retry();
         QCOMPARE(client.loadOlderCalls, 4);
+    }
+
+    void anOfflinePaginationFailureDoesNotRetryUntilTheConnectionReturns()
+    {
+        FakeClient client;
+        PaginationController controller;
+        controller.setClient(&client);
+        controller.setAutomaticRetryPolicyForTest(3, 1);
+        controller.setRoomId(kRoomA);
+        client.state = MatrixClient::Offline;
+
+        controller.requestViewportFill();
+        client.beginLoading(kRoomA);
+        client.failBatch(kRoomA, true);
+
+        QVERIFY(controller.failed());
+        QVERIFY(controller.offline());
+        QCOMPARE(controller.presentationState(),
+                 PaginationController::Failed);
+        QTest::qWait(20);
+        QCOMPARE(client.loadOlderCalls, 1);
+
+        client.state = MatrixClient::Syncing;
+        Q_EMIT client.connectionStateChanged(client.state);
+        QVERIFY(!controller.offline());
+        QVERIFY(controller.failed());
+        controller.retry();
+        QCOMPARE(client.loadOlderCalls, 2);
     }
 
     void terminalInitialFailureDoesNotAutoRetry()
