@@ -370,25 +370,33 @@ evidence table assigns each covered example to one group):
   `admit_correlated_read` into `opoutcome::Ledger`
   (`rust/src/opoutcome.rs`) with a reserved delivery-lane slot.
   Most `identity`, `rooms`, `room_widgets`, `search` and `calls`
-  rows are in this group, as are the space-child wrappers. These
+  rows are in this group, as are the space-child wrappers for
+  add/order/suggested/remove only (`mx_rust_space_children` itself
+  rides a plain `spawn_room_action` in `discover.rs` and is
+  uncovered). These
   rows get the full admission, single-settle, panic-settle and
   bounded-delivery claims below. The logical key is
   `(bridge, lifecycle, op_id)`; ids are never reused within a bridge
   lifetime, and a new bridge starts fresh
   (`setBridge`/`retireBridge`).
 - **(b) Rust-guard-only rows** — the Rust side reserves and settles,
-  but the Qt wrapper never calls `m_operations.begin`: `media`,
-  `link_media`, `gifs` and `settings_sync` (push-rule) rows, plus
+  but the Qt wrapper never calls `m_operations.begin`: `media`
+  (`mx_rust_media_fetch`, `mx_rust_media_fetch_mxc`,
+  `mx_rust_media_cache_clear`), `link_media`, `gifs` and
+  `settings_sync` (push-rule) rows, the `identity` ignore rows
+  (`mx_rust_set_user_ignored`, `mx_rust_list_ignored_users`), plus
   individual `rooms` rows whose wrappers skip the ledger
   (`set_room_name`/`topic`/`avatar`, `set_member_power_level`,
-  `moderate_user`, …). For these there is **no Qt settle and no
+  `set_room_power_level_key`, `moderate_user`, `get_url_preview`,
+  `report_message`, …). For these there is **no Qt settle and no
   duplicate tombstone**: a typed terminal is delivered as-is
   (the dual-owned room-edit/space-child branch explicitly accepts
   an `Unknown` Qt verdict), a duplicate typed terminal is not
   suppressed by the Qt ledger, and a generic panic envelope
-  produces **no Qt signal** — it is logged
-  (`operation outcome has no family signal` / no room signal) and
-  the consumer sees nothing. The Rust reservation, panic-settle and
+  produces **no Qt signal** — `handleGenericOperationOutcome`
+  settles it `Unknown`/non-`Won`, logs `rejected operation outcome`
+  and returns (`RustSdkMatrixClient.cpp:6199`) — and the consumer
+  sees nothing. The Rust reservation, panic-settle and
   512-slot claims below apply to group (b); the Qt normalization
   claims do not.
 - **(c) Qt-only rows** — `auth` and `export` families
@@ -616,7 +624,7 @@ mutation.
 | Correlated-spawn panic / pool-failure / guard-drop settles one sanitized terminal; typed success emits no generic (groups a/b only) | `correlated_spawn_panic_before_first_poll_settles_one_terminal`, `correlated_spawn_panic_after_yield_settles_one_terminal`, `correlated_spawn_pool_failure_settles_one_terminal`, `correlated_spawn_normal_completion_emits_no_generic_terminal`, `dropping_a_guard_before_spawn_settles_the_reservation_as_a_panic`, `the_generic_envelope_carries_only_allow_listed_labels` |
 | Reserved lane survives floods, consumes once, refuses when full | `delivery_reserved_terminals_survive_a_legacy_flood_and_consume_once`, `terminal_queue_overflow_frees_parked_bytes`, `a_full_terminal_lane_refuses_a_media_read_before_it_starts`, `a_full_completion_ledger_refuses_a_room_policy_mutation` |
 | Qt normalization: refusal queued after return, tentative/duplicates/indeterminate-late/retirement | `operation-ledger` (`tests/OperationLedgerTest.cpp`): `synchronousRefusalIsQueuedAfterReturnAndLateTerminalIsDropped`, `tentativeTerminalIsRejectedUntilTheCallerOwnsTheOperation`, `duplicateTypedAndGenericEventsSettleOnce`, `lateSuccessAfterIndeterminateSettlesOnce`, `retirementDropsPendingOwnershipAndRejectsLaterTerminals`, `tombstonesStayBoundedAndSuppressOnlyTrackedIds` |
-| Per-family typed terminals and generic-failure dispatch | `operation-ledger` family cases (rooms, identity, auth/export, calls, RTC) and the Rust `*_is_one_correlated_terminal` / `*_is_one_reserved_typed_terminal` cases in `rust/src/lib.rs`, `calls.rs`, `rtc.rs`, `aboutinfo.rs`, `rooms.rs`, `discover.rs`, `profile.rs`, `gifs.rs`, `ignore.rs`, `pushrules.rs`, `purge.rs`, `linkmedia.rs` |
+| Per-family typed terminals and generic-failure dispatch | `operation-ledger` family cases (rooms, identity, auth/export, calls, RTC) and the Rust `*_is_one_correlated_terminal` / `*_is_one_reserved_typed_terminal` cases, which live in `rust/src/lib.rs` and `rust/src/aboutinfo.rs` (call/RTC outcome cases: `rust/src/calls.rs`, `rust/src/rtc.rs`) |
 | Inventory completeness, ignored returns, residual fence | `ffi-wrapper-contract` (`tests/FfiWrapperContractTest.cpp`) over `docs/ffi-operation-inventory.md` |
 
 The Qt cases drive the real `RustSdkMatrixClient` signals that QML
