@@ -361,9 +361,6 @@ TimelineEvent eventFromItemJson(const QJsonObject &item, const QString &roomId)
         item.value(QStringLiteral("media_size")).toDouble(0));
     e.mediaWidth = item.value(QStringLiteral("media_width")).toInt(0);
     e.mediaHeight = item.value(QStringLiteral("media_height")).toInt(0);
-    const QString rawBlurhash =
-        item.value(QStringLiteral("media_blurhash")).toString();
-    e.mediaBlurhash = rawBlurhash.size() <= 256 ? rawBlurhash : QString{};
     e.mediaDurationMs = static_cast<qint64>(
         item.value(QStringLiteral("media_duration_ms")).toDouble(0));
     e.mediaIsVoice = item.value(QStringLiteral("media_voice")).toBool(false);
@@ -409,9 +406,6 @@ TimelineEvent eventFromItemJson(const QJsonObject &item, const QString &roomId)
             obj.value(QStringLiteral("duration_ms")).toDouble(0)));
         g.thumbAvailable =
             obj.value(QStringLiteral("thumb_available")).toBool(false);
-        const QString rawBlurhash =
-            obj.value(QStringLiteral("blurhash")).toString();
-        g.blurhash = rawBlurhash.size() <= 256 ? rawBlurhash : QString{};
         e.galleryItems.append(g);
     }
     if (e.galleryItems.size() < 2)

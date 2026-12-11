@@ -7074,17 +7074,6 @@ fn event_item_to_json(
                         key
                     };
                     let mut sources = fill_message_media(&mut out, message.msgtype(), &key);
-                    if out.get("media_blurhash").is_none()
-                        && matches!(message.msgtype(),
-                            MessageType::Image(_) | MessageType::Video(_))
-                    {
-                        let wire = event
-                            .original_json()
-                            .and_then(|raw| raw.deserialize_as::<serde_json::Value>().ok());
-                        if let Some(hash) = wire.as_ref().and_then(blurhash_from_wire) {
-                            out["media_blurhash"] = hash.into();
-                        }
-                    }
                     if matches!(message.msgtype(), MessageType::Audio(_)) {
                         let wire = event
                             .original_json()
@@ -7607,20 +7596,6 @@ fn gallery_primary_index(gallery: &Gallery) -> usize {
         .unwrap_or(0)
 }
 
-fn bounded_blurhash(hash: &str) -> Option<String> {
-    (!hash.is_empty() && hash.len() <= 256).then(|| hash.to_owned())
-}
-
-fn blurhash_from_wire(wire: &serde_json::Value) -> Option<String> {
-    let info = wire.get("content")?.get("info")?;
-    let hash = info.get("blurhash").and_then(serde_json::Value::as_str)
-        .or_else(|| {
-            info.get("xyz.amorgan.blurhash")
-                .and_then(serde_json::Value::as_str)
-        })?;
-    bounded_blurhash(hash)
-}
-
 pub(crate) fn audio_thumbnail_from_wire(wire: &serde_json::Value) -> Option<MediaSource> {
     let info = wire.get("content")?.get("info")?;
     if let Some(file) = info.get("thumbnail_file").filter(|v| v.is_object()) {
@@ -7672,7 +7647,6 @@ fn fill_message_media(
             ("media_width", "width"),
             ("media_height", "height"),
             ("media_duration_ms", "duration_ms"),
-            ("media_blurhash", "blurhash"),
         ] {
             if let Some(value) = scratch.get(from) {
                 entry[to] = value.clone();
@@ -7808,11 +7782,6 @@ fn fill_message_content(
                 if let Some(height) = info.height {
                     out["media_height"] = u64::from(height).into();
                 }
-                if let Some(hash) = info.blurhash.as_deref()
-                    .and_then(bounded_blurhash)
-                {
-                    out["media_blurhash"] = hash.into();
-                }
                 thumbnail = info.thumbnail_source.clone();
             }
             Some(StoredMedia {
@@ -7929,11 +7898,6 @@ fn fill_message_content(
                 if let Some(duration) = info.duration {
                     out["media_duration_ms"] =
                         (duration.as_millis() as u64).into();
-                }
-                if let Some(hash) = info.blurhash.as_deref()
-                    .and_then(bounded_blurhash)
-                {
-                    out["media_blurhash"] = hash.into();
                 }
                 thumbnail = info.thumbnail_source.clone();
             }
@@ -11423,8 +11387,7 @@ mod tests {
 #[cfg(test)]
 mod gallery_tests {
     use super::{
-        blurhash_from_wire, fill_message_content, fill_message_media, gallery_item_key,
-        lightning_event_filter, message_summary,
+        fill_message_content, fill_message_media, gallery_item_key, lightning_event_filter, message_summary,
         parse_gallery, MediaRegistry, StoredMedia, TimelineRegistry, GALLERY_ITEM_CAP,
         MEDIA_SOURCE_CAP,
     };
@@ -11609,47 +11572,6 @@ mod gallery_tests {
                 );
             }
         }
-    }
-
-    #[test]
-    fn image_and_video_info_carry_their_blurhash_when_bounded() {
-        for (kind, key) in [
-            ("m.image", "xyz.amorgan.blurhash"),
-            ("m.video", "xyz.amorgan.blurhash"),
-        ] {
-            let wire = content(json!({
-                "msgtype": kind,
-                "body": "look",
-                "url": "mxc://sable.example/abc",
-                "info": { "w": 897, "h": 238, "mimetype": "image/png",
-                          key: "LEHV6nWB2yk8pyo0adR*.7kCMdnj" },
-            }));
-            let mut out = json!({});
-            let _ = fill_message_content(&mut out, &wire.msgtype);
-            assert_eq!(out["media_blurhash"], "LEHV6nWB2yk8pyo0adR*.7kCMdnj",
-                       "{kind}: the MSC2448 hash did not reach the row");
-        }
-        // An oversized attacker hash is dropped, never passed through.
-        let wire = content(json!({
-            "msgtype": "m.image",
-            "body": "look",
-            "url": "mxc://sable.example/abc",
-            "info": { "xyz.amorgan.blurhash": "0".repeat(300) },
-        }));
-        let mut out = json!({});
-        let _ = fill_message_content(&mut out, &wire.msgtype);
-        assert!(out.get("media_blurhash").is_none(),
-                "an oversized hash reached the row: {out}");
-
-        // The stable key is not in ruma's typed info; the wire reader sees it.
-        for key in ["blurhash", "xyz.amorgan.blurhash"] {
-            let wire = json!({ "content": { "info": { key: "005?}k" } } });
-            assert_eq!(blurhash_from_wire(&wire).as_deref(), Some("005?}k"),
-                       "{key}");
-        }
-        assert!(blurhash_from_wire(&json!({ "content": { "info": {} } })).is_none());
-        assert!(blurhash_from_wire(
-            &json!({ "content": { "info": { "blurhash": 7 } } })).is_none());
     }
 
     #[test]
