@@ -121,6 +121,7 @@ void connectSummaryResults(lightning::ai::AiController *ai,
 
 #include "matrix/MatrixClient.h"
 #include "storage/AppDataPaths.h"
+#include "storage/PassphraseSecretStore.h"
 
 #include <QClipboard>
 #include <QCryptographicHash>
@@ -1136,6 +1137,37 @@ AppController::AppController(Backend backend, bool screenshotDemo,
             });
     m_portableBackup->setAccountId(m_accounts->activeUserId());
     m_recoveryBundleExport->setAccountId(m_accounts->activeUserId());
+    m_storeUnlock = std::make_unique<StoreUnlockController>(this);
+    const auto bindStoreUnlock = [this] {
+        if (!m_storeUnlock)
+            return;
+        const QString userId = m_accounts->activeUserId();
+        m_storeUnlock->setAccount(userId, accountLifecycleGeneration());
+        std::unique_ptr<StoreUnlockBackend> backend;
+        matrix::app_data::AccountIdentity identity;
+        const QVariantMap record =
+            userId.isEmpty() ? QVariantMap{} : m_settings->accountRecord(userId);
+        const QString homeserver =
+            record.value(QStringLiteral("homeserver")).toString();
+        const QString deviceId =
+            record.value(QStringLiteral("deviceId")).toString();
+        if (!userId.isEmpty() && m_settings->resolveSavedIdentity(userId, &identity)
+            && !identity.accountRoot.isEmpty() && !homeserver.isEmpty()
+            && !deviceId.isEmpty()) {
+            PassphraseVaultCodec::Account account{
+                identity.effectiveStoreSlug(), homeserver, userId, deviceId,
+                userId};
+            auto store = std::make_unique<PassphraseSecretStore>(
+                QDir(identity.accountRoot).filePath(QStringLiteral("passphrase-vault.age")),
+                account);
+            backend = std::make_unique<PassphraseStoreUnlockBackend>(
+                std::move(store), createPassphraseVaultCodec());
+        }
+        m_storeUnlock->setBackend(std::move(backend));
+    };
+    connect(m_accounts.get(), &AccountManager::activeUserIdChanged, this,
+            bindStoreUnlock);
+    bindStoreUnlock();
     m_roomExport = std::make_unique<RoomExportController>(this);
     m_offlinePacks = std::make_unique<OfflinePackController>(this);
     m_moderation = std::make_unique<ModerationController>(this);

@@ -645,6 +645,8 @@ set(APP_SOURCES
     src/app/PasswordChangeController.cpp
     src/app/RoomKeyExportController.h
     src/app/RoomKeyExportController.cpp
+    src/app/StoreUnlockController.h
+    src/app/StoreUnlockController.cpp
     src/app/ModerationController.h
     src/app/ModerationController.cpp
     src/app/ReportComposer.h
@@ -1556,6 +1558,7 @@ set(APP_QML_FILES
     qml/SettingsBackupSection.qml
     qml/SettingsRecoveryBundleCard.qml
     qml/RecoveryBundleDialog.qml
+    qml/StoreUnlockDialog.qml
     qml/MediaPreviewSettings.qml
     qml/LowBandwidthProfileCard.qml
     qml/StorageDashboardCard.qml
@@ -2896,6 +2899,39 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME passphrase-secret-store COMMAND passphrase-secret-store-test)
     set_tests_properties(passphrase-secret-store PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # The passphrase enrollment/unlock/change controller: slow worker off the
+    # GUI thread, cancel and account-generation scoping, double submit and a
+    # missing provider.
+    qt_add_executable(store-unlock-controller-test
+        tests/StoreUnlockControllerTest.cpp
+        src/app/StoreUnlockController.h
+        src/app/StoreUnlockController.cpp
+        src/app/RoomKeyExportController.h
+        src/app/RoomKeyExportController.cpp
+        src/matrix/MatrixClient.h
+        src/matrix/MatrixClient.cpp
+        src/storage/PassphraseSecretStore.h
+        src/storage/PassphraseSecretStore.cpp
+        src/storage/SecretProviderMigration.h
+        src/storage/SecretProviderMigration.cpp
+        src/storage/SecretStore.h
+    )
+    target_include_directories(store-unlock-controller-test PRIVATE src)
+    target_link_libraries(store-unlock-controller-test
+        PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
+    if(ENABLE_RUST_SDK_BACKEND)
+        add_dependencies(store-unlock-controller-test matrix-client-rust-build)
+        target_link_libraries(store-unlock-controller-test PRIVATE matrix-client-rust)
+        if(UNIX AND NOT APPLE)
+            target_link_libraries(store-unlock-controller-test PRIVATE dl pthread m)
+        endif()
+        target_compile_definitions(store-unlock-controller-test PRIVATE
+            ENABLE_RUST_SDK_BACKEND=1)
+    endif()
+    add_test(NAME store-unlock-controller COMMAND store-unlock-controller-test)
+    set_tests_properties(store-unlock-controller PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     qt_add_executable(secret-provider-migration-test
@@ -6662,6 +6698,16 @@ if(BUILD_TESTING)
     target_link_libraries(recovery-bundle-qml-test PRIVATE Qt6::Test)
     add_test(NAME recovery-bundle-qml COMMAND recovery-bundle-qml-test)
     set_tests_properties(recovery-bundle-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    qt_add_executable(store-unlock-qml-test
+        tests/StoreUnlockQmlTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(store-unlock-qml-test)
+    target_link_libraries(store-unlock-qml-test PRIVATE Qt6::Test)
+    add_test(NAME store-unlock-qml COMMAND store-unlock-qml-test)
+    set_tests_properties(store-unlock-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # The low-bandwidth media profile switch and the storage dashboard cards:
