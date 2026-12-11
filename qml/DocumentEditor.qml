@@ -22,7 +22,6 @@ Dialog {
     property string titleText: ""
     property var versions: []
     property var returnFocusItem: null
-    property bool versionsPanelOpen: false
     property bool confirmCloseVisible: false
     readonly property bool undoBlocked: true
 
@@ -208,7 +207,6 @@ Dialog {
 
     function openEditor() {
         root.confirmCloseVisible = false
-        root.versionsPanelOpen = false
         open()
         root.syncFromController()
         Qt.callLater(function () {
@@ -246,6 +244,7 @@ Dialog {
     }
 
     onClosed: {
+        versionsSheet.close()
         if (returnFocusItem && typeof returnFocusItem.forceActiveFocus === "function")
             returnFocusItem.forceActiveFocus()
     }
@@ -317,12 +316,13 @@ Dialog {
             }
             Item { Layout.fillWidth: true }
             AppButton {
+                id: versionsButton
                 objectName: "documentVersionsButton"
                 text: qsTr("Versions")
                 kind: "ghost"
                 storm: true
                 Accessible.name: qsTr("Versions")
-                onClicked: root.versionsPanelOpen = !root.versionsPanelOpen
+                onClicked: versionsSheet.openSheet()
             }
             AppButton {
                 objectName: "documentCloseButton"
@@ -413,75 +413,6 @@ Dialog {
             font.pixelSize: AppTheme.textMeta
         }
         ColumnLayout {
-            objectName: "documentVersionsPanel"
-            visible: root.versionsPanelOpen
-            Layout.fillWidth: true
-            spacing: AppTheme.spacing8
-            Label {
-                objectName: "documentVersionsEmpty"
-                visible: !root.versions || root.versions.length === 0
-                text: qsTr("No saved versions yet.")
-                textFormat: Text.PlainText
-                color: AppTheme.stormTextMuted
-                font.family: AppTheme.uiFont
-                font.pixelSize: AppTheme.textMeta
-            }
-            Repeater {
-                model: root.versions || []
-                delegate: RowLayout {
-                    required property var modelData
-                    objectName: "documentVersionRow"
-                    Layout.fillWidth: true
-                    spacing: AppTheme.spacing8
-                    Label {
-                        objectName: "documentVersionLabel"
-                        Layout.fillWidth: true
-                        text: modelData.label || ""
-                        textFormat: Text.PlainText
-                        color: AppTheme.stormText
-                        font.family: AppTheme.uiFont
-                        font.pixelSize: AppTheme.textBody
-                        elide: Label.ElideRight
-                    }
-                    Label {
-                        visible: text.length > 0
-                        text: modelData.sender || ""
-                        textFormat: Text.PlainText
-                        color: AppTheme.stormTextMuted
-                        font.family: AppTheme.uiFont
-                        font.pixelSize: AppTheme.textMeta
-                    }
-                }
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: AppTheme.spacing8
-                AppTextField {
-                    id: versionLabelField
-                    objectName: "documentVersionLabelField"
-                    storm: true
-                    Layout.fillWidth: true
-                    maximumLength: 80
-                    placeholderText: qsTr("Version label")
-                    Accessible.name: qsTr("Version label")
-                }
-                AppButton {
-                    objectName: "documentSaveVersionButton"
-                    text: qsTr("Save version")
-                    storm: true
-                    enabled: root._canEdit
-                             && root.controller
-                             && (root.controller.heads || []).length > 0
-                             && versionLabelField.text.trim().length > 0
-                    Accessible.name: qsTr("Save version")
-                    onClicked: {
-                        root.saveVersionRequested(versionLabelField.text.trim())
-                        versionLabelField.text = ""
-                    }
-                }
-            }
-        }
-        ColumnLayout {
             objectName: "documentCloseConfirm"
             visible: root.confirmCloseVisible
             Layout.fillWidth: true
@@ -528,4 +459,14 @@ Dialog {
             }
         }
     }
+    DocumentVersionsSheet {
+        id: versionsSheet
+        objectName: "documentVersionsSheetHost"
+        parent: Overlay.overlay
+        controller: root.controller
+        versions: root.versions
+        returnFocusItem: versionsButton
+        onSaveVersionRequested: (label) => root.saveVersionRequested(label)
+    }
+
 }

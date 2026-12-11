@@ -37,7 +37,88 @@ QtObject {
     property string lastSpanInsert: ""
     property int flushCalls: 0
     property int closeCalls: 0
+    property bool hasRestorePreview: false
+    property string restoreVersionId: ""
+    property string restoreVersionLabel: ""
+    property string restoreCurrentText: ""
+    property string restoreVersionText: ""
+    property var restoreExpectedHeads: []
+    property bool restoreStale: false
+    property string restoreError: ""
+    property var versionTexts: ({})
+    property string lastCheckpoint: ""
     signal changed()
+    signal restoreChanged()
+    function prepareRestore(id) {
+        if (!canEdit) {
+            restoreError = "unavailable"
+            restoreChanged()
+            return false
+        }
+        if (versionTexts[id] === undefined) {
+            restoreError = "unknown_version"
+            restoreChanged()
+            return false
+        }
+        hasRestorePreview = true
+        restoreVersionId = id
+        restoreCurrentText = text
+        restoreVersionText = versionTexts[id]
+        restoreExpectedHeads = heads.slice()
+        restoreStale = false
+        restoreError = ""
+        restoreChanged()
+        return true
+    }
+    function remoteEdit(newText, newHeads) {
+        text = newText
+        heads = newHeads
+        if (hasRestorePreview && String(newHeads) !== String(restoreExpectedHeads)) {
+            restoreStale = true
+            restoreCurrentText = newText
+        }
+        textChanged()
+        changed()
+        restoreChanged()
+    }
+    function confirmRestore(label) {
+        lastCheckpoint = label || ""
+        if (!hasRestorePreview) {
+            restoreError = "no_preview"
+            restoreChanged()
+            return false
+        }
+        if (String(heads) !== String(restoreExpectedHeads)) {
+            restoreExpectedHeads = heads.slice()
+            restoreCurrentText = text
+            restoreStale = true
+            restoreError = "stale_heads"
+            restoreChanged()
+            return false
+        }
+        var target = restoreVersionText
+        hasRestorePreview = false
+        restoreVersionId = ""
+        restoreCurrentText = ""
+        restoreVersionText = ""
+        restoreExpectedHeads = []
+        restoreStale = false
+        restoreError = ""
+        restoreChanged()
+        if (target !== text)
+            applyLocalEdit(0, text.length, target)
+        return true
+    }
+    function cancelRestore() {
+        hasRestorePreview = false
+        restoreVersionId = ""
+        restoreCurrentText = ""
+        restoreVersionText = ""
+        restoreExpectedHeads = []
+        restoreStale = false
+        restoreError = ""
+        restoreChanged()
+    }
     function applyLocalEdit(s, d, i) {
         localEditCalls++
         lastSpanStart = s
@@ -743,6 +824,103 @@ private Q_SLOTS:
         QVERIFY(clickItem(save));
         Fixture::settle();
         QCOMPARE(captured, QStringLiteral("Checkpoint 1"));
+        QVERIFY2(realWarnings(f.warnings).isEmpty(),
+                 qPrintable(realWarnings(f.warnings).join('\n')));
+    }
+
+    void versionsSheetRestorePreviewStaleRefreshAndConfirm()
+    {
+        Fixture f;
+        QVERIFY(f.create());
+        f.setController("shared", "", true, QStringLiteral("current text"));
+        QVERIFY(f.controller->setProperty(
+            "heads", QVariantList{ QStringLiteral("h1") }));
+        QVERIFY(f.controller->setProperty(
+            "versionTexts",
+            QVariantMap{ { QStringLiteral("$v1:example.org"),
+                           QStringLiteral("old text") } }));
+        QVERIFY(f.open(kEditorWindowQml));
+        QVERIFY(QMetaObject::invokeMethod(f.editor(), "openEditor"));
+
+        QVariantList versions;
+        versions.append(QVariantMap{
+            { QStringLiteral("eventId"), QStringLiteral("$v1:example.org") },
+            { QStringLiteral("label"), QStringLiteral("Old") },
+            { QStringLiteral("sender"), QStringLiteral("@bob:example.org") },
+        });
+        QVERIFY(f.editor()->setProperty("versions", versions));
+        Fixture::settle();
+
+        QVERIFY(clickItem(f.item(QStringLiteral("documentVersionsButton"))));
+        Fixture::settle();
+        auto *preview = f.item(QStringLiteral("documentRestorePreview"));
+        auto *currentText = f.item(QStringLiteral("documentRestoreCurrentText"));
+        auto *versionText = f.item(QStringLiteral("documentRestoreVersionText"));
+        auto *staleWarning = f.item(QStringLiteral("documentRestoreStaleWarning"));
+        auto *cancel = f.item(QStringLiteral("documentRestoreCancelButton"));
+        auto *confirm = f.item(QStringLiteral("documentRestoreConfirmButton"));
+        QVERIFY(preview && currentText && versionText && staleWarning && cancel
+                && confirm);
+        QVERIFY(!preview->isVisible());
+
+        QList<QQuickItem *> rows = findItems(f.window->contentItem(),
+                                             QStringLiteral("documentVersionRow"));
+        if (rows.isEmpty())
+            rows = f.window->findChildren<QQuickItem *>(
+                QStringLiteral("documentVersionRow"));
+        QCOMPARE(rows.size(), 1);
+        auto *restore = findItem(rows.first(),
+                                 QStringLiteral("documentVersionRestoreButton"));
+        QVERIFY(restore);
+        QTRY_VERIFY(restore->property("enabled").toBool());
+        QVERIFY(clickItem(restore));
+        Fixture::settle();
+        QTRY_VERIFY(preview->isVisible());
+        QCOMPARE(currentText->property("text").toString(),
+                 QStringLiteral("current text"));
+        QCOMPARE(versionText->property("text").toString(),
+                 QStringLiteral("old text"));
+        QVERIFY(!staleWarning->isVisible());
+
+        QVERIFY(clickItem(cancel));
+        Fixture::settle();
+        QTRY_VERIFY(!preview->isVisible());
+        QCOMPARE(f.controller->property("text").toString(),
+                 QStringLiteral("current text"));
+        QCOMPARE(f.controller->property("localEditCalls").toInt(), 0);
+
+        QVERIFY(clickItem(restore));
+        Fixture::settle();
+        QTRY_VERIFY(preview->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(
+            f.controller, "remoteEdit", Qt::DirectConnection,
+            Q_ARG(QVariant, QStringLiteral("edited remotely")),
+            Q_ARG(QVariant, QVariant(QStringList{ QStringLiteral("h2") }))));
+        Fixture::settle();
+        QTRY_VERIFY(staleWarning->isVisible());
+        QCOMPARE(currentText->property("text").toString(),
+                 QStringLiteral("edited remotely"));
+
+        QVERIFY(clickItem(confirm));
+        Fixture::settle();
+        QTRY_VERIFY(preview->isVisible());
+        QTRY_VERIFY(staleWarning->isVisible());
+        QCOMPARE(f.controller->property("text").toString(),
+                 QStringLiteral("edited remotely"));
+        QCOMPARE(f.controller->property("localEditCalls").toInt(), 0);
+        QCOMPARE(currentText->property("text").toString(),
+                 QStringLiteral("edited remotely"));
+
+        QVERIFY(clickItem(confirm));
+        Fixture::settle();
+        QTRY_COMPARE(f.controller->property("text").toString(),
+                     QStringLiteral("old text"));
+        QCOMPARE(f.controller->property("localEditCalls").toInt(), 1);
+        QCOMPARE(f.controller->property("lastSpanStart").toInt(), 0);
+        QCOMPARE(f.controller->property("lastSpanDelete").toInt(), 15);
+        QCOMPARE(f.controller->property("lastSpanInsert").toString(),
+                 QStringLiteral("old text"));
+        QTRY_VERIFY(!preview->isVisible());
         QVERIFY2(realWarnings(f.warnings).isEmpty(),
                  qPrintable(realWarnings(f.warnings).join('\n')));
     }

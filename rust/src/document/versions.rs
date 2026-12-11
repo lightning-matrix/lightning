@@ -11,6 +11,8 @@ use std::collections::{HashMap, HashSet};
 use automerge::ChangeHash;
 use matrix_sdk::ruma::{EventId, UserId};
 
+use crate::document::engine::{DocumentEngine, LocalChange, RejectReason};
+
 /// Engineering cap on stored checkpoints per document.
 pub const MAX_VERSIONS: usize = 512;
 pub const MAX_LABEL_CHARS: usize = 80;
@@ -136,6 +138,150 @@ impl VersionRegistry {
         let version = self.get(event_id).ok_or(VersionRefusal::UnknownVersion)?;
         text_at(&version.heads)
     }
+}
+
+/// One restore change must stay inside the 32 KiB single-event change budget.
+const MAX_RESTORE_CHANGE_BYTES: usize = 32 * 1024;
+const MAX_RESTORE_INSERT_CHUNK: usize = 8 * 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RestoreRefusal {
+    StaleHeads,
+    UnknownHead,
+    Unavailable,
+    LimitExceeded,
+    Malformed,
+}
+
+impl RestoreRefusal {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::StaleHeads => "stale_heads",
+            Self::UnknownHead => "unknown_head",
+            Self::Unavailable => "unavailable",
+            Self::LimitExceeded => "limit_exceeded",
+            Self::Malformed => "malformed",
+        }
+    }
+
+    fn from_engine(reason: RejectReason) -> Self {
+        match reason {
+            RejectReason::UnknownHead => Self::UnknownHead,
+            RejectReason::Conflicted => Self::Unavailable,
+            RejectReason::LimitExceeded(_) => Self::LimitExceeded,
+            _ => Self::Malformed,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RestoreOutcome {
+    /// Texts already matched; history and heads are untouched.
+    Noop { heads: Vec<ChangeHash> },
+    /// New bounded changes applied on top of the current heads.
+    Restored { changes: Vec<LocalChange> },
+}
+
+fn utf16_len(text: &str) -> usize {
+    text.chars().map(char::len_utf16).sum()
+}
+
+fn same_heads(left: &[ChangeHash], right: &[ChangeHash]) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+    let mut sorted = left.to_vec();
+    sorted.sort_unstable();
+    let mut other = right.to_vec();
+    other.sort_unstable();
+    sorted == other
+}
+
+/// Replace the current text with the text at `version_heads` as a new edit on
+/// top of `expected_current_heads`. Stale expectations refuse without touching
+/// the engine; applied restore changes never rewind accepted history, so the
+/// prior current and version heads stay resolvable afterwards.
+pub fn restore_as_new_edit(
+    engine: &mut DocumentEngine,
+    version_heads: &[ChangeHash],
+    expected_current_heads: &[ChangeHash],
+) -> Result<RestoreOutcome, RestoreRefusal> {
+    if version_heads.is_empty() || version_heads.len() > MAX_HEADS {
+        return Err(RestoreRefusal::Malformed);
+    }
+    let current_heads = engine.heads().map_err(RestoreRefusal::from_engine)?;
+    if !same_heads(&current_heads, expected_current_heads) {
+        return Err(RestoreRefusal::StaleHeads);
+    }
+    let current = engine.current_text().map_err(RestoreRefusal::from_engine)?;
+    let target = engine
+        .text_at(version_heads)
+        .map_err(RestoreRefusal::from_engine)?;
+    if current == target {
+        return Ok(RestoreOutcome::Noop { heads: current_heads });
+    }
+
+    let current_chars: Vec<char> = current.chars().collect();
+    let target_chars: Vec<char> = target.chars().collect();
+    let mut prefix = 0;
+    while prefix < current_chars.len().min(target_chars.len())
+        && current_chars[prefix] == target_chars[prefix]
+    {
+        prefix += 1;
+    }
+    let mut suffix = 0;
+    while suffix < current_chars.len() - prefix
+        && suffix < target_chars.len() - prefix
+        && current_chars[current_chars.len() - 1 - suffix]
+            == target_chars[target_chars.len() - 1 - suffix]
+    {
+        suffix += 1;
+    }
+    let prefix_text: String = current_chars[..prefix].iter().collect();
+    let start = utf16_len(&prefix_text);
+    let deleted: String =
+        current_chars[prefix..current_chars.len() - suffix].iter().collect();
+    let delete = utf16_len(&deleted);
+    let inserted: String =
+        target_chars[prefix..target_chars.len() - suffix].iter().collect();
+
+    let mut chunks: Vec<String> = Vec::new();
+    let mut chunk = String::new();
+    for ch in inserted.chars() {
+        if !chunk.is_empty() && chunk.len() + ch.len_utf8() > MAX_RESTORE_INSERT_CHUNK {
+            chunks.push(std::mem::take(&mut chunk));
+        }
+        chunk.push(ch);
+    }
+    if !chunk.is_empty() || chunks.is_empty() {
+        chunks.push(chunk);
+    }
+
+    // Apply on a clone so a mid-restore limit refusal cannot leave a
+    // half-restored document behind.
+    let mut trial = engine.clone();
+    let mut changes = Vec::with_capacity(chunks.len());
+    let mut cursor = start;
+    for (index, piece) in chunks.iter().enumerate() {
+        let piece_delete = if index == 0 { delete } else { 0 };
+        let applied = trial
+            .splice_utf16_with_change_limit(
+                cursor,
+                piece_delete,
+                piece,
+                MAX_RESTORE_CHANGE_BYTES,
+            )
+            .map_err(RestoreRefusal::from_engine)?;
+        if let Some(change) = applied {
+            changes.push(change);
+        }
+        cursor += utf16_len(piece);
+    }
+    if trial.current_text().map_err(RestoreRefusal::from_engine)? != target {
+        return Err(RestoreRefusal::Malformed);
+    }
+    *engine = trial;
+    Ok(RestoreOutcome::Restored { changes })
 }
 
 #[cfg(test)]
@@ -400,5 +546,105 @@ mod tests {
             Err(VersionRefusal::UnknownVersion)
         );
         assert_eq!(engine.current_text().unwrap(), current);
+    }
+
+    #[test]
+    fn restore_applies_as_new_change_and_preserves_history() {
+        let creator = actor("aa");
+        let init = init_bytes(&creator);
+        let mut engine = DocumentEngine::open(&init, &creator, actor("bb")).unwrap();
+        engine.splice_utf16(0, 0, "hello").unwrap().unwrap();
+        let version_heads = engine.heads().unwrap();
+        engine.splice_utf16(5, 0, " brave world").unwrap().unwrap();
+        let pre_restore_heads = engine.heads().unwrap();
+        assert_eq!(engine.current_text().unwrap(), "hello brave world");
+
+        let outcome = restore_as_new_edit(&mut engine, &version_heads, &pre_restore_heads)
+            .unwrap();
+        let RestoreOutcome::Restored { changes } = outcome else {
+            panic!("expected restored outcome");
+        };
+        assert_eq!(changes.len(), 1);
+        let new_heads = engine.heads().unwrap();
+        assert_ne!(new_heads, pre_restore_heads);
+        assert_eq!(new_heads, changes[0].heads);
+        assert_eq!(engine.current_text().unwrap(), "hello");
+        assert_eq!(engine.text_at(&version_heads).unwrap(), "hello");
+        assert_eq!(
+            engine.text_at(&pre_restore_heads).unwrap(),
+            "hello brave world"
+        );
+    }
+
+    #[test]
+    fn restore_with_stale_expected_heads_is_refused_without_mutation() {
+        let creator = actor("aa");
+        let init = init_bytes(&creator);
+        let mut engine = DocumentEngine::open(&init, &creator, actor("bb")).unwrap();
+        let first = engine.splice_utf16(0, 0, "hello").unwrap().unwrap();
+        let version_heads = engine.heads().unwrap();
+        let previewed_heads = version_heads.clone();
+
+        let mut remote = DocumentEngine::open(&init, &creator, actor("cc")).unwrap();
+        assert!(matches!(
+            remote.ingest(&first.bytes, &actor("bb")),
+            crate::document::engine::IngestOutcome::Applied { .. }
+        ));
+        let later = remote.splice_utf16(5, 0, "!").unwrap().unwrap();
+        assert!(matches!(
+            engine.ingest(&later.bytes, &actor("cc")),
+            crate::document::engine::IngestOutcome::Applied { .. }
+        ));
+        let current_heads = engine.heads().unwrap();
+        assert_ne!(current_heads, previewed_heads);
+        assert_eq!(
+            restore_as_new_edit(&mut engine, &version_heads, &previewed_heads),
+            Err(RestoreRefusal::StaleHeads)
+        );
+        assert_eq!(engine.heads().unwrap(), current_heads);
+        assert_eq!(engine.current_text().unwrap(), "hello!");
+
+        assert!(matches!(
+            restore_as_new_edit(&mut engine, &version_heads, &current_heads).unwrap(),
+            RestoreOutcome::Restored { .. }
+        ));
+        assert_eq!(engine.current_text().unwrap(), "hello");
+        assert_eq!(engine.text_at(&current_heads).unwrap(), "hello!");
+        assert_eq!(engine.text_at(&version_heads).unwrap(), "hello");
+    }
+
+    #[test]
+    fn restore_of_current_text_is_noop() {
+        let (mut engine, heads) = engine_with_text();
+        let before = engine.heads().unwrap();
+        assert_eq!(
+            restore_as_new_edit(&mut engine, &heads, &heads).unwrap(),
+            RestoreOutcome::Noop { heads: before.clone() }
+        );
+        assert_eq!(engine.heads().unwrap(), before);
+    }
+
+    #[test]
+    fn large_restore_is_split_into_bounded_changes() {
+        let creator = actor("aa");
+        let init = init_bytes(&creator);
+        let mut engine = DocumentEngine::open(&init, &creator, actor("bb")).unwrap();
+        let target = "x".repeat(20_000);
+        engine.splice_utf16(0, 0, &target).unwrap().unwrap();
+        let version_heads = engine.heads().unwrap();
+        engine.splice_utf16(0, 20_000, "short").unwrap().unwrap();
+        let pre_restore_heads = engine.heads().unwrap();
+
+        let outcome = restore_as_new_edit(&mut engine, &version_heads, &pre_restore_heads)
+            .unwrap();
+        let RestoreOutcome::Restored { changes } = outcome else {
+            panic!("expected restored outcome");
+        };
+        assert!(changes.len() > 1, "insert must be chunked: {}", changes.len());
+        for change in &changes {
+            assert!(change.bytes.len() <= MAX_RESTORE_CHANGE_BYTES);
+        }
+        assert_eq!(engine.current_text().unwrap(), target);
+        assert_eq!(engine.text_at(&pre_restore_heads).unwrap(), "short");
     }
 }
