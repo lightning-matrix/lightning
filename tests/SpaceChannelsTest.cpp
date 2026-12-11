@@ -526,8 +526,7 @@ private Q_SLOTS:
         QCOMPARE(names.mid(0, 2),
                  QStringList({ QStringLiteral("Lobby"),
                                QStringLiteral("Message Search") }));
-        QVERIFY2(!names.contains(QStringLiteral("Work")),
-                 "the selected Space repeated itself as a wrapper row");
+        QVERIFY(names.contains(QStringLiteral("Work")));
         QVERIFY2(names.contains(QStringLiteral("Engineering")),
                  "a subspace of the selected Space is missing");
         QVERIFY2(!names.contains(QStringLiteral("Ada")),
@@ -547,106 +546,26 @@ private Q_SLOTS:
         const QStringList kinds = kindsOf(f.model);
         const int work = names.indexOf(QStringLiteral("Work"));
         const int eng = names.indexOf(QStringLiteral("Engineering"));
-        QCOMPARE(work, -1);
+        QVERIFY(work >= 0);
         QVERIFY(eng >= 0);
+        QCOMPARE(kinds.at(work), QStringLiteral("space"));
         QCOMPARE(kinds.at(eng), QStringLiteral("space"));
+        QCOMPARE(f.model.data(f.model.index(work, 0),
+                              SpaceChannelModel::DepthRole).toInt(), 0);
         QCOMPARE(f.model.data(f.model.index(eng, 0),
                               SpaceChannelModel::DepthRole).toInt(), 0);
 
-        QCOMPARE(names.mid(1, 2),
+        QCOMPARE(names.mid(work + 1, 2),
                  QStringList({ QStringLiteral("general"),
                                QStringLiteral("random") }));
-        QCOMPARE(f.model.data(f.model.index(1, 0),
-                              SpaceChannelModel::DepthRole).toInt(), 0);
-        QCOMPARE(f.model.data(f.model.index(2, 0),
-                              SpaceChannelModel::DepthRole).toInt(), 0);
-        QCOMPARE(kinds.at(1), QStringLiteral("room"));
-        QCOMPARE(kinds.at(2), QStringLiteral("room"));
         QCOMPARE(names.count(QStringLiteral("backend")), 1);
         QCOMPARE(names.count(QStringLiteral("frontend")), 1);
-        QVERIFY(eng > 2);
+        QVERIFY(eng > work);
         QCOMPARE(names.mid(eng + 1, 2),
                  QStringList({ QStringLiteral("backend"),
                                QStringLiteral("frontend") }));
         QCOMPARE(f.model.data(f.model.index(eng + 1, 0),
                               SpaceChannelModel::DepthRole).toInt(), 1);
-    }
-
-    void theSelectedSpaceContributesNoWrapperRowAndItsRoomsAreTopLevel()
-    {
-        Fixture f;
-        auto rooms = workspace();
-        for (auto &room : rooms) {
-            if (room.id == QStringLiteral("!random:x")) {
-                room.unreadCount = 3;
-                room.highlightCount = 1;
-                room.hasUnreadMessages = true;
-            }
-        }
-        f.build(rooms);
-        f.selectSpace(QStringLiteral("!work:x"));
-
-        const QStringList names = namesOf(f.model);
-        QVERIFY2(!names.contains(QStringLiteral("Work")),
-                 "the selected Space still has a wrapper row");
-        for (int i = 0; i < f.model.rowCount(); ++i) {
-            QVERIFY(f.model.data(f.model.index(i, 0),
-                                 SpaceChannelModel::RoomIdRole).toString()
-                    != QStringLiteral("!work:x"));
-        }
-        const int general = rowOfName(f.model, QStringLiteral("general"));
-        const int random = rowOfName(f.model, QStringLiteral("random"));
-        QVERIFY(general >= 0 && random >= 0);
-        QCOMPARE(kindsOf(f.model).at(general), QStringLiteral("room"));
-        QCOMPARE(kindsOf(f.model).at(random), QStringLiteral("room"));
-        QCOMPARE(f.model.data(f.model.index(general, 0),
-                              SpaceChannelModel::DepthRole).toInt(), 0);
-        QCOMPARE(f.model.data(f.model.index(random, 0),
-                              SpaceChannelModel::DepthRole).toInt(), 0);
-        QCOMPARE(f.model.data(f.model.index(random, 0),
-                              SpaceChannelModel::UnreadCountRole).toInt(), 3);
-        QCOMPARE(f.model.data(f.model.index(random, 0),
-                              SpaceChannelModel::HighlightCountRole).toInt(), 1);
-        QVERIFY(f.model.data(f.model.index(random, 0),
-                             SpaceChannelModel::HasUnreadRole).toBool());
-
-        const int eng = rowOfName(f.model, QStringLiteral("Engineering"));
-        QVERIFY(eng > random);
-        QCOMPARE(kindsOf(f.model).at(eng), QStringLiteral("space"));
-        QCOMPARE(f.model.data(f.model.index(eng, 0),
-                              SpaceChannelModel::DepthRole).toInt(), 0);
-        QVERIFY(!f.model.data(f.model.index(eng, 0),
-                              SpaceChannelModel::CollapsedRole).toBool());
-        const int backend = rowOfName(f.model, QStringLiteral("backend"));
-        QVERIFY(backend > eng);
-        QCOMPARE(f.model.data(f.model.index(backend, 0),
-                              SpaceChannelModel::DepthRole).toInt(), 1);
-
-        QCOMPARE(f.model.roomIdsBetween(general, backend),
-                 (QStringList{ QStringLiteral("!general:x"),
-                               QStringLiteral("!random:x"),
-                               QStringLiteral("!backend:x") }));
-        QCOMPARE(f.model.attentionRowFrom(0, 1), random);
-        QCOMPARE(f.model.attentionRowFrom(0, 1, true), random);
-
-        f.model.toggleCollapsed(QStringLiteral("!work:x"));
-        QVERIFY2(namesOf(f.model).contains(QStringLiteral("general")),
-                 "a collapsed state for the selected Space hid its rooms");
-        f.model.toggleCollapsed(QStringLiteral("!eng:x"));
-        QVERIFY(!namesOf(f.model).contains(QStringLiteral("backend")));
-        QVERIFY(namesOf(f.model).contains(QStringLiteral("general")));
-        f.model.toggleCollapsed(QStringLiteral("!eng:x"));
-        QVERIFY(namesOf(f.model).contains(QStringLiteral("backend")));
-
-        f.selectHome();
-        QVERIFY(namesOf(f.model).contains(QStringLiteral("Rooms")));
-        QVERIFY(namesOf(f.model).contains(QStringLiteral("lounge")));
-        f.selectSpace(QStringLiteral("!work:x"));
-        QVERIFY(!namesOf(f.model).contains(QStringLiteral("Work")));
-        QCOMPARE(f.model.data(f.model.index(
-                                  rowOfName(f.model, QStringLiteral("general")),
-                                  0),
-                              SpaceChannelModel::DepthRole).toInt(), 0);
     }
 
     void roomsWithNoJoinedSpaceParentAreReachableInTheRoomsGroup()
@@ -912,7 +831,7 @@ private Q_SLOTS:
         f.selectSpace(QStringLiteral("!a:x"));
 
         const QStringList names = namesOf(f.model);
-        QCOMPARE(names.count(QStringLiteral("Alpha")), 0);
+        QCOMPARE(names.count(QStringLiteral("Alpha")), 1);
         QCOMPARE(names.count(QStringLiteral("Beta")), 1);
         QVERIFY(names.contains(QStringLiteral("ra")));
         QCOMPARE(railUnreadTotal(f.spaces, QStringLiteral("!a:x")), 2);
@@ -941,12 +860,12 @@ private Q_SLOTS:
         const QStringList names = namesOf(f.model);
         const int work = names.indexOf(QStringLiteral("Work"));
         const int eng = names.indexOf(QStringLiteral("Engineering"));
-        QCOMPARE(work, -1);
+        QVERIFY2(work >= 0, "the selected Space is not in its own view");
         QVERIFY2(eng >= 0, "the subspace is not in its parent's view");
-        QVERIFY2(names.indexOf(QStringLiteral("general")) >= 0
-                     && names.indexOf(QStringLiteral("general")) < eng,
-                 "the selected Space's own rooms were ranked below its "
-                 "subspace");
+        QVERIFY2(work < eng,
+                 "the selected Space's own folder was ranked BELOW its "
+                 "subspace: the rail's order does not rank subspaces, so it "
+                 "cannot say where the selection goes among them");
         QVERIFY2(names.indexOf(QStringLiteral("general"))
                      < names.indexOf(QStringLiteral("backend")),
                  "the rooms of the Space the user clicked are below the "
@@ -1003,7 +922,7 @@ private Q_SLOTS:
 
         f.model.setScopeSpaceId(QStringLiteral("!work:x"));
         const QStringList names = namesOf(f.model);
-        QVERIFY(!names.contains(QStringLiteral("Work")));
+        QVERIFY(names.contains(QStringLiteral("Work")));
         QVERIFY2(names.contains(QStringLiteral("Engineering")),
                  "a subspace of the selected Space is missing");
         QVERIFY2(!names.contains(QStringLiteral("Rooms")),
@@ -1093,33 +1012,22 @@ private Q_SLOTS:
     void importantRoomsRemainReachableInACollapsedGroup()
     {
         Fixture f;
-        auto rooms = workspace();
-        for (auto &room : rooms) {
-            if (room.id == QStringLiteral("!frontend:x")) {
-                room.unreadCount = 0;
-                room.highlightCount = 0;
-                room.hasUnreadMessages = false;
-            }
-        }
-        f.build(rooms);
+        f.build(workspace());
         f.selectSpace(QStringLiteral("!work:x"));
-        f.model.setOpenRoomId(QStringLiteral("!backend:x"));
-        f.model.setCallRoomId(QStringLiteral("!frontend:x"));
-        f.model.toggleCollapsed(QStringLiteral("!eng:x"));
+        f.model.setOpenRoomId(QStringLiteral("!general:x"));
+        f.model.setCallRoomId(QStringLiteral("!random:x"));
+        f.model.toggleCollapsed(QStringLiteral("!work:x"));
 
         QVERIFY(!f.model.keepImportantRoomsVisible());
-        QCOMPARE(f.model.rowForRoom(QStringLiteral("!backend:x")), -1);
-        QCOMPARE(f.model.rowForRoom(QStringLiteral("!frontend:x")), -1);
+        QCOMPARE(f.model.rowForRoom(QStringLiteral("!general:x")), -1);
         f.model.setKeepImportantRoomsVisible(true);
         const QStringList names = namesOf(f.model);
         QVERIFY(names.contains(QStringLiteral("general")));
         QVERIFY(names.contains(QStringLiteral("random")));
         QVERIFY(names.contains(QStringLiteral("backend")));
         QVERIFY(names.contains(QStringLiteral("frontend")));
-        QCOMPARE(names.count(QStringLiteral("backend")), 1);
-        QCOMPARE(names.count(QStringLiteral("frontend")), 1);
-        const int header = rowOfName(f.model, QStringLiteral("Engineering"));
-        QVERIFY(header >= 0);
+        QCOMPARE(names.count(QStringLiteral("general")), 1);
+        const int header = rowOfName(f.model, QStringLiteral("Work"));
         QVERIFY(f.model.data(f.model.index(header, 0),
                              SpaceChannelModel::CollapsedRole).toBool());
         QCOMPARE(f.model.data(f.model.index(header, 0),
@@ -1127,18 +1035,19 @@ private Q_SLOTS:
         QCOMPARE(f.model.data(f.model.index(header, 0),
                               SpaceChannelModel::HiddenHighlightRole).toInt(), 0);
 
-        f.model.setRoomHovered(QStringLiteral("!frontend:x"), true);
+        f.model.setRoomHovered(QStringLiteral("!random:x"), true);
         f.model.setCallRoomId(QString());
-        QVERIFY(f.model.rowForRoom(QStringLiteral("!frontend:x")) >= 0);
-        f.model.setRoomHovered(QStringLiteral("!frontend:x"), false);
-        QTRY_COMPARE(f.model.rowForRoom(QStringLiteral("!frontend:x")), -1);
+        QVERIFY(f.model.rowForRoom(QStringLiteral("!random:x")) >= 0);
+        f.model.setRoomHovered(QStringLiteral("!random:x"), false);
+        QCoreApplication::processEvents();
+        QCOMPARE(f.model.rowForRoom(QStringLiteral("!random:x")), -1);
         f.selectHome();
         f.selectSpace(QStringLiteral("!work:x"));
-        QVERIFY(f.model.rowForRoom(QStringLiteral("!backend:x")) >= 0);
+        QVERIFY(f.model.rowForRoom(QStringLiteral("!general:x")) >= 0);
 
         f.model.setKeepImportantRoomsVisible(false);
-        QCOMPARE(f.model.rowForRoom(QStringLiteral("!backend:x")), -1);
-        QVERIFY(f.model.isCollapsed(QStringLiteral("!eng:x")));
+        QCOMPARE(f.model.rowForRoom(QStringLiteral("!general:x")), -1);
+        QVERIFY(f.model.isCollapsed(QStringLiteral("!work:x")));
     }
 
     void importantRoomChoiceIsAccountScoped()
@@ -1180,7 +1089,9 @@ private Q_SLOTS:
         QVERIFY2(setSpaceColourAction(f.model, account, QStringLiteral("!work:x"),
                                       QStringLiteral("accent")),
                  "the Space colour action rejected a known joined Space");
-        QCOMPARE(rowOfName(f.model, QStringLiteral("Work")), -1);
+        const int spaceRow = rowOfName(f.model, QStringLiteral("Work"));
+        QVERIFY(spaceRow >= 0);
+        QCOMPARE(colourAt(spaceRow), QStringLiteral("accent"));
         QCOMPARE(spaceColourVia(f.settings, QStringLiteral("!work:x")),
                  QStringLiteral("accent"));
 
@@ -1208,9 +1119,6 @@ private Q_SLOTS:
                                      QStringLiteral("link")));
         QCOMPARE(spaceColourVia(f.settings, QStringLiteral("!eng:x")),
                  QStringLiteral("link"));
-        const int engRow = rowOfName(f.model, QStringLiteral("Engineering"));
-        QVERIFY(engRow >= 0);
-        QCOMPARE(colourAt(engRow), QStringLiteral("link"));
         const QList<RoomInfo> rooms = f.client.roomList;
         QList<RoomInfo> withoutEng;
         for (const RoomInfo &room : rooms) {
@@ -1272,22 +1180,10 @@ private Q_SLOTS:
         QCOMPARE(spaceColourVia(f.settings, QStringLiteral("!seed:x")),
                  QString());
 
-        f.client.roomList = rooms;
-        f.client.announce();
-        QCoreApplication::processEvents();
-        const int restoredEngRow =
-            rowOfName(f.model, QStringLiteral("Engineering"));
-        QVERIFY(restoredEngRow >= 0);
-        QCOMPARE(colourAt(restoredEngRow), QStringLiteral("link"));
-        QVERIFY(clearSpaceColourAction(f.model, account,
-                                       QStringLiteral("!eng:x")));
-        QCOMPARE(colourAt(restoredEngRow), QString());
-        QCOMPARE(spaceColourVia(f.settings, QStringLiteral("!eng:x")),
-                 QString());
-
         QVERIFY2(clearSpaceColourAction(f.model, account,
                                         QStringLiteral("!work:x")),
                  "the Space colour action rejected a known joined Space");
+        QCOMPARE(colourAt(spaceRow), QString());
         QCOMPARE(spaceColourVia(f.settings, QStringLiteral("!work:x")),
                  QString());
     }
@@ -1404,22 +1300,20 @@ private Q_SLOTS:
         Fixture f;
         f.build(workspace());
         f.selectSpace(QStringLiteral("!work:x"));
-        f.model.toggleCollapsed(QStringLiteral("!eng:x"));
-        QVERIFY(!namesOf(f.model).contains(QStringLiteral("backend")));
-        QVERIFY(namesOf(f.model).contains(QStringLiteral("general")));
+        f.model.toggleCollapsed(QStringLiteral("!work:x"));
+        QVERIFY(!namesOf(f.model).contains(QStringLiteral("general")));
 
-        f.client.roomList[4].unreadCount = 3;
+        f.client.roomList[1].unreadCount = 3;
         f.client.announce();
-        QVERIFY2(!namesOf(f.model).contains(QStringLiteral("backend")),
+        QVERIFY2(!namesOf(f.model).contains(QStringLiteral("general")),
                  "the collapse was lost on a rebuild");
 
         SpaceChannelModel reopened;
         reopened.setSettings(&f.settings);
         reopened.setSources(&f.client, &f.spaces, &f.layout);
         reopened.setScopeSpaceId(QStringLiteral("!work:x"));
-        QVERIFY(reopened.isCollapsed(QStringLiteral("!eng:x")));
-        QVERIFY(!namesOf(reopened).contains(QStringLiteral("backend")));
-        QVERIFY(namesOf(reopened).contains(QStringLiteral("general")));
+        QVERIFY(reopened.isCollapsed(QStringLiteral("!work:x")));
+        QVERIFY(!namesOf(reopened).contains(QStringLiteral("general")));
     }
 
     void aSearchOpensEveryFolderAndPutsThemBack()
@@ -2311,11 +2205,8 @@ void SpaceChannelsTest::aSpacesRoomsAreNewestFirstNotInChildOrder()
     QVERIFY2(names.indexOf(QStringLiteral("General"))
                  < names.indexOf(QStringLiteral("Archive")),
              "a Space's rooms still follow m.space.child order");
-    QVERIFY2(!names.contains(QStringLiteral("Work")),
-             "the selected Space repeated itself as a wrapper row");
-    QCOMPARE(f.model.data(f.model.index(
-                              names.indexOf(QStringLiteral("General")), 0),
-                          SpaceChannelModel::DepthRole).toInt(), 0);
+    QVERIFY(names.indexOf(QStringLiteral("Work"))
+            < names.indexOf(QStringLiteral("General")));
 }
 
 void SpaceChannelsTest::aRoomMovesWhenSomebodySpeaksInIt()

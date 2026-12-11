@@ -215,8 +215,7 @@ private:
     bool spaceColourTargetIsCurrent(const QString &accountId,
                                     const QString &spaceId) const;
     bool matchesQuery(const QString &name) const;
-    int appendGroup(QVector<Row> &rows, Row header, QVector<Row> rooms,
-                    bool headerless = false);
+    int appendGroup(QVector<Row> &rows, Row header, QVector<Row> rooms);
     QStringList listedSpaceIds(const QHash<QString, RoomInfo> &byId) const;
     QStringList childSpacesOf(const QString &spaceId,
                               const QHash<QString, RoomInfo> &byId) const;
