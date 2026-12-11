@@ -20,7 +20,7 @@ const QString kSource = QStringLiteral("$media:example.org");
 const QString kRev = QStringLiteral(
     "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
 const QString kControlId = QStringLiteral("11111111111111111111111111111111");
-const QString kBob = QStringLiteral("@bob:example.org");
+const QString kRemote = QStringLiteral("@bob:example.org");
 const QString kMediaKey = QStringLiteral("mk-shared");
 constexpr quint64 kMaxMs = 14'400'000;
 
@@ -104,7 +104,7 @@ void deliver(AppController &app, const QString &eventId,
              const QVariantMap &content)
 {
     auto *controller = app.sharedPlayback();
-    controller->handlePlaybackEvent(kRoom, kSession, eventId, kBob, content,
+    controller->handlePlaybackEvent(kRoom, kSession, eventId, kRemote, content,
                                      false, false, controller->viewGeneration());
 }
 
