@@ -398,7 +398,9 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
     "everything" would silently be a different Space's view under a tile that
     is gone. **Lobby is the HEAD of a SPACE'S view and only that one**; Home
     and People have no overview of themselves to open. Subspaces are NOT
-    nested; a subspace is a Space folder at the same level. A room in two
+    nested; a subspace is a Space folder at the same level. The selected
+    Space itself has no folder row in its own view: its direct rooms are
+    top-level rows. A room in two
     Spaces appears under both. Rows carry the room's AVATAR (the lock/DM glyph
     is a corner badge, not a replacement), and a DM's face comes from
     `DirectAvatarResolver` — ONE derivation shared with the Classic list,
