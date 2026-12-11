@@ -1563,6 +1563,7 @@ set(APP_QML_FILES
     qml/RoomKeyImportPanel.qml
     qml/SettingsRecoveryBundleCard.qml
     qml/RecoveryBundleDialog.qml
+    qml/ArchiveExportDialog.qml
     qml/MediaPreviewSettings.qml
     qml/LowBandwidthProfileCard.qml
     qml/StorageDashboardCard.qml
@@ -6643,6 +6644,18 @@ if(BUILD_TESTING)
     target_link_libraries(recovery-bundle-qml-test PRIVATE Qt6::Test)
     add_test(NAME recovery-bundle-qml COMMAND recovery-bundle-qml-test)
     set_tests_properties(recovery-bundle-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    qt_add_executable(archive-export-qml-test
+        tests/ArchiveExportQmlTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(archive-export-qml-test)
+    target_compile_definitions(archive-export-qml-test PRIVATE
+        SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(archive-export-qml-test PRIVATE Qt6::Test)
+    add_test(NAME archive-export-qml COMMAND archive-export-qml-test)
+    set_tests_properties(archive-export-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # The low-bandwidth media profile switch and the storage dashboard cards:
