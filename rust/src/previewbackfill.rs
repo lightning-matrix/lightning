@@ -459,6 +459,17 @@ pub(crate) fn across_ignore_change(
     if may_replace(remembered, &keep) { AcrossIgnore::Keep(keep) } else { AcrossIgnore::Leave }
 }
 
+/// A left room with no snapshot and no remembered authorship: what the UI shows for it may be anyone's.
+pub(crate) fn unproven_preview(
+    decision: &AcrossIgnore,
+    latest: Option<&LatestSnapshot>,
+    remembered: Option<&Remembered>,
+) -> bool {
+    matches!(decision, AcrossIgnore::Leave)
+        && latest.is_none()
+        && !matches!(remembered, Some(Remembered::Message(..) | Remembered::Undecryptable(..)))
+}
+
 /// What a refreshed room keeps until its look answers.
 pub(crate) fn place_only(
     latest: Option<&LatestSnapshot>,
@@ -799,6 +810,28 @@ mod tests {
         let unknown = Remembered::Message("decrypted later".into(), 7, None);
         assert_eq!(across_ignore_change(&[uid("@bob:hs")], None, Some(&unknown), false),
                    AcrossIgnore::Refresh, "a preview of unknown authorship is not kept on trust");
+    }
+
+    #[test]
+    fn a_room_with_no_proof_of_authorship_is_refreshed_on_an_ignore_change() {
+        let bob = [uid("@bob:hs")];
+        let left = across_ignore_change(&bob, None, None, false);
+        assert_eq!(left, AcrossIgnore::Leave);
+        assert!(unproven_preview(&left, None, None),
+                "nothing says who wrote the shown preview, so it cannot stay");
+        assert!(unproven_preview(&left, None, Some(&Remembered::Place(40))));
+        let carols = Remembered::Message("carol's".into(), 50, Some(uid("@carol:hs")));
+        assert!(!unproven_preview(&left, None, Some(&carols)),
+                "a remembered author outside the change is proof enough");
+        let utd = Remembered::Undecryptable(50, None);
+        assert!(!unproven_preview(&left, None, Some(&utd)),
+                "the placeholder carries no author's text");
+        let eve = snap("hi", 9, "@eve:hs");
+        let proven = across_ignore_change(&bob, Some(&eve), Some(&carols), false);
+        assert_eq!(proven, AcrossIgnore::Leave);
+        assert!(!unproven_preview(&proven, Some(&eve), Some(&carols)));
+        let kept = across_ignore_change(&bob, Some(&eve), None, false);
+        assert!(!unproven_preview(&kept, None, None), "only a left room can be unproven");
     }
 
     #[test]

@@ -17929,6 +17929,13 @@ async fn carry_previews_across_ignore_change(
                 let decision = previewbackfill::across_ignore_change(
                     changed, snapshot.as_ref(), kept.as_ref(), linked,
                 );
+                let decision = if !changed.is_empty()
+                    && previewbackfill::unproven_preview(&decision, snapshot.as_ref(), kept.as_ref())
+                {
+                    AcrossIgnore::Refresh
+                } else {
+                    decision
+                };
                 let place = previewbackfill::place_only(snapshot.as_ref(), kept.as_ref());
                 (room.room_id().to_owned(), decision, place)
             }
