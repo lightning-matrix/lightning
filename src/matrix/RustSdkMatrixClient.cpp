@@ -4606,7 +4606,8 @@ void RustSdkMatrixClient::sendSticker(const QString &roomId,
                                       const QString &rootId,
                                       const QString &url, const QString &body,
                                       const QString &mimetype, quint64 width,
-                                      quint64 height, quint64 size)
+                                      quint64 height, quint64 size,
+                                      const QString &replyToEventId)
 {
     if (!m_loggedIn || !m_rustHandle || roomId.isEmpty() || url.isEmpty())
         return;
@@ -4615,9 +4616,11 @@ void RustSdkMatrixClient::sendSticker(const QString &roomId,
     const QByteArray mxc = url.toUtf8();
     const QByteArray alt = body.toUtf8();
     const QByteArray mime = mimetype.toUtf8();
+    const QByteArray reply = replyToEventId.toUtf8();
     const QString result = takeRustString(mx_rust_stickers_send(
         m_rustHandle, room.constData(), root.constData(), mxc.constData(),
-        alt.constData(), mime.constData(), width, height, size));
+        alt.constData(), mime.constData(), width, height, size,
+        reply.constData()));
     if (!result.isEmpty()) {
         qCWarning(lcRust) << "sticker send rejected";
         Q_EMIT errorOccurred(tr("The sticker could not be sent."));

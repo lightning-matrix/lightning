@@ -16141,7 +16141,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+132"/>
+        <location line="+138"/>
         <source>The GIF could not be sent.</source>
         <translation>Não foi possível enviar o GIF.</translation>
     </message>
@@ -16578,7 +16578,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>Gravar uma mensagem de voz</translation>
     </message>
     <message>
-        <location line="-3685"/>
+        <location line="-3691"/>
         <source>A recording is already in progress.</source>
         <translation>Já está em curso uma gravação.</translation>
     </message>
@@ -16598,7 +16598,7 @@ Terminar a sessão e voltar a iniciá-la é a única solução.</translation>
         <translation>A gravação de voz está indisponível.</translation>
     </message>
     <message>
-        <location line="+3381"/>
+        <location line="+3387"/>
         <location line="+1"/>
         <source>More</source>
         <translation>Mais</translation>
@@ -27390,12 +27390,12 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <location line="+7"/>
         <location line="+10"/>
         <location line="+51"/>
-        <location line="+3284"/>
+        <location line="+3287"/>
         <source>Lightning could not completely reset the local session for this account. Check the application logs and filesystem permissions, then try again.</source>
         <translation>O Lightning não conseguiu repor completamente a sessão local desta conta. Verifique os registos da aplicação e as permissões do sistema de ficheiros e tente novamente.</translation>
     </message>
     <message>
-        <location line="-3298"/>
+        <location line="-3301"/>
         <source>Local Lightning session rebuilt. The previous encryption store was moved aside, not deleted, and is still in this account&apos;s data directory. You can sign in again.</source>
         <translation>Sessão local do Lightning reconstruída. O armazenamento de encriptação anterior foi posto de lado, não eliminado, e continua na pasta de dados desta conta. Pode iniciar sessão novamente.</translation>
     </message>
@@ -27408,7 +27408,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <location line="+197"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6179"/>
+        <location line="+6182"/>
         <location line="+156"/>
         <location line="+48"/>
         <location line="+27"/>
@@ -27417,22 +27417,22 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation>Sessão não iniciada.</translation>
     </message>
     <message>
-        <location line="-6665"/>
+        <location line="-6668"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6472"/>
+        <location line="+6475"/>
         <source>Unknown room: %1</source>
         <translation>Sala desconhecida: %1</translation>
     </message>
     <message>
-        <location line="-6667"/>
+        <location line="-6670"/>
         <location line="+57"/>
         <location line="+142"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
         <translation>Ainda não é possível enviar para salas encriptadas: o envio encriptado do Rust SDK não está verificado.</translation>
     </message>
     <message>
-        <location line="+877"/>
+        <location line="+880"/>
         <location line="+3810"/>
         <location line="+97"/>
         <source>The sticker could not be sent.</source>
@@ -27531,7 +27531,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation>Não foi possível concluir a ação da sondagem.</translation>
     </message>
     <message>
-        <location line="-8038"/>
+        <location line="-8041"/>
         <source>This account&apos;s data is still in use by a background session. Wait a moment and try again.</source>
         <translation>Os dados desta conta ainda estão em uso por uma sessão em segundo plano. Aguarde um momento e tente novamente.</translation>
     </message>
@@ -27561,7 +27561,7 @@ Estas ligações permanecem no estado da sala. Abra a sucessora a partir do avis
         <translation>Introduza a sua palavra-passe.</translation>
     </message>
     <message>
-        <location line="+7000"/>
+        <location line="+7003"/>
         <source>Message could not be sent. You can retry from the message&apos;s Retry action.</source>
         <translation>Não foi possível enviar a mensagem. Pode tentar de novo a partir da ação Tentar novamente da mensagem.</translation>
     </message>
@@ -40234,7 +40234,7 @@ Público proposto
 <context>
     <name>StickerPackManager</name>
     <message>
-        <location filename="../src/stickers/StickerPackManager.cpp" line="+1479"/>
+        <location filename="../src/stickers/StickerPackManager.cpp" line="+1483"/>
         <source>Enter a name.</source>
         <translation>Introduza um nome.</translation>
     </message>
