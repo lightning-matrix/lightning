@@ -12601,7 +12601,7 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+6459"/>
+        <location filename="../qml/MessageDelegate.qml" line="+6515"/>
         <source>Image %1 of %2</source>
         <translation>Paveikslėlis %1 iš %2</translation>
     </message>
@@ -17509,7 +17509,88 @@ Vienintelis sprendimas – atsijungti ir prisijungti iš naujo.</translation>
         <translation>Turinys pašalintas</translation>
     </message>
     <message>
-        <location line="-1665"/>
+        <location line="-5636"/>
+        <source>Watch together</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Listen together</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <location line="+27"/>
+        <source>Shared playback is not available for this message.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-24"/>
+        <source>Images cannot be played together.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Stickers cannot be played together.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This file type cannot be played together.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This message has no playable media.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This source cannot be seeked, so it cannot be followed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Reveal the spoiler before starting shared playback.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This message was deleted.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This message could not be decrypted.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Wait until the message has finished sending.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This source is no longer available in this account and room.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The source is no longer available.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This source is still being checked.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Leave the current shared session first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3928"/>
         <source>thread (%1)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -37217,7 +37298,7 @@ Pastaba: importavus raktus šis seansas nepatvirtinamas.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+35"/>
         <source>Pause</source>
         <translation type="unfinished">Pristabdyti</translation>
     </message>
@@ -37412,7 +37493,7 @@ Pastaba: importavus raktus šis seansas nepatvirtinamas.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+88"/>
+        <location line="+89"/>
         <source>Join</source>
         <translation type="unfinished"></translation>
     </message>
