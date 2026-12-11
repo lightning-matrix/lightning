@@ -59,8 +59,97 @@ Rectangle {
     readonly property bool vimNormal: panel.vimEnabled
                                       && pane.composer.threadVim.normal
     onVimEnabledChanged: if (!panel.vimEnabled) pane.composer.threadVim.enterInsert()
-    readonly property bool vimEscapeIsOurs: panel.vimEnabled
-        && (!panel.vimNormal || pane.composer.threadVim.pending.length > 0)
+    property bool vimLeaderArmed: false
+    property int vimLeaderStart: 0
+    property int vimLeaderLength: 0
+    Timer {
+        id: vimLeaderTimer
+        interval: 500
+        onTriggered: {
+            panel.vimLeaderArmed = false
+            panel.vimLeaderLength = 0
+        }
+    }
+    function vimInsertEscape(event, editor) {
+        if (!panel.vimEnabled || panel.vimNormal)
+            return false
+        var step = VimEditing.entryStep(app, "composer.vimInsertEscape", event,
+                                        panel.vimLeaderArmed, panel.vimLeaderStart,
+                                        editor.cursorPosition)
+        if (step.matched) {
+            var start = panel.vimLeaderStart
+            var remove = panel.vimLeaderLength
+            if (panel.vimLeaderArmed
+                    && editor.cursorPosition !== start + remove) {
+                vimLeaderTimer.stop()
+                panel.vimLeaderArmed = false
+                panel.vimLeaderLength = 0
+                return false
+            }
+            vimLeaderTimer.stop()
+            panel.vimLeaderArmed = false
+            panel.vimLeaderLength = 0
+            if (remove > 0)
+                editor.remove(start, start + remove)
+            VimEditing.enterNormal(pane.composer.threadVim, editor)
+            event.accepted = true
+            return true
+        }
+        if (step.armed) {
+            var inserted = (event.modifiers
+                            & (Qt.ControlModifier | Qt.AltModifier
+                               | Qt.MetaModifier)) === 0
+                           ? event.text.length : 0
+            if (!panel.vimLeaderArmed) {
+                panel.vimLeaderArmed = true
+                panel.vimLeaderStart = step.start
+                panel.vimLeaderLength = inserted
+            } else {
+                panel.vimLeaderLength += inserted
+            }
+            vimLeaderTimer.restart()
+            return false
+        }
+        vimLeaderTimer.stop()
+        panel.vimLeaderArmed = false
+        panel.vimLeaderLength = 0
+        return false
+    }
+    function vimNormalEscape(event) {
+        if (!panel.vimEnabled || !panel.vimNormal
+                || !VimEditing.actionMatches(app, "composer.vimNormalEscape",
+                                             event))
+            return false
+        if (pane.thread.inReply)
+            pane.thread.cancelReply()
+        else
+            panel.closeRequested()
+        event.accepted = true
+        return true
+    }
+    function vimClaimsKey(event) {
+        if (event.key === Qt.Key_Escape && event.modifiers === Qt.NoModifier
+                && (pane.thread.inReply || threadMentionPopup.visible
+                    || threadEmojiPopup.visible))
+            return true
+        var pressed = VimEditing.pressedSequence(app, event)
+        if (!panel.vimEnabled || pressed.length === 0)
+            return false
+        if (!panel.vimNormal) {
+            var chords = VimEditing.actionChords(app, "composer.vimInsertEscape")
+            if (chords.length === 1 && pressed === chords[0])
+                return true
+            if (chords.length > 1) {
+                var chord = event.modifiers & (Qt.ControlModifier | Qt.AltModifier
+                                               | Qt.MetaModifier)
+                if ((panel.vimLeaderArmed && pressed === chords[1])
+                        || (pressed === chords[0] && chord !== 0))
+                    return true
+            }
+        }
+        return panel.vimNormal
+            && VimEditing.actionMatches(app, "composer.vimNormalEscape", event)
+    }
     function vimKey(event, editor) {
         if (!panel.vimNormal)
             return false
@@ -320,7 +409,7 @@ Rectangle {
                 replyList.noteNewestReply()
                 panel.restoreThreadScrollPosition()
                 Qt.callLater(function() {
-                    if (pane.thread.active)
+                    if (pane.thread.active && panel.pane === app.focusedPane)
                         panel.activeThreadEditor().forceActiveFocus()
                 })
             }
@@ -441,8 +530,7 @@ Rectangle {
             closeLabel: qsTr("Close thread")
             closeButton.objectName: "threadCloseButton"
             onCloseClicked: panel.closeRequested()
-            readonly property bool canOpenInNewPane: pane.thread.active
-                                                    && app.workspaces.canOpenPane
+            readonly property bool canOpenInNewPane: pane.thread.active && app.workspaces.canOpenPane
             // Every visible part at its own width, the room name at none.
             readonly property real inlineWidth: leadingInset
                 + AppTheme.headerActionGutter + AppTheme.headerActionSize
@@ -453,6 +541,8 @@ Rectangle {
                 + (canOpenInNewPane ? openInNewPaneButton.implicitWidth + AppTheme.headerActionSpacing : 0)
                 + (pane.thread.followSupported ? followButton.implicitWidth + AppTheme.headerActionSpacing : 0)
                 + 2 * (AppTheme.headerActionSize + AppTheme.headerActionSpacing)
+                + (app.summaries && app.summaries.available
+                   ? AppTheme.headerActionSize + AppTheme.headerActionSpacing : 0)
             readonly property bool foldActions: pane.thread.active
                                                 && panel.width < inlineWidth
             IconButton {
@@ -563,6 +653,8 @@ Rectangle {
                 id: overflowButton
                 objectName: "threadHeaderOverflowButton"
                 visible: threadHeader.foldActions
+                         || (pane.thread.active && !!app.summaries
+                             && app.summaries.available)
                 iconName: "more_vert"
                 active: overflowMenu.opened
                 Accessible.name: qsTr("More actions")
@@ -577,19 +669,32 @@ Rectangle {
                     objectName: "threadHeaderOverflowMenu"
                     AppMenuItem {
                         objectName: "threadFollowButtonItem"
-                        visible: pane.thread.followSupported
+                        visible: threadHeader.foldActions
+                                 && pane.thread.followSupported
                         enabled: !pane.thread.followBusy
                         text: followButton.text
                         onTriggered: pane.thread.setFollowed(!pane.thread.followed)
                     }
                     AppMenuItem {
                         objectName: "threadMarkReadButtonItem"
+                        visible: threadHeader.foldActions
                         iconName: "done_all"
                         text: qsTr("Mark this thread read")
                         onTriggered: pane.thread.markReadNow()
                     }
                     AppMenuItem {
+                        objectName: "summarizeThreadMenuItem"
+                        iconName: "description"
+                        text: qsTr("Summarize thread… (experimental)")
+                        visible: !!app.summaries && app.summaries.available
+                                 && pane.thread.active
+                        enabled: visible
+                        onTriggered: app.summaries.summarizeThread(
+                                         pane.thread.roomId, pane.thread.rootEventId)
+                    }
+                    AppMenuItem {
                         objectName: "threadPlacementButtonItem"
+                        visible: threadHeader.foldActions
                         iconName: placementButton.iconName
                         text: placementButton.Accessible.name
                         onTriggered: app.settings.threadPlacement =
@@ -597,7 +702,8 @@ Rectangle {
                     }
                     AppMenuItem {
                         objectName: "threadOpenInNewPaneItem"
-                        visible: app.workspaces.canOpenPane
+                        visible: threadHeader.foldActions
+                                 && app.workspaces.canOpenPane
                         iconName: "open_in_full"
                         text: qsTr("Open in new pane")
                         onTriggered: panel.openThreadInNewPane()
@@ -606,6 +712,30 @@ Rectangle {
             }
         }
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: AppTheme.headerDivider }
+
+        Loader {
+            id: threadSummaryCardLoader
+            objectName: "threadSummaryCardLoader"
+            Layout.fillWidth: true
+            Layout.preferredHeight: active && item ? item.implicitHeight : 0
+            active: {
+                if (!app.summaries)
+                    return false
+                var revision = app.summaries.revision
+                return app.summaries.available && app.summaries.state !== "idle"
+                    && pane.thread.active
+                    && app.summaries.result.roomId === pane.thread.roomId
+                    && (app.summaries.result.threadRootId || "")
+                       === (pane.thread.rootEventId || "")
+                    && (pane.thread.rootEventId || "") !== ""
+            }
+            visible: active
+            sourceComponent: SummaryCard {
+                maximumHeight: panel.height * 0.45
+                viewThreadRootId: panel.pane.thread.rootEventId || ""
+                pane: panel.pane
+            }
+        }
 
         Item {
             Layout.fillWidth: true
@@ -1839,6 +1969,7 @@ Rectangle {
                     // With nothing selected, Ctrl+C is not this view's copy
                     // key: leave it for a window shortcut such as thread.close.
                     if ((action !== ""
+                            && action !== "thread.targetSelectedMessage"
                             && !(action === "timeline.copyMessageText"
                                  && selectedEventId === ""))
                             || (threadDragSelection.active
@@ -2617,6 +2748,7 @@ Rectangle {
                         objectName: "threadVimMode"
                         labelObjectName: "threadVimModeLabel"
                         visible: panel.vimEnabled
+                                 && (!app.settings || app.settings.vimShowModeBadge)
                         anchors.top: parent.top
                         anchors.left: parent.left
                         anchors.topMargin: AppTheme.spacing8
@@ -2776,18 +2908,20 @@ Rectangle {
                                 Loader {
                                     id: threadRichInputCaret
                                     active: panel.vimEnabled
-                                    sourceComponent: IdleCaret { block: panel.vimNormal; field: threadRichInput }
+                                    sourceComponent: IdleCaret {
+                                        objectName: "threadRichIdleCaret"
+                                        block: panel.vimNormal
+                                        accent: panel.vimNormal && !!app.settings
+                                                && !app.settings.vimShowModeBadge
+                                        field: threadRichInput
+                                    }
                                 }
                                 Keys.forwardTo: [threadEmojiPopup.dialogKeyTarget]
                                 Keys.onShortcutOverride: (event) => {
                                     if (VimEditing.shortcutOverride(panel.vimNormal, event)
                                             || threadEmojiPopup.claimsShortcut(event))
                                         event.accepted = true
-                                    if (event.key === Qt.Key_Escape
-                                            && event.modifiers === Qt.NoModifier
-                                            && (pane.thread.inReply || panel.vimEscapeIsOurs
-                                                || threadMentionPopup.visible
-                                                || threadEmojiPopup.visible))
+                                    if (panel.vimClaimsKey(event))
                                         event.accepted = true
                                     if (app.shortcuts.editorOverrideFor(
                                             event.key, event.modifiers,
@@ -2803,6 +2937,9 @@ Rectangle {
                                         event.accepted = true
                                         return
                                     }
+                                    if (event.key !== Qt.Key_Escape
+                                            && panel.vimInsertEscape(event, threadRichInput))
+                                        return
                                     if (panel.vimKey(event, threadRichInput))
                                         return
                                     if (threadRichInput.preeditText !== "")
@@ -2873,10 +3010,13 @@ Rectangle {
                                         && panel.returnShouldSend(event.modifiers)) {
                                         panel.sendComposerText()
                                         event.accepted = true
-                                    } else if (event.key === Qt.Key_Escape) {
-                                        if (panel.vimEnabled && !panel.vimNormal)
-                                            VimEditing.enterNormal(pane.composer.threadVim, threadRichInput)
-                                        else if (pane.thread.inReply)
+                                    } else if ((event.key === Qt.Key_Escape
+                                                && panel.vimInsertEscape(event, threadRichInput))
+                                               || panel.vimNormalEscape(event)) {
+                                    } else if (event.key === Qt.Key_Escape
+                                               && (!panel.vimEnabled
+                                                   || panel.vimNormal)) {
+                                        if (pane.thread.inReply)
                                             pane.thread.cancelReply()
                                         else
                                             panel.closeRequested()
@@ -3078,7 +3218,13 @@ Rectangle {
                             Loader {
                                 id: threadComposerInputCaret
                                 active: panel.vimEnabled
-                                sourceComponent: IdleCaret { block: panel.vimNormal; field: threadComposerInput }
+                                sourceComponent: IdleCaret {
+                                    objectName: "threadIdleCaret"
+                                    block: panel.vimNormal
+                                    accent: panel.vimNormal && !!app.settings
+                                            && !app.settings.vimShowModeBadge
+                                    field: threadComposerInput
+                                }
                             }
                             // Accept ShortcutOverride only for keys this box
                             // handles, so the key arrives here as a plain
@@ -3088,11 +3234,7 @@ Rectangle {
                                 if (VimEditing.shortcutOverride(panel.vimNormal, event)
                                         || threadEmojiPopup.claimsShortcut(event))
                                     event.accepted = true
-                                if (event.key === Qt.Key_Escape
-                                        && event.modifiers === Qt.NoModifier
-                                        && (pane.thread.inReply || panel.vimEscapeIsOurs
-                                            || threadMentionPopup.visible
-                                            || threadEmojiPopup.visible))
+                                if (panel.vimClaimsKey(event))
                                     event.accepted = true
                                 if (app.shortcuts.editorOverrideFor(
                                         event.key, event.modifiers,
@@ -3108,6 +3250,9 @@ Rectangle {
                                     event.accepted = true
                                     return
                                 }
+                                if (event.key !== Qt.Key_Escape
+                                        && panel.vimInsertEscape(event, threadComposerInput))
+                                    return
                                 if (panel.vimKey(event, threadComposerInput))
                                     return
                                 if (event.matches(StandardKey.Copy)
@@ -3191,10 +3336,13 @@ Rectangle {
                                     && panel.returnShouldSend(event.modifiers)) {
                                     panel.sendComposerText()
                                     event.accepted = true
-                                } else if (event.key === Qt.Key_Escape) {
-                                    if (panel.vimEnabled && !panel.vimNormal)
-                                        VimEditing.enterNormal(pane.composer.threadVim, threadComposerInput)
-                                    else if (pane.thread.inReply)
+                                } else if ((event.key === Qt.Key_Escape
+                                            && panel.vimInsertEscape(event, threadComposerInput))
+                                           || panel.vimNormalEscape(event)) {
+                                } else if (event.key === Qt.Key_Escape
+                                           && (!panel.vimEnabled
+                                               || panel.vimNormal)) {
+                                    if (pane.thread.inReply)
                                         pane.thread.cancelReply()
                                     else
                                         panel.closeRequested()
@@ -3794,6 +3942,7 @@ Rectangle {
     property int threadMentionTokenStart: -1
     MentionPopup {
         id: threadMentionPopup
+        objectName: "threadMentionPopup"
         suggestions: pane.mentionSuggestions
         onChosen: (userId, displayName) =>
             panel.insertThreadMention(userId, displayName)
@@ -4503,10 +4652,15 @@ Rectangle {
         var name = displayName && displayName.length > 0
                    ? displayName : String(userId).substring(1)
         threadRichInput.remove(start, end)
-        threadRichInput.insert(start, "<a href=\"https://matrix.to/#/"
-                               + encodeURIComponent(userId) + "\">@"
-                               + panel.escapeHtmlText(name) + "</a> ")
-        threadRichInput.cursorPosition = start + name.length + 2
+        if (userId === "@room") {
+            threadRichInput.insert(start, "@room ")
+            threadRichInput.cursorPosition = start + 6
+        } else {
+            threadRichInput.insert(start, "<a href=\"https://matrix.to/#/"
+                                   + encodeURIComponent(userId) + "\">@"
+                                   + panel.escapeHtmlText(name) + "</a> ")
+            threadRichInput.cursorPosition = start + name.length + 2
+        }
         threadMentionPopup.close()
         threadRichInput.forceActiveFocus()
     }

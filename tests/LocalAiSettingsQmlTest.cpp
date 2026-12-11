@@ -182,6 +182,7 @@ private Q_SLOTS:
         QVERIFY(!item(QStringLiteral("localAiCard_ocr")));
         QVERIFY(!item(QStringLiteral("localAiCard_translation")));
         QVERIFY(!item(QStringLiteral("localAiCard_dictation")));
+        QVERIFY(!item(QStringLiteral("localAiCard_summarization")));
     }
 
     void noRuntimeShowsNotInstalledText()
@@ -193,7 +194,8 @@ private Q_SLOTS:
         QVERIFY(ai());
         ai()->engineRegistry()->setSearchDirectoriesForTest({ m_emptyRuntimeDir.path() });
         setMasterOn();
-        for (const char *cap : { "transcription", "ocr", "translation", "dictation" }) {
+        for (const char *cap : { "transcription", "ocr", "translation", "dictation",
+                                 "summarization" }) {
             auto *card = item(QStringLiteral("localAiCard_") + QString::fromLatin1(cap));
             QVERIFY2(card, cap);
             QVERIFY(card->isVisible());
@@ -263,17 +265,37 @@ private Q_SLOTS:
         ai()->engineRegistry()->setSearchDirectoriesForTest({ m_emptyRuntimeDir.path() });
         setMasterOn();
         ai()->setCapabilityEnabled(QStringLiteral("transcription"), true);
-        QQuickItem *first = nullptr;
-        QQuickItem *second = nullptr;
-        QTRY_VERIFY((first = item(QStringLiteral("localAiUse_ts-a"))));
-        QTRY_VERIFY((second = item(QStringLiteral("localAiUse_ts-b"))));
-        QVERIFY(QMetaObject::invokeMethod(second, "clicked"));
-        QTRY_COMPARE(ai()->selectedModel(QStringLiteral("transcription")),
-                     QStringLiteral("ts-b"));
-        QCOMPARE(first->property("checked").toBool(), false);
-        QVERIFY(QMetaObject::invokeMethod(first, "clicked"));
-        QTRY_COMPARE(ai()->selectedModel(QStringLiteral("transcription")),
-                     QStringLiteral("ts-a"));
+        const QString capability = QStringLiteral("transcription");
+        const QString firstId = QStringLiteral("ts-a");
+        const QString secondId = QStringLiteral("ts-b");
+        QTRY_COMPARE(ai()->selectedModel(capability), firstId);
+        QCOMPARE(ai()->selectedModels(capability), QStringList{firstId});
+        m_window->requestActivate();
+        QTRY_VERIFY_WITH_TIMEOUT(m_window->isActive(), 3000);
+
+        for (const QString &next : {secondId, firstId}) {
+            const QString previous = next == secondId ? firstId : secondId;
+            const QString nextName = QStringLiteral("localAiUse_") + next;
+            const QString previousName = QStringLiteral("localAiUse_") + previous;
+            QQuickItem *oldButton = nullptr;
+            QTRY_VERIFY((oldButton = item(previousName))
+                        && oldButton->property("checked").toBool());
+            QQuickItem *button = nullptr;
+            QTRY_VERIFY((button = item(nextName)) && button->isVisible()
+                        && button->isEnabled());
+            QVERIFY(!button->property("checked").toBool());
+            button->forceActiveFocus(Qt::TabFocusReason);
+            QTRY_VERIFY((button = item(nextName)) && button->hasActiveFocus());
+            QTest::keyClick(m_window, Qt::Key_Space);
+
+            QTRY_COMPARE(ai()->selectedModel(capability), next);
+            QCOMPARE(ai()->selectedModels(capability), QStringList{next});
+            // A selection revision can rebuild the model repeater's delegates.
+            QTRY_VERIFY((button = item(nextName))
+                        && button->property("checked").toBool());
+            QTRY_VERIFY((oldButton = item(previousName))
+                        && !oldButton->property("checked").toBool());
+        }
     }
 
     void ocrMultiSelectEnablesThreeAndDisablesTheFourth()
@@ -304,6 +326,22 @@ private Q_SLOTS:
         QQuickItem *hint = nullptr;
         QTRY_VERIFY((hint = item(QStringLiteral("localAiMaxHint_ocr"))));
         QVERIFY(hint->isVisible());
+    }
+
+    void settingsSearchFindsSummarizeMessages()
+    {
+        QSettings().clear();
+        load();
+        if (QTest::currentTestFailed())
+            return;
+        auto *screen = findItem(m_root, QStringLiteral("settingsScreenRoot"));
+        QVERIFY(screen);
+        screen->setProperty("settingsSearchQuery",
+                            QStringLiteral("Summarize messages"));
+        QQuickItem *title = nullptr;
+        QTRY_VERIFY((title = item(QStringLiteral("settingsSearchResultTitle_0"))));
+        QVERIFY(title->property("text").toString().contains(
+            QStringLiteral("Summarize messages")));
     }
 
     void settingsSearchFindsTranslateMessages()

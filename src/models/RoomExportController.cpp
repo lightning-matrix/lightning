@@ -3,6 +3,7 @@
 #include "app/FileLauncher.h"
 #include "matrix/MatrixClient.h"
 #include "storage/AppDataPaths.h"
+#include "storage/AtomicFilePublish.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -14,9 +15,12 @@
 #include <QJsonObject>
 #include <QLoggingCategory>
 #include <QSaveFile>
+#include <QTemporaryDir>
 #include <QTimeZone>
 
 #include <algorithm>
+#include <filesystem>
+#include <system_error>
 
 Q_LOGGING_CATEGORY(lcRoomExport, "lightning.roomexport")
 
@@ -110,6 +114,7 @@ RoomExportController::RoomExportController(QObject *parent)
 RoomExportController::~RoomExportController()
 {
     if (m_client) {
+        disconnect(m_client, nullptr, this, nullptr);
         if (m_handleOp != 0)
             m_client->cancelRoomExport(m_handleOp);
         if (m_fetchOp != 0)
@@ -121,38 +126,64 @@ void RoomExportController::setClient(MatrixClient *client)
 {
     if (m_client == client)
         return;
-    if (m_client) {
-        if (m_busy)
-            cancel();
+    const quint64 generation = ++m_clientGeneration;
+    const bool retiring = m_busy;
+    if (m_client)
         disconnect(m_client, nullptr, this, nullptr);
-    }
+    if (retiring)
+        retireForClientChange();
     m_client = client;
     if (m_client) {
-        connect(m_client, &MatrixClient::roomExportPage,
-                this, &RoomExportController::onPage);
-        connect(m_client, &MatrixClient::roomExportFailed,
-                this, &RoomExportController::onWalkFailed);
-        connect(m_client, &MatrixClient::mediaReady, this,
-                [this](quint64 opId, const QString &, int,
-                       const QByteArray &bytes, const QString &,
-                       const QString &) { onMediaReady(opId, bytes); });
-        connect(m_client, &MatrixClient::mediaFailed, this,
-                [this](quint64 opId, const QString &, int, const QString &) {
-                    onMediaFailed(opId);
-                });
-        connect(m_client, &MatrixClient::loggedOut, this, [this] {
+        connect(m_client.data(), &MatrixClient::roomExportPage, this,
+                [this, generation](quint64 id, const QString &room,
+                    const QVariantList &rows, qint64 total, qint64 scanned,
+                    qint64 undecryptable, bool done, const QString &reason,
+                    bool encrypted, qint64 unresolved) {
+            if (m_client && generation == m_clientGeneration)
+                onPage(id, room, rows, total, scanned, undecryptable,
+                       done, reason, encrypted, unresolved);
+        });
+        connect(m_client.data(), &MatrixClient::roomExportFailed, this,
+                [this, generation](quint64 id, const QString &room,
+                                   const QString &message) {
+            if (m_client && generation == m_clientGeneration)
+                onWalkFailed(id, room, message);
+        });
+        connect(m_client.data(), &MatrixClient::operationCancelled, this,
+                [this, generation](quint64 id) {
+            if (m_client && generation == m_clientGeneration)
+                onOperationCancelled(id);
+        });
+        connect(m_client.data(), &MatrixClient::mediaReady, this,
+                [this, generation](quint64 id, const QString &, int,
+                       const QByteArray &bytes, const QString &, const QString &) {
+            if (m_client && generation == m_clientGeneration)
+                onMediaReady(id, bytes);
+        });
+        connect(m_client.data(), &MatrixClient::mediaFailed, this,
+                [this, generation](quint64 id, const QString &, int, const QString &) {
+            if (m_client && generation == m_clientGeneration)
+                onMediaFailed(id);
+        });
+        connect(m_client.data(), &MatrixClient::loggedOut, this, [this, generation] {
+            if (!m_client || generation != m_clientGeneration)
+                return;
             if (m_busy)
-                cancel();
+                forceCancel();
             clearResult();
             refreshResumable();
             Q_EMIT availabilityChanged();
         });
-        connect(m_client, &MatrixClient::loginSucceeded, this, [this] {
+        connect(m_client.data(), &MatrixClient::loginSucceeded, this, [this, generation] {
+            if (!m_client || generation != m_clientGeneration)
+                return;
             loadJournal();
             Q_EMIT availabilityChanged();
         });
     }
     loadJournal();
+    if (retiring)
+        Q_EMIT stateChanged();
     Q_EMIT availabilityChanged();
 }
 
@@ -312,6 +343,16 @@ void RoomExportController::onPage(quint64 opId, const QString &roomId,
     Q_UNUSED(encryptedRoom);
     if (!m_busy || opId == 0 || opId != m_walkOp || roomId != m_job.roomId)
         return;
+    if (m_cancelPending) {
+        if (!done)
+            return;
+        // The walk finished before the stop was confirmed; no final file has
+        // been committed, so the cancellation still wins.
+        m_walkOp = 0;
+        if (m_fetchOp == 0)
+            finishCancel(true);
+        return;
+    }
     for (const QVariant &value : rows)
         m_newestFirst.append(eventFromWalkRow(value.toMap(), m_job.roomId));
     if (m_job.range == Range::Latest) {
@@ -347,24 +388,96 @@ void RoomExportController::onWalkFailed(quint64 opId, const QString &roomId,
     Q_UNUSED(message);
     qCWarning(lcRoomExport) << "history walk failed";
     m_walkOp = 0;
+    if (m_cancelPending) {
+        finishCancel(true);
+        return;
+    }
     fail(tr("Could not read the room's history. Try again later."));
 }
 
 bool RoomExportController::openSaveFile()
 {
-    const bool existed = QFileInfo::exists(m_job.filePath);
-    m_targetExisted = existed;
-    m_file = std::make_unique<QSaveFile>(m_job.filePath);
+    const QFileInfo target(m_job.filePath);
+    m_targetExisted = target.exists();
+    QString output = m_job.filePath;
+    if (m_job.format == roomexport::Format::Html) {
+        // A cancelled HTML writer must never commit to the final name. Keep
+        // its QSaveFile in a private, same-filesystem staging directory.
+        if ((m_targetExisted && (!target.isFile() || !target.isWritable()))
+            || (target.isSymLink() && !m_targetExisted)) {
+            fail(tr("Could not write that file."));
+            return false;
+        }
+        m_finalPath = target.isSymLink() ? target.canonicalFilePath()
+                                         : target.absoluteFilePath();
+        m_finalPermissions = m_targetExisted ? target.permissions()
+            : QFileDevice::ReadOwner | QFileDevice::WriteOwner;
+        m_stagingDir = std::make_unique<QTemporaryDir>(
+            QFileInfo(m_finalPath).absolutePath()
+            + QStringLiteral("/.lightning-export-XXXXXX"));
+        if (!m_stagingDir->isValid()) {
+            fail(tr("Could not write that file."));
+            return false;
+        }
+        m_stagingPath = m_stagingDir->filePath(QStringLiteral("export"));
+        output = m_stagingPath;
+    }
+    m_file = std::make_unique<QSaveFile>(output);
     if (!m_file->open(QIODevice::WriteOnly)) {
         fail(tr("Could not write that file."));
         return false;
     }
-    // QSaveFile leaves a fresh temp file's mode to the umask (0666&~umask on
-    // upstream Qt ≤ 6.11); an export is owner-only like the key export. An
-    // overwritten destination keeps the mode Qt copied from the replaced file.
-    if (!existed)
-        m_file->setPermissions(QFile::ReadOwner | QFile::WriteOwner);
+    if ((!m_targetExisted || m_stagingDir)
+        && !m_file->setPermissions(QFile::ReadOwner | QFile::WriteOwner)) {
+        fail(tr("Could not write that file."));
+        return false;
+    }
     return true;
+}
+
+bool RoomExportController::commitSaveFile()
+{
+    if (!m_file->commit())
+        return false;
+    if (!m_stagingDir)
+        return true;
+    if (!QFile::setPermissions(m_stagingPath, m_finalPermissions))
+        return false;
+    // A name that did not exist when staging began was not an overwrite
+    // target. A later arrival must not be replaced, even on success.
+    if (!m_targetExisted)
+        return lightning::filepublish::publishNoReplace(m_stagingPath, m_finalPath)
+            == lightning::filepublish::Result::Done;
+    std::error_code error;
+    std::filesystem::rename(QFileInfo(m_stagingPath).filesystemAbsoluteFilePath(),
+                            QFileInfo(m_finalPath).filesystemAbsoluteFilePath(),
+                            error);
+    return !error;
+}
+
+QString RoomExportController::publishPartial()
+{
+    if (!m_stagingDir || !m_file->commit())
+        return {};
+    const QString target = partialPathFor(m_job.filePath);
+    if (target.isEmpty())
+        return {};
+    using lightning::filepublish::Result;
+    const QFileInfo info(target);
+    for (int n = 0; n < 1000; ++n) {
+        const QString candidate = n == 0 ? target
+            : QDir(info.absolutePath()).filePath(
+                info.completeBaseName() + QStringLiteral(" (%1)").arg(n)
+                    + (info.suffix().isEmpty() ? QString()
+                        : QLatin1Char('.') + info.suffix()));
+        const Result result = lightning::filepublish::publishNoReplace(
+            m_stagingPath, candidate);
+        if (result == Result::Done)
+            return candidate;
+        if (result != Result::NameTaken)
+            return {};
+    }
+    return {};
 }
 
 void RoomExportController::beginWriting()
@@ -397,7 +510,7 @@ void RoomExportController::beginWriting()
     if (m_job.format != roomexport::Format::Html) {
         // One commit, no resumable tail: nothing to journal.
         dropJournalEntry(m_client ? m_client->currentUserId() : QString(),
-                         m_job.roomId, true);
+                         m_job.roomId, m_job.filePath);
         writeTextOrJson();
         return;
     }
@@ -440,7 +553,7 @@ void RoomExportController::writeTextOrJson()
         return;
     }
     m_written = roomexport::exportableCount(m_events);
-    if (!m_file->commit()) {
+    if (!commitSaveFile()) {
         fail(tr("Could not finish writing that file."));
         return;
     }
@@ -471,14 +584,14 @@ void RoomExportController::scheduleStep()
 {
     const quint64 generation = m_generation;
     QMetaObject::invokeMethod(this, [this, generation] {
-        if (generation == m_generation && m_busy)
+        if (generation == m_generation && m_busy && !m_cancelPending)
             step();
     }, Qt::QueuedConnection);
 }
 
 void RoomExportController::step()
 {
-    if (!m_writer || m_fetchOp != 0 || m_writingPayload)
+    if (!m_writer || m_fetchOp != 0 || m_writingPayload || m_cancelPending)
         return;
     for (int n = 0; n < kRowsPerTick; ++n) {
         if (m_index >= m_events.size()) {
@@ -535,6 +648,10 @@ void RoomExportController::onMediaReady(quint64 opId, const QByteArray &bytes)
     if (!m_busy || opId == 0 || opId != m_fetchOp)
         return;
     m_fetchOp = 0;
+    if (m_cancelPending) {
+        finishCancel(true);
+        return;
+    }
     ++m_attachmentsDone;
     roomexport::Attachment attachment;
     const TimelineEvent &event = m_events.at(m_index);
@@ -558,6 +675,10 @@ void RoomExportController::onMediaFailed(quint64 opId)
     if (!m_busy || opId == 0 || opId != m_fetchOp)
         return;
     m_fetchOp = 0;
+    if (m_cancelPending) {
+        finishCancel(true);
+        return;
+    }
     ++m_attachmentsDone;
     roomexport::Attachment failed;
     failed.state = roomexport::AttachmentState::Failed;
@@ -588,7 +709,7 @@ void RoomExportController::writePayloadStep()
     if (m_writer->writePayloadChunk(kPayloadChunkBytes)) {
         const quint64 generation = m_generation;
         QMetaObject::invokeMethod(this, [this, generation] {
-            if (generation == m_generation && m_busy)
+            if (generation == m_generation && m_busy && !m_cancelPending)
                 writePayloadStep();
         }, Qt::QueuedConnection);
         return;
@@ -611,7 +732,7 @@ void RoomExportController::finishWriting()
         fail(tr("Could not write that file."));
         return;
     }
-    if (!m_file->commit()) {
+    if (!commitSaveFile()) {
         fail(tr("Could not finish writing that file."));
         return;
     }
@@ -650,7 +771,7 @@ void RoomExportController::succeed()
     const int editsUnresolved = int(m_editsUnresolved);
     const QString path = m_job.filePath;
     dropJournalEntry(m_client ? m_client->currentUserId() : QString(),
-                     m_job.roomId, true);
+                     m_job.roomId, m_job.filePath);
     reset();
     m_resultOk = true;
     m_resultPath = path;
@@ -683,9 +804,55 @@ void RoomExportController::fail(const QString &message)
 
 void RoomExportController::cancel()
 {
+    if (!m_busy || m_cancelPending)
+        return;
+    m_cancelPending = true;
+    qCInfo(lcRoomExport) << "room export cancelled phase=" << m_phase;
+    const quint64 generation = m_generation;
+    requestBackendCancel();
+    if (generation == m_generation && m_busy && m_cancelPending
+        && m_walkOp == 0 && m_fetchOp == 0)
+        finishCancel(true);
+}
+
+void RoomExportController::requestBackendCancel()
+{
+    if (!m_client)
+        return;
+    const quint64 generation = m_generation;
+    const quint64 handleOp = m_handleOp;
+    const quint64 fetchOp = m_fetchOp;
+    if (handleOp != 0)
+        m_client->cancelRoomExport(handleOp);
+    if (generation == m_generation && m_client && fetchOp != 0
+        && m_fetchOp == fetchOp)
+        m_client->cancelMediaFetch(fetchOp);
+}
+
+void RoomExportController::forceCancel()
+{
     if (!m_busy)
         return;
-    qCInfo(lcRoomExport) << "room export cancelled phase=" << m_phase;
+    m_cancelPending = true;
+    const quint64 generation = m_generation;
+    requestBackendCancel();
+    if (generation == m_generation && m_busy)
+        finishCancel(true);
+}
+
+void RoomExportController::retireForClientChange()
+{
+    if (!m_busy)
+        return;
+    // reset() asks the disconnected worker to stop; no old terminal is announced.
+    finishCancel(false);
+}
+
+void RoomExportController::finishCancel(bool announce)
+{
+    if (!m_busy)
+        return;
+    m_cancelPending = true;
     // Keep the rows that reached disk under a name that admits it is partial;
     // never hand back a final-looking file. A file the user already had is
     // never replaced or moved.
@@ -693,36 +860,44 @@ void RoomExportController::cancel()
     if (!m_targetExisted && m_writer && m_file && m_written > 0) {
         if (!m_writingPayload)
             m_writer->writeFooter();
-        if (m_writer->ok() && m_file->commit()) {
-            const QString target = partialPathFor(m_job.filePath);
-            if (!target.isEmpty()) {
-                QFile::remove(target);
-                if (QFile::rename(m_job.filePath, target)) {
-                    QFile::setPermissions(
-                        target, QFileDevice::ReadOwner
-                                    | QFileDevice::WriteOwner);
-                    partial = target;
-                }
-            }
-        }
+        if (m_writer->ok())
+            partial = publishPartial();
     }
     const QString account = m_client ? m_client->currentUserId() : QString();
     if (partial.isEmpty()) {
         // A kept partial from an earlier run is the user's; only the record
         // goes.
-        dropJournalEntry(account, m_job.roomId, false);
+        dropJournalEntry(account, m_job.roomId, m_job.filePath);
     } else {
-        writeJournalEntry(QStringLiteral("cancelled"));
-        setJournalPartial(partial);
+        writeJournalEntry(QStringLiteral("cancelled"), partial);
     }
     reset();
     m_resultOk = false;
+    if (!announce) {
+        m_resultMessage.clear();
+        m_resultPath.clear();
+        return;
+    }
     m_resultMessage = partial.isEmpty()
         ? tr("Export cancelled. No file was written.")
         : tr("Export cancelled. The partial export was kept as %1.")
               .arg(QFileInfo(partial).fileName());
     Q_EMIT stateChanged();
     Q_EMIT finished(false, m_resultMessage);
+}
+
+void RoomExportController::onOperationCancelled(quint64 opId)
+{
+    if (!m_busy || !m_cancelPending)
+        return;
+    if (opId == m_walkOp)
+        m_walkOp = 0;
+    else if (opId == m_fetchOp)
+        m_fetchOp = 0;
+    else
+        return;
+    if (m_walkOp == 0 && m_fetchOp == 0)
+        finishCancel(true);
 }
 
 void RoomExportController::clearResult()
@@ -747,22 +922,30 @@ bool RoomExportController::showInFolder()
 void RoomExportController::reset()
 {
     ++m_generation;
-    if (m_client) {
-        if (m_handleOp != 0)
-            m_client->cancelRoomExport(m_handleOp);
-        if (m_fetchOp != 0)
-            m_client->cancelMediaFetch(m_fetchOp);
-    }
+    // Disarm all local routing before requesting a possibly synchronous ack.
+    const quint64 handleOp = m_handleOp;
+    const quint64 fetchOp = m_fetchOp;
     m_walkOp = 0;
     m_handleOp = 0;
     m_fetchOp = 0;
+    if (m_client) {
+        if (handleOp != 0)
+            m_client->cancelRoomExport(handleOp);
+        if (fetchOp != 0)
+            m_client->cancelMediaFetch(fetchOp);
+    }
     m_writer.reset();
     if (m_file) {
         m_file->cancelWriting();
         m_file.reset();
     }
+    m_stagingDir.reset();
+    m_stagingPath.clear();
+    m_finalPath.clear();
+    m_finalPermissions = {};
     m_newestFirst.clear();
     m_events.clear();
+    m_job = {};
     m_stopReason.clear();
     m_editsUnresolved = 0;
     m_index = 0;
@@ -774,6 +957,7 @@ void RoomExportController::reset()
     m_attachmentsEmbedded = 0;
     m_targetExisted = false;
     m_busy = false;
+    m_cancelPending = false;
     m_phase.clear();
     if (!m_progressText.isEmpty()) {
         m_progressText.clear();
@@ -861,7 +1045,8 @@ void RoomExportController::saveJournal()
     QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
 }
 
-void RoomExportController::writeJournalEntry(const QString &state)
+void RoomExportController::writeJournalEntry(const QString &state,
+                                               const QString &partialPath)
 {
     if (!m_client || m_job.roomId.isEmpty() || m_job.filePath.isEmpty())
         return;
@@ -887,6 +1072,7 @@ void RoomExportController::writeJournalEntry(const QString &state)
     e.includeAttachments = m_job.options.includeAttachments;
     e.attachmentBudgetBytes = m_job.options.attachmentBudgetBytes;
     e.state = state;
+    e.partialPath = partialPath;
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     e.startedMs = now;
     e.updatedMs = now;
@@ -899,7 +1085,8 @@ void RoomExportController::writeJournalEntry(const QString &state)
             || existing.filePath != e.filePath)
             continue;
         e.startedMs = existing.startedMs;
-        e.partialPath = existing.partialPath;
+        if (state != QLatin1String("cancelled"))
+            e.partialPath = existing.partialPath;
         existing = e;
         replaced = true;
         break;
@@ -911,32 +1098,20 @@ void RoomExportController::writeJournalEntry(const QString &state)
     refreshResumable();
 }
 
-void RoomExportController::setJournalPartial(const QString &partialPath)
-{
-    if (!m_client)
-        return;
-    const QString account = m_client->currentUserId();
-    for (JournalEntry &e : m_journal) {
-        if (e.account == account && e.roomId == m_job.roomId)
-            e.partialPath = partialPath;
-    }
-    saveJournal();
-    refreshResumable();
-}
-
 void RoomExportController::dropJournalEntry(const QString &account,
                                             const QString &roomId,
-                                            bool removePartial)
+                                            const QString &filePath)
 {
     if (account.isEmpty() || roomId.isEmpty())
         return;
     bool changed = false;
     for (int i = 0; i < m_journal.size(); ++i) {
         if (m_journal.at(i).account != account
-            || m_journal.at(i).roomId != roomId)
+            || m_journal.at(i).roomId != roomId
+            || m_journal.at(i).filePath != filePath)
             continue;
-        if (removePartial && !m_journal.at(i).partialPath.isEmpty())
-            QFile::remove(m_journal.at(i).partialPath);
+        // A published partial is user-owned; a persisted path alone cannot
+        // authorize unlinking a file, especially after a restart.
         m_journal.removeAt(i);
         --i;
         changed = true;
@@ -964,7 +1139,9 @@ void RoomExportController::refreshResumable()
     }
     const QString after = m_resumable.roomId
         + QLatin1Char('\n') + QString::number(m_resumable.updatedMs);
-    if (hadResumable != m_resumable.isValid() || before != after)
+    // Busy jobs notify at start and settlement; do not allow a journal
+    // notification to reenter cancellation while publishing a terminal.
+    if (!m_busy && (hadResumable != m_resumable.isValid() || before != after))
         Q_EMIT stateChanged();
 }
 
@@ -999,5 +1176,5 @@ void RoomExportController::discardInterrupted()
 {
     if (!m_resumable.isValid())
         return;
-    dropJournalEntry(m_resumable.account, m_resumable.roomId, true);
+    dropJournalEntry(m_resumable.account, m_resumable.roomId, m_resumable.filePath);
 }

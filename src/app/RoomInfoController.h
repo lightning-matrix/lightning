@@ -299,6 +299,8 @@ private Q_SLOTS:
     void onInviteUserFinished(quint64 opId, const QString &roomId,
                               const QString &userId, bool ok,
                               const QString &category);
+    void onInviteBatchFinished(quint64 opId, const QString &roomId,
+                               int okCount, int failCount);
     void onMembersChanged(const QString &roomId);
     void onLoggedOut();
 

@@ -584,8 +584,8 @@ Item {
 
     Connections {
         target: app
-        function onMatrixLinkRequested(link) {
-            roomsPanel.openDiscoverForLink(link)
+        function onMatrixLinkRequested(link, request) {
+            roomsPanel.openDiscoverForLink(link, request)
         }
         function onExternalMatrixLinkQueued() {
             shellRoot.openExternalMatrixLink()
@@ -595,8 +595,6 @@ Item {
         var link = app.takeExternalMatrixLink()
         if (link.indexOf("file:") === 0)
             shareTargetDialog.openFor(link)
-        else if (link.length > 0)
-            roomsPanel.openDiscoverForLink(link)
     }
     ShareTargetDialog {
         id: shareTargetDialog
@@ -906,6 +904,10 @@ Item {
                 (query) => messageSearchDialog.openDialog(query)
             onDiscoverAddressRequested: roomsPanel.openDiscover("address")
             onDiscoverRoomsRequested: roomsPanel.openDiscover("browse")
+            onReplacePaneRequested: (paneId) => {
+                quickSwitcher.replacePaneId = paneId
+                quickSwitcher.open()
+            }
         }
     }
 

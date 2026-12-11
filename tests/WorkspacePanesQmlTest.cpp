@@ -237,6 +237,12 @@ private:
         QTest::qWait(200);
     }
 
+    static void typeText(QQuickWindow *window, const QString &text)
+    {
+        for (const QChar ch : text)
+            QTest::keyClick(window, ch.unicode());
+    }
+
 private Q_SLOTS:
     void initTestCase()
     {
@@ -274,7 +280,6 @@ private Q_SLOTS:
                           QUrl(QStringLiteral("workspacepanes.qml")));
         m_root = component.create();
         QVERIFY2(m_root, qPrintable(component.errorString()));
-        component.setParent(m_root);
         m_window = qobject_cast<QQuickWindow *>(m_root);
         QVERIFY(m_window);
         QVERIFY(QTest::qWaitForWindowExposed(m_window));
@@ -286,9 +291,11 @@ private Q_SLOTS:
     {
         delete m_root;
         m_root = nullptr;
+        m_window = nullptr;
+        delete m_engine;
+        m_engine = nullptr;
         delete m_controller;
         m_controller = nullptr;
-        m_engine = nullptr;
     }
 
     void onePaneLooksLikeToday()
@@ -309,10 +316,16 @@ private Q_SLOTS:
         const QRectF railRect = sceneRect(rail);
         const QRectF roomsRect = sceneRect(rooms);
         const QRectF paneRect = sceneRect(pane);
-        const qreal baseX = railRect.right() + 1 + roomsRect.width() + 1;
-        QCOMPARE(qRound(baseX), 380);
-        QCOMPARE(qRound(paneRect.x()), 380);
-        QCOMPARE(qRound(paneRect.width()), 900);
+        QCOMPARE(qRound(railRect.width()),
+                 qMax(m_controller->settings()->spacesRailWidth(),
+                      rail->property("minRailWidth").toInt()));
+        QCOMPARE(qRound(roomsRect.width()),
+                 m_controller->settings()->roomListWidth());
+        QCOMPARE(qRound(railRect.x()), 0);
+        QCOMPARE(qRound(roomsRect.x()), qRound(railRect.right()) + 1);
+        const qreal baseX = roomsRect.right() + 1;
+        QCOMPARE(qRound(paneRect.x()), qRound(baseX));
+        QCOMPARE(qRound(paneRect.width()), m_window->width() - qRound(baseX));
         qInfo() << "one-pane timeline x/width" << paneRect.x() << paneRect.width();
 
         QList<QQuickItem *> rings;
@@ -477,7 +490,14 @@ private Q_SLOTS:
         const QRectF workspaceRect = sceneRect(findItem(
             m_window->contentItem(), QStringLiteral("workspacePanes")));
         QCOMPARE(qRound(workspaceRect.x()), 0);
-        QCOMPARE(qRound(workspaceRect.width()), 900);
+        auto *rail = findItem(m_window->contentItem(),
+                              QStringLiteral("spacesRail"));
+        auto *rooms = findItem(m_window->contentItem(),
+                               QStringLiteral("roomsPanel"));
+        QVERIFY(rail && rooms);
+        QCOMPARE(qRound(workspaceRect.right()), qRound(sceneRect(rooms).x()) - 1);
+        QCOMPARE(qRound(sceneRect(rooms).right()), qRound(sceneRect(rail).x()) - 1);
+        QCOMPARE(qRound(sceneRect(rail).right()), m_window->width());
         const QRectF before1 = sceneRect(pane1);
         const QRectF before2 = sceneRect(pane2);
         QVERIFY2(before1.x() > before2.x(),
@@ -498,7 +518,7 @@ private Q_SLOTS:
         QCOMPARE(m_controller->panes()->paneIdAt(0), QStringLiteral("p2"));
         QCOMPARE(m_controller->panes()->paneIdAt(1), QStringLiteral("p1"));
 
-        pane1 = timelineForPane(p1->paneId());
+        pane1 = timelineForPane(QStringLiteral("p1"));
         pane2 = timelineForPane(QStringLiteral("p2"));
         QVERIFY(pane1 && pane2);
         const QRectF after1 = sceneRect(pane1);
@@ -567,7 +587,7 @@ private Q_SLOTS:
         input1->forceActiveFocus(Qt::MouseFocusReason);
         QTRY_COMPARE(m_controller->focusedPane(), p1);
 
-        QTest::keyClick(m_window, 'a');
+        typeText(m_window, QStringLiteral("a"));
         QTRY_COMPARE(p1->composer()->text(), QStringLiteral("a"));
 
         QQuickItem *pane2 = timelineForPane(p2->paneId());
@@ -578,7 +598,7 @@ private Q_SLOTS:
         QTest::keyClick(m_window, Qt::Key_F6, Qt::ControlModifier);
         QTRY_COMPARE(m_controller->focusedPane(), p2);
         QTRY_VERIFY(input2->hasActiveFocus());
-        QTest::keyClick(m_window, 'b');
+        typeText(m_window, QStringLiteral("b"));
         QTRY_COMPARE(p2->composer()->text(), QStringLiteral("b"));
         QCOMPARE(p1->composer()->text(), QStringLiteral("a"));
 
@@ -586,7 +606,7 @@ private Q_SLOTS:
                         Qt::ControlModifier | Qt::ShiftModifier);
         QTRY_COMPARE(m_controller->focusedPane(), p1);
         QTRY_VERIFY(input1->hasActiveFocus());
-        QTest::keyClick(m_window, 'c');
+        typeText(m_window, QStringLiteral("c"));
         QTRY_COMPARE(p1->composer()->text(), QStringLiteral("ac"));
         QCOMPARE(p2->composer()->text(), QStringLiteral("b"));
     }
@@ -768,8 +788,7 @@ private Q_SLOTS:
 
         field->setProperty("text", QString());
         field->forceActiveFocus(Qt::MouseFocusReason);
-        for (int i = 0; i < 80; ++i)
-            QTest::keyClick(m_window, 'a');
+        typeText(m_window, QString(80, QLatin1Char('a')));
         QCOMPARE(int(field->property("text").toString().size()), 64);
 
         QTest::keyClick(m_window, Qt::Key_Escape);
