@@ -568,13 +568,19 @@ packaged run. Protected-search availability remains blocked until the
 package gates are verified.
 
 
-## 7. Existing-store migration: connection-key hook proved, migration not shipped
+## 7. Existing-store migration: journal, copy, verification and activation implemented; live driver not wired
 
 The route is whole-database encryption with identical SDK rows and schema,
 using SQLCipher's documented plaintext-to-encrypted copy inside a schema-agnostic
 adapter. The pinned crate extension now proves that the required connection hook
-can be narrow, typed and tested. No migration transaction is shipped by this
-change; the steps below still govern the cards that implement it.
+can be narrow, typed and tested. The migration transaction now exists in
+`rust/src/storemigrate.rs` (journal, quiesce admission, adapter copy,
+offline verification, activation, inventoried cleanup) with the Privacy UI
+state machine in `StoreProtectionController`, but the production driver that
+would run it from the dialog is not wired yet: the dialog's backend reports
+`driver_unavailable` instead of moving a journal. Until that driver lands
+and is live-tested on packaged builds, no migrated account exists in the
+field and section 7.4 records only the deterministic rehearsal.
 
 ### 7.1 Connection-key hook
 
