@@ -197,6 +197,7 @@ private Q_SLOTS:
     void wrongPassphraseKeepsTheDialogOpenForRetry();
     void mismatchBlocksTheChangeWithoutCallingTheBackend();
     void busyStateShowsProgressAndCancelRetiresTheOperation();
+    void enrollCancelKeepsItsMessageAfterClose();
     void missingProviderDisablesSubmit();
 };
 
@@ -347,6 +348,45 @@ void StoreUnlockQmlTest::busyStateShowsProgressAndCancelRetiresTheOperation()
     QVERIFY(!backend->state->unlocked);
     QCOMPARE(backend->state->lockCalls.load(), 1);
     QVERIFY(!controller.resultOk());
+}
+
+void StoreUnlockQmlTest::enrollCancelKeepsItsMessageAfterClose()
+{
+    StoreUnlockController controller;
+    auto fake = std::make_unique<FakeBackend>();
+    FakeBackend *backend = fake.get();
+    controller.setBackend(std::move(fake));
+    controller.setAccount(QStringLiteral("@alice:example.org"), 1);
+    backend->state->hold = true;
+
+    QQmlApplicationEngine engine;
+    LoadedDialog dialog(&engine);
+    QVERIFY(dialog.root());
+    QVERIFY(dialog.root()->setProperty("storeUnlock",
+                                       QVariant::fromValue(&controller)));
+    QVERIFY(dialog.openFor(QStringLiteral("enroll")));
+    dialog.setField(QStringLiteral("storeUnlockNewField"), kPassphrase);
+    dialog.setField(QStringLiteral("storeUnlockConfirmField"), kPassphrase);
+    QVERIFY(submitDialog(dialog));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.busy(), 8000);
+
+    QObject *cancel = dialog.find(QStringLiteral("storeUnlockCancelButton"));
+    QVERIFY(cancel);
+    QVERIFY(QMetaObject::invokeMethod(cancel, "clicked"));
+    QVERIFY(controller.busy());
+    QVERIFY(controller.resultMessage().contains(QStringLiteral("was created")));
+    QVERIFY(!controller.resultMessage()
+                 .contains(QStringLiteral("discarded")));
+
+    backend->state->hold = false;
+    backend->state->gate.release();
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 8000);
+    QVERIFY(controller.resultMessage().contains(QStringLiteral("was created")));
+    QVERIFY(!controller.resultMessage()
+                 .contains(QStringLiteral("discarded")));
+    QCOMPARE(backend->state->lockCalls.load(), 1);
+    QVERIFY(!backend->state->unlocked);
+    QVERIFY(!controller.unlocked());
 }
 
 void StoreUnlockQmlTest::missingProviderDisablesSubmit()

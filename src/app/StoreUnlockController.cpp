@@ -300,16 +300,22 @@ void StoreUnlockController::finishOperation(
 {
     if (opId == 0 || opId != m_op || epoch != m_epoch
         || accountId != m_accountId) {
+        bool retiredHere = false;
         for (int i = m_retired.size() - 1; i >= 0; --i) {
-            if (m_retired.at(i).opId == opId)
+            if (m_retired.at(i).opId == opId) {
+                retiredHere = retiredHere
+                              || m_retired.at(i).backend == m_backend;
                 m_retired.removeAt(i);
+            }
         }
         if (backend)
             backend->lockAndDiscard();
-        if (accountId == m_accountId && backend == m_backend) {
+        const bool stillCurrent = accountId == m_accountId
+                                  && backend == m_backend;
+        if (stillCurrent)
             refreshCachedState();
+        if (stillCurrent || retiredHere)
             Q_EMIT stateChanged();
-        }
         return;
     }
     m_op = 0;
@@ -327,7 +333,7 @@ void StoreUnlockController::finishOperation(
 
 void StoreUnlockController::cancel()
 {
-    if (!busy())
+    if (m_op == 0)
         return;
     const QString mode = m_mode;
     retireCurrentOperation();

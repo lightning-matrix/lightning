@@ -237,6 +237,8 @@ private Q_SLOTS:
     void cancelDiscardsTheWorkerResult();
     void cancelThenImmediateRetryWaitsForTheDiscard();
     void cancelledTextIsHonestPerMode();
+    void secondCancelLeavesTheEnrollMessageAndBusyStateUntouched();
+    void secondCancelLeavesTheChangeMessageUntouched();
     void accountChangeDiscardsTheWorkerResult();
     void sameAccountGenerationBumpDiscardsAndRefreshes();
     void missingProviderNeverStartsAnOperation();
@@ -387,6 +389,65 @@ void StoreUnlockControllerTest::cancelledTextIsHonestPerMode()
     QVERIFY(!changeText.contains(QStringLiteral("discarded")));
 }
 
+void StoreUnlockControllerTest::secondCancelLeavesTheEnrollMessageAndBusyStateUntouched()
+{
+    Fixture fix;
+    const int finishedBefore = fix.spy.count();
+    fix.backend->state->hold = true;
+    QVERIFY(fix.controller.enroll(kPassphrase, kPassphrase));
+    QTRY_COMPARE(fix.backend->state->enrollCalls.load(), 1);
+
+    fix.controller.cancel();
+    const QString cancelled = fix.controller.resultMessage();
+    QVERIFY(cancelled.contains(QStringLiteral("was created")));
+    QVERIFY(!cancelled.contains(QStringLiteral("discarded")));
+    QVERIFY(fix.controller.busy());
+
+    fix.controller.cancel();
+    QCOMPARE(fix.controller.resultMessage(), cancelled);
+    QVERIFY(!fix.controller.resultMessage()
+                 .contains(QStringLiteral("discarded")));
+    QVERIFY(fix.controller.busy());
+
+    fix.backend->state->hold = false;
+    fix.backend->state->gate.release();
+    QTRY_VERIFY_WITH_TIMEOUT(!fix.controller.busy(), 8000);
+    QCOMPARE(fix.spy.count(), finishedBefore);
+    QCOMPARE(fix.backend->state->lockCalls.load(), 1);
+    QVERIFY(!fix.backend->state->unlocked);
+    QVERIFY(!fix.controller.unlocked());
+}
+
+void StoreUnlockControllerTest::secondCancelLeavesTheChangeMessageUntouched()
+{
+    Fixture fix;
+    QVERIFY(fix.controller.enroll(kPassphrase, kPassphrase));
+    QVERIFY(fix.finishOk());
+
+    const int finishedBefore = fix.spy.count();
+    fix.backend->state->hold = true;
+    QVERIFY(fix.controller.changePassphrase(kPassphrase, kNewPassphrase,
+                                            kNewPassphrase));
+    QTRY_COMPARE(fix.backend->state->changeCalls.load(), 1);
+
+    fix.controller.cancel();
+    const QString cancelled = fix.controller.resultMessage();
+    QVERIFY(cancelled.contains(QStringLiteral("new passphrase")));
+    QVERIFY(!cancelled.contains(QStringLiteral("discarded")));
+    QVERIFY(fix.controller.busy());
+
+    fix.controller.cancel();
+    QCOMPARE(fix.controller.resultMessage(), cancelled);
+    QVERIFY(fix.controller.busy());
+
+    fix.backend->state->hold = false;
+    fix.backend->state->gate.release();
+    QTRY_VERIFY_WITH_TIMEOUT(!fix.controller.busy(), 8000);
+    QCOMPARE(fix.spy.count(), finishedBefore);
+    QCOMPARE(fix.backend->state->lockCalls.load(), 1);
+    QVERIFY(!fix.backend->state->unlocked);
+}
+
 void StoreUnlockControllerTest::accountChangeDiscardsTheWorkerResult()
 {
     Fixture fix;
@@ -405,10 +466,14 @@ void StoreUnlockControllerTest::accountChangeDiscardsTheWorkerResult()
     QCOMPARE(fix.controller.accountId(), QStringLiteral("@bob:example.org"));
     QVERIFY(fix.controller.resultMessage().isEmpty());
 
+    QSignalSpy stateSpy(&fix.controller,
+                        &StoreUnlockController::stateChanged);
+    const int statesBefore = stateSpy.count();
     fix.backend->state->hold = false;
     fix.backend->state->gate.release();
     QTRY_COMPARE(fix.backend->state->completions.load(), 1);
     QTRY_VERIFY_WITH_TIMEOUT(!fix.controller.busy(), 8000);
+    QTRY_COMPARE(stateSpy.count(), statesBefore + 1);
     QCOMPARE(fix.spy.count(), finishedBefore);
     QVERIFY(!fix.controller.unlocked());
     QVERIFY(!fix.backend->state->unlocked);
