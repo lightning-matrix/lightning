@@ -1946,22 +1946,21 @@ pub(crate) async fn verify_staged(
     let (media, _) = open_media_in(destination_root, destination_root, false, &plain)
         .await
         .map_err(|_| VerifyError::OfflineOpenFailed("media"))?;
-    let media_store: Arc<dyn matrix_sdk_base::media::store::MediaStore> = match media {
-        OpenedMedia::Sqlite(store) => Arc::new(store),
+    let store_config = StoreConfig::new(CrossProcessLockConfig::SingleProcess)
+        .state_store(state)
+        .event_cache_store(event_cache)
+        .crypto_store(crypto);
+    let store_config = match media {
+        OpenedMedia::Sqlite(store) => store_config.media_store(Arc::new(store)),
         OpenedMedia::Memory => {
             if expected.media_digests.is_empty() {
-                Arc::new(MemoryMediaStore::new())
+                store_config.media_store(MemoryMediaStore::new())
             } else {
                 forget(VERIFY_MEDIA_OWNER, destination_root);
                 return Err(VerifyError::MediaMismatch);
             }
         }
     };
-    let store_config = StoreConfig::new(CrossProcessLockConfig::SingleProcess)
-        .state_store(state)
-        .event_cache_store(event_cache)
-        .crypto_store(crypto)
-        .media_store(media_store);
     let client = matrix_sdk::Client::builder()
         .homeserver_url("http://127.0.0.1:9")
         .store_config(store_config)
@@ -1970,9 +1969,9 @@ pub(crate) async fn verify_staged(
         .map_err(|_| VerifyError::OfflineOpenFailed("client"))?;
     let user_id = matrix_sdk::ruma::UserId::parse(&expected.user_id)
         .map_err(|_| VerifyError::OfflineOpenFailed("identity"))?;
-    let device_id = matrix_sdk::ruma::DeviceId::parse(&expected.device_id)
-        .map_err(|_| VerifyError::OfflineOpenFailed("identity"))?;
+    let device_id: matrix_sdk::ruma::OwnedDeviceId = expected.device_id.as_str().into();
     client
+        .matrix_auth()
         .restore_session(
             MatrixSession {
                 meta: SessionMeta { user_id: user_id.clone(), device_id: device_id.clone() },

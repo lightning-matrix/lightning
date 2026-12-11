@@ -89,6 +89,17 @@ pub(crate) enum Refuse {
     Io,
 }
 
+impl From<storecrypt::Refuse> for Refuse {
+    fn from(cause: storecrypt::Refuse) -> Self {
+        match cause {
+            storecrypt::Refuse::MalformedMarker => Refuse::MalformedJournal,
+            storecrypt::Refuse::UnsupportedVersion => Refuse::UnsupportedVersion,
+            storecrypt::Refuse::InvalidGeneration => Refuse::InvalidGeneration,
+            _ => Refuse::InvalidField,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Journal {
