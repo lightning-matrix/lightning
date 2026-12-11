@@ -106,7 +106,7 @@ private Q_SLOTS:
             QStringLiteral("copyText"), QStringLiteral("copyMessages"),
             QStringLiteral("copyImage"), QStringLiteral("copyUserId"),
             QStringLiteral("viewDetails"), QStringLiteral("viewSource"),
-            QStringLiteral("forward"),
+            QStringLiteral("forward"), QStringLiteral("quote"),
         };
         for (const QString &n : items) {
             QVERIFY2(block.contains(QStringLiteral("sequenceFor(\"menu.%1\")").arg(n)),

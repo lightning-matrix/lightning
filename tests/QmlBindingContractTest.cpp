@@ -1183,6 +1183,9 @@ private Q_SLOTS:
             "                    model.roomMentionHighlighted === true\n"
             "                    || (model.mentionsMe === true\n"
             "                        && (model.pushHighlighted === true\n"
+            "                            || model.pushVerdictKnown !== true))\n"
+            "                    || (model.replyToMe === true && model.isOwn !== true\n"
+            "                        && (model.pushHighlighted === true\n"
             "                            || model.pushVerdictKnown !== true))\n")));
         QVERIFY(delegate.contains(QStringLiteral(
             "                    visible: bubble.mentionBarVisible\n")));

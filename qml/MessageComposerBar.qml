@@ -496,6 +496,7 @@ Item {
     Connections {
         target: pane.composer
         function onOwnMessageSent() { root.composerExpanded = false }
+        function onQuoteInsertRequested(text) { root.insertQuote(text) }
         function onTextChanged() {
             if (!root.richMode || root.richSyncing)
                 return
@@ -746,6 +747,18 @@ Item {
             editor.remove(editor.selectionStart, editor.selectionEnd)
         editor.insert(editor.cursorPosition, text)
         return true
+    }
+    function insertQuote(text) {
+        if (!root.focusForTyping())
+            return false
+        if (root.richMode) {
+            var current = pane.richComposer.toMarkdown(richInput.textDocument)
+            var separator = current === "" || current.endsWith("\n") ? "" : "\n"
+            pane.composer.text = current + separator + text
+            richInput.forceActiveFocus()
+            return true
+        }
+        return root.insertSnippetText(text)
     }
     function typeForward(text) {
         if (!root.focusForTyping())

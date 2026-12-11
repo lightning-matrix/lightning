@@ -1435,6 +1435,7 @@ Item {
     }
 
     readonly property string replySenderKey: model.replyToSenderId || ""
+    readonly property bool replyTargetsMe: model.replyToMe === true
     readonly property bool replyOnOwnBubble:
         bubbleMode && model.isOwn === true
     readonly property bool drawsOnOwnBubble: bubbleMode && model.isOwn === true
@@ -1445,8 +1446,9 @@ Item {
     readonly property color inlineLinkInk:
         drawsOnOwnBubble ? AppTheme.ownBubbleText : AppTheme.link
     readonly property color replySenderInk:
-        replyOnOwnBubble ? AppTheme.ownBubbleText
-                         : AppTheme.userColor(replySenderKey)
+        replyTargetsMe && !replyOnOwnBubble ? AppTheme.accent
+        : replyOnOwnBubble ? AppTheme.ownBubbleText
+                           : AppTheme.userColor(replySenderKey)
     readonly property color replyBodyInk:
         replyOnOwnBubble ? ownBubbleSecondaryInk : AppTheme.textSecondary
 
@@ -2078,6 +2080,9 @@ Item {
                     || (model.mentionsMe === true
                         && (model.pushHighlighted === true
                             || model.pushVerdictKnown !== true))
+                    || (model.replyToMe === true && model.isOwn !== true
+                        && (model.pushHighlighted === true
+                            || model.pushVerdictKnown !== true))
                 Rectangle {
                     visible: bubble.mentionBarVisible
                     anchors.left: parent.left
@@ -2262,9 +2267,14 @@ Item {
                             border.width: activeFocus ? 2 : 0
                             border.color: AppTheme.focusRing
                             Accessible.role: Accessible.Button
-                            Accessible.name: (model.replyToSender || "").length > 0
-                                ? qsTr("Go to message from %1").arg(model.replyToSender)
-                                : qsTr("Go to the original message")
+                            Accessible.name: root.replyTargetsMe
+                                ? qsTr("Your message, replied to by %1").arg(
+                                      model.isOwn === true
+                                      ? qsTr("You")
+                                      : (model.senderDisplayName || model.sender))
+                                : (model.replyToSender || "").length > 0
+                                    ? qsTr("Go to message from %1").arg(model.replyToSender)
+                                    : qsTr("Go to the original message")
                             Accessible.onPressAction: root.navigateToReplyTarget()
                             Keys.onReturnPressed: (event) => {
                                 root.navigateToReplyTarget()
@@ -2353,16 +2363,34 @@ Item {
                                         }
                                     }
                                 }
-                                Label {
-                                    objectName: "replyQuoteSender"
-                                    text: model.replyToSender || qsTr("Reply")
-                                    textFormat: Text.PlainText
-                                    color: root.replySenderInk
-                                    font.pixelSize: AppTheme.textMeta
-                                    font.weight: AppTheme.weightStrong
-                                    elide: Label.ElideRight
-                                    maximumLineCount: 1
-                                    Layout.maximumWidth: AppTheme.scaled(180)
+                                Rectangle {
+                                    id: replySenderPill
+                                    objectName: "replyQuoteSenderPill"
+                                    readonly property bool own: root.replyTargetsMe
+                                    Layout.alignment: Qt.AlignVCenter
+                                    Layout.preferredWidth: Math.min(
+                                        replySenderLabel.implicitWidth + (own ? 12 : 0),
+                                        AppTheme.scaled(180))
+                                    Layout.preferredHeight:
+                                        replySenderLabel.implicitHeight + (own ? 4 : 0)
+                                    radius: height / 2
+                                    color: own ? Qt.alpha(root.replySenderInk, 0.14)
+                                               : "transparent"
+                                    Label {
+                                        id: replySenderLabel
+                                        objectName: "replyQuoteSender"
+                                        anchors.centerIn: parent
+                                        width: Math.min(implicitWidth,
+                                                        parent.width - (replySenderPill.own ? 12 : 0))
+                                        text: model.replyToSender || qsTr("Reply")
+                                        textFormat: Text.PlainText
+                                        color: root.replySenderInk
+                                        font.pixelSize: AppTheme.textMeta
+                                        font.weight: AppTheme.weightStrong
+                                        elide: Label.ElideRight
+                                        maximumLineCount: 1
+                                        horizontalAlignment: Text.AlignHCenter
+                                    }
                                 }
                                 Label {
                                     objectName: "replyQuoteBody"
@@ -4445,6 +4473,73 @@ Item {
             roomId, root.menuEventId,
             root.inThreadPanel ? (pane.thread.rootEventId || "") : "")
     }
+    readonly property bool quoteTargetAccepts:
+        root.inThreadPanel ? pane.thread.active : !pane.thread.active
+    function insertQuote(text) {
+        if (text === "" || !root.quoteTargetAccepts)
+            return
+        var target = root.inThreadPanel ? pane.thread : pane.composer
+        if (target && target.requestQuote)
+            target.requestQuote(text)
+    }
+    function delegateForEventId(eventId) {
+        if (!root.timelineView || !root.timelineModel || eventId === "")
+            return null
+        var row = root.timelineModel.rowForEventId(eventId)
+        if (row < 0)
+            return null
+        var stableId = root.timelineModel.stableIdAt(row)
+        if (stableId !== "" && stableId === root.actionKey)
+            return root
+        if (root.timelineView.delegateForStableId && stableId !== "")
+            return root.timelineView.delegateForStableId(stableId)
+        if (root.timelineView.itemAtIndex)
+            return root.timelineView.itemAtIndex(row)
+        return null
+    }
+    function dragSelectedTextOf(item) {
+        return item && item.dragSelectedText ? item.dragSelectedText() : ""
+    }
+    function quotePartsForIds(ids, endSelectionOnly) {
+        var parts = []
+        for (var i = 0; i < ids.length; ++i) {
+            var text = ""
+            if (!endSelectionOnly || i === 0 || i === ids.length - 1)
+                text = root.dragSelectedTextOf(
+                    root.delegateForEventId(ids[i]))
+            parts.push({ eventId: ids[i], text: text })
+        }
+        return parts
+    }
+    function quoteMessage() {
+        if (root.inDragSelection
+                && root.timelineView.dragSelection.ids.length > 0) {
+            root.insertQuote(root.timelineModel.quoteTextForParts(
+                root.quotePartsForIds(
+                    root.timelineView.dragSelection.ids.slice(), false)))
+            return
+        }
+        if (root.messageRangeIds.length > 1
+                && root.messageRangeIds.indexOf(root.menuEventId) >= 0) {
+            root.insertQuote(root.timelineModel.quoteTextForParts(
+                root.quotePartsForIds(root.messageRangeIds.slice(), true)))
+            return
+        }
+        root.insertQuote(
+            root.timelineModel.quoteTextForEvent(root.menuEventId))
+    }
+    function quoteSelection() {
+        if (root.inDragSelection
+                || (root.messageRangeIds.length > 1
+                    && root.messageRangeIds.indexOf(root.menuEventId) >= 0)) {
+            root.quoteMessage()
+            return
+        }
+        if (root.menuSelection === "")
+            return
+        root.insertQuote(root.timelineModel.quoteTextForParts([
+            { eventId: root.menuEventId, text: root.menuSelection }]))
+    }
     function copyMessageLink() {
         if (root.menuEventId !== "")
             root.copyToClipboard(
@@ -4469,7 +4564,7 @@ Item {
             app.savedMessages.save(roomId, root.menuEventId, threadRootId)
         }
     }
-    function runSelectionAction(action) {
+    function runSelectionAction(action: string): bool {
         if (model.isVirtual === true || !model.eventId)
             return false
         if (action === "timeline.jumpToRepliedMessage" || action === "timeline.showReplies") {
@@ -4520,6 +4615,7 @@ Item {
         case "timeline.copyMessageText": copyMessageText(true); return true
         case "timeline.copyMessageLink": copyMessageLink(); return true
         case "timeline.copyMessages": copyMessages(true); return true
+        case "timeline.quoteMessage": quoteMessage(); return true
         case "timeline.viewMessageSource":
             if (root.timelineModel.requestEventSource)
                 openEventSource(root.menuEventId)
@@ -4742,6 +4838,7 @@ Item {
                     save: app.shortcuts.sequenceFor("menu.save"),
                     copyText: app.shortcuts.sequenceFor("menu.copyText"),
                     copyMessages: app.shortcuts.sequenceFor("menu.copyMessages"),
+                    quote: app.shortcuts.sequenceFor("menu.quote"),
                     copyImage: app.shortcuts.sequenceFor("menu.copyImage"),
                     copyUserId: app.shortcuts.sequenceFor("menu.copyUserId"),
                     viewDetails: app.shortcuts.sequenceFor("menu.viewDetails"),
@@ -4776,6 +4873,12 @@ Item {
                 enabled: moreMenu.opened && !app.appLock.locked && moreMenu.itemAvailable(replyInThreadMenuItem)
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(replyInThreadMenuItem)
+            }
+            Shortcut {
+                sequence: moreMenu.menuKeys.quote
+                enabled: moreMenu.opened && !app.appLock.locked
+                context: Qt.ApplicationShortcut
+                onActivated: moreMenu.runItem(quoteMenuItem)
             }
             Shortcut {
                 id: editShortcut
@@ -5139,6 +5242,26 @@ Item {
                          && model.redacted !== true && model.isVirtual !== true
                 enabled: visible
                 onTriggered: root.summarizeFromHere()
+            }
+            AppMenuItem {
+                id: quoteSelectionMenuItem
+                objectName: "quoteSelectionMenuItem"
+                iconName: "format_quote"
+                text: qsTr("Quote selection")
+                visible: root.menuSelection !== "" || root.inDragSelection
+                         || root.inMessageRange
+                enabled: visible && root.quoteTargetAccepts
+                onTriggered: root.quoteSelection()
+            }
+            AppMenuItem {
+                id: quoteMenuItem
+                objectName: "quoteMenuItem"
+                iconName: "format_quote"
+                text: qsTr("Quote")
+                accel: moreMenu.menuKeys.quote
+                enabled: root.menuEventId !== "" && root.quoteTargetAccepts
+                         && root.timelineModel.canQuoteEvent(root.menuEventId)
+                onTriggered: root.quoteMessage()
             }
             AppMenuItem {
                 iconName: "link"

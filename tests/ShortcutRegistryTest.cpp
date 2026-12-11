@@ -452,7 +452,7 @@ private Q_SLOTS:
                 == ShortcutRegistry::MessageSelectionContext)
                 selection.append(id);
         }
-        QCOMPARE(selection.size(), 22);
+        QCOMPARE(selection.size(), 23);
         for (const QString &id : selection) {
             const QString seq = registry.sequenceFor(id);
             if (id == QStringLiteral("timeline.focusComposerFromSelection"))
@@ -723,6 +723,7 @@ private Q_SLOTS:
             { QStringLiteral("menu.viewDetails"), QStringLiteral("I") },
             { QStringLiteral("menu.viewSource"), QStringLiteral("V") },
             { QStringLiteral("menu.forward"), QStringLiteral("F") },
+            { QStringLiteral("menu.quote"), QStringLiteral("Q") },
         };
         QHash<QString, QString> menu;
         QString category;
@@ -872,7 +873,7 @@ private Q_SLOTS:
                                     .arg(id, seq)));
         }
         QVERIFY2(checkedRows > 0, "no rows at all — the sweep is inert");
-        QCOMPARE(selectionRows, 22);
+        QCOMPARE(selectionRows, 23);
     }
 
     void theDiscordStyleAdditionsShipOnExactlyTheseKeys()
