@@ -1377,7 +1377,7 @@ private Q_SLOTS:
         Q_EMIT rust->verificationRequestReceived(
             QStringLiteral("flow-incoming"),
             QStringLiteral("@bob:example.org"),
-            QStringLiteral("BOBDEV"), false);
+            QStringLiteral("BOBDEV"), false, false);
         QCOMPARE(app.verificationState(), QStringLiteral("requested"));
         QCOMPARE(app.verificationRole(), QStringLiteral("other_user"));
         QCOMPARE(app.verificationOtherUser(),
@@ -1666,7 +1666,7 @@ private Q_SLOTS:
         if (newerFlow) {
             Q_EMIT rust->verificationRequestReceived(
                 QStringLiteral("flow-new"), QStringLiteral("@carol:example.org"),
-                QStringLiteral("CAROLDEV"), false);
+                QStringLiteral("CAROLDEV"), false, false);
             QCOMPARE(app.verificationState(), QStringLiteral("requested"));
         }
         const QString state = app.verificationState();
