@@ -45,6 +45,240 @@ const EncoderProfile *resolveProfile()
     }
     return nullptr;
 }
+
+// A finalized file can be non-empty and still be unusable (a truncated or
+// corrupt writer). A recording whose waveform decoder failed is different:
+// its container is valid and it is still sent without a waveform. Only the
+// two containers this recorder produces are accepted; magic alone is not
+// evidence that the pages or boxes are complete.
+quint32 oggCrc(const QByteArray &page)
+{
+    quint32 crc = 0;
+    for (const char c : page) {
+        crc ^= quint32(static_cast<unsigned char>(c)) << 24;
+        for (int bit = 0; bit < 8; ++bit)
+            crc = (crc & 0x80000000u) ? (crc << 1) ^ 0x04C11DB7u : crc << 1;
+    }
+    return crc;
+}
+
+quint32 readLe32(const QByteArray &data, qsizetype at)
+{
+    return quint32(static_cast<unsigned char>(data.at(at)))
+           | (quint32(static_cast<unsigned char>(data.at(at + 1))) << 8)
+           | (quint32(static_cast<unsigned char>(data.at(at + 2))) << 16)
+           | (quint32(static_cast<unsigned char>(data.at(at + 3))) << 24);
+}
+
+quint64 readBe32(const QByteArray &data, qsizetype at)
+{
+    return (quint64(static_cast<unsigned char>(data.at(at))) << 24)
+           | (quint64(static_cast<unsigned char>(data.at(at + 1))) << 16)
+           | (quint64(static_cast<unsigned char>(data.at(at + 2))) << 8)
+           | quint64(static_cast<unsigned char>(data.at(at + 3)));
+}
+
+// Walk the file page by page so a page that crosses any fixed read boundary
+// is still seen whole; the walk ends at EOF, which also rejects a page cut
+// short at the end of the file.
+bool oggAudioUsable(QFile &file)
+{
+    const qint64 fileSize = file.size();
+    qint64 pos = 0;
+    int pages = 0;
+    bool codecHeader = false;
+    bool audioPage = false;
+    while (pos < fileSize) {
+        if (fileSize - pos < 27 || !file.seek(pos))
+            return false;
+        const QByteArray header = file.read(27);
+        if (header.size() != 27
+            || header.mid(0, 4) != QByteArrayLiteral("OggS")
+            || static_cast<unsigned char>(header.at(4)) != 0)
+            return false;
+        const int segments = static_cast<unsigned char>(header.at(26));
+        const QByteArray lacing = file.read(segments);
+        if (lacing.size() != segments)
+            return false;
+        qint64 body = 0;
+        for (int i = 0; i < segments; ++i)
+            body += static_cast<unsigned char>(lacing.at(i));
+        const qint64 payloadStart = pos + 27 + segments;
+        const qint64 pageEnd = payloadStart + body;
+        if (pageEnd > fileSize)
+            return false;
+        QByteArray page = header + lacing;
+        QByteArray payload;
+        if (body > 0) {
+            if (!file.seek(payloadStart))
+                return false;
+            payload = file.read(body);
+            if (payload.size() != body)
+                return false;
+            page += payload;
+        }
+        for (int i = 22; i < 26; ++i)
+            page[i] = 0;
+        if (oggCrc(page) != readLe32(header, 22))
+            return false;
+        if (pages == 0) {
+            if (body >= 8
+                && payload.left(8) == QByteArrayLiteral("OpusHead"))
+                codecHeader = true;
+            else if (body >= 7
+                     && payload.left(7) == QByteArrayLiteral("\x01vorbis"))
+                codecHeader = true;
+            else if (body >= 5
+                     && payload.left(5) == QByteArrayLiteral("\x7fFLAC"))
+                codecHeader = true;
+        } else if (body > 0
+                   && !(body >= 8
+                        && payload.left(8) == QByteArrayLiteral("OpusTags"))) {
+            audioPage = true;
+        }
+        ++pages;
+        pos = pageEnd;
+        if (pages > 200000)
+            return false;
+    }
+    return codecHeader && audioPage && pages >= 3;
+}
+
+bool mp4BoxHeader(QFile &file, qint64 pos, qint64 end, QByteArray *type,
+                  qint64 *payload, qint64 *boxEnd)
+{
+    if (end - pos < 8 || !file.seek(pos))
+        return false;
+    QByteArray header(16, '\0');
+    const qint64 got = file.read(header.data(), 16);
+    if (got < 8)
+        return false;
+    header.truncate(int(got));
+    quint64 size = readBe32(header, 0);
+    qint64 headerLength = 8;
+    if (size == 1) {
+        if (header.size() < 16)
+            return false;
+        size = (readBe32(header, 8) << 32) | readBe32(header, 12);
+        headerLength = 16;
+    } else if (size == 0) {
+        size = quint64(end - pos);
+    }
+    if (size < quint64(headerLength) || size > quint64(end - pos))
+        return false;
+    *type = header.mid(4, 4);
+    *payload = pos + headerLength;
+    *boxEnd = pos + qint64(size);
+    return true;
+}
+
+QByteArray mp4PayloadPrefix(QFile &file, qint64 payload, qint64 boxEnd,
+                            qsizetype length)
+{
+    if (!file.seek(payload))
+        return {};
+    return file.read(qMin<qint64>(length, boxEnd - payload));
+}
+
+// A moov box is not evidence alone: the track that carries 'soun' must also
+// declare media samples, or the file is a container with no audio to play.
+bool walkAudioTrack(QFile &file, qint64 start, qint64 end, int depth,
+                    bool *soundHandler, bool *samples)
+{
+    if (depth > 8)
+        return false;
+    qint64 pos = start;
+    while (pos < end) {
+        QByteArray type;
+        qint64 payload = 0;
+        qint64 boxEnd = 0;
+        if (!mp4BoxHeader(file, pos, end, &type, &payload, &boxEnd))
+            return false;
+        if (type == QByteArrayLiteral("hdlr")) {
+            const QByteArray found = mp4PayloadPrefix(file, payload, boxEnd, 12);
+            if (found.size() >= 12
+                && found.mid(8, 4) == QByteArrayLiteral("soun"))
+                *soundHandler = true;
+        } else if (type == QByteArrayLiteral("stsz")
+                   || type == QByteArrayLiteral("stz2")) {
+            const QByteArray found = mp4PayloadPrefix(file, payload, boxEnd, 12);
+            if (found.size() >= 12 && readBe32(found, 8) > 0)
+                *samples = true;
+        } else if (type == QByteArrayLiteral("mdia")
+                   || type == QByteArrayLiteral("minf")
+                   || type == QByteArrayLiteral("stbl")) {
+            if (!walkAudioTrack(file, payload, boxEnd, depth + 1, soundHandler,
+                                samples))
+                return false;
+        }
+        pos = boxEnd;
+    }
+    return true;
+}
+
+bool audioTrackHasSamples(QFile &file, qint64 start, qint64 end)
+{
+    bool soundHandler = false;
+    bool samples = false;
+    return walkAudioTrack(file, start, end, 0, &soundHandler, &samples)
+           && soundHandler && samples;
+}
+
+bool mp4AudioUsable(QFile &file)
+{
+    const qint64 fileSize = file.size();
+    qint64 pos = 0;
+    bool ftyp = false;
+    bool moov = false;
+    bool mdat = false;
+    bool audioTrack = false;
+    while (pos < fileSize) {
+        QByteArray type;
+        qint64 payload = 0;
+        qint64 boxEnd = 0;
+        if (!mp4BoxHeader(file, pos, fileSize, &type, &payload, &boxEnd))
+            return false;
+        if (type == QByteArrayLiteral("ftyp")) {
+            ftyp = true;
+        } else if (type == QByteArrayLiteral("moov")) {
+            moov = true;
+            qint64 inner = payload;
+            while (inner < boxEnd) {
+                QByteArray kind;
+                qint64 trackPayload = 0;
+                qint64 trackEnd = 0;
+                if (!mp4BoxHeader(file, inner, boxEnd, &kind, &trackPayload,
+                                  &trackEnd))
+                    return false;
+                if (kind == QByteArrayLiteral("trak")
+                    && audioTrackHasSamples(file, trackPayload, trackEnd))
+                    audioTrack = true;
+                inner = trackEnd;
+            }
+        } else if (type == QByteArrayLiteral("mdat")) {
+            if (boxEnd - payload > 0)
+                mdat = true;
+        }
+        pos = boxEnd;
+    }
+    return ftyp && moov && mdat && audioTrack;
+}
+
+bool hasUsableAudioFile(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
+    QByteArray magic(12, '\0');
+    const qint64 got = file.read(magic.data(), 12);
+    if (got < 4)
+        return false;
+    if (magic.startsWith(QByteArrayLiteral("OggS")))
+        return oggAudioUsable(file);
+    if (got >= 12 && magic.mid(4, 4) == QByteArrayLiteral("ftyp"))
+        return mp4AudioUsable(file);
+    return false;
+}
 }
 
 VoiceRecorder::VoiceRecorder(QObject *parent)
@@ -133,7 +367,8 @@ bool VoiceRecorder::ensureRecorder()
                                               | QFileDevice::WriteOwner);
                     m_finalDurationMs = m_recorder->duration();
                     if (m_finalDurationMs <= 0
-                        || !QFile::exists(m_activeFile)) {
+                        || !QFile::exists(m_activeFile)
+                        || QFileInfo(m_activeFile).size() <= 0) {
                         discardActiveFile();
                         m_state = State::Idle;
                         Q_EMIT stateChanged();
@@ -191,6 +426,16 @@ void VoiceRecorder::inputDevicesChanged(const QList<InputInfo> &inputs)
             return;
     }
     inputLost();
+}
+
+void VoiceRecorder::handleMaxDuration()
+{
+    hitDurationCap();
+}
+
+void VoiceRecorder::maxDurationReachedForTest()
+{
+    handleMaxDuration();
 }
 
 void VoiceRecorder::inputLost()
@@ -569,6 +814,13 @@ void VoiceRecorder::finishWithWaveform(const QList<int> &waveform)
         const QString file = m_activeFile;
         const QString mime = m_activeMime;
         const qint64 duration = m_finalDurationMs;
+        if (!file.isEmpty() && !hasUsableAudioFile(file)) {
+            discardActiveFile();
+            m_state = State::Idle;
+            Q_EMIT stateChanged();
+            Q_EMIT failed(tr("Recording failed."));
+            return;
+        }
         m_activeFile.clear();
         m_state = State::Idle;
         Q_EMIT stateChanged();
@@ -583,6 +835,23 @@ void VoiceRecorder::finishWithWaveform(const QList<int> &waveform)
     const QString file = m_activeFile;
     const QString mime = m_activeMime;
     const qint64 duration = m_finalDurationMs;
+    // A path whose writer left nothing usable must not be handed to the
+    // composer as a ready clip; an empty path is only the test fixture.
+    if (!file.isEmpty()
+        && (!QFileInfo(file).isFile() || QFileInfo(file).size() <= 0)) {
+        discardActiveFile();
+        m_state = State::Idle;
+        Q_EMIT stateChanged();
+        Q_EMIT failed(tr("Nothing was recorded."));
+        return;
+    }
+    if (!file.isEmpty() && !hasUsableAudioFile(file)) {
+        discardActiveFile();
+        m_state = State::Idle;
+        Q_EMIT stateChanged();
+        Q_EMIT failed(tr("Recording failed."));
+        return;
+    }
     m_activeFile.clear();
     m_state = State::Idle;
     Q_EMIT stateChanged();

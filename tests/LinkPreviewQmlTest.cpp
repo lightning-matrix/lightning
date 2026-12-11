@@ -474,6 +474,36 @@ private Q_SLOTS:
         QCOMPARE(d.warnings, QStringList{});
     }
 
+    void aTerminalResultRemovesTheLoadingPlaceholder()
+    {
+        AppController controller(AppController::MockBackend);
+        Delegate d;
+        QVERIFY(createDelegate(controller, baseFixture(controller), d));
+        const auto has = [&d](const char *name) {
+            return d.root->findChild<QObject *>(QLatin1String(name)) != nullptr;
+        };
+
+        QVariantMap loading;
+        loading.insert(QStringLiteral("state"), QStringLiteral("loading"));
+        loading.insert(QStringLiteral("host"), QStringLiteral("example.org"));
+        d.root->setProperty("preview", QVariant::fromValue(loading));
+        QTRY_VERIFY(has("linkPreviewSkeleton"));
+
+        d.root->setProperty("preview", QVariant::fromValue(failedPreview()));
+        QTRY_VERIFY(!has("linkPreviewSkeleton"));
+        QVERIFY(has("linkPreviewRetryButton"));
+
+        d.root->setProperty("preview", QVariant::fromValue(loading));
+        QTRY_VERIFY(has("linkPreviewSkeleton"));
+
+        d.root->setProperty(
+            "preview",
+            QVariant::fromValue(QVariantMap{
+                { QStringLiteral("state"), QStringLiteral("none") } }));
+        QTRY_VERIFY(!has("linkPreviewCard"));
+        QCOMPARE(d.warnings, QStringList{});
+    }
+
     void theCardsObjectCensusPerState()
     {
         QVariantMap loading;

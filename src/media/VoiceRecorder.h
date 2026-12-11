@@ -25,6 +25,7 @@ class VoiceRecorder : public QObject
     Q_PROPERTY(bool recording READ recording NOTIFY stateChanged)
     Q_PROPERTY(bool processing READ processing NOTIFY stateChanged)
     Q_PROPERTY(bool paused READ paused NOTIFY stateChanged)
+    Q_PROPERTY(bool endedByCap READ endedByCap NOTIFY stateChanged)
     Q_PROPERTY(qint64 durationMs READ durationMs NOTIFY durationChanged)
     Q_PROPERTY(qint64 maxDurationMs READ maxDurationMs CONSTANT)
 
@@ -36,6 +37,7 @@ public:
     virtual bool recording() const { return m_state == State::Recording; }
     virtual bool processing() const { return m_state == State::Processing; }
     virtual bool paused() const { return m_paused; }
+    bool endedByCap() const { return m_endedByCap; }
     qint64 durationMs() const;
 
     Q_INVOKABLE virtual bool pause();
@@ -75,6 +77,7 @@ public:
                              const QString &activeFile = QString(),
                              qint64 durationMs = 0, bool wasDefault = false);
     void finishForTest();
+    Q_INVOKABLE void maxDurationReachedForTest();
     bool endedByDisconnect() const { return m_endedByDisconnect; }
     int startNowCallsForTest() const { return m_startNowCalls; }
 
@@ -111,6 +114,7 @@ private:
     void beginWaveformExtraction();
     void finishLater(quint64 tag, const QList<int> &waveform);
     void finishWithWaveform(const QList<int> &waveform);
+    void handleMaxDuration();
     void discardActiveFile();
 
     State m_state = State::Idle;

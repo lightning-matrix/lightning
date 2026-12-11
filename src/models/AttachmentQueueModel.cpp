@@ -36,6 +36,16 @@
 #include <QThreadPool>
 #include <QTimer>
 
+#ifdef Q_OS_UNIX
+#include <sys/stat.h>
+#endif
+#ifdef Q_OS_WIN
+#include <cstdint>
+#include <io.h>
+#include <string>
+#include <windows.h>
+#endif
+
 #if defined(HAVE_QT_DBUS) && defined(Q_OS_LINUX)
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -132,6 +142,56 @@ QString pathShape(const QString &path)
                      || path.startsWith(QLatin1String("\\\\"))
                  ? QStringLiteral("yes")
                  : QStringLiteral("no"));
+}
+
+struct FileIdentity {
+    quint64 device = 0;
+    quint64 inode = 0;
+};
+
+FileIdentity fileIdentity(const QString &path)
+{
+#ifdef Q_OS_UNIX
+    struct stat st;
+    if (::stat(QFile::encodeName(path).constData(), &st) == 0)
+        return {quint64(st.st_dev), quint64(st.st_ino)};
+#elif defined(Q_OS_WIN)
+    const std::wstring wide = path.toStdWString();
+    HANDLE handle = ::CreateFileW(
+        wide.c_str(), FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+        OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (handle == INVALID_HANDLE_VALUE)
+        return {};
+    BY_HANDLE_FILE_INFORMATION info{};
+    FileIdentity out;
+    if (::GetFileInformationByHandle(handle, &info))
+        out = {quint64(info.dwVolumeSerialNumber),
+               (quint64(info.nFileIndexHigh) << 32) | info.nFileIndexLow};
+    ::CloseHandle(handle);
+    return out;
+#else
+    Q_UNUSED(path)
+#endif
+    return {};
+}
+
+// The admitted file's stat, and its identity where the platform has one.
+bool sourceFileChanged(const AttachmentQueueModel::Entry &entry,
+                       const QString &path)
+{
+    const QFileInfo info(path);
+    if (!info.isFile())
+        return true;
+    if (info.size() != entry.sourceSizeBytes
+        || info.lastModified() != entry.sourceModified)
+        return true;
+    if (entry.sourceInode != 0) {
+        const FileIdentity now = fileIdentity(path);
+        if (now.device != entry.sourceDevice || now.inode != entry.sourceInode)
+            return true;
+    }
+    return false;
 }
 
 const char kPortalFileTransfer[] = "application/vnd.portal.filetransfer";
@@ -418,15 +478,23 @@ QString AttachmentQueueModel::addFile(const QUrl &fileUrl)
     }
     for (const Entry &existing : m_entries) {
         if ((!existing.localPath.isEmpty() && existing.localPath == path)
-            || (!existing.sourcePath.isEmpty() && existing.sourcePath == path))
+            || (!existing.sourcePath.isEmpty() && existing.sourcePath == path)
+            || (!existing.preVariantPath.isEmpty()
+                && existing.preVariantPath == path))
             return tr("That file is already attached.");
     }
 
     Entry entry;
+    entry.attachmentId = m_nextAttachmentId++;
     entry.localPath = path;
     entry.fileName =
         matrix::presentable_name::withoutFormatCharacters(info.fileName());
     entry.sizeBytes = info.size();
+    entry.sourceSizeBytes = info.size();
+    entry.sourceModified = info.lastModified();
+    const FileIdentity identity = fileIdentity(path);
+    entry.sourceDevice = identity.device;
+    entry.sourceInode = identity.inode;
 
     const int row = static_cast<int>(m_entries.size());
     beginInsertRows({}, row, row);
@@ -449,6 +517,13 @@ AttachmentQueueModel::Entry *AttachmentQueueModel::entryForArtifactId(
 {
     for (int i = 0; i < m_entries.size(); ++i) {
         if (m_entries.at(i).artifactId == id) {
+            *row = i;
+            return &m_entries[i];
+        }
+    }
+    for (int i = 0; i < m_entries.size(); ++i) {
+        if (!m_entries.at(i).preVariantArtifactId.isEmpty()
+            && m_entries.at(i).preVariantArtifactId == id) {
             *row = i;
             return &m_entries[i];
         }
@@ -535,6 +610,9 @@ void AttachmentQueueModel::startArtifactCapture(int row)
         entry.artifactRevision = 1;
         entry.artifactPath = m_artifacts->pathFor(id, 1);
         entry.artifactPending = false;
+        if (!entry.localPath.isEmpty() && !entry.converted)
+            entry.sourceChangedBeforeCapture =
+                sourceFileChanged(entry, entry.localPath);
         if (entry.mime.isEmpty())
             classifyFromArtifact(entry);
         updateEntry(row);
@@ -566,9 +644,26 @@ void AttachmentQueueModel::onArtifactReady(const QString &id, quint64 revision,
         m_artifacts->release(id);
         return;
     }
+    // A pending capture adopted by a variant resolves into the pre-variant snapshot only.
+    if (entry->artifactId != id
+        && entry->preVariantArtifactId == id) {
+        entry->preVariantArtifactRevision = revision;
+        entry->preVariantArtifactPath = m_artifacts->pathFor(id, revision);
+        entry->preVariantSourceChangedBeforeCapture =
+            !entry->preVariantPath.isEmpty() && !entry->preVariantConverted
+            && sourceFileChanged(*entry, entry->preVariantPath);
+        if (row < 0)
+            Q_EMIT takenEntryPrepared();
+        else
+            updateEntry(row);
+        return;
+    }
     entry->artifactPending = false;
     entry->artifactRevision = revision;
     entry->artifactPath = m_artifacts->pathFor(id, revision);
+    if (!entry->localPath.isEmpty() && !entry->converted)
+        entry->sourceChangedBeforeCapture =
+            sourceFileChanged(*entry, entry->localPath);
     entry->sizeBytes = byteLength;
     if (entry->mime.isEmpty())
         classifyFromArtifact(*entry);
@@ -591,6 +686,18 @@ void AttachmentQueueModel::onArtifactFailed(const QString &id,
     Entry *entry = entryForArtifactId(id, &row);
     if (!entry)
         return;
+    if (entry->artifactId != id
+        && entry->preVariantArtifactId == id) {
+        entry->preVariantArtifactId.clear();
+        entry->preVariantArtifactRevision = 0;
+        entry->preVariantArtifactPath.clear();
+        entry->preVariantSourceChangedBeforeCapture = false;
+        if (row < 0)
+            Q_EMIT takenEntryPrepared();
+        else
+            updateEntry(row);
+        return;
+    }
     entry->artifactPending = false;
     entry->artifactRevision = 0;
     entry->artifactPath.clear();
@@ -746,6 +853,17 @@ QImage AttachmentQueueModel::clipboardImage(const QMimeData *mime)
     return mime->hasImage() ? qvariant_cast<QImage>(mime->imageData()) : QImage();
 }
 
+bool AttachmentQueueModel::sourceChangedSinceAttach(const Entry &entry) const
+{
+    if (entry.converted || entry.localPath.isEmpty())
+        return false;
+    // An owned snapshot captured at admission is what will be sent; only a
+    // change that landed during its capture can have polluted it.
+    if (!entry.artifactPath.isEmpty())
+        return entry.sourceChangedBeforeCapture;
+    return sourceFileChanged(entry, entry.localPath);
+}
+
 AttachmentQueueModel::SendImage AttachmentQueueModel::prepareImageForSend(
     Entry &entry, ImageSendPrep &prep, const QString &mode, bool allowDefer,
     QString &path, QByteArray &data, QString &sub)
@@ -754,10 +872,14 @@ AttachmentQueueModel::SendImage AttachmentQueueModel::prepareImageForSend(
     data = entry.data;
     sub.clear();
     if (!entry.reviewedMode.isEmpty() && entry.reviewedMode == mode) {
+        // The reviewed snapshot is what the user approved; the source file's
+        // stat may have moved on since the inspection copied its bytes.
         data = entry.reviewedData;
         path = entry.reviewedPath;
         return SendImage::Ready;
     }
+    if (sourceChangedSinceAttach(entry))
+        return SendImage::Stale;
     if (entry.isVideo || entry.isSvg
         || !ImageSendPrep::needsStrip(mode, entry.mime)) {
         dropStrip(entry);
@@ -987,7 +1109,8 @@ void AttachmentQueueModel::finishSvgConversion(
 int AttachmentQueueModel::rowForPosterTag(const QString &tag) const
 {
     for (int row = 0; row < m_entries.size(); ++row) {
-        if (m_entries.at(row).posterTag == tag)
+        if (m_entries.at(row).posterTag == tag
+            || m_entries.at(row).variantTag == tag)
             return row;
     }
     return -1;
@@ -1053,6 +1176,7 @@ QString AttachmentQueueModel::addImageData(const QByteArray &bytes,
             .arg(humanSize(uploadLimit()));
 
     Entry entry;
+    entry.attachmentId = m_nextAttachmentId++;
     entry.data = bytes;
     entry.fileName = QStringLiteral("pasted-image.png");
     entry.mime = mime.isEmpty() ? QStringLiteral("image/png") : mime;
@@ -1093,8 +1217,14 @@ void AttachmentQueueModel::releaseStaged(const Entry &entry)
         m_stagedImages->remove(entry.stagedToken);
     if (m_artifacts && !entry.artifactId.isEmpty())
         m_artifacts->release(entry.artifactId);
+    if (m_artifacts && !entry.preVariantArtifactId.isEmpty()
+        && entry.preVariantArtifactId != entry.artifactId)
+        m_artifacts->release(entry.preVariantArtifactId);
     if (entry.converted)
         removeOwnedRendition(entry.localPath);
+    if (entry.keptOriginal && entry.preVariantConverted
+        && entry.preVariantPath != entry.localPath)
+        removeOwnedRendition(entry.preVariantPath);
     removeOwnedRendition(entry.editPreviewPath);
 }
 
@@ -1481,13 +1611,41 @@ bool AttachmentQueueModel::commitImageEdit(int row)
     entry.reviewedFolder.reset();
     entry.reviewedPath.clear();
     dropStrip(entry);
-    if (entry.converted)
+    entry.variantApplyRequest = 0;
+    entry.variantRequest = 0;
+    entry.variantTag.clear();
+    // The edit is the new reviewed baseline; the pre-variant rendition and the
+    // counts taken from it no longer describe what would be sent.
+    if (entry.keptOriginal) {
+        if (m_artifacts && !entry.preVariantArtifactId.isEmpty()
+            && entry.preVariantArtifactId != entry.artifactId)
+            m_artifacts->release(entry.preVariantArtifactId);
+        entry.preVariantArtifactId.clear();
+        entry.preVariantArtifactRevision = 0;
+        entry.preVariantArtifactPath.clear();
+        entry.preVariantSourceChangedBeforeCapture = false;
+        if (entry.preVariantConverted
+            && entry.preVariantPath != entry.editPreviewPath)
+            removeOwnedRendition(entry.preVariantPath);
+        entry.keptOriginal = false;
+        entry.preVariantPath.clear();
+        entry.preVariantConverted = false;
+        entry.originalFileName.clear();
+        entry.originalMime.clear();
+        entry.originalSizeBytes = 0;
+        entry.originalWidth = 0;
+        entry.originalHeight = 0;
+    }
+    const bool wasConverted = entry.converted;
+    if (wasConverted)
         removeOwnedRendition(entry.localPath);
     if (!entry.stagedToken.isEmpty() && m_stagedImages)
         m_stagedImages->remove(entry.stagedToken);
     entry.stagedToken.clear();
     entry.data.clear();
-    if (entry.sourcePath.isEmpty())
+    // An owned rendition was just deleted; only the user's own file may be the
+    // pre-edit source.
+    if (!wasConverted && entry.sourcePath.isEmpty())
         entry.sourcePath = entry.localPath;
     entry.localPath = entry.editPreviewPath;
     entry.editPreviewPath.clear();
@@ -1539,6 +1697,1003 @@ void AttachmentQueueModel::cancelImageEdit(int row)
     entry.editSourceRevision = 0;
     removeOwnedRendition(entry.editPreviewPath);
     entry.editPreviewPath.clear();
+}
+
+namespace {
+
+// Balanced and Smaller: two deterministic encoder settings. An image with
+// transparency keeps PNG so nothing is flattened without consent.
+struct SizeVariantSpec {
+    const char *key;
+    int maxEdge;
+    int quality;
+};
+constexpr SizeVariantSpec kSizeVariantSpecs[] = {
+    { "balanced", 2560, 85 },
+    { "smaller", 1600, 70 },
+};
+constexpr int kVariantMaxEdge = 2560;
+
+struct VariantSource {
+    QImage image;
+    bool animated = false;
+};
+
+// An APNG declares itself with acTL before the first IDAT; flattening it
+// would silently drop every frame after the first.
+bool pngApngHasAnimation(const QString &path, const QByteArray &bytes)
+{
+    const auto chunkIs = [](const QByteArray &chunk,
+                            const char *type) {
+        return chunk.size() == 4 && chunk.at(0) == type[0]
+            && chunk.at(1) == type[1] && chunk.at(2) == type[2]
+            && chunk.at(3) == type[3];
+    };
+    const auto scan = [&chunkIs](QIODevice *device) {
+        if (device->read(8).size() != 8)
+            return false;
+        for (int chunk = 0; chunk < 64; ++chunk) {
+            const QByteArray header = device->read(8);
+            if (header.size() != 8)
+                return false;
+            const quint32 length =
+                (quint32(quint8(header.at(0))) << 24)
+                | (quint32(quint8(header.at(1))) << 16)
+                | (quint32(quint8(header.at(2))) << 8)
+                | quint32(quint8(header.at(3)));
+            const QByteArray type = header.mid(4, 4);
+            if (chunkIs(type, "acTL"))
+                return true;
+            if (chunkIs(type, "IDAT"))
+                return false;
+            if (!device->seek(device->pos() + length + 4))
+                return false;
+        }
+        return false;
+    };
+    if (!path.isEmpty()) {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) && scan(&file);
+    }
+    QBuffer buffer;
+    buffer.setData(bytes);
+    return buffer.open(QIODevice::ReadOnly) && scan(&buffer);
+}
+
+VariantSource variantSourceImage(const QString &path, const QByteArray &bytes)
+{
+    QByteArray input = bytes;
+    QBuffer buffer(&input);
+    QImageReader reader;
+    if (path.isEmpty()) {
+        buffer.open(QIODevice::ReadOnly);
+        reader.setDevice(&buffer);
+    } else {
+        reader.setFileName(path);
+    }
+    // The sniff runs before any decode so a container animation is reported as
+    // such even when the plugin cannot read a frame from it.
+    QByteArray head = bytes.left(12);
+    if (!path.isEmpty()) {
+        QFile probe(path);
+        if (!probe.open(QIODevice::ReadOnly))
+            return {};
+        head = probe.peek(12);
+    }
+    const bool animatedContainer =
+        head.startsWith("GIF87a") || head.startsWith("GIF89a")
+        || (head.size() >= 12 && head.startsWith("RIFF")
+            && head.mid(8, 4) == QLatin1String("WEBP"));
+    if (animatedContainer) {
+        QByteArray probe = bytes;
+        if (!path.isEmpty()) {
+            QFile file(path);
+            if (!file.open(QIODevice::ReadOnly))
+                return {};
+            probe = file.readAll();
+        }
+        if (lightning::animsniff::isAnimation(probe))
+            return {QImage(), true};
+    }
+    const QByteArray format = reader.format().toLower();
+    if (format != "png" && format != "jpeg" && format != "jpg"
+        && format != "webp" && format != "bmp" && format != "gif")
+        return {};
+    if (format == "png"
+        && (reader.imageCount() > 1 || pngApngHasAnimation(path, bytes)))
+        return {QImage(), true};
+    reader.setAutoTransform(true);
+    const QSize source = reader.size();
+    if (!source.isValid() || source.isEmpty() || source.width() > 8192
+        || source.height() > 8192
+        || qint64(source.width()) * source.height() > 32LL * 1024 * 1024)
+        return {};
+    QSize target = source;
+    if (qMax(source.width(), source.height()) > kVariantMaxEdge)
+        target = source.scaled(kVariantMaxEdge, kVariantMaxEdge,
+                               Qt::KeepAspectRatio);
+    target = imagemeta::decodeSizeWithinBudget(reader, target,
+                                               qint64(64) << 20);
+    if (target != source)
+        reader.setScaledSize(target);
+    const QImage image = reader.read();
+    if (image.isNull() || qint64(image.width()) * image.height()
+                              > 16LL * 1024 * 1024)
+        return {};
+    return {image, false};
+}
+
+struct VariantEncode {
+    bool ok = false;
+    QByteArray bytes;
+    QSize size;
+    bool alpha = false;
+};
+
+VariantEncode encodeSizeVariant(const QImage &source,
+                                const SizeVariantSpec &spec)
+{
+    QImage scaled = source;
+    if (qMax(source.width(), source.height()) > spec.maxEdge)
+        scaled = source.scaled(spec.maxEdge, spec.maxEdge,
+                               Qt::KeepAspectRatio,
+                               Qt::SmoothTransformation);
+    VariantEncode out;
+    out.size = scaled.size();
+    out.alpha = scaled.hasAlphaChannel();
+    QBuffer buffer(&out.bytes);
+    if (!buffer.open(QIODevice::WriteOnly))
+        return out;
+    QImageWriter writer(&buffer, out.alpha ? "png" : "jpeg");
+    if (!out.alpha)
+        writer.setQuality(spec.quality);
+    if (!writer.write(scaled))
+        return out;
+    out.ok = true;
+    return out;
+}
+
+// The rendition the user reviewed: an edit or conversion replaces localPath,
+// while sourcePath stays the pre-edit file the editor may restore.
+QString variantSourcePath(const AttachmentQueueModel::Entry &entry)
+{
+    return entry.keptOriginal ? entry.preVariantPath : entry.localPath;
+}
+
+// Changes when an edit, conversion or earlier size choice replaces the bytes a
+// counted choice refers to; a stale menu must not apply to a new rendition.
+QString variantRenditionSignature(const AttachmentQueueModel::Entry &entry)
+{
+    const QString source = variantSourcePath(entry);
+    const QFileInfo info(source);
+    return QStringList{
+        source,
+        QString::number(source.isEmpty() ? entry.data.size() : info.size()),
+        QString::number(source.isEmpty()
+                            ? 0 : info.lastModified().toMSecsSinceEpoch()),
+        QString::number(entry.sizeBytes),
+        entry.fileName,
+    }.join(QLatin1Char('|'));
+}
+
+// A source that is the user's own file must still be the file admitted to the
+// tray; an owned rendition only changes when this model changes it.
+bool variantSourceChanged(const AttachmentQueueModel::Entry &entry)
+{
+    const QString source = variantSourcePath(entry);
+    if (source.isEmpty())
+        return false;
+    const bool owned = entry.keptOriginal ? entry.preVariantConverted
+                                          : entry.converted;
+    if (owned)
+        return false;
+    return sourceFileChanged(entry, source);
+}
+
+// The stat a worker captured when its job was scheduled; the encoder must read
+// the same file, not one swapped in while the job waited for a thread.
+struct SourceFingerprint {
+    qint64 size = -1;
+    qint64 modified = -1;
+    quint64 device = 0;
+    quint64 inode = 0;
+    bool valid = false;
+};
+
+SourceFingerprint fingerprintForPath(const QString &path)
+{
+    SourceFingerprint out;
+    if (path.isEmpty())
+        return out;
+    const QFileInfo info(path);
+    if (!info.isFile())
+        return out;
+    out.size = info.size();
+    out.modified = info.lastModified().toSecsSinceEpoch();
+    const FileIdentity identity = fileIdentity(path);
+    out.device = identity.device;
+    out.inode = identity.inode;
+    out.valid = true;
+    return out;
+}
+
+#ifdef Q_OS_UNIX
+bool openedFileMatches(QFile &file, const SourceFingerprint &expected)
+{
+    struct stat st;
+    if (::fstat(int(file.handle()), &st) != 0)
+        return false;
+    if (!S_ISREG(st.st_mode) || qint64(st.st_size) != expected.size)
+        return false;
+    if (expected.modified >= 0 && qint64(st.st_mtime) != expected.modified)
+        return false;
+    if (expected.inode != 0
+        && (quint64(st.st_dev) != expected.device
+            || quint64(st.st_ino) != expected.inode))
+        return false;
+    return true;
+}
+#elif defined(Q_OS_WIN)
+bool openedFileMatches(QFile &file, const SourceFingerprint &expected)
+{
+    const intptr_t fd = file.handle();
+    if (fd < 0)
+        return false;
+    HANDLE handle = reinterpret_cast<HANDLE>(::_get_osfhandle(int(fd)));
+    if (handle == INVALID_HANDLE_VALUE || !handle)
+        return false;
+    BY_HANDLE_FILE_INFORMATION info{};
+    if (!::GetFileInformationByHandle(handle, &info))
+        return false;
+    const quint64 size =
+        (quint64(info.nFileSizeHigh) << 32) | info.nFileSizeLow;
+    if (qint64(size) != expected.size)
+        return false;
+    if (expected.modified >= 0) {
+        const quint64 ticks =
+            (quint64(info.ftLastWriteTime.dwHighDateTime) << 32)
+            | info.ftLastWriteTime.dwLowDateTime;
+        const qint64 modified = qint64(ticks / 10000000ULL) - 11644473600LL;
+        if (modified != expected.modified)
+            return false;
+    }
+    const quint64 device = info.dwVolumeSerialNumber;
+    const quint64 inode =
+        (quint64(info.nFileIndexHigh) << 32) | info.nFileIndexLow;
+    if (expected.inode != 0
+        && (device != expected.device || inode != expected.inode))
+        return false;
+    return true;
+}
+#else
+bool openedFileMatches(QFile &file, const SourceFingerprint &expected)
+{
+    Q_UNUSED(file)
+    return expected.valid;
+}
+#endif
+
+// Reads the source once, through the handle the encoder will use, and refuses
+// when it is not the file whose size/identity was captured at scheduling.
+bool readValidatedSource(const QString &path,
+                         const SourceFingerprint &expected,
+                         QByteArray *bytes)
+{
+    if (path.isEmpty())
+        return true;
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
+    if (expected.valid && !openedFileMatches(file, expected))
+        return false;
+    const QByteArray read = file.readAll();
+    if (expected.valid) {
+        if (read.size() != expected.size
+            || !openedFileMatches(file, expected))
+            return false;
+    }
+    *bytes = read;
+    return true;
+}
+
+// The same pixel and compressed-byte guard the image editor uses: a highly
+// compressible photo can sit under the byte threshold and still be too large
+// to encode inline.
+bool variantNeedsBackground(const AttachmentQueueModel::Entry &entry,
+                            qint64 inputBytes)
+{
+    const int width = entry.keptOriginal ? entry.originalWidth : entry.width;
+    const int height = entry.keptOriginal ? entry.originalHeight : entry.height;
+    return inputBytes >= ImageSendPrep::kBackgroundBytes
+           || qint64(width) * height
+                  >= AttachmentQueueModel::kBackgroundEditPixels;
+}
+
+QVariantMap variantCountsFor(const QString &path, const QByteArray &bytes,
+                             qint64 originalBytes,
+                             const SourceFingerprint &expected)
+{
+    QVariantMap out{{QStringLiteral("available"), false}};
+    QByteArray input = bytes;
+    if (!readValidatedSource(path, expected, &input))
+        return {{QStringLiteral("available"), false},
+                {QStringLiteral("error"), AttachmentQueueModel::tr(
+                    "The attachment changed before the smaller copy was ready.")}};
+    const VariantSource source = variantSourceImage(QString(), input);
+    if (source.animated)
+        return {{QStringLiteral("available"), false},
+                {QStringLiteral("error"), AttachmentQueueModel::tr(
+                    "Animated images are sent at their original size.")}};
+    if (source.image.isNull())
+        return {{QStringLiteral("available"), false},
+                {QStringLiteral("error"), AttachmentQueueModel::tr(
+                    "This image has no smaller send sizes.")}};
+    for (const auto &spec : kSizeVariantSpecs) {
+        const VariantEncode enc = encodeSizeVariant(source.image, spec);
+        if (!enc.ok)
+            continue;
+        out.insert(QString::fromLatin1(spec.key),
+                   QVariantMap{
+                       { QStringLiteral("bytes"), enc.bytes.size() },
+                       { QStringLiteral("label"),
+                         AttachmentQueueModel::humanSize(enc.bytes.size()) },
+                       { QStringLiteral("width"), enc.size.width() },
+                       { QStringLiteral("height"), enc.size.height() },
+                       { QStringLiteral("over"),
+                         enc.bytes.size() >= originalBytes },
+                   });
+    }
+    out.insert(QStringLiteral("available"), true);
+    out.insert(QStringLiteral("originalBytes"), originalBytes);
+    out.insert(QStringLiteral("originalLabel"),
+               AttachmentQueueModel::humanSize(originalBytes));
+    return out;
+}
+
+QVariantMap buildSizeVariant(const QString &path, const QByteArray &bytes,
+                             const SizeVariantSpec &spec, qint64 originalBytes,
+                             const QString &workDir, const QString &base,
+                             const SourceFingerprint &expected)
+{
+    const auto fail = [](const QString &reason) {
+        return QVariantMap{{QStringLiteral("error"), reason}};
+    };
+    QByteArray input = bytes;
+    if (!readValidatedSource(path, expected, &input))
+        return fail(AttachmentQueueModel::tr(
+            "The attachment changed before the smaller copy was ready."));
+    const VariantSource source = variantSourceImage(QString(), input);
+    if (source.animated)
+        return fail(AttachmentQueueModel::tr(
+            "Animated images are sent at their original size."));
+    if (source.image.isNull())
+        return fail(AttachmentQueueModel::tr(
+            "The resized copy could not be prepared."));
+    const VariantEncode enc = encodeSizeVariant(source.image, spec);
+    if (!enc.ok)
+        return fail(AttachmentQueueModel::tr(
+            "The resized copy could not be prepared."));
+    if (enc.bytes.size() >= originalBytes)
+        return fail(AttachmentQueueModel::tr(
+            "The copy is not smaller than the original."));
+    const QString name = base
+        + (enc.alpha ? QStringLiteral(".png") : QStringLiteral(".jpg"));
+    const QString target = QDir(workDir).filePath(name);
+    if (!QDir().mkdir(workDir))
+        return fail(AttachmentQueueModel::tr(
+            "The resized copy could not be saved."));
+    lightning::scratch::ScratchFile file(target);
+    if (!file.open() || file.write(enc.bytes) != enc.bytes.size()
+        || !file.commit()) {
+        file.cancelWriting();
+        QDir().rmdir(workDir);
+        return fail(AttachmentQueueModel::tr(
+            "The resized copy could not be saved."));
+    }
+    return {{QStringLiteral("path"), target},
+            {QStringLiteral("fileName"), name},
+            {QStringLiteral("width"), enc.size.width()},
+            {QStringLiteral("height"), enc.size.height()},
+            {QStringLiteral("alpha"), enc.alpha},
+            {QStringLiteral("bytes"), enc.bytes.size()}};
+}
+
+// A bounded in-memory preview: the reviewed image for Original, or the image
+// re-encoded at the chosen quality for a variant. Never written to scratch.
+QVariantMap buildVariantPreview(const QString &path, const QByteArray &bytes,
+                                const QString &variant, int originalWidth,
+                                int originalHeight,
+                                const SourceFingerprint &expected)
+{
+    QByteArray input = bytes;
+    if (!readValidatedSource(path, expected, &input))
+        return {{QStringLiteral("error"), AttachmentQueueModel::tr(
+            "The attachment changed before the smaller copy was ready.")}};
+    const VariantSource source = variantSourceImage(QString(), input);
+    if (source.animated)
+        return {{QStringLiteral("error"), AttachmentQueueModel::tr(
+            "Animated images are sent at their original size.")}};
+    if (source.image.isNull())
+        return {{QStringLiteral("error"), AttachmentQueueModel::tr(
+            "This image has no smaller send sizes.")}};
+    QImage target = source.image;
+    QSize dimensions = source.image.size();
+    qint64 encodedBytes = input.size();
+    if (variant != QLatin1String("original")) {
+        const SizeVariantSpec *spec = nullptr;
+        for (const auto &candidate : kSizeVariantSpecs) {
+            if (variant == QLatin1String(candidate.key)) {
+                spec = &candidate;
+                break;
+            }
+        }
+        if (!spec)
+            return {{QStringLiteral("error"), AttachmentQueueModel::tr(
+                "That size choice is not available.")}};
+        if (qMax(target.width(), target.height()) > spec->maxEdge)
+            target = target.scaled(spec->maxEdge, spec->maxEdge,
+                                   Qt::KeepAspectRatio,
+                                   Qt::SmoothTransformation);
+        dimensions = target.size();
+        QByteArray encoded;
+        QBuffer buffer(&encoded);
+        buffer.open(QIODevice::WriteOnly);
+        QImageWriter writer(&buffer,
+                            target.hasAlphaChannel() ? "png" : "jpeg");
+        if (!target.hasAlphaChannel())
+            writer.setQuality(spec->quality);
+        if (!writer.write(target))
+            return {{QStringLiteral("error"), AttachmentQueueModel::tr(
+                "The resized copy could not be prepared.")}};
+        encodedBytes = encoded.size();
+        const QImage reflected = QImage::fromData(encoded);
+        if (!reflected.isNull())
+            target = reflected;
+    } else {
+        dimensions = QSize(originalWidth, originalHeight);
+    }
+    if (qMax(target.width(), target.height()) > 256)
+        target = target.scaled(256, 256, Qt::KeepAspectRatio,
+                               Qt::SmoothTransformation);
+    QByteArray thumb;
+    QBuffer thumbBuffer(&thumb);
+    thumbBuffer.open(QIODevice::WriteOnly);
+    QImageWriter thumbWriter(&thumbBuffer,
+                             target.hasAlphaChannel() ? "png" : "jpeg");
+    if (!target.hasAlphaChannel())
+        thumbWriter.setQuality(70);
+    if (!thumbWriter.write(target))
+        return {{QStringLiteral("error"), AttachmentQueueModel::tr(
+            "The resized copy could not be prepared.")}};
+    return {
+        { QStringLiteral("image"),
+          QStringLiteral("data:image/%1;base64,%2")
+              .arg(target.hasAlphaChannel() ? QStringLiteral("png")
+                                            : QStringLiteral("jpeg"),
+                   QString::fromLatin1(thumb.toBase64())) },
+        { QStringLiteral("width"), dimensions.width() },
+        { QStringLiteral("height"), dimensions.height() },
+        { QStringLiteral("bytes"), encodedBytes },
+    };
+}
+}
+
+QVariantMap AttachmentQueueModel::sizeVariants(int row)
+{
+    QVariantMap unavailable{{QStringLiteral("available"), false}};
+    if (row < 0 || row >= m_entries.size())
+        return unavailable;
+    Entry &entry = m_entries[row];
+    if (!entry.isImage || entry.isSvg || entry.posterPending
+        || entry.state == QLatin1String("dispatching"))
+        return unavailable;
+    const quint64 attachmentId = entry.attachmentId;
+    const QString rendition = variantRenditionSignature(entry);
+    const auto identified = [&](QVariantMap map) {
+        map.insert(QStringLiteral("attachmentId"),
+                   QVariant::fromValue(attachmentId));
+        map.insert(QStringLiteral("rendition"), rendition);
+        map.insert(QStringLiteral("originalWidth"),
+                   entry.keptOriginal ? entry.originalWidth : entry.width);
+        map.insert(QStringLiteral("originalHeight"),
+                   entry.keptOriginal ? entry.originalHeight : entry.height);
+        return map;
+    };
+    if (entry.animated)
+        return identified({{QStringLiteral("available"), false},
+                           {QStringLiteral("error"), tr(
+                               "Animated images are sent at their original size.")}});
+    if (variantSourceChanged(entry))
+        return identified({{QStringLiteral("available"), false},
+                           {QStringLiteral("error"), tr(
+                               "The attachment changed before the smaller copy was ready.")}});
+    const QString sourcePath = variantSourcePath(entry);
+    const qint64 inputBytes = sourcePath.isEmpty()
+        ? entry.data.size() : QFileInfo(sourcePath).size();
+    if (inputBytes <= 0 || inputBytes > (qint64(64) << 20))
+        return identified(unavailable);
+    const SourceFingerprint expected = fingerprintForPath(sourcePath);
+    const qint64 originalBytes = entry.keptOriginal
+        ? entry.originalSizeBytes : entry.sizeBytes;
+    if (!variantNeedsBackground(entry, inputBytes)) {
+        stalltrace::noteGuiWork("image-variants", inputBytes);
+        return identified(variantCountsFor(sourcePath, entry.data, originalBytes,
+                                           expected));
+    }
+    const int request = m_nextEditRequest++;
+    entry.variantRequest = request;
+    const QByteArray data = entry.data;
+    QPointer<AttachmentQueueModel> self(this);
+    QThreadPool::globalInstance()->start([self, request, sourcePath, data,
+                                          originalBytes, expected,
+                                          attachmentId, rendition] {
+        const QVariantMap variants = variantCountsFor(
+            sourcePath, data, originalBytes, expected);
+        QMetaObject::invokeMethod(
+            QCoreApplication::instance(),
+            [self, request, variants, attachmentId, rendition] {
+                if (self)
+                    self->finishSizeVariants(request, attachmentId, rendition,
+                                             variants);
+            },
+            Qt::QueuedConnection);
+    });
+    return identified({{QStringLiteral("pending"), true},
+                       {QStringLiteral("request"), request}});
+}
+
+void AttachmentQueueModel::finishSizeVariants(int request, quint64 attachmentId,
+                                              const QString &rendition,
+                                              const QVariantMap &variants)
+{
+    for (Entry &entry : m_entries) {
+        if (entry.variantRequest != request)
+            continue;
+        entry.variantRequest = 0;
+        // The result belongs to the attachment and rendition it was counted
+        // from, even if the tray moved rows while the worker ran.
+        if (entry.attachmentId != attachmentId
+            || variantRenditionSignature(entry) != rendition)
+            return;
+        QVariantMap identified = variants;
+        identified.insert(QStringLiteral("attachmentId"),
+                          QVariant::fromValue(attachmentId));
+        identified.insert(QStringLiteral("rendition"), rendition);
+        identified.insert(QStringLiteral("originalWidth"),
+                          entry.keptOriginal ? entry.originalWidth : entry.width);
+        identified.insert(QStringLiteral("originalHeight"),
+                          entry.keptOriginal ? entry.originalHeight : entry.height);
+        Q_EMIT sizeVariantsReady(request, identified);
+        return;
+    }
+}
+
+QString AttachmentQueueModel::adoptVariantRendition(Entry &entry,
+                                                      const QString &path,
+                                                      const QString &fileName,
+                                                      const QSize &size,
+                                                      bool alpha, qint64 bytes)
+{
+    // Capture first: an uncaptured rendition fails the choice instead.
+    QString category;
+    const QString capturedId = m_artifacts->beginFromFileNow(
+        path, alpha ? QStringLiteral("image/png")
+                    : QStringLiteral("image/jpeg"),
+        fileName, &category);
+    if (capturedId.isEmpty()) {
+        const QString message = tr(
+            "This attachment could not be prepared for sending. "
+            "Retry or remove it.");
+        entry.state = QStringLiteral("failed");
+        entry.error = message;
+        entry.retryable = true;
+        entry.sendRequested = false;
+        return message;
+    }
+    dropStrip(entry);
+    entry.inspection = 0;
+    entry.reviewedMode.clear();
+    entry.reviewedData.clear();
+    entry.reviewedFolder.reset();
+    entry.reviewedPath.clear();
+    const bool hadKeptOriginal = entry.keptOriginal;
+    if (!entry.keptOriginal) {
+        entry.keptOriginal = true;
+        entry.preVariantArtifactId = entry.artifactId;
+        entry.preVariantArtifactRevision = entry.artifactRevision;
+        entry.preVariantArtifactPath = entry.artifactPath;
+        entry.preVariantSourceChangedBeforeCapture =
+            entry.sourceChangedBeforeCapture;
+        entry.preVariantPath = entry.localPath;
+        entry.preVariantConverted = entry.converted;
+        entry.originalFileName = entry.fileName;
+        entry.originalMime = entry.mime;
+        entry.originalSizeBytes = entry.sizeBytes;
+        entry.originalWidth = entry.width;
+        entry.originalHeight = entry.height;
+    }
+    // Only a rendition this feature made is dropped; the undo target stays.
+    if (entry.converted && entry.localPath != entry.preVariantPath)
+        removeOwnedRendition(entry.localPath);
+    entry.localPath = path;
+    entry.converted = true;
+    entry.animated = false;
+    entry.mime = alpha ? QStringLiteral("image/png")
+                       : QStringLiteral("image/jpeg");
+    entry.fileName = fileName;
+    entry.sizeBytes = bytes;
+    entry.width = size.width();
+    entry.height = size.height();
+    entry.state = QStringLiteral("queued");
+    entry.error.clear();
+    entry.retryable = true;
+    // The rendition snapshot goes live; a superseded one is released, the kept original's stays.
+    if (hadKeptOriginal && !entry.artifactId.isEmpty()
+        && entry.artifactId != entry.preVariantArtifactId)
+        m_artifacts->release(entry.artifactId);
+    entry.artifactId = capturedId;
+    entry.artifactRevision = 1;
+    entry.artifactPath = m_artifacts->pathFor(capturedId, 1);
+    entry.artifactPending = false;
+    entry.sourceChangedBeforeCapture = false;
+    // A send already requested keeps going; a size choice must not cancel it.
+    return {};
+}
+
+bool AttachmentQueueModel::restorePreVariant(Entry &entry)
+{
+    if (!entry.keptOriginal)
+        return false;
+    const QString target = entry.preVariantPath;
+    if (!target.isEmpty() && !QFileInfo::exists(target))
+        return false;
+    dropStrip(entry);
+    entry.inspection = 0;
+    entry.reviewedMode.clear();
+    entry.reviewedData.clear();
+    entry.reviewedFolder.reset();
+    entry.reviewedPath.clear();
+    if (entry.converted && entry.localPath != target)
+        removeOwnedRendition(entry.localPath);
+    entry.localPath = target;
+    entry.converted = entry.preVariantConverted;
+    entry.animated = false;
+    entry.fileName = entry.originalFileName;
+    entry.mime = entry.originalMime;
+    entry.sizeBytes = entry.originalSizeBytes;
+    entry.width = entry.originalWidth;
+    entry.height = entry.originalHeight;
+    if (m_artifacts && !entry.artifactId.isEmpty()
+        && entry.artifactId != entry.preVariantArtifactId)
+        m_artifacts->release(entry.artifactId);
+    entry.artifactId = entry.preVariantArtifactId;
+    entry.artifactRevision = entry.preVariantArtifactRevision;
+    entry.artifactPath = entry.preVariantArtifactPath;
+    entry.sourceChangedBeforeCapture =
+        entry.preVariantSourceChangedBeforeCapture;
+    entry.preVariantArtifactId.clear();
+    entry.preVariantArtifactRevision = 0;
+    entry.preVariantArtifactPath.clear();
+    entry.preVariantSourceChangedBeforeCapture = false;
+    entry.artifactPending = false;
+    entry.keptOriginal = false;
+    entry.preVariantPath.clear();
+    entry.preVariantConverted = false;
+    entry.state = QStringLiteral("queued");
+    entry.error.clear();
+    entry.retryable = true;
+    return true;
+}
+
+void AttachmentQueueModel::finishSizeVariantApply(
+    int request, const QString &tag, const QVariantMap &result,
+    quint64 expectedId, const QString &expectedRendition,
+    const QString &expectedPath, qint64 expectedBytes)
+{
+    int row = -1;
+    Entry *found = entryForTag(tag, &row);
+    const QString path = result.value(QStringLiteral("path")).toString();
+    // Removed, reordered out, superseded by a newer choice or finished after
+    // the entry was parked under another tag: nothing owns this rendition.
+    if (!found || found->variantApplyRequest != request) {
+        removeOwnedRendition(path);
+        return;
+    }
+    Entry &entry = *found;
+    entry.variantApplyRequest = 0;
+    entry.variantTag.clear();
+    const QString error = result.value(QStringLiteral("error")).toString();
+    const auto settleWithError = [&](const QString &message) {
+        // A queued Send must not fall back to the larger copy the user chose
+        // against: fail it with the reason instead.
+        if (entry.sendRequested) {
+            entry.state = QStringLiteral("failed");
+            entry.error = message;
+            entry.sendRequested = false;
+            entry.retryable = true;
+            notifyPrepared(row);
+        }
+        Q_EMIT sizeVariantApplied(request, message);
+    };
+    if (!error.isEmpty()) {
+        settleWithError(error);
+        return;
+    }
+    if (entry.attachmentId != expectedId
+        || entry.localPath != expectedPath
+        || entry.sizeBytes != expectedBytes
+        || variantRenditionSignature(entry) != expectedRendition
+        || entry.state == QLatin1String("dispatching") || entry.posterPending) {
+        removeOwnedRendition(path);
+        settleWithError(tr(
+            "The attachment changed before the smaller copy was ready."));
+        return;
+    }
+    if (exceedsUploadLimit(result.value(QStringLiteral("bytes")).toLongLong())) {
+        removeOwnedRendition(path);
+        settleWithError(uploadLimitMessage());
+        return;
+    }
+    const QString adoptError = adoptVariantRendition(
+        entry, path,
+        result.value(QStringLiteral("fileName")).toString(),
+        QSize(result.value(QStringLiteral("width")).toInt(),
+              result.value(QStringLiteral("height")).toInt()),
+        result.value(QStringLiteral("alpha")).toBool(),
+        result.value(QStringLiteral("bytes")).toLongLong());
+    if (!adoptError.isEmpty()) {
+        notifyPrepared(row);
+        settleWithError(adoptError);
+        return;
+    }
+    Q_EMIT sizeVariantApplied(request, QString());
+    // An outstanding Send waits for the chosen bytes; resume its pump now.
+    if (entry.sendRequested)
+        notifyPrepared(row);
+    else if (row >= 0)
+        updateEntry(row);
+}
+
+QVariantMap AttachmentQueueModel::applySizeVariantById(quint64 attachmentId,
+                                                       const QString &variant,
+                                                       const QString &rendition)
+{
+    int row = -1;
+    for (int i = 0; i < m_entries.size(); ++i) {
+        if (m_entries.at(i).attachmentId == attachmentId) {
+            row = i;
+            break;
+        }
+    }
+    if (row < 0)
+        return {{QStringLiteral("error"),
+                 tr("The attachment is no longer available.")}};
+    if (!rendition.isEmpty()
+        && variantRenditionSignature(m_entries.at(row)) != rendition)
+        return {{QStringLiteral("error"),
+                 tr("The attachment changed before the smaller copy was ready.")}};
+    return applySizeVariant(row, variant);
+}
+
+QVariantMap AttachmentQueueModel::applySizeVariant(int row,
+                                                   const QString &variant)
+{
+    if (row < 0 || row >= m_entries.size())
+        return {{QStringLiteral("error"),
+                 tr("The attachment is no longer available.")}};
+    Entry &entry = m_entries[row];
+    if (entry.state == QLatin1String("dispatching") || entry.posterPending)
+        return {{QStringLiteral("error"),
+                 tr("This image cannot be prepared yet.")}};
+    if (variant == QLatin1String("original")) {
+        const bool wasPending = entry.variantApplyRequest != 0;
+        entry.variantApplyRequest = 0;
+        entry.variantTag.clear();
+        if (entry.keptOriginal && !restorePreVariant(entry)) {
+            // The copy the user chose to keep is gone; a queued Send must not
+            // fall back to the rendition it asked to discard.
+            const QString message =
+                tr("The original file is no longer available.");
+            if (entry.sendRequested) {
+                entry.state = QStringLiteral("failed");
+                entry.error = message;
+                entry.sendRequested = false;
+                entry.retryable = true;
+                notifyPrepared(row);
+            } else {
+                updateEntry(row);
+            }
+            return {{QStringLiteral("error"), message}};
+        }
+        updateEntry(row);
+        // Selecting Original settles a preparing choice: resume the Send on
+        // the explicitly chosen source so later queued rows can progress.
+        if (wasPending && entry.sendRequested)
+            notifyPrepared(row);
+        return {};
+    }
+    const SizeVariantSpec *spec = nullptr;
+    for (const auto &candidate : kSizeVariantSpecs) {
+        if (variant == QLatin1String(candidate.key)) {
+            spec = &candidate;
+            break;
+        }
+    }
+    if (!spec)
+        return {{QStringLiteral("error"),
+                 tr("That size choice is not available.")}};
+    if (variantSourceChanged(entry))
+        return {{QStringLiteral("error"),
+                 tr("The attachment changed before the smaller copy was ready.")}};
+    const QString sourcePath = variantSourcePath(entry);
+    const QByteArray data = sourcePath.isEmpty() ? entry.data : QByteArray();
+    const qint64 inputBytes = sourcePath.isEmpty()
+        ? data.size() : QFileInfo(sourcePath).size();
+    if (inputBytes <= 0 || inputBytes > (qint64(64) << 20))
+        return {{QStringLiteral("error"),
+                 tr("The resized copy could not be prepared.")}};
+    const qint64 originalBytes = entry.keptOriginal
+        ? entry.originalSizeBytes : entry.sizeBytes;
+    const SourceFingerprint expected = fingerprintForPath(sourcePath);
+    const quint64 expectedId = entry.attachmentId;
+    const QString expectedRendition = variantRenditionSignature(entry);
+    QString base = QFileInfo(entry.fileName).completeBaseName();
+    if (base.isEmpty())
+        base = QStringLiteral("image");
+    const QString dir = convertedDirectory();
+    if (dir.isEmpty())
+        return {{QStringLiteral("error"),
+                 tr("The resized copy could not be saved.")}};
+    const QString workDir = QDir(dir).filePath(
+        QStringLiteral("edit-%1").arg(m_nextPosterTag++));
+    if (!variantNeedsBackground(entry, inputBytes)) {
+        stalltrace::noteGuiWork("image-variant-apply", inputBytes);
+        const QVariantMap result =
+            buildSizeVariant(sourcePath, data, *spec, originalBytes, workDir,
+                             base, expected);
+        const QString error = result.value(QStringLiteral("error")).toString();
+        if (!error.isEmpty())
+            return {{QStringLiteral("error"), error}};
+        if (exceedsUploadLimit(
+                result.value(QStringLiteral("bytes")).toLongLong())) {
+            removeOwnedRendition(result.value(QStringLiteral("path")).toString());
+            return {{QStringLiteral("error"), uploadLimitMessage()}};
+        }
+        const QString adoptError = adoptVariantRendition(
+            entry,
+            result.value(QStringLiteral("path")).toString(),
+            result.value(QStringLiteral("fileName")).toString(),
+            QSize(result.value(QStringLiteral("width")).toInt(),
+                  result.value(QStringLiteral("height")).toInt()),
+            result.value(QStringLiteral("alpha")).toBool(),
+            result.value(QStringLiteral("bytes")).toLongLong());
+        updateEntry(row);
+        if (!adoptError.isEmpty())
+            return {{QStringLiteral("error"), adoptError}};
+        return {};
+    }
+    const int request = m_nextEditRequest++;
+    entry.variantApplyRequest = request;
+    entry.variantTag = QStringLiteral("variant:%1").arg(m_nextPosterTag++);
+    const QString expectedPath = entry.localPath;
+    const qint64 expectedBytes = entry.sizeBytes;
+    const QString tag = entry.variantTag;
+    QPointer<AttachmentQueueModel> self(this);
+    QThreadPool::globalInstance()->start(
+        [self, request, tag, spec = *spec, sourcePath, data, originalBytes,
+         workDir, base, expected, expectedId, expectedRendition, expectedPath,
+         expectedBytes] {
+            const QVariantMap result = buildSizeVariant(
+                sourcePath, data, spec, originalBytes, workDir, base, expected);
+            QMetaObject::invokeMethod(
+                QCoreApplication::instance(),
+                [self, request, tag, result, expectedId, expectedRendition,
+                 expectedPath, expectedBytes] {
+                    if (self) {
+                        self->finishSizeVariantApply(
+                            request, tag, result, expectedId,
+                            expectedRendition, expectedPath, expectedBytes);
+                    } else {
+                        removeOwnedRendition(
+                            result.value(QStringLiteral("path")).toString());
+                    }
+                },
+                Qt::QueuedConnection);
+        });
+    return {{QStringLiteral("pending"), true},
+            {QStringLiteral("request"), request}};
+}
+
+QVariantMap AttachmentQueueModel::previewSizeVariant(int row,
+                                                      const QString &variant)
+{
+    if (row < 0 || row >= m_entries.size())
+        return {{QStringLiteral("error"),
+                 tr("The attachment is no longer available.")}};
+    Entry &entry = m_entries[row];
+    if (!entry.isImage || entry.isSvg || entry.posterPending
+        || entry.state == QLatin1String("dispatching"))
+        return {{QStringLiteral("error"),
+                 tr("This image cannot be prepared yet.")}};
+    const bool original = variant == QLatin1String("original");
+    if (!original) {
+        bool known = false;
+        for (const auto &candidate : kSizeVariantSpecs)
+            known = known || variant == QLatin1String(candidate.key);
+        if (!known)
+            return {{QStringLiteral("error"),
+                     tr("That size choice is not available.")}};
+    }
+    if (entry.animated)
+        return {{QStringLiteral("error"), tr(
+            "Animated images are sent at their original size.")}};
+    if (variantSourceChanged(entry))
+        return {{QStringLiteral("error"), tr(
+            "The attachment changed before the smaller copy was ready.")}};
+    const QString sourcePath = variantSourcePath(entry);
+    const QByteArray data = sourcePath.isEmpty() ? entry.data : QByteArray();
+    const qint64 inputBytes = sourcePath.isEmpty()
+        ? data.size() : QFileInfo(sourcePath).size();
+    if (inputBytes <= 0 || inputBytes > (qint64(64) << 20))
+        return {{QStringLiteral("error"),
+                 tr("The resized copy could not be prepared.")}};
+    const quint64 attachmentId = entry.attachmentId;
+    const QString rendition = variantRenditionSignature(entry);
+    const QString key = original ? QStringLiteral("original") : variant;
+    const int originalWidth = entry.keptOriginal ? entry.originalWidth
+                                                 : entry.width;
+    const int originalHeight = entry.keptOriginal ? entry.originalHeight
+                                                  : entry.height;
+    const SourceFingerprint expected = fingerprintForPath(sourcePath);
+    const auto identified = [&](QVariantMap map) {
+        map.insert(QStringLiteral("attachmentId"),
+                   QVariant::fromValue(attachmentId));
+        map.insert(QStringLiteral("rendition"), rendition);
+        map.insert(QStringLiteral("variant"), key);
+        return map;
+    };
+    if (!variantNeedsBackground(entry, inputBytes)) {
+        return identified(buildVariantPreview(sourcePath, data, key,
+                                              originalWidth, originalHeight,
+                                              expected));
+    }
+    const int request = m_nextEditRequest++;
+    QPointer<AttachmentQueueModel> self(this);
+    QThreadPool::globalInstance()->start([self, request, sourcePath, data, key,
+                                          originalWidth, originalHeight,
+                                          expected, attachmentId, rendition] {
+        const QVariantMap preview = buildVariantPreview(
+            sourcePath, data, key, originalWidth, originalHeight, expected);
+        QMetaObject::invokeMethod(
+            QCoreApplication::instance(),
+            [self, request, preview, attachmentId, rendition, key] {
+                if (self)
+                    self->finishSizeVariantPreview(request, attachmentId,
+                                                   rendition, key, preview);
+            },
+            Qt::QueuedConnection);
+    });
+    return identified({{QStringLiteral("pending"), true},
+                       {QStringLiteral("request"), request}});
+}
+
+void AttachmentQueueModel::finishSizeVariantPreview(
+    int request, quint64 attachmentId, const QString &rendition,
+    const QString &variant, const QVariantMap &preview)
+{
+    for (Entry &entry : m_entries) {
+        if (entry.attachmentId != attachmentId)
+            continue;
+        if (variantRenditionSignature(entry) != rendition)
+            return;
+        QVariantMap identified = preview;
+        identified.insert(QStringLiteral("attachmentId"),
+                          QVariant::fromValue(attachmentId));
+        identified.insert(QStringLiteral("rendition"), rendition);
+        identified.insert(QStringLiteral("variant"), variant);
+        Q_EMIT sizeVariantPreviewReady(request, identified);
+        return;
+    }
 }
 
 void AttachmentQueueModel::removeAt(int row)
@@ -1713,6 +2868,7 @@ QVariant AttachmentQueueModel::data(const QModelIndex &index, int role) const
     case RetryableRole: return e.retryable;
     case SpoilerRole:   return e.spoiler;
     case SpoilerAllowedRole: return spoilerAllowed(e);
+    case AttachmentIdRole: return QVariant::fromValue(e.attachmentId);
     case AltDescriptionRole: return e.altDescription;
     default:            return {};
     }
@@ -1733,6 +2889,7 @@ QHash<int, QByteArray> AttachmentQueueModel::roleNames() const
         { RetryableRole, "retryable" },
         { SpoilerRole,   "spoiler" },
         { SpoilerAllowedRole, "spoilerAllowed" },
+        { AttachmentIdRole, "attachmentId" },
         { AltDescriptionRole, "altDescription" },
     };
 }
@@ -1804,6 +2961,7 @@ void AttachmentQueueModel::createFolderArchive(const QStringList &selected)
             }
             self->cancelFolderReview();
             Entry entry;
+            entry.attachmentId = self->m_nextAttachmentId++;
             entry.fileName = name;
             entry.mime = QStringLiteral("application/zip");
             entry.data = zip;

@@ -18,6 +18,78 @@
 
 #include <memory>
 
+enum class CallHandoffOp { Request, Ready, Complete, Cancel, Reject };
+
+enum class CallHandoffReason {
+    None,
+    Timeout,
+    Cancelled,
+    Quiescence,
+    Untrusted,
+    Busy,
+    Failed,
+    Unsupported,
+    Closed,
+};
+
+// Typed call-handoff transport. The caller names one selected own-device
+// candidate and the exact membership instances; the bridge owns the bounded
+// v1 wire envelope, so no caller-supplied JSON reaches Rust.
+struct CallHandoffCommand
+{
+    QString role; // "source" or "target"
+    QString handoffId;
+    QString roomId;
+    QString slotId;
+    QString sourceDevice;
+    QString targetDevice;
+    RtcMembershipHandle sourceMember;
+    RtcMembershipHandle targetMember;
+    CallHandoffOp op = CallHandoffOp::Request;
+    QString sourceEpoch;
+    CallHandoffReason reason = CallHandoffReason::None;
+    bool microphone = false;
+    bool camera = false;
+};
+
+// One validated inbound handoff control. `accountGeneration` is the bridge
+// session generation; the remaining fields are the operation and call
+// identity a state machine matches an operation on. The call generation is
+// not carried here: the owning call controller stamps it when it builds its
+// state machine and its outbound envelopes.
+struct CallHandoffControl
+{
+    quint64 accountGeneration = 0;
+    quint64 lifecycle = 0;
+    CallHandoffOp op = CallHandoffOp::Request;
+    QString handoffId;
+    QString roomId;
+    QString slotId;
+    QString sourceDevice;
+    QString targetDevice;
+    RtcMembershipHandle sourceMember;
+    RtcMembershipHandle targetMember;
+    QString sourceEpoch;
+    CallHandoffReason reason = CallHandoffReason::None;
+    bool hasPreviousIntent = false;
+    bool microphone = false;
+    bool camera = false;
+};
+
+struct CallHandoffOutcome
+{
+    quint64 opId = 0;
+    CallHandoffOp op = CallHandoffOp::Request;
+    bool ok = false;
+    // The message may have reached the peer (timeout or transport error);
+    // a source must not resume publishing automatically.
+    bool indeterminate = false;
+    QString category;
+};
+
+Q_DECLARE_METATYPE(CallHandoffControl)
+Q_DECLARE_METATYPE(CallHandoffOutcome)
+
 // Backend interface for Matrix operations. UI and models depend only on this,
 // never on a concrete backend: MockMatrixClient (--mock), CppHttpMatrixClient
 // (experimental HTTP) and RustSdkMatrixClient (Matrix Rust SDK over FFI).
@@ -1338,6 +1410,16 @@ public:
         Q_UNUSED(roomId); Q_UNUSED(keyBase64); Q_UNUSED(keyIndex);
         Q_UNUSED(targetsJson); return 0;
     }
+    /// Handoff v1 transport. begin installs the one binding for this account
+    /// (the selected candidate and both member instances), send returns an
+    /// operation id whose single outcome is callHandoffSendOutcome, and
+    /// finish tombstones it. A refused call returns false or 0.
+    virtual bool callHandoffBegin(const CallHandoffCommand &command)
+    { Q_UNUSED(command); return false; }
+    virtual quint64 callHandoffSend(const CallHandoffCommand &command)
+    { Q_UNUSED(command); return 0; }
+    virtual void callHandoffFinish(const QString &handoffId)
+    { Q_UNUSED(handoffId); }
 
     virtual bool supportsSfu() const { return false; }
     virtual quint64 sfuConnect(const QString &serviceUrl,
@@ -2232,6 +2314,11 @@ Q_SIGNALS:
     void rtcMediaKeyReceived(const QString &roomId, const QString &sender,
                              const QString &claimedDeviceId, int keyIndex,
                              const QString &keyBase64);
+    /// One validated inbound handoff control; malformed or stale events are
+    /// dropped at the Qt boundary.
+    void callHandoffControl(const CallHandoffControl &control);
+    /// The single outcome of an accepted handoff send.
+    void callHandoffSendOutcome(const CallHandoffOutcome &outcome);
     /// The SDK refused a decrypted call media key because the authenticated
     /// sender device failed strict trust. `roomId` is the key's call room and
     /// `callGeneration` the live SFU producer registration that observed it;

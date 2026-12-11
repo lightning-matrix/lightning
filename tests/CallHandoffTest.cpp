@@ -429,6 +429,174 @@ struct Harness {
     }
 };
 
+HandoffEnvelope handoffEnvelope(const HandoffCommand &command, bool fromTarget)
+{
+    HandoffEnvelope message;
+    message.version = kHandoffWireVersion;
+    message.op = command.op;
+    message.handoffId = command.key.handoffId;
+    message.roomId = command.key.roomId;
+    message.slotId = command.key.slotId;
+    message.sourceDevice = command.key.sourceDevice;
+    message.targetDevice = command.key.targetDevice;
+    message.sourceMember = command.key.sourceMember;
+    message.targetMember = command.key.targetMember;
+    message.sourceEpoch = command.sourceEpoch;
+    message.previousIntent = command.intent;
+    message.reason = command.reason;
+    message.accountGeneration = command.key.accountGeneration;
+    message.callGeneration = command.key.callGeneration;
+    message.decodedBytes = 512;
+    if (fromTarget) {
+        message.authenticatedSender = command.key.targetDevice;
+        message.authenticatedRecipient = command.key.sourceDevice;
+    } else {
+        message.authenticatedSender = command.key.sourceDevice;
+        message.authenticatedRecipient = command.key.targetDevice;
+    }
+    return message;
+}
+
+// Scripted transport between the two pure handoff machines: it decides
+// whether an outgoing message is delivered, refused, or left indeterminate.
+struct HandoffPair {
+    enum class ReadyDelivery { Deliver, Refuse, Timeout };
+
+    qint64 now = 5000;
+    int idCounter = 0;
+    int epochCounter = 0;
+    QSet<QString> trusted{ QStringLiteral("SOURCE"),
+                          QStringLiteral("TARGET") };
+    HandoffTombstones tombstones{ [this] { return now; } };
+    HandoffMember sourceMember{ QStringLiteral("stable4143"),
+                                QStringLiteral("source-instance"), 0 };
+    HandoffMember targetMember{ QStringLiteral("stable4143"),
+                                QStringLiteral("target-instance"), 0 };
+    CallHandoffSource source;
+    CallHandoffTarget target;
+    QVector<HandoffCommand> sourceCommands;
+    QVector<HandoffCommand> targetCommands;
+    ReadyDelivery readyDelivery = ReadyDelivery::Deliver;
+    bool duplicateReady = false;
+
+    HandoffPair()
+        : source(sourceConfig())
+        , target(targetConfig())
+    {
+    }
+
+    HandoffSourceConfig sourceConfig()
+    {
+        HandoffSourceConfig config;
+        config.accountGeneration = 7;
+        config.callGeneration = 11;
+        config.roomId = QStringLiteral("!handoff:test");
+        config.slotId = QStringLiteral("m.call#room");
+        config.localDevice = QStringLiteral("SOURCE");
+        config.localMember = sourceMember;
+        config.localIntent = HandoffIntent{ true, true, false };
+        config.clock = [this] { return now; };
+        config.isTrusted = [this](const QString &device) {
+            return trusted.contains(device);
+        };
+        config.tombstones = &tombstones;
+        config.newSourceEpoch = [this] {
+            return hex32(static_cast<qulonglong>(++epochCounter));
+        };
+        return config;
+    }
+
+    HandoffTargetConfig targetConfig()
+    {
+        HandoffTargetConfig config;
+        config.accountGeneration = 7;
+        config.callGeneration = 11;
+        config.roomId = QStringLiteral("!handoff:test");
+        config.slotId = QStringLiteral("m.call#room");
+        config.localDevice = QStringLiteral("TARGET");
+        config.allowedIntent = HandoffIntent{ true, true, false };
+        config.clock = [this] { return now; };
+        config.isTrusted = [this](const QString &device) {
+            return trusted.contains(device);
+        };
+        config.tombstones = &tombstones;
+        config.newHandoffId = [this] {
+            return hex32(static_cast<qulonglong>(++idCounter));
+        };
+        return config;
+    }
+
+    bool begin()
+    {
+        target.beginMove(QStringLiteral("SOURCE"), sourceMember);
+        pump();
+        if (target.state() != CallHandoffTarget::State::JoiningMuted)
+            return false;
+        target.membershipJoined(targetMember);
+        pump();
+        return target.state() == CallHandoffTarget::State::WaitingForReady
+            && source.state() == CallHandoffSource::State::Quiescing;
+    }
+
+    void routeSourceCommand(const HandoffCommand &command)
+    {
+        sourceCommands.append(command);
+        switch (command.type) {
+        case HandoffCommandType::SendReady:
+            if (readyDelivery != ReadyDelivery::Deliver)
+                break;
+            target.receive(handoffEnvelope(command, false));
+            if (duplicateReady)
+                target.receive(handoffEnvelope(command, false));
+            break;
+        case HandoffCommandType::SendReject:
+        case HandoffCommandType::SendCancel:
+            target.receive(handoffEnvelope(command, false));
+            break;
+        default:
+            break;
+        }
+    }
+
+    void routeTargetCommand(const HandoffCommand &command)
+    {
+        targetCommands.append(command);
+        switch (command.type) {
+        case HandoffCommandType::SendRequest:
+        case HandoffCommandType::SendComplete:
+        case HandoffCommandType::SendCancel:
+            source.receive(handoffEnvelope(command, true));
+            break;
+        default:
+            break;
+        }
+    }
+
+    void pump()
+    {
+        for (int i = 0; i < 32; ++i) {
+            const QVector<HandoffCommand> fromSource = source.takeCommands();
+            for (const HandoffCommand &command : fromSource)
+                routeSourceCommand(command);
+            const QVector<HandoffCommand> fromTarget = target.takeCommands();
+            for (const HandoffCommand &command : fromTarget)
+                routeTargetCommand(command);
+            if (fromSource.isEmpty() && fromTarget.isEmpty())
+                break;
+        }
+    }
+
+    void deliverLateReady()
+    {
+        for (const HandoffCommand &command : sourceCommands) {
+            if (command.type == HandoffCommandType::SendReady) {
+                target.receive(handoffEnvelope(command, false));
+                return;
+            }
+        }
+    }
+};
+
 int countType(const QVector<HandoffCommand> &commands, HandoffCommandType type)
 {
     int count = 0;
@@ -490,6 +658,10 @@ private slots:
     void fence_no_target_publish_before_ready();
     void cooperative_single_transmitter();
     void join_anyway_starts_muted();
+    void aRefusedReadySendKeepsTheSourceFenced();
+    void anAcceptedHandoffMovesTheCallOnce();
+    void anIndeterminateReadyTimeoutNeverResumesTheSource();
+    void aDuplicateReadyActivatesTheTargetOnce();
 };
 
 void CallHandoffTest::success_basic()
@@ -1523,6 +1695,111 @@ void CallHandoffTest::join_anyway_starts_muted()
     QCOMPARE(countType(plan.commands, HandoffCommandType::SendComplete), 0);
     QVERIFY(h.target.state() == CallHandoffTarget::State::Idle);
     QVERIFY(!h.targetPublishing);
+}
+
+void CallHandoffTest::aRefusedReadySendKeepsTheSourceFenced()
+{
+    HandoffPair pair;
+    pair.readyDelivery = HandoffPair::ReadyDelivery::Refuse;
+    QVERIFY(pair.begin());
+    pair.source.quiescenceConfirmed();
+    pair.pump();
+    QVERIFY(pair.source.state() == CallHandoffSource::State::Paused);
+    QVERIFY(pair.source.readyMayHaveBeenSent());
+    QCOMPARE(countType(pair.sourceCommands,
+                                 HandoffCommandType::RestorePublishing),
+             0);
+    QVERIFY(pair.target.state()
+            == CallHandoffTarget::State::WaitingForReady);
+}
+
+void CallHandoffTest::anAcceptedHandoffMovesTheCallOnce()
+{
+    HandoffPair pair;
+    QVERIFY(pair.begin());
+    pair.source.quiescenceConfirmed();
+    pair.pump();
+    QCOMPARE(countType(pair.targetCommands,
+                                 HandoffCommandType::SetPublishing),
+             1);
+    QVERIFY(pair.target.state() == CallHandoffTarget::State::Activating);
+    pair.target.publishingConfirmed();
+    pair.pump();
+    QVERIFY(pair.target.state() == CallHandoffTarget::State::Active);
+    QVERIFY(pair.source.state() == CallHandoffSource::State::Closed);
+    QCOMPARE(countType(pair.targetCommands,
+                                 HandoffCommandType::SendComplete),
+             1);
+    QCOMPARE(countType(pair.sourceCommands,
+                                 HandoffCommandType::TeardownLocalMedia),
+             1);
+}
+
+void CallHandoffTest::anIndeterminateReadyTimeoutNeverResumesTheSource()
+{
+    HandoffPair pair;
+    pair.readyDelivery = HandoffPair::ReadyDelivery::Timeout;
+    QVERIFY(pair.begin());
+    pair.source.quiescenceConfirmed();
+    pair.pump();
+    QVERIFY(pair.source.state() == CallHandoffSource::State::Paused);
+    QVERIFY(pair.source.readyMayHaveBeenSent());
+
+    pair.now += kHandoffTargetDeadlineMs + 1;
+    pair.target.tick();
+    QVERIFY(pair.target.state() == CallHandoffTarget::State::Failed);
+    pair.deliverLateReady();
+    pair.pump();
+    QVERIFY(pair.target.state() == CallHandoffTarget::State::Failed);
+    QCOMPARE(countType(pair.targetCommands,
+                                 HandoffCommandType::SetPublishing),
+             0);
+
+    pair.now += kHandoffPausedDeadlineMs + 1;
+    pair.source.tick();
+    pair.pump();
+    QVERIFY(pair.source.state() == CallHandoffSource::State::Paused);
+    QCOMPARE(countType(pair.sourceCommands,
+                                 HandoffCommandType::RestorePublishing),
+             0);
+
+    HandoffEnvelope lateComplete;
+    lateComplete.version = kHandoffWireVersion;
+    lateComplete.op = HandoffOp::Complete;
+    lateComplete.handoffId = pair.source.activeHandoffId();
+    lateComplete.roomId = QStringLiteral("!handoff:test");
+    lateComplete.slotId = QStringLiteral("m.call#room");
+    lateComplete.sourceDevice = QStringLiteral("SOURCE");
+    lateComplete.targetDevice = QStringLiteral("TARGET");
+    lateComplete.sourceMember = pair.sourceMember;
+    lateComplete.targetMember = pair.targetMember;
+    lateComplete.sourceEpoch = pair.source.sourceEpoch();
+    lateComplete.accountGeneration = 7;
+    lateComplete.callGeneration = 11;
+    lateComplete.authenticatedSender = QStringLiteral("TARGET");
+    lateComplete.authenticatedRecipient = QStringLiteral("SOURCE");
+    pair.source.receive(lateComplete);
+    pair.pump();
+    QVERIFY(pair.source.state() == CallHandoffSource::State::Paused);
+    QCOMPARE(countType(pair.sourceCommands,
+                                 HandoffCommandType::TeardownLocalMedia),
+             0);
+}
+
+void CallHandoffTest::aDuplicateReadyActivatesTheTargetOnce()
+{
+    HandoffPair pair;
+    pair.duplicateReady = true;
+    QVERIFY(pair.begin());
+    pair.source.quiescenceConfirmed();
+    pair.pump();
+    QVERIFY(pair.target.state() == CallHandoffTarget::State::Activating);
+    QCOMPARE(countType(pair.targetCommands,
+                                 HandoffCommandType::SetPublishing),
+             1);
+    QCOMPARE(countType(pair.targetCommands,
+                                 HandoffCommandType::SendComplete),
+             0);
 }
 
 QTEST_APPLESS_MAIN(CallHandoffTest)

@@ -2680,6 +2680,26 @@ Rectangle {
                                     onClicked: threadImageEditor.openFor(pane.thread.attachments, index)
                                 }
                                 IconButton {
+                                    id: threadSizeButton
+                                    objectName: "threadSizeVariantButton"
+                                    visible: model.isImage && model.state === "queued"
+                                             && (model.mime || "").indexOf("image/") === 0
+                                             && (model.mime || "") !== "image/gif"
+                                             && (model.mime || "") !== "image/svg+xml"
+                                    implicitWidth: 20; implicitHeight: 20
+                                    radius: AppTheme.radiusSm
+                                    iconName: "fit_screen"
+                                    iconSize: 14
+                                    Accessible.name:
+                                        qsTr("Choose a send size for %1").arg(model.fileName)
+                                    ToolTip.text: Accessible.name
+                                    ToolTip.visible: hovered
+                                    ToolTip.delay: 500
+                                    onClicked: threadSizeVariantMenu.openFor(
+                                                   index, model.previewSource,
+                                                   threadSizeButton)
+                                }
+                                IconButton {
                                     objectName: "threadSpoilerToggle"
                                     visible: model.spoilerAllowed === true
                                              && model.state !== "dispatching"
@@ -3686,6 +3706,12 @@ Rectangle {
     }
 
     property string attachmentNotice: ""
+    property int sizeVariantRequest: 0
+    property int sizeVariantApplyRequest: 0
+    property var sizeVariantAttachmentId: 0
+    property string sizeVariantRendition: ""
+    property var sizeVariantCounts: ({})
+    property int sizeVariantPreviewRequest: 0
     property string paneId: pane ? pane.paneId : ""
     readonly property var dictation: (typeof app !== "undefined" && app
                                       && app.ai) ? app.ai.dictation : null
@@ -3742,6 +3768,185 @@ Rectangle {
             threadNoticeTimer.restart()
         }
     }
+    AppMenu {
+        id: threadSizeVariantMenu
+        objectName: "threadSizeVariantMenu"
+        property int row: -1
+        property string previewSource: ""
+        property var counts: ({})
+        property string previewVariant: "original"
+        function openFor(index, source, button) {
+            sizeVariantRequest = 0
+            sizeVariantPreviewRequest = 0
+            row = index
+            previewSource = source || ""
+            counts = ({})
+            previewVariant = "original"
+            previewImage.source = ""
+            previewLabel.text = ""
+            var v = pane.thread.attachments.sizeVariants(index)
+            sizeVariantAttachmentId = v.attachmentId || 0
+            sizeVariantRendition = v.rendition || ""
+            if (v.pending === true) {
+                sizeVariantRequest = v.request
+                panel.attachmentNotice = qsTr("Preparing the size choices…")
+                threadNoticeTimer.restart()
+                return
+            }
+            showCounts(v, button)
+        }
+        function sizeText(name, label, width, height) {
+            if (width > 0 && height > 0)
+                return qsTr("%1 (%2, %3×%4)")
+                    .arg(name).arg(label || "").arg(width).arg(height)
+            return qsTr("%1 (%2)").arg(name).arg(label || "")
+        }
+        function showCounts(v, button) {
+            panel.attachmentNotice = ""
+            if (!v || v.available !== true) {
+                if (v && v.error && v.error.length > 0) {
+                    panel.attachmentNotice = v.error
+                    threadNoticeTimer.restart()
+                }
+                return
+            }
+            counts = v
+            originalItem.text = sizeText(qsTr("Original"), v.originalLabel,
+                                         v.originalWidth, v.originalHeight)
+            balancedItem.visible = !!v.balanced
+            balancedItem.text = v.balanced
+                ? sizeText(qsTr("Balanced"), v.balanced.label,
+                           v.balanced.width, v.balanced.height) : ""
+            balancedItem.enabled = !!v.balanced && v.balanced.over !== true
+            smallerItem.visible = !!v.smaller
+            smallerItem.text = v.smaller
+                ? sizeText(qsTr("Smaller"), v.smaller.label,
+                           v.smaller.width, v.smaller.height) : ""
+            smallerItem.enabled = !!v.smaller && v.smaller.over !== true
+            previewChoice("original")
+            if (button)
+                popup(button, 0, button.height + AppTheme.spacing4)
+            else
+                popup()
+        }
+        function previewChoice(variant) {
+            previewVariant = variant
+            previewImage.source = ""
+            previewLabel.text = ""
+            if (!counts || counts.available !== true)
+                return
+            var r = pane.thread.attachments.previewSizeVariant(row, variant)
+            if (r.pending === true) {
+                sizeVariantPreviewRequest = r.request
+                previewLabel.text = qsTr("Preparing the preview…")
+                return
+            }
+            showPreview(r)
+        }
+        function showPreview(r) {
+            if (!r || !r.image || r.error)
+                return
+            if ((r.attachmentId || 0) !== sizeVariantAttachmentId
+                || (r.rendition || "") !== sizeVariantRendition
+                || (r.variant || "") !== previewVariant)
+                return
+            previewImage.source = r.image
+            previewLabel.text = qsTr("Preview %1 × %2").arg(r.width).arg(r.height)
+        }
+        function applyChoice(variant) {
+            var result =
+                pane.thread.attachments.applySizeVariantById(
+                    sizeVariantAttachmentId, variant, sizeVariantRendition)
+            if (result.pending === true) {
+                sizeVariantApplyRequest = result.request
+                panel.attachmentNotice = qsTr("Preparing the new copy…")
+                threadNoticeTimer.restart()
+                return
+            }
+            if (result.error && result.error.length > 0) {
+                panel.attachmentNotice = result.error
+                threadNoticeTimer.restart()
+            }
+        }
+        MenuItem {
+            objectName: "threadSizePreview"
+            enabled: false
+            implicitHeight: AppTheme.scaled(48)
+            contentItem: RowLayout {
+                spacing: AppTheme.spacing8
+                Image {
+                    id: previewImage
+                    objectName: "threadSizePreviewImage"
+                    Layout.preferredWidth: AppTheme.scaled(40)
+                    Layout.preferredHeight: AppTheme.scaled(40)
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: true
+                    cache: false
+                    sourceSize.width: AppTheme.scaled(40)
+                    sourceSize.height: AppTheme.scaled(40)
+                }
+                Label {
+                    id: previewLabel
+                    objectName: "threadSizePreviewLabel"
+                    Layout.fillWidth: true
+                    color: AppTheme.stormTextMuted
+                    font.pixelSize: AppTheme.textMeta
+                    elide: Label.ElideRight
+                }
+            }
+        }
+        AppMenuItem {
+            id: originalItem
+            objectName: "threadSizeOriginalItem"
+            iconName: "image"
+            onHoveredChanged: if (hovered) threadSizeVariantMenu.previewChoice("original")
+            onTriggered: threadSizeVariantMenu.applyChoice("original")
+        }
+        AppMenuItem {
+            id: balancedItem
+            objectName: "threadSizeBalancedItem"
+            iconName: "fit_screen"
+            onHoveredChanged: if (hovered) threadSizeVariantMenu.previewChoice("balanced")
+            onTriggered: threadSizeVariantMenu.applyChoice("balanced")
+        }
+        AppMenuItem {
+            id: smallerItem
+            objectName: "threadSizeSmallerItem"
+            iconName: "fit_screen"
+            onHoveredChanged: if (hovered) threadSizeVariantMenu.previewChoice("smaller")
+            onTriggered: threadSizeVariantMenu.applyChoice("smaller")
+        }
+    }
+    Connections {
+        target: pane.thread.attachments
+        function onSizeVariantsReady(request, variants) {
+            if (request === 0 || request !== panel.sizeVariantRequest)
+                return
+            if ((variants.attachmentId || 0) !== panel.sizeVariantAttachmentId
+                || (variants.rendition || "") !== panel.sizeVariantRendition)
+                return
+            panel.sizeVariantRequest = 0
+            panel.sizeVariantCounts = variants
+            threadSizeVariantMenu.showCounts(variants, null)
+        }
+        function onSizeVariantPreviewReady(request, preview) {
+            if (request === 0 || request !== panel.sizeVariantPreviewRequest)
+                return
+            panel.sizeVariantPreviewRequest = 0
+            threadSizeVariantMenu.showPreview(preview)
+        }
+        function onSizeVariantApplied(request, error) {
+            if (request !== panel.sizeVariantApplyRequest)
+                return
+            panel.sizeVariantApplyRequest = 0
+            if (error && error.length > 0) {
+                panel.attachmentNotice = error
+                threadNoticeTimer.restart()
+            } else {
+                panel.attachmentNotice = ""
+            }
+        }
+    }
 
     readonly property bool voiceActive: app.voiceOwner === "thread"
     Connections {
@@ -3767,17 +3972,24 @@ Rectangle {
     Connections {
         target: panel.voiceActive ? app.voiceRecorder : null
         function onReady(filePath, mime, durationMs, waveform) {
+            var capped = app.voiceRecorder.endedByCap === true
             app.endVoiceRecording()
             if (panel.threadPostBlocked) {
                 app.discardPreparedVoice(filePath)
                 return
             }
-            if (panel.voiceWantsPreview) {
+            if (panel.voiceWantsPreview || capped) {
                 panel.voiceWantsPreview = false
                 panel.discardPendingVoice()
                 panel.pendingVoice = { filePath: filePath, mime: mime,
                                        durationMs: durationMs,
                                        waveform: waveform }
+                if (capped) {
+                    panel.attachmentNotice =
+                        qsTr("The recording reached the maximum length. "
+                             + "Listen to it, then send or discard it.")
+                    threadNoticeTimer.restart()
+                }
                 return
             }
             pane.thread.sendVoiceMessage(filePath, mime, durationMs, waveform)

@@ -236,6 +236,12 @@ QString writeFile(const QTemporaryDir &dir, const QString &name,
     return path;
 }
 
+QByteArray readAll(const QString &path)
+{
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+}
+
 QByteArray tinyPng()
 {
     QByteArray png = QByteArray::fromHex(
@@ -438,6 +444,47 @@ private Q_SLOTS:
         QCOMPARE(model->rowCount(), 1);
         QCOMPARE(model->data(model->index(0), AttachmentQueueModel::FileNameRole)
                      .toString(), QStringLiteral("other.png"));
+    }
+
+    void aFileChangedSinceAttachSendsTheReviewedBytes()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        QTemporaryDir dir;
+        const QByteArray reviewed(64, 'a');
+        const QString path = writeFile(dir, QStringLiteral("notes.bin"),
+                                       reviewed);
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        auto *model = composer.attachments();
+
+        QFile replaced(path);
+        QVERIFY(replaced.open(QIODevice::WriteOnly));
+        replaced.write(QByteArray(32, 'b'));
+        replaced.close();
+
+        // The reviewed snapshot is sent; the changed content never leaves.
+        composer.send();
+        QCOMPARE(client.fileSends, 1);
+        QCOMPARE(readAll(client.lastFilePath), reviewed);
+        QCOMPARE(model->entries().first().state,
+                 QStringLiteral("dispatching"));
+    }
+
+    void anUnchangedFileStillSendsAfterTheDriftCheck()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        QTemporaryDir dir;
+        const QString path = writeFile(dir, QStringLiteral("notes.bin"),
+                                       QByteArray(64, 'a'));
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        composer.send();
+        QCOMPARE(client.fileSends, 1);
+        QCOMPARE(readAll(client.lastFilePath), QByteArray(64, 'a'));
     }
 
     void anUploadFinishingWhileItsRoomIsAwayIsSettledThere()

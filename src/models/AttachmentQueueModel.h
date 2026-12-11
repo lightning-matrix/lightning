@@ -2,6 +2,7 @@
 
 #include <QAbstractListModel>
 #include <QByteArray>
+#include <QDateTime>
 #include <QList>
 #include <QSize>
 #include <QString>
@@ -48,6 +49,7 @@ public:
         RetryableRole,
         SpoilerRole,
         SpoilerAllowedRole,
+        AttachmentIdRole,
         AltDescriptionRole,
     };
 
@@ -81,6 +83,28 @@ public:
         bool isSvg = false;
         bool posterPending = false;
         bool sendRequested = false;
+        // Stable across tray mutations; the size menu binds its async result
+        // to this rather than the row index it was opened at.
+        quint64 attachmentId = 0;
+        // A variant job may finish after the entry is parked; the taken-entry
+        // lookup finds it by this tag.
+        QString variantTag;
+        // The user file's stat at admission: a file that changed since then
+        // must not be sent silently under the reviewed preview.
+        qint64 sourceSizeBytes = 0;
+        QDateTime sourceModified;
+        // Its stable identity where the platform has one (Unix dev/ino), so a
+        // replacement with the same size and mtime is still caught.
+        quint64 sourceDevice = 0;
+        quint64 sourceInode = 0;
+        // The source changed while its snapshot was being captured, so the
+        // snapshot may hold bytes the user never reviewed.
+        bool sourceChangedBeforeCapture = false;
+        // The pre-variant snapshot, kept alive so Original can restore it.
+        QString preVariantArtifactId;
+        quint64 preVariantArtifactRevision = 0;
+        QString preVariantArtifactPath;
+        bool preVariantSourceChangedBeforeCapture = false;
         QString posterTag;
         QByteArray poster;
         int posterWidth = 0;
@@ -98,6 +122,19 @@ public:
         QString stripMode;
         bool stripDone = false;
         ImageSendPrep::Prepared strip;
+        // The reviewed rendition before a size choice, kept so it can be undone.
+        bool keptOriginal = false;
+        QString preVariantPath;
+        bool preVariantConverted = false;
+        QString originalFileName;
+        QString originalMime;
+        qint64 originalSizeBytes = 0;
+        int originalWidth = 0;
+        int originalHeight = 0;
+        // The variant count the menu is waiting for; 0 when none is.
+        int variantRequest = 0;
+        // The variant rendition being prepared on a worker; 0 when none is.
+        int variantApplyRequest = 0;
         // The render the edit dialog waits for; 0 when none is outstanding.
         int editRequest = 0;
         quint64 inspection = 0;
@@ -186,6 +223,20 @@ public:
     Q_INVOKABLE bool commitImageEdit(int row);
     Q_INVOKABLE void cancelImageEdit(int row);
 
+    // Original / Balanced / Smaller send sizes for a still raster image, built
+    // from the rendition the user reviewed. A large source answers
+    // {pending, request} and sizeVariantsReady / sizeVariantApplied deliver.
+    Q_INVOKABLE QVariantMap sizeVariants(int row);
+    Q_INVOKABLE QVariantMap applySizeVariant(int row, const QString &variant);
+    // The menu's stable form: resolves the attachment by id and refuses when
+    // the reviewed rendition is no longer the one the counts were made from.
+    Q_INVOKABLE QVariantMap applySizeVariantById(quint64 attachmentId,
+                                                 const QString &variant,
+                                                 const QString &rendition);
+    // A bounded in-memory preview of Original or of the selected encoded
+    // rendition, for the same attachment/rendition Apply would use.
+    Q_INVOKABLE QVariantMap previewSizeVariant(int row, const QString &variant);
+
     bool isEmpty() const { return m_entries.isEmpty(); }
     QList<Entry> &entries() { return m_entries; }
     void updateEntry(int row);
@@ -203,14 +254,16 @@ public:
     // sent file's own (the SDK derives it from the path when none is given).
     static QString outgoingName(const Entry &entry, const QString &sendPath);
 
-    enum class SendImage { Ready, Deferred, Refused };
+    enum class SendImage { Ready, Deferred, Refused, Stale };
     // What to send for an image under `mode`. A large one is stripped on a
     // worker (Deferred: the row resumes through entryPrepared or
     // takenEntryPrepared); a small one, or any when !allowDefer, inline. On
     // Ready, `sub` holds the stripped copy and is now the caller's to track.
+    // Stale: the attached file changed since admission and must not be sent.
     SendImage prepareImageForSend(Entry &entry, ImageSendPrep &prep,
                                   const QString &mode, bool allowDefer,
                                   QString &path, QByteArray &data, QString &sub);
+    bool sourceChangedSinceAttach(const Entry &entry) const;
 
     qint64 uploadLimit() const;
     bool exceedsUploadLimit(qint64 bytes) const;
@@ -239,6 +292,9 @@ Q_SIGNALS:
     void entryPrepared(int row);
     void takenEntryPrepared();
     void imageEditRendered(int request, const QVariantMap &result);
+    void sizeVariantsReady(int request, const QVariantMap &variants);
+    void sizeVariantApplied(int request, const QString &error);
+    void sizeVariantPreviewReady(int request, const QVariantMap &preview);
 
 private:
     void startPosterJob(int row);
@@ -259,6 +315,23 @@ private:
     QVariantMap finishImageEdit(Entry &entry, const QString &error,
                                 const QString &path, const QSize &size,
                                 bool animated);
+    void finishSizeVariants(int request, quint64 attachmentId,
+                            const QString &rendition,
+                            const QVariantMap &variants);
+    void finishSizeVariantApply(int request, const QString &tag,
+                                const QVariantMap &result,
+                                quint64 expectedId,
+                                const QString &expectedRendition,
+                                const QString &expectedPath,
+                                qint64 expectedBytes);
+    void finishSizeVariantPreview(int request, quint64 attachmentId,
+                                  const QString &rendition,
+                                  const QString &variant,
+                                  const QVariantMap &preview);
+    QString adoptVariantRendition(Entry &entry, const QString &path,
+                               const QString &fileName, const QSize &size,
+                               bool alpha, qint64 bytes);
+    bool restorePreVariant(Entry &entry);
     void startSvgConversion(int row);
     void startSvgConversion(const Entry &entry);
     void finishSvgConversion(const QString &tag,
@@ -282,6 +355,7 @@ private:
     Entry *entryForTag(const QString &tag, int *row);
     void notifyPrepared(int row);
     quint64 m_nextPosterTag = 1;
+    quint64 m_nextAttachmentId = 1;
     std::shared_ptr<QTemporaryDir> m_convertedDir;
     quint64 m_nextConverted = 1;
     QHash<QString, std::shared_ptr<std::atomic<bool>>> m_stripJobs;

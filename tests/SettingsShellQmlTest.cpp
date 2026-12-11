@@ -3651,6 +3651,69 @@ private slots:
         QCoreApplication::processEvents();
     }
 
+    // The hidden-images card lists the stored keys with a per-image Show
+    // action, so a full list can be pruned without loading any thumbnails:
+    // activating one delegate's Show unhides only that key.
+    void theHiddenImagesCardListsKeysWithAShowAction()
+    {
+        auto *store = m_controller->mediaVisibility();
+        QVERIFY(store);
+        store->clear();
+        const QString first = QStringLiteral("mxc://hidden-card.test/first");
+        const QString second = QStringLiteral("mxc://hidden-card.test/second");
+        store->hide(first);
+        store->hide(second);
+        QVERIFY(store->isHidden(first));
+        QVERIFY(store->isHidden(second));
+
+        auto *screen = item("settingsScreenRoot");
+        QVERIFY(screen);
+        const QVariant savedOutlines = screen->property("expandedOutlines");
+        openSection(QStringLiteral("privacy"));
+        auto *list = item("hiddenMediaList");
+        QVERIFY(list);
+        QTRY_VERIFY_WITH_TIMEOUT(list->property("visible").toBool(), 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(list->property("count").toInt(), 2, 3000);
+
+        auto *contentItem =
+            list->property("contentItem").value<QQuickItem *>();
+        QVERIFY(contentItem);
+        ensureVisible(list);
+        const auto findShowFirst = [contentItem, list, &first]() {
+            for (QQuickItem *delegate : contentItem->childItems()) {
+                bool labelsFirst = false;
+                QQuickItem *show = nullptr;
+                const auto subtree =
+                    delegate->findChildren<QQuickItem *>();
+                for (QQuickItem *descendant : subtree) {
+                    const QString text =
+                        descendant->property("text").toString();
+                    if (text == first)
+                        labelsFirst = true;
+                    else if (text == QStringLiteral("Show"))
+                        show = descendant;
+                }
+                if (labelsFirst && show)
+                    return show;
+            }
+            Q_UNUSED(list);
+            return static_cast<QQuickItem *>(nullptr);
+        };
+        QQuickItem *showFirst = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((showFirst = findShowFirst()) != nullptr,
+                                 3000);
+        clickItem(showFirst);
+        QTRY_VERIFY_WITH_TIMEOUT(!store->isHidden(first), 3000);
+        QVERIFY2(store->isHidden(second),
+                 "Show unhid a key other than the one it was pressed for");
+        QTRY_COMPARE_WITH_TIMEOUT(list->property("count").toInt(), 1, 3000);
+
+        store->show(second);
+        screen->setProperty("expandedOutlines", savedOutlines);
+        m_controller->showSettingsSection(QStringLiteral("appearance"));
+        QCoreApplication::processEvents();
+    }
+
     // Every wrapping paragraph in SettingsScreen.qml sets body leading. A
     // Label is body copy when it sets `wrapMode`, unless it opts out with
     // `maximumLineCount: 1`, a monospace font, or a `// not-body-copy:` marker
