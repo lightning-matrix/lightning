@@ -2493,7 +2493,9 @@ Rectangle {
                                         Layout.maximumWidth: 120
                                     }
                                     Label {
-                                        text: model.state === "failed"
+                                        text: model.state === "unresolved"
+                                              ? model.error
+                                              : model.state === "failed"
                                               ? (model.error || qsTr("Failed"))
                                               : (model.state === "dispatching"
                                                  ? qsTr("Sending…")
@@ -2509,7 +2511,8 @@ Rectangle {
                                         Layout.maximumWidth: 120
                                         HoverHandler { id: threadChipErrorHover }
                                         ToolTip.text: text
-                                        ToolTip.visible: model.state === "failed"
+                                        ToolTip.visible: (model.state === "failed"
+                                                          || model.state === "unresolved")
                                                          && threadChipErrorHover.hovered
                                         ToolTip.delay: 300
                                     }
@@ -2517,6 +2520,7 @@ Rectangle {
                                 IconButton {
                                     visible: model.state !== "dispatching"
                                              && model.state !== "sent"
+                                             && model.state !== "unresolved"
                                     implicitWidth: 20; implicitHeight: 20
                                     radius: AppTheme.radiusSm
                                     iconName: "edit_square"
@@ -2532,6 +2536,7 @@ Rectangle {
                                 IconButton {
                                     visible: model.isImage && model.state !== "dispatching"
                                              && model.state !== "sent"
+                                             && model.state !== "unresolved"
                                              && model.previewSource
                                              && (model.mime || "") !== "image/svg+xml"
                                     implicitWidth: 20; implicitHeight: 20
@@ -2546,6 +2551,7 @@ Rectangle {
                                     visible: model.spoilerAllowed === true
                                              && model.state !== "dispatching"
                                              && model.state !== "sent"
+                                             && model.state !== "unresolved"
                                     implicitWidth: 20; implicitHeight: 20
                                     radius: AppTheme.radiusSm
                                     iconName: "visibility_off"
@@ -4306,7 +4312,8 @@ Rectangle {
     function onThreadStickerPicked(image) {
         if (panel.threadPostBlocked) return
         app.stickers.sendToThread(pane.thread.roomId, pane.thread.rootEventId,
-                                  image)
+                                  image, pane.thread.replyToEventId)
+        pane.thread.cancelReply()
     }
 
     function applyThreadFormat(format) {

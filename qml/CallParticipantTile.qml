@@ -28,6 +28,7 @@ Item {
     property bool handRaised: false
     property string reactionEmoji: ""
     property string connectionQuality: ""
+    property string mediaBlockReason: ""
 
     property string mediaKind: "camera"
     property string cameraTrackKey: ""
@@ -99,6 +100,22 @@ Item {
     readonly property string _avatarName: root.displayName.length > 0
                                           ? root.displayName
                                           : root.userId
+    readonly property string _mediaBlockWarning: {
+        if (root.mediaBlockReason === "missing_key") {
+            return qsTr("Audio or video from %1 is blocked: their call key "
+                        + "hasn't reached this device.").arg(root._label)
+        }
+        if (root.mediaBlockReason === "authentication_failure") {
+            return qsTr("Audio or video from %1 can't be decrypted with the "
+                        + "key this device has.").arg(root._label)
+        }
+        if (root.mediaBlockReason === "device_trust_refused") {
+            return qsTr("Audio or video from %1 is blocked because their "
+                        + "device isn't trusted for this call.").arg(root._label)
+        }
+        return qsTr("Audio or video from %1 can't be decrypted and is being "
+                    + "dropped.").arg(root._label)
+    }
 
     readonly property bool _volumeOffered:
         !root.local && root.identity.length > 0
@@ -142,6 +159,8 @@ Item {
             parts.push(qsTr("Speaking"))
         if (root.connectionQuality === "poor")
             parts.push(qsTr("Poor connection"))
+        if (root.mediaBlockReason.length > 0)
+            parts.push(root._mediaBlockWarning)
         return parts.join(", ")
     }
     Accessible.focusable: true
@@ -327,6 +346,16 @@ Item {
             anchors.margins: root.compact ? 6 : 8
             spacing: 4
 
+            Loader {
+                active: root.mediaBlockReason.length > 0
+                visible: active
+                sourceComponent: CallTileBadge {
+                    objectName: "callTileMediaBlocked"
+                    iconName: "warning"
+                    tooltip: root._mediaBlockWarning
+                    tone: "danger"
+                }
+            }
             Loader {
                 active: root.connectionQuality === "poor"
                 visible: active
