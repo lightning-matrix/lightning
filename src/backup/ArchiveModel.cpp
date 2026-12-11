@@ -2,6 +2,7 @@
 
 #include "backup/ArchiveOpenController.h"
 
+#include <QPointer>
 #include <QVariantMap>
 
 namespace {
@@ -13,22 +14,23 @@ class ControllerBackend final : public ArchiveIndexBackend
 {
 public:
     explicit ControllerBackend(ArchiveOpenController *controller) : m_controller(controller) {}
-    QString generation() const override { return m_controller->generation(); }
-    QVariantList rooms() override { return m_controller->rooms(); }
-    QVariantMap coverage() override { return m_controller->coverage(); }
+    QString generation() const override { return m_controller ? m_controller->generation() : QString{}; }
+    QVariantList rooms() override { return m_controller ? m_controller->rooms() : QVariantList{}; }
+    QVariantMap coverage() override { return m_controller ? m_controller->coverage() : QVariantMap{}; }
     QVariantList page(qint64 roomOrdinal, qint64 offset, qint64 limit) override
     {
-        return m_controller->page(roomOrdinal, offset, limit);
+        return m_controller ? m_controller->page(roomOrdinal, offset, limit) : QVariantList{};
     }
     QVariantList search(const QString &query, qint64 offset, qint64 limit) override
     {
-        return m_controller->search(query, offset, limit);
+        return m_controller ? m_controller->search(query, offset, limit) : QVariantList{};
     }
-    QByteArray media(qint64 ordinal) override { return m_controller->media(ordinal); }
-    bool hasMedia(qint64 ordinal) override { return m_controller->hasMedia(ordinal); }
+    QByteArray media(qint64 ordinal) override { return m_controller ? m_controller->media(ordinal) : QByteArray{}; }
+    qint64 mediaSize(qint64 ordinal) override { return m_controller ? m_controller->mediaSize(ordinal) : -1; }
+    bool hasMedia(qint64 ordinal) override { return m_controller && m_controller->hasMedia(ordinal); }
 
 private:
-    ArchiveOpenController *m_controller;
+    QPointer<ArchiveOpenController> m_controller;
 };
 
 QVariant field(const QVariantMap &row, const char *key, const QVariant &fallback = {})
@@ -43,6 +45,9 @@ ArchiveModel::ArchiveModel(QObject *parent) : QAbstractListModel(parent) {}
 
 void ArchiveModel::setBackend(std::unique_ptr<ArchiveIndexBackend> backend)
 {
+    if (m_controller)
+        disconnect(m_controller, &ArchiveOpenController::changed, this,
+                   &ArchiveModel::syncGeneration);
     m_controller = nullptr;
     m_backend = std::move(backend);
     reload();
@@ -50,6 +55,9 @@ void ArchiveModel::setBackend(std::unique_ptr<ArchiveIndexBackend> backend)
 
 void ArchiveModel::setController(ArchiveOpenController *controller)
 {
+    if (m_controller)
+        disconnect(m_controller, &ArchiveOpenController::changed, this,
+                   &ArchiveModel::syncGeneration);
     m_controller = controller;
     m_backend = controller ? std::make_unique<ControllerBackend>(controller) : nullptr;
     if (m_controller) {
@@ -61,6 +69,8 @@ void ArchiveModel::setController(ArchiveOpenController *controller)
 
 void ArchiveModel::reload()
 {
+    const bool hadSearch = !m_searchQuery.isEmpty();
+    m_searchQuery.clear();
     beginResetModel();
     m_rows.clear();
     m_total = 0;
@@ -74,6 +84,8 @@ void ArchiveModel::reload()
     Q_EMIT roomsChanged();
     Q_EMIT coverageChanged();
     Q_EMIT currentRoomChanged();
+    if (hadSearch)
+        Q_EMIT searchQueryChanged();
     if (m_currentRoom >= 0 && m_backend)
         fetchIntoModel();
 }
@@ -83,8 +95,6 @@ void ArchiveModel::syncGeneration()
     const QString now = m_backend ? m_backend->generation() : QString{};
     if (now == m_generation)
         return;
-    m_searchQuery.clear();
-    Q_EMIT searchQueryChanged();
     reload();
 }
 
@@ -231,6 +241,8 @@ QHash<int, QByteArray> ArchiveModel::roleNames() const
 QByteArray ArchiveModel::mediaBytes(qint64 ordinal) const
 {
     if (!m_backend || ordinal < 0)
+        return {};
+    if (m_backend->mediaSize(ordinal) > kMaxMediaBytes)
         return {};
     QByteArray bytes = m_backend->media(ordinal);
     if (bytes.size() > kMaxMediaBytes)

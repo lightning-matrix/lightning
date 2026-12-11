@@ -971,6 +971,26 @@ pub unsafe extern "C" fn mx_rust_archive_has_media(handle: u64, ordinal: i64) ->
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn mx_rust_archive_media_size(handle: u64, ordinal: i64) -> i64 {
+    let arc = {
+        let guard = HANDLES.lock().unwrap();
+        guard.as_ref().and_then(|map| map.get(&handle)).cloned()
+    };
+    let Some(arc) = arc else { return -1 };
+    let guard = arc.lock().unwrap();
+    let Some(conn) = guard.conn.as_ref() else { return -1 };
+    conn.query_row(
+        "SELECT length(bytes) FROM media WHERE ordinal = ?1",
+        params![ordinal],
+        |r| r.get::<_, i64>(0),
+    )
+    .optional()
+    .ok()
+    .flatten()
+    .unwrap_or(-1)
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn mx_rust_archive_close(handle: u64) -> *mut c_char {
     let removed = {
         let mut guard = HANDLES.lock().unwrap();
@@ -1161,6 +1181,8 @@ mod tests {
         let media = unsafe { mx_rust_archive_media(handle, 0, &mut len) };
         assert!(!media.is_null() && len > 8);
         unsafe { mx_rust_archive_media_free(media, len) };
+        assert_eq!(unsafe { mx_rust_archive_media_size(handle, 0) }, len as i64);
+        assert_eq!(unsafe { mx_rust_archive_media_size(handle, 99) }, -1);
         assert!(unsafe { mx_rust_archive_media(handle, 99, &mut len) }.is_null());
         let raw = unsafe { mx_rust_archive_close(handle) };
         let text = unsafe { std::ffi::CStr::from_ptr(raw) }.to_string_lossy().into_owned();
