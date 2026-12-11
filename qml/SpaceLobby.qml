@@ -54,6 +54,7 @@ ColumnLayout {
 
     SpaceCommunityPanel {
         Layout.fillWidth: true
+        Layout.minimumWidth: 0
         manager: root.spacesSource
         sections: root.sections
         onOpenRoomRequested: roomId => root.openRoomRequested(roomId)

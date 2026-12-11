@@ -319,11 +319,13 @@ Item {
 
     struct Lobby {
         QStringList warnings;
+        std::unique_ptr<QObject> appStub;
         std::unique_ptr<QQmlEngine> engine;
         std::unique_ptr<QQuickWindow> window;
         std::unique_ptr<QObject> rootOwner;
         QQuickItem *root = nullptr;
         QQuickItem *lobby = nullptr;
+        QQuickItem *column = nullptr;
     };
 
     static QString lobbyFixture(bool subspaceCollapsed, bool withVoz = true)
@@ -454,6 +456,127 @@ Rectangle {
         }
         h.window->requestActivate();
         return QTest::qWaitForWindowExposed(h.window.get());
+    }
+
+    // SpaceLobby as TimelinePane hosts it: fillWidth in a centred ColumnLayout
+    // column (the Space home column), with the guide panel's manager granting
+    // edit/propose/review so every guide-header button is visible.
+    bool buildLobbyInColumn(Lobby &h, int windowWidth, int columnWidth)
+    {
+        h.engine = std::make_unique<QQmlEngine>();
+        connect(h.engine.get(), &QQmlEngine::warnings, this,
+                [&h](const QList<QQmlError> &errors) {
+                    for (const auto &e : errors)
+                        h.warnings << e.toString();
+                });
+        QQmlComponent stub(h.engine.get());
+        stub.setData(QByteArrayLiteral(R"(
+import QtQuick
+QtObject {
+    property QtObject spaces: QtObject {
+        property string activeSpaceId: "!s:x"
+        property string communityRoomId: "!s:x"
+        property bool communityBusy: false
+        property string communityMessage: ""
+        property var communityState: ({
+            guide: { welcome: "", rules: "", rooms: [], links: [] },
+            can_edit_guide: true, can_propose: true, can_review: true,
+            can_enable: true, proposals: [] })
+        property var communityReview: ({})
+        signal communityChanged()
+        function loadCommunity(id) {}
+        function communityAction(action, payload) {}
+        function invalidateCommunityReview() {}
+        function guideRooms(sections) { return [] }
+        function audiencePreview(rule, history, allowed) { return "" }
+        function spaceMembershipUncertain(id) { return false }
+    }
+}
+)"), QUrl(QStringLiteral("qrc:/lobbycolumn-appstub.qml")));
+        if (!stub.errors().isEmpty()) {
+            qWarning("%s", qPrintable(stub.errorString()));
+            return false;
+        }
+        h.appStub.reset(stub.create());
+        if (!h.appStub)
+            return false;
+        h.engine->rootContext()->setContextProperty(QStringLiteral("app"),
+                                                    h.appStub.get());
+        QQmlComponent component(h.engine.get());
+        const QString source = QStringLiteral(R"(
+import QtQuick
+import QtQuick.Layouts
+import MatrixClient
+Rectangle {
+    width: %1
+    height: 1100
+    color: AppTheme.background
+    ColumnLayout {
+        objectName: "narrowColumn"
+        x: (%1 - %2) / 2
+        y: 20
+        width: %2
+        height: 1000
+        SpaceLobby {
+            id: lobbyUnderTest
+            objectName: "lobbyUnderTest"
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            canManage: true
+            selectedIds: ({ "!general:x": true })
+            sections: %3
+        }
+    }
+}
+)").arg(windowWidth).arg(columnWidth).arg(lobbyFixture(false));
+        component.setData(source.toUtf8(),
+                          QUrl(QStringLiteral("qrc:/lobbycolumntest.qml")));
+        if (!component.errors().isEmpty()) {
+            qWarning("%s", qPrintable(component.errorString()));
+            return false;
+        }
+        h.rootOwner.reset(component.create());
+        h.root = qobject_cast<QQuickItem *>(h.rootOwner.get());
+        if (!h.root)
+            return false;
+        h.lobby = h.root->findChild<QQuickItem *>(
+            QStringLiteral("lobbyUnderTest"));
+        h.column = h.root->findChild<QQuickItem *>(
+            QStringLiteral("narrowColumn"));
+        if (!h.lobby || !h.column)
+            return false;
+        h.window = std::make_unique<QQuickWindow>();
+        h.window->resize(windowWidth, 1100);
+        h.root->setParentItem(h.window->contentItem());
+        h.window->show();
+        for (int i = 0; i < 4; ++i) {
+            QCoreApplication::processEvents();
+            h.lobby->polish();
+        }
+        h.window->requestActivate();
+        return QTest::qWaitForWindowExposed(h.window.get());
+    }
+
+    static QQuickItem *buttonByText(QQuickItem *item, const QString &text)
+    {
+        if (!item)
+            return nullptr;
+        bool isButton = false;
+        for (const QMetaObject *meta = item->metaObject(); meta;
+             meta = meta->superClassObject()) {
+            if (QByteArray(meta->className()).contains("AbstractButton")) {
+                isButton = true;
+                break;
+            }
+        }
+        if (isButton && item->isVisible()
+            && item->property("text").toString() == text)
+            return item;
+        for (QQuickItem *child : item->childItems()) {
+            if (QQuickItem *hit = buttonByText(child, text))
+                return hit;
+        }
+        return nullptr;
     }
 
     static void collect(QQuickItem *item, const QString &name,
@@ -1452,6 +1575,93 @@ true));
         QVERIFY2(qAbs(titleCentre - buttonCentre) < 1.5,
                  qPrintable(QStringLiteral("title centre %1, button centre %2")
                                 .arg(titleCentre).arg(buttonCentre)));
+    }
+
+    // At 760px and 640px windows the sidebars leave the Space column ~340px
+    // / ~260px: every guide-header and toolbar button must stay inside it at
+    // its full implicit width (wrapped, not shrunk or clipped at the edge).
+    void theLobbyToolbarsStayInsideANarrowColumn()
+    {
+        const QPair<int, int> cases[] = {{760, 340}, {640, 260}, {760, 600}};
+        for (const QPair<int, int> &c : cases) {
+            Lobby h;
+            QVERIFY2(buildLobbyInColumn(h, c.first, c.second),
+                     qPrintable(QStringLiteral("window %1 column %2 did not build")
+                                    .arg(c.first).arg(c.second)));
+            QTRY_COMPARE_WITH_TIMEOUT(h.column->width(), qreal(c.second), 2000);
+            QVERIFY2(h.lobby->width() <= c.second + 0.5,
+                     qPrintable(QStringLiteral("window %1: the lobby widened "
+                                               "the %2px column to %3px")
+                                    .arg(c.first).arg(c.second)
+                                    .arg(h.lobby->width())));
+            const qreal columnRight =
+                h.column->mapToScene(QPointF(h.column->width(), 0)).x();
+            const qreal columnLeft =
+                h.column->mapToScene(QPointF(0, 0)).x();
+            QList<QQuickItem *> buttons;
+            for (const char *name : {"spaceGuideEdit",
+                                     "spaceAnnouncementsOpen",
+                                     "spaceChildRemoveSelectedButton",
+                                     "spaceChildSuggestToggleButton"}) {
+                auto *button = h.lobby->findChild<QQuickItem *>(
+                    QStringLiteral(name));
+                QVERIFY2(button, name);
+                buttons.append(button);
+            }
+            auto *refresh = buttonByText(h.lobby, QStringLiteral("Refresh"));
+            QVERIFY2(refresh, "the guide Refresh button is missing");
+            buttons.append(refresh);
+            for (QQuickItem *button : buttons) {
+                QVERIFY2(button->isVisible(),
+                         qPrintable(button->objectName()));
+                QVERIFY2(button->width() >= button->implicitWidth() - 0.5,
+                         qPrintable(QStringLiteral("%1 is %2px in a %3px "
+                                                   "window: shrunk below its "
+                                                   "%4px label")
+                                        .arg(button->objectName().isEmpty()
+                                                 ? QStringLiteral("Refresh")
+                                                 : button->objectName())
+                                        .arg(button->width()).arg(c.first)
+                                        .arg(button->implicitWidth())));
+                const qreal right = button->mapToScene(
+                    QPointF(button->width(), 0)).x();
+                const qreal left = button->mapToScene(QPointF(0, 0)).x();
+                QVERIFY2(left >= columnLeft - 0.5 && right <= columnRight + 0.5,
+                         qPrintable(QStringLiteral("%1 spans scene x %2..%3, "
+                                                   "the %4px column at "
+                                                   "%5..%6 in a %7px window")
+                                        .arg(button->objectName().isEmpty()
+                                                 ? QStringLiteral("Refresh")
+                                                 : button->objectName())
+                                        .arg(left).arg(right).arg(c.second)
+                                        .arg(columnLeft).arg(columnRight)
+                                        .arg(c.first)));
+            }
+            if (c.second < 400) {
+                // Narrow: something must have wrapped onto a later row.
+                const qreal editTop = buttons.at(0)->mapToScene(QPointF()).y();
+                const qreal refreshTop = refresh->mapToScene(QPointF()).y();
+                const qreal removeTop = buttons.at(2)->mapToScene(QPointF()).y();
+                const qreal suggestTop = buttons.at(3)->mapToScene(QPointF()).y();
+                QVERIFY2(refreshTop > editTop || suggestTop > removeTop,
+                         "narrow column: no button wrapped to a second row");
+            } else {
+                // Wide: the guide header keeps its right-aligned single row.
+                QVERIFY2(qAbs(refresh->mapToScene(QPointF()).y()
+                              - buttons.at(0)->mapToScene(QPointF()).y()) < 1.5,
+                         "wide column: the guide buttons left the first row");
+                const qreal refreshRight = refresh->mapToScene(
+                    QPointF(refresh->width(), 0)).x();
+                QVERIFY2(qAbs(refreshRight - columnRight) < 1.5,
+                         qPrintable(QStringLiteral("wide column: Refresh "
+                                                   "ends at %1, column at %2")
+                                        .arg(refreshRight).arg(columnRight)));
+            }
+            for (const QString &w : h.warnings)
+                QVERIFY2(!w.contains(QStringLiteral("Binding loop"))
+                             && !w.contains(QStringLiteral("Unable to assign")),
+                         qPrintable(w));
+        }
     }
 
     void theLobbySectionsAndRowsDoNotOverlap()

@@ -7299,7 +7299,9 @@ Rectangle {
                     }
 
                     Flow {
+                        objectName: "spaceHomeButtonsFlow"
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         spacing: AppTheme.spacingS
                         AppButton {
                             objectName: "spaceCreateRoomButton"
@@ -7546,6 +7548,7 @@ Rectangle {
                     SpaceLobby {
                         id: spaceLobby
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         sections: spaceHome.lobbySections
                         canManage: spaceHome.canManageChildren
                         selectedIds: spaceHome.selectedChildIds

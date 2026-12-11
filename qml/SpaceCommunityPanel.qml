@@ -51,11 +51,41 @@ ColumnLayout {
         }
     }
 
-    RowLayout {
+    // A Flow, not a RowLayout: the buttons' minimum sum widened the lobby
+    // past the column in a narrow window, clipping Refresh at the edge.
+    Flow {
+        id: guideHeader
         Layout.fillWidth: true
-        Label { textFormat: Text.PlainText; text: qsTr("Start here"); color: AppTheme.textPrimary; font.bold: true }
-        Item { Layout.fillWidth: true }
+        Layout.minimumWidth: 0
+        spacing: AppTheme.spacing8
+        readonly property real othersWidth: {
+            var w = 0
+            var n = 0
+            for (var i = 0; i < children.length; ++i) {
+                var c = children[i]
+                if (c === guideHeaderGap || !c.visible)
+                    continue
+                w += c.width
+                ++n
+            }
+            return w + Math.max(0, n - 1) * spacing
+        }
+        readonly property real rowHeight: Math.max(editGuideButton.implicitHeight,
+                                                   announcementsButton.implicitHeight,
+                                                   refreshButton.implicitHeight)
+        Label {
+            textFormat: Text.PlainText; text: qsTr("Start here"); color: AppTheme.textPrimary; font.bold: true
+            height: guideHeader.rowHeight
+            verticalAlignment: Text.AlignVCenter
+        }
+        Item {
+            id: guideHeaderGap
+            height: 1
+            width: Math.max(0, guideHeader.width - guideHeader.othersWidth
+                               - guideHeader.spacing)
+        }
         AppButton {
+            id: editGuideButton
             objectName: "spaceGuideEdit"
             text: qsTr("Edit guide")
             visible: root.community.can_edit_guide === true
@@ -69,6 +99,7 @@ ColumnLayout {
             }
         }
         AppButton {
+            id: announcementsButton
             objectName: "spaceAnnouncementsOpen"
             text: qsTr("Announcements")
             visible: root.community.can_propose === true || root.community.can_review === true
@@ -80,6 +111,8 @@ ColumnLayout {
             }
         }
         AppButton {
+            id: refreshButton
+            objectName: "spaceGuideRefresh"
             text: qsTr("Refresh")
             enabled: !root.busy
             onClicked: root.manager.loadCommunity(root.roomId)
