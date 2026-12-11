@@ -102,6 +102,28 @@ Choice, frozen before B implementation cards:
   frozen here as specified; B's live claims stay NOT TESTED until the
   pj-bak-23 protocol runs on a real exported archive.
 
+## Stage B live verification (pj-bak-23)
+
+Status: **NOT TESTED** on every row below. This chain implements and
+unit-tests the format, sinks, controller, dialog and viewer; it performs no
+live runs, so no live claim is made. Each row names the exact observation a
+live run must produce (with client/server/binary versions and SHA recorded)
+before the row may be called PASS:
+
+| Check | Required live observation | Result |
+|---|---|---|
+| Export from real history | Disposable account with replies/edits/redactions/UTDs and known audio/image/video fixtures; export selected range with media off and on; manifest coverage matches what the server still had | NOT TESTED |
+| Offline open | Copy the file to a clean profile with no signed-in account, network denied with a counter/trace proving zero requests; room list, search, relations and included media render; no composer/trust/autoplay controls | NOT TESTED |
+| Omissions truthful | Unavailable-history and unavailable-media controls show as recorded gaps/omissions, never as repaired content; unrelated rooms absent | NOT TESTED |
+| Failure safety | Wrong passphrase, tampered file and cancel mid-export preserve all accounts and leave no plaintext scratch (sentinel scan included) | NOT TESTED |
+| GUI pass | Keyboard-only flow, focus return on close, RTL, 200% text, narrow window, in the packaged build | NOT TESTED |
+| Resources | RAM/CPU/latency and cleanup measured per supported package on a huge-history fixture; formats without a codec in the package stay NOT TESTED for that format | NOT TESTED |
+
+Automated evidence behind this table (same-SHA suites, not live substitutes):
+`archive` Rust tests (codec + `archiveindex`), `archive-coverage`,
+`archive-history-sink`, `archive-media-sink`, `archive-export-controller`,
+`archive-export-qml`, `archive-model`, `archive-viewer-qml`, `localization`.
+
 Threat-to-test mapping (each row is owned by the named card's suite):
 
 | Threat | Proof |
