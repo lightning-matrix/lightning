@@ -155,7 +155,7 @@ fn apply_key(conn: &Connection, key: &[u8]) -> Result<(), ArchiveError> {
         .optional()
         .ok()
         .flatten()
-        .filter(|v| !v.trim().is_empty());
+        .filter(|v: &String| !v.trim().is_empty());
     if version.is_none() {
         return Err(ArchiveError::Unsupported);
     }
@@ -538,7 +538,7 @@ fn open_index_keyed(
                 return Err(ArchiveError::Invalid);
             }
             first = false;
-            let declared = entry.header().size();
+            let declared = entry.header().size().map_err(|_| ArchiveError::Invalid)?;
             if declared > kind_cap(kind) {
                 return Err(ArchiveError::Invalid);
             }

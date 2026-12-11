@@ -67,7 +67,7 @@ public:
 
 Q_SIGNALS:
     void changed();
-    void opened();
+    void archiveOpened();
     void failed(const QString &error);
     void openCancelled();
 

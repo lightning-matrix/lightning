@@ -212,7 +212,7 @@ void ArchiveOpenController::finishOpen(const std::shared_ptr<ArchiveOpenJob> &jo
     }
 #endif
     Q_EMIT changed();
-    Q_EMIT opened();
+    Q_EMIT archiveOpened();
 }
 
 void ArchiveOpenController::cancelOpen()

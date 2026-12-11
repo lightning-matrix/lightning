@@ -180,7 +180,7 @@ class ArchiveViewerQmlTest : public QObject
             [](const QString &, const QString &, const std::shared_ptr<std::atomic_bool> &) {
                 return true;
             });
-        QSignalSpy opened(app->archiveOpen(), &ArchiveOpenController::opened);
+        QSignalSpy opened(app->archiveOpen(), &ArchiveOpenController::archiveOpened);
         app->archiveOpen()->openArchive(QStringLiteral("/fixture.age"), QStringLiteral("pw"));
         QVERIFY(opened.wait(10000));
 
