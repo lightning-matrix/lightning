@@ -4593,7 +4593,8 @@ void RustSdkMatrixClient::sendSticker(const QString &roomId,
                                       const QString &rootId,
                                       const QString &url, const QString &body,
                                       const QString &mimetype, quint64 width,
-                                      quint64 height, quint64 size)
+                                      quint64 height, quint64 size,
+                                      const QString &replyToEventId)
 {
     if (!m_loggedIn || !m_rustHandle || roomId.isEmpty() || url.isEmpty())
         return;
@@ -4602,9 +4603,11 @@ void RustSdkMatrixClient::sendSticker(const QString &roomId,
     const QByteArray mxc = url.toUtf8();
     const QByteArray alt = body.toUtf8();
     const QByteArray mime = mimetype.toUtf8();
+    const QByteArray reply = replyToEventId.toUtf8();
     const QString result = takeRustString(mx_rust_stickers_send(
         m_rustHandle, room.constData(), root.constData(), mxc.constData(),
-        alt.constData(), mime.constData(), width, height, size));
+        alt.constData(), mime.constData(), width, height, size,
+        reply.constData()));
     if (!result.isEmpty()) {
         qCWarning(lcRust) << "sticker send rejected";
         Q_EMIT errorOccurred(tr("The sticker could not be sent."));
@@ -7172,12 +7175,19 @@ void RustSdkMatrixClient::handleOutboxUpdate(const QJsonObject &event,
                       row.value(QStringLiteral("preview")).toString());
         parsed.insert(QStringLiteral("state"),
                       row.value(QStringLiteral("state")).toString());
+        parsed.insert(QStringLiteral("progressRestarted"),
+                      row.value(QStringLiteral("progress_restarted"))
+                          .toBool());
         parsed.insert(QStringLiteral("retryable"),
                       row.value(QStringLiteral("retryable")).toBool());
         parsed.insert(QStringLiteral("cancelable"),
                       row.value(QStringLiteral("cancelable")).toBool());
         parsed.insert(QStringLiteral("errorCategory"),
                       row.value(QStringLiteral("error_category")).toString());
+        parsed.insert(QStringLiteral("retryAfterMs"),
+                      static_cast<qint64>(
+                          row.value(QStringLiteral("retry_after_ms"))
+                              .toDouble(0)));
         const QJsonObject attachment =
             row.value(QStringLiteral("attachment")).toObject();
         if (!attachment.isEmpty()) {
@@ -13820,6 +13830,15 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
             event.value(QStringLiteral("key")).toString());
         return true;
     }
+    if (type == QLatin1String("rtc_media_key_trust_refused")) {
+        Q_EMIT rtcMediaKeyTrustRefused(
+            event.value(QStringLiteral("room_id")).toString(),
+            static_cast<quint64>(
+                event.value(QStringLiteral("call_generation")).toDouble()),
+            event.value(QStringLiteral("sender")).toString(),
+            event.value(QStringLiteral("device_id")).toString());
+        return true;
+    }
     if (type == QLatin1String("rtc_key_discarded")) {
         static QHash<QString, qint64> lastSaid;
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
@@ -13835,10 +13854,7 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
         if (due && (lastSaid.size() < 256 || said != lastSaid.cend())) {
             lastSaid.insert(subject, now);
             qCWarning(lcRust)
-                << "call diagnosis: a media key from" << sender
-                << "was DISCARDED before it could be installed —" << reason
-                << ". Their audio and video will be dropped for want of a "
-                   "key until this is resolved.";
+                << "call diagnosis: to-device event discarded —" << reason;
         }
         return true;
     }
