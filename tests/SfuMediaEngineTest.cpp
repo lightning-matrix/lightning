@@ -977,7 +977,8 @@ class DecryptProbeRig
 {
 public:
     DecryptProbeRig(SfuMediaEngine &engine, const QString &streamId,
-                    bool video = false, const QString &videoCodec = QString())
+                    bool video = false, const QString &videoCodec = QString(),
+                    const QString &trackId = QString())
     {
         m_pipeline = gst_pipeline_new(nullptr);
         m_src = gst_element_factory_make("appsrc", nullptr);
@@ -990,7 +991,8 @@ public:
         if (!gst_element_link(m_src, sink))
             return;
         GstPad *srcPad = gst_element_get_static_pad(m_src, "src");
-        engine.installDecryptProbeForTest(srcPad, video, streamId, videoCodec);
+        engine.installDecryptProbeForTest(srcPad, video, streamId, videoCodec,
+                                          trackId);
         GstPad *sinkPad = gst_element_get_static_pad(sink, "sink");
         m_passed = new std::atomic<int>(0);
         gst_pad_add_probe(
@@ -3435,9 +3437,126 @@ true,-1, fds[0]);
                  "the badge was raised without naming a stream, so no tile "
                  "can carry it");
         QCOMPARE(raised.at(1).toString(), QStringLiteral("no_key"));
+        QCOMPARE(raised.at(2).toULongLong(),
+                 receiver.sessionGeneration());
 
         sender.stop();
         receiver.stop();
+    }
+
+    void anInstalledOlderKeyReportsTheMissingIndexAsNoKey()
+    {
+        SfuMediaEngine engine;
+        const QString stream = QStringLiteral("PA_old_key");
+        const QByteArray key(16, 'e');
+        engine.setEncryptionRequired(true);
+        engine.setInboundKey(stream, 0, key);
+
+        CallFrameCryptor sender;
+        QVERIFY(sender.setKey(3, key));
+        sender.setCurrentKeyIndex(3);
+
+        QSignalSpy blocked(&engine, &SfuMediaEngine::remoteMediaBlocked);
+        QVERIFY(blocked.isValid());
+        DecryptProbeRig rig(engine, stream);
+        QVERIFY(rig.ok());
+        for (int i = 0; i < 60; ++i) {
+            rig.push(sender.encryptFrame(
+                QByteArray("\x01") + QByteArray(40, char('a' + i % 20)),
+                CallFrameCryptor::FrameKind::Audio, 9,
+                static_cast<quint32>(960 * i)));
+        }
+        QVERIFY(rig.drain());
+
+        QTRY_VERIFY_WITH_TIMEOUT(blocked.count() > 0, 3000);
+        const QList<QVariant> raised = blocked.last();
+        QCOMPARE(raised.at(0).toString(), stream);
+        QCOMPARE(raised.at(1).toString(), QStringLiteral("no_key"));
+    }
+
+    void aBlockedTrackCarriesItsProbeIdentity()
+    {
+        SfuMediaEngine engine;
+        const QString stream = QStringLiteral("PA_two_tracks");
+        engine.setEncryptionRequired(true);
+
+        QSignalSpy blocked(&engine, &SfuMediaEngine::remoteMediaBlocked);
+        QVERIFY(blocked.isValid());
+        DecryptProbeRig audio(engine, stream, false, QString(),
+                              QStringLiteral("mid-audio"));
+        DecryptProbeRig video(engine, stream, false, QString(),
+                              QStringLiteral("mid-video"));
+        QVERIFY(audio.ok());
+        QVERIFY(video.ok());
+        for (int i = 0; i < 60; ++i) {
+            const QByteArray frame = QByteArray("\x01")
+                + QByteArray(40, char('a' + i % 20));
+            audio.push(frame);
+            video.push(frame);
+        }
+        QVERIFY(audio.drain());
+        QVERIFY(video.drain());
+
+        QTRY_VERIFY_WITH_TIMEOUT(blocked.count() > 0, 3000);
+        QSet<QString> tracks;
+        QSet<QString> reasons;
+        QSet<quint64> probes;
+        for (const QList<QVariant> &call : blocked) {
+            if (call.at(1).toString().isEmpty())
+                continue;
+            tracks.insert(call.at(3).toString());
+            reasons.insert(call.at(1).toString());
+            if (call.size() > 4)
+                probes.insert(call.at(4).toULongLong());
+        }
+        QVERIFY2(tracks.contains(QStringLiteral("mid-audio")),
+                 qPrintable(tracks.values().join(QLatin1Char(','))));
+        QVERIFY2(tracks.contains(QStringLiteral("mid-video")),
+                 qPrintable(tracks.values().join(QLatin1Char(','))));
+        QCOMPARE(reasons, QSet<QString>({QStringLiteral("no_key")}));
+        QCOMPARE(probes.size(), 2);
+    }
+
+    void aChangedReasonOnABlockedProbeIsAnnouncedOnce()
+    {
+        SfuMediaEngine engine;
+        const QString stream = QStringLiteral("PA_reason_change");
+        const QByteArray key(16, 'e');
+        engine.setEncryptionRequired(true);
+        engine.setInboundKey(stream, 0, key);
+
+        CallFrameCryptor sender;
+        QVERIFY(sender.setKey(3, key));
+        sender.setCurrentKeyIndex(3);
+        QSignalSpy blocked(&engine, &SfuMediaEngine::remoteMediaBlocked);
+        QVERIFY(blocked.isValid());
+        DecryptProbeRig rig(engine, stream, false, QString(),
+                            QStringLiteral("mid-audio"));
+        QVERIFY(rig.ok());
+        const auto push = [&sender, &rig](int from, int count) {
+            for (int i = 0; i < count; ++i) {
+                rig.push(sender.encryptFrame(
+                    QByteArray("\x01") + QByteArray(40, char('a' + i % 20)),
+                    CallFrameCryptor::FrameKind::Audio, 9,
+                    static_cast<quint32>(960 * (from + i))));
+            }
+        };
+        push(0, 60);
+        QTRY_VERIFY_WITH_TIMEOUT(blocked.count() > 0, 3000);
+        QCOMPARE(blocked.last().at(1).toString(), QStringLiteral("no_key"));
+
+        const QByteArray wrong(16, 'w');
+        engine.setInboundKey(stream, 3, wrong);
+        push(60, 60);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            blocked.last().at(1).toString()
+                == QStringLiteral("authentication_failure"),
+            3000);
+        const int afterChange = blocked.count();
+        push(120, 20);
+        QTest::qWait(200);
+        QCOMPARE(blocked.count(), afterChange);
+        QVERIFY(rig.drain());
     }
 
     void aPeerEncryptingIntoACallWeBelieveIsClearIsReported()
@@ -11279,7 +11398,7 @@ true);
             QVERIFY(failing.drain());
             QTRY_VERIFY_WITH_TIMEOUT(control.count() > 0, 2000);
             QCOMPARE(control.first().at(1).toString(),
-                     QStringLiteral("undecryptable"));
+                     QStringLiteral("unknown"));
         }
 
         rig.finish();
