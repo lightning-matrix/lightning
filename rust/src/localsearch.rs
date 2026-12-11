@@ -745,6 +745,15 @@ impl SearchIndex {
         Self::from_connection(conn)
     }
 
+    #[cfg(test)]
+    pub(crate) fn checkpoint_for_test(&self) {
+        let busy: i64 = self
+            .conn
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))
+            .expect("search fixture checkpoint");
+        assert_eq!(busy, 0, "search fixture checkpoint must finish");
+    }
+
     fn from_connection(conn: Connection) -> Result<Self, String> {
         let index = Self {
             conn,
@@ -4382,6 +4391,54 @@ mod search_key_tests {
             assert!(!file.starts_with(SQLITE_HEADER), "replacement is plaintext SQLite");
             assert!(!contains(&file, sentinel), "old plaintext survived in the keyed index");
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn store_at_rest_cleanup_removes_every_plaintext_sidecar() {
+        let dir = scratch("cleanup-sidecars");
+        let path = dir.join(INDEX_FILE);
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            std::fs::write(dir.join(format!("{INDEX_FILE}{suffix}")), b"plaintext sidecar")
+                .unwrap();
+        }
+        remove_db_files(&path).expect("the disposable index cleanup runs");
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            assert!(
+                !dir.join(format!("{INDEX_FILE}{suffix}")).exists(),
+                "the plaintext sidecar {suffix:?} survived the cleanup"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn store_at_rest_removes_a_stray_plaintext_journal() {
+        if !enabled() {
+            return;
+        }
+        let dir = scratch("stray-journal");
+        {
+            let ix = SearchIndex::open_in(&dir).unwrap();
+            add(&ix, "$old", "plaintext body replaced by the keyed index");
+        }
+        let sentinel = b"SEARCH-PLAINTEXT-JOURNAL-SENTINEL-8d2a";
+        let journal = dir.join(format!("{INDEX_FILE}-journal"));
+        std::fs::write(&journal, sentinel).unwrap();
+        assert!(
+            search_files(&dir).iter().any(|file| contains(file, sentinel)),
+            "the plaintext journal control does not expose its sentinel"
+        );
+
+        let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x81)), true).unwrap();
+        add(&ix, "$new", "keyed body");
+        drop(ix);
+
+        assert!(!journal.exists(), "a stray plaintext journal survived the keyed replacement");
+        assert!(
+            !search_files(&dir).iter().any(|file| contains(file, sentinel)),
+            "plaintext from the old journal survived in the keyed index"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
