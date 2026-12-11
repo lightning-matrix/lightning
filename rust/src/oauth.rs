@@ -342,6 +342,7 @@ pub unsafe extern "C" fn mx_rust_oauth_discover(
                 let client = match crate::build_memory_client(&homeserver, &route_of).await {
                     Ok(client) => client,
                     Err(err) => {
+                        let route_failure = crate::route::failure_kind(&route_of, &err);
                         enqueue(
                             &events,
                             json!({
@@ -351,13 +352,18 @@ pub unsafe extern "C" fn mx_rust_oauth_discover(
                                 "password": false,
                                 "sso": false,
                                 "error": err,
+                                "route_failure": route_failure,
                             }),
                         );
                         return;
                     }
                 };
 
-                let metadata = client.oauth().server_metadata().await.ok();
+                let (metadata, metadata_error) =
+                    match client.oauth().server_metadata().await {
+                        Ok(metadata) => (Some(metadata), None),
+                        Err(err) => (None, Some(err.to_string())),
+                    };
                 let oauth_supported = metadata.is_some();
                 let oauth_can_create = metadata.as_ref().is_some_and(|m| {
                     m.prompt_values_supported
@@ -371,20 +377,32 @@ pub unsafe extern "C" fn mx_rust_oauth_discover(
                     .map(|uri| uri.to_string())
                     .unwrap_or_default();
 
-                let (password, sso) = match client.matrix_auth().get_login_types().await {
-                    Ok(response) => {
-                        let mut password = false;
-                        let mut sso = false;
-                        for flow in &response.flows {
-                            match flow {
-                                LoginType::Password(_) => password = true,
-                                LoginType::Sso(_) => sso = true,
-                                _ => {}
+                let (password, sso, login_types_error) =
+                    match client.matrix_auth().get_login_types().await {
+                        Ok(response) => {
+                            let mut password = false;
+                            let mut sso = false;
+                            for flow in &response.flows {
+                                match flow {
+                                    LoginType::Password(_) => password = true,
+                                    LoginType::Sso(_) => sso = true,
+                                    _ => {}
+                                }
                             }
+                            (password, sso, None)
                         }
-                        (password, sso)
+                        Err(err) => (false, false, Some(err.to_string())),
+                    };
+
+                // Both probes failing means the server could not be reached
+                // at all: say so (error non-null) and name the proxy leg.
+                let (error, route_failure) = match (&metadata_error, &login_types_error) {
+                    (Some(metadata_err), Some(login_err)) => {
+                        let detail = format!("{metadata_err}; {login_err}");
+                        let kind = crate::route::failure_kind(&route_of, &detail);
+                        (serde_json::Value::String(detail), kind)
                     }
-                    Err(_) => (false, false),
+                    _ => (serde_json::Value::Null, None),
                 };
 
                 enqueue(
@@ -398,7 +416,8 @@ pub unsafe extern "C" fn mx_rust_oauth_discover(
                         "resolved_homeserver": client.homeserver().to_string(),
                         "oauth_can_create": oauth_can_create,
                         "account_management_uri": account_management_uri,
-                        "error": serde_json::Value::Null,
+                        "error": error,
+                        "route_failure": route_failure,
                     }),
                 );
             });
@@ -440,10 +459,12 @@ pub unsafe extern "C" fn mx_rust_oauth_begin(
                 let client = match crate::build_memory_client(&homeserver, &route_of).await {
                     Ok(client) => client,
                     Err(err) => {
+                        let reason = crate::route::failure_kind(&route_of, &err)
+                            .unwrap_or("client_build_failed");
                         enqueue(&events, json!({
                             "type": "oauth_failed",
                             "stage": "begin",
-                            "reason": "client_build_failed",
+                            "reason": reason,
                             "message": err,
                         }));
                         return;
@@ -519,13 +540,16 @@ pub unsafe extern "C" fn mx_rust_oauth_begin(
                         );
                     }
                     Err(err) => {
+                        let reason = crate::route::failure_kind(&route_of, &err.to_string())
+                            .map(str::to_owned)
+                            .unwrap_or_else(|| oauth_failure_reason(&err));
                         drop(client);
                         enqueue(
                             &events,
                             json!({
                                 "type": "oauth_failed",
                                 "stage": "begin",
-                                "reason": oauth_failure_reason(&err),
+                                "reason": reason,
                                 "message": format_matrix_error(
                                     "Matrix OAuth authorization request failed", err),
                             }),
@@ -557,6 +581,7 @@ pub unsafe extern "C" fn mx_rust_oauth_finish(
         let state_slot = Arc::clone(&bridge.oauth_state);
         let events = Arc::clone(&bridge.events);
         let shared_runtime = Arc::clone(&bridge.runtime);
+        let route_of = crate::route::key_for(ptr as usize, &bridge.store_path);
         crate::spawn_session_thread(None, move || {
             let runtime_events = Arc::clone(&events);
             run_async_on(shared_runtime, runtime_events, "oauth_finish", async move {
@@ -577,7 +602,9 @@ pub unsafe extern "C" fn mx_rust_oauth_finish(
                 };
 
                 if let Err(err) = client.oauth().finish_login(callback_url.into()).await {
-                    let reason = sdk_failure_reason(&err);
+                    let reason = crate::route::failure_kind(&route_of, &err.to_string())
+                        .map(str::to_owned)
+                        .unwrap_or_else(|| sdk_failure_reason(&err));
                     drop(client);
                     if let Ok(mut guard) = state_slot.lock() {
                         *guard = None;

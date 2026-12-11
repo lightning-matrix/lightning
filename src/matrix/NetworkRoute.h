@@ -10,6 +10,9 @@ class SettingsManager;
 namespace matrix::network_route {
 
 inline constexpr char kSecretName[] = "networkRoutePassword";
+// Secret-store owner for the sign-in screen's pending route password: no
+// account exists yet, so it cannot sit under a user id.
+inline constexpr char kPendingSecretUserId[] = "@pending-network-route:pending.invalid";
 
 enum class Kind { None, Http, Socks5 };
 
@@ -47,6 +50,17 @@ QByteArray rustJson(const SettingsManager *settings, const SecretStore *store,
 
 QByteArray rustJsonForSignIn(const SettingsManager *settings, const SecretStore *store,
                              const QString &homeserver, const QString &userId = {});
+
+// The route chosen before sign-in (the login screen's editor). Kept as the
+// pending default across failed or cancelled attempts; adoptPending moves
+// it, password included, onto the account a successful sign-in created.
+Route loadPending(const SettingsManager *settings);
+bool pendingConfigured(const SettingsManager *settings);
+QString savePending(SettingsManager *settings, SecretStore *store, const Route &route,
+                    PasswordChange change, const QString &password);
+QVariantMap pendingSummary(const SettingsManager *settings, const SecretStore *store);
+QByteArray rustJsonPending(const SettingsManager *settings, const SecretStore *store);
+bool adoptPending(SettingsManager *settings, SecretStore *store, const QString &userId);
 
 QString serverKey(const QString &homeserverOrServerName);
 

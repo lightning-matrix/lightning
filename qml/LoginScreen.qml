@@ -76,6 +76,7 @@ Item {
                                              || homeserverField.activeFocus
                                              || editingServer
     property bool advanceWhenServerAnswers: false
+    property bool networkRouteShown: false
 
     function choosePassword(chosen) {
         root.passwordChosenFor = chosen ? app.auth.discoveredHomeserver : ""
@@ -694,6 +695,19 @@ Item {
                                         if (statusLine.problem === "unsupported")
                                             return qsTr("This server has no sign-in method "
                                                         + "Lightning supports.")
+                                        if (statusLine.problem === "proxy_unreachable")
+                                            return qsTr("Can't reach the proxy. Check that "
+                                                        + "the proxy is running and its "
+                                                        + "address and port are right.")
+                                        if (statusLine.problem === "proxy_auth_failed")
+                                            return qsTr("The proxy refused its user name "
+                                                        + "or password.")
+                                        if (statusLine.problem === "route_unavailable")
+                                            return qsTr("This sign-in's proxy can't be used, "
+                                                        + "so Lightning did not connect directly.")
+                                        if (statusLine.problem === "server_unreachable_via_proxy")
+                                            return qsTr("Can't reach the server through the "
+                                                        + "proxy. Check the server address.")
                                         return qsTr("Can't reach this server. Check the address.")
                                     default:
                                         return qsTr("Where your account is, like matrix.org")
@@ -711,11 +725,40 @@ Item {
                 AppButton {
                     objectName: "serverRetryButton"
                     visible: app.auth.discoveryState === "failed"
-                             && app.auth.discoveryProblem === "unreachable"
+                             && (app.auth.discoveryProblem === "unreachable"
+                                 || app.auth.discoveryProblem === "proxy_unreachable"
+                                 || app.auth.discoveryProblem === "proxy_auth_failed"
+                                 || app.auth.discoveryProblem === "server_unreachable_via_proxy"
+                                 || app.auth.discoveryProblem === "route_unavailable")
                     kind: "secondary"
                     text: qsTr("Try again")
                     Layout.fillWidth: true
                     onClicked: app.auth.discoverAuthMethods(homeserverField.text)
+                }
+
+                AppButton {
+                    id: networkRouteToggleButton
+                    objectName: "loginNetworkRouteButton"
+                    kind: "ghost"
+                    size: "sm"
+                    minWidth: 0
+                    Layout.alignment: Qt.AlignHCenter
+                    visible: !app.auth.browserLoginInProgress
+                    enabled: !app.auth.isLoggingIn
+                    text: qsTr("Network / proxy")
+                    Accessible.name: qsTr("Network and proxy settings for this sign-in")
+                    onClicked: root.networkRouteShown = !root.networkRouteShown
+                }
+                NetworkRouteSettings {
+                    objectName: "loginNetworkRouteSettings"
+                    pendingMode: true
+                    enabled: !app.auth.isLoggingIn
+                    visible: root.networkRouteShown && !app.auth.browserLoginInProgress
+                    Layout.fillWidth: true
+                    onPendingSaved: {
+                        if (homeserverField.text.trim().length > 0)
+                            app.auth.discoverAuthMethods(homeserverField.text, true)
+                    }
                 }
 
                 AppButton {

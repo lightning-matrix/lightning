@@ -1,5 +1,6 @@
 
 #include "auth/OAuthCallbackServer.h"
+#include "matrix/NetworkRoute.h"
 #include "matrix/RustSdkMatrixClient.h"
 #include "app/AppController.h"
 #include "app/SettingsManager.h"
@@ -399,6 +400,61 @@ private Q_SLOTS:
         QCOMPARE(settings.accountRecord(homeserver.loginUserId)
                      .value(QStringLiteral("deviceId")).toString(),
                  homeserver.loginDeviceId);
+    }
+
+    // The first browser sign-in leaves its adopted Rust handle alive. A
+    // pending route configured afterwards must route a second browser
+    // sign-in for the same account and device even though building its
+    // handle releases the first: the release must not eat the pending flag.
+    void aSecondBrowserSignInIsRoutedThroughThePendingProxyLeftByTheFirst()
+    {
+        DiscoveryHomeserver homeserver;
+        homeserver.loginUserId = QStringLiteral("@sso-routed:example.org");
+        const quint16 port = homeserver.listen();
+        QVERIFY(port != 0);
+        const QString hs = QStringLiteral("http://127.0.0.1:%1").arg(port);
+
+        InMemorySecretStore secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        RustSdkMatrixClient client(&settings);
+        QSignalSpy urlReady(&client, &MatrixClient::ssoBrowserUrlReady);
+        QSignalSpy succeeded(&client, &MatrixClient::loginSucceeded);
+        QSignalSpy failed(&client, &MatrixClient::loginFailed);
+
+        client.beginSsoLogin(hs, QString());
+        QTRY_VERIFY_WITH_TIMEOUT(!urlReady.isEmpty(), 30000);
+        const QUrl ssoUrl(urlReady.first().at(0).toString());
+        const QString redirect =
+            QUrlQuery(ssoUrl).queryItemValue(QStringLiteral("redirectUrl"),
+                                              QUrl::FullyDecoded);
+        QVERIFY(!redirect.isEmpty());
+        QVERIFY(deliverCallback(redirect, QStringLiteral("?loginToken=tok-one")));
+        QTRY_VERIFY_WITH_TIMEOUT(!failed.isEmpty() || !succeeded.isEmpty(), 30000);
+        QCOMPARE(failed.count(), 0);
+        QCOMPARE(succeeded.count(), 1);
+
+        QTcpServer probe;
+        QVERIFY(probe.listen(QHostAddress::LocalHost, 0));
+        const quint16 deadPort = probe.serverPort();
+        probe.close();
+        matrix::network_route::Route pending;
+        pending.kind = matrix::network_route::Kind::Http;
+        pending.host = QStringLiteral("127.0.0.1");
+        pending.port = deadPort;
+        QCOMPARE(matrix::network_route::savePending(
+                     &settings, &secrets, pending,
+                     matrix::network_route::PasswordChange::Keep, {}),
+                 QString());
+
+        QVERIFY(client.ensureOAuthBootstrapHandle(hs));
+        client.m_ssoHomeserver = hs;
+        client.completeSsoLogin(homeserver.loginUserId, homeserver.loginDeviceId,
+                                QStringLiteral("sso-access"),
+                                QStringLiteral("sso-refresh"));
+        QVERIFY2(client.networkRouteActive(),
+                 "the second browser sign-in's handle was built without the pending route");
+        QTRY_VERIFY_WITH_TIMEOUT(!failed.isEmpty() || succeeded.count() >= 2, 30000);
     }
 
     void anExpiredSsoLoginTokenFailsAndSavesNothing()

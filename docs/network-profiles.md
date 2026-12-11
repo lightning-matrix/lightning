@@ -220,9 +220,16 @@ they are not account traffic, and the Settings text says they use the system's
 network settings.
 
 **Known limits of v1 (documented, not hidden).**
-* **A new account's first sign-in is direct; signing a routed account in
-  again is not.** A route belongs to a saved account, and a new account has no
-  record until its first sign-in succeeds. Store-less sign-in handles (the
+* **A new account's first sign-in uses the sign-in screen's pending route.**
+  The login screen's Network / proxy editor edits a pending route (record in
+  `pendingNetworkRoute/*`, password in the keyring under
+  `@pending-network-route:pending.invalid`) that every sign-in handle is
+  built with: discovery, the homeserver check, OAuth/SSO metadata and token
+  exchange, password login and the first sync. The browser page itself still
+  uses the browser's own network settings, and the editor says so. A failed
+  or cancelled attempt keeps the pending route; a successful sign-in adopts
+  it as the account's record (`adoptPending`) and clears the pending copy.
+  Store-less sign-in handles (the
   OAuth/SSO bootstrap, the SSO provider probe, the whoami adoption probe, a
   refused sign-in's revocation) get a route of their own (`route::key_for`
   keys a store-less handle by itself): by account when the account is known
