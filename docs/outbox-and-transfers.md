@@ -233,9 +233,8 @@ unimplemented UI:
   reports bytes of the current whole-body attempt. A reset progress value means
   a new attempt, not a resumed offset.
 
-A retry can reuse the SDK queue job and its logical transaction, or repeat a
-direct send as a new transaction, but neither direction can continue from a
-byte offset with the current SDK or wire calls.
+A retry reuses the SDK queue job and its logical transaction, but neither
+direction can continue from a byte offset with the current SDK or wire calls.
 
 ### Download restart
 
