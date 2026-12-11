@@ -8,9 +8,6 @@
 #include "media/SharedPlaybackController.h"
 #include "media/SharedPlaybackPlayer.h"
 #include "storage/InMemorySecretStore.h"
-#ifdef ENABLE_RUST_SDK_BACKEND
-#include "matrix/RustSdkMatrixClient.h"
-#endif
 
 #include <QAudioOutput>
 #include <QDataStream>
@@ -410,12 +407,6 @@ private Q_SLOTS:
         QVERIFY(app.sharedPlaybackStartPendingForTest());
         QCOMPARE(app.sharedPlaybackStartOpIdForTest(), quint64(4242));
 
-#ifdef ENABLE_RUST_SDK_BACKEND
-        if (auto *rust = app.findChild<RustSdkMatrixClient *>()) {
-            rust->retireOperationsForTest();
-            rust->invalidateLifecycleForTest();
-        }
-#endif
         app.switchToAccount(bob);
         QTRY_VERIFY(!app.accountSwitching());
         QVERIFY(!app.sharedPlaybackStartPendingForTest());
