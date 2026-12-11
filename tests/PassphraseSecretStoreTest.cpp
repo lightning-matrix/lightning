@@ -195,7 +195,8 @@ void PassphraseSecretStoreTest::aLockedMissIsInconclusiveAndNeverReportedAsAbsen
     QVERIFY(!store.storeSecret(user, QStringLiteral("accessToken"),
                                QStringLiteral("fixture")));
     QVERIFY(!store.deleteSecret(user, QStringLiteral("accessToken")));
-    QVERIFY(!store.clearAccountSecrets(user));
+    QVERIFY(store.clearAccountSecrets(user));
+    QVERIFY(store.isLocked());
 }
 
 void PassphraseSecretStoreTest::aWrongPassphraseLeavesTheVaultLockedAndIntact()
