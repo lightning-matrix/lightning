@@ -1641,6 +1641,9 @@ mod tests {
         };
         let outbox = Outbox::new();
         let wedged = outbox.refresh(&client).await;
+        eprintln!("DEBUG reject_upload={reject_upload} txn={txn} rows={:?}", wedged.rows);
+        eprintln!("DEBUG queue={:?}", client.state_store().load_send_queue_requests(&rid).await.map(|rs| rs.iter().map(|r| (r.transaction_id.to_string(), format!("{:?}", r.kind), format!("{:?}", r.error))).collect::<Vec<_>>()));
+        eprintln!("DEBUG deps={:?}", client.state_store().load_dependent_queued_requests(&rid).await.map(|ds| ds.iter().map(|d| (d.own_transaction_id.to_string(), format!("{:?}", d.kind), format!("{:?}", d.parent_key))).collect::<Vec<_>>()));
         assert_eq!(wedged.rows.len(), 1);
         assert_eq!(wedged.rows[0].transaction_id, txn);
         assert_eq!(wedged.rows[0].kind, "attachment");
