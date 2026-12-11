@@ -7140,10 +7140,12 @@ void SfuCallController::applyHandoffTargetRelease(
     m_cameraOn = effective.camera;
     applyAudioState();
 #ifdef HAVE_LIGHTNING_WEBRTC
-    if (m_audioCid.isEmpty() && sfuSessionLive())
+    if ((effective.microphone || effective.camera) && m_audioCid.isEmpty()
+        && sfuSessionLive()) {
         publishTracks();
-    else if (effective.camera)
+    } else if (effective.camera) {
         startCameraCapture();
+    }
 #else
     if (effective.camera)
         startCameraCapture();

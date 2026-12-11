@@ -2761,6 +2761,61 @@ private slots:
         engine.stop();
     }
 
+    void aHandoffTargetArmedThenJoinedAppliesTheJoinIntentOnce()
+    {
+        JoinHandoffClient client;
+        RtcController rtc;
+        SfuCallController call;
+        SfuMediaEngine engine;
+        engine.setTestSourceMode(true);
+        const QString room = QStringLiteral("!handoff-join:x");
+        rtc.setClient(&client);
+        rtc.setMediaEncryptionAvailable(true);
+        rtc.setMediaAvailable(true);
+        rtc.setRoomEncrypted(room, false);
+        call.setClient(&client);
+        call.setRtcController(&rtc);
+        call.setMediaEngine(&engine);
+
+        rtc.discover(room);
+        client.answerTransports(
+            QStringList{QStringLiteral("https://sfu.example.org")});
+        QVERIFY2(rtc.joinBlockReason(room).isEmpty(),
+                 qPrintable(rtc.joinBlockReason(room)));
+
+        const quint64 token = call.beginHandoffTargetJoin(true, true);
+        QVERIFY(token != 0);
+        QVERIFY(call.releaseHandoffTargetFence(token, true, true, true));
+        QVERIFY(call.handoffTargetFenceHeld());
+        QVERIFY(call.microphoneMuted());
+        QVERIFY(!call.cameraOn());
+        QVERIFY(client.adds.isEmpty());
+
+        QVERIFY(call.joinForHandoff(room, false, false));
+        QCOMPARE(call.handoffTargetToken(), token);
+        QVERIFY(call.handoffTargetFenceHeld());
+
+        client.answerPublish();
+        QCOMPARE(call.state(), SfuCallController::State::Authorizing);
+        QCOMPARE(client.connects.size(), 1);
+        QVERIFY(call.handoffTargetFenceHeld());
+        QVERIFY(client.adds.isEmpty());
+
+        Q_EMIT client.sfuJoined(QStringLiteral("@me:x:DEV"), {}, {},
+                                QByteArray());
+        QCOMPARE(call.handoffTargetToken(), token);
+        QVERIFY(!call.handoffTargetFenceHeld());
+        QVERIFY(call.microphoneMuted());
+        QVERIFY(!call.cameraOn());
+        QVERIFY2(client.adds.isEmpty(),
+                 "the join intent (false,false) declared a track");
+        QVERIFY(!call.releaseHandoffTargetFence(token, true, true, true));
+        QVERIFY(client.adds.isEmpty());
+
+        call.leave();
+        engine.stop();
+    }
+
     void receiveRingTraceCountsRingsAndAliases()
     {
         qputenv("LIGHTNING_CALL_TRACE", "1");
