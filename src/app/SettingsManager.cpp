@@ -232,6 +232,14 @@ constexpr auto kLabsConcurrentAccountsWarmSlot = "labs/concurrentAccountsWarmSlo
 constexpr auto kActivityReadHorizonDays = "ui/activityReadHorizonDays";
 constexpr auto kActivityUnseenOnly = "ui/activityUnseenOnly";
 
+bool settingsValueConfirmed(QSettings *store, const QString &key, const QVariant &expected)
+{
+    QSettings fresh(store->fileName(), store->format());
+    if (!expected.isValid())
+        return !fresh.contains(key);
+    return fresh.value(key) == expected;
+}
+
 bool storedTrue(const QVariant &v)
 {
     if (v.metaType().id() == QMetaType::Bool)
@@ -1525,10 +1533,9 @@ bool SettingsManager::secretMigrationAccountCurrent(const QString &userId,
                                                     const QString &expectedDeviceId) const
 {
     const QString slug = slugForSavedAccount(userId.trimmed());
-    if (slug.isEmpty())
+    if (slug.isEmpty() || expectedDeviceId.trimmed().isEmpty())
         return false;
-    return expectedDeviceId.isEmpty()
-        || m_store->value(accountKey(slug, kAccountDeviceId)).toString() == expectedDeviceId;
+    return m_store->value(accountKey(slug, kAccountDeviceId)).toString() == expectedDeviceId;
 }
 
 bool SettingsManager::recordSecretMigrationPhase(const QString &userId,
@@ -1542,18 +1549,46 @@ bool SettingsManager::recordSecretMigrationPhase(const QString &userId,
     if (slug.isEmpty() || phaseName.isEmpty())
         return false;
     const QString group = accountKey(slug, "secretMigration") + QLatin1Char('/');
-    const bool healthy = m_store->status() == QSettings::NoError;
+    const QStringList fields{QStringLiteral("phase"), QStringLiteral("sourceKind"),
+                             QStringLiteral("destinationKind"), QStringLiteral("fingerprint"),
+                             QStringLiteral("operationId")};
+    QHash<QString, QVariant> previous;
+    for (const QString &field : fields) {
+        if (m_store->contains(group + field))
+            previous.insert(field, m_store->value(group + field));
+    }
+    const auto restore = [&] {
+        for (const QString &field : fields) {
+            const auto before = previous.constFind(field);
+            if (before == previous.constEnd())
+                m_store->remove(group + field);
+            else
+                m_store->setValue(group + field, before.value());
+        }
+    };
     if (phaseName == QLatin1String("complete")) {
         m_store->remove(accountKey(slug, "secretMigration"));
-    } else {
-        m_store->setValue(group + QLatin1String("phase"), phaseName);
-        m_store->setValue(group + QLatin1String("sourceKind"), sourceKind);
-        m_store->setValue(group + QLatin1String("destinationKind"), destinationKind);
-        m_store->setValue(group + QLatin1String("fingerprint"), fingerprint);
-        m_store->setValue(group + QLatin1String("operationId"), operationId);
+        m_store->sync();
+        if (m_store->status() == QSettings::NoError
+            && settingsValueConfirmed(m_store.get(), group + QLatin1String("phase"),
+                                      QVariant()))
+            return true;
+        restore();
+        return false;
     }
+    m_store->setValue(group + QLatin1String("phase"), phaseName);
+    m_store->setValue(group + QLatin1String("sourceKind"), sourceKind);
+    m_store->setValue(group + QLatin1String("destinationKind"), destinationKind);
+    m_store->setValue(group + QLatin1String("fingerprint"), fingerprint);
+    m_store->setValue(group + QLatin1String("operationId"), operationId);
     m_store->sync();
-    return !healthy || m_store->status() == QSettings::NoError;
+    if (m_store->status() == QSettings::NoError
+        && settingsValueConfirmed(m_store.get(), group + QLatin1String("phase"), phaseName)
+        && settingsValueConfirmed(m_store.get(), group + QLatin1String("fingerprint"),
+                                  fingerprint))
+        return true;
+    restore();
+    return false;
 }
 
 SettingsManager::SecretMigrationJournalRecord
@@ -1585,10 +1620,16 @@ bool SettingsManager::switchRecordedSecretProvider(const QString &userId,
         return false;
     }
     const QString key = accountKey(slug, kAccountKeyringBackend);
-    const bool healthy = m_store->status() == QSettings::NoError;
+    const bool hadPrevious = m_store->contains(key);
+    const QVariant previous = m_store->value(key);
     m_store->setValue(key, destinationKind);
     m_store->sync();
-    if (healthy && m_store->status() != QSettings::NoError) {
+    if (m_store->status() != QSettings::NoError
+        || !settingsValueConfirmed(m_store.get(), key, destinationKind)) {
+        if (hadPrevious)
+            m_store->setValue(key, previous);
+        else
+            m_store->remove(key);
         qCWarning(lcSettings) << "the recorded secret provider could not be written";
         return false;
     }

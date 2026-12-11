@@ -27,6 +27,7 @@ const SEARCH_KEY: &str = "searchStoreKey";
 const ACCESS_TOKEN: &str = "accessToken";
 const REFRESH_TOKEN: &str = "refreshToken";
 const OAUTH_CLIENT_ID: &str = "oauthClientId";
+const NETWORK_ROUTE_PASSWORD: &str = "networkRoutePassword";
 
 const STORE_NAMES: [(&str, StoreKind); 5] = [
     (STATE_KEY, StoreKind::State),
@@ -109,6 +110,12 @@ fn secrets_json(document: &VaultDocument) -> String {
     if let Some(value) = &document.credentials.oauth_client_id {
         secrets.insert(OAUTH_CLIENT_ID.to_owned(), Value::String(value.clone()));
     }
+    if let Some(value) = &document.credentials.network_route_password {
+        secrets.insert(
+            NETWORK_ROUTE_PASSWORD.to_owned(),
+            Value::String(value.clone()),
+        );
+    }
     serde_json::json!({ "ok": true, "secrets": secrets }).to_string()
 }
 
@@ -144,6 +151,10 @@ fn document_from_json(
             }
             OAUTH_CLIENT_ID => {
                 credentials.oauth_client_id =
+                    (!text.is_empty()).then(|| text.to_owned())
+            }
+            NETWORK_ROUTE_PASSWORD => {
+                credentials.network_route_password =
                     (!text.is_empty()).then(|| text.to_owned())
             }
             _ => return Err("unsupported-secret-name".to_owned()),

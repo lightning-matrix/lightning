@@ -207,6 +207,8 @@ QHash<QString, QString> expectedSecrets()
     expected.insert(QStringLiteral("accessToken"), QStringLiteral("access-token-fixture"));
     expected.insert(QStringLiteral("refreshToken"), QStringLiteral("refresh-token-fixture"));
     expected.insert(QStringLiteral("oauthClientId"), QStringLiteral("oauth-client-fixture"));
+    expected.insert(QStringLiteral("networkRoutePassword"),
+                    QStringLiteral("route-password-fixture"));
     return expected;
 }
 
@@ -336,6 +338,10 @@ private Q_SLOTS:
     void vaultToOsPhaseFailuresKeepSourceAndRecordedProvider();
     void unreadableSourceIsNeverOverwritten();
     void destinationBoundToAnotherAccountIsRefused();
+    void kindMismatchedDestinationPerformsZeroWrites();
+    void resumeCleanupRefusesUnswitchedAndCompleteJournals();
+    void destinationWrittenAlreadySwitchedCompletesViaResume();
+    void vaultToOsCleanupRetryAfterCompletePersistFailure();
     void staleCompletionCannotSwitchOrTouchAnotherAccount();
     void tamperedDestinationBlocksCleanupRetry();
     void rewrapPreservesEverySecretAndRetiresTheOldPassphrase();
@@ -703,6 +709,121 @@ void SecretProviderMigrationTest::destinationBoundToAnotherAccountIsRefused()
     QCOMPARE(harness.recordedKind, kOsKind);
     verifyAllPresent(&source, kAlice);
     verifyAllAbsentHealthy(&bobsVault.store, kBob);
+}
+
+void SecretProviderMigrationTest::kindMismatchedDestinationPerformsZeroWrites()
+{
+    FakeStore source(kOsKind);
+    populate(&source, kAlice);
+    FakeStore destination(kOsKind);
+
+    Harness wrongKind;
+    wrongKind.recordedKind = kOsKind;
+    const auto wrongReq = wrongKind.request(
+        &source, &destination, QString::fromLatin1(kPassphraseVaultBackendKind));
+    QCOMPARE(SecretProviderMigration{}.migrate(wrongReq).outcome,
+             SecretMigrationOutcome::Refused);
+    QCOMPARE(destination.writeCalls, 0);
+    QCOMPARE(wrongKind.recordedKind, kOsKind);
+    verifyAllPresent(&source, kAlice);
+
+    Harness emptyKind;
+    emptyKind.recordedKind = kOsKind;
+    const auto emptyReq = emptyKind.request(&source, &destination, QString());
+    QCOMPARE(SecretProviderMigration{}.migrate(emptyReq).outcome,
+             SecretMigrationOutcome::Refused);
+    QCOMPARE(destination.writeCalls, 0);
+    verifyAllPresent(&source, kAlice);
+}
+
+void SecretProviderMigrationTest::resumeCleanupRefusesUnswitchedAndCompleteJournals()
+{
+    const SecretProviderMigration migration;
+    const QString fingerprint = SecretProviderMigration::fingerprintOf(expectedSecrets());
+
+    const QString vaultKind = QString::fromLatin1(kPassphraseVaultBackendKind);
+    for (const bool emptyKinds : {false, true}) {
+        FakeStore source(vaultKind);
+        populate(&source, kAlice);
+        FakeStore destination(kOsKind);
+        Harness harness;
+        harness.recordedKind = vaultKind;
+        const auto req = harness.request(&source, &destination,
+                                         emptyKinds ? QString() : kOsKind);
+        SecretMigrationJournal journal;
+        journal.phase = SecretMigrationPhase::DestinationWritten;
+        journal.destinationKind = emptyKinds ? QString() : kOsKind;
+        journal.fingerprint = fingerprint;
+        QCOMPARE(migration.resumeCleanup(req, journal).outcome,
+                 SecretMigrationOutcome::Refused);
+        QCOMPARE(source.clearCalls, 0);
+        QCOMPARE(harness.switchCalls, 0);
+        verifyAllPresent(&source, kAlice);
+    }
+
+    FakeStore source(vaultKind);
+    populate(&source, kAlice);
+    FakeStore destination(kOsKind);
+    Harness harness;
+    harness.recordedKind = kOsKind;
+    const auto req = harness.request(&source, &destination, kOsKind);
+    SecretMigrationJournal journal;
+    journal.phase = SecretMigrationPhase::Complete;
+    journal.destinationKind = kOsKind;
+    journal.fingerprint = fingerprint;
+    QCOMPARE(migration.resumeCleanup(req, journal).outcome, SecretMigrationOutcome::Refused);
+    QCOMPARE(source.clearCalls, 0);
+    verifyAllPresent(&source, kAlice);
+}
+
+void SecretProviderMigrationTest::destinationWrittenAlreadySwitchedCompletesViaResume()
+{
+    FakeStore source(kOsKind);
+    populate(&source, kAlice);
+    FakeStore destination(kOsKind);
+    populate(&destination, kAlice);
+
+    Harness harness;
+    harness.recordedKind = kOsKind;
+    const auto req = harness.request(&source, &destination, kOsKind);
+    SecretMigrationJournal journal;
+    journal.phase = SecretMigrationPhase::DestinationWritten;
+    journal.destinationKind = kOsKind;
+    journal.fingerprint = SecretProviderMigration::fingerprintOf(expectedSecrets());
+
+    QCOMPARE(SecretProviderMigration{}.resume(req, journal).outcome,
+             SecretMigrationOutcome::Complete);
+    QCOMPARE(harness.switchCalls, 0);
+    verifyAllAbsentHealthy(&source, kAlice);
+    verifyAllPresent(&destination, kAlice);
+}
+
+void SecretProviderMigrationTest::vaultToOsCleanupRetryAfterCompletePersistFailure()
+{
+    QTemporaryDir root;
+    FakeVaultCodec codec;
+    VaultFixture vault(root, &codec, kAlice, QStringLiteral("alice"),
+                       QStringLiteral("vault passphrase"));
+    populate(&vault.store, kAlice);
+    FakeStore destination(kOsKind);
+
+    Harness harness;
+    harness.recordedKind = QString::fromLatin1(kPassphraseVaultBackendKind);
+    harness.failPhase = SecretMigrationPhase::Complete;
+    const auto req = harness.request(&vault.store, &destination, kOsKind);
+    const SecretProviderMigration migration;
+    QCOMPARE(migration.migrate(req).outcome, SecretMigrationOutcome::Complete);
+    QCOMPARE(harness.recordedKind, kOsKind);
+    QVERIFY(!QFile::exists(vault.path));
+    verifyAllPresent(&destination, kAlice);
+
+    harness.failPhase = SecretMigrationPhase::None;
+    SecretMigrationJournal journal;
+    journal.phase = SecretMigrationPhase::CleanupPending;
+    journal.destinationKind = kOsKind;
+    journal.fingerprint = harness.fingerprint;
+    QCOMPARE(migration.resumeCleanup(req, journal).outcome, SecretMigrationOutcome::Complete);
+    verifyAllPresent(&destination, kAlice);
 }
 
 void SecretProviderMigrationTest::staleCompletionCannotSwitchOrTouchAnotherAccount()

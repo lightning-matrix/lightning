@@ -10,6 +10,11 @@
 #include <filesystem>
 #include <system_error>
 
+#if defined(Q_OS_UNIX)
+#include <fcntl.h>
+#include <unistd.h>
+#endif
+
 Q_LOGGING_CATEGORY(lcSecretMigration, "matrix.secret.migration")
 
 namespace {
@@ -124,6 +129,7 @@ bool clearSource(const SecretProviderMigration::Request &request, QString *error
 }
 
 SecretMigrationResult finishCleanup(const SecretProviderMigration::Request &request,
+                                    const QString &destinationKind,
                                     const QString &fingerprint)
 {
     if (!current(request.hooks))
@@ -138,7 +144,7 @@ SecretMigrationResult finishCleanup(const SecretProviderMigration::Request &requ
 
     if (!clearSource(request, &error)) {
         if (!persist(request.hooks, SecretMigrationPhase::CleanupPending,
-                     request.destinationKind, fingerprint))
+                     destinationKind, fingerprint))
             qCWarning(lcSecretMigration)
                 << "could not journal the pending cleanup for a migrated account";
         return failed(SecretMigrationOutcome::CleanupFailed,
@@ -146,7 +152,7 @@ SecretMigrationResult finishCleanup(const SecretProviderMigration::Request &requ
     }
 
     if (!persist(request.hooks, SecretMigrationPhase::Complete,
-                 request.destinationKind, fingerprint))
+                 destinationKind, fingerprint))
         qCWarning(lcSecretMigration)
             << "cleanup finished but the completed migration could not be journalled";
 
@@ -168,6 +174,25 @@ bool uniqueSibling(const QString &path, const QString &tag, QString *out)
     return true;
 }
 
+void syncFileAndParent(const QString &path)
+{
+#if defined(Q_OS_UNIX)
+    const int fd = ::open(QFile::encodeName(path).constData(), O_RDONLY);
+    if (fd >= 0) {
+        ::fsync(fd);
+        ::close(fd);
+    }
+    const int dirFd =
+        ::open(QFile::encodeName(QFileInfo(path).absolutePath()).constData(), O_RDONLY);
+    if (dirFd >= 0) {
+        ::fsync(dirFd);
+        ::close(dirFd);
+    }
+#else
+    Q_UNUSED(path);
+#endif
+}
+
 bool copyFileDurable(const QString &from, const QString &to, QString *error)
 {
     QFile in(from);
@@ -179,14 +204,22 @@ bool copyFileDurable(const QString &from, const QString &to, QString *error)
     const QByteArray bytes = in.readAll();
     in.close();
     QFile out(to);
-    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)
-        || out.write(bytes) != bytes.size() || !out.flush()) {
+    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        if (error)
+            *error = QStringLiteral("the vault copy could not be written");
+        return false;
+    }
+    out.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
+    if (out.write(bytes) != bytes.size() || !out.flush()) {
         if (error)
             *error = QStringLiteral("the vault copy could not be written");
         return false;
     }
     out.close();
-    return out.error() == QFileDevice::NoError;
+    if (out.error() != QFileDevice::NoError)
+        return false;
+    syncFileAndParent(to);
+    return true;
 }
 
 } // namespace
@@ -202,6 +235,7 @@ QStringList SecretProviderMigration::allowListedSecretNames()
         QStringLiteral("accessToken"),
         QStringLiteral("refreshToken"),
         QStringLiteral("oauthClientId"),
+        QStringLiteral("networkRoutePassword"),
     };
 }
 
@@ -249,6 +283,13 @@ SecretMigrationResult SecretProviderMigration::migrate(const Request &request) c
                       QStringLiteral("the account changed during the migration"));
     }
 
+    const QString boundKind = request.destination->backendKindFor(userId);
+    if (!boundKind.isEmpty() && boundKind != request.destinationKind) {
+        scrubExpected(expected);
+        return failed(SecretMigrationOutcome::Refused, SecretMigrationPhase::None,
+                      QStringLiteral("the destination is bound to another account or provider"));
+    }
+
     for (auto it = expected.constBegin(); it != expected.constEnd(); ++it) {
         if (!request.destination->storeSecret(userId, it.key(), it.value())) {
             error = request.destination->lastError();
@@ -272,16 +313,6 @@ SecretMigrationResult SecretProviderMigration::migrate(const Request &request) c
         return failed(SecretMigrationOutcome::ReadBackFailed,
                       SecretMigrationPhase::DestinationWritten, error);
     }
-    if (!request.destinationKind.isEmpty()) {
-        const QString bound = request.destination->backendKindFor(userId);
-        if (!bound.isEmpty() && bound != request.destinationKind) {
-            scrubExpected(expected);
-            return failed(SecretMigrationOutcome::ReadBackFailed,
-                          SecretMigrationPhase::DestinationWritten,
-                          QStringLiteral("the destination is bound to another account or provider"));
-        }
-    }
-
     if (!persist(request.hooks, SecretMigrationPhase::DestinationWritten,
                  request.destinationKind, fingerprint)) {
         scrubExpected(expected);
@@ -308,7 +339,7 @@ SecretMigrationResult SecretProviderMigration::migrate(const Request &request) c
             << "the recorded provider switched but the phase could not be journalled;"
                "resume reconciles from the recorded provider";
 
-    SecretMigrationResult result = finishCleanup(request, fingerprint);
+    SecretMigrationResult result = finishCleanup(request, request.destinationKind, fingerprint);
     scrubExpected(expected);
     return result;
 }
@@ -329,13 +360,23 @@ SecretMigrationResult SecretProviderMigration::resumeCleanup(
         return failed(SecretMigrationOutcome::Refused, journal.phase,
                       QStringLiteral("the interrupted migration names another destination"));
     }
-    if (request.hooks.recordedProviderKind
-        && !request.destinationKind.isEmpty()
-        && request.hooks.recordedProviderKind() != request.destinationKind) {
+    const QString effectiveKind = !request.destinationKind.isEmpty()
+                                      ? request.destinationKind
+                                      : journal.destinationKind;
+    if (effectiveKind.isEmpty() || journal.phase == SecretMigrationPhase::Complete) {
+        return failed(SecretMigrationOutcome::Refused, journal.phase,
+                      QStringLiteral("there is no interrupted cleanup to finish"));
+    }
+    const QString recorded =
+        request.hooks.recordedProviderKind ? request.hooks.recordedProviderKind() : QString();
+    const bool phaseAllowsCleanup =
+        journal.phase == SecretMigrationPhase::RecordedProviderSwitched
+        || journal.phase == SecretMigrationPhase::CleanupPending;
+    if (!phaseAllowsCleanup && recorded != effectiveKind) {
         return failed(SecretMigrationOutcome::Refused, journal.phase,
                       QStringLiteral("the recorded provider is not the migration destination"));
     }
-    return finishCleanup(request, journal.fingerprint);
+    return finishCleanup(request, effectiveKind, journal.fingerprint);
 }
 
 SecretMigrationResult SecretProviderMigration::resume(
@@ -401,7 +442,7 @@ SecretMigrationResult SecretProviderMigration::resume(
                  destinationKind, journal.fingerprint))
         qCWarning(lcSecretMigration)
             << "the recorded provider switched but the phase could not be journalled";
-    return finishCleanup(request, journal.fingerprint);
+    return finishCleanup(request, destinationKind, journal.fingerprint);
 }
 
 SecretMigrationResult SecretProviderMigration::rewrapPassphrase(
@@ -493,6 +534,7 @@ SecretMigrationResult SecretProviderMigration::rewrapPassphrase(
         return failed(SecretMigrationOutcome::DestinationFailed, SecretMigrationPhase::None,
                       QStringLiteral("the rewrapped vault could not replace the current one"));
     }
+    syncFileAndParent(path);
 
     QHash<QString, QString> confirmed;
     if (!codec->read(path, newPassphrase, account, &confirmed, &error)
@@ -500,6 +542,8 @@ SecretMigrationResult SecretProviderMigration::rewrapPassphrase(
         // Put the last readable copy back before reporting the failure.
         std::error_code restoreError;
         std::filesystem::rename(backup.toStdString(), path.toStdString(), restoreError);
+        if (!restoreError)
+            syncFileAndParent(path);
         scrubExpected(confirmed);
         scrubExpected(secrets);
         if (!restoreError)
