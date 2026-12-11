@@ -16000,7 +16000,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+132"/>
+        <location line="+138"/>
         <source>The GIF could not be sent.</source>
         <translation>Le GIF n&apos;a pas pu être envoyé.</translation>
     </message>
@@ -16437,7 +16437,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>Enregistrer un message vocal</translation>
     </message>
     <message>
-        <location line="-3685"/>
+        <location line="-3691"/>
         <source>A recording is already in progress.</source>
         <translation>Un enregistrement est déjà en cours.</translation>
     </message>
@@ -16457,7 +16457,7 @@ Seule une déconnexion puis une nouvelle connexion corrige ce problème.</transl
         <translation>L&apos;enregistrement vocal est indisponible.</translation>
     </message>
     <message>
-        <location line="+3381"/>
+        <location line="+3387"/>
         <location line="+1"/>
         <source>More</source>
         <translation>Plus</translation>
@@ -27239,12 +27239,12 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
         <location line="+7"/>
         <location line="+10"/>
         <location line="+51"/>
-        <location line="+3283"/>
+        <location line="+3286"/>
         <source>Lightning could not completely reset the local session for this account. Check the application logs and filesystem permissions, then try again.</source>
         <translation>Lightning n&apos;a pas pu réinitialiser complètement la session locale de ce compte. Vérifiez les journaux de l&apos;application et les permissions du système de fichiers, puis réessayez.</translation>
     </message>
     <message>
-        <location line="-3297"/>
+        <location line="-3300"/>
         <source>Local Lightning session rebuilt. The previous encryption store was moved aside, not deleted, and is still in this account&apos;s data directory. You can sign in again.</source>
         <translation>Session Lightning locale reconstruite. Le magasin de chiffrement précédent a été mis de côté, pas supprimé, et se trouve toujours dans le dossier de données de ce compte. Vous pouvez vous reconnecter.</translation>
     </message>
@@ -27257,7 +27257,7 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
         <location line="+196"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6133"/>
+        <location line="+6136"/>
         <location line="+87"/>
         <location line="+48"/>
         <location line="+27"/>
@@ -27266,22 +27266,22 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
         <translation>Non connecté.</translation>
     </message>
     <message>
-        <location line="-6550"/>
+        <location line="-6553"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6357"/>
+        <location line="+6360"/>
         <source>Unknown room: %1</source>
         <translation>Salon inconnu : %1</translation>
     </message>
     <message>
-        <location line="-6552"/>
+        <location line="-6555"/>
         <location line="+57"/>
         <location line="+142"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
         <translation>Envoi impossible vers des salons chiffrés pour l&apos;instant : l&apos;envoi chiffré du Rust SDK n&apos;est pas vérifié.</translation>
     </message>
     <message>
-        <location line="+877"/>
+        <location line="+880"/>
         <location line="+3774"/>
         <location line="+97"/>
         <source>The sticker could not be sent.</source>
@@ -27380,7 +27380,7 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
         <translation>L&apos;action sur le sondage n&apos;a pas pu être effectuée.</translation>
     </message>
     <message>
-        <location line="-8000"/>
+        <location line="-8003"/>
         <source>This account&apos;s data is still in use by a background session. Wait a moment and try again.</source>
         <translation>Les données de ce compte sont encore utilisées par une session en arrière-plan. Patientez un instant et réessayez.</translation>
     </message>
@@ -27410,7 +27410,7 @@ Ces liens restent dans l&apos;état du salon. Ouvrez le successeur depuis l&apos
         <translation>Saisissez votre mot de passe.</translation>
     </message>
     <message>
-        <location line="+6963"/>
+        <location line="+6966"/>
         <source>Message could not be sent. You can retry from the message&apos;s Retry action.</source>
         <translation>Le message n&apos;a pas pu être envoyé. Vous pouvez réessayer depuis l&apos;action Réessayer du message.</translation>
     </message>
@@ -40083,7 +40083,7 @@ Audience proposée
 <context>
     <name>StickerPackManager</name>
     <message>
-        <location filename="../src/stickers/StickerPackManager.cpp" line="+1479"/>
+        <location filename="../src/stickers/StickerPackManager.cpp" line="+1483"/>
         <source>Enter a name.</source>
         <translation>Saisissez un nom.</translation>
     </message>

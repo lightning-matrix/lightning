@@ -8800,8 +8800,8 @@ pub unsafe extern "C" fn mx_rust_stickers_create_room_pack(
 }
 
 /// Send one `m.sticker`. An empty `thread_root_id` targets the room
-/// timeline. `url` must be a plain `mxc://`, so no http URL reaches the
-/// wire.
+/// timeline; an empty `in_reply_to` is not a reply. `url` must be a plain
+/// `mxc://`, so no http URL reaches the wire.
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn mx_rust_stickers_send(
@@ -8814,6 +8814,7 @@ pub unsafe extern "C" fn mx_rust_stickers_send(
     width: u64,
     height: u64,
     size: u64,
+    in_reply_to: *const c_char,
 ) -> *mut c_char {
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
@@ -8822,9 +8823,10 @@ pub unsafe extern "C" fn mx_rust_stickers_send(
         let url = unsafe { cstr_arg(url) }?;
         let body = unsafe { cstr_arg(body) }?;
         let mimetype = unsafe { cstr_arg(mimetype) }?;
+        let in_reply_to = unsafe { cstr_arg(in_reply_to) }?;
         stickers::send_sticker(
             bridge, room_id, thread_root_id, url, body, mimetype, width, height,
-            size,
+            size, in_reply_to,
         )
         .map(|_| String::new())
     })

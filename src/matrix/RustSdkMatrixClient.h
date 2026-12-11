@@ -351,7 +351,8 @@ public:
     void sendSticker(const QString &roomId, const QString &rootId,
                      const QString &url, const QString &body,
                      const QString &mimetype, quint64 width, quint64 height,
-                     quint64 size) override;
+                     quint64 size,
+                     const QString &replyToEventId) override;
     void addStickerToRoomPack(const QString &roomId, const QString &stateKey,
                               const QString &ns,
                               const QString &shortcode, const QString &url,
