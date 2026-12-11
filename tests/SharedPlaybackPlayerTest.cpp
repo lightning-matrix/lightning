@@ -277,6 +277,103 @@ private Q_SLOTS:
         QCOMPARE(h.player.fetchCancelCountForTest(), 0);
     }
 
+    void repeatedLifecycleLoopsKeepPinsTimersAndSinksBounded()
+    {
+        Harness h;
+        h.resolved = QUrl::fromLocalFile(m_wav).toString();
+        const auto rssKb = [] {
+            QFile status(QStringLiteral("/proc/self/status"));
+            if (!status.open(QIODevice::ReadOnly))
+                return qint64(-1);
+            const QStringList lines =
+                QString::fromUtf8(status.readAll()).split(QLatin1Char('\n'));
+            for (const QString &line : lines)
+                if (line.startsWith(QStringLiteral("VmRSS:")))
+                    return line.section(QLatin1Char(':'), 1)
+                        .trimmed()
+                        .section(QLatin1Char(' '), 0, 0)
+                        .toLongLong();
+            return qint64(-1);
+        };
+        QMediaPlayer *onlyPlayer = nullptr;
+        qint64 rssBaseline = -1;
+        int pinBaseline = 0;
+        int startBaseline = 0;
+        for (int i = 0; i < 25; ++i) {
+            h.joinAndLoad();
+            QVERIFY(h.player.loaded());
+            QVERIFY(h.controller.timerActiveForTest());
+            QCOMPARE(h.pins - h.unpins, 1);
+            if (i == 0)
+                onlyPlayer = h.player.player();
+            QCOMPARE(h.player.player(), onlyPlayer);
+
+            h.player.load(h.joinGeneration, QStringLiteral("mk-other"));
+            QVERIFY(h.player.loaded());
+            QCOMPARE(h.pins - h.unpins, 1);
+
+            h.deliver(QStringLiteral("$ctrl-%1:example.org").arg(i), BOB,
+                      control(5, 1'000, true));
+            QVERIFY(h.controller.armFollow());
+            const QString nonce = h.controller.pendingNonce();
+            QVERIFY(!nonce.isEmpty());
+            const int startsBeforeFollow = h.player.playerStartsForTest();
+            h.deliver(QStringLiteral("$sample-%1:example.org").arg(i), BOB,
+                      sample(5, 1, 1'000, true, reply(nonce)));
+            QCOMPARE(h.player.playerStartsForTest(), startsBeforeFollow + 1);
+            QCOMPARE(h.audibility.audibleOwner(), h.player.ownerKey());
+
+            QVideoSink overlay;
+            QVERIFY(h.player.attachSink(&overlay));
+            QCOMPARE(h.player.attachedSinkCountForTest(), 1);
+            QVERIFY(h.player.player()->videoOutput() == &overlay);
+            h.player.detachSink(&overlay);
+            QCOMPARE(h.player.attachedSinkCountForTest(), 0);
+            QVERIFY(h.player.player()->videoOutput()
+                    == static_cast<QObject *>(h.player.videoSink()));
+
+            auto *rowSink = new QVideoSink;
+            QVERIFY(h.player.attachSink(rowSink));
+            delete rowSink;
+            QCOMPARE(h.player.attachedSinkCountForTest(), 0);
+            QVERIFY(h.player.loaded());
+            QCOMPARE(h.pins - h.unpins, 1);
+            QCOMPARE(h.player.player(), onlyPlayer);
+
+            h.controller.handleCallStarted();
+            QVERIFY(!h.controller.followArmed());
+            const int startsAfterCall = h.player.playerStartsForTest();
+            h.controller.handleCallEnded();
+            QCOMPARE(h.player.playerStartsForTest(), startsAfterCall);
+            QVERIFY(!h.controller.followArmed());
+
+            h.controller.leave();
+            QCOMPARE(h.controller.state(),
+                     SharedPlaybackController::State::Idle);
+            QVERIFY(!h.player.loaded());
+            QVERIFY(h.player.mediaKey().isEmpty());
+            QVERIFY(h.audibility.audibleOwner().isEmpty());
+            QVERIFY(!h.controller.timerActiveForTest());
+            QCOMPARE(h.pins, h.unpins);
+            QCOMPARE(h.cancels, 0);
+            QCOMPARE(h.player.attachedSinkCountForTest(), 0);
+            QCOMPARE(h.controller.seenEventCount(), 0);
+            QCOMPARE(h.controller.candidateCount(), 0);
+            if (i == 0) {
+                rssBaseline = rssKb();
+                pinBaseline = h.pins;
+                startBaseline = h.player.playerStartsForTest();
+                QVERIFY(rssBaseline > 0);
+            }
+        }
+        QCOMPARE(h.pins - pinBaseline, 48);
+        QCOMPARE(h.player.playerStartsForTest() - startBaseline, 24);
+        const qint64 rssNow = rssKb();
+        qInfo() << "lifecycle RSS kB baseline" << rssBaseline << "now" << rssNow;
+        QVERIFY(rssNow > 0);
+        QVERIFY(rssNow - rssBaseline < 16 * 1024);
+    }
+
     void destructionReleasesAudibleOwnershipAndThePin()
     {
         MediaPlaybackController audibility;
