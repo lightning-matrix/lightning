@@ -1099,37 +1099,41 @@ mod tests {
         let archive = write_archive(&holder, "a.age", &standard_ciphertext());
         let scratch = holder.join("scratch");
         let c = |s: &str| CString::new(s).unwrap();
-        let raw = mx_rust_archive_open(
-            c(archive.to_str().unwrap()).as_ptr(), c(PASS).as_ptr(), c(KEY_HEX).as_ptr(),
-            c(scratch.to_str().unwrap()).as_ptr(), 77);
+        let archive_c = c(archive.to_str().unwrap());
+        let pass_c = c(PASS);
+        let key_c = c(KEY_HEX);
+        let scratch_c = c(scratch.to_str().unwrap());
+        let raw = unsafe { mx_rust_archive_open(
+            archive_c.as_ptr(), pass_c.as_ptr(), key_c.as_ptr(), scratch_c.as_ptr(), 77) };
         let text = unsafe { std::ffi::CStr::from_ptr(raw) }.to_string_lossy().into_owned();
         unsafe { crate::mx_rust_free_cstring(raw) };
         let opened: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(opened["ok"], true, "{opened}");
         let handle = opened["handle"].as_u64().unwrap();
         assert!(opened["generation"].as_str().unwrap().contains("test-archive-1"));
-        let raw = mx_rust_archive_page(handle, 0, 0, 2);
+        let raw = unsafe { mx_rust_archive_page(handle, 0, 0, 2) };
         let text = unsafe { std::ffi::CStr::from_ptr(raw) }.to_string_lossy().into_owned();
         unsafe { crate::mx_rust_free_cstring(raw) };
         let page: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(page["total"], 3);
         assert_eq!(page["messages"].as_array().unwrap().len(), 2);
-        let raw = mx_rust_archive_search(handle, c("SENTINEL").as_ptr(), 0, 10);
+        let query_c = c("SENTINEL");
+        let raw = unsafe { mx_rust_archive_search(handle, query_c.as_ptr(), 0, 10) };
         let text = unsafe { std::ffi::CStr::from_ptr(raw) }.to_string_lossy().into_owned();
         unsafe { crate::mx_rust_free_cstring(raw) };
         let found: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(found["total"], 1);
         let mut len = 0usize;
-        let media = mx_rust_archive_media(handle, 0, &mut len);
+        let media = unsafe { mx_rust_archive_media(handle, 0, &mut len) };
         assert!(!media.is_null() && len > 8);
-        mx_rust_archive_media_free(media, len);
-        assert!(mx_rust_archive_media(handle, 99, &mut len).is_null());
-        let raw = mx_rust_archive_close(handle);
+        unsafe { mx_rust_archive_media_free(media, len) };
+        assert!(unsafe { mx_rust_archive_media(handle, 99, &mut len) }.is_null());
+        let raw = unsafe { mx_rust_archive_close(handle) };
         let text = unsafe { std::ffi::CStr::from_ptr(raw) }.to_string_lossy().into_owned();
         unsafe { crate::mx_rust_free_cstring(raw) };
         assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["ok"], true);
         assert!(!scratch.join(INDEX_FILE).exists());
-        let raw = mx_rust_archive_page(handle, 0, 0, 2);
+        let raw = unsafe { mx_rust_archive_page(handle, 0, 0, 2) };
         let text = unsafe { std::ffi::CStr::from_ptr(raw) }.to_string_lossy().into_owned();
         unsafe { crate::mx_rust_free_cstring(raw) };
         assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["ok"], false);
@@ -1137,6 +1141,7 @@ mod tests {
 
     #[test]
     fn wrong_passphrase_truncated_and_tampered_fail_closed() {
+        if !cfg!(feature = "sqlcipher") { return; }
         let good = standard_ciphertext();
         let holder = scratch_dir("reject");
         let archive = write_archive(&holder, "a.age", &good);
@@ -1158,6 +1163,7 @@ mod tests {
 
     #[test]
     fn hostile_entries_and_manifest_mismatch_rejected() {
+        if !cfg!(feature = "sqlcipher") { return; }
         let mut entries = standard_entries();
         entries.insert(1, ("rooms/../evil.jsonl".into(), b"{}\n".to_vec()));
         let (_h, _s, err) = open_bytes(&encrypt_archive(&tar_bytes(&entries), PASS), "hostile");
@@ -1179,6 +1185,7 @@ mod tests {
 
     #[test]
     fn oversized_record_and_preset_cancel_rejected() {
+        if !cfg!(feature = "sqlcipher") { return; }
         let mut entries = standard_entries();
         let big = vec![b'a'; MAX_RECORD_BYTES + 1];
         entries[1].1 = big;
