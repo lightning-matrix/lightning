@@ -1604,7 +1604,7 @@ true));
                                      "spaceChildRemoveSelectedButton",
                                      "spaceChildSuggestToggleButton"}) {
                 auto *button = h.lobby->findChild<QQuickItem *>(
-                    QStringLiteral(name));
+                    QString::fromLatin1(name));
                 QVERIFY2(button, name);
                 buttons.append(button);
             }
