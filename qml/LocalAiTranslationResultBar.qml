@@ -11,7 +11,7 @@ ColumnLayout {
     property string eventId: ""
     property string paneId: ""
     property string viewRootId: ""
-    property bool showTranslation: true
+    readonly property bool showTranslation: !showOriginalToggle.checked
 
     Layout.fillWidth: true
     spacing: AppTheme.spacing8
@@ -199,6 +199,5 @@ ColumnLayout {
         checkable: true
         text: qsTr("Show original only")
         Accessible.name: qsTr("Show original only")
-        onToggled: root.showTranslation = !checked
     }
 }
