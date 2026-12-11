@@ -173,6 +173,15 @@ set +e
 spell_selftest_status=$?
 set -e
 assert_spell_selftest snap dist/snap-spell-selftest.txt "$spell_selftest_status" bundled
+
+# Local AI runtimes arrive with PKG-AI-13/14; warn-only until that lane lands.
+set +e
+( cd /tmp && timeout 180s env SNAP="$audit/prime" QT_QPA_PLATFORM=offscreen \
+    "$audit/prime/bin/lightning-launch" --ai-status ) \
+    > dist/snap-ai-status.txt 2>&1
+ai_status_status=$?
+set -e
+ai_status_check snap dist/snap-ai-status.txt "$ai_status_status" warn "whisper,tesseract,llama"
 grep -q 'GST_PLUGIN_SYSTEM_PATH_1_0' "$audit/prime/bin/lightning-launch" \
     || die "the snap launcher does not point GStreamer at the bundled plugins"
 # The launcher must also point at the bundled gst-plugin-scanner; otherwise

@@ -1,5 +1,23 @@
 # Open items and the NOT TESTED inventory
 
+## 2026-12-11 — OPEN: Local AI package lanes PKG-AI-04..14 (lai-7)
+
+The Nix package requires the whisper, tesseract and llama runtimes on
+Linux and Bergamot on Linux x86_64 (lai-7b), and `--ai-status` plus the
+`ai_status_check` validator hook exist (lai-7a/7c). No other format
+stages a runtime yet, so Labs shows "not installed in this build" there
+by design and the validators judge the transcript in warn mode. Open:
+PKG-AI-04/05 Flatpak, PKG-AI-06/07 AppImage/deb/rpm, PKG-AI-08/09
+Windows (recipe change counts only once the runner image is rebuilt),
+PKG-AI-10/11 macOS (Bergamot unsupported; excluded from its expected
+set), PKG-AI-13/14 Snap, and PKG-AI-12's cross-platform ledger. Promote
+each lane warn -> required only after a rehearsal pipeline passes with
+the runtimes staged (CLAUDE.md §16). Every capability — transcription,
+OCR, translation, dictation, summarization — is LIVE: NOT TESTED on an
+installed package until a real model runs through it; a model test skip
+is not inference evidence. R1 (Bergamot source build off Linux x86_64)
+stays open behind PKG-AI-02/03.
+
 ## 2026-11-25 — KNOWN LIMIT: the catch-up card leaves out pin changes
 
 A pinned-message change carries no event id the card could open, so it is not listed.

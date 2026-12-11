@@ -1557,6 +1557,97 @@ for _case in _backend_cases:
         check(_rc != 0 and "rc=0" not in _out and _want in _out,
               f"Qt audio backend helper, {_label}: fails and says '{_want}'")
 
+# --- Local AI status ---------------------------------------------------------
+
+check("ai_status_check()" in lib_src,
+      "lib.sh defines ai_status_check")
+check("local-ai compiled-in: yes" in _main_cpp
+      and "local-ai compiled-in: no" in _main_cpp,
+      "--ai-status still prints the compiled-in line the helper keys on")
+_ai_lanes = [
+    ("validate-appimage.sh", "whisper,tesseract,llama"),
+    ("validate-deb.sh", "whisper,tesseract,llama"),
+    ("validate-rpm.sh", "whisper,tesseract,llama"),
+    ("validate-flatpak.sh", "whisper,tesseract,bergamot,llama"),
+    ("validate-snap.sh", "whisper,tesseract,llama"),
+    ("validate-macos-artifacts.sh", "whisper,tesseract,llama"),
+    ("smoke-windows-wine.sh", "whisper,tesseract,llama"),
+]
+for _script, _expected_engines in _ai_lanes:
+    _src = _strip_shell_comments(_read("scripts", _script))
+    check("--ai-status" in _src,
+          f"{_script} asks the shipped artifact which Local AI engines it has")
+    check("ai_status_check" in _src,
+          f"{_script} judges the --ai-status transcript through the shared helper")
+    check(f'warn "{_expected_engines}"' in _src,
+          f"{_script} declares its expected engines ({_expected_engines}) in warn mode until its PKG-AI lane lands")
+
+
+def _run_ai_helper(transcript, status, mode, required=""):
+    import subprocess
+    import tempfile
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as fh:
+        fh.write(transcript)
+        path = fh.name
+    try:
+        proc = subprocess.run(
+            ["bash", "-c",
+             'source "$1"; ai_status_check TEST "$2" "$3" "$4" "$5"; echo "rc=$?"',
+             "_", os.path.join(HERE, "..", "scripts", "lib.sh"), path,
+             str(status), mode, required],
+            capture_output=True, text=True, timeout=30)
+        return proc.returncode, proc.stdout + proc.stderr
+    finally:
+        os.unlink(path)
+
+
+_ai_present = (
+    "engine=whisper installed=yes path-found=yes version=1.9.2 "
+    "capabilities=transcription,dictation\n"
+    "engine=tesseract installed=yes path-found=yes version=5.5.3 "
+    "capabilities=ocr\n"
+    "engine=bergamot installed=no path-found=no\n"
+    "engine=llama installed=no path-found=no\n"
+    "local-ai compiled-in: yes\n")
+_ai_missing_one = _ai_present.replace(
+    "engine=tesseract installed=yes path-found=yes version=5.5.3 "
+    "capabilities=ocr",
+    "engine=tesseract installed=no path-found=yes")
+_ai_off = (
+    "engine=whisper installed=no path-found=no\n"
+    "engine=tesseract installed=no path-found=no\n"
+    "engine=bergamot installed=no path-found=no\n"
+    "engine=llama installed=no path-found=no\n"
+    "local-ai compiled-in: no\n")
+_ai_cases = [
+    ("required, every required engine present", _ai_present, 0,
+     "required", "whisper,tesseract", True, "required engines present"),
+    ("required, one runtime missing", _ai_missing_one, 0,
+     "required", "whisper,tesseract", False,
+     "required Local AI runtime(s) missing or unverified: tesseract"),
+    ("required, Local AI compiled out", _ai_off, 0,
+     "required", "whisper", False, "no Local AI compiled in"),
+    ("warn, missing runtime warns only", _ai_missing_one, 0,
+     "warn", "whisper,tesseract", True,
+     "not yet installed in this lane: tesseract"),
+    ("off, compiled out passes", _ai_off, 0,
+     "off", "", True, "compiled out, as expected"),
+    ("off, absent optional engines pass", _ai_present, 0,
+     "off", "", True, "required engines present: none"),
+    ("the command itself failed", _ai_present, 2,
+     "warn", "whisper", False, "--ai-status itself failed (exit 2)"),
+    ("no transcript, required", "", 0,
+     "required", "whisper", False, "produced no output at all"),
+]
+for _label, _text, _status, _mode, _required, _passes, _want in _ai_cases:
+    _rc, _out = _run_ai_helper(_text, _status, _mode, _required)
+    if _passes:
+        check(_rc == 0 and "rc=0" in _out and _want in _out,
+              f"ai-status helper, {_label}: passes and says '{_want}'")
+    else:
+        check(_rc != 0 and "rc=0" not in _out and _want in _out,
+              f"ai-status helper, {_label}: fails and says '{_want}'")
+
 # --- the AppImage/snap bundle, which has nobody to depend on ----------------
 appimage_build = _read("scripts", "build-appimage.sh")
 # A missing plugin directory must fail, not silently skip staging.

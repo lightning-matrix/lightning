@@ -4562,6 +4562,62 @@ it reports a partial removal honestly and keeps the lock material when it
 cannot finish. The warning must never be presented as recovering the
 passcode or preserving the local encryption identity.
 
+### Local AI (Labs)
+
+Local AI is experimental and off by default. Every capability runs
+manually, on one user-chosen item, in a separate `lightning-ai-<engine>`
+runtime process over a binary-framed stdio protocol; the GUI links no
+inference engine. Results are transient plain text beside the unchanged
+original, labelled with engine and model. Inference makes no network
+request and inherits a minimal environment; that emptiness is not a
+sandbox claim — the subprocess boundary is crash and lifetime isolation,
+runtime stderr is drained and discarded, and no input or result is
+written to disk, settings, caches or the search index. Models are never
+bundled: the Labs page downloads a catalog entry only on an explicit
+click (pinned URL, size and SHA-256, HTTPS to the entry's listed hosts
+only) or imports a local file, which is copied into the model store,
+hashed, and probed by the runtime process before it counts as installed.
+With the master switch or a capability off, no runtime is spawned and no
+model is opened.
+
+Installed layout. `AiEngineRegistry` searches, first hit per engine:
+`$LIGHTNING_AI_RUNTIME_DIR`, `<appDir>/ai-runtimes` (dev builds),
+`<appDir>/../libexec/lightning`, then `<appDir>` itself. That covers the
+Nix/FHS prefix (`<prefix>/bin` -> `<prefix>/libexec/lightning`), Flatpak
+(`/app/bin` -> `/app/libexec/lightning`), AppImage
+(`$APPDIR/usr/bin` -> `$APPDIR/usr/libexec/lightning`), Windows next to
+the binary, and a macOS bundle's own `Contents/MacOS`. Gating is per
+engine at configure time (`LIGHTNING_AI_WHISPER/TESSERACT/BERGAMOT/LLAMA`
+= AUTO|ON|OFF); the configure log prints `Local AI runtimes:
+whisper=... tesseract=... bergamot=... llama=...`.
+
+`--ai-status` is the package-inspection flag: no accounts, QML, settings,
+models or network. It hello-probes each found runtime and prints, in
+fixed order for whisper, tesseract, bergamot, llama,
+`engine=<id> installed=yes path-found=yes version=<v> capabilities=<ids>`
+for a runtime whose hello identity matches its filename, otherwise
+`engine=<id> installed=no path-found=yes|no`, then
+`local-ai compiled-in: yes|no`, and exits 0. Versions are sanitised to a
+safe token; no path, model data or credential can appear. A renamed,
+foreign or hung runtime reads as not installed — presence in this output
+is never inference evidence, and a model-dependent test skip is never
+counted as a successful transcription, OCR or translation. Package
+validators judge the transcript through `ai_status_check` in
+`packaging-ci/scripts/lib.sh`: `required` dies on a missing capability,
+`warn` records it during a declared incomplete lane, `off` accepts a
+build with Local AI compiled out.
+
+Lanes. The Nix package requires whisper, tesseract and llama on Linux
+and Bergamot on Linux x86_64 (`nix/package.nix`); on every other target
+Bergamot is explicitly OFF, not an AUTO pass, because its derivation is
+Linux-x86_64 only. Every other format ships no runtime yet: Flatpak
+(PKG-AI-04/05), AppImage/deb/rpm (PKG-AI-06/07), Windows (PKG-AI-08/09),
+macOS (PKG-AI-10/11, Bergamot excluded) and Snap (PKG-AI-13/14) run the
+validator in `warn` mode until their lane lands, then promote to
+`required` with the engine list in `lib.sh`. Until a person runs a real
+model through each installed package, every capability on every lane is
+LIVE: NOT TESTED.
+
 ### Local AI transcription
 
 - Transcription is manual and local. The result block renders under the

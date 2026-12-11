@@ -601,6 +601,88 @@ assert_desktop_status() {
         "$label: --desktop-status reported success but exited $status"
 }
 
+# --- Local AI runtimes -------------------------------------------------------
+#
+# Judges a `--ai-status` transcript. The app hello-probes each runtime it
+# finds and prints the actual engine identity and capabilities, so a renamed
+# or hung binary reports installed=no; the transcript proves presence only,
+# never inference.
+#
+#   $1  format label
+#   $2  path to the captured combined output
+#   $3  the command's exit status
+#   $4  mode:
+#       required  compiled-in must be yes and every engine in $5 must report
+#                 installed=yes with capabilities, or this dies
+#       warn      declared incomplete packaging transition: missing engines
+#                 only warn
+#       off       Local AI compiled out is expected; no engine is required
+#   $5  comma-separated required engines (whisper,tesseract,bergamot,llama)
+#
+# A required entry comes SECOND (CLAUDE.md §16): promote a lane from warn to
+# required only after a rehearsal pipeline has passed with its PKG-AI lane
+# shipped. Expected engines per lane: Nix whisper,tesseract,llama (+bergamot
+# on Linux x86_64, staged by nix/package.nix; no packaging-ci validator);
+# Flatpak PKG-AI-04/05 whisper,tesseract,bergamot,llama; AppImage/deb/rpm
+# PKG-AI-06/07 whisper,tesseract,llama; Windows PKG-AI-08/09
+# whisper,tesseract,llama; macOS PKG-AI-10/11 whisper,tesseract,llama
+# (Bergamot unsupported there); Snap PKG-AI-13/14 whisper,tesseract,llama.
+ai_status_check() {
+    local label="$1" log="$2" status="$3" mode="$4" required="${5:-}"
+    case "$mode" in required|warn|off) ;; *) die "ai_status_check: unknown mode '$mode'" ;; esac
+    local complain=die
+    [[ "$mode" == warn ]] && complain=_ai_status_warn
+    if [[ ! -s "$log" ]]; then
+        $complain "$label: --ai-status produced no output at all (crashed, hung, or an older build without the flag)"
+        return 0
+    fi
+    cat "$log"
+    [[ "$status" == 0 ]] || die "$label: --ai-status itself failed (exit $status)"
+    local clean compiled
+    clean="$(tr -d '\r' <"$log")"
+    compiled="$(grep -m1 '^local-ai compiled-in: ' <<<"$clean" | awk '{print $NF}')"
+    if [[ -z "$compiled" ]]; then
+        $complain "$label: --ai-status printed no compiled-in line -- it crashed, hung or is an older build. The transcript is above."
+        return 0
+    fi
+    if [[ "$compiled" != yes ]]; then
+        if [[ "$mode" == required ]]; then
+            die "$label: this build has no Local AI compiled in (local-ai compiled-in: no)"
+        fi
+        [[ "$mode" == warn ]] && _ai_status_warn "$label: Local AI is not compiled into this build yet (declared incomplete packaging transition)"
+        [[ "$mode" == off ]] && echo "$label: Local AI compiled out, as expected for this lane"
+        return 0
+    fi
+    local missing="" rest="$required" engine line
+    while [[ -n "$rest" ]]; do
+        engine="${rest%%,*}"
+        if [[ "$engine" == "$rest" ]]; then rest=""; else rest="${rest#*,}"; fi
+        [[ -z "$engine" ]] && continue
+        line="$(grep -m1 "^engine=${engine} " <<<"$clean" || true)"
+        if [[ "$line" != "engine=${engine} installed=yes "* ]] \
+           || [[ "$line" != *" capabilities="* ]] \
+           || [[ "$line" == *"capabilities=none"* ]]; then
+            missing="${missing:+$missing }$engine"
+        fi
+    done
+    if [[ -n "$missing" ]]; then
+        if [[ "$mode" == required ]]; then
+            die "$label: required Local AI runtime(s) missing or unverified: $missing (see transcript above)"
+        elif [[ "$mode" == warn ]]; then
+            _ai_status_warn "$label: required Local AI runtime(s) not yet installed in this lane: $missing (declared incomplete packaging transition; promote to required when its PKG-AI card lands)"
+        else
+            echo "$label: Local AI compiled in; absent engines are not required on this lane"
+        fi
+        return 0
+    fi
+    echo "$label: Local AI compiled in; required engines present: ${required:-none}"
+}
+
+_ai_status_warn() {
+    echo "WARNING: $1" >&2
+    echo "WARNING: not yet a gate on this lane -- see ai_status_check in lib.sh for how it is promoted." >&2
+}
+
 # --- Windows signing state ---------------------------------------------------
 #
 # The single switch for whether Windows artifacts are signed, so metadata,

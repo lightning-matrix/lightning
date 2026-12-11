@@ -532,6 +532,14 @@ if ! ( assert_spell_selftest macOS "$REPORT_DIR/spell-selftest.txt" \
         "$spell_selftest_status" warn ); then
     failures=$((failures + 1))
 fi
+# Local AI runtimes arrive with PKG-AI-10/11; warn-only until that lane lands.
+ai_status_status=0
+run_bounded 180 "$CONTENTS/MacOS/$APP_NAME" --ai-status \
+    >"$REPORT_DIR/ai-status.txt" 2>&1 || ai_status_status=$?
+if ! ( ai_status_check macOS "$REPORT_DIR/ai-status.txt" \
+        "$ai_status_status" warn "whisper,tesseract,llama" ); then
+    failures=$((failures + 1))
+fi
 if run_bounded 120 "$CONTENTS/MacOS/$APP_NAME" --build-info >"$REPORT_DIR/bundle-build-info.txt" 2>&1; then
     check "bundle reports the Rust backend" \
         grep -qx 'matrix_backend: rust' "$REPORT_DIR/bundle-build-info.txt"

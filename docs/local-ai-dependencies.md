@@ -125,12 +125,12 @@ up. `GGML_CPU_REPACK` compiles only baseline code when the ISA options above are
 OFF, but it is disabled explicitly so no future default changes the shipped
 instruction set.
 
-Current-tree fact: `nix/devShells.nix` and `nix/package.nix` contain no
-`whisper`, `tesseract`, `leptonica`, `llama` or `bergamot` input, and there is no
-`src/ai/` or `cmake/LightningAiRuntimes.cmake` on this base. The older `lai-1`
-step that would add the engines to the dev shell is not present. The versions
-above are the pinned nixpkgs candidates, not libraries currently available to
-the executor.
+Current-tree fact (lai-7b): `nix/devShells.nix` and `nix/package.nix`
+both carry `whisper-cpp`, `tesseract`, `leptonica` and `llama-cpp`, and
+the package also imports the reviewed Bergamot prefix derivation on
+Linux x86_64 only; `src/ai/` and `cmake/LightningAiRuntimes.cmake`
+exist. The versions below remain the pinned nixpkgs candidates the
+package lane resolves; an installed-package run is still NOT TESTED.
 
 ## 3. Engine source records
 
