@@ -1655,6 +1655,7 @@ mod tests {
         );
 
         let requests = server.server().received_requests().await.expect("recording");
+        eprintln!("DEBUG requests={:?}", requests.iter().map(|r| (r.method.to_string(), r.url.path().to_owned())).collect::<Vec<_>>());
         let uploads: Vec<_> = requests.iter()
             .filter(|request| request.url.path().ends_with("/upload")).collect();
         assert_eq!(uploads.len(), 1, "the upload was retried without user action");
