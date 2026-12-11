@@ -4145,9 +4145,11 @@ true, ringSeconds, acceptOffered,
             if (m_verificationState != QLatin1String("starting")
                 && m_verificationState != QLatin1String("confirm_target"))
                 return;
-            m_pendingUserVerificationOp = 0;
-            m_pendingUserVerificationTarget.clear();
-            m_pendingUserVerificationGeneration = 0;
+            if (pending) {
+                m_pendingUserVerificationOp = 0;
+                m_pendingUserVerificationTarget.clear();
+                m_pendingUserVerificationGeneration = 0;
+            }
             m_verificationFlowId = flowId;
             m_verificationOtherUser = otherUser;
             m_verificationOtherDevice.clear();
@@ -4180,10 +4182,16 @@ true, ringSeconds, acceptOffered,
                 if (m_client
                     && m_client->currentUserId() != m_verificationAccountId)
                     return;
+            } else if (m_client
+                       && m_client->sessionGeneration()
+                              != m_pendingUserVerificationGeneration) {
+                return;
             }
-            m_pendingUserVerificationOp = 0;
-            m_pendingUserVerificationTarget.clear();
-            m_pendingUserVerificationGeneration = 0;
+            if (pending) {
+                m_pendingUserVerificationOp = 0;
+                m_pendingUserVerificationTarget.clear();
+                m_pendingUserVerificationGeneration = 0;
+            }
             m_verificationFlowId.clear();
             m_verificationOpId = 0;
             m_verificationCancelReason.clear();
@@ -9171,6 +9179,10 @@ bool AppController::startUserVerification(const QString &userId)
     m_pendingUserVerificationTarget = userId;
     m_pendingUserVerificationGeneration = m_client->sessionGeneration();
     m_verificationFlowId.clear();
+    m_verificationTargetUserId = userId;
+    m_verificationTargetDisplayName.clear();
+    m_verificationAccountId = m_client->currentUserId();
+    m_verificationDirection = QStringLiteral("outgoing");
     m_verificationOtherUser = userId;
     m_verificationOtherDevice.clear();
     m_verificationIsSelf = false;
@@ -9185,6 +9197,29 @@ bool AppController::startUserVerification(const QString &userId)
     Q_UNUSED(userId);
     return false;
 #endif
+}
+
+void AppController::seedPendingUserVerificationForTest(quint64 op,
+                                                       const QString &target,
+                                                       quint64 generation)
+{
+    m_pendingUserVerificationOp = op;
+    m_pendingUserVerificationTarget = target;
+    m_pendingUserVerificationGeneration = generation;
+    m_verificationFlowId.clear();
+    m_verificationTargetUserId = target;
+    m_verificationTargetDisplayName.clear();
+    m_verificationAccountId = m_client ? m_client->currentUserId() : QString();
+    m_verificationDirection = QStringLiteral("outgoing");
+    m_verificationOtherUser = target;
+    m_verificationOtherDevice.clear();
+    m_verificationIsSelf = false;
+    m_verificationRole = QStringLiteral("other_user");
+    m_verificationEmojis.clear();
+    m_verificationDecimals.clear();
+    clearVerificationQr();
+    m_verificationState = QStringLiteral("starting");
+    Q_EMIT verificationStateChanged();
 }
 
 bool AppController::openSendPolicyRecovery(const QString &accountUserId,

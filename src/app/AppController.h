@@ -1192,6 +1192,9 @@ public:
     bool verificationQrConfirming() const { return m_verificationQrConfirming; }
     quint64 verificationOperationIdForTest() const
     { return m_verificationOpId; }
+    void seedPendingUserVerificationForTest(quint64 op,
+                                            const QString &target,
+                                            quint64 generation);
 
     // Owned here so it outlives the QML engine that holds the provider.
     QrCodeStore *qrCodeStore() { return &m_qrCodeStore; }

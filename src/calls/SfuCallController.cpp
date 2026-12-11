@@ -1824,6 +1824,7 @@ void SfuCallController::resetKeyLane()
     m_keySendOps.clear();
     m_keyResendBackoff.clear();
     m_keyResendsHeldBack = 0;
+    m_lastMediaKeyErrorCategory.clear();
 }
 
 void SfuCallController::noteKeyDeliveryFailed(const QString &device)
@@ -5047,13 +5048,13 @@ void SfuCallController::onMediaKeySent(quint64 op, bool ok,
             && liveInstances.value(device) == sent.value();
     };
     if (ok) {
-        m_lastMediaKeyErrorCategory.clear();
         qCInfo(lcSfuCall) << "media key sent index=" << keyIndex
                           << "delivered=" << delivered
                           << "undelivered=" << missed.size()
                           << "thisCall=" << thisCall;
         if (!thisCall)
             return;
+        m_lastMediaKeyErrorCategory.clear();
         for (const QString &device : send.devices) {
             if (!currentInstance(device))
                 continue;
@@ -5090,7 +5091,7 @@ void SfuCallController::onMediaKeySent(quint64 op, bool ok,
                          << "category=" << category
                          << "delivered=" << delivered
                          << "thisCall=" << thisCall;
-    if (!category.isEmpty())
+    if (thisCall && !category.isEmpty())
         m_lastMediaKeyErrorCategory = category;
     if (thisCall) {
         for (const QString &device : std::as_const(missed)) {

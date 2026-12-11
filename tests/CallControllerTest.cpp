@@ -3614,6 +3614,37 @@ private Q_SLOTS:
                  qPrintable(clear));
     }
 
+    void mediaKeyErrorCategoryClearsOnResetAndIgnoresStaleAnswers()
+    {
+        KeyLaneCall c({ QStringLiteral("ADEV"), QStringLiteral("BDEV") });
+        c.call.setKeyTimingForTest(100, 60000, 60000);
+        c.sfuJoin(QStringLiteral("ADEV"), QStringLiteral("PA_A1"));
+        c.sfuJoin(QStringLiteral("BDEV"), QStringLiteral("PA_B1"));
+        c.call.startKeyLaneForTest();
+        c.client.answerKeySendAllUndelivered(
+            c.lastSend(), QStringLiteral("cross_signing_missing"));
+        QVERIFY2(c.call.callHealthReport().contains(
+                     QStringLiteral("media_key_error: cross_signing_missing")),
+                 qPrintable(c.call.callHealthReport()));
+
+        Q_EMIT c.client.rtcMediaKeySent(9999, true, QString(), 1, 0, {});
+        QVERIFY2(c.call.callHealthReport().contains(
+                     QStringLiteral("media_key_error: cross_signing_missing")),
+                 qPrintable(c.call.callHealthReport()));
+
+        c.call.leave();
+        QVERIFY2(c.call.callHealthReport().contains(
+                     QStringLiteral("media_key_error: none")),
+                 qPrintable(c.call.callHealthReport()));
+
+        Q_EMIT c.client.rtcMediaKeySent(
+            9999, false, QStringLiteral("verified_identity_changed"), 0, 0,
+            {});
+        QVERIFY2(c.call.callHealthReport().contains(
+                     QStringLiteral("media_key_error: none")),
+                 qPrintable(c.call.callHealthReport()));
+    }
+
     void aPartialAnswerThatMissedTheKeyInUseHoldersDoesNotStartTheSwitch()
     {
         KeyLaneCall c({ QStringLiteral("ADEV"), QStringLiteral("BDEV"),

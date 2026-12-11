@@ -86,7 +86,6 @@ mod denoise;
 mod discover;
 mod gifs;
 mod identities;
-mod verification_start;
 mod ignore;
 mod iotrace;
 mod ectrace;
