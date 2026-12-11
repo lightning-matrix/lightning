@@ -139,7 +139,7 @@ public:
     }
 
     // MatrixClient pure-virtual floor.
-    void login(const QString &, const QString &) override {}
+    void login(const QString &, const QString &, const QString &) override {}
     void logout() override { Q_EMIT loggedOut(); }
     bool restoreSession() override { return false; }
     bool isLoggedIn() const override { return true; }
@@ -218,8 +218,11 @@ QStringList dirEntries(const QTemporaryDir &dir)
 bool writeSentinel(const QString &path)
 {
     QFile file(path);
-    return file.open(QIODevice::WriteOnly | QIODevice::Truncate)
-        && file.write("prior-archive-sentinel") == 22 && file.close();
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return false;
+    const bool ok = file.write("prior-archive-sentinel") == 22;
+    file.close();
+    return ok;
 }
 
 }

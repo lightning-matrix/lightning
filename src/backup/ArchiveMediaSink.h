@@ -16,6 +16,8 @@ namespace archivebackup {
 class ArchiveMediaSink
 {
 public:
+
+    struct MediaResult;
     using ChunkWriter = std::function<bool(const QByteArray &chunk)>;
     using Completion = std::function<void(const MediaResult &)>;
 

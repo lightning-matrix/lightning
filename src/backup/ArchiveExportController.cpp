@@ -235,7 +235,7 @@ QString ArchiveExportController::startExport(const ExportRequest &request)
 
 bool ArchiveExportController::beginRoom(int ordinal)
 {
-    const ExportRequest::RoomScope &room = m_request.rooms.at(ordinal);
+    const RoomScope &room = m_request.rooms.at(ordinal);
     m_currentOrdinal = ordinal;
     m_pendingMedia.clear();
     m_mediaIndex = 0;
@@ -247,7 +247,8 @@ bool ArchiveExportController::beginRoom(int ordinal)
     config.roomName = room.name;
     config.requestedFromMs = m_request.fromMs;
     config.requestedToMs = m_request.toMs;
-    config.includeMedia = m_request.includeMedia && m_mediaSink.matches(m_request.accountId, m_generation);
+    config.includeMedia = m_request.includeMedia
+        && m_mediaSink.matches(m_request.accountId, m_generation);
     config.nextMediaOrdinal = m_nextMediaOrdinal;
     const quint64 handle = m_writerHandle;
     auto writer = [this, handle, ordinal](const QByteArray &line) {
@@ -269,116 +270,11 @@ bool ArchiveExportController::beginRoom(int ordinal)
     m_sink.configure(config, writer);
     m_stage = Stage::Walking;
     m_phase = QStringLiteral("walking");
-    ++m_generation;
-
-    m_tempPath = tempPathFor(m_request.targetPath);
-    {
-        QFile temp(m_tempPath);
-        if (!temp.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
-            settle(false, tr("Could not create a private staging file."));
-            return m_resultMessage;
-        }
-        temp.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
-        temp.close();
-    }
-
-    archivebackup::ArchiveMediaSink::Config mediaConfig;
-    mediaConfig.enabled = m_request.includeMedia;
-    mediaConfig.totalBudgetBytes = m_request.mediaBudgetBytes;
-    mediaConfig.accountId = m_request.accountId;
-    mediaConfig.generation = m_generation;
-    m_mediaSink.configure(
-        mediaConfig,
-        [this](const QByteArray &chunk) {
-            if (!m_mediaEntryBegun) {
-                abortExport(QStringLiteral("writer_failed"));
-                return false;
-            }
-            if (!m_client || !m_client->archiveWriterMediaChunk(m_writerHandle, chunk)) {
-                abortExport(QStringLiteral("writer_failed"));
-                return false;
-            }
-            return true;
-        },
-        [this](const archivebackup::ArchiveMediaSink::MediaResult &result) {
-            onMediaResult(result);
-        });
-    m_mediaSink.setRevisionValidator(
-        [this](const QString &eventId, quint64 revision) {
-            return m_sink.revisionCurrent(eventId, revision);
-        });
-
-    const QString scope = m_request.rooms.size() == 1
-        ? QStringLiteral("selected_rooms")
-        : QStringLiteral("selected_rooms");
-    const QByteArray format = QJsonDocument(
-                                  archivebackup::formatJson(m_request.archiveId, scope))
-                                  .toJson(QJsonDocument::Compact);
-    m_writerHandle = m_client->archiveWriterBegin(
-        m_tempPath, m_request.passphrase, m_request.accountId, format);
-    m_request.passphrase.clear();
-    if (m_writerHandle == 0) {
-        settle(false, tr("Could not start the encrypted archive writer."));
-        return m_resultMessage;
-    }
-
-    Q_EMIT stateChanged();
-    if (!beginRoom(0)) {
-        const QString message = m_resultMessage.isEmpty()
-            ? failureMessage(QStringLiteral("walk_start_failed")) : m_resultMessage;
-        abortExport(QStringLiteral("walk_start_failed"));
-        return message;
-    }
-    return QString();
-}
-
-bool ArchiveExportController::beginRoom(int ordinal)
-{
-    const ExportRequest::RoomScope &room = m_request.rooms.at(ordinal);
-    m_currentOrdinal = ordinal;
-    m_pendingMedia.clear();
-    m_mediaIndex = 0;
-    archivebackup::ArchiveHistorySink::Config config;
-    config.accountId = m_request.accountId;
-    config.generation = m_generation;
-    config.roomId = room.roomId;
-    config.ordinal = ordinal;
-    config.roomName = room.name;
-    config.requestedFromMs = m_request.fromMs;
-    config.requestedToMs = m_request.toMs;
-    config.includeMedia = m_request.includeMedia && m_mediaSink.matches(m_request.accountId, m_generation);
-    config.nextMediaOrdinal = m_nextMediaOrdinal;
-    const quint64 handle = m_writerHandle;
-    m_sink.configure(config, [this, handle, ordinal](const QByteArray &line) {
-        if (!m_client
-            || !m_client->archiveWriterRecord(handle, ordinal, line)) {
-            abortExport(QStringLiteral("writer_failed"));
-            return false;
-        }
-        return true;
-    });
-    m_walkOp = m_client->startRoomExport(room.roomId, m_request.rangeMode,
-                                         m_request.limit, m_request.fromMs,
-                                         m_request.toMs);
-    if (m_walkOp == 0) {
-        abortExport(QStringLiteral("walk_start_failed"));
-        return false;
-    }
-    config.opId = m_walkOp;
-    m_sink.configure(config, [this, handle, ordinal](const QByteArray &line) {
-        if (!m_client
-            || !m_client->archiveWriterRecord(handle, ordinal, line)) {
-            abortExport(QStringLiteral("writer_failed"));
-            return false;
-        }
-        return true;
-    });
-    m_stage = Stage::Walking;
-    m_phase = QStringLiteral("walking");
-    m_progressText = tr("Reading %1…").arg(room.name.isEmpty() ? room.roomId : room.name);
+    m_progressText = tr("Reading %1\u2026").arg(room.name.isEmpty() ? room.roomId : room.name);
     Q_EMIT stateChanged();
     return true;
 }
+
 
 void ArchiveExportController::onWalkPage(quint64 opId, const QString &roomId,
                                          const QVariantList &rows, qint64 rowsTotal,

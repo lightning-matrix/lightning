@@ -150,7 +150,7 @@ impl Read for ChunkReader {
     }
 }
 
-struct MediaInProgress<W: Write + Send> {
+struct MediaInProgress<W: Write + Send + 'static> {
     tx: Option<SyncSender<Vec<u8>>>,
     handle: Option<
         JoinHandle<(
@@ -165,7 +165,7 @@ struct MediaInProgress<W: Write + Send> {
     fed: u64,
 }
 
-pub(crate) struct ArchiveWriter<W: Write + Send> {
+pub(crate) struct ArchiveWriter<W: Write + Send + 'static> {
     tar: Option<tar::Builder<secretenvelope::EncryptStream<W>>>,
     entries: Vec<EntryDigest>,
     total_plain: u64,
@@ -178,7 +178,7 @@ pub(crate) struct ArchiveWriter<W: Write + Send> {
     media: Option<MediaInProgress<W>>,
 }
 
-impl<W: Write + Send> ArchiveWriter<W> {
+impl<W: Write + Send + 'static> ArchiveWriter<W> {
     pub(crate) fn begin(
         passphrase: SecretString,
         binding: &EnvelopeBinding,
