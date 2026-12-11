@@ -267,6 +267,7 @@ void StoreUnlockControllerTest::cancelDiscardsTheWorkerResult()
     QVERIFY(fix.controller.enroll(kPassphrase, kPassphrase));
     QVERIFY(fix.finishOk());
     fix.backend->state->unlocked = false;
+    fix.controller.setAccount(QStringLiteral("@alice:example.org"), 2);
     fix.backend->state->completions = 0;
 
     const int finishedBefore = fix.spy.count();
@@ -446,7 +447,7 @@ void StoreUnlockControllerTest::realBackendRewrapsTheSameSecrets()
                                   QStringLiteral("access-token-fixture")));
     QVERIFY(storePtr->lock());
 
-    QVERIFY(!controller.changePassphrase(
+    QVERIFY(controller.changePassphrase(
         QStringLiteral("not the passphrase"), kNewPassphrase, kNewPassphrase));
     QVERIFY(waitFinished());
     QVERIFY(!controller.resultOk());
