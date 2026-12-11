@@ -7177,6 +7177,7 @@ Item {
                 width: parent.width - 12
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
                 text: imageBox.bridgeFailed
                       ? (imageBox.retrySeconds > 0
                          ? qsTr("Media server unreachable — retrying in %1 min")

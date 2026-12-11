@@ -2969,8 +2969,7 @@ Item {
                                 block: root.vimNormal
                                 accent: root.vimNormal && !!app.settings
                                         && !app.settings.vimShowModeBadge
-                                field: richInput
-                            }
+                                field: richInput }
                             onWidthChanged: richSpellTimer.restart()
                             Timer {
                                 id: richSpellTimer
@@ -3282,8 +3281,7 @@ Item {
                             block: root.vimNormal
                             accent: root.vimNormal && !!app.settings
                                     && !app.settings.vimShowModeBadge
-                            field: input
-                        }
+                            field: input }
                         placeholderText: {
                             if (pane.roomId === "")
                                 return qsTr("Select a room to start typing")

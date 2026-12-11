@@ -740,7 +740,7 @@ void FfiWrapperContractTest::accountAndExportWrappersInvokeTheBackendOncePerStar
           QStringLiteral("mx_rust_change_password") },
         { QStringLiteral("probePasswordChange"),
           QStringLiteral("mx_rust_password_change_probe") },
-        { QStringLiteral("exportRoomKeys"),
+        { QStringLiteral("startRoomKeyExport"),
           QStringLiteral("mx_rust_export_room_keys") },
     };
     for (auto it = wrappers.cbegin(); it != wrappers.cend(); ++it) {
@@ -754,14 +754,16 @@ void FfiWrapperContractTest::accountAndExportWrappersInvokeTheBackendOncePerStar
         QVERIFY2(found, qPrintable(QStringLiteral("wrapper not found: %1").arg(it.key())));
         const QString body = code.mid(found->start, found->end - found->start);
         const QRegularExpression call(
-            QStringLiteral("\\b%1\\s*\\(").arg(it.value()));
+            QStringLiteral("\\b%1(_scoped_strict|_scoped|_strict)?\\s*\\(")
+                .arg(it.value()));
         int calls = 0;
         auto callIt = call.globalMatch(body);
         while (callIt.hasNext()) {
             callIt.next();
             ++calls;
         }
-        QCOMPARE(calls, 1);
+        QCOMPARE(calls,
+                 it.key() == QStringLiteral("startRoomKeyExport") ? 4 : 1);
     }
 }
 

@@ -472,7 +472,7 @@ private slots:
         m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
         QQuickItem *input = item("composerInput");
         QVERIFY(input);
-        QQuickItem *idle = findItem(input, QStringLiteral("idleCaret"));
+        QQuickItem *idle = findItem(input, QStringLiteral("composerIdleCaret"));
         QVERIFY(idle);
         QVERIFY(idle->setProperty("idleMs", 900));
         QMetaObject::invokeMethod(input, "forceActiveFocus");

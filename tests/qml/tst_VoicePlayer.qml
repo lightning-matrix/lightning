@@ -1465,9 +1465,10 @@ TestCase {
         voice.load({ duration: 60000, position: 1000 })
         var seek = find(bar, "voicePlayerBarSeek")
         mouseMove(seek, seek.width / 2, seek.height / 2)
+        var hoverTime = find(bar, "voiceSeekHoverTime")
         tryVerify(function() {
-            return seek.ToolTip.text.indexOf("0:30") >= 0
-        }, 2000, "tooltip: " + seek.ToolTip.text)
+            return hoverTime.text.indexOf("0:30") >= 0
+        }, 2000, "hover time: " + hoverTime.text)
     }
 
     function test_aNarrowStripKeepsThePosition() {

@@ -218,7 +218,7 @@ private Q_SLOTS:
                  "the thread reply is missing from the evidence");
         QCOMPARE(found->permalink,
                  QStringLiteral("https://matrix.to/#/!room:example.org/"
-                                "$reply:example.org"));
+                                "$reply:example.org?via=example.org"));
         QCOMPARE(found->text, QStringLiteral("thread reply"));
         QCOMPARE(found->preview, QStringLiteral("Bob: thread reply"));
         QVERIFY(found->encrypted);

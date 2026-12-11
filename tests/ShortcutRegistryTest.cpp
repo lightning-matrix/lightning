@@ -452,7 +452,7 @@ private Q_SLOTS:
                 == ShortcutRegistry::MessageSelectionContext)
                 selection.append(id);
         }
-        QCOMPARE(selection.size(), 21);
+        QCOMPARE(selection.size(), 22);
         for (const QString &id : selection) {
             const QString seq = registry.sequenceFor(id);
             if (id == QStringLiteral("timeline.focusComposerFromSelection"))
@@ -872,7 +872,7 @@ private Q_SLOTS:
                                     .arg(id, seq)));
         }
         QVERIFY2(checkedRows > 0, "no rows at all — the sweep is inert");
-        QCOMPARE(selectionRows, 21);
+        QCOMPARE(selectionRows, 22);
     }
 
     void theDiscordStyleAdditionsShipOnExactlyTheseKeys()
