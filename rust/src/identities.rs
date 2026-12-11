@@ -269,7 +269,7 @@ impl Registry {
         }
         users
             .into_iter()
-            .filter_map(|user| matrix_sdk::ruma::UserId::parse(user.as_str()).ok().map(ToOwned::to_owned))
+            .filter_map(|user| matrix_sdk::ruma::UserId::parse(user.as_str()).ok().map(|u| u.to_owned()))
             .collect()
     }
 
