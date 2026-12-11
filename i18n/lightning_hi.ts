@@ -1482,7 +1482,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+10960"/>
+        <location filename="../src/app/AppController.cpp" line="+10936"/>
         <source>Room invitation</source>
         <translation>रूम का आमंत्रण</translation>
     </message>
@@ -1605,7 +1605,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>आने वाली कॉल</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-8242"/>
+        <location filename="../src/app/AppController.cpp" line="-8218"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>खाता बदलने के कारण साइन-आउट रद्द कर दिया गया। कुछ भी रीसेट नहीं हुआ।</translation>
     </message>
@@ -1650,20 +1650,20 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>प्रदर्शित नाम सहेजा नहीं जा सका। कृपया फिर कोशिश करें।</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+55"/>
         <source>Idle</source>
         <translation>निष्क्रिय</translation>
     </message>
     <message>
         <location line="+1"/>
         <location line="+44"/>
-        <location line="+6683"/>
-        <location line="+1194"/>
+        <location line="+6663"/>
+        <location line="+1192"/>
         <source>Not connected</source>
         <translation>कनेक्ट नहीं है</translation>
     </message>
     <message>
-        <location line="-7918"/>
+        <location line="-7896"/>
         <source>Connecting…</source>
         <translation>कनेक्ट हो रहा है…</translation>
     </message>
@@ -1734,27 +1734,27 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+4"/>
-        <location line="+5231"/>
+        <location line="+5211"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning चुनी गई फ़ाइल पढ़ नहीं सका।</translation>
     </message>
     <message>
-        <location line="-5237"/>
+        <location line="-5217"/>
         <location line="+23"/>
-        <location line="+5229"/>
+        <location line="+5209"/>
         <source>A room-key import is already in progress.</source>
         <translation>रूम-कुंजी आयात पहले से चल रहा है।</translation>
     </message>
     <message>
-        <location line="-5249"/>
-        <location line="+5250"/>
+        <location line="-5229"/>
+        <location line="+5230"/>
         <location line="+1200"/>
         <source>Not signed in.</source>
         <translation>साइन इन नहीं है।</translation>
     </message>
     <message>
-        <location line="-6445"/>
+        <location line="-6425"/>
         <source>Room-key import failed.</source>
         <translation>रूम-कुंजी आयात विफल रहा।</translation>
     </message>
@@ -1819,7 +1819,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1328"/>
+        <location line="+1308"/>
         <source>The image is too large — %1×%1 at most.</source>
         <translation>छवि बहुत बड़ी है — अधिकतम %1×%1।</translation>
     </message>
@@ -1839,13 +1839,13 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>YYYY-MM-DD प्रारूप में वास्तविक तिथियाँ दें, जहाँ “से” तिथि “तक” तिथि के बाद की न हो।</translation>
     </message>
     <message>
-        <location line="-7478"/>
-        <location line="+3331"/>
+        <location line="-7454"/>
+        <location line="+3327"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-3330"/>
+        <location line="-3326"/>
         <source>This is a test notification. If you can read it, desktop notifications work.</source>
         <translation>यह एक टेस्ट सूचना है। यदि आप इसे पढ़ पा रहे हैं, तो डेस्कटॉप सूचनाएँ काम कर रही हैं।</translation>
     </message>
@@ -1870,7 +1870,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>%1 में शामिल हुए</translation>
     </message>
     <message>
-        <location line="+712"/>
+        <location line="+708"/>
         <source>The room-key import stopped because the account changed.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1959,7 +1959,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2184"/>
+        <location line="+2164"/>
         <location line="+41"/>
         <location line="+201"/>
         <source>This build has no Rust SDK backend.</source>
@@ -2130,14 +2130,14 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+571"/>
-        <location line="+1173"/>
-        <location line="+923"/>
+        <location line="+1171"/>
+        <location line="+921"/>
         <location line="+20"/>
         <source>Removal did not finish: the account&apos;s data is still in use. Nothing was deleted.</source>
         <translation>हटाना पूरा नहीं हुआ: खाते का डेटा अभी उपयोग में है। कुछ भी नहीं हटाया गया।</translation>
     </message>
     <message>
-        <location line="-1903"/>
+        <location line="-1899"/>
         <source>This backend cannot change your display name.</source>
         <translation>यह बैकएंड आपका प्रदर्शित नाम नहीं बदल सकता।</translation>
     </message>
@@ -2163,15 +2163,15 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>प्रदर्शित नाम अधिकतम %1 वर्णों का हो सकता है।</translation>
     </message>
     <message>
-        <location line="-6263"/>
-        <location line="+6425"/>
-        <location line="+928"/>
-        <location line="+570"/>
+        <location line="-6243"/>
+        <location line="+6405"/>
+        <location line="+926"/>
+        <location line="+568"/>
         <source>That account is not signed in on this device.</source>
         <translation>वह खाता इस डिवाइस पर साइन इन नहीं है।</translation>
     </message>
     <message>
-        <location line="-1473"/>
+        <location line="-1469"/>
         <source>That account&apos;s sign-in has expired. Sign in to it again.</source>
         <translation>उस खाते का साइन-इन समाप्त हो चुका है। उसमें दोबारा साइन इन करें।</translation>
     </message>
@@ -2181,13 +2181,13 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>आपकी सिस्टम कीरिंग अब उस खाते का सहेजा हुआ साइन-इन नहीं लौटाती। कुछ भी हटाया नहीं गया: इस डिवाइस पर जारी रखने के लिए उसमें दोबारा साइन इन करें।</translation>
     </message>
     <message>
-        <location line="+610"/>
-        <location line="+936"/>
+        <location line="+608"/>
+        <location line="+934"/>
         <source>This account can&apos;t be removed while the system keyring can&apos;t be read: its saved sign-in is there and would be left behind. Unlock the keyring, or start it, and try again.</source>
         <translation>जब तक सिस्टम कीरिंग पढ़ी नहीं जा सकती, यह खाता हटाया नहीं जा सकता: उसका सहेजा हुआ साइन-इन वहीं है और पीछे रह जाएगा। कीरिंग अनलॉक करें या शुरू करें, और फिर कोशिश करें।</translation>
     </message>
     <message>
-        <location line="-654"/>
+        <location line="-652"/>
         <source>Up to %1 accounts can keep running. Turn one off first.</source>
         <translation>अधिकतम %1 खाते चालू रह सकते हैं। पहले किसी एक को बंद करें।</translation>
     </message>
@@ -2203,7 +2203,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+4"/>
-        <location line="+82"/>
+        <location line="+80"/>
         <source>That account is still closing. Try again in a moment.</source>
         <translation>वह खाता अभी बंद हो रहा है। थोड़ी देर बाद दोबारा कोशिश करें।</translation>
     </message>
@@ -2229,7 +2229,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location filename="../qml/LoginScreen.qml" line="+433"/>
-        <location filename="../src/app/AppController.cpp" line="-2928"/>
+        <location filename="../src/app/AppController.cpp" line="-2924"/>
         <location line="+25"/>
         <location line="+755"/>
         <location line="+486"/>
@@ -6144,12 +6144,7 @@ EXIF ओरिएंटेशन: %4</translation>
         <translation>%1, कम प्राथमिकता</translation>
     </message>
     <message>
-        <location line="+13"/>
-        <source>Shortcut: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+90"/>
+        <location line="+92"/>
         <source>%1 · Low priority</source>
         <translation>%1 · कम प्राथमिकता</translation>
     </message>
@@ -14760,42 +14755,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MainScreen</name>
     <message>
-        <location filename="../qml/MainScreen.qml" line="+606"/>
-        <source>Remove the keyboard shortcut for %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>You are no longer a member of %1.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Remove shortcut</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+36"/>
-        <source>Assign keyboard shortcut</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+10"/>
-        <source>Press a key combination for %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+20"/>
-        <source>Press a key or combination…</source>
-        <translation type="unfinished">कोई कुंजी या संयोजन दबाएँ…</translation>
-    </message>
-    <message>
-        <location line="+56"/>
-        <source>Remove keyboard shortcut</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+171"/>
+        <location filename="../qml/MainScreen.qml" line="+730"/>
         <source>Resize room list</source>
         <translation>रूम सूची का आकार बदलें</translation>
     </message>
@@ -23969,16 +23929,6 @@ Signing out and signing in again is the only fix.</source>
         <translation>रूम का लिंक कॉपी करें</translation>
     </message>
     <message>
-        <location line="+20"/>
-        <source>Assign keyboard shortcut…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>Remove keyboard shortcut</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location line="+10"/>
         <source>Report room…</source>
         <translation type="unfinished"></translation>
@@ -24900,12 +24850,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1, म्यूट</translation>
     </message>
     <message>
-        <location line="+61"/>
-        <source>Shortcut: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+19"/>
+        <location line="+67"/>
         <source>Yesterday</source>
         <translation>कल</translation>
     </message>
@@ -26925,12 +26870,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>RoomListCompactRow</name>
     <message>
-        <location filename="../qml/RoomListCompactRow.qml" line="+31"/>
-        <source>Shortcut: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+21"/>
+        <location filename="../qml/RoomListCompactRow.qml" line="+42"/>
         <source>%1, muted</source>
         <translation>%1, म्यूट</translation>
     </message>
@@ -36342,17 +36282,17 @@ Note: importing keys does not verify this session.</source>
         <location line="+33"/>
         <location line="+45"/>
         <location line="+31"/>
-        <location line="+50"/>
+        <location line="+48"/>
         <source>Settings are not available.</source>
         <translation>सेटिंग्स उपलब्ध नहीं हैं।</translation>
     </message>
     <message>
-        <location line="-47"/>
+        <location line="-45"/>
         <source>Choose a file to save to.</source>
         <translation>सहेजने के लिए कोई फ़ाइल चुनें।</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+32"/>
         <location line="+3"/>
         <source>Could not write that file.</source>
         <translation>वह फ़ाइल लिखी नहीं जा सकी।</translation>
@@ -36368,8 +36308,8 @@ Note: importing keys does not verify this session.</source>
         <translation>पहले कोई फ़ाइल चुनें।</translation>
     </message>
     <message>
-        <location line="-187"/>
-        <location line="+236"/>
+        <location line="-185"/>
+        <location line="+234"/>
         <source>Could not apply %1. Nothing was changed.</source>
         <translation>%1 लागू नहीं किया जा सका। कुछ नहीं बदला गया।</translation>
     </message>
@@ -37083,22 +37023,22 @@ Note: importing keys does not verify this session.</source>
 <context>
     <name>ShortcutRegistry</name>
     <message>
-        <location filename="../src/app/ShortcutRegistry.cpp" line="+529"/>
+        <location filename="../src/app/ShortcutRegistry.cpp" line="+515"/>
         <source>Dialogs</source>
         <translation>संवाद</translation>
     </message>
     <message>
-        <location line="+756"/>
+        <location line="+726"/>
         <source>Use a single key combination for dialog navigation.</source>
         <translation>संवाद में नेविगेशन के लिए एक कुंजी संयोजन का उपयोग करें।</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+28"/>
         <source>Use Ctrl, Alt or Super. Dialog shortcuts must leave ordinary typing and navigation keys available.</source>
         <translation>Ctrl, Alt या Super का उपयोग करें। संवाद शॉर्टकट को सामान्य टाइपिंग और नेविगेशन कुंजियाँ उपलब्ध रखनी चाहिए।</translation>
     </message>
     <message>
-        <location line="-469"/>
+        <location line="-435"/>
         <source>Focus the message box</source>
         <translation>संदेश बॉक्स पर फ़ोकस करें</translation>
     </message>
@@ -37143,12 +37083,12 @@ Note: importing keys does not verify this session.</source>
         <translation>फ़ाइंड बार, रूम जानकारी, थ्रेड या सेटिंग्स बंद करना</translation>
     </message>
     <message>
-        <location line="+385"/>
+        <location line="+355"/>
         <source>Use a single key combination for message selection.</source>
         <translation>संदेश चयन के लिए एक ही कुंजी संयोजन का उपयोग करें।</translation>
     </message>
     <message>
-        <location line="+320"/>
+        <location line="+237"/>
         <source>While the timeline has focus this runs instead of “%1”.</source>
         <translation>जब टाइमलाइन पर फ़ोकस होता है, तब “%1” की जगह यह चलता है।</translation>
     </message>
@@ -37158,7 +37098,7 @@ Note: importing keys does not verify this session.</source>
         <translation>जब टाइमलाइन पर फ़ोकस होता है, तब इसके बजाय “%1” चलता है।</translation>
     </message>
     <message>
-        <location line="-1095"/>
+        <location line="-982"/>
         <source>Application</source>
         <translation>आवेदन</translation>
     </message>
@@ -37800,17 +37740,7 @@ Note: importing keys does not verify this session.</source>
         <translation>संदेश मेनू का कॉपी त्वरक</translation>
     </message>
     <message>
-        <location line="+25"/>
-        <source>Rooms</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Open %1</source>
-        <translation type="unfinished">%1 खोलें</translation>
-    </message>
-    <message>
-        <location line="+350"/>
+        <location line="+347"/>
         <source>Use a single key for Normal mode.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -37820,12 +37750,7 @@ Note: importing keys does not verify this session.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>Use Ctrl, Alt or Super for a room shortcut, so it cannot fire while you are typing or moving through the lists.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+277"/>
+        <location line="+201"/>
         <source>Moves backward through the current list, grid, menu, or Settings sections.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -37866,7 +37791,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>किसी संदेश का मेनू खुला होने पर %1 इसके बजाय “%2” चलाता है।</translation>
     </message>
     <message>
-        <location line="-752"/>
+        <location line="-639"/>
         <source>the screenshot-demo controls</source>
         <translation>स्क्रीनशॉट-डेमो नियंत्रण</translation>
     </message>
@@ -37891,14 +37816,13 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>नवीनतम संदेश पर जा रहे हैं</translation>
     </message>
     <message>
-        <location line="+337"/>
-        <location line="+123"/>
-        <location line="+70"/>
+        <location line="+315"/>
+        <location line="+111"/>
         <source>Unknown action.</source>
         <translation>अज्ञात क्रिया.</translation>
     </message>
     <message>
-        <location line="-181"/>
+        <location line="-107"/>
         <source>That is not a key combination Lightning can store.</source>
         <translation>यह कोई कुंजी संयोजन नहीं है जिसे Lightning संग्रहित कर सके।</translation>
     </message>
@@ -37908,7 +37832,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>संदेश मेनू के लिए एक ही कुंजी संयोजन इस्तेमाल करें।</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+12"/>
         <source>Use Ctrl, Alt or Super, or PgUp, PgDn or an F-key. Any other bare key is a character you type in the message box.</source>
         <translation>Ctrl, Alt या Super, या PgUp, PgDn या F-कुंजी का उपयोग करें। कोई भी अन्य अकेली कुंजी एक अक्षर है जो आप संदेश बॉक्स में टाइप करते हैं।</translation>
     </message>
@@ -37943,7 +37867,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>%1 का उपयोग पहले से ही &quot;%2&quot; के लिए किया जा रहा है। एक कुंजी पर दो शॉर्टकट Qt को उनमें से किसी को भी सक्रिय नहीं करते हैं।</translation>
     </message>
     <message>
-        <location line="+189"/>
+        <location line="+110"/>
         <source>Also used for %1 — neither will work.</source>
         <translation>%1 के लिए भी उपयोग किया जाता है - कोई भी काम नहीं करेगा।</translation>
     </message>
@@ -37993,7 +37917,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>जब %1, तब %2 की जगह %3 के लिए इस्तेमाल होता है।</translation>
     </message>
     <message>
-        <location line="-1126"/>
+        <location line="-1013"/>
         <source>Settings navigation</source>
         <translation>सेटिंग नेविगेशन</translation>
     </message>
@@ -38018,17 +37942,17 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>अगले सेटिंग उप-अनुभाग पर जाएँ</translation>
     </message>
     <message>
-        <location line="+624"/>
+        <location line="+594"/>
         <source>Use a single key combination for Settings navigation.</source>
         <translation>सेटिंग नेविगेशन के लिए एक कुंजी संयोजन का उपयोग करें।</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+28"/>
         <source>Use Ctrl, Alt or Super. Settings page actions also accept Tab or Shift+Tab.</source>
         <translation>Ctrl, Alt या Super का उपयोग करें। सेटिंग पृष्ठ क्रियाएँ Tab या Shift+Tab भी स्वीकार करती हैं।</translation>
     </message>
     <message>
-        <location line="+255"/>
+        <location line="+176"/>
         <source>Only in Settings. Overrides shared navigation; Tab bindings replace normal focus traversal.</source>
         <translation>केवल सेटिंग में। साझा नेविगेशन को बदलता है; Tab बाइंडिंग सामान्य फ़ोकस नेविगेशन की जगह लेती हैं।</translation>
     </message>
@@ -38038,7 +37962,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>सेटिंग में इसके बजाय “%1” चलता है।</translation>
     </message>
     <message>
-        <location line="-944"/>
+        <location line="-831"/>
         <source>Scroll Settings up half a page</source>
         <translation>सेटिंग को आधा पृष्ठ ऊपर स्क्रॉल करें</translation>
     </message>
@@ -38048,7 +37972,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>सेटिंग को आधा पृष्ठ नीचे स्क्रॉल करें</translation>
     </message>
     <message>
-        <location line="+637"/>
+        <location line="+603"/>
         <source>%1 moves focus, navigates or edits text, so it cannot be a shortcut on its own.</source>
         <translation>%1 फ़ोकस बदलती है, नेविगेट करती है या टेक्स्ट संपादित करती है, इसलिए यह अकेले शॉर्टकट नहीं हो सकती।</translation>
     </message>
@@ -38066,7 +37990,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+234"/>
+        <location line="+228"/>
         <source>Press a key or combination…</source>
         <translation>कोई कुंजी या संयोजन दबाएँ…</translation>
     </message>
@@ -38106,7 +38030,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>%1 को %2 पर रीसेट करें</translation>
     </message>
     <message>
-        <location line="-133"/>
+        <location line="-132"/>
         <source>Works only while you are not typing in a text field.</source>
         <translation>केवल तभी काम करता है जब आप किसी टेक्स्ट फ़ील्ड में टाइप नहीं कर रहे हों।</translation>
     </message>
@@ -44267,12 +44191,12 @@ Proposed audience
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-520"/>
         <location filename="../qml/TimelinePane.qml" line="+322"/>
-        <location line="+5964"/>
+        <location line="+5942"/>
         <source>Space</source>
         <translation>स्पेस</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-6869"/>
+        <location filename="../qml/TimelinePane.qml" line="-6847"/>
         <location line="+906"/>
         <source>Home</source>
         <translation>होम</translation>
@@ -44323,12 +44247,12 @@ Proposed audience
     </message>
     <message>
         <location line="+20"/>
-        <location line="+375"/>
+        <location line="+353"/>
         <source>Show thread replies</source>
         <translation>थ्रेड के जवाब दिखाएँ</translation>
     </message>
     <message>
-        <location line="-374"/>
+        <location line="-352"/>
         <source>Hide thread replies</source>
         <translation>थ्रेड के जवाब छिपाएँ</translation>
     </message>
@@ -44385,12 +44309,12 @@ Proposed audience
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4324"/>
+        <location line="+4302"/>
         <source>Room information</source>
         <translation>कक्ष जानकारी</translation>
     </message>
     <message>
-        <location line="-4313"/>
+        <location line="-4291"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>रूम की और कार्रवाइयाँ</translation>
@@ -44408,16 +44332,6 @@ Proposed audience
     <message>
         <location line="+7"/>
         <source>Reader mode</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <source>Assign keyboard shortcut…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+14"/>
-        <source>Remove keyboard shortcut</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -45057,9 +44971,9 @@ Proposed audience
     </message>
     <message>
         <location line="+299"/>
-        <location filename="../qml/TimelinePane.qml" line="-7364"/>
+        <location filename="../qml/TimelinePane.qml" line="-7342"/>
         <location line="+5"/>
-        <location line="+7536"/>
+        <location line="+7514"/>
         <source>Room</source>
         <translation>कक्ष</translation>
     </message>
@@ -45126,13 +45040,13 @@ Proposed audience
         <translation>रद्द करें</translation>
     </message>
     <message>
-        <location line="-6563"/>
+        <location line="-6541"/>
         <location line="+65"/>
         <source>View profile</source>
         <translation>प्रोफ़ाइल देखें</translation>
     </message>
     <message>
-        <location line="+5783"/>
+        <location line="+5761"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>तस्वीरें (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>

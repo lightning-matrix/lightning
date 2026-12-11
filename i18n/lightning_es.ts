@@ -1482,7 +1482,7 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+10960"/>
+        <location filename="../src/app/AppController.cpp" line="+10936"/>
         <source>Room invitation</source>
         <translation>Invitación a una sala</translation>
     </message>
@@ -1605,7 +1605,7 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation>Llamada entrante</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-8242"/>
+        <location filename="../src/app/AppController.cpp" line="-8218"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>El cierre de sesión se canceló porque la cuenta cambió. No se restableció nada.</translation>
     </message>
@@ -1650,20 +1650,20 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation>No se pudo guardar el nombre visible. Inténtalo de nuevo.</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+55"/>
         <source>Idle</source>
         <translation>Inactivo</translation>
     </message>
     <message>
         <location line="+1"/>
         <location line="+44"/>
-        <location line="+6683"/>
-        <location line="+1194"/>
+        <location line="+6663"/>
+        <location line="+1192"/>
         <source>Not connected</source>
         <translation>Sin conexión</translation>
     </message>
     <message>
-        <location line="-7918"/>
+        <location line="-7896"/>
         <source>Connecting…</source>
         <translation>Conectando…</translation>
     </message>
@@ -1734,27 +1734,27 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
     </message>
     <message>
         <location line="+4"/>
-        <location line="+5231"/>
+        <location line="+5211"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning no pudo leer el archivo seleccionado.</translation>
     </message>
     <message>
-        <location line="-5237"/>
+        <location line="-5217"/>
         <location line="+23"/>
-        <location line="+5229"/>
+        <location line="+5209"/>
         <source>A room-key import is already in progress.</source>
         <translation>Ya hay una importación de claves de sala en curso.</translation>
     </message>
     <message>
-        <location line="-5249"/>
-        <location line="+5250"/>
+        <location line="-5229"/>
+        <location line="+5230"/>
         <location line="+1200"/>
         <source>Not signed in.</source>
         <translation>No has iniciado sesión.</translation>
     </message>
     <message>
-        <location line="-6445"/>
+        <location line="-6425"/>
         <source>Room-key import failed.</source>
         <translation>Falló la importación de claves de sala.</translation>
     </message>
@@ -1819,7 +1819,7 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1328"/>
+        <location line="+1308"/>
         <source>The image is too large — %1×%1 at most.</source>
         <translation>La imagen es demasiado grande: %1×%1 como máximo.</translation>
     </message>
@@ -1839,13 +1839,13 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation>Usa fechas reales en formato YYYY-MM-DD, con «Desde» no posterior a «Hasta».</translation>
     </message>
     <message>
-        <location line="-7478"/>
-        <location line="+3331"/>
+        <location line="-7454"/>
+        <location line="+3327"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-3330"/>
+        <location line="-3326"/>
         <source>This is a test notification. If you can read it, desktop notifications work.</source>
         <translation>Esta es una notificación de prueba. Si puedes leerla, las notificaciones de escritorio funcionan.</translation>
     </message>
@@ -1870,7 +1870,7 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation>Te uniste a %1</translation>
     </message>
     <message>
-        <location line="+712"/>
+        <location line="+708"/>
         <source>The room-key import stopped because the account changed.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1959,7 +1959,7 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2184"/>
+        <location line="+2164"/>
         <location line="+41"/>
         <location line="+201"/>
         <source>This build has no Rust SDK backend.</source>
@@ -2130,14 +2130,14 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
     </message>
     <message>
         <location line="+571"/>
-        <location line="+1173"/>
-        <location line="+923"/>
+        <location line="+1171"/>
+        <location line="+921"/>
         <location line="+20"/>
         <source>Removal did not finish: the account&apos;s data is still in use. Nothing was deleted.</source>
         <translation>La eliminación no terminó: los datos de la cuenta siguen en uso. No se borró nada.</translation>
     </message>
     <message>
-        <location line="-1903"/>
+        <location line="-1899"/>
         <source>This backend cannot change your display name.</source>
         <translation>Este backend no puede cambiar tu nombre visible.</translation>
     </message>
@@ -2163,15 +2163,15 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation>El nombre visible no puede superar los %1 caracteres.</translation>
     </message>
     <message>
-        <location line="-6263"/>
-        <location line="+6425"/>
-        <location line="+928"/>
-        <location line="+570"/>
+        <location line="-6243"/>
+        <location line="+6405"/>
+        <location line="+926"/>
+        <location line="+568"/>
         <source>That account is not signed in on this device.</source>
         <translation>Esa cuenta no tiene la sesión iniciada en este dispositivo.</translation>
     </message>
     <message>
-        <location line="-1473"/>
+        <location line="-1469"/>
         <source>That account&apos;s sign-in has expired. Sign in to it again.</source>
         <translation>La sesión de esa cuenta ha caducado. Vuelve a iniciar sesión en ella.</translation>
     </message>
@@ -2181,13 +2181,13 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
         <translation>El llavero del sistema ya no devuelve el inicio de sesión guardado de esa cuenta. No se borró nada: vuelve a iniciar sesión en ella para seguir en este dispositivo.</translation>
     </message>
     <message>
-        <location line="+610"/>
-        <location line="+936"/>
+        <location line="+608"/>
+        <location line="+934"/>
         <source>This account can&apos;t be removed while the system keyring can&apos;t be read: its saved sign-in is there and would be left behind. Unlock the keyring, or start it, and try again.</source>
         <translation>Esta cuenta no se puede eliminar mientras el llavero del sistema no se pueda leer: su inicio de sesión guardado sigue ahí y quedaría abandonado. Desbloquea el llavero, o inícialo, e inténtalo de nuevo.</translation>
     </message>
     <message>
-        <location line="-654"/>
+        <location line="-652"/>
         <source>Up to %1 accounts can keep running. Turn one off first.</source>
         <translation>Hasta %1 cuentas pueden seguir en ejecución. Desactiva una primero.</translation>
     </message>
@@ -2203,7 +2203,7 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
     </message>
     <message>
         <location line="+4"/>
-        <location line="+82"/>
+        <location line="+80"/>
         <source>That account is still closing. Try again in a moment.</source>
         <translation>Esa cuenta aún se está cerrando. Inténtalo de nuevo en un momento.</translation>
     </message>
@@ -2229,7 +2229,7 @@ No toca tus claves de cifrado, tu inicio de sesión ni ningún mensaje del servi
     </message>
     <message>
         <location filename="../qml/LoginScreen.qml" line="+433"/>
-        <location filename="../src/app/AppController.cpp" line="-2928"/>
+        <location filename="../src/app/AppController.cpp" line="-2924"/>
         <location line="+25"/>
         <location line="+755"/>
         <location line="+486"/>
@@ -6144,12 +6144,7 @@ Orientación EXIF: %4</translation>
         <translation>%1, prioridad baja</translation>
     </message>
     <message>
-        <location line="+13"/>
-        <source>Shortcut: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+90"/>
+        <location line="+92"/>
         <source>%1 · Low priority</source>
         <translation>%1 · Prioridad baja</translation>
     </message>
@@ -14760,42 +14755,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
 <context>
     <name>MainScreen</name>
     <message>
-        <location filename="../qml/MainScreen.qml" line="+606"/>
-        <source>Remove the keyboard shortcut for %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>You are no longer a member of %1.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Remove shortcut</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+36"/>
-        <source>Assign keyboard shortcut</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+10"/>
-        <source>Press a key combination for %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+20"/>
-        <source>Press a key or combination…</source>
-        <translation type="unfinished">Pulsa una tecla o combinación…</translation>
-    </message>
-    <message>
-        <location line="+56"/>
-        <source>Remove keyboard shortcut</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+171"/>
+        <location filename="../qml/MainScreen.qml" line="+730"/>
         <source>Resize room list</source>
         <translation>Cambiar el tamaño de la lista de salas</translation>
     </message>
@@ -23969,16 +23929,6 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>Copiar el enlace de la sala</translation>
     </message>
     <message>
-        <location line="+20"/>
-        <source>Assign keyboard shortcut…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>Remove keyboard shortcut</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location line="+10"/>
         <source>Report room…</source>
         <translation type="unfinished"></translation>
@@ -24900,12 +24850,7 @@ La única solución es cerrar sesión y volver a iniciarla.</translation>
         <translation>%1, silenciada</translation>
     </message>
     <message>
-        <location line="+61"/>
-        <source>Shortcut: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+19"/>
+        <location line="+67"/>
         <source>Yesterday</source>
         <translation>Ayer</translation>
     </message>
@@ -26925,12 +26870,7 @@ Estos enlaces permanecen en el estado de la sala. Abre la sucesora desde el avis
 <context>
     <name>RoomListCompactRow</name>
     <message>
-        <location filename="../qml/RoomListCompactRow.qml" line="+31"/>
-        <source>Shortcut: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+21"/>
+        <location filename="../qml/RoomListCompactRow.qml" line="+42"/>
         <source>%1, muted</source>
         <translation>%1, silenciada</translation>
     </message>
@@ -36342,17 +36282,17 @@ Nota: importar claves no verifica esta sesión.</translation>
         <location line="+33"/>
         <location line="+45"/>
         <location line="+31"/>
-        <location line="+50"/>
+        <location line="+48"/>
         <source>Settings are not available.</source>
         <translation>Los ajustes no están disponibles.</translation>
     </message>
     <message>
-        <location line="-47"/>
+        <location line="-45"/>
         <source>Choose a file to save to.</source>
         <translation>Elige un archivo donde guardar.</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+32"/>
         <location line="+3"/>
         <source>Could not write that file.</source>
         <translation>No se pudo escribir ese archivo.</translation>
@@ -36368,8 +36308,8 @@ Nota: importar claves no verifica esta sesión.</translation>
         <translation>Primero elige un archivo.</translation>
     </message>
     <message>
-        <location line="-187"/>
-        <location line="+236"/>
+        <location line="-185"/>
+        <location line="+234"/>
         <source>Could not apply %1. Nothing was changed.</source>
         <translation>No se pudo aplicar %1. No se cambió nada.</translation>
     </message>
@@ -37083,22 +37023,22 @@ Nota: importar claves no verifica esta sesión.</translation>
 <context>
     <name>ShortcutRegistry</name>
     <message>
-        <location filename="../src/app/ShortcutRegistry.cpp" line="+529"/>
+        <location filename="../src/app/ShortcutRegistry.cpp" line="+515"/>
         <source>Dialogs</source>
         <translation>Diálogos</translation>
     </message>
     <message>
-        <location line="+756"/>
+        <location line="+726"/>
         <source>Use a single key combination for dialog navigation.</source>
         <translation>Usa una sola combinación de teclas para navegar por los diálogos.</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+28"/>
         <source>Use Ctrl, Alt or Super. Dialog shortcuts must leave ordinary typing and navigation keys available.</source>
         <translation>Usa Ctrl, Alt o Super. Los atajos de diálogo deben dejar disponibles la escritura normal y las teclas de navegación.</translation>
     </message>
     <message>
-        <location line="-469"/>
+        <location line="-435"/>
         <source>Focus the message box</source>
         <translation>Enfocar el cuadro de mensaje</translation>
     </message>
@@ -37143,12 +37083,12 @@ Nota: importar claves no verifica esta sesión.</translation>
         <translation>cerrar la barra de búsqueda, la información de la sala, un hilo o los Ajustes</translation>
     </message>
     <message>
-        <location line="+385"/>
+        <location line="+355"/>
         <source>Use a single key combination for message selection.</source>
         <translation>Usa una sola combinación de teclas para la selección de mensajes.</translation>
     </message>
     <message>
-        <location line="+320"/>
+        <location line="+237"/>
         <source>While the timeline has focus this runs instead of “%1”.</source>
         <translation>Mientras la línea de tiempo tiene el foco, esto se ejecuta en lugar de «%1».</translation>
     </message>
@@ -37158,7 +37098,7 @@ Nota: importar claves no verifica esta sesión.</translation>
         <translation>Mientras la línea de tiempo tiene el foco, se ejecuta «%1» en su lugar.</translation>
     </message>
     <message>
-        <location line="-1095"/>
+        <location line="-982"/>
         <source>Application</source>
         <translation>Solicitud</translation>
     </message>
@@ -37800,17 +37740,7 @@ Nota: importar claves no verifica esta sesión.</translation>
         <translation>el acelerador de copia del menú de mensajes</translation>
     </message>
     <message>
-        <location line="+25"/>
-        <source>Rooms</source>
-        <translation type="unfinished">Salas</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Open %1</source>
-        <translation type="unfinished">Abrir %1</translation>
-    </message>
-    <message>
-        <location line="+350"/>
+        <location line="+347"/>
         <source>Use a single key for Normal mode.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -37820,12 +37750,7 @@ Nota: importar claves no verifica esta sesión.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>Use Ctrl, Alt or Super for a room shortcut, so it cannot fire while you are typing or moving through the lists.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+277"/>
+        <location line="+201"/>
         <source>Moves backward through the current list, grid, menu, or Settings sections.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -37866,7 +37791,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Mientras el menú de un mensaje está abierto, %1 ejecuta «%2» en su lugar.</translation>
     </message>
     <message>
-        <location line="-752"/>
+        <location line="-639"/>
         <source>the screenshot-demo controls</source>
         <translation>los controles de demostración de captura de pantalla</translation>
     </message>
@@ -37891,14 +37816,13 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>saltando al último mensaje</translation>
     </message>
     <message>
-        <location line="+337"/>
-        <location line="+123"/>
-        <location line="+70"/>
+        <location line="+315"/>
+        <location line="+111"/>
         <source>Unknown action.</source>
         <translation>Acción desconocida.</translation>
     </message>
     <message>
-        <location line="-181"/>
+        <location line="-107"/>
         <source>That is not a key combination Lightning can store.</source>
         <translation>Esa no es una combinación de teclas que Lightning pueda almacenar.</translation>
     </message>
@@ -37908,7 +37832,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Usa una sola combinación de teclas para el menú del mensaje.</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+12"/>
         <source>Use Ctrl, Alt or Super, or PgUp, PgDn or an F-key. Any other bare key is a character you type in the message box.</source>
         <translation>Usa Ctrl, Alt o Super, o PgUp, PgDn o una tecla F. Cualquier otra tecla sola es un carácter que escribes en el cuadro de mensaje.</translation>
     </message>
@@ -37943,7 +37867,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>%1 ya se utiliza para “%2”. Dos atajos en una tecla hacen que Qt no active ninguno de ellos.</translation>
     </message>
     <message>
-        <location line="+189"/>
+        <location line="+110"/>
         <source>Also used for %1 — neither will work.</source>
         <translation>También se usa para %1; ninguno de los dos funcionará.</translation>
     </message>
@@ -37993,7 +37917,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Mientras %1, %2 se usa para %3.</translation>
     </message>
     <message>
-        <location line="-1126"/>
+        <location line="-1013"/>
         <source>Settings navigation</source>
         <translation>Navegación por los ajustes</translation>
     </message>
@@ -38018,17 +37942,17 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Ir a la subsección de ajustes siguiente</translation>
     </message>
     <message>
-        <location line="+624"/>
+        <location line="+594"/>
         <source>Use a single key combination for Settings navigation.</source>
         <translation>Usa una sola combinación de teclas para navegar por los ajustes.</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+28"/>
         <source>Use Ctrl, Alt or Super. Settings page actions also accept Tab or Shift+Tab.</source>
         <translation>Usa Ctrl, Alt o Super. Las acciones de páginas de ajustes también aceptan Tab o Shift+Tab.</translation>
     </message>
     <message>
-        <location line="+255"/>
+        <location line="+176"/>
         <source>Only in Settings. Overrides shared navigation; Tab bindings replace normal focus traversal.</source>
         <translation>Solo en Ajustes. Sustituye la navegación compartida; las asignaciones de Tab reemplazan el recorrido normal del foco.</translation>
     </message>
@@ -38038,7 +37962,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>En Ajustes, se ejecuta «%1» en su lugar.</translation>
     </message>
     <message>
-        <location line="-944"/>
+        <location line="-831"/>
         <source>Scroll Settings up half a page</source>
         <translation>Desplazar los ajustes media página hacia arriba</translation>
     </message>
@@ -38048,7 +37972,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Desplazar los ajustes media página hacia abajo</translation>
     </message>
     <message>
-        <location line="+637"/>
+        <location line="+603"/>
         <source>%1 moves focus, navigates or edits text, so it cannot be a shortcut on its own.</source>
         <translation>%1 mueve el foco, navega o edita texto, así que no puede ser un atajo por sí sola.</translation>
     </message>
@@ -38066,7 +37990,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+234"/>
+        <location line="+228"/>
         <source>Press a key or combination…</source>
         <translation>Pulsa una tecla o combinación…</translation>
     </message>
@@ -38106,7 +38030,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Restablecer %1 a %2</translation>
     </message>
     <message>
-        <location line="-133"/>
+        <location line="-132"/>
         <source>Works only while you are not typing in a text field.</source>
         <translation>Solo funciona mientras no estés escribiendo en un campo de texto.</translation>
     </message>
@@ -44267,12 +44191,12 @@ Audiencia propuesta
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-520"/>
         <location filename="../qml/TimelinePane.qml" line="+322"/>
-        <location line="+5964"/>
+        <location line="+5942"/>
         <source>Space</source>
         <translation>Espacio</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-6869"/>
+        <location filename="../qml/TimelinePane.qml" line="-6847"/>
         <location line="+906"/>
         <source>Home</source>
         <translation>Inicio</translation>
@@ -44323,12 +44247,12 @@ Audiencia propuesta
     </message>
     <message>
         <location line="+20"/>
-        <location line="+375"/>
+        <location line="+353"/>
         <source>Show thread replies</source>
         <translation>Mostrar respuestas en hilos</translation>
     </message>
     <message>
-        <location line="-374"/>
+        <location line="-352"/>
         <source>Hide thread replies</source>
         <translation>Ocultar respuestas en hilos</translation>
     </message>
@@ -44385,12 +44309,12 @@ Audiencia propuesta
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4324"/>
+        <location line="+4302"/>
         <source>Room information</source>
         <translation>Información de la sala</translation>
     </message>
     <message>
-        <location line="-4313"/>
+        <location line="-4291"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Más acciones de la sala</translation>
@@ -44408,16 +44332,6 @@ Audiencia propuesta
     <message>
         <location line="+7"/>
         <source>Reader mode</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <source>Assign keyboard shortcut…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+14"/>
-        <source>Remove keyboard shortcut</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -45057,9 +44971,9 @@ Audiencia propuesta
     </message>
     <message>
         <location line="+299"/>
-        <location filename="../qml/TimelinePane.qml" line="-7364"/>
+        <location filename="../qml/TimelinePane.qml" line="-7342"/>
         <location line="+5"/>
-        <location line="+7536"/>
+        <location line="+7514"/>
         <source>Room</source>
         <translation>Sala</translation>
     </message>
@@ -45126,13 +45040,13 @@ Audiencia propuesta
         <translation>Cancelar</translation>
     </message>
     <message>
-        <location line="-6563"/>
+        <location line="-6541"/>
         <location line="+65"/>
         <source>View profile</source>
         <translation>Ver perfil</translation>
     </message>
     <message>
-        <location line="+5783"/>
+        <location line="+5761"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>Imágenes (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>

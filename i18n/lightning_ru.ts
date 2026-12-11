@@ -1493,7 +1493,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+10960"/>
+        <location filename="../src/app/AppController.cpp" line="+10936"/>
         <source>Room invitation</source>
         <translation>Приглашение в комнату</translation>
     </message>
@@ -1617,7 +1617,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Входящий вызов</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-8242"/>
+        <location filename="../src/app/AppController.cpp" line="-8218"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>Выход отменён, потому что учётная запись изменилась. Ничего не сброшено.</translation>
     </message>
@@ -1662,20 +1662,20 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Не удалось сохранить отображаемое имя. Попробуйте ещё раз.</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+55"/>
         <source>Idle</source>
         <translation>Простой</translation>
     </message>
     <message>
         <location line="+1"/>
         <location line="+44"/>
-        <location line="+6683"/>
-        <location line="+1194"/>
+        <location line="+6663"/>
+        <location line="+1192"/>
         <source>Not connected</source>
         <translation>Нет подключения</translation>
     </message>
     <message>
-        <location line="-7918"/>
+        <location line="-7896"/>
         <source>Connecting…</source>
         <translation>Подключение…</translation>
     </message>
@@ -1746,27 +1746,27 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+4"/>
-        <location line="+5231"/>
+        <location line="+5211"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning не смог прочитать выбранный файл.</translation>
     </message>
     <message>
-        <location line="-5237"/>
+        <location line="-5217"/>
         <location line="+23"/>
-        <location line="+5229"/>
+        <location line="+5209"/>
         <source>A room-key import is already in progress.</source>
         <translation>Импорт ключей комнат уже выполняется.</translation>
     </message>
     <message>
-        <location line="-5249"/>
-        <location line="+5250"/>
+        <location line="-5229"/>
+        <location line="+5230"/>
         <location line="+1200"/>
         <source>Not signed in.</source>
         <translation>Вход не выполнен.</translation>
     </message>
     <message>
-        <location line="-6445"/>
+        <location line="-6425"/>
         <source>Room-key import failed.</source>
         <translation>Не удалось импортировать ключи комнат.</translation>
     </message>
@@ -1831,7 +1831,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1328"/>
+        <location line="+1308"/>
         <source>The image is too large — %1×%1 at most.</source>
         <translation>Изображение слишком большое — не более %1×%1.</translation>
     </message>
@@ -1851,13 +1851,13 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Используйте реальные даты в формате YYYY-MM-DD; дата «С» не должна быть позже даты «По».</translation>
     </message>
     <message>
-        <location line="-7478"/>
-        <location line="+3331"/>
+        <location line="-7454"/>
+        <location line="+3327"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-3330"/>
+        <location line="-3326"/>
         <source>This is a test notification. If you can read it, desktop notifications work.</source>
         <translation>Это тестовое уведомление. Если вы его видите, уведомления на рабочем столе работают.</translation>
     </message>
@@ -1882,7 +1882,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Вы вступили в %1</translation>
     </message>
     <message>
-        <location line="+712"/>
+        <location line="+708"/>
         <source>The room-key import stopped because the account changed.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1971,7 +1971,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2184"/>
+        <location line="+2164"/>
         <location line="+41"/>
         <location line="+201"/>
         <source>This build has no Rust SDK backend.</source>
@@ -2142,14 +2142,14 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+571"/>
-        <location line="+1173"/>
-        <location line="+923"/>
+        <location line="+1171"/>
+        <location line="+921"/>
         <location line="+20"/>
         <source>Removal did not finish: the account&apos;s data is still in use. Nothing was deleted.</source>
         <translation>Удаление не завершено: данные учётной записи всё ещё используются. Ничего не удалено.</translation>
     </message>
     <message>
-        <location line="-1903"/>
+        <location line="-1899"/>
         <source>This backend cannot change your display name.</source>
         <translation>Этот бэкенд не может изменить ваше отображаемое имя.</translation>
     </message>
@@ -2175,15 +2175,15 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Отображаемые имена ограничены %1 символами.</translation>
     </message>
     <message>
-        <location line="-6263"/>
-        <location line="+6425"/>
-        <location line="+928"/>
-        <location line="+570"/>
+        <location line="-6243"/>
+        <location line="+6405"/>
+        <location line="+926"/>
+        <location line="+568"/>
         <source>That account is not signed in on this device.</source>
         <translation>Вход в эту учётную запись на этом устройстве не выполнен.</translation>
     </message>
     <message>
-        <location line="-1473"/>
+        <location line="-1469"/>
         <source>That account&apos;s sign-in has expired. Sign in to it again.</source>
         <translation>Срок действия входа в эту учётную запись истёк. Войдите снова.</translation>
     </message>
@@ -2193,13 +2193,13 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Системная связка ключей больше не возвращает сохранённый вход для этой учётной записи. Ничего не удалено: войдите в неё снова, чтобы продолжить на этом устройстве.</translation>
     </message>
     <message>
-        <location line="+610"/>
-        <location line="+936"/>
+        <location line="+608"/>
+        <location line="+934"/>
         <source>This account can&apos;t be removed while the system keyring can&apos;t be read: its saved sign-in is there and would be left behind. Unlock the keyring, or start it, and try again.</source>
         <translation>Эту учётную запись нельзя удалить, пока системная связка ключей недоступна для чтения: её сохранённый вход останется там. Разблокируйте связку ключей или запустите её и повторите попытку.</translation>
     </message>
     <message>
-        <location line="-654"/>
+        <location line="-652"/>
         <source>Up to %1 accounts can keep running. Turn one off first.</source>
         <translation>Одновременно могут работать не более %1 учётных записей. Сначала отключите одну из них.</translation>
     </message>
@@ -2215,7 +2215,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+4"/>
-        <location line="+82"/>
+        <location line="+80"/>
         <source>That account is still closing. Try again in a moment.</source>
         <translation>Эта учётная запись ещё закрывается. Повторите попытку через мгновение.</translation>
     </message>
@@ -2241,7 +2241,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location filename="../qml/LoginScreen.qml" line="+433"/>
-        <location filename="../src/app/AppController.cpp" line="-2928"/>
+        <location filename="../src/app/AppController.cpp" line="-2924"/>
         <location line="+25"/>
         <location line="+755"/>
         <location line="+486"/>
@@ -6177,12 +6177,7 @@ EXIF orientation: %4</source>
         <translation>%1, низкий приоритет</translation>
     </message>
     <message>
-        <location line="+13"/>
-        <source>Shortcut: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+90"/>
+        <location line="+92"/>
         <source>%1 · Low priority</source>
         <translation>%1 · Низкий приоритет</translation>
     </message>
@@ -14815,42 +14810,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MainScreen</name>
     <message>
-        <location filename="../qml/MainScreen.qml" line="+606"/>
-        <source>Remove the keyboard shortcut for %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>You are no longer a member of %1.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Remove shortcut</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+36"/>
-        <source>Assign keyboard shortcut</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+10"/>
-        <source>Press a key combination for %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+20"/>
-        <source>Press a key or combination…</source>
-        <translation type="unfinished">Нажмите клавишу или комбинацию…</translation>
-    </message>
-    <message>
-        <location line="+56"/>
-        <source>Remove keyboard shortcut</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+171"/>
+        <location filename="../qml/MainScreen.qml" line="+730"/>
         <source>Resize room list</source>
         <translation>Изменить размер списка комнат</translation>
     </message>
@@ -24064,16 +24024,6 @@ Signing out and signing in again is the only fix.</source>
         <translation>Копировать ссылку на комнату</translation>
     </message>
     <message>
-        <location line="+20"/>
-        <source>Assign keyboard shortcut…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>Remove keyboard shortcut</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location line="+10"/>
         <source>Report room…</source>
         <translation type="unfinished"></translation>
@@ -25003,12 +24953,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1, без звука</translation>
     </message>
     <message>
-        <location line="+61"/>
-        <source>Shortcut: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+19"/>
+        <location line="+67"/>
         <source>Yesterday</source>
         <translation>Вчера</translation>
     </message>
@@ -27036,12 +26981,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>RoomListCompactRow</name>
     <message>
-        <location filename="../qml/RoomListCompactRow.qml" line="+31"/>
-        <source>Shortcut: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+21"/>
+        <location filename="../qml/RoomListCompactRow.qml" line="+42"/>
         <source>%1, muted</source>
         <translation>%1, без звука</translation>
     </message>
@@ -36491,17 +36431,17 @@ Note: importing keys does not verify this session.</source>
         <location line="+33"/>
         <location line="+45"/>
         <location line="+31"/>
-        <location line="+50"/>
+        <location line="+48"/>
         <source>Settings are not available.</source>
         <translation>Настройки недоступны.</translation>
     </message>
     <message>
-        <location line="-47"/>
+        <location line="-45"/>
         <source>Choose a file to save to.</source>
         <translation>Выберите файл для сохранения.</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+32"/>
         <location line="+3"/>
         <source>Could not write that file.</source>
         <translation>Не удалось записать этот файл.</translation>
@@ -36517,8 +36457,8 @@ Note: importing keys does not verify this session.</source>
         <translation>Сначала выберите файл.</translation>
     </message>
     <message>
-        <location line="-187"/>
-        <location line="+236"/>
+        <location line="-185"/>
+        <location line="+234"/>
         <source>Could not apply %1. Nothing was changed.</source>
         <translation>Не удалось применить %1. Ничего не изменено.</translation>
     </message>
@@ -37232,22 +37172,22 @@ Note: importing keys does not verify this session.</source>
 <context>
     <name>ShortcutRegistry</name>
     <message>
-        <location filename="../src/app/ShortcutRegistry.cpp" line="+529"/>
+        <location filename="../src/app/ShortcutRegistry.cpp" line="+515"/>
         <source>Dialogs</source>
         <translation>Диалоги</translation>
     </message>
     <message>
-        <location line="+756"/>
+        <location line="+726"/>
         <source>Use a single key combination for dialog navigation.</source>
         <translation>Используйте одно сочетание клавиш для навигации в диалогах.</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+28"/>
         <source>Use Ctrl, Alt or Super. Dialog shortcuts must leave ordinary typing and navigation keys available.</source>
         <translation>Используйте Ctrl, Alt или Super. Сочетания клавиш диалогов должны сохранять обычный ввод и клавиши навигации.</translation>
     </message>
     <message>
-        <location line="-469"/>
+        <location line="-435"/>
         <source>Focus the message box</source>
         <translation>Перейти в поле сообщения</translation>
     </message>
@@ -37292,12 +37232,12 @@ Note: importing keys does not verify this session.</source>
         <translation>закрытие строки поиска, сведений о комнате, обсуждения или настроек</translation>
     </message>
     <message>
-        <location line="+385"/>
+        <location line="+355"/>
         <source>Use a single key combination for message selection.</source>
         <translation>Для выбора сообщений используйте одно сочетание клавиш.</translation>
     </message>
     <message>
-        <location line="+320"/>
+        <location line="+237"/>
         <source>While the timeline has focus this runs instead of “%1”.</source>
         <translation>Пока фокус в ленте сообщений, выполняется это действие вместо «%1».</translation>
     </message>
@@ -37307,7 +37247,7 @@ Note: importing keys does not verify this session.</source>
         <translation>Пока фокус в ленте сообщений, вместо этого выполняется «%1».</translation>
     </message>
     <message>
-        <location line="-1095"/>
+        <location line="-982"/>
         <source>Application</source>
         <translation>Приложение</translation>
     </message>
@@ -37949,17 +37889,7 @@ Note: importing keys does not verify this session.</source>
         <translation>акселератор копирования меню сообщений</translation>
     </message>
     <message>
-        <location line="+25"/>
-        <source>Rooms</source>
-        <translation type="unfinished">Комнаты</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Open %1</source>
-        <translation type="unfinished">Открыть %1</translation>
-    </message>
-    <message>
-        <location line="+350"/>
+        <location line="+347"/>
         <source>Use a single key for Normal mode.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -37969,12 +37899,7 @@ Note: importing keys does not verify this session.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>Use Ctrl, Alt or Super for a room shortcut, so it cannot fire while you are typing or moving through the lists.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+277"/>
+        <location line="+201"/>
         <source>Moves backward through the current list, grid, menu, or Settings sections.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38015,7 +37940,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Пока открыто меню сообщения, %1 вместо этого выполняет «%2».</translation>
     </message>
     <message>
-        <location line="-752"/>
+        <location line="-639"/>
         <source>the screenshot-demo controls</source>
         <translation>элементы управления скриншотом-демо</translation>
     </message>
@@ -38040,14 +37965,13 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>переход к последнему сообщению</translation>
     </message>
     <message>
-        <location line="+337"/>
-        <location line="+123"/>
-        <location line="+70"/>
+        <location line="+315"/>
+        <location line="+111"/>
         <source>Unknown action.</source>
         <translation>Неизвестное действие.</translation>
     </message>
     <message>
-        <location line="-181"/>
+        <location line="-107"/>
         <source>That is not a key combination Lightning can store.</source>
         <translation>Это не та комбинация клавиш, которую может сохранить Lightning.</translation>
     </message>
@@ -38057,7 +37981,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Используйте одно сочетание клавиш для меню сообщения.</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+12"/>
         <source>Use Ctrl, Alt or Super, or PgUp, PgDn or an F-key. Any other bare key is a character you type in the message box.</source>
         <translation>Используйте Ctrl, Alt или Super, либо PgUp, PgDn или клавишу F. Любая другая одиночная клавиша — это символ, который вводится в поле сообщения.</translation>
     </message>
@@ -38092,7 +38016,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>%1 уже используется для «%2». Два сочетания клавиш на одной клавише не заставляют Qt запускать ни одно из них.</translation>
     </message>
     <message>
-        <location line="+189"/>
+        <location line="+110"/>
         <source>Also used for %1 — neither will work.</source>
         <translation>Также используется для %1 — ни один из них не будет работать.</translation>
     </message>
@@ -38142,7 +38066,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Пока %1, %2 используется вместо этого для %3.</translation>
     </message>
     <message>
-        <location line="-1126"/>
+        <location line="-1013"/>
         <source>Settings navigation</source>
         <translation>Навигация в настройках</translation>
     </message>
@@ -38167,17 +38091,17 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Перейти к следующему подразделу настроек</translation>
     </message>
     <message>
-        <location line="+624"/>
+        <location line="+594"/>
         <source>Use a single key combination for Settings navigation.</source>
         <translation>Используйте одно сочетание клавиш для навигации в настройках.</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+28"/>
         <source>Use Ctrl, Alt or Super. Settings page actions also accept Tab or Shift+Tab.</source>
         <translation>Используйте Ctrl, Alt или Super. Действия страниц настроек также принимают Tab или Shift+Tab.</translation>
     </message>
     <message>
-        <location line="+255"/>
+        <location line="+176"/>
         <source>Only in Settings. Overrides shared navigation; Tab bindings replace normal focus traversal.</source>
         <translation>Только в настройках. Заменяет общую навигацию; привязки Tab заменяют обычный переход фокуса.</translation>
     </message>
@@ -38187,7 +38111,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>В настройках вместо этого выполняется «%1».</translation>
     </message>
     <message>
-        <location line="-944"/>
+        <location line="-831"/>
         <source>Scroll Settings up half a page</source>
         <translation>Прокрутить настройки на полстраницы вверх</translation>
     </message>
@@ -38197,7 +38121,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Прокрутить настройки на полстраницы вниз</translation>
     </message>
     <message>
-        <location line="+637"/>
+        <location line="+603"/>
         <source>%1 moves focus, navigates or edits text, so it cannot be a shortcut on its own.</source>
         <translation>%1 перемещает фокус, выполняет навигацию или редактирует текст, поэтому не может быть сочетанием сама по себе.</translation>
     </message>
@@ -38215,7 +38139,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+234"/>
+        <location line="+228"/>
         <source>Press a key or combination…</source>
         <translation>Нажмите клавишу или комбинацию…</translation>
     </message>
@@ -38255,7 +38179,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>Сбросьте %1 на %2.</translation>
     </message>
     <message>
-        <location line="-133"/>
+        <location line="-132"/>
         <source>Works only while you are not typing in a text field.</source>
         <translation>Работает, только когда вы не печатаете в текстовом поле.</translation>
     </message>
@@ -44477,12 +44401,12 @@ Proposed audience
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-520"/>
         <location filename="../qml/TimelinePane.qml" line="+322"/>
-        <location line="+5964"/>
+        <location line="+5942"/>
         <source>Space</source>
         <translation>Пространство</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-6869"/>
+        <location filename="../qml/TimelinePane.qml" line="-6847"/>
         <location line="+906"/>
         <source>Home</source>
         <translation>Главная</translation>
@@ -44533,12 +44457,12 @@ Proposed audience
     </message>
     <message>
         <location line="+20"/>
-        <location line="+375"/>
+        <location line="+353"/>
         <source>Show thread replies</source>
         <translation>Показывать ответы в обсуждениях</translation>
     </message>
     <message>
-        <location line="-374"/>
+        <location line="-352"/>
         <source>Hide thread replies</source>
         <translation>Скрыть ответы в обсуждениях</translation>
     </message>
@@ -44595,12 +44519,12 @@ Proposed audience
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4324"/>
+        <location line="+4302"/>
         <source>Room information</source>
         <translation>Сведения о комнате</translation>
     </message>
     <message>
-        <location line="-4313"/>
+        <location line="-4291"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>Другие действия с комнатой</translation>
@@ -44618,16 +44542,6 @@ Proposed audience
     <message>
         <location line="+7"/>
         <source>Reader mode</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <source>Assign keyboard shortcut…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+14"/>
-        <source>Remove keyboard shortcut</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -45272,9 +45186,9 @@ Proposed audience
     </message>
     <message>
         <location line="+299"/>
-        <location filename="../qml/TimelinePane.qml" line="-7364"/>
+        <location filename="../qml/TimelinePane.qml" line="-7342"/>
         <location line="+5"/>
-        <location line="+7536"/>
+        <location line="+7514"/>
         <source>Room</source>
         <translation>Комната</translation>
     </message>
@@ -45344,13 +45258,13 @@ Proposed audience
         <translation>Отмена</translation>
     </message>
     <message>
-        <location line="-6563"/>
+        <location line="-6541"/>
         <location line="+65"/>
         <source>View profile</source>
         <translation>Посмотреть профиль</translation>
     </message>
     <message>
-        <location line="+5783"/>
+        <location line="+5761"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>Изображения (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>

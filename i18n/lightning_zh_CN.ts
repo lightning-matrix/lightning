@@ -1471,7 +1471,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+10960"/>
+        <location filename="../src/app/AppController.cpp" line="+10936"/>
         <source>Room invitation</source>
         <translation>房间邀请</translation>
     </message>
@@ -1593,7 +1593,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>来电</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-8242"/>
+        <location filename="../src/app/AppController.cpp" line="-8218"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>因账号已变更，退出登录已取消。未重置任何内容。</translation>
     </message>
@@ -1638,20 +1638,20 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>无法保存显示名称，请重试。</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+55"/>
         <source>Idle</source>
         <translation>空闲</translation>
     </message>
     <message>
         <location line="+1"/>
         <location line="+44"/>
-        <location line="+6683"/>
-        <location line="+1194"/>
+        <location line="+6663"/>
+        <location line="+1192"/>
         <source>Not connected</source>
         <translation>未连接</translation>
     </message>
     <message>
-        <location line="-7918"/>
+        <location line="-7896"/>
         <source>Connecting…</source>
         <translation>正在连接…</translation>
     </message>
@@ -1722,27 +1722,27 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+4"/>
-        <location line="+5231"/>
+        <location line="+5211"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning 无法读取所选文件。</translation>
     </message>
     <message>
-        <location line="-5237"/>
+        <location line="-5217"/>
         <location line="+23"/>
-        <location line="+5229"/>
+        <location line="+5209"/>
         <source>A room-key import is already in progress.</source>
         <translation>已有房间密钥导入正在进行中。</translation>
     </message>
     <message>
-        <location line="-5249"/>
-        <location line="+5250"/>
+        <location line="-5229"/>
+        <location line="+5230"/>
         <location line="+1200"/>
         <source>Not signed in.</source>
         <translation>尚未登录。</translation>
     </message>
     <message>
-        <location line="-6445"/>
+        <location line="-6425"/>
         <source>Room-key import failed.</source>
         <translation>房间密钥导入失败。</translation>
     </message>
@@ -1807,7 +1807,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1328"/>
+        <location line="+1308"/>
         <source>The image is too large — %1×%1 at most.</source>
         <translation>图片太大——最大 %1×%1。</translation>
     </message>
@@ -1827,13 +1827,13 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>请使用真实日期，格式为 YYYY-MM-DD，且“从”不能晚于“到”。</translation>
     </message>
     <message>
-        <location line="-7478"/>
-        <location line="+3331"/>
+        <location line="-7454"/>
+        <location line="+3327"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-3330"/>
+        <location line="-3326"/>
         <source>This is a test notification. If you can read it, desktop notifications work.</source>
         <translation>这是一条测试通知。如果你能看到它，说明桌面通知可以正常工作。</translation>
     </message>
@@ -1858,7 +1858,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>已加入 %1</translation>
     </message>
     <message>
-        <location line="+712"/>
+        <location line="+708"/>
         <source>The room-key import stopped because the account changed.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1947,7 +1947,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2184"/>
+        <location line="+2164"/>
         <location line="+41"/>
         <location line="+201"/>
         <source>This build has no Rust SDK backend.</source>
@@ -2118,14 +2118,14 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+571"/>
-        <location line="+1173"/>
-        <location line="+923"/>
+        <location line="+1171"/>
+        <location line="+921"/>
         <location line="+20"/>
         <source>Removal did not finish: the account&apos;s data is still in use. Nothing was deleted.</source>
         <translation>移除未完成：该账号的数据仍在使用中。未删除任何内容。</translation>
     </message>
     <message>
-        <location line="-1903"/>
+        <location line="-1899"/>
         <source>This backend cannot change your display name.</source>
         <translation>此后端无法更改你的显示名称。</translation>
     </message>
@@ -2151,15 +2151,15 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>显示名称最多 %1 个字符。</translation>
     </message>
     <message>
-        <location line="-6263"/>
-        <location line="+6425"/>
-        <location line="+928"/>
-        <location line="+570"/>
+        <location line="-6243"/>
+        <location line="+6405"/>
+        <location line="+926"/>
+        <location line="+568"/>
         <source>That account is not signed in on this device.</source>
         <translation>该账号未在此设备上登录。</translation>
     </message>
     <message>
-        <location line="-1473"/>
+        <location line="-1469"/>
         <source>That account&apos;s sign-in has expired. Sign in to it again.</source>
         <translation>该账号的登录已过期，请重新登录。</translation>
     </message>
@@ -2169,13 +2169,13 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>系统密钥环不再返回该账号保存的登录信息。未删除任何内容：请重新登录该账号以继续在本设备上使用。</translation>
     </message>
     <message>
-        <location line="+610"/>
-        <location line="+936"/>
+        <location line="+608"/>
+        <location line="+934"/>
         <source>This account can&apos;t be removed while the system keyring can&apos;t be read: its saved sign-in is there and would be left behind. Unlock the keyring, or start it, and try again.</source>
         <translation>在系统密钥环无法读取时，无法移除此账号：其保存的登录信息仍在，移除后会残留。请解锁或启动密钥环后重试。</translation>
     </message>
     <message>
-        <location line="-654"/>
+        <location line="-652"/>
         <source>Up to %1 accounts can keep running. Turn one off first.</source>
         <translation>最多可让 %1 个账号保持运行。请先关闭一个。</translation>
     </message>
@@ -2191,7 +2191,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+4"/>
-        <location line="+82"/>
+        <location line="+80"/>
         <source>That account is still closing. Try again in a moment.</source>
         <translation>该账号仍在关闭中。请稍后再试。</translation>
     </message>
@@ -2217,7 +2217,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location filename="../qml/LoginScreen.qml" line="+433"/>
-        <location filename="../src/app/AppController.cpp" line="-2928"/>
+        <location filename="../src/app/AppController.cpp" line="-2924"/>
         <location line="+25"/>
         <location line="+755"/>
         <location line="+486"/>
@@ -6111,12 +6111,7 @@ EXIF 方向：%4</translation>
         <translation>%1，低优先级</translation>
     </message>
     <message>
-        <location line="+13"/>
-        <source>Shortcut: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+90"/>
+        <location line="+92"/>
         <source>%1 · Low priority</source>
         <translation>%1 · 低优先级</translation>
     </message>
@@ -14705,42 +14700,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MainScreen</name>
     <message>
-        <location filename="../qml/MainScreen.qml" line="+606"/>
-        <source>Remove the keyboard shortcut for %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>You are no longer a member of %1.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Remove shortcut</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+36"/>
-        <source>Assign keyboard shortcut</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+10"/>
-        <source>Press a key combination for %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+20"/>
-        <source>Press a key or combination…</source>
-        <translation type="unfinished">按下一个键或组合键…</translation>
-    </message>
-    <message>
-        <location line="+56"/>
-        <source>Remove keyboard shortcut</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+171"/>
+        <location filename="../qml/MainScreen.qml" line="+730"/>
         <source>Resize room list</source>
         <translation>调整房间列表大小</translation>
     </message>
@@ -23874,16 +23834,6 @@ Signing out and signing in again is the only fix.</source>
         <translation>复制房间链接</translation>
     </message>
     <message>
-        <location line="+20"/>
-        <source>Assign keyboard shortcut…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>Remove keyboard shortcut</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location line="+10"/>
         <source>Report room…</source>
         <translation type="unfinished"></translation>
@@ -24797,12 +24747,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1，已静音</translation>
     </message>
     <message>
-        <location line="+61"/>
-        <source>Shortcut: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+19"/>
+        <location line="+67"/>
         <source>Yesterday</source>
         <translation>昨天</translation>
     </message>
@@ -26814,12 +26759,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>RoomListCompactRow</name>
     <message>
-        <location filename="../qml/RoomListCompactRow.qml" line="+31"/>
-        <source>Shortcut: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+21"/>
+        <location filename="../qml/RoomListCompactRow.qml" line="+42"/>
         <source>%1, muted</source>
         <translation>%1，已静音</translation>
     </message>
@@ -36193,17 +36133,17 @@ Note: importing keys does not verify this session.</source>
         <location line="+33"/>
         <location line="+45"/>
         <location line="+31"/>
-        <location line="+50"/>
+        <location line="+48"/>
         <source>Settings are not available.</source>
         <translation>设置不可用。</translation>
     </message>
     <message>
-        <location line="-47"/>
+        <location line="-45"/>
         <source>Choose a file to save to.</source>
         <translation>请选择要保存到的文件。</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+32"/>
         <location line="+3"/>
         <source>Could not write that file.</source>
         <translation>无法写入该文件。</translation>
@@ -36219,8 +36159,8 @@ Note: importing keys does not verify this session.</source>
         <translation>请先选择一个文件。</translation>
     </message>
     <message>
-        <location line="-187"/>
-        <location line="+236"/>
+        <location line="-185"/>
+        <location line="+234"/>
         <source>Could not apply %1. Nothing was changed.</source>
         <translation>无法应用 %1。未更改任何内容。</translation>
     </message>
@@ -36934,22 +36874,22 @@ Note: importing keys does not verify this session.</source>
 <context>
     <name>ShortcutRegistry</name>
     <message>
-        <location filename="../src/app/ShortcutRegistry.cpp" line="+529"/>
+        <location filename="../src/app/ShortcutRegistry.cpp" line="+515"/>
         <source>Dialogs</source>
         <translation>对话框</translation>
     </message>
     <message>
-        <location line="+756"/>
+        <location line="+726"/>
         <source>Use a single key combination for dialog navigation.</source>
         <translation>请使用单个组合键导航对话框。</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+28"/>
         <source>Use Ctrl, Alt or Super. Dialog shortcuts must leave ordinary typing and navigation keys available.</source>
         <translation>请使用 Ctrl、Alt 或 Super。对话框快捷键必须保留正常输入和导航按键。</translation>
     </message>
     <message>
-        <location line="-469"/>
+        <location line="-435"/>
         <source>Focus the message box</source>
         <translation>聚焦消息输入框</translation>
     </message>
@@ -36994,12 +36934,12 @@ Note: importing keys does not verify this session.</source>
         <translation>关闭查找栏、房间信息、话题或设置</translation>
     </message>
     <message>
-        <location line="+385"/>
+        <location line="+355"/>
         <source>Use a single key combination for message selection.</source>
         <translation>消息选择请使用单个组合键。</translation>
     </message>
     <message>
-        <location line="+320"/>
+        <location line="+237"/>
         <source>While the timeline has focus this runs instead of “%1”.</source>
         <translation>时间线拥有焦点时，将执行此操作而不是“%1”。</translation>
     </message>
@@ -37009,7 +36949,7 @@ Note: importing keys does not verify this session.</source>
         <translation>时间线拥有焦点时，将改为执行“%1”。</translation>
     </message>
     <message>
-        <location line="-1095"/>
+        <location line="-982"/>
         <source>Application</source>
         <translation>应用</translation>
     </message>
@@ -37651,17 +37591,7 @@ Note: importing keys does not verify this session.</source>
         <translation>消息菜单的复制加速器</translation>
     </message>
     <message>
-        <location line="+25"/>
-        <source>Rooms</source>
-        <translation type="unfinished">房间</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Open %1</source>
-        <translation type="unfinished">打开 %1</translation>
-    </message>
-    <message>
-        <location line="+350"/>
+        <location line="+347"/>
         <source>Use a single key for Normal mode.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -37671,12 +37601,7 @@ Note: importing keys does not verify this session.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>Use Ctrl, Alt or Super for a room shortcut, so it cannot fire while you are typing or moving through the lists.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+277"/>
+        <location line="+201"/>
         <source>Moves backward through the current list, grid, menu, or Settings sections.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -37717,7 +37642,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>消息菜单打开时，%1 改为执行“%2”。</translation>
     </message>
     <message>
-        <location line="-752"/>
+        <location line="-639"/>
         <source>the screenshot-demo controls</source>
         <translation>屏幕截图演示控件</translation>
     </message>
@@ -37742,14 +37667,13 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>跳转到最新消息</translation>
     </message>
     <message>
-        <location line="+337"/>
-        <location line="+123"/>
-        <location line="+70"/>
+        <location line="+315"/>
+        <location line="+111"/>
         <source>Unknown action.</source>
         <translation>未知的行动。</translation>
     </message>
     <message>
-        <location line="-181"/>
+        <location line="-107"/>
         <source>That is not a key combination Lightning can store.</source>
         <translation>这不是 Lightning 可以存储的组合键。</translation>
     </message>
@@ -37759,7 +37683,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>消息菜单请使用单个按键组合。</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+12"/>
         <source>Use Ctrl, Alt or Super, or PgUp, PgDn or an F-key. Any other bare key is a character you type in the message box.</source>
         <translation>请使用 Ctrl、Alt 或 Super，或 PgUp、PgDn 或 F 键。其他单独的按键都是你在消息框中输入的字符。</translation>
     </message>
@@ -37794,7 +37718,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>%1 已用于“%2”。一个键上有两个快捷键，Qt 不会触发它们。</translation>
     </message>
     <message>
-        <location line="+189"/>
+        <location line="+110"/>
         <source>Also used for %1 — neither will work.</source>
         <translation>也用于 %1 — 两者都不起作用。</translation>
     </message>
@@ -37844,7 +37768,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>当%1时，%2 改用于 %3。</translation>
     </message>
     <message>
-        <location line="-1126"/>
+        <location line="-1013"/>
         <source>Settings navigation</source>
         <translation>设置导航</translation>
     </message>
@@ -37869,17 +37793,17 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>跳转到下一个设置子分区</translation>
     </message>
     <message>
-        <location line="+624"/>
+        <location line="+594"/>
         <source>Use a single key combination for Settings navigation.</source>
         <translation>请使用单个组合键导航设置。</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+28"/>
         <source>Use Ctrl, Alt or Super. Settings page actions also accept Tab or Shift+Tab.</source>
         <translation>请使用 Ctrl、Alt 或 Super。设置页面操作也接受 Tab 或 Shift+Tab。</translation>
     </message>
     <message>
-        <location line="+255"/>
+        <location line="+176"/>
         <source>Only in Settings. Overrides shared navigation; Tab bindings replace normal focus traversal.</source>
         <translation>仅用于设置。覆盖共享导航；Tab 绑定会替代正常的焦点切换。</translation>
     </message>
@@ -37889,7 +37813,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>在设置中，将改为执行“%1”。</translation>
     </message>
     <message>
-        <location line="-944"/>
+        <location line="-831"/>
         <source>Scroll Settings up half a page</source>
         <translation>将设置向上滚动半页</translation>
     </message>
@@ -37899,7 +37823,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>将设置向下滚动半页</translation>
     </message>
     <message>
-        <location line="+637"/>
+        <location line="+603"/>
         <source>%1 moves focus, navigates or edits text, so it cannot be a shortcut on its own.</source>
         <translation>%1 用于移动焦点、导航或编辑文本，因此不能单独作为快捷键。</translation>
     </message>
@@ -37917,7 +37841,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+234"/>
+        <location line="+228"/>
         <source>Press a key or combination…</source>
         <translation>按下一个键或组合键…</translation>
     </message>
@@ -37957,7 +37881,7 @@ With Delete/Remove confirmation open, Submit confirms even when Cancel has focus
         <translation>将 %1 重置为 %2</translation>
     </message>
     <message>
-        <location line="-133"/>
+        <location line="-132"/>
         <source>Works only while you are not typing in a text field.</source>
         <translation>仅在你没有在文本框中输入时生效。</translation>
     </message>
@@ -44057,12 +43981,12 @@ Proposed audience
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-520"/>
         <location filename="../qml/TimelinePane.qml" line="+322"/>
-        <location line="+5964"/>
+        <location line="+5942"/>
         <source>Space</source>
         <translation>空间</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-6869"/>
+        <location filename="../qml/TimelinePane.qml" line="-6847"/>
         <location line="+906"/>
         <source>Home</source>
         <translation>主页</translation>
@@ -44113,12 +44037,12 @@ Proposed audience
     </message>
     <message>
         <location line="+20"/>
-        <location line="+375"/>
+        <location line="+353"/>
         <source>Show thread replies</source>
         <translation>显示话题回复</translation>
     </message>
     <message>
-        <location line="-374"/>
+        <location line="-352"/>
         <source>Hide thread replies</source>
         <translation>隐藏话题回复</translation>
     </message>
@@ -44175,12 +44099,12 @@ Proposed audience
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4324"/>
+        <location line="+4302"/>
         <source>Room information</source>
         <translation>房间信息</translation>
     </message>
     <message>
-        <location line="-4313"/>
+        <location line="-4291"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>更多房间操作</translation>
@@ -44198,16 +44122,6 @@ Proposed audience
     <message>
         <location line="+7"/>
         <source>Reader mode</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <source>Assign keyboard shortcut…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+14"/>
-        <source>Remove keyboard shortcut</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -44842,9 +44756,9 @@ Proposed audience
     </message>
     <message>
         <location line="+299"/>
-        <location filename="../qml/TimelinePane.qml" line="-7364"/>
+        <location filename="../qml/TimelinePane.qml" line="-7342"/>
         <location line="+5"/>
-        <location line="+7536"/>
+        <location line="+7514"/>
         <source>Room</source>
         <translation>房间</translation>
     </message>
@@ -44908,13 +44822,13 @@ Proposed audience
         <translation>取消</translation>
     </message>
     <message>
-        <location line="-6563"/>
+        <location line="-6541"/>
         <location line="+65"/>
         <source>View profile</source>
         <translation>查看个人资料</translation>
     </message>
     <message>
-        <location line="+5783"/>
+        <location line="+5761"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>图片 (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
