@@ -668,7 +668,7 @@ mod round_trip_tests {
             respond(
                 &mut stream,
                 "200 OK",
-                r#"{"threepids":[{"medium":"email","address":"a@example.org","validated":true,"validated_at":1700000000000},{"medium":"msisdn","address":"123","validated":false,"validated_at":0}]}"#,
+                r#"{"threepids":[{"medium":"email","address":"a@example.org","validated":true,"validated_at":1700000000},{"medium":"msisdn","address":"123","validated":false,"validated_at":0}]}"#,
             );
         } else if method == "POST" && path_only == "/_matrix/client/v3/account/3pid/email/requestToken" {
             match answer {
