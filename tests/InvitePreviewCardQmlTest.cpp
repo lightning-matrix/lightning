@@ -282,6 +282,7 @@ private Q_SLOTS:
             QStringLiteral("reportRoomSupported: app.moderation.roomReportSupported")));
         QVERIFY(block.contains(
             QStringLiteral("onReportRoomRequested: app.moderation.beginRoomReport(")));
+    }
 
     void theInviteCardReportsTheRoomOnlyWhenSupported()
     {
@@ -301,7 +302,6 @@ private Q_SLOTS:
 
         card->setProperty("reportRoomSupported", false);
         QVERIFY(!button->property("visible").toBool());
-    }
     }
 };
 QTEST_MAIN(InvitePreviewCardQmlTest)
