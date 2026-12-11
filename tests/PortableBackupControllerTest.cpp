@@ -661,7 +661,9 @@ private Q_SLOTS:
         QCOMPARE(backend.starts, 1);
         QCOMPARE(controller.state(), QStringLiteral("failed"));
         QCOMPARE(controller.keyState(), QStringLiteral("failed"));
-        QCOMPARE(controller.settingsState(), QStringLiteral("none"));
+        QCOMPARE(controller.settingsState(), QStringLiteral("skipped"));
+        QCOMPARE(controller.settingsMessage(),
+                 QStringLiteral("Portable settings were not changed."));
         QCOMPARE(settings.textScale(), 100);
 
         QSignalSpy finished(&adapter, &PortableBackupKeyImporter::finished);
