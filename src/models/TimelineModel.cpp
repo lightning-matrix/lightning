@@ -3779,6 +3779,216 @@ QString TimelineModel::plainTextForMessages(const QStringList &eventIds,
     return out;
 }
 
+namespace {
+
+QString escapedQuoteLiteral(const QString &line)
+{
+    static const QString reserved = QStringLiteral("\\`*[]");
+    QString out;
+    out.reserve(line.size() + line.size() / 4);
+    int first = 0;
+    while (first < line.size() && line[first] == QLatin1Char(' ') && first < 3)
+        ++first;
+    int ordered = first;
+    while (ordered < line.size() && line[ordered].isDigit())
+        ++ordered;
+    const bool orderedList = ordered > first && ordered < line.size()
+        && (line[ordered] == QLatin1Char('.') || line[ordered] == QLatin1Char(')'))
+        && (ordered + 1 == line.size() || line[ordered + 1] == QLatin1Char(' '));
+    for (int pos = 0; pos < line.size(); ++pos) {
+        const QChar c = line[pos];
+        bool escape = reserved.contains(c);
+        if (!escape && c == QLatin1Char('<') && pos + 1 < line.size()) {
+            const QChar next = line[pos + 1];
+            escape = next.isLetter() || next == QLatin1Char('/')
+                || next == QLatin1Char('!') || next == QLatin1Char('?');
+        }
+        if (!escape && c == QLatin1Char('~') && pos + 1 < line.size()
+            && line[pos + 1] == QLatin1Char('~'))
+            escape = true;
+        if (!escape && c == QLatin1Char('_')) {
+            const bool intraword = pos > 0 && line[pos - 1].isLetterOrNumber()
+                && pos + 1 < line.size() && line[pos + 1].isLetterOrNumber();
+            escape = !intraword;
+        }
+        if (!escape && pos == first
+            && (c == QLatin1Char('#') || c == QLatin1Char('>')
+                || c == QLatin1Char('-') || c == QLatin1Char('+')))
+            escape = true;
+        if (!escape && orderedList && pos == ordered)
+            escape = true;
+        if (escape)
+            out += QLatin1Char('\\');
+        out += c;
+    }
+    return out;
+}
+
+QString escapedQuoteText(const QString &text)
+{
+    const QStringList lines = text.split(QLatin1Char('\n'));
+    QStringList escaped;
+    escaped.reserve(lines.size());
+    for (const QString &line : lines)
+        escaped.append(escapedQuoteLiteral(line));
+    return escaped.join(QLatin1Char('\n'));
+}
+
+QString escapedQuoteSelection(const QString &text)
+{
+    const QStringList lines = text.split(QLatin1Char('\n'));
+    QStringList escaped;
+    escaped.reserve(lines.size());
+    bool fenced = false;
+    for (const QString &line : lines) {
+        const QString trimmed = line.trimmed();
+        if (trimmed.startsWith(QLatin1String("```"))
+            || trimmed.startsWith(QLatin1String("~~~"))) {
+            fenced = !fenced;
+            escaped.append(line);
+        } else {
+            escaped.append(fenced ? line : escapedQuoteLiteral(line));
+        }
+    }
+    return escaped.join(QLatin1Char('\n'));
+}
+
+QString fencedQuoteCode(const QString &text, const QString &language)
+{
+    QString fence = QStringLiteral("```");
+    while (text.contains(fence))
+        fence += QLatin1Char('`');
+    QString out = fence + language + QLatin1Char('\n') + text;
+    if (!out.endsWith(QLatin1Char('\n')))
+        out += QLatin1Char('\n');
+    return out + fence;
+}
+
+QString blockquotedQuote(const QString &body)
+{
+    const QStringList lines = body.split(QLatin1Char('\n'));
+    QString out;
+    for (const QString &line : lines) {
+        if (line.isEmpty())
+            out += QLatin1Char('>');
+        else
+            out += QLatin1String("> ") + line;
+        out += QLatin1Char('\n');
+    }
+    return out;
+}
+
+QString escapedQuoteAttributionName(QString name)
+{
+    name.replace(QLatin1Char('\\'), QLatin1String("\\\\"));
+    name.replace(QLatin1Char('['), QLatin1String("\\["));
+    name.replace(QLatin1Char(']'), QLatin1String("\\]"));
+    return name;
+}
+
+} // namespace
+
+QString TimelineModel::quoteBodyForEvent(const TimelineEvent &event) const
+{
+    const bool media = event.type == TimelineEvent::Image
+        || event.type == TimelineEvent::File || event.type == TimelineEvent::Video
+        || event.type == TimelineEvent::Audio || event.type == TimelineEvent::Sticker;
+    if (media) {
+        QString text = event.body.trimmed();
+        if (text.isEmpty())
+            text = event.mediaFilename.trimmed();
+        return escapedQuoteText(normalizedCopyText(text));
+    }
+
+    const bool hasSpoiler = event.formattedBody.contains(
+        QLatin1String("data-mx-spoiler"), Qt::CaseInsensitive);
+    if (!event.formattedBody.isEmpty() && !hasSpoiler) {
+        const auto resolve = [this](const QString &userId) {
+            return mentionNameFor(userId, false);
+        };
+        const auto segments = MessageHtml::segments(
+            event.formattedBody, resolve, m_selfUserId, {}, true);
+        if (segments.size() > 1
+            || (!segments.isEmpty() && segments.first().kind == MessageHtml::SegmentKind::CodeBlock)) {
+            QString out;
+            for (const auto &segment : segments) {
+                if (!out.isEmpty())
+                    out += QLatin1Char('\n');
+                const QString text = segment.kind == MessageHtml::SegmentKind::CodeBlock
+                    ? fencedQuoteCode(segment.text, segment.language)
+                    : escapedQuoteText(normalizedCopyText(
+                          MessageHtml::plainTextConcealingSpoilers(
+                              segment.text,
+                              QStringLiteral("\u2588\u2588\u2588\u2588\u2588"), resolve)));
+                out += text;
+            }
+            if (!out.trimmed().isEmpty())
+                return out;
+        } else {
+            const QString text = normalizedCopyText(
+                MessageHtml::plainTextConcealingSpoilers(
+                    event.formattedBody, QStringLiteral("\u2588\u2588\u2588\u2588\u2588"),
+                    resolve));
+            if (!text.trimmed().isEmpty())
+                return escapedQuoteText(text);
+        }
+    }
+    return escapedQuoteText(normalizedCopyText(copyTextForEvent(event.eventId)));
+}
+
+QString TimelineModel::quoteAttributionForEvent(const TimelineEvent &event) const
+{
+    const QString name = escapedQuoteAttributionName(senderDisplayName(event));
+    const QString link = messagePermalink(event.eventId);
+    if (link.isEmpty())
+        return QStringLiteral("\u2014 ") + name;
+    return QStringLiteral("\u2014 [")
+        + tr("%1, linked to the message").arg(name) + QStringLiteral("](") + link
+        + QLatin1Char(')');
+}
+
+QString TimelineModel::quotePieceForEvent(const QString &eventId,
+                                          const QString &selectedText) const
+{
+    const auto *event = eventForId(eventId);
+    if (!event || event->undecryptable || event->redacted || event->isVirtual())
+        return {};
+    QString body = selectedText.isEmpty()
+        ? quoteBodyForEvent(*event)
+        : escapedQuoteSelection(normalizedCopyText(selectedText));
+    while (body.endsWith(QLatin1Char('\n')))
+        body.chop(1);
+    if (body.trimmed().isEmpty())
+        return {};
+    return blockquotedQuote(body) + quoteAttributionForEvent(*event);
+}
+
+bool TimelineModel::canQuoteEvent(const QString &eventId) const
+{
+    return !quotePieceForEvent(eventId, {}).isEmpty();
+}
+
+QString TimelineModel::quoteTextForEvent(const QString &eventId) const
+{
+    const QString piece = quotePieceForEvent(eventId, {});
+    return piece.isEmpty() ? QString{} : piece + QStringLiteral("\n\n");
+}
+
+QString TimelineModel::quoteTextForParts(const QVariantList &parts) const
+{
+    QStringList pieces;
+    pieces.reserve(parts.size());
+    for (const QVariant &part : parts) {
+        const QVariantMap map = part.toMap();
+        const QString piece = quotePieceForEvent(map.value(QStringLiteral("eventId")).toString(),
+                                                 map.value(QStringLiteral("text")).toString());
+        if (!piece.isEmpty())
+            pieces.append(piece);
+    }
+    return pieces.isEmpty() ? QString{}
+                            : pieces.join(QStringLiteral("\n\n")) + QStringLiteral("\n\n");
+}
+
 QString TimelineModel::replyPreviewForEvent(const QString &eventId) const
 {
     const auto *event = eventForId(eventId);

@@ -522,6 +522,62 @@ private slots:
         QCOMPARE(m_warnings, QStringList{});
     }
 
+    void aRequestedQuoteIsInsertedAtTheCaret()
+    {
+        const QString originalRoom = m_controller->currentRoomId();
+        const auto restoreRoom = qScopeGuard([&] {
+            m_controller->setCurrentRoomId(originalRoom);
+        });
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        QQuickItem *input = item("composerInput");
+        QVERIFY(input);
+        input->setProperty("text", QStringLiteral("Hello draft"));
+        input->setProperty("cursorPosition", 6);
+        QTRY_COMPARE(input->property("cursorPosition").toInt(), 6);
+        m_controller->composer()->requestQuote(
+            QStringLiteral("> quoted text\n\n"));
+        QTRY_COMPARE(input->property("text").toString(),
+                     QStringLiteral("Hello > quoted text\n\ndraft"));
+        input->setProperty("text", QString());
+    }
+
+    void aRequestedQuoteInRichModeComposesABlockquoteLink()
+    {
+        m_controller->setCurrentRoomId(QStringLiteral("!general:mock.local"));
+        auto *composer = m_controller->composer();
+        auto *settings = m_controller->settings();
+        QVERIFY(settings);
+        const QString oldMode = settings->composerMode();
+        settings->setComposerMode(QStringLiteral("rich"));
+        const auto restoreMode = qScopeGuard([&] {
+            settings->setComposerMode(oldMode);
+        });
+        composer->clear();
+        QQuickItem *rich = item("composerRichInput");
+        QVERIFY(rich);
+        QTRY_VERIFY(item("composerBar")->property("richMode").toBool());
+        auto *document = rich->property("textDocument")
+                             .value<QQuickTextDocument *>();
+        QVERIFY(document && document->textDocument());
+        auto *bridge = m_controller->richComposer();
+        QVERIFY(bridge);
+        composer->requestQuote(QStringLiteral(
+            "> quoted text\n\n\u2014 [Alice, linked to the message]"
+            "(https://matrix.to/#/!general:mock.local/$ev)\n\n"));
+        QTRY_VERIFY([&] {
+            QVariantMap composed;
+            if (!QMetaObject::invokeMethod(
+                    bridge, "composeDocument", Q_RETURN_ARG(QVariantMap, composed),
+                    Q_ARG(QQuickTextDocument *, document)))
+                return false;
+            const QString html = composed.value(QStringLiteral("html")).toString();
+            return html.contains(QStringLiteral("<blockquote"))
+                && html.contains(QStringLiteral("https://matrix.to/#/!general:mock.local/$ev"));
+        }());
+        composer->clear();
+        m_controller->setCurrentRoomId(QString());
+    }
+
     void oneCardWithToolbarAboveDividerAboveInput()
     {
         item("composerBar")->setProperty("toolbarExpanded", true);

@@ -350,6 +350,9 @@ private Q_SLOTS:
     void anOrdinaryRoomModelStillAsksWithItsOwnRoomId();
     void markVisibleAsReadNeverSendsARoomReceiptForAThread();
     void copiedMessagesMaskCoveredSpoilersAndSkipUncaptionedMedia();
+    void aQuoteIsABlockquoteWithALinkedAttribution();
+    void aQuoteKeepsCodeFencedAndEscapesTheRest();
+    void quotePartsCoverSelectionsSendersAndThreadPermalinks();
     void editHistorySanitizerKeepsSpoilersCovered();
     void inlineCodeInTheBodyRoleBecomesACopyLink();
 
@@ -4563,6 +4566,98 @@ void TimelineModelDiffTest::copiedMessagesMaskCoveredSpoilersAndSkipUncaptionedM
     QCOMPARE(m_model->bodyTextForMessages({spoiler.eventId}), QStringLiteral("a secret b"));
     QVERIFY(m_model->plainTextForMessages(all, QStringLiteral("HH:mm"))
                 .contains(QStringLiteral("a secret b")));
+}
+
+void TimelineModelDiffTest::aQuoteIsABlockquoteWithALinkedAttribution()
+{
+    auto text = makeEvent(QStringLiteral("$q1"),
+                          QStringLiteral("hello\nwell-known again"));
+    auto captioned = makeEvent(QStringLiteral("$q2"), QStringLiteral("look at this"));
+    captioned.type = TimelineEvent::Image;
+    captioned.mediaFilename = QStringLiteral("dog.png");
+    auto bare = makeEvent(QStringLiteral("$q3"), QStringLiteral("cat.png"));
+    bare.type = TimelineEvent::Image;
+    bare.mediaFilename = QStringLiteral("cat.png");
+    auto spoiler = makeEvent(QStringLiteral("$q4"), QStringLiteral("a secret b"));
+    spoiler.formattedBody =
+        QStringLiteral("a <span data-mx-spoiler=\"why\">secret</span> b");
+    m_client->mirror = { text, captioned, bare, spoiler };
+    Q_EMIT m_client->timelineReset(kRoom);
+
+    QVERIFY(m_model->canQuoteEvent(text.eventId));
+    const QString quote = m_model->quoteTextForEvent(text.eventId);
+    QVERIFY2(quote.startsWith(QStringLiteral("> hello\n> well-known again\n")),
+             qPrintable(quote));
+    QVERIFY(quote.endsWith(QStringLiteral("\n\n")));
+    QVERIFY2(quote.contains(QStringLiteral(", linked to the message](")
+                           + m_model->messagePermalink(text.eventId)
+                           + QLatin1Char(')')),
+             qPrintable(quote));
+    QVERIFY(m_model->quoteTextForEvent(captioned.eventId)
+                .contains(QStringLiteral("> look at this")));
+    QVERIFY(m_model->quoteTextForEvent(bare.eventId)
+                .contains(QStringLiteral("> cat.png")));
+    QVERIFY(!m_model->canQuoteEvent(QStringLiteral("$missing")));
+    QCOMPARE(m_model->quoteTextForEvent(QStringLiteral("$missing")), QString());
+
+    const QString covered = m_model->quoteTextForEvent(spoiler.eventId);
+    QVERIFY2(!covered.contains(QStringLiteral("secret")), qPrintable(covered));
+    QVERIFY2(covered.contains(QStringLiteral("\u2588")), qPrintable(covered));
+    m_model->toggleSpoilers(spoiler.eventId);
+    const QString revealed = m_model->quoteTextForEvent(spoiler.eventId);
+    QVERIFY2(revealed.contains(QStringLiteral("> a secret b")),
+             qPrintable(revealed));
+}
+
+void TimelineModelDiffTest::aQuoteKeepsCodeFencedAndEscapesTheRest()
+{
+    auto coded = makeEvent(QStringLiteral("$qc"),
+                           QStringLiteral("try *this* [now]\nint a_b = 1;"));
+    coded.formattedBody = QStringLiteral(
+        "try *this* [now]<pre><code class=\"language-cpp\">int a_b = 1;</code></pre>after");
+    m_client->mirror = { coded };
+    Q_EMIT m_client->timelineReset(kRoom);
+
+    const QString quote = m_model->quoteTextForEvent(coded.eventId);
+    QVERIFY2(quote.contains(QStringLiteral("> try \\*this\\* \\[now\\]")),
+             qPrintable(quote));
+    QVERIFY2(quote.contains(QStringLiteral("> ```cpp\n> int a_b = 1;\n> ```")),
+             qPrintable(quote));
+    QVERIFY2(quote.contains(QStringLiteral("> after")), qPrintable(quote));
+}
+
+void TimelineModelDiffTest::quotePartsCoverSelectionsSendersAndThreadPermalinks()
+{
+    auto first = makeEvent(QStringLiteral("$p1"), QStringLiteral("first words"));
+    auto second = makeEvent(QStringLiteral("$p2"), QStringLiteral("second *words* here"));
+    second.sender = QStringLiteral("@bob:example.org");
+    second.senderDisplayName = QStringLiteral("Bob");
+    m_client->mirror = { first, second };
+    Q_EMIT m_client->timelineReset(kRoom);
+
+    const QVariantList parts = {
+        QVariantMap{{QStringLiteral("eventId"), first.eventId},
+                    {QStringLiteral("text"), QString()}},
+        QVariantMap{{QStringLiteral("eventId"), second.eventId},
+                    {QStringLiteral("text"), QStringLiteral("*words*")}},
+    };
+    const QString quote = m_model->quoteTextForParts(parts);
+    QVERIFY2(quote.contains(QStringLiteral("> first words")), qPrintable(quote));
+    QVERIFY2(quote.contains(QStringLiteral("> \\*words\\*")), qPrintable(quote));
+    QVERIFY(!quote.contains(QStringLiteral("second")));
+    QVERIFY2(quote.contains(m_model->messagePermalink(first.eventId)),
+             qPrintable(quote));
+    QVERIFY2(quote.contains(m_model->messagePermalink(second.eventId)),
+             qPrintable(quote));
+    QVERIFY(quote.endsWith(QStringLiteral("\n\n")));
+
+    const QString threadId = openThreadModel();
+    const QString threaded = m_model->quoteTextForEvent(first.eventId);
+    QVERIFY2(threaded.contains(m_model->messagePermalink(first.eventId)),
+             qPrintable(threaded));
+    QVERIFY2(!threaded.contains(QChar(0x1f)) && !threaded.contains(QStringLiteral("%1F")),
+             qPrintable(threaded));
+    QVERIFY2(!threaded.contains(threadId), qPrintable(threaded));
 }
 
 void TimelineModelDiffTest::editHistorySanitizerKeepsSpoilersCovered()

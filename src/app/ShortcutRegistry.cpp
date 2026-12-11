@@ -747,6 +747,9 @@ void ShortcutRegistry::buildTables()
         { QStringLiteral("timeline.copyMessageLink"), roomCat,
           tr("Copy the selected message's link"), QStringLiteral("C"),
           MessageSelectionContext },
+        { QStringLiteral("timeline.quoteMessage"), roomCat,
+          tr("Quote the selected message"), QStringLiteral("Q"),
+          MessageSelectionContext },
         { QStringLiteral("timeline.extendSelectionOlder"), roomCat,
           tr("Extend the selection to the older message"),
           QStringLiteral("Shift+K"), MessageSelectionContext },
@@ -892,6 +895,8 @@ void ShortcutRegistry::buildTables()
           QStringLiteral("V"), MessageMenuContext },
         { QStringLiteral("menu.forward"), menuCat, tr("Forward"),
           QStringLiteral("F"), MessageMenuContext },
+        { QStringLiteral("menu.quote"), menuCat, tr("Quote"),
+          QStringLiteral("Q"), MessageMenuContext },
     };
 
     // Hard-coded sequences with no row. Conflict detection must know them,

@@ -284,6 +284,11 @@ public:
                                              const QString &timeFormat,
                                              const QString &firstTail = {},
                                              const QString &lastHead = {}) const;
+    // A blockquote with an attribution link for eventId, or for each
+    // {eventId, text} part in order, ready to insert at the composer caret.
+    Q_INVOKABLE bool canQuoteEvent(const QString &eventId) const;
+    Q_INVOKABLE QString quoteTextForEvent(const QString &eventId) const;
+    Q_INVOKABLE QString quoteTextForParts(const QVariantList &parts) const;
     Q_INVOKABLE QString replyPreviewForEvent(const QString &eventId) const;
     // Loaded rich replies to eventId, not m.thread replies, in timeline order.
     Q_INVOKABLE QVariantList repliesForEvent(const QString &eventId) const;
@@ -546,6 +551,10 @@ private:
     void emitPresentationGroupingChanged(int first, int last);
     void refreshActivityPresentation();
     QString senderDisplayName(const TimelineEvent &event) const;
+    QString quoteBodyForEvent(const TimelineEvent &event) const;
+    QString quoteAttributionForEvent(const TimelineEvent &event) const;
+    QString quotePieceForEvent(const QString &eventId,
+                               const QString &selectedText) const;
     QString senderInitials(const TimelineEvent &event) const;
     bool isVisualMessage(const TimelineEvent &event) const;
     int previousMessageRowForGrouping(int row) const;
