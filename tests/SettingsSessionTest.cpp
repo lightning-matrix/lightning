@@ -241,6 +241,9 @@ private Q_SLOTS:
     void aFirstSignInWhoseCredentialsWereNotKeptIsNotSaved();
     void aSettingsFileThatCannotBeWrittenLeavesThePreviousSignIn();
     void aFailedSaveKeepsAPendingSignOut();
+    void secretMigrationJournalRoundTripsAndCompletes();
+    void switchRecordedSecretProviderRequiresTheRecordedDevice();
+    void secretMigrationWritersRefuseAnUnwritableSettingsFile();
 
 private:
     static void seedAccountRecord(const QString &userId,
@@ -3828,6 +3831,123 @@ void SettingsSessionTest::aFailedSaveKeepsAPendingSignOut()
     QVERIFY(!settings.saveSession(hs, user, QStringLiteral("NEWDEVICE"),
                                   QStringLiteral("new-access-fixture")));
     QCOMPARE(settings.pendingSignOuts().size(), 1);
+}
+
+void SettingsSessionTest::secretMigrationJournalRoundTripsAndCompletes()
+{
+    const QString user = QStringLiteral("@alice:matrix.example");
+    FakeSecretStore secrets;
+    SettingsManager settings;
+    settings.setSecretStore(&secrets);
+    QVERIFY(settings.saveSession(QStringLiteral("https://matrix.example"), user,
+                                 QStringLiteral("DEVICE"),
+                                 QStringLiteral("access-fixture")));
+
+    QVERIFY(!settings.secretMigrationJournalFor(user).isValid());
+    QVERIFY(settings.recordSecretMigrationPhase(user, QStringLiteral("destination-written"),
+                                                QStringLiteral("service"),
+                                                QStringLiteral("passphrase-vault"),
+                                                QStringLiteral("fingerprint-1"),
+                                                QStringLiteral("op-1")));
+    const auto journal = settings.secretMigrationJournalFor(user);
+    QVERIFY(journal.isValid());
+    QCOMPARE(journal.phase, QStringLiteral("destination-written"));
+    QCOMPARE(journal.sourceKind, QStringLiteral("service"));
+    QCOMPARE(journal.destinationKind, QStringLiteral("passphrase-vault"));
+    QCOMPARE(journal.fingerprint, QStringLiteral("fingerprint-1"));
+    QCOMPARE(journal.operationId, QStringLiteral("op-1"));
+
+    QVERIFY(settings.recordSecretMigrationPhase(user, QStringLiteral("complete"),
+                                                QStringLiteral("service"),
+                                                QStringLiteral("passphrase-vault"),
+                                                QStringLiteral("fingerprint-1"),
+                                                QStringLiteral("op-1")));
+    QVERIFY(!settings.secretMigrationJournalFor(user).isValid());
+}
+
+void SettingsSessionTest::switchRecordedSecretProviderRequiresTheRecordedDevice()
+{
+    const QString user = QStringLiteral("@alice:matrix.example");
+    const QString gone = QStringLiteral("@gone:matrix.example");
+    FakeSecretStore secrets;
+    SettingsManager settings;
+    settings.setSecretStore(&secrets);
+    QVERIFY(settings.saveSession(QStringLiteral("https://matrix.example"), user,
+                                 QStringLiteral("DEVICE"),
+                                 QStringLiteral("access-fixture")));
+    QVERIFY(settings.saveSession(QStringLiteral("https://matrix.example"), gone,
+                                 QStringLiteral("GONEDEVICE"),
+                                 QStringLiteral("gone-access-fixture")));
+
+    QVERIFY(settings.secretMigrationAccountCurrent(user, QStringLiteral("DEVICE")));
+    QVERIFY(!settings.secretMigrationAccountCurrent(user, QString()));
+    QVERIFY(!settings.secretMigrationAccountCurrent(user, QStringLiteral("OTHER")));
+
+    QVERIFY(settings.switchRecordedSecretProvider(user, QStringLiteral("DEVICE"),
+                                                  QStringLiteral("service")));
+    QCOMPARE(settings.keyringBackendFor(user), QStringLiteral("service"));
+    QVERIFY(!settings.switchRecordedSecretProvider(user, QStringLiteral("OTHER"),
+                                                   QStringLiteral("passphrase-vault")));
+    QVERIFY(!settings.switchRecordedSecretProvider(user, QString(),
+                                                   QStringLiteral("passphrase-vault")));
+    QCOMPARE(settings.keyringBackendFor(user), QStringLiteral("service"));
+
+    QVERIFY(settings.clearSessionForAccount(gone));
+    QVERIFY(!settings.switchRecordedSecretProvider(gone, QStringLiteral("GONEDEVICE"),
+                                                   QStringLiteral("service")));
+    QVERIFY(!settings.recordSecretMigrationPhase(gone, QStringLiteral("destination-written"),
+                                                 QStringLiteral("service"),
+                                                 QStringLiteral("passphrase-vault"),
+                                                 QStringLiteral("fp"), QStringLiteral("op")));
+    QVERIFY(!settings.secretMigrationJournalFor(gone).isValid());
+    QCOMPARE(settings.keyringBackendFor(user), QStringLiteral("service"));
+}
+
+void SettingsSessionTest::secretMigrationWritersRefuseAnUnwritableSettingsFile()
+{
+    const QString hs = QStringLiteral("https://matrix.example");
+    const QString user = QStringLiteral("@alice:matrix.example");
+    const QString path = QSettings().fileName();
+    FakeSecretStore secrets;
+    {
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        QVERIFY(settings.saveSession(hs, user, QStringLiteral("DEVICE"),
+                                     QStringLiteral("access-fixture")));
+        QVERIFY(settings.switchRecordedSecretProvider(user, QStringLiteral("DEVICE"),
+                                                      QStringLiteral("service")));
+        QVERIFY(settings.recordSecretMigrationPhase(user,
+                                                    QStringLiteral("destination-written"),
+                                                    QStringLiteral("service"),
+                                                    QStringLiteral("passphrase-vault"),
+                                                    QStringLiteral("fp-1"),
+                                                    QStringLiteral("op-1")));
+        const QByteArray saved = settingsFileBytes(path);
+        QVERIFY(QFile::remove(path));
+        QVERIFY(QDir().mkpath(path));
+        const auto putBack = qScopeGuard([&] {
+            QDir().rmdir(path);
+            QFile file(path);
+            if (file.open(QIODevice::WriteOnly))
+                file.write(saved);
+        });
+        QVERIFY(!settings.recordSecretMigrationPhase(user,
+                                                     QStringLiteral("cleanup-pending"),
+                                                     QStringLiteral("service"),
+                                                     QStringLiteral("passphrase-vault"),
+                                                     QStringLiteral("fp-1"),
+                                                     QStringLiteral("op-1")));
+        QVERIFY(!settings.switchRecordedSecretProvider(user, QStringLiteral("DEVICE"),
+                                                       QStringLiteral("passphrase-vault")));
+        QCOMPARE(settings.keyringBackendFor(user), QStringLiteral("service"));
+        QCOMPARE(settings.secretMigrationJournalFor(user).phase,
+                 QStringLiteral("destination-written"));
+    }
+    SettingsManager restarted;
+    restarted.setSecretStore(&secrets);
+    QCOMPARE(restarted.keyringBackendFor(user), QStringLiteral("service"));
+    QCOMPARE(restarted.secretMigrationJournalFor(user).phase,
+             QStringLiteral("destination-written"));
 }
 
 QTEST_MAIN(SettingsSessionTest)
