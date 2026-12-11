@@ -477,6 +477,114 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
 </context>
 <context>
+    <name>AccountManagementController</name>
+    <message>
+        <location filename="../src/app/AccountManagementController.cpp" line="+255"/>
+        <source>That email address is on your account now.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Email address removed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Check your inbox for a verification link, then choose I&apos;ve verified.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Adding the email address was cancelled.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Enter a valid email address.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>That email address is already in use on this server.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The server refused that email address.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The server could not validate that email address. Check the address and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>That email address is not on this account.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Your server does not allow changing email addresses here.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Too many attempts. Wait a moment and try again.</source>
+        <translation type="unfinished">尝试次数过多。请稍候再试。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Could not reach the server. Try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The email address could not be changed. Try again later.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Account deactivated.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Type deactivate to confirm.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Deactivation was cancelled. Your account was not deactivated.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The server did not accept your password. Your account was not deactivated.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Your server does not allow deactivating the account here. Your account was not deactivated.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Too many attempts. Wait a moment and try again. Your account was not deactivated.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Could not reach the server. Your account was not deactivated.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The account could not be deactivated. Try again later.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>AccountMenu</name>
     <message>
         <location filename="../qml/AccountMenu.qml" line="+22"/>
@@ -1471,7 +1579,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+10936"/>
+        <location filename="../src/app/AppController.cpp" line="+11219"/>
         <source>Room invitation</source>
         <translation>房间邀请</translation>
     </message>
@@ -1593,7 +1701,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>来电</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-8218"/>
+        <location filename="../src/app/AppController.cpp" line="-8397"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>因账号已变更，退出登录已取消。未重置任何内容。</translation>
     </message>
@@ -1613,7 +1721,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>你错过了 %1 中的一通语音通话</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+771"/>
+        <location filename="../src/app/AppController.cpp" line="+780"/>
         <source>The room was created, but adding it to the Space failed.</source>
         <translation>房间已创建，但未能将其添加到空间。</translation>
     </message>
@@ -1623,7 +1731,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>房间已创建，但未能设置房间图片。</translation>
     </message>
     <message>
-        <location line="+118"/>
+        <location line="+124"/>
         <source>Could not switch accounts — returning to the previous account.</source>
         <translation>无法切换账号，已返回上一个账号。</translation>
     </message>
@@ -1645,13 +1753,13 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     <message>
         <location line="+1"/>
         <location line="+44"/>
-        <location line="+6663"/>
-        <location line="+1192"/>
+        <location line="+6825"/>
+        <location line="+1194"/>
         <source>Not connected</source>
         <translation>未连接</translation>
     </message>
     <message>
-        <location line="-7896"/>
+        <location line="-8060"/>
         <source>Connecting…</source>
         <translation>正在连接…</translation>
     </message>
@@ -1722,32 +1830,32 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+4"/>
-        <location line="+5211"/>
+        <location line="+5365"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning 无法读取所选文件。</translation>
     </message>
     <message>
-        <location line="-5217"/>
+        <location line="-5371"/>
         <location line="+23"/>
-        <location line="+5209"/>
+        <location line="+5363"/>
         <source>A room-key import is already in progress.</source>
         <translation>已有房间密钥导入正在进行中。</translation>
     </message>
     <message>
-        <location line="-5229"/>
-        <location line="+5230"/>
-        <location line="+1200"/>
+        <location line="-5383"/>
+        <location line="+5384"/>
+        <location line="+1210"/>
         <source>Not signed in.</source>
         <translation>尚未登录。</translation>
     </message>
     <message>
-        <location line="-6425"/>
+        <location line="-6589"/>
         <source>Room-key import failed.</source>
         <translation>房间密钥导入失败。</translation>
     </message>
     <message>
-        <location line="+253"/>
+        <location line="+262"/>
         <source>That notification&apos;s account is not available, so nothing was sent. Open that account and try again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1757,7 +1865,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1942"/>
+        <location line="+2080"/>
         <source>No answer.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1812,7 +1920,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>图片太大——最大 %1×%1。</translation>
     </message>
     <message>
-        <location line="+814"/>
+        <location line="+821"/>
         <source>Enter a size limit from 1 to 2000 MB.</source>
         <translation>请输入 1 到 2000 MB 之间的大小限制。</translation>
     </message>
@@ -1827,18 +1935,18 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>请使用真实日期，格式为 YYYY-MM-DD，且“从”不能晚于“到”。</translation>
     </message>
     <message>
-        <location line="-7454"/>
-        <location line="+3327"/>
+        <location line="-7676"/>
+        <location line="+3404"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
     <message>
-        <location line="-3326"/>
+        <location line="-3403"/>
         <source>This is a test notification. If you can read it, desktop notifications work.</source>
         <translation>这是一条测试通知。如果你能看到它，说明桌面通知可以正常工作。</translation>
     </message>
     <message>
-        <location line="+547"/>
+        <location line="+600"/>
         <source>New mentions</source>
         <translation>新提及</translation>
     </message>
@@ -1848,7 +1956,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>通话已开始</translation>
     </message>
     <message>
-        <location line="+1035"/>
+        <location line="+1050"/>
         <source>Joined the space</source>
         <translation>已加入空间</translation>
     </message>
@@ -1863,7 +1971,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+827"/>
+        <location line="+908"/>
         <source>No signed-in account can open this link.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1881,7 +1989,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1521"/>
+        <location line="+1587"/>
         <source>Calls aren&apos;t available while this account uses a proxy.</source>
         <translation>此账号使用代理时无法通话。</translation>
     </message>
@@ -1947,14 +2055,14 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2164"/>
+        <location line="+2171"/>
         <location line="+41"/>
         <location line="+201"/>
         <source>This build has no Rust SDK backend.</source>
         <translation>此版本不包含 Rust SDK 后端。</translation>
     </message>
     <message>
-        <location line="-1979"/>
+        <location line="-1986"/>
         <source>Choose a local image file.</source>
         <translation>请选择一个本地图片文件。</translation>
     </message>
@@ -1993,7 +2101,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>无法保存该图标。</translation>
     </message>
     <message>
-        <location line="+467"/>
+        <location line="+474"/>
         <source>You are no longer in that room, so it cannot be opened.</source>
         <translation>你已不在该房间中，因此无法打开。</translation>
     </message>
@@ -2117,15 +2225,15 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+571"/>
-        <location line="+1171"/>
-        <location line="+921"/>
+        <location line="+579"/>
+        <location line="+1173"/>
+        <location line="+944"/>
         <location line="+20"/>
         <source>Removal did not finish: the account&apos;s data is still in use. Nothing was deleted.</source>
         <translation>移除未完成：该账号的数据仍在使用中。未删除任何内容。</translation>
     </message>
     <message>
-        <location line="-1899"/>
+        <location line="-1922"/>
         <source>This backend cannot change your display name.</source>
         <translation>此后端无法更改你的显示名称。</translation>
     </message>
@@ -2151,15 +2259,15 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>显示名称最多 %1 个字符。</translation>
     </message>
     <message>
-        <location line="-6243"/>
-        <location line="+6405"/>
-        <location line="+926"/>
+        <location line="-6398"/>
+        <location line="+6560"/>
+        <location line="+949"/>
         <location line="+568"/>
         <source>That account is not signed in on this device.</source>
         <translation>该账号未在此设备上登录。</translation>
     </message>
     <message>
-        <location line="-1469"/>
+        <location line="-1492"/>
         <source>That account&apos;s sign-in has expired. Sign in to it again.</source>
         <translation>该账号的登录已过期，请重新登录。</translation>
     </message>
@@ -2170,7 +2278,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+608"/>
-        <location line="+934"/>
+        <location line="+957"/>
         <source>This account can&apos;t be removed while the system keyring can&apos;t be read: its saved sign-in is there and would be left behind. Unlock the keyring, or start it, and try again.</source>
         <translation>在系统密钥环无法读取时，无法移除此账号：其保存的登录信息仍在，移除后会残留。请解锁或启动密钥环后重试。</translation>
     </message>
@@ -2216,11 +2324,11 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>请重新登录此账号以继续接收其消息。</translation>
     </message>
     <message>
-        <location filename="../qml/LoginScreen.qml" line="+433"/>
-        <location filename="../src/app/AppController.cpp" line="-2924"/>
+        <location filename="../qml/LoginScreen.qml" line="+434"/>
+        <location filename="../src/app/AppController.cpp" line="-2957"/>
         <location line="+25"/>
-        <location line="+755"/>
-        <location line="+486"/>
+        <location line="+763"/>
+        <location line="+488"/>
         <source>Lightning can&apos;t read this device&apos;s saved sign-ins right now — the system keyring is locked or unavailable. Unlock it and try again.</source>
         <translation>Lightning 目前无法读取本设备保存的登录信息：系统密钥环已锁定或不可用。请解锁后重试。</translation>
     </message>
@@ -2634,12 +2742,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AttachmentQueueModel</name>
     <message>
-        <location filename="../src/models/AttachmentQueueModel.cpp" line="+96"/>
+        <location filename="../src/models/AttachmentQueueModel.cpp" line="+106"/>
         <source>The file is larger than the server&apos;s upload limit (%1).</source>
         <translation>该文件超过服务器的上传大小限制（%1）。</translation>
     </message>
     <message>
-        <location line="+290"/>
+        <location line="+340"/>
         <source>Only local files can be attached.</source>
         <translation>只能添加本地文件作为附件。</translation>
     </message>
@@ -2664,17 +2772,17 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>无法发送空文件。</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+13"/>
         <source>That file is already attached.</source>
         <translation>该文件已添加。</translation>
     </message>
     <message>
-        <location line="+529"/>
+        <location line="+589"/>
         <source>The converted picture couldn&apos;t be saved.</source>
         <translation>无法保存转换后的图片。</translation>
     </message>
     <message>
-        <location line="+99"/>
+        <location line="+100"/>
         <source>The clipboard image is empty.</source>
         <translation>剪贴板中的图片为空。</translation>
     </message>
@@ -2684,22 +2792,26 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>该图片超过服务器的上传大小限制（%1）。</translation>
     </message>
     <message>
-        <location line="-430"/>
-        <location line="+711"/>
+        <location line="-446"/>
+        <location line="+734"/>
+        <location line="+1007"/>
+        <location line="+13"/>
+        <location line="+129"/>
         <source>The attachment is no longer available.</source>
         <translation>该附件不再可用。</translation>
     </message>
     <message>
-        <location line="-827"/>
+        <location line="-2031"/>
         <location line="+23"/>
-        <location line="+21"/>
-        <location line="+48"/>
-        <location line="+913"/>
+        <location line="+24"/>
+        <location line="+77"/>
+        <location line="+964"/>
+        <location line="+615"/>
         <source>This attachment could not be prepared for sending. Retry or remove it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-885"/>
+        <location line="-1551"/>
         <source>The attachment is already being sent.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2724,12 +2836,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+317"/>
+        <location line="+332"/>
         <source>The converted picture couldn&apos;t be prepared for sending.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+181"/>
+        <location line="+189"/>
         <source>Send outcome unknown. Check the conversation before sending again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2749,12 +2861,79 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+339"/>
+        <location line="+455"/>
+        <location line="+43"/>
+        <location line="+47"/>
+        <location line="+98"/>
+        <location line="+220"/>
+        <location line="+46"/>
+        <location line="+53"/>
+        <location line="+104"/>
+        <source>The attachment changed before the smaller copy was ready.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-606"/>
+        <location line="+42"/>
+        <location line="+47"/>
+        <location line="+90"/>
+        <location line="+424"/>
+        <source>Animated images are sent at their original size.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-599"/>
+        <location line="+88"/>
+        <source>This image has no smaller send sizes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-47"/>
+        <location line="+4"/>
+        <location line="+72"/>
+        <location line="+20"/>
+        <location line="+368"/>
+        <location line="+105"/>
+        <source>The resized copy could not be prepared.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-562"/>
+        <source>The copy is not smaller than the original.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <location line="+7"/>
+        <location line="+456"/>
+        <source>The resized copy could not be saved.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-415"/>
+        <location line="+393"/>
+        <location line="+101"/>
+        <source>That size choice is not available.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-138"/>
+        <location line="+130"/>
+        <source>This image cannot be prepared yet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-121"/>
+        <source>The original file is no longer available.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+435"/>
         <source>The folder review is no longer available. Choose the folder again.</source>
         <translation>文件夹审阅已不可用。请重新选择文件夹。</translation>
     </message>
     <message>
-        <location line="+83"/>
+        <location line="+84"/>
         <source>Inspection requires a readable photo of 16 MiB or less.</source>
         <translation>检查需要一张可读取且不超过 16 MiB 的照片。</translation>
     </message>
@@ -2790,7 +2969,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>此附件在检查完成前已发生变化。</translation>
     </message>
     <message>
-        <location line="-691"/>
+        <location line="-1719"/>
         <location line="+150"/>
         <source>This image is too large to edit.</source>
         <translation>该图像太大，无法编辑。</translation>
@@ -3118,7 +3297,7 @@ EXIF 方向：%4</translation>
 <context>
     <name>AuthManager</name>
     <message>
-        <location filename="../src/auth/AuthManager.cpp" line="+407"/>
+        <location filename="../src/auth/AuthManager.cpp" line="+430"/>
         <source>This build cannot perform browser sign-in.</source>
         <translation>此版本无法使用浏览器登录。</translation>
     </message>
@@ -3128,7 +3307,7 @@ EXIF 方向：%4</translation>
         <translation>此服务器不支持通过 Lightning 创建账号。</translation>
     </message>
     <message>
-        <location line="+56"/>
+        <location line="+58"/>
         <source>The server has not answered the cancelled sign-in yet. Try again in a moment.</source>
         <translation>服务器尚未响应已取消的登录。请稍后再试。</translation>
     </message>
@@ -3153,7 +3332,7 @@ EXIF 方向：%4</translation>
         <translation>此版本无法执行单点登录。</translation>
     </message>
     <message>
-        <location line="+52"/>
+        <location line="+54"/>
         <source>Lightning can&apos;t keep an account for this server on this device, so it did not open your browser.</source>
         <translation>Lightning 无法为此服务器在本设备上保存账号，因此没有打开你的浏览器。</translation>
     </message>
@@ -9332,6 +9511,56 @@ EXIF 方向：%4</translation>
     </message>
 </context>
 <context>
+    <name>DeactivateAccountSection</name>
+    <message>
+        <location filename="../qml/DeactivateAccountSection.qml" line="+54"/>
+        <location line="+60"/>
+        <source>Deactivate account</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-41"/>
+        <source>Deactivating your account is permanent. You will be signed out of every device, and your user ID cannot be reused. This cannot be undone.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Also erase my messages for new members</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Asks the server to erase your messages where it can. The server decides what can be erased, so this is not a guarantee that everything will be removed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <location line="+1"/>
+        <source>Type deactivate to confirm</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Deactivating…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Your account is managed by your account provider. Deactivate it on its account page.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Your account is managed by your account provider.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Manage account</source>
+        <translation type="unfinished">管理账号</translation>
+    </message>
+</context>
+<context>
     <name>DemoControlPanel</name>
     <message>
         <location filename="../qml/DemoControlPanel.qml" line="+58"/>
@@ -9801,6 +10030,336 @@ Size: %3</source>
     </message>
 </context>
 <context>
+    <name>DocumentEditor</name>
+    <message>
+        <location filename="../qml/DocumentEditor.qml" line="+36"/>
+        <source>Connected</source>
+        <translation type="unfinished">已连接</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Shared</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <location line="+2"/>
+        <location line="+9"/>
+        <source>Offline</source>
+        <translation type="unfinished">离线</translation>
+    </message>
+    <message>
+        <location line="-11"/>
+        <source>Saving…</source>
+        <translation type="unfinished">正在保存…</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Saved on this device</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Creating…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Loading…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Incomplete</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Unavailable</source>
+        <translation type="unfinished">不可用</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Documents are not available in this build.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>You are no longer a member of this room, so this document is read-only.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This document belonged to another account session.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This document belongs to another account.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>The last change was not accepted by the send queue.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>This edit is too large to send.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This edit was rejected.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>A remote change could not be applied.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This document has no shared version yet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+192"/>
+        <source>Document editor</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Document</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <location line="+3"/>
+        <source>Versions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Close</source>
+        <translation type="unfinished">关闭</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Close document</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>Document text</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Start writing…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+53"/>
+        <source>Undo is unavailable for shared documents; use Versions to restore an earlier version.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>You have unsaved changes that exist only in memory.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <location line="+2"/>
+        <source>Keep editing</source>
+        <translation type="unfinished">继续编辑</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <location line="+3"/>
+        <source>Save and close</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <location line="+3"/>
+        <source>Discard changes</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>DocumentVersionsSheet</name>
+    <message>
+        <location filename="../qml/DocumentVersionsSheet.qml" line="+105"/>
+        <source>That checkpoint label is not valid.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>That version is no longer available.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>That version text is no longer available.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The current document has no shared version yet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Restoring is not available right now.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This version could not be restored.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <location line="+7"/>
+        <source>Versions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Close</source>
+        <translation type="unfinished">关闭</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Close versions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>No saved versions yet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>Restore</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Restore this version</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <location line="+1"/>
+        <source>Version label</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <location line="+6"/>
+        <source>Save version</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+30"/>
+        <source>Restore this version?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>This replaces the current text with the saved version as a new edit. Earlier versions stay available.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>The document changed since this preview. Review the updated current text, then confirm again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Current text</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Saved version</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <location line="+1"/>
+        <source>Checkpoint label (optional)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Cancel</source>
+        <translation type="unfinished">取消</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Cancel restore</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <location line="+5"/>
+        <source>Restore version</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>DocumentsSheet</name>
+    <message>
+        <location filename="../qml/DocumentsSheet.qml" line="+56"/>
+        <location line="+7"/>
+        <location line="+38"/>
+        <source>Documents</source>
+        <translation type="unfinished">文档</translation>
+    </message>
+    <message>
+        <location line="-28"/>
+        <source>Close</source>
+        <translation type="unfinished">关闭</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Close documents</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Documents are not available in this build.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>Untitled document</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>No documents in this room yet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <location line="+23"/>
+        <location line="+4"/>
+        <source>New document</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-11"/>
+        <location line="+1"/>
+        <source>Document title</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>DownloadsCard</name>
     <message>
         <location filename="../qml/AttachmentDownloadNotice.qml" line="+71"/>
@@ -9893,7 +10452,7 @@ Size: %3</source>
 <context>
     <name>DownloadsController</name>
     <message>
-        <location filename="../src/app/DownloadsController.cpp" line="+425"/>
+        <location filename="../src/app/DownloadsController.cpp" line="+430"/>
         <source>Interrupted when Lightning closed. Retrying starts the download from the beginning.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9903,12 +10462,12 @@ Size: %3</source>
         <translation>保存文件</translation>
     </message>
     <message>
-        <location line="+87"/>
+        <location line="+92"/>
         <source>Lightning can&apos;t save outside its sandbox here. Install xdg-desktop-portal, or allow Lightning to access your Downloads folder.</source>
         <translation>Lightning 在此无法保存到其沙盒之外。请安装 xdg-desktop-portal，或允许 Lightning 访问你的“下载”文件夹。</translation>
     </message>
     <message>
-        <location line="+214"/>
+        <location line="+235"/>
         <source>Choose a downloads folder</source>
         <translation>选择下载文件夹</translation>
     </message>
@@ -10029,6 +10588,95 @@ Size: %3</source>
         <location line="+23"/>
         <source>Close</source>
         <translation>关闭</translation>
+    </message>
+</context>
+<context>
+    <name>EmailAddressesSection</name>
+    <message>
+        <location filename="../qml/EmailAddressesSection.qml" line="+60"/>
+        <source>Email addresses</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+30"/>
+        <source>Verified</source>
+        <translation type="unfinished">已验证</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Not verified</source>
+        <translation type="unfinished">未验证</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Remove</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>No email addresses are linked to this account.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <location line="+1"/>
+        <source>Email address</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>To change your email address, add the new one here, then remove the old one.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Sending…</source>
+        <translation type="unfinished">正在发送…</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Add email address</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>We sent a verification link to %1. Open it in your email, then choose I&apos;ve verified.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Adding…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>I&apos;ve verified</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Cancel</source>
+        <translation type="unfinished">取消</translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>Your server does not allow changing email addresses here.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Your email addresses are managed by your account provider.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Your email addresses are managed by your account provider. Change them on its account page.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Manage account</source>
+        <translation type="unfinished">管理账号</translation>
     </message>
 </context>
 <context>
@@ -12451,18 +13099,18 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+750"/>
+        <location line="+752"/>
         <location line="+1"/>
         <source>Open in browser</source>
         <translation>在浏览器中打开</translation>
     </message>
     <message>
-        <location line="-743"/>
+        <location line="-745"/>
         <source>Close</source>
         <translation>关闭</translation>
     </message>
     <message>
-        <location line="+318"/>
+        <location line="+320"/>
         <source>This image is too large to preview. Download it to view it.</source>
         <translation>此图片太大，无法预览。请下载后查看。</translation>
     </message>
@@ -12503,7 +13151,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+6496"/>
+        <location filename="../qml/MessageDelegate.qml" line="+6638"/>
         <source>Image %1 of %2</source>
         <translation>第 %1 张，共 %2 张</translation>
     </message>
@@ -13993,12 +14641,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+18"/>
-        <location line="+1147"/>
+        <location line="+1189"/>
         <source>Open %1</source>
         <translation>打开 %1</translation>
     </message>
     <message>
-        <location line="-1032"/>
+        <location line="-1074"/>
         <source>Fix this account</source>
         <translation>修复此账号</translation>
     </message>
@@ -14009,12 +14657,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+388"/>
+        <location line="+430"/>
         <source>Sign in</source>
         <translation>登录</translation>
     </message>
     <message>
-        <location line="-376"/>
+        <location line="-418"/>
         <source>Mock backend — any credentials work</source>
         <translation>模拟后端，任意凭据均可登录</translation>
     </message>
@@ -14024,7 +14672,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>使用你的 Matrix 账号登录</translation>
     </message>
     <message>
-        <location line="+300"/>
+        <location line="+342"/>
         <location line="+9"/>
         <source>Password</source>
         <translation>密码</translation>
@@ -14108,7 +14756,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>或者</translation>
     </message>
     <message>
-        <location line="-415"/>
+        <location line="-457"/>
         <location line="+25"/>
         <source>Server</source>
         <extracomment>Label above the field for the Matrix server the account is on, e.g. matrix.org.</extracomment>
@@ -14162,7 +14810,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>此服务器没有 Lightning 支持的登录方式。</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+15"/>
         <source>Can&apos;t reach this server. Check the address.</source>
         <translation>无法连接此服务器。请检查地址。</translation>
     </message>
@@ -14172,9 +14820,9 @@ Signing out and signing in again is the only fix.</source>
         <translation>你的账号所在位置，例如 matrix.org</translation>
     </message>
     <message>
-        <location line="-254"/>
-        <location line="+271"/>
-        <location line="+772"/>
+        <location line="-267"/>
+        <location line="+288"/>
+        <location line="+797"/>
         <location line="+9"/>
         <source>Try again</source>
         <translation>重试</translation>
@@ -14273,7 +14921,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>创建账号</translation>
     </message>
     <message>
-        <location line="-712"/>
+        <location line="-754"/>
         <source>Lightning found data on this computer for an account it doesn&apos;t list, for example from a sign-in that didn&apos;t finish. Sign in to that account to use it again. Nothing has been deleted.</source>
         <translation>Lightning 在此电脑上发现了一个未列出账号的数据，例如来自未完成的登录。请登录该账号以再次使用。未删除任何内容。</translation>
     </message>
@@ -14283,7 +14931,37 @@ Signing out and signing in again is the only fix.</source>
         <translation>Lightning 无法读取已保存的设置，因此可能无法列出这台电脑上的账号。账号数据并未被删除。</translation>
     </message>
     <message>
-        <location line="+357"/>
+        <location line="+301"/>
+        <source>Can&apos;t reach the proxy. Check that the proxy is running and its address and port are right.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The proxy refused its user name or password.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>This sign-in&apos;s proxy can&apos;t be used, so Lightning did not connect directly.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Can&apos;t reach the server through the proxy. Check the server address.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+39"/>
+        <source>Network / proxy</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Network and proxy settings for this sign-in</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+48"/>
         <source>Sign in with password</source>
         <translation>使用密码登录</translation>
     </message>
@@ -14514,7 +15192,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Lightning %1</translation>
     </message>
     <message>
-        <location line="+493"/>
+        <location line="+494"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
@@ -14524,7 +15202,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>正在恢复会话…</translation>
     </message>
     <message>
-        <location line="+213"/>
+        <location line="+248"/>
         <source>Interface zoom %1% — takes effect after restart</source>
         <translation>界面缩放 %1%，重启后生效</translation>
     </message>
@@ -15826,7 +16504,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MessageComposer</name>
     <message>
-        <location filename="../src/models/MessageComposer.cpp" line="+388"/>
+        <location filename="../src/models/MessageComposer.cpp" line="+389"/>
         <location line="+13"/>
         <source>Attachments are not supported on this backend.</source>
         <translation>此后端不支持附件。</translation>
@@ -15842,12 +16520,23 @@ Signing out and signing in again is the only fix.</source>
         <translation>无法读取剪贴板中的图片。</translation>
     </message>
     <message>
-        <location line="+384"/>
+        <location line="+283"/>
+        <source>An attachment is still preparing a smaller copy. Wait for it to finish, then schedule again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <location line="+122"/>
+        <source>The file changed since it was attached. Remove it and attach the current version again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-7"/>
         <source>Photo details could not be removed from this image, so it was not sent. You can change this under Settings, Privacy.</source>
         <translation>无法从此图片中移除照片详情，因此未发送。你可以在“设置 → 隐私”中更改此项。</translation>
     </message>
     <message>
-        <location line="+80"/>
+        <location line="+86"/>
         <source>The attachment could not be queued.</source>
         <translation>无法将该附件加入队列。</translation>
     </message>
@@ -15865,7 +16554,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+153"/>
-        <location line="+89"/>
+        <location line="+92"/>
         <source>Upload failed. Retry or remove.</source>
         <translation>上传失败。请重试或移除。</translation>
     </message>
@@ -15888,7 +16577,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MessageComposerBar</name>
     <message>
-        <location filename="../qml/MessageComposerBar.qml" line="+1104"/>
+        <location filename="../qml/MessageComposerBar.qml" line="+1110"/>
         <location line="+33"/>
         <source>Add link</source>
         <translation>添加链接</translation>
@@ -15914,7 +16603,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>离开房间时，语音录制已被丢弃。</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+20"/>
+        <source>The recording reached the maximum length. Listen to it, then send or discard it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
         <source>The microphone was disconnected. The recording was kept — review it below.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -15959,7 +16653,52 @@ Signing out and signing in again is the only fix.</source>
         <translation>发送文件</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+27"/>
+        <source>Preparing the size choices…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>%1 (%2, %3×%4)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1 (%2)</source>
+        <translation type="unfinished">%1（%2）</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Original</source>
+        <translation type="unfinished">原始</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Balanced</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Smaller</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Preparing the preview…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Preview %1 × %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Preparing the new copy…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+96"/>
         <source>Send image…</source>
         <translation>发送图片…</translation>
     </message>
@@ -16089,7 +16828,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>编辑图像 %1</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+14"/>
+        <source>Choose a send size for %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
         <source>Mark %1 as spoiler</source>
         <translation>将 %1 标记为剧透</translation>
     </message>
@@ -16216,19 +16960,19 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+30"/>
         <location line="+1"/>
-        <location line="+1277"/>
+        <location line="+1278"/>
         <source>Underline</source>
         <translation>下划线</translation>
     </message>
     <message>
-        <location line="-1262"/>
+        <location line="-1263"/>
         <location line="+1"/>
-        <location line="+1270"/>
+        <location line="+1271"/>
         <source>Numbered list</source>
         <translation>编号列表</translation>
     </message>
     <message>
-        <location line="-1255"/>
+        <location line="-1256"/>
         <source>Heading</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16244,18 +16988,18 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+1219"/>
+        <location line="+1220"/>
         <source>Switch to Markdown composing</source>
         <translation>切换为 Markdown 编辑</translation>
     </message>
     <message>
-        <location line="-1218"/>
-        <location line="+1219"/>
+        <location line="-1219"/>
+        <location line="+1220"/>
         <source>Switch to rich-text composing</source>
         <translation>切换为富文本编辑</translation>
     </message>
     <message>
-        <location line="-1174"/>
+        <location line="-1175"/>
         <source>Sending as %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16271,23 +17015,23 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+886"/>
-        <location line="+307"/>
+        <location line="+308"/>
         <source>Dictate (on this device)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-303"/>
-        <location line="+303"/>
+        <location line="-304"/>
+        <location line="+304"/>
         <source>Stop dictation</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-302"/>
+        <location line="-303"/>
         <source>Dictate</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+223"/>
+        <location line="+224"/>
         <source>Collapse message box</source>
         <translation>折叠消息框</translation>
     </message>
@@ -16297,7 +17041,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>展开消息框</translation>
     </message>
     <message>
-        <location line="-1098"/>
+        <location line="-1099"/>
         <source>Aa</source>
         <comment>text-formatting button mark</comment>
         <translation>Aa</translation>
@@ -16309,18 +17053,18 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+1099"/>
+        <location line="+1100"/>
         <source>Hide formatting</source>
         <translation>隐藏格式工具栏</translation>
     </message>
     <message>
-        <location line="-1098"/>
-        <location line="+1099"/>
+        <location line="-1099"/>
+        <location line="+1100"/>
         <source>Show formatting</source>
         <translation>显示格式工具栏</translation>
     </message>
     <message>
-        <location line="-718"/>
+        <location line="-719"/>
         <source>Select a room to start typing</source>
         <translation>选择一个房间后即可输入</translation>
     </message>
@@ -16376,12 +17120,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+351"/>
+        <location line="+352"/>
         <source>Emoji</source>
         <translation>表情</translation>
     </message>
     <message>
-        <location line="-327"/>
+        <location line="-328"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
@@ -16393,17 +17137,17 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+18"/>
         <location line="+1"/>
-        <location line="+344"/>
+        <location line="+345"/>
         <source>Record a voice message</source>
         <translation>录制语音消息</translation>
     </message>
     <message>
-        <location line="-3973"/>
+        <location line="-4181"/>
         <source>A recording is already in progress.</source>
         <translation>已有录音正在进行。</translation>
     </message>
     <message>
-        <location line="-72"/>
+        <location line="-78"/>
         <source>This room has been replaced.</source>
         <translation>此房间已被替换。</translation>
     </message>
@@ -16413,18 +17157,18 @@ Signing out and signing in again is the only fix.</source>
         <translation>你没有在此房间发言的权限。</translation>
     </message>
     <message>
-        <location line="+71"/>
+        <location line="+77"/>
         <source>Voice recording is unavailable.</source>
         <translation>语音录制不可用。</translation>
     </message>
     <message>
-        <location line="+3669"/>
+        <location line="+3876"/>
         <location line="+1"/>
         <source>More</source>
         <translation>更多</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+65"/>
         <source>Resume recording</source>
         <translation>继续录音</translation>
     </message>
@@ -16485,7 +17229,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>保存修改</translation>
     </message>
     <message>
-        <location line="-221"/>
+        <location line="-222"/>
         <source>Insert a GIF or sticker</source>
         <translation>插入 GIF 或贴纸</translation>
     </message>
@@ -16496,7 +17240,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+335"/>
+        <location line="+336"/>
         <source>GIFs and stickers</source>
         <translation>GIF 和贴纸</translation>
     </message>
@@ -16540,7 +17284,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-4921"/>
+        <location filename="../qml/MessageDelegate.qml" line="-4997"/>
         <source>Today</source>
         <translation>今天</translation>
     </message>
@@ -16588,19 +17332,19 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+108"/>
-        <location line="+1025"/>
-        <location line="+1581"/>
+        <location line="+1064"/>
+        <location line="+1618"/>
         <location line="+1607"/>
         <source>Reply</source>
         <translation>回复</translation>
     </message>
     <message>
-        <location line="-4197"/>
+        <location line="-4273"/>
         <source>(original message not loaded)</source>
         <translation>（原消息未加载）</translation>
     </message>
     <message numerus="yes">
-        <location line="+130"/>
+        <location line="+169"/>
         <source>%n message(s) deleted</source>
         <comment>collapsed run of redactions</comment>
         <translation>
@@ -16633,8 +17377,8 @@ Signing out and signing in again is the only fix.</source>
         <translation>正在等待密钥…</translation>
     </message>
     <message>
-        <location line="-1114"/>
-        <location line="+1123"/>
+        <location line="-1153"/>
+        <location line="+1162"/>
         <source>Retry decryption</source>
         <translation>重试解密</translation>
     </message>
@@ -16644,12 +17388,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>安全设置</translation>
     </message>
     <message>
-        <location line="-2199"/>
+        <location line="-2238"/>
         <source>Link</source>
         <translation>链接</translation>
     </message>
     <message>
-        <location line="+3184"/>
+        <location line="+3223"/>
         <source>Open this thread</source>
         <translation>打开此话题</translation>
     </message>
@@ -16690,71 +17434,71 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+14"/>
-        <location line="+3079"/>
+        <location line="+3116"/>
         <location line="+1324"/>
         <location line="+1282"/>
         <source>Retry</source>
         <translation>重试</translation>
     </message>
     <message>
-        <location line="-5668"/>
-        <location line="+1614"/>
+        <location line="-5705"/>
+        <location line="+1633"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location line="-1609"/>
+        <location line="-1628"/>
         <source>Cancel sending this message</source>
         <translation>取消发送这条消息</translation>
     </message>
     <message>
         <location line="+224"/>
-        <location line="+2042"/>
+        <location line="+2079"/>
         <source>Hide image</source>
         <translation>隐藏图像</translation>
     </message>
     <message>
-        <location line="-2038"/>
+        <location line="-2075"/>
         <source>Hide</source>
         <translation>隐藏</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+3204"/>
+        <location line="+3241"/>
         <source>React to message</source>
         <translation>对消息作出回应</translation>
     </message>
     <message>
-        <location line="-3200"/>
-        <location line="+3201"/>
+        <location line="-3237"/>
+        <location line="+3238"/>
         <source>React</source>
         <translation>回应</translation>
     </message>
     <message>
-        <location line="-3178"/>
-        <location line="+3191"/>
+        <location line="-3215"/>
+        <location line="+3228"/>
         <source>Reply to message</source>
         <translation>回复消息</translation>
     </message>
     <message>
-        <location line="-3145"/>
+        <location line="-3182"/>
         <source>Edit message</source>
         <translation>编辑消息</translation>
     </message>
     <message>
         <location line="+25"/>
-        <location line="+3133"/>
+        <location line="+3170"/>
         <source>More message actions</source>
         <translation>更多消息操作</translation>
     </message>
     <message>
-        <location line="-3129"/>
-        <location line="+3130"/>
+        <location line="-3166"/>
+        <location line="+3167"/>
         <source>More</source>
         <translation>更多</translation>
     </message>
     <message>
-        <location line="-2995"/>
+        <location line="-3032"/>
         <source>%1 and %2</source>
         <translation>%1 和 %2</translation>
     </message>
@@ -16810,19 +17554,100 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1、%2 和另外 %3 人已读</translation>
     </message>
     <message>
-        <location line="+782"/>
+        <location line="+801"/>
         <source>Message · %1 · %2</source>
         <translation>消息 · %1 · %2</translation>
     </message>
     <message>
-        <location line="-1382"/>
+        <location line="-1401"/>
         <location line="+4"/>
-        <location line="+1569"/>
+        <location line="+1606"/>
         <source>Reply in thread</source>
         <translation>在消息列中回复</translation>
     </message>
     <message>
-        <location line="-4669"/>
+        <location line="-5098"/>
+        <source>Watch together</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Listen together</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <location line="+27"/>
+        <source>Shared playback is not available for this message.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-24"/>
+        <source>Images cannot be played together.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Stickers cannot be played together.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This file type cannot be played together.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This message has no playable media.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This source cannot be seeked, so it cannot be followed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Reveal the spoiler before starting shared playback.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This message was deleted.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This message could not be decrypted.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Wait until the message has finished sending.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This source is no longer available in this account and room.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The source is no longer available.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This source is still being checked.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Leave the current shared session first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+310"/>
         <source>sending…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16852,7 +17677,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>原始消息已删除</translation>
     </message>
     <message>
-        <location line="+498"/>
+        <location line="+537"/>
         <source>Lightning&apos;s policy couldn&apos;t verify the sender&apos;s session</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16883,12 +17708,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+204"/>
-        <location line="+2042"/>
+        <location line="+2079"/>
         <source>Hidden image limit reached</source>
         <translation>已达到隐藏图片上限</translation>
     </message>
     <message numerus="yes">
-        <location line="-1789"/>
+        <location line="-1826"/>
         <source>%1 and %n other(s)</source>
         <translation>
             <numerusform>%1 和另外 %n 人</numerusform>
@@ -16896,23 +17721,23 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+238"/>
-        <location line="+5099"/>
+        <location line="+5136"/>
         <source>Replies (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5087"/>
-        <location line="+1154"/>
+        <location line="-5124"/>
+        <location line="+1191"/>
         <source>View replies</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1074"/>
+        <location line="-1111"/>
         <source>thread (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+790"/>
+        <location line="+809"/>
         <source>Reason (optional)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16922,7 +17747,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished">删除消息的理由</translation>
     </message>
     <message>
-        <location line="+244"/>
+        <location line="+262"/>
         <source>Copy selection</source>
         <translation>复制所选内容</translation>
     </message>
@@ -17284,13 +18109,13 @@ Signing out and signing in again is the only fix.</source>
         <translation>尚未收到位置。</translation>
     </message>
     <message>
-        <location line="-4928"/>
-        <location line="+1621"/>
+        <location line="-4965"/>
+        <location line="+1658"/>
         <source>Edit</source>
         <translation>编辑</translation>
     </message>
     <message>
-        <location line="-4434"/>
+        <location line="-4510"/>
         <source>%1 B</source>
         <translation>%1 B</translation>
     </message>
@@ -17324,22 +18149,22 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="-681"/>
         <location line="+679"/>
-        <location line="+4459"/>
+        <location line="+4535"/>
         <location line="+468"/>
         <location line="+805"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-6411"/>
+        <location line="-6487"/>
         <location line="+53"/>
         <location line="+625"/>
-        <location line="+5352"/>
+        <location line="+5428"/>
         <source>Image</source>
         <translation>图片</translation>
     </message>
     <message>
-        <location line="-6028"/>
+        <location line="-6104"/>
         <source>Attachment</source>
         <translation>附件</translation>
     </message>
@@ -17368,13 +18193,13 @@ Signing out and signing in again is the only fix.</source>
         <translation>打开话题</translation>
     </message>
     <message>
-        <location line="+2134"/>
+        <location line="+2173"/>
         <source>Back to the room</source>
         <translation>返回房间</translation>
     </message>
     <message>
-        <location line="-3567"/>
-        <location line="+3599"/>
+        <location line="-3606"/>
+        <location line="+3638"/>
         <source>in thread</source>
         <translation>在话题中</translation>
     </message>
@@ -17399,13 +18224,13 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1 • 未发送：服务器拒绝了该消息</translation>
     </message>
     <message>
-        <location line="-2726"/>
-        <location line="+2733"/>
+        <location line="-2765"/>
+        <location line="+2772"/>
         <source>(edited)</source>
         <translation>（已编辑）</translation>
     </message>
     <message>
-        <location line="+2293"/>
+        <location line="+2330"/>
         <source>Add :%1: to my emoji</source>
         <translation>将 :%1: 添加到我的表情</translation>
     </message>
@@ -17444,14 +18269,14 @@ Signing out and signing in again is the only fix.</source>
         <translation>举报消息</translation>
     </message>
     <message>
-        <location line="-2404"/>
-        <location line="+1245"/>
-        <location line="+1173"/>
+        <location line="-2441"/>
+        <location line="+1264"/>
+        <location line="+1191"/>
         <source>Delete</source>
         <translation>删除</translation>
     </message>
     <message>
-        <location line="-1167"/>
+        <location line="-1185"/>
         <source>Remove message?</source>
         <translation>移除消息？</translation>
     </message>
@@ -17466,7 +18291,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>移除</translation>
     </message>
     <message>
-        <location line="+1232"/>
+        <location line="+1250"/>
         <source>Message details</source>
         <translation>消息详情</translation>
     </message>
@@ -17543,12 +18368,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>回复对象</translation>
     </message>
     <message>
-        <location line="-2677"/>
+        <location line="-2714"/>
         <source>Show preview</source>
         <translation>显示预览</translation>
     </message>
     <message>
-        <location line="+2519"/>
+        <location line="+2556"/>
         <source>Remove edits?</source>
         <translation>移除编辑？</translation>
     </message>
@@ -17568,19 +18393,19 @@ Signing out and signing in again is the only fix.</source>
         <translation>这将结束投票并公布结果。投票一旦结束便无法重新开启。</translation>
     </message>
     <message>
-        <location line="-2360"/>
-        <location line="+1245"/>
+        <location line="-2397"/>
+        <location line="+1264"/>
         <source>Delete message?</source>
         <translation>删除消息？</translation>
     </message>
     <message>
-        <location line="-1244"/>
-        <location line="+1245"/>
+        <location line="-1263"/>
+        <location line="+1264"/>
         <source>This removes the message for everyone in the room. It cannot be undone.</source>
         <translation>这将为房间中的所有人删除此消息。无法撤销。</translation>
     </message>
     <message>
-        <location line="+1432"/>
+        <location line="+1450"/>
         <source>Open link in browser</source>
         <translation>在浏览器中打开链接</translation>
     </message>
@@ -17662,10 +18487,10 @@ Signing out and signing in again is the only fix.</source>
         <translation>贴纸加载失败 — 点击重试</translation>
     </message>
     <message>
-        <location line="-6832"/>
+        <location line="-6908"/>
         <location line="+57"/>
         <location line="+628"/>
-        <location line="+5350"/>
+        <location line="+5426"/>
         <location line="+1076"/>
         <location line="+93"/>
         <source>Video</source>
@@ -17678,9 +18503,9 @@ Signing out and signing in again is the only fix.</source>
         <translation>视频</translation>
     </message>
     <message>
-        <location line="-7215"/>
+        <location line="-7291"/>
         <location line="+681"/>
-        <location line="+5454"/>
+        <location line="+5530"/>
         <location line="+1279"/>
         <location line="+2"/>
         <location line="+29"/>
@@ -18513,7 +19338,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>NetworkRouteSettings</name>
     <message>
-        <location filename="../qml/NetworkRouteSettings.qml" line="+42"/>
+        <location filename="../qml/NetworkRouteSettings.qml" line="+58"/>
         <source>Enter the proxy&apos;s host name or IP address.</source>
         <translation>请输入代理的主机名或 IP 地址。</translation>
     </message>
@@ -18554,6 +19379,11 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+6"/>
+        <source>Connection for this sign-in</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <location line="+19"/>
         <source>Connection for this account</source>
         <translation>此账号的连接方式</translation>
@@ -18620,14 +19450,24 @@ Signing out and signing in again is the only fix.</source>
         <translation>保存</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+15"/>
+        <source>Saved. The next sign-in attempt uses it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Saved. It applies the next time this account connects.</source>
         <translation>已保存。将在此账号下次连接时生效。</translation>
     </message>
     <message>
-        <location line="+13"/>
-        <source>With a proxy, everything this account sends to its homeserver goes through it: sync, encryption keys, media, and signing this account in again. A brand-new account&apos;s first sign-in connects directly, and a sign-in page opened in your browser uses the browser&apos;s own network settings. If the proxy can&apos;t be reached, or its password can&apos;t be read from the keyring, the account stays offline instead of connecting directly. Link previews then come from your homeserver only, links&apos; videos and large images aren&apos;t loaded, calls aren&apos;t available, and the account doesn&apos;t run in the background. GIF search and update checks use the system&apos;s network settings. Kept on this device only.</source>
-        <translation>使用代理时，此账号发往其主服务器的所有内容都经过代理：同步、加密密钥、媒体以及重新登录此账号。全新账号的首次登录会直接连接，在浏览器中打开的登录页面使用浏览器自己的网络设置。如果无法连接代理，或无法从密钥环读取其密码，账号将保持离线，而不会直接连接。此时链接预览只来自你的主服务器，不加载链接中的视频和大图，无法通话，账号也不会在后台运行。GIF 搜索和更新检查使用系统网络设置。仅保存在此设备上。</translation>
+        <location line="+14"/>
+        <source>With a proxy, checking the server, signing in, and the first sync go through it. If the sign-in succeeds, this becomes the new account&apos;s proxy; if it is cancelled or fails, it stays here for the next attempt. A sign-in page opened in your browser uses the browser&apos;s own network settings, not this proxy. If the proxy can&apos;t be reached, Lightning says so instead of connecting directly. The proxy password is kept in the system keyring, on this device only.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>With a proxy, everything this account sends to its homeserver goes through it: sync, encryption keys, media, and signing this account in again. A brand-new account uses the proxy picked on the sign-in screen, and a sign-in page opened in your browser uses the browser&apos;s own network settings. If the proxy can&apos;t be reached, or its password can&apos;t be read from the keyring, the account stays offline instead of connecting directly. Link previews then come from your homeserver only, links&apos; videos and large images aren&apos;t loaded, calls aren&apos;t available, and the account doesn&apos;t run in the background. GIF search and update checks use the system&apos;s network settings. Kept on this device only.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -27624,38 +28464,38 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>RustSdkMatrixClient</name>
     <message>
-        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+681"/>
+        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+683"/>
         <source>Lightning could not create its local storage directory for this account. Check filesystem permissions and free space.</source>
         <translation>Lightning 无法为此账号创建本地存储目录。请检查文件系统权限和可用空间。</translation>
     </message>
     <message>
         <location line="+42"/>
-        <location line="+1126"/>
+        <location line="+1135"/>
         <source>Failed to create Rust SDK backend handle.</source>
         <translation>无法创建 Rust SDK 后端句柄。</translation>
     </message>
     <message>
-        <location line="-240"/>
-        <location line="+997"/>
+        <location line="-242"/>
+        <location line="+1007"/>
         <source>This account&apos;s local storage name collides with a different account already saved on this device. Remove that account first if you want to sign in with this one.</source>
         <translation>此账号的本地存储名称与本设备上已保存的另一个账号冲突。如果要用此账号登录，请先移除那个账号。</translation>
     </message>
     <message>
-        <location line="+252"/>
+        <location line="+262"/>
         <source>An unusable local store for this account could not be moved aside. Check filesystem permissions and try again.</source>
         <translation>无法移开此账号中不可用的本地存储。请检查文件系统权限后重试。</translation>
     </message>
     <message>
-        <location line="-1084"/>
+        <location line="-1102"/>
         <location line="+149"/>
         <location line="+152"/>
-        <location line="+936"/>
+        <location line="+954"/>
         <location line="+84"/>
         <source>Rust SDK backend could not be initialized.</source>
         <translation>无法初始化 Rust SDK 后端。</translation>
     </message>
     <message>
-        <location line="-1180"/>
+        <location line="-1198"/>
         <location line="+153"/>
         <source>A homeserver is required.</source>
         <translation>必须填写主服务器。</translation>
@@ -27669,13 +28509,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="-135"/>
         <location line="+154"/>
-        <location line="+154"/>
-        <location line="+42"/>
+        <location line="+159"/>
+        <location line="+45"/>
         <source>The sign-in could not be completed.</source>
         <translation>登录未能完成。</translation>
     </message>
     <message>
-        <location line="-337"/>
+        <location line="-345"/>
         <location line="+38"/>
         <location line="+116"/>
         <location line="+41"/>
@@ -27699,7 +28539,27 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>登录响应不完整。请再试一次。</translation>
     </message>
     <message>
-        <location filename="../src/matrix/LoginFailureText.h" line="+31"/>
+        <location filename="../src/matrix/LoginFailureText.h" line="+33"/>
+        <source>Can&apos;t reach the proxy. Check that the proxy is running and that its address and port are right, then try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>The proxy refused its user name or password. Check the proxy&apos;s sign-in details, then try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Can&apos;t reach the server through the proxy. The proxy answered, but the server didn&apos;t. Check the server address, then try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>This sign-in&apos;s proxy can&apos;t be used — its password couldn&apos;t be read, or its settings are invalid — so Lightning did not connect directly. Check the proxy settings, then try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
         <source>Wrong username or password.</source>
         <translation>用户名或密码错误。</translation>
     </message>
@@ -27729,7 +28589,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>无法连接服务器。请检查网络连接后重试。</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+9"/>
         <source>Can&apos;t reach a Matrix server at that address. Check the address and your connection, and try again.</source>
         <translation>无法连接到该地址的 Matrix 服务器。请检查地址和网络连接，然后重试。</translation>
     </message>
@@ -27744,7 +28604,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>登录失败。请检查你的登录信息和服务器地址，然后重试。</translation>
     </message>
     <message>
-        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="-600"/>
+        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="-602"/>
         <source>Enter a server, for example matrix.org.</source>
         <translation>请输入服务器，例如 matrix.org。</translation>
     </message>
@@ -27754,7 +28614,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>这不是服务器地址。请输入类似 matrix.org 的地址。</translation>
     </message>
     <message>
-        <location line="+1020"/>
+        <location line="+1030"/>
         <source>This sign-in belongs to another copy of Lightning on this computer. Sign in again.</source>
         <translation>此登录属于这台电脑上的另一个 Lightning 副本。请重新登录。</translation>
     </message>
@@ -27779,7 +28639,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>此设备上保存的另一个账号与此账号名称相同（仅大小写不同），它正在使用此账号的存储。如果要使用此账号登录，请先移除该账号。</translation>
     </message>
     <message>
-        <location line="+72"/>
+        <location line="+74"/>
         <source>You signed in, but Lightning could not open this account&apos;s storage on this device. Nothing was saved here.</source>
         <translation>你已登录，但 Lightning 无法在此设备上打开该账号的存储。此处未保存任何内容。</translation>
     </message>
@@ -27789,7 +28649,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>你已登录，但 Lightning 无法在此设备上保存该账号，因此没有打开它。</translation>
     </message>
     <message>
-        <location line="+110"/>
+        <location line="+118"/>
         <source>You signed in, but your system keyring is locked or did not accept the sign-in, so Lightning did not keep it. Unlock the keyring and sign in again. The server now lists an unused session from this attempt; you can sign it out under Sessions.</source>
         <translation>你已登录，但你的系统密钥环已锁定或未接受该登录信息，因此 Lightning 没有保存它。请解锁密钥环并重新登录。服务器现在会列出此次尝试产生的一个未使用的会话；你可以在“会话”中将其退出。</translation>
     </message>
@@ -27835,7 +28695,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+196"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6304"/>
+        <location line="+6329"/>
         <location line="+69"/>
         <location line="+13"/>
         <location line="+48"/>
@@ -27845,15 +28705,15 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>未登录。</translation>
     </message>
     <message>
-        <location line="-6716"/>
+        <location line="-6741"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6523"/>
+        <location line="+6548"/>
         <source>Unknown room: %1</source>
         <translation>未知房间：%1</translation>
     </message>
     <message>
-        <location line="-6718"/>
+        <location line="-6743"/>
         <location line="+57"/>
         <location line="+142"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
@@ -27861,13 +28721,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+880"/>
-        <location line="+3962"/>
+        <location line="+3987"/>
         <location line="+97"/>
         <source>The sticker could not be sent.</source>
         <translation>无法发送贴纸。</translation>
     </message>
     <message>
-        <location line="-2337"/>
+        <location line="-2362"/>
         <source>Lightning cannot send that yet.</source>
         <translation>Lightning 目前无法发送该内容。</translation>
     </message>
@@ -27882,7 +28742,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>本地 Lightning 会话已重置。你可以重新登录。</translation>
     </message>
     <message>
-        <location line="+1093"/>
+        <location line="+1107"/>
         <source>%1 is already on this device, so this sign-in was not kept and the saved account was not changed. Switch to it from the account menu, or sign in with the full Matrix ID %1. The server now lists an unused session from this attempt; you can sign it out under Sessions.</source>
         <translation>此设备上已有 %1，因此本次登录未被保留，已保存的账号也未更改。请从账号菜单切换到该账号，或使用完整的 Matrix ID %1 登录。本次尝试在服务器上留下了一个未使用的会话；你可以在“会话”中将其退出登录。</translation>
     </message>
@@ -27892,7 +28752,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>服务器已将你登录为 %1，但此设备在原本用于保存本次登录的位置存有另一个账号的数据，因此本次登录未被保留，任何已保存的账号也均未更改。请使用完整的 Matrix ID %1 登录。本次尝试在服务器上留下了一个未使用的会话；使用 %1 登录后，你可以在“会话”中将其退出登录。</translation>
     </message>
     <message>
-        <location line="+85"/>
+        <location line="+92"/>
         <source>Rust SDK login response did not include a user id.</source>
         <translation>Rust SDK 的登录响应中不包含用户 ID。</translation>
     </message>
@@ -27907,7 +28767,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>以此设备重新登录失败。此设备上的任何内容都未被更改。请重试，或在下方移除此账号。</translation>
     </message>
     <message>
-        <location line="+167"/>
+        <location line="+171"/>
         <source>Matrix session is no longer authorized.</source>
         <translation>Matrix 会话已失去授权。</translation>
     </message>
@@ -27959,7 +28819,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>无法完成投票操作。</translation>
     </message>
     <message>
-        <location line="-8192"/>
+        <location line="-8246"/>
         <source>This account&apos;s data is still in use by a background session. Wait a moment and try again.</source>
         <translation>此账号的数据仍被后台会话使用。请稍候再试。</translation>
     </message>
@@ -27969,12 +28829,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>此账号的数据仍在使用中。请稍候再试。</translation>
     </message>
     <message>
-        <location line="+257"/>
+        <location line="+259"/>
         <source>This account&apos;s network route could not be applied, so Lightning will not connect it directly. Check the proxy in Settings.</source>
         <translation>无法应用此账号的网络路由，因此 Lightning 不会直接连接它。请在设置中检查代理。</translation>
     </message>
     <message>
-        <location line="+754"/>
+        <location line="+761"/>
         <source>Enter your username.</source>
         <translation>请输入你的用户名。</translation>
     </message>
@@ -27989,7 +28849,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>请输入你的密码。</translation>
     </message>
     <message>
-        <location line="+7154"/>
+        <location line="+7199"/>
         <source>Message could not be sent. You can retry from the message&apos;s Retry action.</source>
         <translation>消息发送失败。你可以通过该消息的“重试”操作再次发送。</translation>
     </message>
@@ -29157,7 +30017,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>SendLaterDialog</name>
     <message>
-        <location filename="../qml/SendLaterDialog.qml" line="+190"/>
+        <location filename="../qml/SendLaterDialog.qml" line="+195"/>
         <source>Send later</source>
         <translation>稍后发送</translation>
     </message>
@@ -29207,7 +30067,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>请选择一个未来的日期和时间。</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+16"/>
         <source>Sends %1 (%2).</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29889,42 +30749,42 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>SettingsScreen</name>
     <message>
-        <location filename="../qml/SettingsScreen.qml" line="+103"/>
+        <location filename="../qml/SettingsScreen.qml" line="+155"/>
         <location line="+1"/>
         <location line="+4"/>
         <location line="+4"/>
         <location line="+4"/>
         <location line="+3"/>
-        <location line="+1783"/>
+        <location line="+1795"/>
         <location line="+936"/>
-        <location line="+6303"/>
+        <location line="+6341"/>
         <source>Account</source>
         <translation>账号</translation>
     </message>
     <message>
-        <location line="-9038"/>
+        <location line="-9088"/>
         <source>account profile</source>
         <translation>账号 个人资料 profile account</translation>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+10088"/>
+        <location line="+10156"/>
         <source>Homeserver</source>
         <translation>主服务器</translation>
     </message>
     <message>
-        <location line="-10088"/>
+        <location line="-10156"/>
         <source>homeserver server url</source>
         <translation>主服务器 服务器 地址 server homeserver url</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+10123"/>
+        <location line="+10191"/>
         <source>Start minimized</source>
         <translation>启动时最小化</translation>
     </message>
     <message>
-        <location line="-10123"/>
+        <location line="-10191"/>
         <source>startup minimized</source>
         <translation>启动 最小化 minimized startup</translation>
     </message>
@@ -29935,13 +30795,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1073"/>
-        <location line="+1916"/>
+        <location line="+1082"/>
+        <location line="+1919"/>
         <source>Theme</source>
         <translation>主题</translation>
     </message>
     <message>
-        <location line="-2988"/>
+        <location line="-3000"/>
         <source>theme moss indigo teal light dark graphite midnight nordic purple warm</source>
         <translation>主题 配色 浅色 深色 theme light dark moss indigo teal graphite midnight nordic purple warm</translation>
     </message>
@@ -29952,23 +30812,23 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+6"/>
         <location line="+3"/>
         <location line="+11"/>
-        <location line="+743"/>
-        <location line="+932"/>
+        <location line="+752"/>
+        <location line="+935"/>
         <location line="+960"/>
         <location line="+232"/>
         <source>Appearance</source>
         <translation>外观</translation>
     </message>
     <message>
-        <location line="-2966"/>
-        <location line="+2455"/>
+        <location line="-2978"/>
+        <location line="+2467"/>
         <location line="+988"/>
         <location line="+43"/>
         <source>Match system light/dark</source>
         <translation>跟随系统浅色/深色</translation>
     </message>
     <message>
-        <location line="-3485"/>
+        <location line="-3497"/>
         <source>match system auto theme</source>
         <translation>跟随系统 自动 主题 system auto theme match</translation>
     </message>
@@ -29979,64 +30839,64 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+12"/>
-        <location line="+4601"/>
+        <location line="+4613"/>
         <source>Message layout</source>
         <translation>消息布局</translation>
     </message>
     <message>
-        <location line="-4541"/>
-        <location line="+3449"/>
+        <location line="-4553"/>
+        <location line="+3461"/>
         <source>Text size</source>
         <translation>文字大小</translation>
     </message>
     <message>
-        <location line="-3449"/>
+        <location line="-3461"/>
         <source>text size font scale</source>
         <translation>文字大小 字号 缩放 font size text scale</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+3540"/>
+        <location line="+3552"/>
         <location line="+20"/>
         <source>Interface zoom</source>
         <translation>界面缩放</translation>
     </message>
     <message>
-        <location line="-3559"/>
+        <location line="-3571"/>
         <source>interface zoom scale bigger ui size</source>
         <translation>界面 缩放 放大 尺寸 ui zoom interface scale size bigger</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+3621"/>
+        <location line="+3633"/>
         <location line="+26"/>
         <source>Text rendering</source>
         <translation>文字渲染</translation>
     </message>
     <message>
-        <location line="-3646"/>
+        <location line="-3658"/>
         <source>text rendering anti-aliasing antialiasing aliasing smooth hinting font native blurry fuzzy sharp subpixel fontconfig</source>
         <translation>文字渲染 抗锯齿 平滑 微调 hinting 字体 原生 模糊 清晰 子像素 fontconfig</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+3658"/>
+        <location line="+3670"/>
         <source>Font</source>
         <translation>字体</translation>
     </message>
     <message>
-        <location line="-3658"/>
+        <location line="-3670"/>
         <source>font family typeface</source>
         <translation>字体 字型 typeface font family</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+3796"/>
+        <location line="+3808"/>
         <source>Code font</source>
         <translation>代码字体</translation>
     </message>
     <message>
-        <location line="-3795"/>
+        <location line="-3807"/>
         <source>code font monospace mono fixed width typeface</source>
         <translation>代码字体等宽单色固定宽度字体</translation>
     </message>
@@ -30048,30 +30908,30 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-2"/>
-        <location line="+3864"/>
+        <location line="+3876"/>
         <source>Your own fonts</source>
         <translation>您自己的字体</translation>
     </message>
     <message>
-        <location line="-3863"/>
+        <location line="-3875"/>
         <source>import font file ttf otf install custom typeface</source>
         <translation>导入字体文件 ttf otf 安装自定义字体</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+978"/>
-        <location line="+3097"/>
+        <location line="+987"/>
+        <location line="+3100"/>
         <source>Language</source>
         <translation>语言</translation>
     </message>
     <message>
-        <location line="-4075"/>
+        <location line="-4087"/>
         <source>language locale</source>
         <translation>语言 地区 locale language</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2363"/>
+        <location line="+2375"/>
         <location line="+2755"/>
         <location line="+28"/>
         <location line="+12"/>
@@ -30079,49 +30939,49 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>显示房间动态</translation>
     </message>
     <message>
-        <location line="-5153"/>
-        <location line="+5349"/>
+        <location line="-5165"/>
+        <location line="+5361"/>
         <source>Mouse-wheel speed</source>
         <translation>鼠标滚轮速度</translation>
     </message>
     <message>
-        <location line="-5348"/>
+        <location line="-5360"/>
         <source>wheel speed scroll timeline</source>
         <translation>滚轮 速度 滚动 时间线 scroll wheel speed timeline</translation>
     </message>
     <message>
         <location line="+20"/>
-        <location line="+2363"/>
+        <location line="+2375"/>
         <location line="+2752"/>
         <source>Joins, leaves and invites</source>
         <translation>加入、离开和邀请</translation>
     </message>
     <message>
-        <location line="-5114"/>
+        <location line="-5126"/>
         <source>membership join leave invite kick ban activity hide</source>
         <translation>会员加入 离开邀请 踢禁活动 隐藏</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+2367"/>
+        <location line="+2379"/>
         <location line="+2755"/>
         <source>Display name and avatar changes</source>
         <translation>显示名称和头像更改</translation>
     </message>
     <message>
-        <location line="-5121"/>
+        <location line="-5133"/>
         <source>profile change display name avatar activity hide</source>
         <translation>个人资料更改显示名称头像活动隐藏</translation>
     </message>
     <message>
         <location line="+50"/>
-        <location line="+2372"/>
+        <location line="+2384"/>
         <location line="+1812"/>
         <source>Reduce motion</source>
         <translation>减少运动</translation>
     </message>
     <message>
-        <location line="-4183"/>
+        <location line="-4195"/>
         <source>reduced motion animation accessibility vestibular</source>
         <translation>简化运动动画 无障碍前庭</translation>
     </message>
@@ -30137,48 +30997,48 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-16"/>
-        <location line="+2344"/>
+        <location line="+2356"/>
         <location line="+1806"/>
         <source>Smooth scrolling</source>
         <translation>平滑滚动</translation>
     </message>
     <message>
-        <location line="-4149"/>
+        <location line="-4161"/>
         <source>smooth scrolling scroll wheel glide animation instant jumpy mouse</source>
         <translation>平滑滚动滚轮滑动动画即时跳跃鼠标</translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+4216"/>
+        <location line="+4228"/>
         <source>Clock</source>
         <translation>时钟</translation>
     </message>
     <message>
-        <location line="-4215"/>
+        <location line="-4227"/>
         <source>clock 24 hour time format am pm timestamp</source>
         <translation>时钟 24 小时时间格式 am pm 时间戳</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+2342"/>
+        <location line="+2354"/>
         <location line="+2490"/>
         <location line="+12"/>
         <source>Show Space banners</source>
         <translation>显示空间横幅</translation>
     </message>
     <message>
-        <location line="-4843"/>
+        <location line="-4855"/>
         <source>space banner header image hide show</source>
         <translation>空间横幅标题图像隐藏显示</translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+4779"/>
+        <location line="+4791"/>
         <source>Conversation list width</source>
         <translation>对话列表宽度</translation>
     </message>
     <message>
-        <location line="-4778"/>
+        <location line="-4790"/>
         <source>room list width panel size sidebar</source>
         <translation>房间列表宽度面板尺寸侧边栏</translation>
     </message>
@@ -30194,70 +31054,70 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4827"/>
+        <location line="+4839"/>
         <source>Side panel width</source>
         <translation>侧板宽度</translation>
     </message>
     <message>
-        <location line="-4826"/>
+        <location line="-4838"/>
         <source>side panel width members threads size</source>
         <translation>侧板宽度构件螺纹尺寸</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2320"/>
+        <location line="+2332"/>
         <location line="+3028"/>
         <source>Enter starts a new line</source>
         <translation>Enter 开始新行</translation>
     </message>
     <message>
-        <location line="-5347"/>
+        <location line="-5359"/>
         <source>enter newline send composer message box return</source>
         <translation>输入换行符 发送作曲家消息框 返回</translation>
     </message>
     <message>
         <location line="+21"/>
-        <location line="+2323"/>
+        <location line="+2335"/>
         <location line="+3411"/>
         <source>Send text with an attachment as its caption</source>
         <translation>发送带有附件作为标题的文本</translation>
     </message>
     <message>
-        <location line="-5733"/>
+        <location line="-5745"/>
         <source>caption attachment upload text description</source>
         <translation>标题附件上传文字说明</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+5761"/>
+        <location line="+5773"/>
         <source>Message box buttons</source>
         <translation>编辑框按钮</translation>
     </message>
     <message>
-        <location line="-5760"/>
+        <location line="-5772"/>
         <source>composer buttons hide show emoji gif sticker stickers voice microphone formatting schedule send later declutter simplify</source>
         <translation>编辑框 按钮 显示 隐藏 表情 GIF 贴纸 语音 麦克风 格式 定时 稍后发送 精简 简化</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+5409"/>
+        <location line="+5421"/>
         <source>Check spelling as you type</source>
         <translation>输入时检查拼写</translation>
     </message>
     <message>
-        <location line="-5408"/>
+        <location line="-5420"/>
         <source>spell spelling checker dictionary typo underline language</source>
         <translation>拼写 拼写检查 字典 错别字 下划线 语言</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+5416"/>
+        <location line="+5428"/>
         <location line="+14"/>
         <source>Spelling language</source>
         <translation>拼写语言</translation>
     </message>
     <message>
-        <location line="-5429"/>
+        <location line="-5441"/>
         <source>spell spelling language dictionary automatic system</source>
         <translation>拼写 语言 字典 自动 系统</translation>
     </message>
@@ -30269,26 +31129,26 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+4"/>
         <location line="+18"/>
         <location line="+4"/>
-        <location line="+467"/>
-        <location line="+917"/>
+        <location line="+476"/>
+        <location line="+920"/>
         <location line="+975"/>
         <location line="+3417"/>
         <source>Keyboard shortcuts</source>
         <translation>键盘快捷键</translation>
     </message>
     <message>
-        <location line="-5807"/>
+        <location line="-5819"/>
         <source>keyboard shortcut shortcuts key keys binding rebind hotkey</source>
         <translation>键盘快捷键 快捷键 按键绑定 重新绑定热键</translation>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+6187"/>
+        <location line="+6199"/>
         <source>Reset all shortcuts</source>
         <translation>重置所有快捷键</translation>
     </message>
     <message>
-        <location line="-6186"/>
+        <location line="-6198"/>
         <source>reset shortcuts default keys</source>
         <translation>重置快捷键默认键</translation>
     </message>
@@ -30309,44 +31169,44 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+20"/>
-        <location line="+720"/>
+        <location line="+729"/>
         <source>Microphone</source>
         <translation>麦克风</translation>
     </message>
     <message>
-        <location line="-697"/>
+        <location line="-706"/>
         <source>Output device</source>
         <translation>输出装置</translation>
     </message>
     <message>
         <location line="+28"/>
-        <location line="+8213"/>
+        <location line="+8263"/>
         <location line="+10"/>
         <source>Album art</source>
         <translation>专辑封面</translation>
     </message>
     <message>
-        <location line="-8218"/>
-        <location line="+666"/>
+        <location line="-8268"/>
+        <location line="+675"/>
         <source>Camera</source>
         <translation>相机</translation>
     </message>
     <message>
-        <location line="-665"/>
+        <location line="-674"/>
         <source>camera webcam video device call</source>
         <translation>摄像头 网络摄像头 视频设备 呼叫</translation>
     </message>
     <message>
         <location line="+30"/>
-        <location line="+616"/>
-        <location line="+1382"/>
-        <location line="+5527"/>
+        <location line="+625"/>
+        <location line="+1385"/>
+        <location line="+5565"/>
         <location line="+207"/>
         <source>Desktop notifications</source>
         <translation>桌面通知</translation>
     </message>
     <message>
-        <location line="-7731"/>
+        <location line="-7781"/>
         <source>notifications desktop enable</source>
         <translation>通知 桌面 启用 desktop notifications enable</translation>
     </message>
@@ -30360,50 +31220,50 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+4"/>
         <location line="+6"/>
         <location line="+5"/>
-        <location line="+1257"/>
+        <location line="+1269"/>
         <location line="+986"/>
-        <location line="+5232"/>
+        <location line="+5270"/>
         <source>Notifications</source>
         <translation>通知</translation>
     </message>
     <message>
-        <location line="-7726"/>
-        <location line="+2333"/>
+        <location line="-7776"/>
+        <location line="+2345"/>
         <location line="+2448"/>
         <source>Keep the room list still while I use it</source>
         <translation>使用时保持房间列表不动</translation>
     </message>
     <message>
-        <location line="-4780"/>
+        <location line="-4792"/>
         <source>room list order sort reorder jump move still hold freeze stable recent activity conversation list sidebar channels new message</source>
         <translation>房间列表 顺序 排序 重新排列 跳动 移动 保持 固定 冻结 稳定 最近 活动 对话列表 侧边栏 频道 新消息</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+4874"/>
+        <location line="+4886"/>
         <source>Keep running in the tray</source>
         <translation>在托盘中保持运行</translation>
     </message>
     <message>
-        <location line="-4827"/>
-        <location line="+2321"/>
+        <location line="-4839"/>
+        <location line="+2333"/>
         <location line="+3423"/>
         <source>Convert :shortcode: to emoji</source>
         <translation>将 :短代码: 转换为表情</translation>
     </message>
     <message>
-        <location line="-5743"/>
+        <location line="-5755"/>
         <source>emoji shortcode colon convert autoconvert auto-convert thumbsup smiley slack discord</source>
         <translation>表情 短代码 冒号 转换 自动转换 点赞 笑脸 slack discord</translation>
     </message>
     <message>
         <location line="+173"/>
-        <location line="+7515"/>
+        <location line="+7565"/>
         <source>Notification preview</source>
         <translation>通知预览</translation>
     </message>
     <message>
-        <location line="-7514"/>
+        <location line="-7564"/>
         <source>notification preview privacy sender message</source>
         <translation>通知 预览 隐私 发送者 消息 preview notification privacy message sender</translation>
     </message>
@@ -30419,23 +31279,23 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+4"/>
-        <location line="+7571"/>
+        <location line="+7621"/>
         <source>Notification sound</source>
         <translation>通知提示音</translation>
     </message>
     <message>
-        <location line="-7570"/>
+        <location line="-7620"/>
         <source>notification sound mute</source>
         <translation>通知 声音 提示音 静音 sound notification mute</translation>
     </message>
     <message>
         <location line="+62"/>
-        <location line="+6055"/>
+        <location line="+6067"/>
         <source>Only exchange messages with verified devices</source>
         <translation>仅与已验证的设备交换消息</translation>
     </message>
     <message>
-        <location line="-6054"/>
+        <location line="-6066"/>
         <source>invisible crypto msc4153 cross-signed verified device trust insecure exclude encryption</source>
         <translation>隐形 加密 交叉签名 已验证 设备 信任 不安全 排除 加密 msc4153</translation>
     </message>
@@ -30446,12 +31306,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+3"/>
-        <location line="+7104"/>
+        <location line="+7154"/>
         <source>Keep downloaded media on this device</source>
         <translation>在此设备上保留已下载的媒体</translation>
     </message>
     <message>
-        <location line="-7103"/>
+        <location line="-7153"/>
         <source>media cache video image picture file download offline storage disk keep clear</source>
         <translation>媒体缓存 视频 图片 文件 下载 离线 存储 磁盘 保留 清除</translation>
     </message>
@@ -30463,13 +31323,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="-418"/>
         <location line="+434"/>
-        <location line="+4767"/>
+        <location line="+4779"/>
         <location line="+1316"/>
         <source>Read receipts</source>
         <translation>已读回执</translation>
     </message>
     <message>
-        <location line="-6082"/>
+        <location line="-6094"/>
         <source>read receipt receipts private seen ticks blue m.read.private privacy</source>
         <translation>已读 回执 私密 已看 对勾 蓝色 隐私</translation>
     </message>
@@ -30481,23 +31341,23 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-4"/>
-        <location line="+6121"/>
+        <location line="+6133"/>
         <source>Let others see when I am typing</source>
         <translation>让其他人看到我正在输入</translation>
     </message>
     <message>
-        <location line="-6120"/>
+        <location line="-6132"/>
         <source>typing notice notification composing indicator privacy</source>
         <translation>输入提示 通知 编辑中 指示 隐私</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+6161"/>
+        <location line="+6173"/>
         <source>Share my online status</source>
         <translation>共享我的在线状态</translation>
     </message>
     <message>
-        <location line="-6160"/>
+        <location line="-6172"/>
         <source>presence online idle offline status share</source>
         <translation>在线状态 在线 离开 离线 共享 presence status online idle offline share</translation>
     </message>
@@ -30509,13 +31369,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+3"/>
-        <location line="+506"/>
-        <location line="+5702"/>
+        <location line="+515"/>
+        <location line="+5705"/>
         <source>Ignored users</source>
         <translation>已忽略的用户</translation>
     </message>
     <message>
-        <location line="-6207"/>
+        <location line="-6219"/>
         <source>ignore ignored block user mute person hide</source>
         <translation>忽略 屏蔽 拉黑 用户 隐藏 block ignore ignored user person hide mute</translation>
     </message>
@@ -30552,22 +31412,22 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+4"/>
         <location line="+5"/>
         <location line="+5"/>
-        <location line="+1039"/>
+        <location line="+1051"/>
         <location line="+940"/>
-        <location line="+8253"/>
+        <location line="+8309"/>
         <location line="+521"/>
         <source>Sessions</source>
         <translation>会话</translation>
     </message>
     <message>
-        <location line="-10849"/>
-        <location line="+1826"/>
+        <location line="-10917"/>
+        <location line="+1838"/>
         <location line="+4811"/>
         <source>Automatically load previews in unencrypted rooms</source>
         <translation>在未加密房间中自动加载预览</translation>
     </message>
     <message>
-        <location line="-6636"/>
+        <location line="-6648"/>
         <source>link preview privacy</source>
         <translation>链接 预览 隐私 preview link privacy</translation>
     </message>
@@ -30580,12 +31440,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-7"/>
-        <location line="+6635"/>
+        <location line="+6647"/>
         <source>Load previews in encrypted rooms</source>
         <translation>在加密房间中加载预览</translation>
     </message>
     <message>
-        <location line="-6634"/>
+        <location line="-6646"/>
         <source>link preview encrypted</source>
         <translation>链接 预览 加密 preview link encrypted</translation>
     </message>
@@ -30599,12 +31459,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+2"/>
-        <location line="+6792"/>
+        <location line="+6804"/>
         <source>GIF safe search</source>
         <translation>GIF 安全搜索</translation>
     </message>
     <message>
-        <location line="-6791"/>
+        <location line="-6803"/>
         <source>gif safe search rating</source>
         <translation>GIF 安全搜索 分级 safe search gif rating</translation>
     </message>
@@ -30617,55 +31477,55 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-6"/>
-        <location line="+6817"/>
+        <location line="+6829"/>
         <location line="+7"/>
         <source>Preferred GIF provider</source>
         <translation>首选 GIF 提供方</translation>
     </message>
     <message>
-        <location line="-6823"/>
+        <location line="-6835"/>
         <source>gif provider giphy klipy</source>
         <translation>GIF 提供方 服务商 provider gif giphy klipy</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+6859"/>
+        <location line="+6871"/>
         <location line="+3"/>
         <source>Store recently used GIFs</source>
         <translation>保存最近使用的 GIF</translation>
     </message>
     <message>
-        <location line="-6861"/>
+        <location line="-6873"/>
         <source>gif recents store</source>
         <translation>GIF 最近使用 保存 recents gif store</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+9938"/>
+        <location line="+10006"/>
         <source>Security status</source>
         <translation>安全状态</translation>
     </message>
     <message>
-        <location line="-9937"/>
+        <location line="-10005"/>
         <source>e2ee encryption status cross-signing backup</source>
         <translation>加密 状态 交叉签名 备份 encryption e2ee status cross-signing backup</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1078"/>
+        <location line="+1090"/>
         <location line="+935"/>
         <location line="+3859"/>
         <source>Privacy &amp; security</source>
         <translation>隐私与安全</translation>
     </message>
     <message>
-        <location line="-5865"/>
-        <location line="+11335"/>
+        <location line="-5877"/>
+        <location line="+11403"/>
         <source>Recovery key or passphrase</source>
         <translation>恢复密钥或密码短语</translation>
     </message>
     <message>
-        <location line="-11334"/>
+        <location line="-11402"/>
         <source>recovery key passphrase backup restore</source>
         <translation>恢复密钥 密码短语 备份 恢复 recovery passphrase key backup restore</translation>
     </message>
@@ -30680,23 +31540,23 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-11"/>
-        <location line="+11346"/>
+        <location line="+11414"/>
         <source>Import room keys</source>
         <translation>导入房间密钥</translation>
     </message>
     <message>
-        <location line="-11345"/>
+        <location line="-11413"/>
         <source>import room keys export</source>
         <translation>导入 房间密钥 导出 import keys room export</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+11569"/>
+        <location line="+11746"/>
         <source>Danger Zone</source>
         <translation>危险区域</translation>
     </message>
     <message>
-        <location line="-11568"/>
+        <location line="-11745"/>
         <source>reset danger local session</source>
         <translation>重置 危险 本地 会话 danger reset local session</translation>
     </message>
@@ -30707,40 +31567,40 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+3"/>
-        <location line="+11110"/>
+        <location line="+11178"/>
         <source>Current session</source>
         <translation>当前会话</translation>
     </message>
     <message>
-        <location line="-11109"/>
+        <location line="-11177"/>
         <source>device id session status</source>
         <translation>设备 ID 会话 状态 session device id status</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+10263"/>
+        <location line="+10331"/>
         <source>Sign in another device</source>
         <translation>登录另一台设备</translation>
     </message>
     <message>
-        <location line="-10262"/>
+        <location line="-10330"/>
         <source>qr code scan sign in another device phone link msc4108 login</source>
         <translation>二维码 扫描 登录 另一台设备 手机 链接 msc4108</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+9534"/>
+        <location line="+9602"/>
         <location line="+1621"/>
         <source>Verify this session</source>
         <translation>验证此会话</translation>
     </message>
     <message>
-        <location line="-11154"/>
+        <location line="-11222"/>
         <source>verify verification sas cross-signing</source>
         <translation>验证 交叉签名 verification verify sas cross-signing</translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="+52"/>
         <source>Backend</source>
         <translation>后端</translation>
     </message>
@@ -30750,7 +31610,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>后端 rust backend http mock</translation>
     </message>
     <message>
-        <location line="-40"/>
+        <location line="-45"/>
+        <location line="+5"/>
         <location line="+5"/>
         <location line="+5"/>
         <location line="+24"/>
@@ -30759,14 +31620,14 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+3"/>
         <location line="+3"/>
         <location line="+4"/>
-        <location line="+983"/>
+        <location line="+990"/>
         <location line="+994"/>
-        <location line="+9611"/>
+        <location line="+9776"/>
         <source>Labs</source>
         <translation>实验室</translation>
     </message>
     <message>
-        <location line="-11596"/>
+        <location line="-11768"/>
         <source>Sync mode</source>
         <translation>同步模式</translation>
     </message>
@@ -30787,40 +31648,40 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+3"/>
-        <location line="+11729"/>
+        <location line="+12023"/>
         <source>Refresh current room</source>
         <translation>刷新当前房间</translation>
     </message>
     <message>
-        <location line="-11728"/>
+        <location line="-12022"/>
         <source>refresh reload timeline</source>
         <translation>刷新 重新加载 时间线 reload refresh timeline</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+22"/>
         <location line="+1"/>
-        <location line="+967"/>
+        <location line="+970"/>
         <location line="+1032"/>
         <location line="+11"/>
-        <location line="+9745"/>
+        <location line="+10032"/>
         <source>About</source>
         <translation>关于</translation>
     </message>
     <message>
-        <location line="-11756"/>
+        <location line="-12046"/>
         <source>about version license</source>
         <translation>关于 版本 许可证 version about license</translation>
     </message>
     <message>
         <location line="+4"/>
         <location line="+2"/>
-        <location line="+961"/>
+        <location line="+964"/>
         <location line="+1039"/>
         <source>Updates</source>
         <translation>更新</translation>
     </message>
     <message>
-        <location line="-2001"/>
+        <location line="-2004"/>
         <source>update version upgrade check download install</source>
         <translation>更新 版本 升级 检查 下载 安装 upgrade update version check download install</translation>
     </message>
@@ -30840,25 +31701,25 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>更新 · 自动检查</translation>
     </message>
     <message>
-        <location line="+594"/>
+        <location line="+596"/>
         <source>Confirm</source>
         <translation>确认</translation>
     </message>
     <message>
         <location line="+48"/>
-        <location line="+7803"/>
+        <location line="+7842"/>
         <location line="+183"/>
-        <location line="+1859"/>
+        <location line="+1877"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location line="-9583"/>
+        <location line="-9640"/>
         <source>Needs attention</source>
         <translation>需要注意</translation>
     </message>
     <message>
-        <location line="+348"/>
+        <location line="+349"/>
         <source>Clear the search index?</source>
         <translation>清除搜索索引？</translation>
     </message>
@@ -30885,15 +31746,15 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+1"/>
-        <location line="+7179"/>
+        <location line="+7217"/>
         <location line="+385"/>
-        <location line="+884"/>
+        <location line="+902"/>
         <location line="+1582"/>
         <source>Clear</source>
         <translation>清除</translation>
     </message>
     <message>
-        <location line="-10020"/>
+        <location line="-10076"/>
         <source>Remove every provider GIF you&apos;ve saved on this device? GIFs you saved out of chats are unaffected. This cannot be undone.</source>
         <translation>从此设备删除你保存的所有服务商 GIF？从聊天中保存的 GIF 不受影响。此操作无法撤销。</translation>
     </message>
@@ -30975,12 +31836,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="-2210"/>
         <location line="+2211"/>
         <location line="+67"/>
-        <location line="+3984"/>
+        <location line="+4022"/>
         <source>Compact</source>
         <translation>紧凑</translation>
     </message>
     <message>
-        <location line="-6009"/>
+        <location line="-6047"/>
         <source>theme</source>
         <translation>主题</translation>
     </message>
@@ -31040,8 +31901,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>发送选项</translation>
     </message>
     <message>
-        <location line="-4993"/>
-        <location line="+5464"/>
+        <location line="-4996"/>
+        <location line="+5467"/>
         <source>Device trust</source>
         <translation>设备信任</translation>
     </message>
@@ -31051,8 +31912,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>将在 Lightning 下次启动时生效。</translation>
     </message>
     <message>
-        <location line="-5535"/>
-        <location line="+5542"/>
+        <location line="-5538"/>
+        <location line="+5545"/>
         <source>Reading and typing</source>
         <translation>阅读和输入</translation>
     </message>
@@ -31168,7 +32029,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>停止</translation>
     </message>
     <message>
-        <location line="+420"/>
+        <location line="+458"/>
         <source>Media kept on this device</source>
         <translation>保存在此设备上的媒体</translation>
     </message>
@@ -31203,8 +32064,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>通知音效风格</translation>
     </message>
     <message>
-        <location line="-3571"/>
-        <location line="+3583"/>
+        <location line="-3609"/>
+        <location line="+3621"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
     </message>
@@ -31357,7 +32218,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>图片 (*.png *.jpg *.jpeg *.webp *.gif *.bmp *.svg)</translation>
     </message>
     <message>
-        <location line="+551"/>
+        <location line="+569"/>
         <source>Access tokens are stored in the system credential store: %1. Logout clears them.</source>
         <translation>访问令牌保存在系统凭据存储中：%1。退出登录会将其清除。</translation>
     </message>
@@ -31402,17 +32263,65 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>当你账号的交叉签名密钥与其一同保存时，输入恢复密钥或口令即可恢复你的消息密钥并验证此会话，无需第二台设备。否则，一些旧消息可能会显示“[暂时无法解密]”，直到另一台已验证的设备共享房间密钥。</translation>
     </message>
     <message>
-        <location line="+281"/>
+        <location line="+271"/>
+        <source>Passphrase storage is not available in this build.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No passphrase vault for this account yet. If your system has a secure credential store (keyring), using it is recommended; a passphrase vault is the alternative for systems without one.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>A passphrase vault exists for this account and is unlocked.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>A passphrase vault exists for this account and is locked.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <location line="+327"/>
+        <source>Local storage: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-302"/>
+        <source>If you forget the passphrase, the local data it protects may become unreadable.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <location line="+333"/>
+        <source>Set a passphrase…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-331"/>
+        <source>Change passphrase…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+329"/>
+        <source>Unlock with passphrase…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-272"/>
         <source>Reset deletes only Lightning&apos;s local Rust SDK store for this account (also available from a terminal: lightning-matrix --reset-crypto-store). It does not touch server messages or Element data. You will need to sign in again afterwards.</source>
         <translation>重置只会删除此账号在 Lightning 本地的 Rust SDK 存储（也可以从终端执行：lightning-matrix --reset-crypto-store）。它不会影响服务器上的消息或 Element 的数据。之后你需要重新登录。</translation>
     </message>
     <message>
-        <location line="-9313"/>
+        <location line="-9478"/>
         <source>Moss Light</source>
         <translation>Moss Light</translation>
     </message>
     <message>
-        <location line="-3020"/>
+        <location line="-3032"/>
         <source>Change password</source>
         <translation>更改密码</translation>
     </message>
@@ -31423,24 +32332,24 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+85"/>
-        <location line="+4885"/>
+        <location line="+4897"/>
         <source>Spaces rail depth</source>
         <translation>空间栏深度</translation>
     </message>
     <message>
-        <location line="-4884"/>
+        <location line="-4896"/>
         <source>spaces rail depth space bar sidebar nesting regions classic old style flat tint indent</source>
         <translation>空间栏 深度 空格 侧边栏 嵌套 区域 经典 旧式 平面 色调 缩进</translation>
     </message>
     <message>
         <location line="+79"/>
-        <location line="+2384"/>
+        <location line="+2396"/>
         <location line="+2752"/>
         <source>Collapse media and link embeds</source>
         <translation>折叠媒体和链接嵌入</translation>
     </message>
     <message>
-        <location line="-5135"/>
+        <location line="-5147"/>
         <source>embed embeds collapse collapsed compact single line clutter declutter media image picture gif sticker video audio voice file attachment link preview expand arrow</source>
         <translation>嵌入 折叠 收起 紧凑 单行 杂乱 精简 媒体 图片 图像 GIF 贴纸 视频 音频 语音 文件 附件 链接预览 展开 箭头</translation>
     </message>
@@ -31479,13 +32388,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+3"/>
-        <location line="+8164"/>
+        <location line="+8214"/>
         <location line="+20"/>
         <source>Media playback volume</source>
         <translation>媒体播放音量</translation>
     </message>
     <message>
-        <location line="-8183"/>
+        <location line="-8233"/>
         <source>volume sound audio video voice message playback level media loud</source>
         <translation>音量 声音 音频 视频 语音消息 播放 音量级别 媒体 大声</translation>
     </message>
@@ -31502,13 +32411,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+3"/>
-        <location line="+664"/>
-        <location line="+7571"/>
+        <location line="+673"/>
+        <location line="+7612"/>
         <source>Call sounds</source>
         <translation>通话提示音</translation>
     </message>
     <message>
-        <location line="-8234"/>
+        <location line="-8284"/>
         <source>call sounds join leave mute deafen unmute screen share hand chime beep effects</source>
         <translation>通话 提示音 加入 离开 静音 拒听 取消静音 屏幕共享 举手 声音 提示 效果</translation>
     </message>
@@ -31520,13 +32429,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-3"/>
-        <location line="+8327"/>
+        <location line="+8377"/>
         <location line="+28"/>
         <source>Ringer volume</source>
         <translation>铃声音量</translation>
     </message>
     <message>
-        <location line="-8354"/>
+        <location line="-8404"/>
         <source>ringer ringtone ring volume incoming call loud</source>
         <translation>铃声 铃音 响铃 音量 来电 大声</translation>
     </message>
@@ -31552,24 +32461,24 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+185"/>
-        <location line="+6643"/>
+        <location line="+6655"/>
         <source>Show images and videos from links inline</source>
         <translation>在行内显示链接中的图片和视频</translation>
     </message>
     <message>
-        <location line="-6642"/>
+        <location line="-6654"/>
         <source>link preview image video embed inline media player viewer</source>
         <translation>链接预览 图片 视频 嵌入 行内 媒体播放器 查看器</translation>
     </message>
     <message>
-        <location line="+1113"/>
+        <location line="+1125"/>
         <location line="+991"/>
-        <location line="+5720"/>
+        <location line="+5758"/>
         <source>Sound &amp; video</source>
         <translation>声音和视频</translation>
     </message>
     <message>
-        <location line="-6063"/>
+        <location line="-6101"/>
         <location line="+2538"/>
         <source>Regions</source>
         <translation>区域</translation>
@@ -31595,12 +32504,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>更多主题</translation>
     </message>
     <message>
-        <location line="-3115"/>
+        <location line="-3127"/>
         <source>Custom theme</source>
         <translation>自定义主题</translation>
     </message>
     <message>
-        <location line="+3257"/>
+        <location line="+3269"/>
         <source>Build your own theme</source>
         <translation>打造你自己的主题</translation>
     </message>
@@ -31811,8 +32720,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>区域会为某个空间及其中的所有内容着色。经典模式是早期版本中的平面空间栏，嵌套的空间会改为缩进显示。两者显示的空间相同。</translation>
     </message>
     <message>
-        <location line="-3899"/>
-        <location line="+4034"/>
+        <location line="-3902"/>
+        <location line="+4037"/>
         <source>System tray</source>
         <translation>系统托盘</translation>
     </message>
@@ -31822,13 +32731,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>关闭窗口时保持在托盘中运行</translation>
     </message>
     <message>
-        <location line="-4850"/>
-        <location line="+4865"/>
+        <location line="-4862"/>
+        <location line="+4877"/>
         <source>Start in the tray</source>
         <translation>启动时进入托盘</translation>
     </message>
     <message>
-        <location line="-5104"/>
+        <location line="-5116"/>
         <source>Chat background</source>
         <translation>聊天背景</translation>
     </message>
@@ -31849,12 +32758,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+78"/>
-        <location line="+7361"/>
+        <location line="+7411"/>
         <source>Always ask where to save files</source>
         <translation>每次都询问保存文件的位置</translation>
     </message>
     <message>
-        <location line="-7360"/>
+        <location line="-7410"/>
         <source>download downloads save folder location directory ask where file</source>
         <translation>下载 下载内容 保存 文件夹 位置 目录 询问 文件</translation>
     </message>
@@ -31866,24 +32775,24 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+150"/>
-        <location line="+7790"/>
-        <location line="+3868"/>
+        <location line="+7840"/>
+        <location line="+3995"/>
         <source>Microphone noise suppression</source>
         <translation>麦克风降噪</translation>
     </message>
     <message>
-        <location line="-11657"/>
+        <location line="-11834"/>
         <source>noise suppression cancellation microphone background webrtc rnnoise deepfilternet denoise</source>
         <translation>降噪 消除 麦克风 背景 webrtc rnnoise deepfilternet 去噪</translation>
     </message>
     <message>
-        <location line="+4425"/>
+        <location line="+4437"/>
         <source>Click the tray icon to bring the window back. Ctrl+Q quits.</source>
         <translation>点击托盘图标可让窗口回来。Ctrl+Q 退出。</translation>
     </message>
     <message>
-        <location line="-4081"/>
-        <location line="+4121"/>
+        <location line="-4084"/>
+        <location line="+4124"/>
         <source>Timeline</source>
         <translation>时间线</translation>
     </message>
@@ -31943,9 +32852,9 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>鼠标滚轮每一格移动时间线的距离。无论此设置如何，触控板和精确滚动都保持细腻。</translation>
     </message>
     <message>
-        <location line="-4653"/>
+        <location line="-4656"/>
         <location line="+235"/>
-        <location line="+3003"/>
+        <location line="+3006"/>
         <source>Application icon</source>
         <translation>应用程序图标</translation>
     </message>
@@ -31961,12 +32870,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+24"/>
-        <location line="+5838"/>
+        <location line="+5876"/>
         <source>Choose image…</source>
         <translation>选择图片…</translation>
     </message>
     <message>
-        <location line="-5831"/>
+        <location line="-5869"/>
         <source>Reset to Lightning default</source>
         <translation>恢复为 Lightning 默认图标</translation>
     </message>
@@ -32006,8 +32915,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>界面会立即改变。屏幕上已有的少数文字会在你下次打开其面板时更新。</translation>
     </message>
     <message>
-        <location line="-3140"/>
-        <location line="+3281"/>
+        <location line="-3143"/>
+        <location line="+3284"/>
         <source>Motion and time</source>
         <translation>运动和时间</translation>
     </message>
@@ -32067,8 +32976,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>侧面板宽度：%1 px</translation>
     </message>
     <message>
-        <location line="-4008"/>
-        <location line="+4538"/>
+        <location line="-4011"/>
+        <location line="+4541"/>
         <source>Message box</source>
         <translation>留言框</translation>
     </message>
@@ -32306,7 +33215,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>此帐户的 %1 图像在此设备上隐藏。</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+54"/>
         <source>Show all hidden images</source>
         <translation>显示所有隐藏图像</translation>
     </message>
@@ -32395,16 +33304,16 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>私密</translation>
     </message>
     <message>
-        <location line="-3766"/>
+        <location line="-3804"/>
         <location line="+1366"/>
-        <location line="+2420"/>
+        <location line="+2458"/>
         <location line="+322"/>
-        <location line="+1782"/>
+        <location line="+1800"/>
         <source>Off</source>
         <translation>关闭</translation>
     </message>
     <message>
-        <location line="-2103"/>
+        <location line="-2121"/>
         <source>Mentions and direct messages</source>
         <translation>提及和私聊</translation>
     </message>
@@ -32419,7 +33328,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>只有在显示通知时才会播放提示音，因此静音房间和当前活跃房间保持安静。连续通知会合并为一次提醒。</translation>
     </message>
     <message>
-        <location line="+4289"/>
+        <location line="+4416"/>
         <source>Experimental features, and diagnostics.</source>
         <translation>实验性功能和诊断。</translation>
     </message>
@@ -32429,8 +33338,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>在通话中从你的麦克风中滤除背景噪声。同一时间只运行一种方法，更改会应用于正在进行的通话。</translation>
     </message>
     <message>
-        <location line="-11933"/>
-        <location line="+7722"/>
+        <location line="-12110"/>
+        <location line="+7772"/>
         <source>Ring for incoming voice calls</source>
         <translation>来电时响铃</translation>
     </message>
@@ -32483,13 +33392,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>编辑</translation>
     </message>
     <message>
-        <location line="-5694"/>
+        <location line="-5732"/>
         <source>When on, Lightning follows the system scheme: Moss Light in light mode, Indigo Night in dark mode.</source>
         <translation>启用后，Lightning 遵循系统方案：浅色模式下的 Moss Light，深色模式下的 Indigo Night。</translation>
     </message>
     <message>
-        <location line="-2682"/>
-        <location line="+4041"/>
+        <location line="-2685"/>
+        <location line="+4044"/>
         <source>Conversation list</source>
         <translation>对话列表</translation>
     </message>
@@ -32526,7 +33435,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>您的家庭服务器加载预览，因此链接的站点看到的是您的服务器而不是您。如果您的服务器不能（许多服务器都关闭了预览），那么 Lightning 会直接加载它，这可能会泄露您的 IP 地址和对发件人选择的站点的请求时间。询问您的家庭服务器还会告诉它预览了哪个链接，否则在加密房间中它不会知道哪个链接。不执行 JavaScript。默认情况下，两个开关均处于关闭状态；将它们保留下来并使用每条消息链接卡上的“显示”按钮一次决定一个。</translation>
     </message>
     <message>
-        <location line="+1864"/>
+        <location line="+1902"/>
         <source>Edit display name</source>
         <translation>编辑显示名称</translation>
     </message>
@@ -32579,9 +33488,9 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>选择个人资料图片</translation>
     </message>
     <message>
-        <location line="-9576"/>
-        <location line="+1087"/>
-        <location line="+8514"/>
+        <location line="-9626"/>
+        <location line="+1096"/>
+        <location line="+8555"/>
         <source>About you</source>
         <translation>关于你</translation>
     </message>
@@ -32626,14 +33535,14 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>没有横幅</translation>
     </message>
     <message>
-        <location line="-5959"/>
-        <location line="+5522"/>
+        <location line="-5997"/>
+        <location line="+5560"/>
         <location line="+456"/>
         <source>Remove</source>
         <translation>移除</translation>
     </message>
     <message>
-        <location line="-9931"/>
+        <location line="-9981"/>
         <source>chat background wallpaper picture image photo backdrop room conversation own set custom others shared hide</source>
         <translation>聊天背景 壁纸 图片 图像 照片 背景 房间 对话 自己 设置 自定义 他人 共享 隐藏</translation>
     </message>
@@ -32701,7 +33610,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+42"/>
-        <location line="+6613"/>
+        <location line="+6625"/>
         <source>Index encrypted rooms</source>
         <translation>为加密房间建立索引</translation>
     </message>
@@ -32721,30 +33630,30 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>麦克风</translation>
     </message>
     <message>
-        <location line="-1595"/>
-        <location line="+2181"/>
+        <location line="-1598"/>
+        <location line="+2184"/>
         <source>Custom colours and gradients</source>
         <translation>自定义颜色和渐变</translation>
     </message>
     <message>
-        <location line="-2179"/>
+        <location line="-2182"/>
         <source>Chat background and depth</source>
         <translation>聊天背景和景深</translation>
     </message>
     <message>
-        <location line="+703"/>
+        <location line="+706"/>
         <location line="+965"/>
         <location line="+1768"/>
         <source>Layout</source>
         <translation>布局</translation>
     </message>
     <message>
-        <location line="-3434"/>
+        <location line="-3437"/>
         <source>Text and fonts</source>
         <translation>文字和字体</translation>
     </message>
     <message>
-        <location line="+2254"/>
+        <location line="+2257"/>
         <source>Pick a colour for any part of the window, or a gradient for its large areas, and watch a sample room repaint.</source>
         <translation>为窗口的任何部分选择颜色，或为其大面积区域选择渐变，并观察示例房间的重新着色。</translation>
     </message>
@@ -32779,7 +33688,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>使用此主题</translation>
     </message>
     <message>
-        <location line="-3411"/>
+        <location line="-3423"/>
         <source>Network and proxy</source>
         <translation>网络和代理</translation>
     </message>
@@ -32795,12 +33704,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+18"/>
-        <location line="+4531"/>
+        <location line="+4543"/>
         <source>Layout preset</source>
         <translation>布局预设</translation>
     </message>
     <message>
-        <location line="-4530"/>
+        <location line="-4542"/>
         <source>layout preset nheko compact density dense lightning one click</source>
         <translation>布局 预设 nheko 紧凑 密度 密集 lightning 一键 layout preset compact</translation>
     </message>
@@ -32811,58 +33720,58 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4618"/>
+        <location line="+4630"/>
         <location line="+29"/>
         <source>Use bubbles in</source>
         <translation>使用气泡的房间</translation>
     </message>
     <message>
-        <location line="-4646"/>
+        <location line="-4658"/>
         <source>bubbles bubble scope direct messages private public group rooms all rooms</source>
         <translation>气泡 范围 私聊 私有 公开 群组 房间 所有房间 bubbles bubble scope direct messages private public group rooms all rooms</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4712"/>
+        <location line="+4724"/>
         <source>Thread style</source>
         <translation>话题样式</translation>
     </message>
     <message>
-        <location line="-4711"/>
+        <location line="-4723"/>
         <source>thread threads style panel inline nheko element interleaved</source>
         <translation>话题 样式 面板 内联 nheko element thread</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+4677"/>
+        <location line="+4689"/>
         <source>Threads open in</source>
         <translation>话题打开位置</translation>
     </message>
     <message>
-        <location line="-4676"/>
+        <location line="-4688"/>
         <source>thread threads open placement main view side panel column full width nheko element</source>
         <translation>话题 打开 位置 主视图 侧边面板 栏 全宽 nheko element thread</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+2490"/>
+        <location line="+2502"/>
         <location line="+2242"/>
         <source>Collapse the thread&apos;s first message</source>
         <translation>折叠话题的第一条消息</translation>
     </message>
     <message>
-        <location line="-4731"/>
+        <location line="-4743"/>
         <source>thread threads root first message original header card collapse collapsed compact one line expand</source>
         <translation>话题 根消息 第一条消息 原始 标题 卡片 折叠 紧凑 一行 展开 thread threads root first message original header card collapse collapsed compact one line expand</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+4645"/>
+        <location line="+4657"/>
         <source>Message spacing</source>
         <translation>消息间距</translation>
     </message>
     <message>
-        <location line="-4644"/>
+        <location line="-4656"/>
         <source>message spacing density compact cozy roomy gap padding</source>
         <translation>消息 间距 密度 紧凑 舒适 宽松 间隔 内边距</translation>
     </message>
@@ -32873,93 +33782,93 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+8"/>
-        <location line="+5389"/>
+        <location line="+5401"/>
         <source>When returning to a conversation</source>
         <translation>返回会话时</translation>
     </message>
     <message>
-        <location line="-5388"/>
+        <location line="-5400"/>
         <source>return reopen room position latest selected message reading restore remember scroll</source>
         <translation>返回 重新打开 房间 位置 最新 选中 消息 阅读 恢复 记住 滚动 return</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+5435"/>
+        <location line="+5447"/>
         <source>Show the message selection outline when returning</source>
         <translation>返回时显示消息选中框</translation>
     </message>
     <message>
-        <location line="-5434"/>
+        <location line="-5446"/>
         <source>selection outline highlight return reopen keyboard</source>
         <translation>选中 框 高亮 返回 重新打开 键盘</translation>
     </message>
     <message>
         <location line="+21"/>
-        <location line="+2370"/>
+        <location line="+2382"/>
         <location line="+2757"/>
         <source>Show hidden events</source>
         <translation>显示隐藏事件</translation>
     </message>
     <message>
-        <location line="-5126"/>
+        <location line="-5138"/>
         <source>hidden events unsupported unknown debug developer state</source>
         <translation>隐藏事件 不支持 未知 调试 开发者 状态</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+2373"/>
+        <location line="+2385"/>
         <location line="+2758"/>
         <source>Show a placeholder for removed messages</source>
         <translation>为已删除的消息显示占位符</translation>
     </message>
     <message>
-        <location line="-5130"/>
+        <location line="-5142"/>
         <source>removed deleted redacted redaction message placeholder hide</source>
         <translation>已移除 已删除 已撤回 撤回 消息 占位符 隐藏</translation>
     </message>
     <message>
         <location line="+25"/>
-        <location line="+5224"/>
+        <location line="+5236"/>
         <source>Message actions on hover</source>
         <translation>悬停时显示消息操作</translation>
     </message>
     <message>
-        <location line="-5223"/>
+        <location line="-5235"/>
         <source>message actions hover bar toolbar react reply thread popup hide declutter irc</source>
         <translation>消息 操作 悬停 栏 工具栏 回应 回复 话题 弹出 隐藏 简洁 message actions hover bar toolbar react reply thread popup hide declutter irc</translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+2369"/>
+        <location line="+2381"/>
         <location line="+2899"/>
         <source>Go to the newest message when I send</source>
         <translation>发送时跳转到最新消息</translation>
     </message>
     <message>
-        <location line="-5267"/>
+        <location line="-5279"/>
         <source>send jump scroll bottom latest newest stay place history</source>
         <translation>发送 跳转 滚动 底部 最新 保持 位置 历史 send jump scroll bottom latest newest stay place history</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+4226"/>
+        <location line="+4238"/>
         <location line="+10"/>
         <source>Animated images</source>
         <translation>动画图片</translation>
     </message>
     <message>
-        <location line="-4235"/>
+        <location line="-4247"/>
         <source>gif gifs autoplay animated animation avatar avatars banner sticker stickers emoji webp background play hover pause stop focus cpu battery resources</source>
         <translation>gif 动图 自动播放 动画 头像 横幅 贴纸 表情 webp 背景 播放 悬停 暂停 停止 焦点 cpu 电量 资源</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+4072"/>
+        <location line="+4084"/>
         <source>Increase contrast</source>
         <translation>增加对比度</translation>
     </message>
     <message>
-        <location line="-4071"/>
+        <location line="-4083"/>
         <source>high contrast accessibility borders text readable vision</source>
         <translation>高对比度 无障碍 边框 文字 可读 视力</translation>
     </message>
@@ -32975,45 +33884,45 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-13"/>
-        <location line="+4066"/>
+        <location line="+4078"/>
         <source>Always underline links</source>
         <translation>始终为链接加下划线</translation>
     </message>
     <message>
-        <location line="-4065"/>
+        <location line="-4077"/>
         <source>underline links mentions accessibility colour blind</source>
         <translation>下划线 链接 提及 无障碍 色盲</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4074"/>
+        <location line="+4086"/>
         <source>Name colour readability</source>
         <translation>名称颜色可读性</translation>
     </message>
     <message>
-        <location line="-4073"/>
+        <location line="-4085"/>
         <source>name color colour contrast sender readable strong weak off</source>
         <translation>名称 颜色 对比度 发送者 可读 强 弱 关闭</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+4097"/>
+        <location line="+4109"/>
         <source>Show profile colours from other users</source>
         <translation>显示其他用户的个人资料颜色</translation>
     </message>
     <message>
-        <location line="-4096"/>
+        <location line="-4108"/>
         <source>profile card colour color background name sable theme</source>
         <translation>个人资料 卡片 颜色 背景 名称 主题 profile card colour color background name sable theme</translation>
     </message>
     <message>
         <location line="+32"/>
-        <location line="+4750"/>
+        <location line="+4762"/>
         <source>Show bridge badges in the room list</source>
         <translation>在房间列表中显示桥接标记</translation>
     </message>
     <message>
-        <location line="-4749"/>
+        <location line="-4761"/>
         <source>bridge network badge chip tag whatsapp rcs sms telegram room list hide</source>
         <translation>桥接 网络 标记 徽章 whatsapp rcs sms telegram 房间列表 隐藏</translation>
     </message>
@@ -33029,57 +33938,57 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+38"/>
-        <location line="+2318"/>
+        <location line="+2330"/>
         <location line="+3085"/>
         <source>Vim-style editing in the composer</source>
         <translation>在消息输入框中使用 Vim 风格编辑</translation>
     </message>
     <message>
-        <location line="-5402"/>
+        <location line="-5414"/>
         <source>vim modal normal insert mode keys editor composer message box hjkl</source>
         <translation>vim 模式 普通 插入 按键 编辑器 消息输入框 vim modal normal insert mode keys editor composer message box hjkl</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+777"/>
+        <location line="+786"/>
         <source>Emoji and sticker packs</source>
         <translation>表情和贴纸包</translation>
     </message>
     <message>
-        <location line="-776"/>
+        <location line="-785"/>
         <source>emoji sticker pack custom emote use everywhere room space export import zip share</source>
         <translation>表情 贴纸 包 自定义 表情符号 使用 所有地方 房间 空间 导出 导入 zip 分享</translation>
     </message>
     <message>
         <location line="+25"/>
-        <location line="+5499"/>
+        <location line="+5511"/>
         <source>Also check</source>
         <translation>同时检查</translation>
     </message>
     <message>
-        <location line="-5498"/>
+        <location line="-5510"/>
         <source>spell spelling languages several multiple second extra dictionary bilingual</source>
         <translation>拼写 语言 多个 第二 额外 词典 双语</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+5614"/>
+        <location line="+5626"/>
         <source>Correct obvious typos as you type</source>
         <translation>输入时自动更正明显的拼写错误</translation>
     </message>
     <message>
-        <location line="-5613"/>
+        <location line="-5625"/>
         <source>autocorrect auto correct autocorrection typo fix replace capital</source>
         <translation>自动更正 纠正 拼写错误 修正 替换 大写</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+5632"/>
+        <location line="+5644"/>
         <source>Personal dictionary</source>
         <translation>个人词典</translation>
     </message>
     <message>
-        <location line="-5631"/>
+        <location line="-5643"/>
         <source>spell spelling dictionary personal words added learned remove</source>
         <translation>拼写 词典 个人 单词 已添加 已学习 移除</translation>
     </message>
@@ -33122,46 +34031,46 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+38"/>
-        <location line="+617"/>
-        <location line="+7254"/>
+        <location line="+626"/>
+        <location line="+7295"/>
         <source>Unread dot</source>
         <translation>未读圆点</translation>
     </message>
     <message>
-        <location line="-7870"/>
+        <location line="-7920"/>
         <source>unread dot badge indicator room list bold muted mentions hide</source>
         <translation>未读 圆点 徽章 指示 房间列表 粗体 静音 提及 隐藏 unread dot badge indicator room list bold muted mentions hide</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+7899"/>
+        <location line="+7949"/>
         <source>Mark all rooms read automatically</source>
         <translation>自动将所有房间标记为已读</translation>
     </message>
     <message>
-        <location line="-7898"/>
+        <location line="-7948"/>
         <source>mark all read automatically auto timer interval minutes unread clear</source>
         <translation>全部 标记 已读 自动 定时 间隔 分钟 未读 清除 mark all read automatically auto timer interval minutes unread clear</translation>
     </message>
     <message>
         <location line="+123"/>
-        <location line="+6176"/>
+        <location line="+6188"/>
         <source>Show online status dots</source>
         <translation>显示在线状态圆点</translation>
     </message>
     <message>
-        <location line="-6175"/>
+        <location line="-6187"/>
         <source>presence online idle offline status dot show hide matrix.org</source>
         <translation>在线状态 在线 离开 离线 状态 圆点 显示 隐藏 presence online idle offline status dot show hide matrix.org</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+6481"/>
+        <location line="+6493"/>
         <source>Index older messages in the background</source>
         <translation>在后台为较早的消息建立索引</translation>
     </message>
     <message>
-        <location line="-6480"/>
+        <location line="-6492"/>
         <source>message search index background automatic startup older messages encrypted history</source>
         <translation>消息 搜索 索引 后台 自动 启动 较早 消息 加密 历史 message search index background automatic startup older messages encrypted history</translation>
     </message>
@@ -33193,35 +34102,35 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+13"/>
-        <location line="+6704"/>
+        <location line="+6716"/>
         <location line="+3"/>
         <source>Preload videos and audio</source>
         <translation>预加载视频和音频</translation>
     </message>
     <message>
-        <location line="-6706"/>
+        <location line="-6718"/>
         <source>video audio voice preload prefetch download size megabytes data disk instant play</source>
         <translation>视频 音频 语音 预加载 预取 下载 大小 兆字节 数据 磁盘 即时播放</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+6780"/>
+        <location line="+6792"/>
         <source>Spoiler blur</source>
         <translation>剧透模糊</translation>
     </message>
     <message>
-        <location line="-6779"/>
+        <location line="-6791"/>
         <source>spoiler blur hidden image video msc4193</source>
         <translation>剧透 模糊 隐藏 图片 视频 spoiler blur hidden image video msc4193</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+6792"/>
+        <location line="+6804"/>
         <source>Photo details when sending</source>
         <translation>发送时的照片详情</translation>
     </message>
     <message>
-        <location line="-6791"/>
+        <location line="-6803"/>
         <source>photo image exif gps location metadata strip remove privacy upload picture camera</source>
         <translation>照片 图片 exif gps 位置 元数据 去除 移除 隐私 上传 相机</translation>
     </message>
@@ -33246,13 +34155,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>账号 多个 后台 始终登录 在线 保持运行 切换</translation>
     </message>
     <message>
-        <location line="+33"/>
-        <location line="+11680"/>
+        <location line="+38"/>
+        <location line="+11852"/>
         <source>Music activity</source>
         <translation>音乐动态</translation>
     </message>
     <message>
-        <location line="-11679"/>
+        <location line="-11851"/>
         <source>listening music spotify song status presence activity</source>
         <translation>正在听 音乐 spotify 歌曲 状态 在线状态 动态</translation>
     </message>
@@ -33287,7 +34196,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>账号 · 同步</translation>
     </message>
     <message>
-        <location line="+97"/>
+        <location line="+101"/>
         <source>Cross-signing unavailable</source>
         <translation>交叉签名不可用</translation>
     </message>
@@ -33363,12 +34272,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+11"/>
-        <location line="+3166"/>
+        <location line="+3169"/>
         <source>Accessibility</source>
         <translation>无障碍</translation>
     </message>
     <message>
-        <location line="-3142"/>
+        <location line="-3145"/>
         <source>Previews</source>
         <translation>预览</translation>
     </message>
@@ -33379,12 +34288,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+1"/>
-        <location line="+212"/>
+        <location line="+214"/>
         <source>Calls</source>
         <translation>通话</translation>
     </message>
     <message>
-        <location line="-198"/>
+        <location line="-200"/>
         <source>Speaker</source>
         <translation>扬声器</translation>
     </message>
@@ -33415,12 +34324,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+2"/>
-        <location line="+10883"/>
+        <location line="+10942"/>
         <source>Recovery key</source>
         <translation>恢复密钥</translation>
     </message>
     <message>
-        <location line="-10340"/>
+        <location line="-10397"/>
         <source>Collapse %1</source>
         <translation>收起 %1</translation>
     </message>
@@ -33440,7 +34349,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>已隐藏子部分</translation>
     </message>
     <message>
-        <location line="+572"/>
+        <location line="+573"/>
         <location line="+1"/>
         <source>Show settings names and search</source>
         <translation>显示设置名称和搜索</translation>
@@ -33544,8 +34453,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>消息之间以及发送者之间的间距</translation>
     </message>
     <message>
-        <location line="-3864"/>
-        <location line="+4143"/>
+        <location line="-3867"/>
+        <location line="+4146"/>
         <source>Show the Spaces rail</source>
         <translation>显示空间栏</translation>
     </message>
@@ -33770,7 +34679,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>只有你搜索的词语会发送给服务提供方。你的 Matrix ID、房间和消息绝不会发送。</translation>
     </message>
     <message>
-        <location line="+698"/>
+        <location line="+736"/>
         <source>Lightning does not register for push, so its notifications arrive only while it is running, in the window or the tray.</source>
         <translation>Lightning 未注册推送通知，因此只有在它运行时（窗口中或托盘中），通知才会送达。</translation>
     </message>
@@ -33840,7 +34749,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>选择横幅图片</translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="+76"/>
         <source>Changing the homeserver takes effect at the next sign-in.</source>
         <translation>更改家庭服务器将在下次登录时生效。</translation>
     </message>
@@ -33919,14 +34828,14 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>否</translation>
     </message>
     <message>
-        <location line="-9861"/>
+        <location line="-9920"/>
         <location line="+16"/>
-        <location line="+9845"/>
+        <location line="+9904"/>
         <source>Unknown</source>
         <translation>未知</translation>
     </message>
     <message>
-        <location line="-10244"/>
+        <location line="-10312"/>
         <source>Mute all notifications</source>
         <translation>静音所有通知</translation>
     </message>
@@ -33947,77 +34856,77 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-28"/>
-        <location line="+578"/>
+        <location line="+587"/>
         <source>Default alerts</source>
         <translation>默认提醒</translation>
     </message>
     <message>
-        <location line="-577"/>
+        <location line="-586"/>
         <source>default alerts direct messages rooms all messages mentions only push rules</source>
         <translation>默认提醒 私聊 房间 所有消息 仅提及 推送规则</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+573"/>
+        <location line="+582"/>
         <source>Mentions</source>
         <translation>提及</translation>
     </message>
     <message>
-        <location line="-572"/>
+        <location line="-581"/>
         <source>mention mentions @room user id display name username highlight alert</source>
         <translation>提及 @room 用户 ID 显示名称 用户名 高亮 提醒</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+568"/>
+        <location line="+577"/>
         <source>Keywords</source>
         <translation>关键词</translation>
     </message>
     <message>
-        <location line="-567"/>
+        <location line="-576"/>
         <source>keyword keywords word notify when someone says push rules</source>
         <translation>关键词 词语 有人说到时通知 推送规则</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+563"/>
+        <location line="+572"/>
         <source>Other events</source>
         <translation>其他事件</translation>
     </message>
     <message>
-        <location line="-562"/>
+        <location line="-571"/>
         <source>other events reactions invitations invites bots bot notices</source>
         <translation>其他事件 回应 邀请 机器人 通知消息</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+559"/>
+        <location line="+568"/>
         <source>Not getting notifications?</source>
         <translation>收不到通知？</translation>
     </message>
     <message>
-        <location line="-558"/>
+        <location line="-567"/>
         <source>troubleshoot troubleshooter not getting notifications missing no notification test check</source>
         <translation>排查 疑难解答 收不到通知 缺少通知 没有通知 测试 检查</translation>
     </message>
     <message>
-        <location line="+226"/>
-        <location line="+11674"/>
+        <location line="+231"/>
+        <location line="+11846"/>
         <source>Game activity</source>
         <translation>游戏动态</translation>
     </message>
     <message>
-        <location line="-11673"/>
+        <location line="-11845"/>
         <source>playing game status steam presence activity</source>
         <translation>正在玩 游戏 状态 steam 在线 动态 活动</translation>
     </message>
     <message>
-        <location line="+325"/>
+        <location line="+329"/>
         <source>Mute all</source>
         <translation>全部静音</translation>
     </message>
     <message>
-        <location line="+1696"/>
+        <location line="+1699"/>
         <source>Matches · %1</source>
         <translation>匹配项 · %1</translation>
     </message>
@@ -34066,8 +34975,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>关闭窗口始终只会将其隐藏，Lightning 会继续运行。点击菜单栏图标可重新显示窗口。按 Cmd+Q 退出。</translation>
     </message>
     <message>
-        <location line="-4803"/>
-        <location line="+6015"/>
+        <location line="-4815"/>
+        <location line="+6027"/>
         <source>Use call keys from any window</source>
         <translation>在任意窗口使用通话按键</translation>
     </message>
@@ -34082,7 +34991,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>主视图</translation>
     </message>
     <message>
-        <location line="-4703"/>
+        <location line="-4715"/>
         <location line="+5"/>
         <location line="+4"/>
         <location line="+6"/>
@@ -34101,14 +35010,14 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+4"/>
         <location line="+6"/>
         <location line="+15"/>
-        <location line="+541"/>
+        <location line="+550"/>
         <location line="+4"/>
         <location line="+4"/>
         <source>Layout · Room list and panels</source>
         <translation>布局 · 房间列表和面板</translation>
     </message>
     <message>
-        <location line="-735"/>
+        <location line="-744"/>
         <location line="+5"/>
         <location line="+5"/>
         <location line="+4"/>
@@ -34154,7 +35063,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>聊天 · 表情和贴纸包</translation>
     </message>
     <message>
-        <location line="+507"/>
+        <location line="+516"/>
         <source>conversation list classic channels folders room list layout</source>
         <translation>conversation list classic channels folders room list layout 对话列表 频道 文件夹 房间列表 布局</translation>
     </message>
@@ -34180,13 +35089,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+240"/>
-        <location line="+3447"/>
+        <location line="+3450"/>
         <source>Messages and threads</source>
         <translation>消息和话题</translation>
     </message>
     <message>
-        <location line="-3443"/>
-        <location line="+3777"/>
+        <location line="-3446"/>
+        <location line="+3780"/>
         <source>Room list and panels</source>
         <translation>房间列表和面板</translation>
     </message>
@@ -34283,7 +35192,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>剧透模糊强度</translation>
     </message>
     <message>
-        <location line="+719"/>
+        <location line="+757"/>
         <source>Lightning plays its own chime, and mentions get a slightly more urgent one; the desktop&apos;s notification sound is turned off. It stays quiet during calls. Choose System default to let the desktop play its own, where the desktop can; on macOS it cannot, and Lightning&apos;s chime plays instead.</source>
         <translation>Lightning 播放自己的提示音，提及时的提示音会稍显急促；桌面的通知声音已关闭。通话期间保持静音。选择“系统默认”可在桌面支持的情况下让桌面自行播放；在 macOS 上无法做到，此时会改为播放 Lightning 的提示音。</translation>
     </message>
@@ -34293,8 +35202,8 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>在语音来电响铃期间重复播放通话铃声。此项独立于“通知声音”：铃声仅由此设置决定。关闭后仍会显示来电，只是不再响铃。</translation>
     </message>
     <message>
-        <location line="-3554"/>
-        <location line="+3716"/>
+        <location line="-3592"/>
+        <location line="+3754"/>
         <source>All rooms</source>
         <translation>所有房间</translation>
     </message>
@@ -34304,13 +35213,78 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>仅开启通知的房间</translation>
     </message>
     <message>
-        <location line="-1564"/>
-        <location line="+1565"/>
+        <location line="-1602"/>
+        <location line="+1603"/>
         <source>Never</source>
         <translation>从不</translation>
     </message>
     <message>
-        <location line="-8418"/>
+        <location line="-8571"/>
+        <source>Protected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Partly protected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Locked</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Storage needs inspection</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Not protected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Not available</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>This account&apos;s local storage is protected. An unlocked running app, the operating system, backups and snapshots remain outside this protection.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Some of this account&apos;s local stores are protected and some are not.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>This account&apos;s protected local storage is locked. It is not missing and nothing was changed. Unlock it to use it again; you do not need to sign in again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Lightning could not classify this account&apos;s local storage safely. Nothing was created or changed, and no sign-in is needed. Check again after an update.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>This account&apos;s local storage is not protected. Protection is requested for newly created accounts; this existing account is unchanged.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>This account&apos;s local storage is not protected, and anyone who can copy the account folder can read it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Local storage protection is not available for this account in this session.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+65"/>
         <source>Message notification</source>
         <translation type="unfinished"></translation>
     </message>
@@ -34396,91 +35370,91 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+40"/>
-        <location line="+1074"/>
-        <location line="+3694"/>
+        <location line="+1083"/>
+        <location line="+3697"/>
         <source>Starter layouts</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4767"/>
+        <location line="-4779"/>
         <source>starter layout goal preset compact chat community focused reading calls get started new</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+109"/>
-        <location line="+5493"/>
+        <location line="+5505"/>
         <source>Select the destination after keyboard reply jumps</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5491"/>
+        <location line="-5503"/>
         <location line="+4"/>
         <source>Chat · Replying</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="-2"/>
-        <location line="+5496"/>
+        <location line="+5508"/>
         <source>Skip the replies popup when there is only one reply</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5418"/>
-        <location line="+2370"/>
+        <location line="-5430"/>
+        <location line="+2382"/>
         <location line="+1680"/>
         <source>Low vision preset</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4049"/>
+        <location line="-4061"/>
         <source>low vision accessibility large text scale contrast underlined links focus ring grayscale colour blind</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+2355"/>
+        <location line="+2367"/>
         <location line="+1773"/>
         <source>Focus mode</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4127"/>
+        <location line="-4139"/>
         <source>focus mode calm distraction concentration one conversation pause notifications reduce motion accessibility</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+32"/>
-        <location line="+2346"/>
+        <location line="+2358"/>
         <location line="+1807"/>
         <source>Always show scrollbars</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4152"/>
+        <location line="-4164"/>
         <source>scrollbar scrollbars scroll bar always visible show hide overlay fade thin accessibility</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+54"/>
-        <location line="+5362"/>
+        <location line="+5374"/>
         <location line="+28"/>
         <source>Undo send delay</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5389"/>
+        <location line="-5401"/>
         <source>undo send grace delay cancel take back recall composer message box seconds</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+2321"/>
+        <location line="+2333"/>
         <location line="+3097"/>
         <source>Show the Vim mode badge</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5417"/>
+        <location line="-5429"/>
         <source>vim insert normal mode badge indicator cursor block bar message box</source>
         <translation type="unfinished"></translation>
     </message>
@@ -34567,13 +35541,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+51"/>
-        <location line="+586"/>
-        <location line="+7137"/>
+        <location line="+595"/>
+        <location line="+7178"/>
         <source>Muted people</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7722"/>
+        <location line="-7772"/>
         <source>mute muted people person users senders silence no notifications from user</source>
         <translation type="unfinished"></translation>
     </message>
@@ -34615,17 +35589,29 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+29"/>
-        <location line="+433"/>
+        <location line="+442"/>
         <source>Recovery center</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-432"/>
+        <location line="-441"/>
         <source>recovery center backup verify verification recovery key credentials keyring</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+50"/>
+        <location line="+11921"/>
+        <location line="+16"/>
+        <source>Protect storage for new accounts</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-11936"/>
+        <source>protect encrypted local storage new accounts fresh stores passphrase vault experimental</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Local AI</source>
         <translation type="unfinished"></translation>
     </message>
@@ -34709,6 +35695,23 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location line="+2"/>
+        <location line="+332"/>
+        <location line="+11203"/>
+        <source>Local storage passphrase</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-11534"/>
+        <source>storage passphrase vault unlock enroll keyringless encrypted local</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Privacy &amp; security · Local storage</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+102"/>
         <source>Cross-signed</source>
         <translation type="unfinished"></translation>
@@ -34735,18 +35738,18 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+172"/>
-        <location line="+4474"/>
+        <location line="+4477"/>
         <source>Forwarding</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4473"/>
-        <location line="+4512"/>
+        <location line="-4476"/>
+        <location line="+4515"/>
         <source>Replying</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4481"/>
+        <location line="-4484"/>
         <source>Sound files</source>
         <translation type="unfinished"></translation>
     </message>
@@ -34756,7 +35759,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+153"/>
+        <location line="+155"/>
         <source>Compact chat</source>
         <translation type="unfinished"></translation>
     </message>
@@ -34791,7 +35794,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2938"/>
+        <location line="+2939"/>
         <source>Largest message text, stronger contrast and underlined links in one switch</source>
         <translation type="unfinished"></translation>
     </message>
@@ -34993,7 +35996,12 @@ Esc 以及 Lightning 自身使用的少数按键为保留键。另一个操作�
         <translation>你最多可以隐藏 %1 张图片。显示一张图片即可腾出名额。</translation>
     </message>
     <message>
-        <location line="+127"/>
+        <location line="+34"/>
+        <source>Show this hidden image</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+131"/>
         <source>Clearing removes media you have downloaded, so it downloads again when you open it. Attachments that have not been uploaded yet are kept.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -35225,7 +36233,7 @@ Esc 以及 Lightning 自身使用的少数按键为保留键。另一个操作�
         <translation>无法更新你的个人资料（%1）。</translation>
     </message>
     <message>
-        <location line="+304"/>
+        <location line="+322"/>
         <source>What leaves this device</source>
         <translation type="unfinished"></translation>
     </message>
@@ -35741,17 +36749,17 @@ Esc 以及 Lightning 自身使用的少数按键为保留键。另一个操作�
         <translation>此会话</translation>
     </message>
     <message>
-        <location line="-10734"/>
+        <location line="-10793"/>
         <location line="+10"/>
-        <location line="+10630"/>
+        <location line="+10689"/>
         <location line="+100"/>
         <source>Verified</source>
         <translation>已验证</translation>
     </message>
     <message>
-        <location line="-10739"/>
+        <location line="-10798"/>
         <location line="+10"/>
-        <location line="+10731"/>
+        <location line="+10790"/>
         <source>Not verified</source>
         <translation>未验证</translation>
     </message>
@@ -35896,7 +36904,7 @@ Esc 以及 Lightning 自身使用的少数按键为保留键。另一个操作�
         <translation>导入</translation>
     </message>
     <message>
-        <location line="+84"/>
+        <location line="+85"/>
         <source>Select encrypted Matrix room-key export</source>
         <translation>选择加密的 Matrix 房间密钥导出文件</translation>
     </message>
@@ -35922,14 +36930,15 @@ Note: importing keys does not verify this session.</source>
         <translation>验证建立对此会话的信任。安全备份和房间密钥导入提供消息历史的解密密钥。它们是彼此独立的操作。</translation>
     </message>
     <message>
-        <location line="-12314"/>
-        <location line="+12350"/>
+        <location line="-12383"/>
+        <location line="+12527"/>
         <source>Hide</source>
         <translation>隐藏</translation>
     </message>
     <message>
-        <location line="-12352"/>
-        <location line="+12352"/>
+        <location line="-12529"/>
+        <location line="+7759"/>
+        <location line="+4770"/>
         <source>Show</source>
         <translation>显示</translation>
     </message>
@@ -35959,7 +36968,22 @@ Note: importing keys does not verify this session.</source>
         <translation>这将删除 Lightning 的本地 Matrix Rust SDK 存储以及此账号保存的任何冒烟测试会话。服务器上的消息、Element 的数据和其他账号不受影响。之后你需要重新登录。</translation>
     </message>
     <message>
-        <location line="+120"/>
+        <location line="+111"/>
+        <source>Encrypted local storage</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+54"/>
+        <source>When on, a newly created account opens its local stores with per-account keys. This request does not protect, migrate or sign in again any existing account, and turning it off does not unprotect a store that was created protected.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+44"/>
+        <source>Not available in this session. A secure credential store or the passphrase vault is needed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+33"/>
         <source>New background accounts wait while memory is tight. Accounts already running keep working.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -36014,18 +37038,18 @@ Note: importing keys does not verify this session.</source>
         <translation>许可证：GPL-3.0-or-later</translation>
     </message>
     <message>
-        <location line="-12402"/>
-        <location line="+4146"/>
+        <location line="-12701"/>
+        <location line="+4158"/>
         <source>Disable cursor blinking</source>
         <translation>停用光标闪烁</translation>
     </message>
     <message>
-        <location line="-4145"/>
+        <location line="-4157"/>
         <source>text cursor caret blink steady accessibility</source>
         <translation>文本光标 插入点 闪烁 不闪 无障碍</translation>
     </message>
     <message>
-        <location line="+4148"/>
+        <location line="+4160"/>
         <source>Keep text cursors steady in all text inputs. When off, follow the system cursor setting.</source>
         <translation>在所有文本输入框中保持文本光标不闪烁。关闭时遵循系统的光标设置。</translation>
     </message>
@@ -36036,29 +37060,29 @@ Note: importing keys does not verify this session.</source>
         <translation>搜索字体</translation>
     </message>
     <message>
-        <location line="-3949"/>
+        <location line="-3961"/>
         <source>On hover</source>
         <translation>悬停时</translation>
     </message>
     <message>
         <location line="+208"/>
-        <location line="+5156"/>
+        <location line="+5168"/>
         <source>Avatars in messages</source>
         <translation>消息中的头像</translation>
     </message>
     <message>
-        <location line="-5155"/>
+        <location line="-5167"/>
         <source>avatar avatars picture profile sender hide hover gutter declutter</source>
         <translation>头像 图片 个人资料 发送者 隐藏 悬停 边栏 简洁 avatar avatars picture profile sender hide hover gutter declutter</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+5178"/>
+        <location line="+5190"/>
         <source>Reactions</source>
         <translation>表情回应</translation>
     </message>
     <message>
-        <location line="-5177"/>
+        <location line="-5189"/>
         <source>reaction reactions emoji chips hide hover declutter</source>
         <translation>表情回应 表情 隐藏 悬停 简洁 reaction reactions emoji chips hide hover declutter</translation>
     </message>
@@ -36069,18 +37093,18 @@ Note: importing keys does not verify this session.</source>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2366"/>
+        <location line="+2378"/>
         <location line="+2898"/>
         <source>Show emoji-only messages large</source>
         <translation>放大显示纯表情消息</translation>
     </message>
     <message>
-        <location line="-5263"/>
+        <location line="-5275"/>
         <source>big large emoji jumbo size</source>
         <translation>大 表情 超大 尺寸 big large emoji jumbo size</translation>
     </message>
     <message>
-        <location line="+5160"/>
+        <location line="+5172"/>
         <source>Show sender pictures beside messages, only on the message under the pointer, or not at all</source>
         <translation>在消息旁显示发送者头像、仅在鼠标所指的消息上显示，或完全不显示</translation>
     </message>
@@ -36168,7 +37192,7 @@ Note: importing keys does not verify this session.</source>
 <context>
     <name>SfuCallController</name>
     <message>
-        <location filename="../src/calls/SfuCallController.cpp" line="+700"/>
+        <location filename="../src/calls/SfuCallController.cpp" line="+702"/>
         <location line="+446"/>
         <location line="+190"/>
         <source>Screen sharing isn&apos;t available on this desktop.</source>
@@ -36237,12 +37261,12 @@ Note: importing keys does not verify this session.</source>
         <translation>摄像头权限被拒绝。请检查桌面的摄像头隐私设置，然后重新打开摄像头。</translation>
     </message>
     <message>
-        <location line="+415"/>
+        <location line="+416"/>
         <source>Calling isn&apos;t available on this homeserver.</source>
         <translation>此家庭服务器上无法进行呼叫。</translation>
     </message>
     <message>
-        <location line="-503"/>
+        <location line="-504"/>
         <source>Too many attempts. Try again in a moment.</source>
         <translation>尝试次数太多。稍后再试一次。</translation>
     </message>
@@ -36358,13 +37382,13 @@ Note: importing keys does not verify this session.</source>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+460"/>
+        <location line="+461"/>
         <location line="+370"/>
         <source>Couldn&apos;t connect to the call.</source>
         <translation>无法接通通话。</translation>
     </message>
     <message>
-        <location line="-828"/>
+        <location line="-829"/>
         <source>The calling service is having trouble.</source>
         <translation>呼叫服务出现问题。</translation>
     </message>
@@ -36487,7 +37511,7 @@ Note: importing keys does not verify this session.</source>
         <translation>呼叫尚未准备好。</translation>
     </message>
     <message>
-        <location line="+668"/>
+        <location line="+669"/>
         <source>You can share your screen once the call has reconnected.</source>
         <translation>通话重新连接后，你即可共享屏幕。</translation>
     </message>
@@ -36497,7 +37521,7 @@ Note: importing keys does not verify this session.</source>
         <translation>通话声音已停止：此电脑的声音输出已断开。当有可用输出时将恢复；如果没有恢复，请离开并重新加入通话。</translation>
     </message>
     <message>
-        <location line="+3295"/>
+        <location line="+3296"/>
         <source>Screen-share sound is off: this package lacks the audio capture plugins it needs.</source>
         <translation>屏幕共享声音已关闭：此软件包缺少所需的音频捕获插件。</translation>
     </message>
@@ -36567,7 +37591,7 @@ Note: importing keys does not verify this session.</source>
         <translation>当前没有听到任何声音。</translation>
     </message>
     <message>
-        <location line="+565"/>
+        <location line="+581"/>
         <source>The call was declined.</source>
         <translation>通话已被拒绝。</translation>
     </message>
@@ -36752,12 +37776,12 @@ Note: importing keys does not verify this session.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6366"/>
+        <location line="-6384"/>
         <source>This room is encrypted, and encrypted calls aren&apos;t available yet on this build.</source>
         <translation>该房间已加密，并且在此版本中尚不支持加密呼叫。</translation>
     </message>
     <message>
-        <location line="+221"/>
+        <location line="+222"/>
         <source>Couldn&apos;t announce you in the call.</source>
         <translation>无法在通话中通知您。</translation>
     </message>
@@ -36869,6 +37893,284 @@ Note: importing keys does not verify this session.</source>
         <location line="+11"/>
         <source>Cancel</source>
         <translation>取消</translation>
+    </message>
+</context>
+<context>
+    <name>SharedPlaybackBar</name>
+    <message>
+        <location filename="../qml/SharedPlaybackBar.qml" line="+54"/>
+        <source>Follow playback</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Resume following</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Pause locally</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+51"/>
+        <source>Loading the source…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Joined. Playback is paused.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Following playback.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Following is paused on this device.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Disconnected. Following is paused.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The session ended.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The source could not be played.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Waiting for a fresh playback sample…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+30"/>
+        <source>Watch together</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Listen together</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+35"/>
+        <source>Pause</source>
+        <translation type="unfinished">暂停</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Play</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Playback position</source>
+        <translation type="unfinished">播放位置</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Expand</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Leave</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>SharedPlaybackCard</name>
+    <message>
+        <location filename="../qml/SharedPlaybackCard.qml" line="+31"/>
+        <location line="+44"/>
+        <source>Watch together</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-43"/>
+        <location line="+44"/>
+        <source>Listen together</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-37"/>
+        <source>Voice message</source>
+        <translation type="unfinished">语音消息</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Video</source>
+        <translation type="unfinished">视频</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Audio</source>
+        <translation type="unfinished">音频</translation>
+    </message>
+    <message>
+        <location line="+41"/>
+        <location line="+27"/>
+        <source>Shared playback is not available for this message.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-24"/>
+        <source>Images cannot be played together.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Stickers cannot be played together.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This file type cannot be played together.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This message has no playable media.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <location line="+87"/>
+        <source>This source cannot be seeked, so it cannot be followed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-85"/>
+        <source>Reveal the spoiler before starting shared playback.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This message was deleted.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This message could not be decrypted.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Wait until the message has finished sending.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This source is no longer available in this account and room.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The source is no longer available.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This source is still being checked.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <location line="+41"/>
+        <source>Leave the current shared session first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-19"/>
+        <location line="+143"/>
+        <source>This invitation has expired.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-141"/>
+        <location line="+18"/>
+        <source>This invitation cannot be joined.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-16"/>
+        <source>You have already joined this session.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>This invitation cannot be joined yet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>The source could not be loaded.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Following is not available yet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+31"/>
+        <source>Loading the source…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Joined. Playback is paused.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Following playback.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Following is paused on this device.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Disconnected. Following is paused.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The session ended.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The source could not be played.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+89"/>
+        <source>Join</source>
+        <translation type="unfinished">加入</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Follow playback</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Leave</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -41427,6 +42729,204 @@ Proposed audience
     </message>
 </context>
 <context>
+    <name>StoreUnlockController</name>
+    <message>
+        <location filename="../src/app/StoreUnlockController.cpp" line="+368"/>
+        <source>A passphrase vault was created for this account.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The passphrase was changed. The new one is required from the next start.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The passphrase vault is unlocked.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Enter the passphrase.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The passphrases do not match.</source>
+        <translation type="unfinished">两次输入的口令不一致。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Use at least %1 characters.</source>
+        <translation type="unfinished">请至少使用 %1 个字符。</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>This passphrase is too weak. Use at least 12 characters, or 10 that mix upper and lower case, digits or symbols.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Cancelled. If a vault was created by this attempt, unlock it with the passphrase you entered.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Cancelled. If the change had already finished, use the new passphrase.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Cancelled. Any finished attempt is discarded and the vault is locked again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Passphrase storage is not available in this build. Your system credential store remains unchanged.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Sign in before using a passphrase for local storage.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>This account already has a passphrase vault. Unlock it, or change its passphrase instead.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>That passphrase does not open this account&apos;s vault. Nothing was changed; try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>The vault is locked. Unlock it with its passphrase first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The passphrase operation failed. Nothing was changed; you can try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>StoreUnlockDialog</name>
+    <message>
+        <location filename="../qml/StoreUnlockDialog.qml" line="+14"/>
+        <source>Set a storage passphrase</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Change storage passphrase</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Unlock local storage</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+95"/>
+        <source>If you forget this passphrase, the local data it protects may become unreadable. Lightning cannot recover it for you.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>When your system offers a secure credential store (keyring), using it is the recommended option. This passphrase route is for systems without one.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <location line="+3"/>
+        <source>Current passphrase</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-2"/>
+        <location line="+3"/>
+        <location line="+14"/>
+        <location line="+3"/>
+        <source>Passphrase</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-4"/>
+        <location line="+3"/>
+        <source>New passphrase</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <location line="+1"/>
+        <source>Confirm the passphrase</source>
+        <translation type="unfinished">确认口令</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>The passphrases do not match.</source>
+        <translation type="unfinished">两次输入的口令不一致。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Use at least %1 characters.</source>
+        <translation type="unfinished">请至少使用 %1 个字符。</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>This passphrase is too weak. Use at least 12 characters, or 10 that mix upper and lower case, digits or symbols.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>The passphrase cannot be used.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Passphrase storage is not available here. Your system credential store is unchanged.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Working… this can take a moment.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+24"/>
+        <source>Cancel</source>
+        <translation type="unfinished">取消</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <location line="+3"/>
+        <source>Close</source>
+        <translation type="unfinished">关闭</translation>
+    </message>
+    <message>
+        <location line="-1"/>
+        <source>Cancel the running passphrase operation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Set passphrase</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Change passphrase</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Unlock</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>StreamInfoOverlay</name>
     <message>
         <location filename="../qml/StreamInfoOverlay.qml" line="+72"/>
@@ -43075,7 +44575,7 @@ Proposed audience
 <context>
     <name>ThreadController</name>
     <message>
-        <location filename="../src/threads/ThreadController.cpp" line="+823"/>
+        <location filename="../src/threads/ThreadController.cpp" line="+824"/>
         <location line="+13"/>
         <source>Attachments are not supported on this backend.</source>
         <translation>此后端不支持附件。</translation>
@@ -43091,12 +44591,17 @@ Proposed audience
         <translation>无法读取剪贴板中的图片。</translation>
     </message>
     <message>
-        <location line="+82"/>
+        <location line="+85"/>
         <source>Photo details could not be removed from this image, so it was not sent. You can change this under Settings, Privacy.</source>
         <translation>无法从此图片中移除照片详情，因此未发送。你可以在“设置 → 隐私”中更改此项。</translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+7"/>
+        <source>The file changed since it was attached. Remove it and attach the current version again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+38"/>
         <source>The attachment could not be queued.</source>
         <translation>无法将附件加入队列。</translation>
     </message>
@@ -43493,7 +44998,12 @@ Proposed audience
         <translation>编辑图像 %1</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+15"/>
+        <source>Choose a send size for %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+22"/>
         <source>Mark %1 as spoiler</source>
         <translation>将 %1 标记为剧透</translation>
     </message>
@@ -43524,12 +45034,12 @@ Proposed audience
     </message>
     <message>
         <location line="+1"/>
-        <location line="+894"/>
+        <location line="+895"/>
         <source>Attach files</source>
         <translation>添加附件</translation>
     </message>
     <message>
-        <location line="-893"/>
+        <location line="-894"/>
         <source>Attach</source>
         <translation>添加</translation>
     </message>
@@ -43564,7 +45074,7 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+206"/>
+        <location line="+207"/>
         <source>Collapse message box</source>
         <translation>折叠消息框</translation>
     </message>
@@ -43574,7 +45084,57 @@ Proposed audience
         <translation>展开消息框</translation>
     </message>
     <message>
-        <location line="+142"/>
+        <location line="+117"/>
+        <source>Preparing the size choices…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>%1 (%2, %3×%4)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1 (%2)</source>
+        <translation type="unfinished">%1（%2）</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Original</source>
+        <translation type="unfinished">原始</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Balanced</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Smaller</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Preparing the preview…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Preview %1 × %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Preparing the new copy…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+127"/>
+        <source>The recording reached the maximum length. Listen to it, then send or discard it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
         <source>The microphone was disconnected. The recording was kept — review it below.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -43589,7 +45149,7 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-970"/>
+        <location line="-1163"/>
         <location line="+209"/>
         <source>Press Enter again to send it as a message.</source>
         <translation>再次按下 Enter 即可将其作为消息发送。</translation>
@@ -43677,7 +45237,7 @@ Proposed audience
         <translation>语音录制不可用。</translation>
     </message>
     <message>
-        <location line="+66"/>
+        <location line="+67"/>
         <source>Resume recording</source>
         <translation>继续录音</translation>
     </message>
@@ -43962,7 +45522,7 @@ Proposed audience
 <context>
     <name>TimelinePane</name>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="+1065"/>
+        <location filename="../qml/TimelinePane.qml" line="+1067"/>
         <source>Seen by 1 person</source>
         <translation>1 人已读</translation>
     </message>
@@ -43980,14 +45540,14 @@ Proposed audience
     </message>
     <message>
         <location filename="../qml/SpaceLobby.qml" line="-520"/>
-        <location filename="../qml/TimelinePane.qml" line="+322"/>
-        <location line="+5942"/>
+        <location filename="../qml/TimelinePane.qml" line="+385"/>
+        <location line="+5952"/>
         <source>Space</source>
         <translation>空间</translation>
     </message>
     <message>
-        <location filename="../qml/TimelinePane.qml" line="-6847"/>
-        <location line="+906"/>
+        <location filename="../qml/TimelinePane.qml" line="-6920"/>
+        <location line="+969"/>
         <source>Home</source>
         <translation>主页</translation>
     </message>
@@ -44037,12 +45597,12 @@ Proposed audience
     </message>
     <message>
         <location line="+20"/>
-        <location line="+353"/>
+        <location line="+368"/>
         <source>Show thread replies</source>
         <translation>显示话题回复</translation>
     </message>
     <message>
-        <location line="-352"/>
+        <location line="-367"/>
         <source>Hide thread replies</source>
         <translation>隐藏话题回复</translation>
     </message>
@@ -44099,12 +45659,12 @@ Proposed audience
     <message>
         <location line="+16"/>
         <location line="+2"/>
-        <location line="+4302"/>
+        <location line="+4312"/>
         <source>Room information</source>
         <translation>房间信息</translation>
     </message>
     <message>
-        <location line="-4291"/>
+        <location line="-4301"/>
         <location line="+1"/>
         <source>More room actions</source>
         <translation>更多房间操作</translation>
@@ -44125,7 +45685,17 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+7"/>
+        <source>Documents…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>New document…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+34"/>
         <source>Report room…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -44366,14 +45936,19 @@ Proposed audience
         <translation>搜索无法完成。</translation>
     </message>
     <message>
-        <location line="+3005"/>
-        <location line="+28"/>
+        <location line="+3001"/>
+        <location line="+27"/>
         <location line="+470"/>
         <source>Loading older messages…</source>
         <translation>正在加载更早的消息…</translation>
     </message>
     <message>
-        <location line="-468"/>
+        <location line="-497"/>
+        <source>Downloading files…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+29"/>
         <source>Offline — older messages need the server</source>
         <translation type="unfinished"></translation>
     </message>
@@ -44756,9 +46331,9 @@ Proposed audience
     </message>
     <message>
         <location line="+299"/>
-        <location filename="../qml/TimelinePane.qml" line="-7342"/>
+        <location filename="../qml/TimelinePane.qml" line="-7415"/>
         <location line="+5"/>
-        <location line="+7514"/>
+        <location line="+7587"/>
         <source>Room</source>
         <translation>房间</translation>
     </message>
@@ -44822,13 +46397,13 @@ Proposed audience
         <translation>取消</translation>
     </message>
     <message>
-        <location line="-6541"/>
+        <location line="-6551"/>
         <location line="+65"/>
         <source>View profile</source>
         <translation>查看个人资料</translation>
     </message>
     <message>
-        <location line="+5761"/>
+        <location line="+5771"/>
         <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.svg)</source>
         <translation>图片 (*.png *.jpg *.jpeg *.gif *.webp *.svg)</translation>
     </message>
@@ -44905,7 +46480,7 @@ Proposed audience
         <translation>拖放文件以添加附件</translation>
     </message>
     <message>
-        <location line="-5800"/>
+        <location line="-5795"/>
         <source>Join space</source>
         <translation>加入空间</translation>
     </message>
@@ -45074,12 +46649,12 @@ Proposed audience
 <context>
     <name>UiaController</name>
     <message>
-        <location filename="../src/app/UiaController.cpp" line="+94"/>
+        <location filename="../src/app/UiaController.cpp" line="+151"/>
         <source>Sign-out was cancelled.</source>
         <translation>退出登录已取消。</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+46"/>
         <source>The session was signed out.</source>
         <translation>该会话已退出登录。</translation>
     </message>
@@ -45089,7 +46664,7 @@ Proposed audience
         <translation>无法确定该账号的会话管理页面。</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+29"/>
         <source>The server refused the sign-out. The password may be wrong, or the session may not be yours to remove.</source>
         <translation>服务器拒绝了退出登录。密码可能不正确，或该会话不属于你。</translation>
     </message>
@@ -45118,8 +46693,8 @@ Proposed audience
     </message>
     <message>
         <location line="+9"/>
-        <source>The server requires your account password to sign out the selected session.</source>
-        <translation>服务器需要你的账号密码才能退出所选会话。</translation>
+        <source>The server requires your account password to continue.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+2"/>
@@ -45996,7 +47571,7 @@ Proposed audience
         <translation>视频播放器</translation>
     </message>
     <message>
-        <location line="+495"/>
+        <location line="+497"/>
         <source>Downloading…</source>
         <translation>正在下载…</translation>
     </message>
@@ -46370,29 +47945,32 @@ Proposed audience
 <context>
     <name>VoiceRecorder</name>
     <message>
-        <location filename="../src/media/VoiceRecorder.cpp" line="+79"/>
+        <location filename="../src/media/VoiceRecorder.cpp" line="+313"/>
         <source>The recording could not be finalized.</source>
         <translation>录音无法完成。</translation>
     </message>
     <message>
-        <location line="+62"/>
-        <location line="+423"/>
+        <location line="+63"/>
+        <location line="+433"/>
         <source>The microphone was disconnected before anything was recorded.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-421"/>
-        <location line="+423"/>
+        <location line="-431"/>
+        <location line="+433"/>
+        <location line="+34"/>
         <source>Nothing was recorded.</source>
         <translation>没有录到任何内容。</translation>
     </message>
     <message>
-        <location line="-406"/>
+        <location line="-450"/>
+        <location line="+426"/>
+        <location line="+31"/>
         <source>Recording failed.</source>
         <translation>录音失败。</translation>
     </message>
     <message>
-        <location line="+123"/>
+        <location line="-324"/>
         <location line="+174"/>
         <source>The sound server is not answering. Try recording again in a moment.</source>
         <translation>声音服务器没有响应。请稍后再试录音。</translation>
@@ -46823,7 +48401,7 @@ Proposed audience
 <context>
     <name>main</name>
     <message>
-        <location filename="../src/main.cpp" line="+2542"/>
+        <location filename="../src/main.cpp" line="+2552"/>
         <source>Native Qt/QML Matrix client. Backend: --backend={mock,http,rust}. Default: rust (http in builds without the Rust SDK).</source>
         <translation>原生 Qt/QML Matrix 客户端。后端：--backend={mock,http,rust}。默认：rust（在没有 Rust SDK 的构建中为 http）。</translation>
     </message>
@@ -46838,7 +48416,7 @@ Proposed audience
         <translation>Windows：打开可见的诊断控制台。</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Mirror the diagnostic log to this file as well as the console.</source>
         <translation>将诊断日志镜像到该文件以及控制台。</translation>
     </message>
