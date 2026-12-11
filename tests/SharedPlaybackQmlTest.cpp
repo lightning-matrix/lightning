@@ -2,14 +2,21 @@
 // that only loads paused, explicit Follow, local pause, seek and Leave without
 // an unintended player start.
 
+#include "app/AppController.h"
+#include "matrix/MatrixClient.h"
 #include "media/MediaPlaybackController.h"
 #include "media/SharedPlaybackController.h"
 #include "media/SharedPlaybackPlayer.h"
+#include "storage/InMemorySecretStore.h"
+#ifdef ENABLE_RUST_SDK_BACKEND
+#include "matrix/RustSdkMatrixClient.h"
+#endif
 
 #include <QAudioOutput>
 #include <QDataStream>
 #include <QFile>
 #include <QMediaPlayer>
+#include <QSettings>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -257,6 +264,15 @@ private Q_SLOTS:
         QVERIFY(m_dir.isValid());
         m_wav = m_dir.filePath(QStringLiteral("shared.wav"));
         QVERIFY(writeSilentWav(m_wav));
+        QCoreApplication::setOrganizationName(QStringLiteral("MatrixClientTests"));
+        QCoreApplication::setApplicationName(
+            QStringLiteral("shared-playback-qml-test"));
+    }
+
+    void init()
+    {
+        QSettings().clear();
+        QSettings().sync();
     }
 
     void sourceMenuCoversAudioVideoVoiceAndUnsupportedSources()
@@ -361,11 +377,56 @@ private Q_SLOTS:
         QTRY_VERIFY(scene.timelineStub->property("lastSeekable").toBool());
 
         h.controller.setSourceSeekable(false);
+        call(scene.card, "recordSeekability");
+        QCOMPARE(h.controller.sourceSeekable(), true);
+        h.controller.setSourceSeekable(false);
         QCOMPARE(callBool(scene.card, "follow"), false);
         QCOMPARE(h.controller.lastError(), QStringLiteral("nonseekable"));
         QCOMPARE(h.player.playerStartsForTest(), 0);
         QCOMPARE(callBool(scene.bar, "followEnabled"), false);
         QCOMPARE(callBool(scene.bar, "playEnabled"), true);
+    }
+
+    void pendingStartClearsOnLogoutAndAccountSwitch()
+    {
+        const QString alice = QStringLiteral("@alice:one.example");
+        const QString bob = QStringLiteral("@bob:two.example");
+        AppController app(
+            AppController::MockBackend, false,
+            [](QObject *parent) -> std::unique_ptr<SecretStore> {
+                return std::make_unique<InMemorySecretStore>(parent);
+            });
+        QVERIFY(app.settings()->saveSession(
+            QStringLiteral("https://one.example"), alice,
+            QStringLiteral("ALICEDEV"), QStringLiteral("alice-token-fixture")));
+        QVERIFY(app.settings()->saveSession(
+            QStringLiteral("https://two.example"), bob,
+            QStringLiteral("BOBDEV"), QStringLiteral("bob-token-fixture")));
+        app.switchToAccount(alice);
+        QTRY_VERIFY(!app.accountSwitching());
+
+        app.primeSharedPlaybackStartForTest(
+            4242, ROOM, SOURCE, eligibleSource(QStringLiteral("audio")));
+        QVERIFY(app.sharedPlaybackStartPendingForTest());
+        QCOMPARE(app.sharedPlaybackStartOpIdForTest(), quint64(4242));
+
+#ifdef ENABLE_RUST_SDK_BACKEND
+        if (auto *rust = app.findChild<RustSdkMatrixClient *>()) {
+            rust->retireOperationsForTest();
+            rust->invalidateLifecycleForTest();
+        }
+#endif
+        app.switchToAccount(bob);
+        QTRY_VERIFY(!app.accountSwitching());
+        QVERIFY(!app.sharedPlaybackStartPendingForTest());
+        QCOMPARE(app.sharedPlaybackStartOpIdForTest(), quint64(0));
+        QVERIFY(app.sharedPlaybackInvitation().isEmpty());
+
+        app.primeSharedPlaybackStartForTest(
+            7777, ROOM, SOURCE, eligibleSource(QStringLiteral("audio")));
+        QCOMPARE(app.sharedPlaybackStartOpIdForTest(), quint64(7777));
+        app.clearSharedPlaybackInvitation();
+        QVERIFY(!app.sharedPlaybackStartPendingForTest());
     }
 
     void expiredInvitationCannotJoin()

@@ -5306,6 +5306,17 @@ quint64 AppController::startSharedPlayback(QObject *timelineModel,
     return opId;
 }
 
+void AppController::primeSharedPlaybackStartForTest(quint64 opId,
+                                                    const QString &roomId,
+                                                    const QString &eventId,
+                                                    const QVariantMap &source)
+{
+    m_sharedPlaybackStartOpId = opId;
+    m_sharedPlaybackPendingSource = source;
+    m_sharedPlaybackPendingRoomId = roomId;
+    m_sharedPlaybackPendingEventId = eventId;
+}
+
 void AppController::clearSharedPlaybackInvitation()
 {
     if (m_sharedPlaybackInvitation.isEmpty())
