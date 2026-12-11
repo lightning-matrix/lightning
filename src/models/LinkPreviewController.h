@@ -76,6 +76,8 @@ public:
     Q_INVOKABLE QString linkifiedTopic(const QString &topic) const;
 
     void setUrlCacheLimit(int limit) { m_urlCacheLimit = limit; }
+    void setLoadingTimeoutMs(int ms) { m_loadingTimeoutMs = qMax(1, ms); }
+    int loadingTimeoutMs() const { return m_loadingTimeoutMs; }
     int cachedUrlCount() const { return m_urls.size(); }
     int dismissedCount() const { return int(m_dismissed.size()); }
     void setHeldBytesBudget(qint64 bytes) { m_heldBytesBudget = bytes; }
@@ -102,6 +104,7 @@ private:
         QString category;
         QVariantMap fields;
         qint64 heldBytes = 0;
+        quint64 loadGeneration = 0;
     };
     struct ItemEntry {
         QString url;
@@ -114,6 +117,7 @@ private:
                                 const QString &stableEventId);
     void evictIfNeeded(const QString &keep = {});
     void dropUrl(const QString &url);
+    void expireLoading(const QString &url, quint64 generation);
     QVariantMap stateFor(const ItemEntry &item) const;
     void forgetDismissal(const QString &itemKey);
 
@@ -137,5 +141,7 @@ private:
     QList<QString> m_dismissedOrder;
 
     int m_urlCacheLimit = 256;
+    int m_loadingTimeoutMs = 30000;
+    quint64 m_nextLoadGeneration = 0;
     static constexpr int kMaxTrackedItems = 4096;
 };
