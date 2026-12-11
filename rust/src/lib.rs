@@ -567,7 +567,18 @@ impl RustClient {
         let room = client.as_ref()?.get_room(room_id)?;
         let sink = document_events::WorkerSink::new(worker, &room, actor_nonce);
         let input = self.document_events.activate(&room, root_id, generation, sink);
-        input.attach(self.runtime.spawn(input.clone().watch_room(room)).abort_handle());
+        let watch_input = input.clone();
+        let watch_room = room.clone();
+        let catch_input = input.clone();
+        let catch_room = room.clone();
+        let open_task = async move {
+            let watch = watch_input.watch_room(watch_room);
+            let catch_up = async move {
+                document_events::history::catch_up(&catch_input, &catch_room).await
+            };
+            tokio::join!(watch, catch_up);
+        };
+        input.attach(self.runtime.spawn(open_task).abort_handle());
         Some(input)
     }
 
@@ -10162,6 +10173,68 @@ pub unsafe extern "C" fn mx_rust_save_document_version(
             op_id,
         )
         .map(|_| String::new())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_document_versions(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    document_event_id: *const c_char,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        let root = unsafe { cstr_arg(document_event_id) }?;
+        let Ok(root_id) = EventId::parse(root) else {
+            return Ok("null".to_owned());
+        };
+        // `null` means no document with this identity is active; an empty
+        // array is the authoritative snapshot of an open document.
+        let Some(versions) = bridge.document_events.named_versions_for(&room_id, &root_id)
+        else {
+            return Ok("null".to_owned());
+        };
+        let array: Vec<serde_json::Value> = versions
+            .iter()
+            .map(|version| {
+                json!({
+                    "event_id": version.event_id,
+                    "label": version.label,
+                    "sender": version.sender,
+                    "origin_server_ts_ms": version.origin_server_ts_ms,
+                    "heads": version.heads.iter().map(|head| head.to_string()).collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        Ok(serde_json::Value::Array(array).to_string())
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_document_version_text(
+    ptr: *mut c_void,
+    room_id: *const c_char,
+    document_event_id: *const c_char,
+    version_event_id: *const c_char,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        let room_id = unsafe { cstr_arg(room_id) }?;
+        let root = unsafe { cstr_arg(document_event_id) }?;
+        let version = unsafe { cstr_arg(version_event_id) }?;
+        let (Ok(root_id), Ok(version_id)) = (EventId::parse(root), EventId::parse(version))
+        else {
+            return Ok(json!({"ok": false, "category": "unknown_version"}).to_string());
+        };
+        let result = bridge
+            .document_events
+            .named_version_text(&room_id, &root_id, &version_id);
+        Ok(match result {
+            Ok(text) => json!({"ok": true, "text": text}),
+            Err(refusal) => json!({"ok": false, "category": refusal.label()}),
+        }
+        .to_string())
     })
 }
 

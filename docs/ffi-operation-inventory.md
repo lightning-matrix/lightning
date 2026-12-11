@@ -47,8 +47,8 @@ specification.
 
 ## Totals
 
-- Exported declarations: **382** (354 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
-- Kinds: accepted 168, send 74, auth 35, sub 36, sync 38, control 17, job 14.
+- Exported declarations: **384** (356 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
+- Kinds: accepted 168, send 74, auth 35, sub 36, sync 40, control 17, job 14.
 - Asynchronous rows without a usable correlation key: **51** (recorded per row above).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **56**
   (32 legacy-contract, 24 fire-and-forget).
@@ -282,6 +282,8 @@ mx_rust_send_room_content	send	sendRoomContent	op_id	checked (error string)	room
 mx_rust_create_document	send	createDocument	op_id	checked (error string)	product_event_result	lifecycle+room+document	handleRustEvent	ffi-wrapper-contract	Typed product event; "queued" is local admission, "published" is server acceptance.
 mx_rust_send_document_changes	send	sendDocumentChanges	op_id	checked (error string)	product_event_result	lifecycle+room+document	handleRustEvent	ffi-wrapper-contract	Typed product event; "queued" is local admission, "published" is server acceptance.
 mx_rust_save_document_version	send	saveDocumentVersion	op_id	checked (error string)	product_event_result	lifecycle+room+document	handleRustEvent	ffi-wrapper-contract	Typed product event; "queued" is local admission, "published" is server acceptance.
+mx_rust_document_versions	sync	namedDocumentVersions	none	checked (error string)	n/a (synchronous value)	lifecycle+room+document	none (no poll event)	ffi-wrapper-contract	Synchronous authoritative snapshot of named versions for an open document; null/error is not an empty snapshot.
+mx_rust_document_version_text	sync	documentVersionText	none	checked (error string)	n/a (synchronous value)	lifecycle+room+document	none (no poll event)	ffi-wrapper-contract	Synchronous historical text resolution by exact heads; unknown or redacted versions refuse without substituting current text.
 mx_rust_start_playback_session	send	startPlaybackSession	op_id	checked (error string)	product_event_result	lifecycle+room+session	handleRustEvent	ffi-wrapper-contract	Bounded direct send; a timeout is indeterminate, not published.
 mx_rust_send_playback_control	send	sendPlaybackControl	op_id	checked (error string)	product_event_result	lifecycle+room+session	handleRustEvent	ffi-wrapper-contract	Bounded direct send; a timeout is indeterminate, not published.
 mx_rust_update_scheduled_message	send	updateScheduledMessage	op_id	checked (error string)	scheduled_update_result	lifecycle+room	handleRoomCommandEvent	ffi-wrapper-contract	SDK-owned send path; completion is the SDK timeline/attachment result.
