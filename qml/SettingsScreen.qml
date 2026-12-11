@@ -1009,13 +1009,20 @@ Item {
             var hay = app.foldForSearch(
                 e.title + " " + qsTr(e.keywords) + " " + e.keywords
                 + " " + e.breadcrumb)
+            var hayTokens = hay.split(/\s+/).filter(function(t) { return t.length > 0 })
             for (var i = 0; i < words.length; ++i) {
                 var word = words[i]
                 // A plural also finds its singular: "Threads" must reach
                 // "Move the current thread..." and "Reply in thread".
                 var plural = word.length > 2 && word.charAt(word.length - 1) === "s"
-                if (hay.indexOf(word) === -1
-                        && !(plural && hay.indexOf(word.slice(0, -1)) !== -1))
+                // A word matches only at a token's start, so "bar" cannot reach "sidebar".
+                var found = false
+                for (var t = 0; t < hayTokens.length && !found; ++t) {
+                    var token = hayTokens[t]
+                    found = token.indexOf(word) === 0
+                            || (plural && token.indexOf(word.slice(0, -1)) === 0)
+                }
+                if (!found)
                     return false
             }
             return true
