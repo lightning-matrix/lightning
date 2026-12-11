@@ -18,7 +18,7 @@ use std::{
 
 use futures_util::{FutureExt, Stream, StreamExt};
 use matrix_sdk::Client;
-use matrix_sdk_base::crypto::{IdentityState, IdentityStatusChange};
+use matrix_sdk_base::crypto::{IdentityState, IdentityStatusChange, RoomIdentityState};
 use serde_json::{json, Value};
 
 use crate::{enqueue, timeline::TimelineRegistry, EventQueueRef, RustClient};
@@ -970,7 +970,6 @@ mod tests {
 
     use futures_util::stream;
     use matrix_sdk::ruma::UserId;
-use matrix_sdk_base::crypto::{IdentityState, IdentityStatusChange, RoomIdentityState};
     use serde_json::Value;
 
     use super::*;
