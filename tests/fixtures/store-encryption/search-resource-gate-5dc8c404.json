@@ -1,0 +1,76 @@
+{
+  "source_sha": "5dc8c404",
+  "pipeline": "3140170849",
+  "runner": "gitlab.com Mizerd/lightning-ci saas-linux-2xlarge-amd64, NixOS, cargo test -j32",
+  "command": "remote-build-focus oc-pj-ehm-18 'rust-session-lifecycle' --rust '--ignored search_resource_gate --nocapture'",
+  "dataset": {
+    "messages": 100000,
+    "rooms": 100,
+    "queries": 100,
+    "reopen_samples": 7,
+    "idle_seconds": 30
+  },
+  "result": {
+    "budgets": {
+      "cpu_limit_ms": 38775.0,
+      "idle_limit_bytes": 4194304,
+      "query_p95_limit_ms": 175.7923295,
+      "reopen_p95_limit_ms": 21.6164645,
+      "rss_growth_bytes": 3997696,
+      "rss_limit_bytes": 112787456
+    },
+    "keyed": {
+      "build_cold_ms": 30971.23623,
+      "build_warm_ms": 28161.958525,
+      "cpu_cold_ms": 27390.0,
+      "cpu_warm_ms": 27480.0,
+      "db": 61251584,
+      "first_search_p95_ms": 157.843165,
+      "idle_rss_growth": 0,
+      "idle_rss_high": 151580672,
+      "idle_rss_low": 151580672,
+      "peak_rss_cold": 83230720,
+      "peak_rss_warm": 87003136,
+      "query_cold_ms": 157.694637,
+      "query_p50_ms": 114.855874,
+      "query_p95_ms": 156.66400099999998,
+      "reopen_p95_ms": 1.2882799999999999,
+      "shm": 131072,
+      "wal": 61680552
+    },
+    "messages": 100000,
+    "plain": {
+      "build_cold_ms": 27110.249489,
+      "build_warm_ms": 26427.232102,
+      "cpu_cold_ms": 25810.0,
+      "cpu_warm_ms": 25850.0,
+      "db": 57106432,
+      "first_search_p95_ms": 104.595152,
+      "idle_rss_growth": 65536,
+      "idle_rss_high": 151535616,
+      "idle_rss_low": 151470080,
+      "peak_rss_cold": 79233024,
+      "peak_rss_warm": 87003136,
+      "query_cold_ms": 105.047161,
+      "query_p50_ms": 61.370746,
+      "query_p95_ms": 103.861553,
+      "reopen_p95_ms": 1.0776430000000001,
+      "shm": 131072,
+      "wal": 57511112
+    },
+    "reopens": 7,
+    "rooms": 100,
+    "searches": 100
+  },
+  "gates": {
+    "query_p95_ratio": 1.508,
+    "reopen_p95_ratio": 1.195,
+    "cpu_cold_ratio": 1.061,
+    "cpu_warm_ratio": 1.063,
+    "cold_build_ratio": 1.142,
+    "warm_build_ratio": 1.066,
+    "peak_rss_growth_bytes": 3997696,
+    "db_growth_bytes": 4145152,
+    "pass": true
+  }
+}

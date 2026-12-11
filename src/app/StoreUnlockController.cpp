@@ -1,0 +1,357 @@
+#include "app/StoreUnlockController.h"
+
+#include "app/RoomKeyExportController.h"
+#include "storage/PassphraseSecretStore.h"
+#include "storage/SecretProviderMigration.h"
+
+#include <QCoreApplication>
+#include <QFile>
+#include <QLoggingCategory>
+#include <QPointer>
+#include <QThreadPool>
+
+#include <utility>
+
+// Categories and outcomes only; never a passphrase or a vault path.
+Q_LOGGING_CATEGORY(lcStoreUnlock, "lightning.storage.unlock")
+
+namespace {
+
+void scrub(QString &text)
+{
+    if (text.isEmpty())
+        return;
+    text.fill(QChar('\0'));
+    text.clear();
+}
+
+bool failed(PassphraseSecretStore *store, QString *error)
+{
+    if (error)
+        *error = store ? store->lastError()
+                       : QStringLiteral("the passphrase vault is not available");
+    return false;
+}
+
+} // namespace
+
+PassphraseStoreUnlockBackend::PassphraseStoreUnlockBackend(
+    std::unique_ptr<PassphraseSecretStore> store,
+    std::unique_ptr<PassphraseVaultCodec> rewrapCodec)
+    : m_store(std::move(store))
+    , m_rewrapCodec(std::move(rewrapCodec))
+{
+}
+
+bool PassphraseStoreUnlockBackend::isAvailable() const
+{
+    return m_store && m_store->isAvailable() && m_rewrapCodec;
+}
+
+bool PassphraseStoreUnlockBackend::vaultExists() const
+{
+    return m_store && QFile::exists(m_store->vaultPath());
+}
+
+bool PassphraseStoreUnlockBackend::isUnlocked() const
+{
+    return m_store && !m_store->isLocked() && m_store->isAvailable();
+}
+
+bool PassphraseStoreUnlockBackend::enroll(const QString &passphrase,
+                                          QString *error)
+{
+    if (!isAvailable() || !m_store->enroll(passphrase))
+        return failed(m_store.get(), error);
+    return true;
+}
+
+bool PassphraseStoreUnlockBackend::unlock(const QString &passphrase,
+                                          QString *error)
+{
+    if (!isAvailable() || !m_store->unlock(passphrase))
+        return failed(m_store.get(), error);
+    return true;
+}
+
+bool PassphraseStoreUnlockBackend::changePassphrase(
+    const QString &oldPassphrase, const QString &newPassphrase, QString *error)
+{
+    if (!isAvailable()) {
+        if (error)
+            *error = QStringLiteral("the passphrase vault is not available");
+        return false;
+    }
+    const bool wasUnlocked = !m_store->isLocked();
+    const SecretMigrationResult result = SecretProviderMigration::rewrapPassphrase(
+        m_rewrapCodec.get(), m_store->vaultPath(), oldPassphrase, newPassphrase,
+        m_store->account());
+    if (result.outcome != SecretMigrationOutcome::Complete) {
+        if (error)
+            *error = result.error;
+        return false;
+    }
+    if (wasUnlocked) {
+        // The in-memory copy still holds the old passphrase; reload under the
+        // new one so later writes keep using it.
+        m_store->lock();
+        if (!m_store->unlock(newPassphrase))
+            return failed(m_store.get(), error);
+    }
+    return true;
+}
+
+StoreUnlockController::StoreUnlockController(QObject *parent)
+    : QObject(parent)
+{
+}
+
+StoreUnlockController::~StoreUnlockController()
+{
+    // In-flight workers hold only a QPointer and the backend; the pool may
+    // outlive this controller, so retire the generation first.
+    ++m_generation;
+    m_op = 0;
+}
+
+void StoreUnlockController::setBackend(
+    std::unique_ptr<StoreUnlockBackend> backend)
+{
+    ++m_generation;
+    m_op = 0;
+    m_backend = std::shared_ptr<StoreUnlockBackend>(std::move(backend));
+    m_resultMessage.clear();
+    m_resultOk = false;
+    refreshCachedState();
+    Q_EMIT stateChanged();
+}
+
+void StoreUnlockController::setAccount(const QString &userId,
+                                       quint64 generation)
+{
+    if (m_accountId == userId && m_generation == generation)
+        return;
+    ++m_generation;
+    m_op = 0;
+    m_accountId = userId;
+    m_mode.clear();
+    m_resultMessage.clear();
+    m_resultOk = false;
+    refreshCachedState();
+    Q_EMIT stateChanged();
+}
+
+bool StoreUnlockController::available() const
+{
+    return m_backend && m_backend->isAvailable();
+}
+
+int StoreUnlockController::minimumLength() const
+{
+    return RoomKeyExportController::kMinimumLength;
+}
+
+int StoreUnlockController::requiredStrength() const
+{
+    return RoomKeyExportController::kRequiredStrength;
+}
+
+QString StoreUnlockController::localProblem(const QString &passphrase,
+                                            const QString &confirmation) const
+{
+    return RoomKeyExportController::localProblem(passphrase, confirmation);
+}
+
+void StoreUnlockController::refreshCachedState()
+{
+    m_vaultExists = m_backend && m_backend->vaultExists();
+    m_unlocked = m_backend && m_backend->isUnlocked();
+}
+
+bool StoreUnlockController::enroll(const QString &passphrase,
+                                   const QString &confirmation)
+{
+    const QString problem = localProblem(passphrase, confirmation);
+    if (!problem.isEmpty()) {
+        setResult(false, describe(problem, QStringLiteral("enroll")));
+        return false;
+    }
+    return start(QStringLiteral("enroll"), QString(), passphrase);
+}
+
+bool StoreUnlockController::unlock(const QString &passphrase)
+{
+    if (passphrase.isEmpty()) {
+        setResult(false, describe(QStringLiteral("empty"),
+                                  QStringLiteral("unlock")));
+        return false;
+    }
+    return start(QStringLiteral("unlock"), QString(), passphrase);
+}
+
+bool StoreUnlockController::changePassphrase(const QString &oldPassphrase,
+                                             const QString &newPassphrase,
+                                             const QString &confirmation)
+{
+    if (oldPassphrase.isEmpty()) {
+        setResult(false, describe(QStringLiteral("empty"),
+                                  QStringLiteral("change")));
+        return false;
+    }
+    const QString problem = localProblem(newPassphrase, confirmation);
+    if (!problem.isEmpty()) {
+        setResult(false, describe(problem, QStringLiteral("change")));
+        return false;
+    }
+    return start(QStringLiteral("change"), oldPassphrase, newPassphrase);
+}
+
+bool StoreUnlockController::start(const QString &mode, QString oldPassphrase,
+                                  QString newPassphrase)
+{
+    if (busy())
+        return false;
+    if (!available()) {
+        setResult(false, describe(QStringLiteral("unavailable"), mode));
+        return false;
+    }
+    if (m_accountId.trimmed().isEmpty()) {
+        setResult(false, describe(QStringLiteral("no_account"), mode));
+        return false;
+    }
+
+    const quint64 opId = ++m_nextOp;
+    m_op = opId;
+    m_mode = mode;
+    m_resultMessage.clear();
+    m_resultOk = false;
+    const quint64 generation = m_generation;
+    const QString accountId = m_accountId;
+    const std::shared_ptr<StoreUnlockBackend> backend = m_backend;
+    QPointer<StoreUnlockController> self(this);
+    Q_EMIT stateChanged();
+
+    QThreadPool::globalInstance()->start(
+        [self, backend, opId, generation, accountId, mode,
+         oldPassphrase = std::move(oldPassphrase),
+         newPassphrase = std::move(newPassphrase)]() mutable {
+            QString error;
+            bool ok = false;
+            if (mode == QLatin1String("enroll"))
+                ok = backend->enroll(newPassphrase, &error);
+            else if (mode == QLatin1String("unlock"))
+                ok = backend->unlock(newPassphrase, &error);
+            else
+                ok = backend->changePassphrase(oldPassphrase, newPassphrase,
+                                               &error);
+            scrub(oldPassphrase);
+            scrub(newPassphrase);
+            QMetaObject::invokeMethod(
+                QCoreApplication::instance(),
+                [self, opId, generation, accountId, mode, ok,
+                 error = std::move(error)]() mutable {
+                    if (!self)
+                        return;
+                    self->finishOperation(opId, generation, accountId, mode,
+                                          ok, error);
+                    scrub(error);
+                },
+                Qt::QueuedConnection);
+        });
+    return true;
+}
+
+void StoreUnlockController::finishOperation(quint64 opId, quint64 generation,
+                                            const QString &accountId,
+                                            const QString &mode, bool ok,
+                                            const QString &error)
+{
+    if (opId == 0 || opId != m_op || generation != m_generation
+        || accountId != m_accountId)
+        return;
+    m_op = 0;
+    m_mode.clear();
+    refreshCachedState();
+    setResult(ok, describe(ok ? QString()
+                              : (error.isEmpty()
+                                     ? QStringLiteral("failed")
+                                     : error),
+                           mode));
+    qCInfo(lcStoreUnlock) << "operation finished mode=" << mode
+                          << "ok=" << ok;
+    Q_EMIT finished(ok, mode);
+}
+
+void StoreUnlockController::cancel()
+{
+    if (!busy())
+        return;
+    const QString mode = m_mode;
+    ++m_generation;
+    m_op = 0;
+    m_mode.clear();
+    setResult(false, describe(QStringLiteral("cancelled"), mode));
+    qCInfo(lcStoreUnlock) << "operation cancelled mode=" << mode;
+}
+
+void StoreUnlockController::clearResult()
+{
+    if (m_resultMessage.isEmpty() && !m_resultOk)
+        return;
+    m_resultMessage.clear();
+    m_resultOk = false;
+    Q_EMIT stateChanged();
+}
+
+void StoreUnlockController::setResult(bool ok, const QString &message)
+{
+    m_resultOk = ok;
+    m_resultMessage = message;
+    Q_EMIT stateChanged();
+}
+
+QString StoreUnlockController::describe(const QString &category,
+                                        const QString &mode)
+{
+    if (category.isEmpty()) {
+        if (mode == QLatin1String("enroll"))
+            return tr("A passphrase now protects this account's local secrets.");
+        if (mode == QLatin1String("change"))
+            return tr("The passphrase was changed. The new one is required "
+                      "from the next start.");
+        return tr("The passphrase vault is unlocked.");
+    }
+    if (category == QLatin1String("empty"))
+        return tr("Enter the passphrase.");
+    if (category == QLatin1String("mismatch"))
+        return tr("The passphrases do not match.");
+    if (category == QLatin1String("too_short"))
+        return tr("Use at least %1 characters.")
+            .arg(RoomKeyExportController::kMinimumLength);
+    if (category == QLatin1String("too_weak"))
+        return tr("This passphrase is too weak. Use at least 12 characters, "
+                  "or 10 that mix upper and lower case, digits or symbols.");
+    if (category == QLatin1String("cancelled"))
+        return tr("Cancelled. Nothing was changed by this attempt.");
+    if (category == QLatin1String("unavailable"))
+        return tr("Passphrase storage is not available in this build. Your "
+                  "system credential store remains unchanged.");
+    if (category == QLatin1String("no_account"))
+        return tr("Sign in before using a passphrase for local storage.");
+    if (category == QLatin1String("vault exists")
+        || category.contains(QStringLiteral("already exists")))
+        return tr("This account already has a passphrase vault. Unlock it, "
+                  "or change its passphrase instead.");
+    if (category == QLatin1String("wrong-passphrase")
+        || category.contains(QStringLiteral("incorrect"))
+        || category.contains(QStringLiteral("could not be opened"))
+        || category.contains(QStringLiteral("no vault"))
+        || category.contains(QStringLiteral("does not"))
+        || category.contains(QStringLiteral("invalid")))
+        return tr("That passphrase does not open this account's vault. "
+                  "Nothing was changed; try again.");
+    if (category.contains(QStringLiteral("locked")))
+        return tr("The vault is locked. Unlock it with its passphrase first.");
+    return tr("The passphrase operation failed. Nothing was changed; you "
+              "can try again.");
+}

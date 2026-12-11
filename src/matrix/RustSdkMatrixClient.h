@@ -205,6 +205,8 @@ public:
     void beginSsoLogin(const QString &homeserver, const QString &idpId) override;
     void cancelSsoLogin() override;
     bool isLoggedIn() const override { return m_loggedIn; }
+    void setStoreMaintenance(bool on) { m_storeMaintenance = on; }
+    bool storeMaintenance() const { return m_storeMaintenance; }
     QString currentUserId() const override { return m_userId; }
     quint64 sessionGeneration() const override { return m_handleGeneration; }
     QString homeserverUrl() const override { return m_homeserver; }
@@ -949,6 +951,8 @@ public:
                        int timeoutClass = 0) override;
     quint64 fetchMxcThumbnail(const QString &mxc, int width, int height) override;
     void cancelMediaFetch(quint64 opId) override;
+    MediaEvictionReport evictEventMedia(const QString &roomId,
+                                        const QString &eventId) override;
     qint64 maxUploadSize() const override { return m_maxUploadSize; }
 
 Q_SIGNALS:
@@ -1068,6 +1072,7 @@ private:
 
     void refuseSend(const char *op);
     void refuseUntilTimelineReady(const char *op);
+    bool refuseIfStoreMaintenance();
     void setState(ConnectionState state);
     void setInitialSyncDone(bool done);
     void clearLocalState();
@@ -1080,6 +1085,7 @@ private:
     bool ensureRustHandleForStorePath(const QString &storePath,
                                       const QString &slug);
     void applyStoreProtection(const QString &slug);
+    void applySearchStoreKey(const QString &slug, const QString &storePath);
     void applyMediaStoreKey(const QString &slug);
     bool applyNetworkRoute(const QString &slug);
     void refreshMediaKeepState();
@@ -1372,7 +1378,8 @@ private:
     bool emitRedactionSignal(quint64 accountGeneration, const QString &roomId,
                              const QString &eventId);
     void clearRecentRedactions();
-    void handleEventDecrypted(const QJsonObject &event);
+    void handleEventDecrypted(const QJsonObject &event,
+                              quint64 accountGeneration);
     void emitDiffNotificationFacts(quint64 accountGeneration,
                                    const QString &roomId,
                                    const QString &threadRootId,
@@ -1477,6 +1484,7 @@ private:
     bool m_restoredOffline = false;
     QString m_mediaKeyOutcome;
     bool m_storeProtectionRequested = false;
+    bool m_storeMaintenance = false;
     bool m_networkRouteActive = false;
     QString m_mediaKeepState;
     bool m_ownIdentityKeyMismatchLogged = false;
@@ -1528,6 +1536,7 @@ private:
     QHash<QString, QList<TimelineEvent>> m_timelines;
     matrix::notification_producer::BoundedIdMap m_forwardedEditIds{512};
     matrix::notification_producer::BoundedIdMap m_undecryptableSeen{4096};
+    matrix::notification_producer::BoundedIdMap m_redactedEvents{4096};
     matrix::notification_producer::BoundedIdMap m_fetchedUtds{4096};
     matrix::notification_producer::BoundedIdMap m_highlightsNotified{1024};
     matrix::notification_producer::HighlightGapTracker m_highlightGaps;

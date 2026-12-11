@@ -1,130 +1,91 @@
-//! Journalled generation migration: one marker pointer activates, cleanup is explicit.
-//! Failpoint returns simulate a crashed process; restart state is re-read from disk.
+//! The migration journal: one durable record routing every coordinated
+//! store to a single generation. The journal phase at or past Activated is
+//! the commit point; the marker's `active_generation` is reconciled to it.
 #![allow(dead_code)]
 
 use std::fs;
-use std::io::{self, Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
-use crate::storecrypt::{
-    parse_marker, plan_open, valid_generation, DiskState, KeyCustody, MarkerState, OpenPlan,
-    ProtectionMarker, Refuse, StoreKind, MARKER_FILE,
-};
+use crate::storecrypt::{StoreKind, StoreMode};
 
 pub(crate) const JOURNAL_FILE: &str = "lightning-store-migration.json";
-const JOURNAL_VERSION: u32 = 1;
-const LOCK_DIR: &str = "lightning-store-migration.lockd";
+pub(crate) const JOURNAL_VERSION: u32 = 1;
+pub(crate) const GENERATIONS_DIR: &str = "generations";
+pub(crate) const LEGACY_GENERATION: &str = "gen-1";
+
+const MAX_JOURNAL_BYTES: usize = 64 * 1024;
+const MAX_OPERATION_BYTES: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum Phase {
-    #[serde(rename = "planned")]
     Planned,
-    #[serde(rename = "copied")]
     Copied,
-    #[serde(rename = "verified")]
     Verified,
-    #[serde(rename = "activated")]
     Activated,
-    #[serde(rename = "cleanup-pending")]
     CleanupPending,
-    #[serde(rename = "complete")]
+    Complete,
+}
+
+impl Phase {
+    fn name(self) -> &'static str {
+        match self {
+            Phase::Planned => "planned",
+            Phase::Copied => "copied",
+            Phase::Verified => "verified",
+            Phase::Activated => "activated",
+            Phase::CleanupPending => "cleanup_pending",
+            Phase::Complete => "complete",
+        }
+    }
+
+    fn from_name(name: &str) -> Option<Self> {
+        [
+            Phase::Planned,
+            Phase::Copied,
+            Phase::Verified,
+            Phase::Activated,
+            Phase::CleanupPending,
+            Phase::Complete,
+        ]
+        .into_iter()
+        .find(|phase| phase.name() == name)
+    }
+
+    fn activates(self) -> bool {
+        self >= Phase::Activated
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Event {
+    Copied,
+    Verified,
+    RecordKeyFingerprint(String),
+    Activated,
+    CleanupPending,
     Complete,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum FailPoint {
-    AfterKeySave,
-    AfterProviderPointer,
-    AfterJournalPlanned,
-    AfterCopy,
-    AfterJournalCopied,
-    AfterVerify,
-    AfterJournalVerified,
-    AfterActivation,
-    AfterJournalActivated,
-    AfterJournalCleanupPending,
-    DuringCleanup,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum CopyFault {
-    DiskFull,
-    PermissionDenied,
-}
-
-#[derive(Clone, Copy, Default)]
-pub(crate) struct Faults {
-    pub at: Option<FailPoint>,
-    pub copy: Option<CopyFault>,
-}
-
-#[derive(Debug)]
-pub(crate) enum Error {
-    Injected(FailPoint),
-    CopyFault(CopyFault),
-    Contended,
-    InvalidGeneration(String),
-    InvalidField,
-    JournalMalformed,
+pub(crate) enum Refuse {
+    MalformedJournal,
     UnsupportedVersion,
-    JournalExists,
-    NoJournal,
-    Symlink(PathBuf),
-    UnexpectedType(PathBuf),
-    StaleDestination(PathBuf),
-    NotActive { generation: String, active: String },
-    KeyRefused(StoreKind),
-    VerifyMismatch(PathBuf),
-    RollbackForbidden,
-    ConfirmationMismatch,
-    CleanupNotReady(Option<Phase>),
-    Marker(Refuse),
-    Io(io::Error),
-}
-
-impl PartialEq for Error {
-    fn eq(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Error::Io(a), Error::Io(b)) => a.kind() == b.kind(),
-            (Error::Injected(a), Error::Injected(b)) => a == b,
-            (Error::CopyFault(a), Error::CopyFault(b)) => a == b,
-            (Error::Contended, Error::Contended)
-            | (Error::InvalidField, Error::InvalidField)
-            | (Error::JournalMalformed, Error::JournalMalformed)
-            | (Error::UnsupportedVersion, Error::UnsupportedVersion)
-            | (Error::JournalExists, Error::JournalExists)
-            | (Error::NoJournal, Error::NoJournal)
-            | (Error::RollbackForbidden, Error::RollbackForbidden)
-            | (Error::ConfirmationMismatch, Error::ConfirmationMismatch) => true,
-            (Error::InvalidGeneration(a), Error::InvalidGeneration(b)) => a == b,
-            (Error::Symlink(a), Error::Symlink(b)) => a == b,
-            (Error::UnexpectedType(a), Error::UnexpectedType(b)) => a == b,
-            (Error::StaleDestination(a), Error::StaleDestination(b)) => a == b,
-            (
-                Error::NotActive { generation: ga, active: aa },
-                Error::NotActive { generation: gb, active: ab },
-            ) => ga == gb && aa == ab,
-            (Error::KeyRefused(a), Error::KeyRefused(b)) => a == b,
-            (Error::VerifyMismatch(a), Error::VerifyMismatch(b)) => a == b,
-            (Error::CleanupNotReady(a), Error::CleanupNotReady(b)) => a == b,
-            (Error::Marker(a), Error::Marker(b)) => a == b,
-            _ => false,
-        }
-    }
-}
-
-impl From<io::Error> for Error {
-    fn from(error: io::Error) -> Self {
-        Error::Io(error)
-    }
-}
-
-impl From<Refuse> for Error {
-    fn from(refuse: Refuse) -> Self {
-        Error::Marker(refuse)
-    }
+    InvalidField,
+    InvalidGeneration,
+    StaleOperation,
+    MalformedTransition,
+    MissingKeyRecord,
+    InconsistentRouting,
+    Io,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,887 +93,1616 @@ impl From<Refuse> for Error {
 pub(crate) struct Journal {
     pub version: u32,
     pub account_record_id: String,
-    pub old_generation: String,
-    pub new_generation: String,
+    pub operation_id: String,
+    pub from_generation: String,
+    pub to_generation: String,
     pub phase: Phase,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_record_fingerprint: Option<String>,
 }
 
 impl Journal {
-    fn new(marker: &ProtectionMarker, new_generation: &str, phase: Phase) -> Self {
-        Journal {
+    pub(crate) fn begin(
+        account_record_id: &str,
+        operation_id: &str,
+        from_generation: &str,
+        to_generation: &str,
+    ) -> Result<Self, Refuse> {
+        let journal = Journal {
             version: JOURNAL_VERSION,
-            account_record_id: marker.account_record_id.clone(),
-            old_generation: marker.active_generation.clone(),
-            new_generation: new_generation.to_owned(),
-            phase,
-        }
+            account_record_id: account_record_id.to_owned(),
+            operation_id: operation_id.to_owned(),
+            from_generation: from_generation.to_owned(),
+            to_generation: to_generation.to_owned(),
+            phase: Phase::Planned,
+            key_record_fingerprint: None,
+        };
+        journal.validate()?;
+        Ok(journal)
     }
 
-    fn with_phase(&self, phase: Phase) -> Journal {
-        Journal { phase, ..self.clone() }
+    pub(crate) fn validate(&self) -> Result<(), Refuse> {
+        if self.version != JOURNAL_VERSION {
+            return Err(Refuse::UnsupportedVersion);
+        }
+        if !storecrypt::valid_account_id(&self.account_record_id) || !valid_operation(&self.operation_id) {
+            return Err(Refuse::InvalidField);
+        }
+        if !storecrypt::valid_generation(&self.from_generation)
+            || !storecrypt::valid_generation(&self.to_generation)
+            || self.from_generation == self.to_generation
+        {
+            return Err(Refuse::InvalidGeneration);
+        }
+        if let Some(fingerprint) = &self.key_record_fingerprint {
+            if !storecrypt::valid_key_id(fingerprint) {
+                return Err(Refuse::InvalidField);
+            }
+        }
+        if self.phase.activates() && self.key_record_fingerprint.is_none() {
+            return Err(Refuse::MissingKeyRecord);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn apply(&mut self, operation_id: &str, event: Event) -> Result<Phase, Refuse> {
+        if operation_id != self.operation_id {
+            return Err(Refuse::StaleOperation);
+        }
+        self.validate()?;
+        match event {
+            Event::RecordKeyFingerprint(fingerprint) => {
+                if self.phase.activates() || !storecrypt::valid_key_id(&fingerprint) {
+                    return Err(Refuse::MalformedTransition);
+                }
+                self.key_record_fingerprint = Some(fingerprint);
+            }
+            Event::Copied if self.phase == Phase::Planned => self.phase = Phase::Copied,
+            Event::Verified if self.phase == Phase::Copied => self.phase = Phase::Verified,
+            Event::Activated if self.phase == Phase::Verified => {
+                if self.key_record_fingerprint.is_none() {
+                    return Err(Refuse::MissingKeyRecord);
+                }
+                self.phase = Phase::Activated;
+            }
+            Event::CleanupPending if self.phase == Phase::Activated => {
+                self.phase = Phase::CleanupPending
+            }
+            Event::Complete if self.phase == Phase::CleanupPending => self.phase = Phase::Complete,
+            _ => return Err(Refuse::MalformedTransition),
+        }
+        self.validate()?;
+        Ok(self.phase)
+    }
+
+    fn to_json(&self) -> Result<Vec<u8>, Refuse> {
+        serde_json::to_vec_pretty(self).map_err(|_| Refuse::MalformedJournal)
     }
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawJournal {
+    version: u32,
+    account_record_id: String,
+    operation_id: String,
+    from_generation: String,
+    to_generation: String,
+    phase: String,
+    #[serde(default)]
+    key_record_fingerprint: Option<String>,
+}
+
+pub(crate) fn parse_journal(bytes: &[u8]) -> Result<Journal, Refuse> {
+    if bytes.is_empty() || bytes.len() > MAX_JOURNAL_BYTES {
+        return Err(Refuse::MalformedJournal);
+    }
+    let raw: RawJournal = serde_json::from_slice(bytes).map_err(|_| Refuse::MalformedJournal)?;
+    if raw.version != JOURNAL_VERSION {
+        return Err(Refuse::UnsupportedVersion);
+    }
+    let phase = Phase::from_name(&raw.phase).ok_or(Refuse::MalformedJournal)?;
+    let journal = Journal {
+        version: raw.version,
+        account_record_id: raw.account_record_id,
+        operation_id: raw.operation_id,
+        from_generation: raw.from_generation,
+        to_generation: raw.to_generation,
+        phase,
+        key_record_fingerprint: raw.key_record_fingerprint,
+    };
+    journal.validate()?;
+    Ok(journal)
+}
+
+fn valid_operation(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= MAX_OPERATION_BYTES
+        && id != "."
+        && id != ".."
+        && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
+
+pub(crate) fn generation_dir(root: &Path, generation: &str) -> Result<PathBuf, Refuse> {
+    if !storecrypt::valid_generation(generation) {
+        return Err(Refuse::InvalidGeneration);
+    }
+    if generation == LEGACY_GENERATION {
+        return Ok(root.to_path_buf());
+    }
+    Ok(root.join(GENERATIONS_DIR).join(generation))
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Recovery {
-    pub active_generation: String,
-    pub phase: Option<Phase>,
-    pub may_run: Vec<String>,
-    pub retired_generation: Option<String>,
-    pub discardable_generation: Option<String>,
-    pub cleanup_remaining: Vec<String>,
+pub(crate) enum Restart {
+    Authoritative { generation: String },
+    CleanupPending { generation: String, retired: String },
+}
+
+pub(crate) fn restart_action(
+    journal: Option<&Journal>,
+    marker_generation: &str,
+) -> Result<Restart, Refuse> {
+    if !storecrypt::valid_generation(marker_generation) {
+        return Err(Refuse::InvalidGeneration);
+    }
+    let Some(journal) = journal else {
+        return Ok(Restart::Authoritative { generation: marker_generation.to_owned() });
+    };
+    journal.validate()?;
+    if journal.phase.activates() {
+        if marker_generation != journal.from_generation
+            && marker_generation != journal.to_generation
+        {
+            return Err(Refuse::InconsistentRouting);
+        }
+        return Ok(if journal.phase == Phase::CleanupPending {
+            Restart::CleanupPending {
+                generation: journal.to_generation.clone(),
+                retired: journal.from_generation.clone(),
+            }
+        } else {
+            Restart::Authoritative { generation: journal.to_generation.clone() }
+        });
+    }
+    if marker_generation != journal.from_generation {
+        return Err(Refuse::InconsistentRouting);
+    }
+    Ok(Restart::Authoritative { generation: journal.from_generation.clone() })
+}
+
+pub(crate) fn load_journal(root: &Path) -> Result<Option<Journal>, Refuse> {
+    let path = root.join(JOURNAL_FILE);
+    match fs::read(&path) {
+        Ok(bytes) => Ok(Some(parse_journal(&bytes)?)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err(Refuse::Io),
+    }
+}
+
+fn atomic_write(root: &Path, name: &str, bytes: &[u8]) -> Result<(), Refuse> {
+    let tmp = root.join(format!("{name}.tmp"));
+    {
+        let mut file = fs::File::create(&tmp).map_err(|_| Refuse::Io)?;
+        file.write_all(bytes).map_err(|_| Refuse::Io)?;
+        file.sync_all().map_err(|_| Refuse::Io)?;
+    }
+    fs::rename(&tmp, root.join(name)).map_err(|_| Refuse::Io)?;
+    let parent = fs::File::open(root).map_err(|_| Refuse::Io)?;
+    parent.sync_all().map_err(|_| Refuse::Io)
+}
+
+pub(crate) fn write_journal(root: &Path, journal: &Journal) -> Result<(), Refuse> {
+    journal.validate()?;
+    atomic_write(root, JOURNAL_FILE, &journal.to_json()?)
+}
+
+fn switch_marker(
+    root: &Path,
+    journal: &Journal,
+    report: &CopyReport,
+    connection_keys: &BTreeMap<StoreKind, [u8; 32]>,
+    media_key: Option<&[u8; 32]>,
+) -> Result<(), Refuse> {
+    let marker_path = root.join(storecrypt::MARKER_FILE);
+    let mut marker = match fs::read(&marker_path) {
+        Ok(bytes) => storecrypt::parse_marker(&bytes)?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => storecrypt::ProtectionMarker {
+            account_record_id: journal.account_record_id.clone(),
+            active_generation: journal.from_generation.clone(),
+            layout_version: storecrypt::MARKER_VERSION,
+            stores: BTreeMap::new(),
+        },
+        Err(_) => return Err(Refuse::Io),
+    };
+    if marker.account_record_id != journal.account_record_id {
+        return Err(Refuse::InconsistentRouting);
+    }
+    let mut stores = BTreeMap::new();
+    for item in &report.items {
+        let Some(kind) = item.kind else { continue };
+        let key_id = match item.mode {
+            StoreMode::SqlcipherV4V1 => {
+                let key = connection_keys.get(&kind).ok_or(Refuse::MissingKeyRecord)?;
+                crate::mediastore::store_key_id(kind, key)
+            }
+            StoreMode::SdkValuesV1 if kind == StoreKind::Media => match media_key {
+                Some(key) => crate::mediastore::key_id(key),
+                None => continue,
+            },
+            StoreMode::Plain => continue,
+            StoreMode::SdkValuesV1 => continue,
+        };
+        stores.insert(
+            kind.name().to_owned(),
+            storecrypt::StoreRecord { mode: item.mode, key_id: Some(key_id) },
+        );
+    }
+    marker.active_generation = journal.to_generation.clone();
+    marker.stores = stores;
+    let json = marker.to_json_pretty().map_err(|_| Refuse::MalformedJournal)?;
+    atomic_write(root, storecrypt::MARKER_FILE, json.as_bytes())?;
+    let destination = generation_dir(root, &journal.to_generation)
+        .map_err(|_| Refuse::InconsistentRouting)?;
+    if destination != root && destination.is_dir() {
+        atomic_write(&destination, storecrypt::MARKER_FILE, json.as_bytes())?;
+    }
+    Ok(())
+}
+
+pub(crate) fn activate(
+    root: &Path,
+    journal: &mut Journal,
+    operation_id: &str,
+    report: &CopyReport,
+    connection_keys: &BTreeMap<StoreKind, [u8; 32]>,
+    media_key: Option<&[u8; 32]>,
+) -> Result<Phase, Refuse> {
+    journal.apply(operation_id, Event::Activated)?;
+    write_journal(root, journal)?;
+    switch_marker(root, journal, report, connection_keys, media_key)?;
+    let destination = generation_dir(root, &journal.to_generation)
+        .map_err(|_| Refuse::InconsistentRouting)?;
+    if destination != root && destination.is_dir() {
+        atomic_write(&destination, JOURNAL_FILE, &journal.to_json()?)?;
+    }
+    Ok(journal.phase)
+}
+
+pub(crate) fn reconcile_marker(
+    root: &Path,
+    journal: &Journal,
+    report: &CopyReport,
+    connection_keys: &BTreeMap<StoreKind, [u8; 32]>,
+    media_key: Option<&[u8; 32]>,
+) -> Result<bool, Refuse> {
+    journal.validate()?;
+    if !journal.phase.activates() {
+        return Ok(false);
+    }
+    let marker_generation = match fs::read(root.join(storecrypt::MARKER_FILE)) {
+        Ok(bytes) => Some(storecrypt::parse_marker(&bytes)?.active_generation),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => return Err(Refuse::Io),
+    };
+    let destination = generation_dir(root, &journal.to_generation)
+        .map_err(|_| Refuse::InconsistentRouting)?;
+    let destination_generation = if destination != root && destination.is_dir() {
+        match fs::read(destination.join(storecrypt::MARKER_FILE)) {
+            Ok(bytes) => Some(storecrypt::parse_marker(&bytes)?.active_generation),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(_) => return Err(Refuse::Io),
+        }
+    } else {
+        None
+    };
+    if marker_generation.as_deref() == Some(journal.to_generation.as_str())
+        && destination_generation.as_deref() == Some(journal.to_generation.as_str())
+    {
+        return Ok(false);
+    }
+    switch_marker(root, journal, report, connection_keys, media_key)?;
+    if destination != root && destination.is_dir() {
+        atomic_write(&destination, JOURNAL_FILE, &journal.to_json()?)?;
+    }
+    Ok(true)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CleanupOutcome {
+    Removed,
+    Partial,
+    NoOp,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct CleanupReport {
-    pub confirmed_generation: String,
-    pub was_present: bool,
+    pub outcome: CleanupOutcome,
     pub removed: Vec<String>,
     pub remaining: Vec<String>,
-    pub complete: bool,
 }
 
-pub(crate) struct LockGuard {
-    dir: PathBuf,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CleanupRefuse {
+    StaleOperation,
+    WrongPhase,
+    UnsafeTarget,
+    Journal(Refuse),
 }
 
-impl Drop for LockGuard {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
-    }
-}
-
-pub(crate) fn try_lock(root: &Path) -> Result<LockGuard, Error> {
-    let dir = root.join(LOCK_DIR);
-    match fs::create_dir(&dir) {
-        Ok(()) => Ok(LockGuard { dir }),
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Err(Error::Contended),
-        Err(error) => Err(Error::Io(error)),
-    }
-}
-
-fn check(faults: Faults, point: FailPoint) -> Result<(), Error> {
-    if faults.at == Some(point) {
-        Err(Error::Injected(point))
-    } else {
-        Ok(())
-    }
-}
-
-#[cfg(unix)]
-fn sync_dir(path: &Path) -> Result<(), Error> {
-    fs::File::open(path)?.sync_all()?;
-    Ok(())
-}
-
-#[cfg(not(unix))]
-fn sync_dir(_path: &Path) -> Result<(), Error> {
-    Ok(())
-}
-
-fn sync_file(path: &Path) -> Result<(), Error> {
-    fs::File::open(path)?.sync_all()?;
-    Ok(())
-}
-
-fn write_atomic(root: &Path, name: &str, bytes: &[u8]) -> Result<(), Error> {
-    let tmp = root.join(format!("{name}.tmp-{}", std::process::id()));
-    {
-        let mut file = fs::File::create(&tmp)?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-    }
-    #[cfg(windows)]
-    let _ = fs::remove_file(root.join(name));
-    fs::rename(&tmp, root.join(name))?;
-    sync_dir(root)
-}
-
-fn read_marker(root: &Path) -> Result<ProtectionMarker, Error> {
-    let bytes = fs::read(root.join(MARKER_FILE))?;
-    Ok(parse_marker(&bytes)?)
-}
-
-fn write_marker(root: &Path, marker: &ProtectionMarker) -> Result<(), Error> {
-    let text = marker.to_json_pretty()?;
-    write_atomic(root, MARKER_FILE, text.as_bytes())
-}
-
-fn write_journal(root: &Path, journal: &Journal) -> Result<(), Error> {
-    let text = serde_json::to_string_pretty(journal)
-        .map_err(|error| Error::Io(io::Error::new(io::ErrorKind::InvalidData, error)))?;
-    write_atomic(root, JOURNAL_FILE, text.as_bytes())
-}
-
-fn read_journal(root: &Path) -> Result<Option<Journal>, Error> {
-    let bytes = match fs::read(root.join(JOURNAL_FILE)) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(Error::Io(error)),
-    };
-    let journal: Journal =
-        serde_json::from_slice(&bytes).map_err(|_| Error::JournalMalformed)?;
-    if journal.version != JOURNAL_VERSION {
-        return Err(Error::UnsupportedVersion);
-    }
-    if journal.account_record_id.is_empty()
-        || journal.account_record_id.chars().any(char::is_control)
-        || !valid_generation(&journal.old_generation)
-        || !valid_generation(&journal.new_generation)
-        || journal.old_generation == journal.new_generation
-    {
-        return Err(Error::InvalidField);
-    }
-    Ok(Some(journal))
-}
-
-fn effective_phase(marker: &ProtectionMarker, journal: &Journal) -> Phase {
-    if marker.active_generation == journal.new_generation && journal.phase < Phase::Activated {
-        Phase::Activated
-    } else {
-        journal.phase
-    }
-}
-
-fn inventory_paths(dir: &Path) -> Result<Vec<String>, Error> {
-    fn walk(base: &Path, dir: &Path, out: &mut Vec<String>) -> Result<(), Error> {
-        let mut entries: Vec<PathBuf> =
-            fs::read_dir(dir)?.map(|entry| Ok(entry?.path())).collect::<Result<_, Error>>()?;
-        entries.sort();
-        for path in entries {
-            let kind = path.symlink_metadata()?.file_type();
-            if kind.is_symlink() {
-                return Err(Error::Symlink(path));
-            }
-            let relative = path
-                .strip_prefix(base)
-                .map_err(|_| Error::InvalidField)?
-                .to_string_lossy()
-                .replace('\\', "/");
-            if kind.is_dir() {
-                walk(base, &path, out)?;
-            } else if kind.is_file() {
-                out.push(relative);
-            } else {
-                return Err(Error::UnexpectedType(path));
-            }
-        }
-        Ok(())
-    }
-    if !dir.exists() {
-        return Ok(Vec::new());
-    }
-    let mut out = Vec::new();
-    walk(dir, dir, &mut out)?;
-    out.sort();
-    Ok(out)
-}
-
-fn bytes_equal(first: &Path, second: &Path) -> Result<bool, Error> {
-    let mut a = fs::File::open(first)?;
-    let mut b = fs::File::open(second)?;
-    let mut buf_a = [0u8; 8192];
-    let mut buf_b = [0u8; 8192];
-    loop {
-        let read_a = a.read(&mut buf_a)?;
-        let read_b = b.read(&mut buf_b)?;
-        if read_a != read_b || buf_a[..read_a] != buf_b[..read_b] {
-            return Ok(false);
-        }
-        if read_a == 0 {
-            return Ok(true);
-        }
-    }
-}
-
-fn verify_inventory(source: &Path, destination: &Path) -> Result<(), Error> {
-    let expected = inventory_paths(source)?;
-    if expected != inventory_paths(destination)? {
-        return Err(Error::VerifyMismatch(destination.to_path_buf()));
-    }
-    for relative in expected {
-        if !bytes_equal(&source.join(&relative), &destination.join(&relative))? {
-            return Err(Error::VerifyMismatch(destination.join(&relative)));
-        }
-    }
-    Ok(())
-}
-
-fn copy_tree(source: &Path, destination: &Path, faults: Faults) -> Result<(), Error> {
-    fn copy_into(source: &Path, destination: &Path, faults: Faults) -> Result<(), Error> {
-        fs::create_dir_all(destination)?;
-        let mut entries: Vec<PathBuf> =
-            fs::read_dir(source)?.map(|entry| Ok(entry?.path())).collect::<Result<_, Error>>()?;
-        entries.sort();
-        for path in entries {
-            let kind = path.symlink_metadata()?.file_type();
-            if kind.is_symlink() {
-                return Err(Error::Symlink(path));
-            }
-            let target = destination.join(path.file_name().expect("entry name"));
-            if kind.is_dir() {
-                copy_into(&path, &target, faults)?;
-                sync_dir(&target)?;
-            } else if kind.is_file() {
-                if let Some(fault) = faults.copy {
-                    fs::write(&target, b"partial")?;
-                    sync_file(&target)?;
-                    return Err(Error::CopyFault(fault));
-                }
-                fs::copy(&path, &target)?;
-                sync_file(&target)?;
-            } else {
-                return Err(Error::UnexpectedType(path));
-            }
-        }
-        Ok(())
-    }
-    copy_into(source, destination, faults)?;
-    sync_dir(destination)
-}
-
-fn preflight_keys(
-    marker: &ProtectionMarker,
-    custody: &dyn Fn(StoreKind) -> KeyCustody,
-) -> Result<(), Error> {
-    for kind in StoreKind::ALL {
-        if marker.record(kind).is_none() {
-            continue;
-        }
-        match plan_open(MarkerState::Present(marker), kind, &custody(kind), DiskState::Database) {
-            OpenPlan::OpenPlain | OpenPlan::OpenSdkKeyed | OpenPlan::OpenFileKeyed => {}
-            _ => return Err(Error::KeyRefused(kind)),
-        }
-    }
-    Ok(())
-}
-
-pub(crate) fn run_migration<K, P>(
-    root: &Path,
-    new_generation: &str,
-    faults: Faults,
-    custody: &dyn Fn(StoreKind) -> KeyCustody,
-    mut key_save: K,
-    mut provider_pointer: P,
-) -> Result<Phase, Error>
-where
-    K: FnMut(&Path) -> Result<(), Error>,
-    P: FnMut(&Path) -> Result<(), Error>,
-{
-    if !valid_generation(new_generation) {
-        return Err(Error::InvalidGeneration(new_generation.to_owned()));
-    }
-    let _lock = try_lock(root)?;
-    let marker = read_marker(root)?;
-    let old_generation = marker.active_generation.clone();
-    if new_generation == old_generation {
-        return Err(Error::InvalidGeneration(new_generation.to_owned()));
-    }
-    if read_journal(root)?.is_some() {
-        return Err(Error::JournalExists);
-    }
-    preflight_keys(&marker, custody)?;
-    let source = root.join(&old_generation);
-    let destination = root.join(new_generation);
-    let _ = inventory_paths(&source)?;
-    if source.symlink_metadata().is_err() {
-        return Err(Error::StaleDestination(source));
-    }
-    if destination.symlink_metadata().is_ok() {
-        return Err(Error::StaleDestination(destination));
-    }
-
-    key_save(root)?;
-    check(faults, FailPoint::AfterKeySave)?;
-    provider_pointer(root)?;
-    check(faults, FailPoint::AfterProviderPointer)?;
-
-    let journal = Journal::new(&marker, new_generation, Phase::Planned);
-    write_journal(root, &journal)?;
-    check(faults, FailPoint::AfterJournalPlanned)?;
-
-    copy_tree(&source, &destination, faults)?;
-    check(faults, FailPoint::AfterCopy)?;
-    write_journal(root, &journal.with_phase(Phase::Copied))?;
-    check(faults, FailPoint::AfterJournalCopied)?;
-
-    verify_inventory(&source, &destination)?;
-    check(faults, FailPoint::AfterVerify)?;
-    write_journal(root, &journal.with_phase(Phase::Verified))?;
-    check(faults, FailPoint::AfterJournalVerified)?;
-
-    let mut activated = marker.clone();
-    activated.active_generation = new_generation.to_owned();
-    write_marker(root, &activated)?;
-    check(faults, FailPoint::AfterActivation)?;
-
-    write_journal(root, &journal.with_phase(Phase::Activated))?;
-    check(faults, FailPoint::AfterJournalActivated)?;
-    write_journal(root, &journal.with_phase(Phase::CleanupPending))?;
-    check(faults, FailPoint::AfterJournalCleanupPending)?;
-    Ok(Phase::CleanupPending)
-}
-
-pub(crate) fn classify(root: &Path) -> Result<Recovery, Error> {
-    let marker = read_marker(root)?;
-    let active = marker.active_generation.clone();
-    let may_run = vec![active.clone()];
-    let Some(journal) = read_journal(root)? else {
-        return Ok(Recovery {
-            active_generation: active,
-            phase: None,
-            may_run,
-            retired_generation: None,
-            discardable_generation: None,
-            cleanup_remaining: Vec::new(),
-        });
-    };
-    if journal.account_record_id != marker.account_record_id {
-        return Err(Error::InvalidField);
-    }
-    let phase = effective_phase(&marker, &journal);
-    let renamed_to_new = active == journal.new_generation && phase >= Phase::Activated;
-    let still_on_old = active == journal.old_generation && phase < Phase::Activated;
-    let cleanup_remaining = if renamed_to_new {
-        inventory_paths(&root.join(&journal.old_generation))?
-    } else {
-        Vec::new()
-    };
-    Ok(Recovery {
-        active_generation: active,
-        phase: Some(phase),
-        may_run,
-        retired_generation: renamed_to_new.then(|| journal.old_generation.clone()),
-        discardable_generation: still_on_old.then(|| journal.new_generation.clone()),
-        cleanup_remaining,
-    })
-}
-
-pub(crate) fn assert_may_open(root: &Path, generation: &str) -> Result<(), Error> {
-    if !valid_generation(generation) {
-        return Err(Error::InvalidGeneration(generation.to_owned()));
-    }
-    let marker = read_marker(root)?;
-    if marker.active_generation == generation {
-        Ok(())
-    } else {
-        Err(Error::NotActive {
-            generation: generation.to_owned(),
-            active: marker.active_generation,
-        })
-    }
-}
-
-pub(crate) fn rollback_unactivated(root: &Path) -> Result<(), Error> {
-    let _lock = try_lock(root)?;
-    let marker = read_marker(root)?;
-    let journal = read_journal(root)?.ok_or(Error::NoJournal)?;
-    if effective_phase(&marker, &journal) >= Phase::Activated
-        || marker.active_generation != journal.old_generation
-    {
-        return Err(Error::RollbackForbidden);
-    }
-    let destination = root.join(&journal.new_generation);
-    if destination.symlink_metadata().is_ok() {
-        if destination.symlink_metadata()?.file_type().is_symlink() {
-            return Err(Error::Symlink(destination));
-        }
-        fs::remove_dir_all(&destination)?;
-    }
-    fs::remove_file(root.join(JOURNAL_FILE))?;
-    sync_dir(root)
+fn safe_rel(rel: &str) -> bool {
+    !rel.is_empty()
+        && !rel.starts_with('/')
+        && !rel.split('/').any(|part| part == ".." || part == ".")
+        && !rel.contains('\\')
 }
 
 pub(crate) fn cleanup_retired(
     root: &Path,
-    confirmation: &str,
-    faults: Faults,
-) -> Result<CleanupReport, Error> {
-    let _lock = try_lock(root)?;
-    let marker = read_marker(root)?;
-    let journal = read_journal(root)?.ok_or(Error::NoJournal)?;
-    let phase = effective_phase(&marker, &journal);
-    if phase < Phase::Activated || marker.active_generation != journal.new_generation {
-        return Err(Error::CleanupNotReady(Some(phase)));
+    journal: &mut Journal,
+    operation_id: &str,
+    inventory_rels: &[String],
+) -> Result<CleanupReport, CleanupRefuse> {
+    if operation_id != journal.operation_id {
+        return Err(CleanupRefuse::StaleOperation);
     }
-    if confirmation != journal.old_generation {
-        return Err(Error::ConfirmationMismatch);
+    journal.validate().map_err(CleanupRefuse::Journal)?;
+    if journal.from_generation == journal.to_generation {
+        return Err(CleanupRefuse::UnsafeTarget);
     }
-    let target = root.join(&journal.old_generation);
-    let present = match target.symlink_metadata() {
-        Ok(metadata) if metadata.file_type().is_symlink() => {
-            return Err(Error::Symlink(target));
-        }
-        Ok(_) => true,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => false,
-        Err(error) => return Err(Error::Io(error)),
-    };
-    if !present {
-        write_journal(root, &journal.with_phase(Phase::Complete))?;
+    if journal.phase == Phase::Complete {
         return Ok(CleanupReport {
-            confirmed_generation: confirmation.to_owned(),
-            was_present: false,
+            outcome: CleanupOutcome::NoOp,
             removed: Vec::new(),
             remaining: Vec::new(),
-            complete: true,
         });
     }
-    let mut removed = Vec::new();
-    let mut entries: Vec<PathBuf> =
-        fs::read_dir(&target)?.map(|entry| Ok(entry?.path())).collect::<Result<_, Error>>()?;
-    entries.sort();
-    for path in &entries {
-        let kind = path.symlink_metadata()?.file_type();
-        if kind.is_symlink() {
-            return Err(Error::Symlink(path.clone()));
+    if !journal.phase.activates() {
+        return Err(CleanupRefuse::WrongPhase);
+    }
+    let mut targets: Vec<PathBuf> = Vec::new();
+    let mut labels: Vec<String> = Vec::new();
+    if journal.from_generation == LEGACY_GENERATION {
+        for rel in inventory_rels {
+            if !safe_rel(rel) || rel == storecrypt::MARKER_FILE || rel == JOURNAL_FILE {
+                return Err(CleanupRefuse::UnsafeTarget);
+            }
+            for suffix in ["", "-wal", "-shm", "-journal"] {
+                let candidate = root.join(format!("{rel}{suffix}"));
+                if candidate.symlink_metadata().is_ok() {
+                    targets.push(candidate);
+                    labels.push(format!("{rel}{suffix}"));
+                }
+            }
         }
-        let name = path
-            .file_name()
-            .expect("entry name")
-            .to_string_lossy()
-            .into_owned();
-        if kind.is_dir() {
-            fs::remove_dir_all(path)?;
-        } else {
-            fs::remove_file(path)?;
+    } else {
+        let dir = generation_dir(root, &journal.from_generation)
+            .map_err(|_| CleanupRefuse::UnsafeTarget)?;
+        if dir == root {
+            return Err(CleanupRefuse::UnsafeTarget);
         }
-        removed.push(name);
-        if faults.at == Some(FailPoint::DuringCleanup) {
-            return Err(Error::Injected(FailPoint::DuringCleanup));
+        let mut stack = vec![dir];
+        while let Some(current) = stack.pop() {
+            for entry in fs::read_dir(&current).map_err(|_| CleanupRefuse::UnsafeTarget)? {
+                let entry = entry.map_err(|_| CleanupRefuse::UnsafeTarget)?;
+                let path = entry.path();
+                let metadata = fs::symlink_metadata(&path)
+                    .map_err(|_| CleanupRefuse::UnsafeTarget)?;
+                if metadata.file_type().is_symlink() {
+                    return Err(CleanupRefuse::UnsafeTarget);
+                }
+                if metadata.is_dir() {
+                    stack.push(path);
+                } else {
+                    labels.push(
+                        path.strip_prefix(root)
+                            .map(|rel| rel.to_string_lossy().into_owned())
+                            .unwrap_or_default(),
+                    );
+                    targets.push(path);
+                }
+            }
         }
     }
-    fs::remove_dir(&target)?;
-    sync_dir(root)?;
-    write_journal(root, &journal.with_phase(Phase::Complete))?;
-    Ok(CleanupReport {
-        confirmed_generation: confirmation.to_owned(),
-        was_present: true,
-        removed,
-        remaining: Vec::new(),
-        complete: true,
+    let mut removed = Vec::new();
+    let mut remaining = Vec::new();
+    for (target, label) in targets.into_iter().zip(labels) {
+        match fs::remove_file(&target) {
+            Ok(()) => removed.push(label),
+            Err(_) => remaining.push(label),
+        }
+    }
+    let outcome = if !remaining.is_empty() {
+        CleanupOutcome::Partial
+    } else if removed.is_empty() {
+        CleanupOutcome::NoOp
+    } else {
+        CleanupOutcome::Removed
+    };
+    if outcome == CleanupOutcome::Partial {
+        if journal.phase == Phase::Activated {
+            journal.apply(operation_id, Event::CleanupPending).map_err(CleanupRefuse::Journal)?;
+            write_journal(root, journal).map_err(CleanupRefuse::Journal)?;
+        }
+        return Ok(CleanupReport { outcome, removed, remaining });
+    }
+    if journal.phase == Phase::Activated {
+        journal.apply(operation_id, Event::CleanupPending).map_err(CleanupRefuse::Journal)?;
+    }
+    journal.apply(operation_id, Event::Complete).map_err(CleanupRefuse::Journal)?;
+    write_journal(root, journal).map_err(CleanupRefuse::Journal)?;
+    Ok(CleanupReport { outcome, removed, remaining })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WorkKind {
+    Send,
+    Upload,
+    Export,
+    Call,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RefuseWork {
+    Maintenance,
+    LiveCall,
+    AlreadyMaintenance,
+    NotMaintenance,
+}
+
+#[derive(Default)]
+pub(crate) struct MaintenanceAdmission {
+    maintenance: bool,
+    in_flight: Vec<(WorkKind, String)>,
+}
+
+impl MaintenanceAdmission {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    pub(crate) fn maintenance(&self) -> bool {
+        self.maintenance
+    }
+
+    pub(crate) fn active_call(&self) -> bool {
+        self.in_flight.iter().any(|(kind, _)| *kind == WorkKind::Call)
+    }
+
+    pub(crate) fn begin(&mut self) -> Result<(), RefuseWork> {
+        if self.maintenance {
+            return Err(RefuseWork::AlreadyMaintenance);
+        }
+        if self.active_call() {
+            return Err(RefuseWork::LiveCall);
+        }
+        self.maintenance = true;
+        Ok(())
+    }
+
+    pub(crate) fn admit(&mut self, kind: WorkKind, token: &str) -> Result<(), RefuseWork> {
+        if self.maintenance {
+            return Err(RefuseWork::Maintenance);
+        }
+        self.in_flight.push((kind, token.to_owned()));
+        Ok(())
+    }
+
+    pub(crate) fn settle(&mut self, kind: WorkKind, token: &str) -> bool {
+        let Some(position) = self
+            .in_flight
+            .iter()
+            .position(|(known_kind, known_token)| *known_kind == kind && known_token == token)
+        else {
+            return false;
+        };
+        self.in_flight.remove(position);
+        true
+    }
+
+    pub(crate) fn unsettled(&self) -> &[(WorkKind, String)] {
+        &self.in_flight
+    }
+
+    pub(crate) fn abort(&mut self) -> bool {
+        let was = self.maintenance;
+        self.maintenance = false;
+        was
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum QuiesceRefuse {
+    NotMaintenance,
+    Unsettled,
+    TimedOutNotClosed,
+    ReserveRefused(u64),
+    InvalidPath,
+}
+
+pub(crate) fn quiesce_and_reserve(
+    admission: &mut MaintenanceAdmission,
+    store_path: &Path,
+    owner_serial: u64,
+    probes: &[Arc<crate::storeclose::StoreProbe>],
+    budget: Duration,
+) -> Result<crate::storeclose::Reservation, QuiesceRefuse> {
+    if !admission.maintenance() {
+        return Err(QuiesceRefuse::NotMaintenance);
+    }
+    if !admission.unsettled().is_empty() {
+        return Err(QuiesceRefuse::Unsettled);
+    }
+    let released =
+        crate::storeclose::wait_released(probes, budget, crate::storeclose::RuntimeShutdown::Completed);
+    if !released.closed {
+        admission.abort();
+        return Err(QuiesceRefuse::TimedOutNotClosed);
+    }
+    let id = crate::storeclose::path_id(store_path).map_err(|_| {
+        admission.abort();
+        QuiesceRefuse::InvalidPath
+    })?;
+    crate::storeclose::reserve(id, owner_serial).map_err(|holder| {
+        admission.abort();
+        QuiesceRefuse::ReserveRefused(holder)
     })
+}
+
+const STATE_DB: &str = "matrix-sdk-state.sqlite3";
+const CRYPTO_DB: &str = "matrix-sdk-crypto.sqlite3";
+const MEDIA_DB: &str = "matrix-sdk-media.sqlite3";
+const EVENT_CACHE_DB: &str = "matrix-sdk-event-cache.sqlite3";
+const SEARCH_DB: &str = "lightning-search.sqlite3";
+const MEDIA_FILES_DIR: &str = "lightning-media-files";
+const SIDECAR_SUFFIXES: [&str; 3] = ["-wal", "-shm", "-journal"];
+const SPACE_MARGIN: u64 = 4 * 1024 * 1024;
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum CopyRefuse {
+    UnknownOwnership(String),
+    AmbiguousPlacement(String),
+    UnclosedSource(String),
+    DestinationExists,
+    MissingKey(StoreKind),
+    SourceMissing,
+    Adapter(String),
+    Io,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CopiedItem {
+    pub rel: String,
+    pub kind: Option<StoreKind>,
+    pub mode: StoreMode,
+    pub bytes: u64,
+    pub sha256: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CopyReport {
+    pub items: Vec<CopiedItem>,
+    pub skipped: Vec<String>,
+    pub required_bytes: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CopyHow {
+    Encrypted(StoreKind),
+    Bytes(Option<StoreKind>),
+    Skip(&'static str),
+}
+
+fn classify(rel: &str, name: &str) -> Result<CopyHow, CopyRefuse> {
+    for (db, kind) in [
+        (STATE_DB, StoreKind::State),
+        (CRYPTO_DB, StoreKind::Crypto),
+        (EVENT_CACHE_DB, StoreKind::EventCache),
+        (SEARCH_DB, StoreKind::Search),
+    ] {
+        if name == db {
+            return Ok(CopyHow::Encrypted(kind));
+        }
+    }
+    if name == MEDIA_DB {
+        return Ok(CopyHow::Bytes(Some(StoreKind::Media)));
+    }
+    if let Some(base) = SIDECAR_SUFFIXES.iter().find_map(|suffix| name.strip_suffix(suffix)) {
+        if [STATE_DB, CRYPTO_DB, EVENT_CACHE_DB, SEARCH_DB, MEDIA_DB].contains(&base) {
+            return Ok(CopyHow::Skip("sidecar"));
+        }
+    }
+    if rel.starts_with(&format!("{MEDIA_FILES_DIR}/"))
+        || rel.contains(&format!("/{MEDIA_FILES_DIR}/"))
+    {
+        if name.ends_with(".media") {
+            return Ok(CopyHow::Bytes(None));
+        }
+        if name.ends_with(".partial") {
+            return Ok(CopyHow::Skip("partial"));
+        }
+        return Err(CopyRefuse::UnknownOwnership(rel.to_owned()));
+    }
+    if matches!(
+        name,
+        "lightning-store-protection.json"
+            | "lightning-store-migration.json"
+            | "lightning-store-layout"
+            | "lightning-search-rebuild.json"
+            | "CACHEDIR.TAG"
+    ) {
+        return Ok(CopyHow::Skip("root-record"));
+    }
+    Err(CopyRefuse::UnknownOwnership(rel.to_owned()))
+}
+
+struct PlannedItem {
+    rel: String,
+    source: PathBuf,
+    how: CopyHow,
+    source_bytes: u64,
+}
+
+fn inventory(root: &Path) -> Result<Vec<PlannedItem>, CopyRefuse> {
+    if !root.is_dir() {
+        return Err(CopyRefuse::SourceMissing);
+    }
+    let mut items = Vec::new();
+    let mut kinds: Vec<(StoreKind, String)> = Vec::new();
+    let mut stack: Vec<(PathBuf, String)> = vec![(root.to_path_buf(), String::new())];
+    while let Some((dir, prefix)) = stack.pop() {
+        let entries = fs::read_dir(&dir).map_err(|_| CopyRefuse::Io)?;
+        let mut entries: Vec<_> = entries.collect::<Result<_, _>>().map_err(|_| CopyRefuse::Io)?;
+        entries.sort_by_key(|entry| entry.file_name());
+        for entry in entries {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let rel = if prefix.is_empty() { name.clone() } else { format!("{prefix}/{name}") };
+            let path = entry.path();
+            let metadata = fs::symlink_metadata(&path).map_err(|_| CopyRefuse::Io)?;
+            if metadata.file_type().is_symlink() {
+                let _ = metadata;
+                return Err(CopyRefuse::UnknownOwnership(rel));
+            }
+            if metadata.is_dir() {
+                if rel == GENERATIONS_DIR {
+                    continue;
+                }
+                if rel == MEDIA_FILES_DIR
+                    || rel == "cache"
+                    || rel.ends_with(&format!("/{MEDIA_FILES_DIR}"))
+                    || prefix == MEDIA_FILES_DIR
+                    || prefix.ends_with(&format!("/{MEDIA_FILES_DIR}"))
+                {
+                    stack.push((path, rel));
+                    continue;
+                }
+                return Err(CopyRefuse::UnknownOwnership(rel));
+            }
+            if !metadata.is_file() {
+                return Err(CopyRefuse::UnknownOwnership(rel));
+            }
+            let how = classify(&rel, &name)?;
+            let base = SIDECAR_SUFFIXES
+                .iter()
+                .find_map(|suffix| name.strip_suffix(suffix).map(|base| (base, suffix)))
+                .filter(|(base, _)| {
+                    [STATE_DB, CRYPTO_DB, EVENT_CACHE_DB, SEARCH_DB, MEDIA_DB].contains(base)
+                });
+            if let Some((_, suffix)) = base {
+                if metadata.len() > 0 && *suffix != "-shm" {
+                    return Err(CopyRefuse::UnclosedSource(rel));
+                }
+                if metadata.len() > 0 {
+                    return Err(CopyRefuse::UnclosedSource(rel));
+                }
+            }
+            if let CopyHow::Encrypted(kind) | CopyHow::Bytes(Some(kind)) = how {
+                if let Some((_, seen)) = kinds.iter().find(|(seen_kind, _)| *seen_kind == kind) {
+                    let _ = seen;
+                    return Err(CopyRefuse::AmbiguousPlacement(rel));
+                }
+                kinds.push((kind, rel.clone()));
+            }
+            items.push(PlannedItem {
+                rel,
+                source: path,
+                how,
+                source_bytes: metadata.len(),
+            });
+        }
+    }
+    items.sort_by(|a, b| a.rel.cmp(&b.rel));
+    Ok(items)
+}
+
+fn digest_file(path: &Path) -> Result<(u64, String), CopyRefuse> {
+    let bytes = fs::read(path).map_err(|_| CopyRefuse::Io)?;
+    let digest = Sha256::digest(&bytes);
+    Ok((
+        bytes.len() as u64,
+        digest.iter().map(|byte| format!("{byte:02x}")).collect(),
+    ))
+}
+
+fn sync_file(path: &Path) -> Result<(), CopyRefuse> {
+    fs::File::open(path).and_then(|file| file.sync_all()).map_err(|_| CopyRefuse::Io)
+}
+
+pub(crate) fn required_bytes(items: &[PlannedItem]) -> u64 {
+    let source: u64 = items
+        .iter()
+        .filter(|item| !matches!(item.how, CopyHow::Skip(_)))
+        .map(|item| item.source_bytes)
+        .sum();
+    source + source / 10 + SPACE_MARGIN
+}
+
+pub(crate) fn copy_generation(
+    source_root: &Path,
+    to_generation: &str,
+    encrypted_keys: &BTreeMap<StoreKind, [u8; 32]>,
+    expected_modes: &BTreeMap<StoreKind, StoreMode>,
+) -> Result<CopyReport, CopyRefuse> {
+    let destination_root = generation_dir(source_root, to_generation)
+        .map_err(|_| CopyRefuse::UnknownOwnership(to_generation.to_owned()))?;
+    if to_generation == LEGACY_GENERATION {
+        return Err(CopyRefuse::UnknownOwnership(to_generation.to_owned()));
+    }
+    if fs::symlink_metadata(&destination_root).is_ok() {
+        return Err(CopyRefuse::DestinationExists);
+    }
+    let items = inventory(source_root)?;
+    for item in &items {
+        if let CopyHow::Encrypted(kind) = item.how {
+            if !encrypted_keys.contains_key(&kind) {
+                return Err(CopyRefuse::MissingKey(kind));
+            }
+        }
+    }
+    let generations_dir = source_root.join(GENERATIONS_DIR);
+    let made_generations = !generations_dir.exists();
+    if made_generations {
+        fs::create_dir(&generations_dir).map_err(|_| CopyRefuse::Io)?;
+    }
+    if fs::symlink_metadata(&destination_root).is_ok() {
+        return Err(CopyRefuse::DestinationExists);
+    }
+    if let Err(error) = fs::create_dir(&destination_root) {
+        if error.kind() == std::io::ErrorKind::AlreadyExists {
+            return Err(CopyRefuse::DestinationExists);
+        }
+        return Err(CopyRefuse::Io);
+    }
+    let result = copy_items(
+        source_root,
+        &destination_root,
+        &items,
+        encrypted_keys,
+        expected_modes,
+    );
+    if result.is_err() {
+        let _ = fs::remove_dir_all(&destination_root);
+        if made_generations {
+            let _ = fs::remove_dir(&generations_dir);
+        }
+    }
+    result
+}
+
+fn copy_items(
+    source_root: &Path,
+    destination_root: &Path,
+    items: &[PlannedItem],
+    encrypted_keys: &BTreeMap<StoreKind, [u8; 32]>,
+    expected_modes: &BTreeMap<StoreKind, StoreMode>,
+) -> Result<CopyReport, CopyRefuse> {
+    let mut report = CopyReport {
+        items: Vec::new(),
+        skipped: Vec::new(),
+        required_bytes: required_bytes(items),
+    };
+    for item in items {
+        let destination = destination_root.join(&item.rel);
+        match item.how {
+            CopyHow::Skip(_) => report.skipped.push(item.rel.clone()),
+            CopyHow::Encrypted(kind) => {
+                if let Some(parent) = destination.parent() {
+                    fs::create_dir_all(parent).map_err(|_| CopyRefuse::Io)?;
+                }
+                let key = encrypted_keys.get(&kind).copied().ok_or(CopyRefuse::MissingKey(kind))?;
+                matrix_sdk_sqlite::copy_plain_database_to_encrypted(
+                    &item.source,
+                    &destination,
+                    &matrix_sdk_sqlite::ConnectionKey::new(&key),
+                )
+                .map_err(|error| CopyRefuse::Adapter(error.to_string()))?;
+                sync_file(&destination)?;
+                let (bytes, sha256) = digest_file(&destination)?;
+                report.items.push(CopiedItem {
+                    rel: item.rel.clone(),
+                    kind: Some(kind),
+                    mode: expected_modes.get(&kind).copied().unwrap_or(StoreMode::SqlcipherV4V1),
+                    bytes,
+                    sha256,
+                });
+            }
+            CopyHow::Bytes(kind) => {
+                if let Some(parent) = destination.parent() {
+                    fs::create_dir_all(parent).map_err(|_| CopyRefuse::Io)?;
+                }
+                fs::copy(&item.source, &destination).map_err(|_| CopyRefuse::Io)?;
+                sync_file(&destination)?;
+                let (bytes, sha256) = digest_file(&destination)?;
+                let mode = kind
+                    .and_then(|kind| expected_modes.get(&kind).copied())
+                    .unwrap_or(StoreMode::Plain);
+                report.items.push(CopiedItem {
+                    rel: item.rel.clone(),
+                    kind,
+                    mode,
+                    bytes,
+                    sha256,
+                });
+            }
+        }
+        let _ = source_root;
+    }
+    Ok(report)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum VerifyRefuse {
+    MissingFile(String),
+    DigestMismatch(String),
+    AttachmentMismatch(String),
+    PlaintextDestination(String),
+    IntegrityFailed(String),
+    SchemaObjectMismatch(String),
+    SqlcipherUnavailable,
+}
+
+impl VerifyRefuse {
+    pub(crate) fn category(&self) -> &'static str {
+        match self {
+            VerifyRefuse::MissingFile(_) => "missing_file",
+            VerifyRefuse::DigestMismatch(_) => "digest_mismatch",
+            VerifyRefuse::AttachmentMismatch(_) => "attachment_mismatch",
+            VerifyRefuse::PlaintextDestination(_) => "plaintext_destination",
+            VerifyRefuse::IntegrityFailed(_) => "integrity_failed",
+            VerifyRefuse::SchemaObjectMismatch(_) => "schema_object_mismatch",
+            VerifyRefuse::SqlcipherUnavailable => "sqlcipher_unavailable",
+        }
+    }
+}
+
+fn schema_objects(path: &Path, key: Option<&[u8; 32]>) -> Result<i64, VerifyRefuse> {
+    let conn = rusqlite::Connection::open(path)
+        .map_err(|_| VerifyRefuse::IntegrityFailed(path.to_string_lossy().into_owned()))?;
+    if let Some(key) = key {
+        let literal = key.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+        conn.execute_batch(&format!("PRAGMA key = \"x'{literal}'\";"))
+            .map_err(|_| VerifyRefuse::IntegrityFailed(path.to_string_lossy().into_owned()))?;
+    }
+    conn.query_row("SELECT count(*) FROM sqlite_master", [], |row| row.get(0))
+        .map_err(|_| VerifyRefuse::IntegrityFailed(path.to_string_lossy().into_owned()))
+}
+
+pub(crate) fn verify_files(
+    source_root: &Path,
+    destination_root: &Path,
+    report: &CopyReport,
+    encrypted_keys: &BTreeMap<StoreKind, [u8; 32]>,
+) -> Result<(), VerifyRefuse> {
+    for item in &report.items {
+        let destination = destination_root.join(&item.rel);
+        if !destination.is_file() {
+            return Err(VerifyRefuse::MissingFile(item.rel.clone()));
+        }
+        let (bytes, sha256) = digest_file(&destination).map_err(|_| VerifyRefuse::MissingFile(item.rel.clone()))?;
+        if item.kind == Some(StoreKind::Media) || item.kind.is_none() {
+            if sha256 != item.sha256 || bytes != item.bytes {
+                return Err(VerifyRefuse::AttachmentMismatch(item.rel.clone()));
+            }
+            continue;
+        }
+        if sha256 != item.sha256 || bytes != item.bytes {
+            return Err(VerifyRefuse::DigestMismatch(item.rel.clone()));
+        }
+        let Some(kind) = item.kind else { continue };
+        if !cfg!(feature = "sqlcipher") {
+            return Err(VerifyRefuse::SqlcipherUnavailable);
+        }
+        let header = fs::read(&destination).unwrap_or_default();
+        if header.starts_with(b"SQLite format 3\0") {
+            return Err(VerifyRefuse::PlaintextDestination(item.rel.clone()));
+        }
+        let Some(key) = encrypted_keys.get(&kind) else {
+            return Err(VerifyRefuse::IntegrityFailed(item.rel.clone()));
+        };
+        let source = source_root.join(&item.rel);
+        let expected = schema_objects(&source, None)
+            .map_err(|_| VerifyRefuse::SchemaObjectMismatch(item.rel.clone()))?;
+        let conn = rusqlite::Connection::open(&destination)
+            .map_err(|_| VerifyRefuse::IntegrityFailed(item.rel.clone()))?;
+        let literal = key.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+        conn.execute_batch(&format!("PRAGMA key = \"x'{literal}'\";"))
+            .map_err(|_| VerifyRefuse::IntegrityFailed(item.rel.clone()))?;
+        let integrity: String = conn
+            .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+            .map_err(|_| VerifyRefuse::IntegrityFailed(item.rel.clone()))?;
+        if integrity != "ok" {
+            return Err(VerifyRefuse::IntegrityFailed(item.rel.clone()));
+        }
+        let actual: i64 = conn
+            .query_row("SELECT count(*) FROM sqlite_master", [], |row| row.get(0))
+            .map_err(|_| VerifyRefuse::IntegrityFailed(item.rel.clone()))?;
+        if actual != expected {
+            return Err(VerifyRefuse::SchemaObjectMismatch(item.rel.clone()));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn verify_and_promote(
+    journal: &mut Journal,
+    operation_id: &str,
+    source_root: &Path,
+    destination_root: &Path,
+    report: &CopyReport,
+    encrypted_keys: &BTreeMap<StoreKind, [u8; 32]>,
+) -> Result<Phase, Refuse> {
+    verify_files(source_root, destination_root, report, encrypted_keys)
+        .map_err(|_| Refuse::MalformedTransition)?;
+    journal.apply(operation_id, Event::Verified)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::storecrypt::{StoreMode, StoreRecord};
-    use std::collections::BTreeMap;
-    use std::sync::atomic::{AtomicU64, Ordering};
 
-    const OLD: &str = "gen-old";
-    const NEW: &str = "gen-new";
-    const KEY_A: &str = "00112233445566778899aabbccddeeff";
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    use std::time::{SystemTime, UNIX_EPOCH};
 
-    fn temp_root() -> PathBuf {
-        let serial = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("clock after the epoch")
-            .as_nanos();
-        std::env::temp_dir().join(format!(
-            "lightning-storemigrate-{}-{nanos}-{serial}",
-            std::process::id()
-        ))
+    const FINGERPRINT: &str = "00112233445566778899aabbccddeeff";
+
+    fn scratch(name: &str) -> PathBuf {
+        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let dir = std::env::temp_dir()
+            .join(format!("lightning-storemigrate-{name}-{}-{stamp}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        dir
     }
 
-    fn plain_marker() -> ProtectionMarker {
-        let mut stores = BTreeMap::new();
-        stores.insert(
-            StoreKind::State.name().to_owned(),
-            StoreRecord { mode: StoreMode::Plain, key_id: None },
-        );
-        stores.insert(
-            StoreKind::Crypto.name().to_owned(),
-            StoreRecord { mode: StoreMode::Plain, key_id: None },
-        );
-        ProtectionMarker {
+    fn journal(phase: Phase, fingerprint: Option<&str>) -> Journal {
+        Journal {
+            version: JOURNAL_VERSION,
             account_record_id: "acct-1".to_owned(),
-            active_generation: OLD.to_owned(),
-            layout_version: 1,
-            stores,
+            operation_id: "op-1".to_owned(),
+            from_generation: "gen-1".to_owned(),
+            to_generation: "gen-2".to_owned(),
+            phase,
+            key_record_fingerprint: fingerprint.map(str::to_owned),
         }
-    }
-
-    fn keyed_marker() -> ProtectionMarker {
-        let mut marker = plain_marker();
-        marker.stores.insert(
-            StoreKind::State.name().to_owned(),
-            StoreRecord {
-                mode: StoreMode::SdkValuesV1,
-                key_id: Some(KEY_A.to_owned()),
-            },
-        );
-        marker
-    }
-
-    fn snapshot(dir: &Path) -> BTreeMap<String, Vec<u8>> {
-        let mut out = BTreeMap::new();
-        fn walk(base: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
-            for entry in fs::read_dir(dir).unwrap() {
-                let path = entry.unwrap().path();
-                if path.is_dir() {
-                    walk(base, &path, out);
-                } else {
-                    let relative = path
-                        .strip_prefix(base)
-                        .unwrap()
-                        .to_string_lossy()
-                        .replace('\\', "/");
-                    out.insert(relative, fs::read(&path).unwrap());
-                }
-            }
-        }
-        walk(dir, dir, &mut out);
-        out
-    }
-
-    fn fixture(marker: ProtectionMarker) -> PathBuf {
-        let root = temp_root();
-        let old = root.join(OLD);
-        fs::create_dir_all(old.join("sub")).unwrap();
-        fs::write(old.join("state.db"), b"STATE-1").unwrap();
-        fs::write(old.join("crypto.db"), b"CRYPTO-1").unwrap();
-        fs::write(old.join("queue.log"), b"QUEUE-OLD").unwrap();
-        fs::write(old.join("sub/nested.bin"), b"NESTED").unwrap();
-        fs::write(root.join(MARKER_FILE), marker.to_json_pretty().unwrap()).unwrap();
-        root
-    }
-
-    fn absent_custody(_kind: StoreKind) -> KeyCustody {
-        KeyCustody::AbsentConfirmed
-    }
-
-    fn run_ok(root: &Path) -> Result<Phase, Error> {
-        run_migration(
-            root,
-            NEW,
-            Faults::default(),
-            &absent_custody,
-            |_| Ok(()),
-            |_| Ok(()),
-        )
     }
 
     #[test]
-    fn every_failpoint_restarts_to_exactly_one_active_generation() {
-        let cases: &[(FailPoint, &str, Option<Phase>)] = &[
-            (FailPoint::AfterKeySave, OLD, None),
-            (FailPoint::AfterProviderPointer, OLD, None),
-            (FailPoint::AfterJournalPlanned, OLD, Some(Phase::Planned)),
-            (FailPoint::AfterCopy, OLD, Some(Phase::Planned)),
-            (FailPoint::AfterJournalCopied, OLD, Some(Phase::Copied)),
-            (FailPoint::AfterVerify, OLD, Some(Phase::Copied)),
-            (FailPoint::AfterJournalVerified, OLD, Some(Phase::Verified)),
-            (FailPoint::AfterActivation, NEW, Some(Phase::Activated)),
-            (FailPoint::AfterJournalActivated, NEW, Some(Phase::Activated)),
-            (
-                FailPoint::AfterJournalCleanupPending,
-                NEW,
-                Some(Phase::CleanupPending),
-            ),
-        ];
-        for (point, expected_active, expected_phase) in cases {
-            let root = fixture(plain_marker());
-            let before = snapshot(&root.join(OLD));
-            let result = run_migration(
-                &root,
-                NEW,
-                Faults { at: Some(*point), ..Faults::default() },
-                &absent_custody,
-                |_| Ok(()),
-                |_| Ok(()),
+    fn transitions_are_linear_and_activate_needs_the_key_record() {
+        let mut j = Journal::begin("acct-1", "op-1", "gen-1", "gen-2").unwrap();
+        for event in [Event::Verified, Event::Activated, Event::CleanupPending, Event::Complete] {
+            assert_eq!(j.clone().apply("op-1", event), Err(Refuse::MalformedTransition));
+        }
+        assert_eq!(j.apply("op-1", Event::Copied), Ok(Phase::Copied));
+        assert_eq!(j.apply("op-1", Event::Copied), Err(Refuse::MalformedTransition));
+        assert_eq!(j.apply("op-1", Event::Verified), Ok(Phase::Verified));
+        assert_eq!(j.apply("op-1", Event::Activated), Err(Refuse::MissingKeyRecord));
+        assert_eq!(j.phase, Phase::Verified);
+        assert_eq!(
+            j.apply("op-1", Event::RecordKeyFingerprint(FINGERPRINT.to_owned())),
+            Ok(Phase::Verified)
+        );
+        assert_eq!(j.apply("op-1", Event::Activated), Ok(Phase::Activated));
+        assert_eq!(
+            j.apply("op-1", Event::RecordKeyFingerprint(FINGERPRINT.to_owned())),
+            Err(Refuse::MalformedTransition)
+        );
+        assert_eq!(j.apply("op-1", Event::CleanupPending), Ok(Phase::CleanupPending));
+        assert_eq!(j.apply("op-1", Event::Complete), Ok(Phase::Complete));
+        assert_eq!(j.apply("op-1", Event::Complete), Err(Refuse::MalformedTransition));
+    }
+
+    #[test]
+    fn stale_operation_and_bad_fingerprint_refuse() {
+        let mut j = Journal::begin("acct-1", "op-1", "gen-1", "gen-2").unwrap();
+        assert_eq!(j.apply("op-2", Event::Copied), Err(Refuse::StaleOperation));
+        assert_eq!(j.phase, Phase::Planned);
+        assert_eq!(
+            j.apply("op-1", Event::RecordKeyFingerprint("../secret".to_owned())),
+            Err(Refuse::MalformedTransition)
+        );
+        assert_eq!(j.key_record_fingerprint, None);
+    }
+
+    #[test]
+    fn restart_routing_is_deterministic_around_the_pointer_switch() {
+        for phase in [Phase::Planned, Phase::Copied, Phase::Verified] {
+            let j = journal(phase, Some(FINGERPRINT));
+            assert_eq!(
+                restart_action(Some(&j), "gen-1"),
+                Ok(Restart::Authoritative { generation: "gen-1".to_owned() })
             );
-            assert_eq!(result.unwrap_err(), Error::Injected(*point), "{point:?}");
-            let recovery = classify(&root).unwrap();
-            assert_eq!(recovery.active_generation, *expected_active, "{point:?}");
-            assert_eq!(recovery.phase, *expected_phase, "{point:?}");
-            assert_eq!(recovery.may_run, vec![expected_active.to_owned()], "{point:?}");
-            assert!(assert_may_open(&root, expected_active).is_ok(), "{point:?}");
-            let inactive = if *expected_active == OLD { NEW } else { OLD };
-            assert!(
-                matches!(assert_may_open(&root, inactive), Err(Error::NotActive { .. })),
-                "{point:?} inactive generation must not open"
-            );
-            if *expected_active == OLD {
-                assert_eq!(snapshot(&root.join(OLD)), before, "{point:?} original bytes");
-                assert_eq!(recovery.retired_generation, None, "{point:?}");
-                if expected_phase.is_some() {
-                    assert_eq!(
-                        recovery.discardable_generation.as_deref(),
-                        Some(NEW),
-                        "{point:?}"
-                    );
-                }
-            } else {
+            assert_eq!(restart_action(Some(&j), "gen-2"), Err(Refuse::InconsistentRouting));
+            assert_eq!(restart_action(Some(&j), "gen-9"), Err(Refuse::InconsistentRouting));
+        }
+        for phase in [Phase::Activated, Phase::Complete] {
+            let j = journal(phase, Some(FINGERPRINT));
+            for marker in ["gen-1", "gen-2"] {
                 assert_eq!(
-                    recovery.retired_generation.as_deref(),
-                    Some(OLD),
-                    "{point:?}"
-                );
-                assert!(!recovery.cleanup_remaining.is_empty(), "{point:?}");
-                assert_eq!(snapshot(&root.join(OLD)), before, "{point:?} retained rollback");
-                assert!(
-                    matches!(rollback_unactivated(&root), Err(Error::RollbackForbidden)),
-                    "{point:?} post-activation rollback"
+                    restart_action(Some(&j), marker),
+                    Ok(Restart::Authoritative { generation: "gen-2".to_owned() }),
+                    "phase {phase:?} marker {marker}"
                 );
             }
-            fs::remove_dir_all(&root).unwrap();
+            assert_eq!(restart_action(Some(&j), "gen-9"), Err(Refuse::InconsistentRouting));
         }
-    }
-
-    #[test]
-    fn a_completed_migration_copies_every_byte_and_activates_once() {
-        let root = fixture(plain_marker());
-        let before = snapshot(&root.join(OLD));
-        assert_eq!(run_ok(&root).unwrap(), Phase::CleanupPending);
-        assert_eq!(snapshot(&root.join(NEW)), before);
-        let recovery = classify(&root).unwrap();
-        assert_eq!(recovery.active_generation, NEW);
-        assert_eq!(recovery.may_run, vec![NEW.to_owned()]);
-        assert_eq!(recovery.retired_generation.as_deref(), Some(OLD));
-        assert_eq!(recovery.cleanup_remaining.len(), before.len());
-        fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[test]
-    fn preactivation_copy_faults_leave_the_original_and_allow_a_retry() {
-        for fault in [CopyFault::DiskFull, CopyFault::PermissionDenied] {
-            let root = fixture(plain_marker());
-            let before = snapshot(&root.join(OLD));
-            let result = run_migration(
-                &root,
-                NEW,
-                Faults { copy: Some(fault), ..Faults::default() },
-                &absent_custody,
-                |_| Ok(()),
-                |_| Ok(()),
-            );
-            assert_eq!(result.unwrap_err(), Error::CopyFault(fault), "{fault:?}");
-            assert_eq!(snapshot(&root.join(OLD)), before, "{fault:?}");
-            let recovery = classify(&root).unwrap();
-            assert_eq!(recovery.active_generation, OLD, "{fault:?}");
-            assert_eq!(recovery.phase, Some(Phase::Planned), "{fault:?}");
-            assert_eq!(recovery.discardable_generation.as_deref(), Some(NEW), "{fault:?}");
-            rollback_unactivated(&root).unwrap();
-            assert!(root.join(NEW).symlink_metadata().is_err(), "{fault:?} discarded");
-            assert_eq!(run_ok(&root).unwrap(), Phase::CleanupPending, "{fault:?} retry");
-            assert_eq!(classify(&root).unwrap().active_generation, NEW, "{fault:?}");
-            fs::remove_dir_all(&root).unwrap();
-        }
-    }
-
-    #[test]
-    fn cleanup_needs_the_recorded_confirmation_and_reports_absence_honestly() {
-        let root = fixture(plain_marker());
-        run_ok(&root).unwrap();
-        let before = snapshot(&root.join(OLD));
+        let j = journal(Phase::CleanupPending, Some(FINGERPRINT));
         assert_eq!(
-            cleanup_retired(&root, NEW, Faults::default()).unwrap_err(),
-            Error::ConfirmationMismatch
+            restart_action(Some(&j), "gen-1"),
+            Ok(Restart::CleanupPending {
+                generation: "gen-2".to_owned(),
+                retired: "gen-1".to_owned()
+            })
         );
-        assert_eq!(snapshot(&root.join(OLD)), before);
-        let report = cleanup_retired(&root, OLD, Faults::default()).unwrap();
-        assert!(report.was_present && report.complete);
-        assert_eq!(report.remaining, Vec::<String>::new());
-        assert!(!report.removed.is_empty());
-        assert!(root.join(OLD).symlink_metadata().is_err());
-        assert_eq!(classify(&root).unwrap().phase, Some(Phase::Complete));
-        let again = cleanup_retired(&root, OLD, Faults::default()).unwrap();
-        assert!(!again.was_present && again.removed.is_empty() && again.complete);
-        assert_eq!(classify(&root).unwrap().active_generation, NEW);
-        fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[test]
-    fn a_cleanup_crash_leaves_cleanup_pending_with_the_remaining_inventory() {
-        let root = fixture(plain_marker());
-        run_ok(&root).unwrap();
-        let result = cleanup_retired(
-            &root,
-            OLD,
-            Faults { at: Some(FailPoint::DuringCleanup), ..Faults::default() },
+        assert_eq!(
+            restart_action(None, "gen-1"),
+            Ok(Restart::Authoritative { generation: "gen-1".to_owned() })
         );
-        assert_eq!(result.unwrap_err(), Error::Injected(FailPoint::DuringCleanup));
-        let recovery = classify(&root).unwrap();
-        assert_eq!(recovery.phase, Some(Phase::CleanupPending));
-        assert_eq!(recovery.active_generation, NEW);
-        assert!(!recovery.cleanup_remaining.is_empty());
-        let report = cleanup_retired(&root, OLD, Faults::default()).unwrap();
-        assert!(report.complete);
-        assert_eq!(classify(&root).unwrap().cleanup_remaining, Vec::<String>::new());
-        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(restart_action(None, "../escape"), Err(Refuse::InvalidGeneration));
     }
 
     #[test]
-    fn postactivation_writes_are_never_rolled_back_to_the_stale_generation() {
-        let root = fixture(plain_marker());
-        run_ok(&root).unwrap();
-        fs::write(root.join(NEW).join("state.db"), b"STATE-NEW-WRITE").unwrap();
-        assert_eq!(rollback_unactivated(&root).unwrap_err(), Error::RollbackForbidden);
-        assert_eq!(classify(&root).unwrap().active_generation, NEW);
-        assert_eq!(fs::read(root.join(NEW).join("state.db")).unwrap(), b"STATE-NEW-WRITE");
-        assert!(matches!(
-            assert_may_open(&root, OLD),
-            Err(Error::NotActive { .. })
-        ));
-        fs::remove_dir_all(&root).unwrap();
+    fn generation_dirs_stay_under_the_root() {
+        let root = Path::new("/account");
+        assert_eq!(generation_dir(root, "gen-1"), Ok(root.to_path_buf()));
+        assert_eq!(
+            generation_dir(root, "gen-2"),
+            Ok(root.join("generations").join("gen-2"))
+        );
+        for hostile in ["../escape", "..", ".", "/abs", "gen/2", "gen\\2", "", "gen 2"] {
+            assert_eq!(generation_dir(root, hostile), Err(Refuse::InvalidGeneration), "{hostile:?}");
+        }
     }
 
     #[test]
-    fn locked_corrupt_or_mismatched_keys_abort_before_any_write() {
-        let custodies: Vec<(&str, KeyCustody)> = vec![
-            ("locked", KeyCustody::Locked),
-            ("unreadable", KeyCustody::Unreadable),
-            ("absent", KeyCustody::AbsentConfirmed),
-            ("corrupt", KeyCustody::Corrupt),
-            ("unsupported", KeyCustody::Unsupported),
-            (
-                "mismatched",
-                KeyCustody::Present { key_id: "f".repeat(32) },
-            ),
+    fn malformed_and_future_journals_refuse_without_deleting_anything() {
+        let dir = scratch("refusals");
+        let cases: Vec<Vec<u8>> = vec![
+            b"{".to_vec(),
+            br#"{"version":2,"account_record_id":"a","operation_id":"op","from_generation":"gen-1","to_generation":"gen-2","phase":"planned"}"#.to_vec(),
+            br#"{"version":1,"account_record_id":"a","operation_id":"op","from_generation":"../x","to_generation":"gen-2","phase":"planned"}"#.to_vec(),
+            br#"{"version":1,"account_record_id":"a","operation_id":"op","from_generation":"gen-1","to_generation":"gen-1","phase":"planned"}"#.to_vec(),
+            br#"{"version":1,"account_record_id":"a","operation_id":"op","from_generation":"gen-1","to_generation":"gen-2","phase":"activated"}"#.to_vec(),
+            br#"{"version":1,"account_record_id":"a","operation_id":"op","from_generation":"gen-1","to_generation":"gen-2","phase":"planned","extra":1}"#.to_vec(),
         ];
-        for (label, custody_value) in custodies {
-            let root = fixture(keyed_marker());
-            let before_marker = fs::read(root.join(MARKER_FILE)).unwrap();
-            let before = snapshot(&root.join(OLD));
-            let custody = |kind: StoreKind| {
-                if kind == StoreKind::State {
-                    custody_value.clone()
+        for bytes in &cases {
+            assert!(parse_journal(bytes).is_err(), "{}", String::from_utf8_lossy(bytes));
+        }
+        fs::write(dir.join(JOURNAL_FILE), b"{").unwrap();
+        assert_eq!(load_journal(&dir), Err(Refuse::MalformedJournal));
+        assert!(dir.join(JOURNAL_FILE).exists(), "a refusal must not delete the journal");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_written_journal_round_trips_and_survives_a_restart_read() {
+        let dir = scratch("roundtrip");
+        let mut j = Journal::begin("acct-1", "op-1", "gen-1", "gen-2").unwrap();
+        j.apply("op-1", Event::RecordKeyFingerprint(FINGERPRINT.to_owned())).unwrap();
+        j.apply("op-1", Event::Copied).unwrap();
+        j.apply("op-1", Event::Verified).unwrap();
+        write_journal(&dir, &j).unwrap();
+        assert_eq!(load_journal(&dir), Ok(Some(j)));
+        assert_eq!(load_journal(&dir).unwrap().unwrap().phase, Phase::Verified);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn tree_digest(root: &Path) -> String {
+        fn walk(dir: &Path, base: &Path, out: &mut Vec<(String, Vec<u8>)>) {
+            for entry in fs::read_dir(dir).unwrap() {
+                let entry = entry.unwrap();
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, base, out);
                 } else {
-                    KeyCustody::Present { key_id: KEY_A.to_owned() }
+                    out.push((
+                        path.strip_prefix(base).unwrap().to_string_lossy().into_owned(),
+                        fs::read(&path).unwrap(),
+                    ));
                 }
-            };
-            let result = run_migration(
-                &root,
-                NEW,
-                Faults::default(),
-                &custody,
-                |_| Ok(()),
-                |_| Ok(()),
-            );
-            assert_eq!(
-                result.unwrap_err(),
-                Error::KeyRefused(StoreKind::State),
-                "{label}"
-            );
-            assert_eq!(fs::read(root.join(MARKER_FILE)).unwrap(), before_marker, "{label}");
-            assert_eq!(snapshot(&root.join(OLD)), before, "{label}");
-            assert!(root.join(JOURNAL_FILE).symlink_metadata().is_err(), "{label}");
-            assert!(root.join(NEW).symlink_metadata().is_err(), "{label}");
-            fs::remove_dir_all(&root).unwrap();
+            }
         }
-        let root = fixture(keyed_marker());
-        let custody = |_kind: StoreKind| KeyCustody::Present { key_id: KEY_A.to_owned() };
+        let mut files = Vec::new();
+        walk(root, root, &mut files);
+        files.sort();
+        let mut hasher = Sha256::new();
+        for (rel, bytes) in files {
+            hasher.update(rel.as_bytes());
+            hasher.update(bytes);
+        }
+        hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    fn make_db(path: &Path, sentinel: &[u8]) {
+        let conn = rusqlite::Connection::open(path).unwrap();
+        conn.execute_batch("CREATE TABLE probe(v BLOB); PRAGMA user_version = 3;").unwrap();
+        conn.execute("INSERT INTO probe VALUES(?1)", [sentinel]).unwrap();
+    }
+
+    fn key_hex(key: &[u8; 32]) -> String {
+        format!("x'{}'", key.iter().map(|byte| format!("{byte:02x}")).collect::<String>())
+    }
+
+    #[test]
+    fn a_closed_generation_copies_through_the_adapter_with_source_intact() {
+        if !cfg!(feature = "sqlcipher") {
+            return;
+        }
+        let root = scratch("copy-ok");
+        let sentinel = b"COPY-SENTINEL-a1b2";
+        make_db(&root.join(STATE_DB), sentinel);
+        make_db(&root.join(CRYPTO_DB), sentinel);
+        fs::write(root.join(MEDIA_DB), b"media-value-bytes").unwrap();
+        fs::create_dir_all(root.join(MEDIA_FILES_DIR)).unwrap();
+        fs::write(root.join(MEDIA_FILES_DIR).join("pending.media"), b"pending-attachment").unwrap();
+        fs::write(root.join(storecrypt::MARKER_FILE), b"{}").unwrap();
+        fs::write(root.join("matrix-sdk-state.sqlite3-wal"), b"").unwrap();
+        let before = tree_digest(&root);
+        let mut keys = BTreeMap::new();
+        keys.insert(StoreKind::State, [0x51; 32]);
+        keys.insert(StoreKind::Crypto, [0x52; 32]);
+        let mut modes = BTreeMap::new();
+        modes.insert(StoreKind::Media, StoreMode::SdkValuesV1);
+        let report = copy_generation(&root, "gen-2", &keys, &modes).unwrap();
+
+        let dest = root.join(GENERATIONS_DIR).join("gen-2");
+        let dest_state = fs::read(dest.join(STATE_DB)).unwrap();
+        assert!(!dest_state.starts_with(b"SQLite format 3\0"), "destination kept a plaintext header");
+        assert!(!dest_state.windows(sentinel.len()).any(|w| w == sentinel));
+        let conn = rusqlite::Connection::open(dest.join(STATE_DB)).unwrap();
+        conn.execute_batch(&format!("PRAGMA key = \"{}\";", key_hex(&keys[&StoreKind::State]))).unwrap();
+        let value: Vec<u8> = conn.query_row("SELECT v FROM probe", [], |row| row.get(0)).unwrap();
+        assert_eq!(value, sentinel);
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
+        assert_eq!(version, 3);
+        assert_eq!(fs::read(dest.join(MEDIA_DB)).unwrap(), b"media-value-bytes");
         assert_eq!(
-            run_migration(&root, NEW, Faults::default(), &custody, |_| Ok(()), |_| Ok(()))
-                .unwrap(),
-            Phase::CleanupPending
+            fs::read(dest.join(MEDIA_FILES_DIR).join("pending.media")).unwrap(),
+            b"pending-attachment"
         );
-        fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[test]
-    fn a_failed_key_readback_aborts_before_the_journal() {
-        let root = fixture(plain_marker());
-        let result = run_migration(
-            &root,
-            NEW,
-            Faults::default(),
-            &absent_custody,
-            |_| Err(Error::Io(io::Error::new(io::ErrorKind::InvalidData, "readback"))),
-            |_| Ok(()),
-        );
-        assert!(matches!(result.unwrap_err(), Error::Io(_)));
-        assert!(root.join(JOURNAL_FILE).symlink_metadata().is_err());
-        assert_eq!(classify(&root).unwrap().active_generation, OLD);
-        fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[test]
-    fn a_second_owner_is_contended_without_touching_bytes() {
-        let root = fixture(plain_marker());
-        let before_marker = fs::read(root.join(MARKER_FILE)).unwrap();
-        let before = snapshot(&root.join(OLD));
-        let _guard = try_lock(&root).unwrap();
-        assert_eq!(run_ok(&root).unwrap_err(), Error::Contended);
-        assert_eq!(fs::read(root.join(MARKER_FILE)).unwrap(), before_marker);
-        assert_eq!(snapshot(&root.join(OLD)), before);
-        drop(_guard);
-        assert_eq!(run_ok(&root).unwrap(), Phase::CleanupPending);
-        fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[test]
-    fn a_stale_destination_is_refused_before_copying() {
-        let root = fixture(plain_marker());
-        fs::create_dir_all(root.join(NEW)).unwrap();
-        fs::write(root.join(NEW).join("leftover"), b"LEFTOVER").unwrap();
-        assert!(matches!(
-            run_ok(&root).unwrap_err(),
-            Error::StaleDestination(_)
-        ));
-        assert_eq!(fs::read(root.join(NEW).join("leftover")).unwrap(), b"LEFTOVER");
-        assert_eq!(classify(&root).unwrap().active_generation, OLD);
-        assert!(root.join(JOURNAL_FILE).symlink_metadata().is_err());
-        fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn symlink_substitution_in_source_or_destination_is_refused() {
-        let root = fixture(plain_marker());
-        std::os::unix::fs::symlink("state.db", root.join(OLD).join("link.db")).unwrap();
-        assert!(matches!(run_ok(&root).unwrap_err(), Error::Symlink(_)));
-        assert_eq!(classify(&root).unwrap().active_generation, OLD);
-        assert!(root.join(JOURNAL_FILE).symlink_metadata().is_err());
-        fs::remove_dir_all(&root).unwrap();
-
-        let root = fixture(plain_marker());
-        let elsewhere = temp_root();
-        fs::create_dir_all(&elsewhere).unwrap();
-        fs::write(elsewhere.join("victim"), b"VICTIM").unwrap();
-        std::os::unix::fs::symlink(&elsewhere, root.join(NEW)).unwrap();
-        assert!(matches!(
-            run_ok(&root).unwrap_err(),
-            Error::StaleDestination(_)
-        ));
-        assert_eq!(fs::read(elsewhere.join("victim")).unwrap(), b"VICTIM");
-        assert_eq!(classify(&root).unwrap().active_generation, OLD);
-        fs::remove_dir_all(&root).unwrap();
-        fs::remove_dir_all(&elsewhere).unwrap();
-    }
-
-    #[test]
-    fn a_malformed_journal_refuses_classification_without_touching_the_marker() {
-        let root = fixture(plain_marker());
-        fs::write(root.join(JOURNAL_FILE), b"{not json").unwrap();
-        let before = fs::read(root.join(MARKER_FILE)).unwrap();
-        assert_eq!(classify(&root).unwrap_err(), Error::JournalMalformed);
-        assert_eq!(fs::read(root.join(MARKER_FILE)).unwrap(), before);
-        fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[test]
-    fn a_hostile_new_generation_is_refused_before_any_write() {
-        let root = fixture(plain_marker());
-        for hostile in ["../escape", "a/b", "..", ""] {
-            assert_eq!(
-                run_migration(
-                    &root,
-                    hostile,
-                    Faults::default(),
-                    &absent_custody,
-                    |_| Ok(()),
-                    |_| Ok(()),
-                )
-                .unwrap_err(),
-                Error::InvalidGeneration(hostile.to_owned())
-            );
+        assert!(!dest.join(storecrypt::MARKER_FILE).exists());
+        assert!(report.skipped.iter().any(|rel| rel == storecrypt::MARKER_FILE));
+        for item in &report.items {
+            let (bytes, sha256) = digest_file(&dest.join(&item.rel)).unwrap();
+            assert_eq!((item.bytes, &item.sha256), (bytes, &sha256), "{}", item.rel);
         }
-        assert_eq!(classify(&root).unwrap().active_generation, OLD);
-        assert!(root.join(JOURNAL_FILE).symlink_metadata().is_err());
-        fs::remove_dir_all(&root).unwrap();
+        assert!(report.items.iter().any(|item| item.kind == Some(StoreKind::Media)
+            && item.mode == StoreMode::SdkValuesV1));
+        let after_without_dest = {
+            let copy = scratch("copy-ok-source-view");
+            for entry in fs::read_dir(&root).unwrap() {
+                let entry = entry.unwrap();
+                if entry.file_name() != GENERATIONS_DIR {
+                    let target = copy.join(entry.file_name());
+                    if entry.path().is_dir() {
+                        fs::create_dir_all(&target).unwrap();
+                        for inner in fs::read_dir(entry.path()).unwrap() {
+                            let inner = inner.unwrap();
+                            fs::copy(inner.path(), target.join(inner.file_name())).unwrap();
+                        }
+                    } else {
+                        fs::copy(entry.path(), &target).unwrap();
+                    }
+                }
+            }
+            tree_digest(&copy)
+        };
+        assert_eq!(before, after_without_dest, "the source changed during the copy");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_failed_verification_never_promotes_the_journal() {
+        if !cfg!(feature = "sqlcipher") {
+            return;
+        }
+        let root = scratch("promote-refused");
+        make_db(&root.join(CRYPTO_DB), b"ok");
+        let mut keys = BTreeMap::new();
+        keys.insert(StoreKind::Crypto, [0x52; 32]);
+        let report = copy_generation(&root, "gen-2", &keys, &BTreeMap::new()).unwrap();
+        let dest = root.join(GENERATIONS_DIR).join("gen-2");
+        let mut journal = Journal::begin("acct-1", "op-1", "gen-1", "gen-2").unwrap();
+        journal.apply("op-1", Event::Copied).unwrap();
+        let damaged = dest.join(CRYPTO_DB);
+        let mut bytes = fs::read(&damaged).unwrap();
+        bytes[32] ^= 0xff;
+        fs::write(&damaged, bytes).unwrap();
+        assert!(verify_and_promote(&mut journal, "op-1", &root, &dest, &report, &keys).is_err());
+        assert_eq!(journal.phase, Phase::Copied);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_unclosed_source_and_unknown_files_refuse_before_any_destination() {
+        let root = scratch("copy-refusals");
+        make_db(&root.join(STATE_DB), b"x");
+        fs::write(root.join("matrix-sdk-state.sqlite3-wal"), b"uncheckpointed").unwrap();
+        let before = tree_digest(&root);
+        let mut keys = BTreeMap::new();
+        keys.insert(StoreKind::State, [0x51; 32]);
+        assert_eq!(
+            copy_generation(&root, "gen-2", &keys, &BTreeMap::new()),
+            Err(CopyRefuse::UnclosedSource("matrix-sdk-state.sqlite3-wal".to_owned()))
+        );
+        assert_eq!(tree_digest(&root), before);
+        assert!(!root.join(GENERATIONS_DIR).join("gen-2").exists());
+
+        fs::remove_file(root.join("matrix-sdk-state.sqlite3-wal")).unwrap();
+        fs::write(root.join("mystery.bin"), b"?").unwrap();
+        assert_eq!(
+            copy_generation(&root, "gen-2", &keys, &BTreeMap::new()),
+            Err(CopyRefuse::UnknownOwnership("mystery.bin".to_owned()))
+        );
+        assert!(!root.join(GENERATIONS_DIR).join("gen-2").exists());
+
+        fs::remove_file(root.join("mystery.bin")).unwrap();
+        let mut event_keys = BTreeMap::new();
+        event_keys.insert(StoreKind::EventCache, [0x53; 32]);
+        make_db(&root.join(EVENT_CACHE_DB), b"x");
+        fs::create_dir_all(root.join("cache")).unwrap();
+        make_db(&root.join("cache").join(EVENT_CACHE_DB), b"x");
+        assert_eq!(
+            copy_generation(&root, "gen-2", &event_keys, &BTreeMap::new()),
+            Err(CopyRefuse::AmbiguousPlacement(_))
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_missing_key_and_a_symlinked_destination_refuse_without_writing() {
+        let root = scratch("copy-keys");
+        make_db(&root.join(STATE_DB), b"x");
+        assert_eq!(
+            copy_generation(&root, "gen-2", &BTreeMap::new(), &BTreeMap::new()),
+            Err(CopyRefuse::MissingKey(StoreKind::State))
+        );
+        assert!(!root.join(GENERATIONS_DIR).exists());
+
+        let victim = scratch("copy-victim");
+        fs::write(victim.join("keep.txt"), b"keep").unwrap();
+        fs::create_dir_all(root.join(GENERATIONS_DIR)).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&victim, root.join(GENERATIONS_DIR).join("gen-2")).unwrap();
+        let mut keys = BTreeMap::new();
+        keys.insert(StoreKind::State, [0x51; 32]);
+        assert_eq!(
+            copy_generation(&root, "gen-2", &keys, &BTreeMap::new()),
+            Err(CopyRefuse::DestinationExists)
+        );
+        assert_eq!(fs::read(victim.join("keep.txt")).unwrap(), b"keep");
+        let _ = fs::remove_dir_all(&root);
+        let _ = fs::remove_dir_all(&victim);
+    }
+
+    #[test]
+    fn a_failed_copy_discards_only_its_owned_staging() {
+        if !cfg!(feature = "sqlcipher") {
+            return;
+        }
+        let root = scratch("copy-partial");
+        make_db(&root.join(CRYPTO_DB), b"ok");
+        fs::write(root.join(STATE_DB), b"not a database").unwrap();
+        fs::create_dir_all(root.join(GENERATIONS_DIR)).unwrap();
+        fs::write(root.join(GENERATIONS_DIR).join("keep.txt"), b"keep").unwrap();
+        let source_before: Vec<u8> = fs::read(root.join(STATE_DB)).unwrap();
+        let mut keys = BTreeMap::new();
+        keys.insert(StoreKind::State, [0x51; 32]);
+        keys.insert(StoreKind::Crypto, [0x52; 32]);
+        assert!(copy_generation(&root, "gen-2", &keys, &BTreeMap::new()).is_err());
+        assert!(!root.join(GENERATIONS_DIR).join("gen-2").exists(), "partial staging survives");
+        assert_eq!(fs::read(root.join(GENERATIONS_DIR).join("keep.txt")).unwrap(), b"keep");
+        assert_eq!(fs::read(root.join(STATE_DB)).unwrap(), source_before);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    fn fingerprint_journal(phase: Phase) -> Journal {
+        journal(phase, Some(FINGERPRINT))
+    }
+
+    fn activation_report() -> CopyReport {
+        CopyReport {
+            items: vec![
+                CopiedItem {
+                    rel: STATE_DB.to_owned(),
+                    kind: Some(StoreKind::State),
+                    mode: StoreMode::SqlcipherV4V1,
+                    bytes: 10,
+                    sha256: "0".repeat(64),
+                },
+                CopiedItem {
+                    rel: CRYPTO_DB.to_owned(),
+                    kind: Some(StoreKind::Crypto),
+                    mode: StoreMode::SqlcipherV4V1,
+                    bytes: 10,
+                    sha256: "1".repeat(64),
+                },
+                CopiedItem {
+                    rel: MEDIA_DB.to_owned(),
+                    kind: Some(StoreKind::Media),
+                    mode: StoreMode::SdkValuesV1,
+                    bytes: 5,
+                    sha256: "2".repeat(64),
+                },
+            ],
+            skipped: vec![storecrypt::MARKER_FILE.to_owned()],
+            required_bytes: 0,
+        }
+    }
+
+    #[test]
+    fn activation_switches_the_single_marker_after_the_journal_commit() {
+        let root = scratch("activate");
+        let dest = root.join(GENERATIONS_DIR).join("gen-2");
+        fs::create_dir_all(&dest).unwrap();
+        let old_marker = storecrypt::ProtectionMarker {
+            account_record_id: "acct-1".to_owned(),
+            active_generation: "gen-1".to_owned(),
+            layout_version: storecrypt::MARKER_VERSION,
+            stores: BTreeMap::new(),
+        };
+        fs::write(
+            root.join(storecrypt::MARKER_FILE),
+            old_marker.to_json_pretty().unwrap(),
+        )
+        .unwrap();
+        let mut keys = BTreeMap::new();
+        keys.insert(StoreKind::State, [0x71; 32]);
+        keys.insert(StoreKind::Crypto, [0x72; 32]);
+        let report = activation_report();
+        let mut j = fingerprint_journal(Phase::Verified);
+        assert_eq!(
+            activate(&root, &mut j, "op-1", &report, &keys, Some(&[0x73; 32])),
+            Ok(Phase::Activated)
+        );
+        let marker = storecrypt::parse_marker(
+            &fs::read(root.join(storecrypt::MARKER_FILE)).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(marker.active_generation, "gen-2");
+        assert_eq!(
+            marker.record(StoreKind::State).map(|record| (record.mode, record.key_id.clone())),
+            Some((
+                StoreMode::SqlcipherV4V1,
+                Some(crate::mediastore::store_key_id(StoreKind::State, &[0x71; 32]))
+            ))
+        );
+        assert_eq!(
+            marker.record(StoreKind::Media).map(|record| record.mode),
+            Some(StoreMode::SdkValuesV1)
+        );
+        let dest_marker = storecrypt::parse_marker(
+            &fs::read(dest.join(storecrypt::MARKER_FILE)).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(dest_marker, marker);
+        assert_eq!(load_journal(&dest).unwrap().unwrap().phase, Phase::Activated);
+        assert_eq!(
+            restart_action(Some(&j), "gen-2"),
+            Ok(Restart::Authoritative { generation: "gen-2".to_owned() })
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_crash_after_the_journal_commit_reconciles_the_marker_once() {
+        let root = scratch("activate-crash");
+        let dest = root.join(GENERATIONS_DIR).join("gen-2");
+        fs::create_dir_all(&dest).unwrap();
+        let mut keys = BTreeMap::new();
+        keys.insert(StoreKind::State, [0x71; 32]);
+        keys.insert(StoreKind::Crypto, [0x72; 32]);
+        let report = activation_report();
+        let mut j = fingerprint_journal(Phase::Verified);
+        j.apply("op-1", Event::Activated).unwrap();
+        write_journal(&root, &j).unwrap();
+        assert!(!root.join(storecrypt::MARKER_FILE).exists());
+        assert!(reconcile_marker(&root, &j, &report, &keys, Some(&[0x73; 32])).unwrap());
+        assert!(!reconcile_marker(&root, &j, &report, &keys, Some(&[0x73; 32])).unwrap());
+        let marker = storecrypt::parse_marker(
+            &fs::read(root.join(storecrypt::MARKER_FILE)).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(marker.active_generation, "gen-2");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn cleanup_removes_only_the_inventoried_legacy_files() {
+        let root = scratch("cleanup");
+        let dest = root.join(GENERATIONS_DIR).join("gen-2");
+        fs::create_dir_all(dest.join(MEDIA_FILES_DIR)).unwrap();
+        fs::write(dest.join(STATE_DB), b"new").unwrap();
+        fs::write(root.join(STATE_DB), b"old").unwrap();
+        fs::write(root.join(format!("{STATE_DB}-wal")), b"old-wal").unwrap();
+        let payload_rel = format!("{MEDIA_FILES_DIR}/pending.media");
+        fs::create_dir_all(root.join(MEDIA_FILES_DIR)).unwrap();
+        fs::write(root.join(&payload_rel), b"stale-payload").unwrap();
+        fs::write(root.join(storecrypt::MARKER_FILE), b"{}").unwrap();
+        let mut j = fingerprint_journal(Phase::Activated);
+        write_journal(&root, &j).unwrap();
+        assert_eq!(
+            cleanup_retired(&root, &mut j, "op-999", &[STATE_DB.to_owned()]),
+            Err(CleanupRefuse::StaleOperation)
+        );
+        assert!(root.join(STATE_DB).exists());
+        assert_eq!(
+            cleanup_retired(
+                &root,
+                &mut j,
+                "op-1",
+                &[STATE_DB.to_owned(), storecrypt::MARKER_FILE.to_owned()]
+            ),
+            Err(CleanupRefuse::UnsafeTarget)
+        );
+        let report = cleanup_retired(
+            &root,
+            &mut j,
+            "op-1",
+            &[STATE_DB.to_owned(), payload_rel.clone()],
+        )
+        .unwrap();
+        assert_eq!(report.outcome, CleanupOutcome::Removed);
+        assert_eq!(report.removed.len(), 3);
+        assert!(!root.join(STATE_DB).exists());
+        assert!(root.join(storecrypt::MARKER_FILE).exists());
+        assert_eq!(fs::read(dest.join(STATE_DB)).unwrap(), b"new");
+        assert_eq!(j.phase, Phase::Complete);
+        let again = cleanup_retired(&root, &mut j, "op-1", &[STATE_DB.to_owned()]).unwrap();
+        assert_eq!(again.outcome, CleanupOutcome::NoOp);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_partial_cleanup_stays_pending_with_the_exact_remainder() {
+        let root = scratch("cleanup-partial");
+        fs::write(root.join(STATE_DB), b"old").unwrap();
+        fs::create_dir_all(root.join(format!("{STATE_DB}-wal"))).unwrap();
+        let mut j = fingerprint_journal(Phase::Activated);
+        let report =
+            cleanup_retired(&root, &mut j, "op-1", &[STATE_DB.to_owned()]).unwrap();
+        assert_eq!(report.outcome, CleanupOutcome::Partial);
+        assert_eq!(report.remaining, vec![format!("{STATE_DB}-wal")]);
+        assert_eq!(j.phase, Phase::CleanupPending);
+        assert!(!root.join(STATE_DB).exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_live_call_blocks_maintenance_without_enabling_it() {
+        let mut admission = MaintenanceAdmission::new();
+        admission.admit(WorkKind::Call, "call-1").unwrap();
+        assert_eq!(admission.begin(), Err(RefuseWork::LiveCall));
+        assert!(!admission.maintenance());
+        assert!(admission.settle(WorkKind::Call, "call-1"));
+        admission.begin().unwrap();
+        assert_eq!(admission.admit(WorkKind::Send, "txn-1"), Err(RefuseWork::Maintenance));
+        assert_eq!(admission.begin(), Err(RefuseWork::AlreadyMaintenance));
+    }
+
+    #[test]
+    fn unsettled_work_blocks_quiesce_and_survives_an_aborted_migration() {
+        let mut admission = MaintenanceAdmission::new();
+        admission.admit(WorkKind::Send, "txn-1").unwrap();
+        admission.admit(WorkKind::Upload, "upload-1").unwrap();
+        admission.begin().unwrap();
+        let dir = scratch("quiesce-unsettled");
+        assert_eq!(
+            admission.unsettled(),
+            [(WorkKind::Send, "txn-1".to_owned()), (WorkKind::Upload, "upload-1".to_owned())].as_slice()
+        );
+        assert_eq!(
+            quiesce_and_reserve(&mut admission, &dir, 51, &[], Duration::from_millis(10)),
+            Err(QuiesceRefuse::Unsettled)
+        );
+        assert!(admission.maintenance(), "an unsettled refusal keeps the wait explicit");
+        assert!(admission.abort());
+        admission.admit(WorkKind::Send, "txn-2").unwrap();
+        assert_eq!(admission.unsettled().len(), 3, "queued work stays owned, never discarded");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_stale_settle_cannot_restart_work_during_maintenance() {
+        let mut admission = MaintenanceAdmission::new();
+        admission.admit(WorkKind::Send, "txn-1").unwrap();
+        admission.begin().unwrap();
+        assert!(!admission.settle(WorkKind::Send, "txn-ghost"));
+        assert!(!admission.settle(WorkKind::Upload, "txn-1"));
+        assert_eq!(admission.admit(WorkKind::Send, "txn-2"), Err(RefuseWork::Maintenance));
+        assert!(admission.settle(WorkKind::Send, "txn-1"));
+        assert_eq!(admission.admit(WorkKind::Send, "txn-2"), Err(RefuseWork::Maintenance));
+    }
+
+    #[test]
+    fn quiesce_reserves_only_after_the_last_owner_releases() {
+        let dir = scratch("quiesce-released");
+        let store = Arc::new(());
+        let mut probe = crate::storeclose::StoreProbe::default();
+        probe.store("state", &store);
+        let probes = [Arc::new(probe)];
+        let mut admission = MaintenanceAdmission::new();
+        admission.begin().unwrap();
+        let dropper = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(30));
+            drop(store);
+        });
+        let reservation = quiesce_and_reserve(
+            &mut admission,
+            &dir,
+            61,
+            &probes,
+            Duration::from_secs(5),
+        )
+        .expect("a delayed release inside the budget closes the store");
+        dropper.join().unwrap();
+        let id = crate::storeclose::path_id(&dir).unwrap();
+        assert_eq!(crate::storeclose::reserve(id.clone(), 62).unwrap_err(), 61);
+        drop(reservation);
+        assert!(crate::storeclose::reserve(id, 62).is_ok());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_timed_out_quiesce_restores_admission_and_holds_no_reservation() {
+        let dir = scratch("quiesce-timeout");
+        let store = Arc::new(());
+        let mut probe = crate::storeclose::StoreProbe::default();
+        probe.store("crypto", &store);
+        let probes = [Arc::new(probe)];
+        let mut admission = MaintenanceAdmission::new();
+        admission.admit(WorkKind::Send, "txn-1").unwrap();
+        admission.settle(WorkKind::Send, "txn-1");
+        admission.begin().unwrap();
+        assert_eq!(
+            quiesce_and_reserve(&mut admission, &dir, 71, &probes, Duration::from_millis(20)),
+            Err(QuiesceRefuse::TimedOutNotClosed)
+        );
+        assert!(!admission.maintenance(), "ordinary admission is restored");
+        admission.admit(WorkKind::Send, "txn-2").unwrap();
+        drop(store);
+        assert!(
+            crate::storeclose::reserve(crate::storeclose::path_id(&dir).unwrap(), 72).is_ok(),
+            "no reservation survives a refused quiesce"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_concurrent_second_client_refuses_the_reservation() {
+        let dir = scratch("quiesce-second-client");
+        let id = crate::storeclose::path_id(&dir).unwrap();
+        let first = crate::storeclose::reserve(id.clone(), 81).unwrap();
+        let mut probe = crate::storeclose::StoreProbe::default();
+        probe.hold_reservation(first);
+        let held_store = Arc::new(());
+        probe.store("state", &held_store);
+        crate::storeclose::register(&dir, probe);
+        let mut admission = MaintenanceAdmission::new();
+        admission.begin().unwrap();
+        assert_eq!(
+            quiesce_and_reserve(&mut admission, &dir, 82, &[], Duration::from_millis(10)),
+            Err(QuiesceRefuse::ReserveRefused(81))
+        );
+        assert!(!admission.maintenance());
+        drop(held_store);
+        let _ = fs::remove_dir_all(&dir);
     }
 }

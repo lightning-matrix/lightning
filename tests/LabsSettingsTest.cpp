@@ -666,6 +666,121 @@ private Q_SLOTS:
         QCOMPARE(restarted.workspacesJson(uidN(1)), one);
     }
 
+    void protectFreshStoresIsOffUnlessSwitchedOn()
+    {
+        SettingsManager s;
+        QCOMPARE(s.labsProtectFreshStores(), false);
+        QSettings raw;
+        QVERIFY(!raw.contains(QStringLiteral("labs/protectFreshStores")));
+        raw.setValue(QStringLiteral("labs/protectFreshStores"), QStringLiteral("garbage"));
+        QCOMPARE(s.labsProtectFreshStores(), false);
+        raw.setValue(QStringLiteral("labs/protectFreshStores"), QStringLiteral("true"));
+        QCOMPARE(s.labsProtectFreshStores(), true);
+        raw.setValue(QStringLiteral("labs/protectFreshStores"), QStringLiteral("false"));
+        QCOMPARE(s.labsProtectFreshStores(), false);
+        raw.setValue(QStringLiteral("labs/protectFreshStores"), true);
+        QCOMPARE(s.labsProtectFreshStores(), true);
+        raw.setValue(QStringLiteral("labs/protectFreshStores"), false);
+        QCOMPARE(s.labsProtectFreshStores(), false);
+    }
+
+    void protectFreshStoresSwitchNotifiesOnlyOnARealChange()
+    {
+        SettingsManager s;
+        QSignalSpy on(&s, &SettingsManager::labsProtectFreshStoresChanged);
+        s.setLabsProtectFreshStores(false);
+        QCOMPARE(on.count(), 0);
+        QVERIFY(!QSettings().contains(QStringLiteral("labs/protectFreshStores")));
+        s.setLabsProtectFreshStores(true);
+        s.setLabsProtectFreshStores(true);
+        QCOMPARE(on.count(), 1);
+        QVERIFY(s.labsProtectFreshStores());
+        QCOMPARE(QSettings().value(QStringLiteral("labs/protectFreshStores")).toBool(), true);
+        s.setLabsProtectFreshStores(false);
+        QCOMPARE(on.count(), 2);
+        QVERIFY(!s.labsProtectFreshStores());
+    }
+
+    void protectFreshStoresNeverLeavesTheMachine()
+    {
+        QVERIFY(!find(QStringLiteral("labsProtectFreshStores")));
+        QVERIFY(!names(Sync).contains(QStringLiteral("labsProtectFreshStores")));
+        QVERIFY(!names(Export).contains(QStringLiteral("labsProtectFreshStores")));
+
+        SettingsManager s;
+        s.setLabsProtectFreshStores(true);
+        QVERIFY(!readProperties(&s, Export).contains(QStringLiteral("labsProtectFreshStores")));
+        QVERIFY(!readSettings(&s, Sync).contains(QStringLiteral("labsProtectFreshStores")));
+        s.setLabsProtectFreshStores(false);
+
+        QJsonObject forged;
+        forged.insert(QStringLiteral("format"), QStringLiteral("lightning-settings"));
+        forged.insert(QStringLiteral("version"), 1);
+        forged.insert(QStringLiteral("settings"),
+                      QJsonObject{{QStringLiteral("labsProtectFreshStores"), true}});
+        const ParseResult r = parseDocument(QJsonDocument(forged).toJson());
+        QVERIFY(r.ok);
+        QVERIFY(r.unknown.contains(QStringLiteral("labsProtectFreshStores")));
+        QVERIFY(!r.doc.settings.contains(QStringLiteral("labsProtectFreshStores")));
+        QVERIFY(writeProperties(&s, r.doc.settings).isEmpty());
+        QVERIFY(!s.labsProtectFreshStores());
+    }
+
+    void requestedFlagDoesNotProveProtection()
+    {
+        CountingSecretStore store;
+        SettingsManager s;
+        s.setSecretStore(&store);
+        save(s, uidN(1));
+        save(s, uidN(2));
+        s.setLabsProtectFreshStores(true);
+
+        s.setActiveAccountUserId(uidN(1));
+        QCOMPARE(SettingsManager::computedStoreProtectionStatus(
+                     QStringLiteral("unprotected")),
+                 QStringLiteral("unprotected"));
+        QCOMPARE(SettingsManager::computedStoreProtectionStatus(
+                     QStringLiteral("partial")),
+                 QStringLiteral("partial"));
+        QCOMPARE(SettingsManager::computedStoreProtectionStatus(
+                     QStringLiteral("locked")),
+                 QStringLiteral("locked"));
+        QCOMPARE(SettingsManager::computedStoreProtectionStatus(
+                     QStringLiteral("needs_inspection")),
+                 QStringLiteral("needs_inspection"));
+        QCOMPARE(SettingsManager::computedStoreProtectionStatus(QString()),
+                 QStringLiteral("unsupported"));
+        QCOMPARE(SettingsManager::computedStoreProtectionStatus(
+                     QStringLiteral("fresh")),
+                 QStringLiteral("unsupported"));
+        QCOMPARE(SettingsManager::computedStoreProtectionStatus(QStringLiteral(
+                     "protected_with_plaintext_copy")),
+                 QStringLiteral("protected_with_plaintext_copy"));
+
+        s.setActiveAccountUserId(uidN(2));
+        QCOMPARE(SettingsManager::computedStoreProtectionStatus(
+                     QStringLiteral("unprotected")),
+                 QStringLiteral("unprotected"));
+
+        s.setLabsProtectFreshStores(false);
+        QCOMPARE(SettingsManager::computedStoreProtectionStatus(
+                     QStringLiteral("protected")),
+                 QStringLiteral("protected"));
+        QCOMPARE(SettingsManager::computedStoreProtectionStatus(
+                     QStringLiteral("unprotected")),
+                 QStringLiteral("unprotected"));
+    }
+
+    void storeProtectionCapabilityNeedsSecureStoreOrPassphrasePath()
+    {
+        QVERIFY(SettingsManager::storeProtectionCapabilityAvailable(true, true, false));
+        QVERIFY(SettingsManager::storeProtectionCapabilityAvailable(true, true, true));
+        QVERIFY(SettingsManager::storeProtectionCapabilityAvailable(true, false, true));
+        QVERIFY(!SettingsManager::storeProtectionCapabilityAvailable(true, false, false));
+        QVERIFY(!SettingsManager::storeProtectionCapabilityAvailable(false, true, true));
+        QVERIFY(!SettingsManager::storeProtectionCapabilityAvailable(false, false, false));
+    }
+
 private:
     QTemporaryDir m_configHome;
 };

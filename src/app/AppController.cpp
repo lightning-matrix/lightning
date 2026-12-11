@@ -121,6 +121,7 @@ void connectSummaryResults(lightning::ai::AiController *ai,
 
 #include "matrix/MatrixClient.h"
 #include "storage/AppDataPaths.h"
+#include "storage/PassphraseSecretStore.h"
 
 #include <QClipboard>
 #include <QCryptographicHash>
@@ -473,8 +474,10 @@ AppController::AppController(Backend backend, bool screenshotDemo,
 
     m_client       = makeClient(backend, m_settings.get(), this);
 #ifdef ENABLE_RUST_SDK_BACKEND
-    if (auto *rust = qobject_cast<RustSdkMatrixClient *>(m_client.get()))
+    if (auto *rust = qobject_cast<RustSdkMatrixClient *>(m_client.get())) {
         rust->setRevocationProofs(&m_revocationProofs);
+        rust->setStoreProtectionRequested(m_settings->labsProtectFreshStores());
+    }
 #endif
     m_accounts     = std::make_unique<AccountManager>(m_settings.get(), this);
     m_auth         = std::make_unique<AuthManager>(m_client.get(), this);
@@ -611,6 +614,14 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     connect(m_settings.get(), &SettingsManager::keepMediaOnDeviceChanged, this,
             [this] { applyKeepMediaOnDevice(); });
     applyKeepMediaOnDevice();
+    connect(m_settings.get(), &SettingsManager::labsProtectFreshStoresChanged, this,
+            [this] {
+                applyStoreProtectionPreference();
+                refreshStoreProtectionState();
+            });
+    applyStoreProtectionPreference();
+    connect(m_settings.get(), &SettingsManager::secretBackendChanged, this,
+            [this] { refreshStoreProtectionState(); });
     connect(m_settings.get(), &SettingsManager::sendTypingNotificationsChanged,
             this, [this] { applyPrivacyPreferences(); });
 
@@ -1136,6 +1147,42 @@ AppController::AppController(Backend backend, bool screenshotDemo,
             });
     m_portableBackup->setAccountId(m_accounts->activeUserId());
     m_recoveryBundleExport->setAccountId(m_accounts->activeUserId());
+    m_storeUnlock = std::make_unique<StoreUnlockController>(this);
+    const auto bindStoreUnlock = [this] {
+        if (!m_storeUnlock)
+            return;
+        const QString userId = m_accounts->activeUserId();
+        m_storeUnlock->setAccount(userId, accountLifecycleGeneration());
+        std::unique_ptr<StoreUnlockBackend> backend;
+        matrix::app_data::AccountIdentity identity;
+        const QVariantMap record =
+            userId.isEmpty() ? QVariantMap{} : m_settings->accountRecord(userId);
+        const QString homeserver =
+            record.value(QStringLiteral("homeserver")).toString();
+        const QString deviceId =
+            record.value(QStringLiteral("deviceId")).toString();
+        if (!userId.isEmpty() && m_settings->resolveSavedIdentity(userId, &identity)
+            && !identity.accountRoot.isEmpty() && !homeserver.isEmpty()
+            && !deviceId.isEmpty()) {
+            PassphraseVaultCodec::Account account{
+                identity.effectiveStoreSlug(), homeserver, userId, deviceId,
+                userId};
+            auto store = std::make_unique<PassphraseSecretStore>(
+                QDir(identity.accountRoot).filePath(QStringLiteral("passphrase-vault.age")),
+                account);
+            backend = std::make_unique<PassphraseStoreUnlockBackend>(
+                std::move(store), createPassphraseVaultCodec());
+        }
+        m_storeUnlock->setBackend(std::move(backend));
+    };
+    connect(m_accounts.get(), &AccountManager::activeUserIdChanged, this,
+            [this] { dropStoreProtectionState(); });
+    connect(m_accounts.get(), &AccountManager::activeUserIdChanged, this,
+            bindStoreUnlock);
+    bindStoreUnlock();
+    connect(m_storeUnlock.get(), &StoreUnlockController::stateChanged, this,
+            [this] { refreshStoreProtectionState(); });
+    refreshStoreProtectionState();
     m_roomExport = std::make_unique<RoomExportController>(this);
     m_offlinePacks = std::make_unique<OfflinePackController>(this);
     m_moderation = std::make_unique<ModerationController>(this);
@@ -3087,7 +3134,7 @@ true, ringSeconds, acceptOffered,
         }
         if (state == MatrixClient::Syncing) {
             m_messageSearch->sweepIndex();
-            m_client->searchIndexStats();
+            m_messageSearch->refreshIndexStats();
             if (!m_searchIndexTimer.isActive())
                 m_searchIndexTimer.start();
         } else {
@@ -3122,6 +3169,12 @@ true, ringSeconds, acceptOffered,
             m_resourcePolicy->mediaMaxConcurrent(),
             m_resourcePolicy->mediaMaxHeavyConcurrent(),
             m_resourcePolicy->prefetchAllowed());
+        const auto permits = m_resourcePolicy->workPermits();
+        m_mediaBridge->setWorkPermits(permits);
+        for (ConversationPane *pane : m_panes->panes()) {
+            pane->composer()->attachments()->setWorkPermits(permits);
+            pane->thread()->attachments()->setWorkPermits(permits);
+        }
     };
     connect(m_resourcePolicy.get(), &lightning::ResourcePolicy::changed,
             this, applyResourcePolicy);
@@ -3167,6 +3220,10 @@ true, ringSeconds, acceptOffered,
     // was open, and a clip whose event was already redacted when its room is
     // reopened. A redaction in a room that is open in neither timeline is
     // caught when that room is next opened.
+    // Only this event's media keys are released; another event sharing the
+    // same MXC keeps its own.
+    connect(m_client.get(), &MatrixClient::eventRedacted,
+            m_mediaBridge.get(), &MediaBridge::invalidateEvent);
     connect(m_client.get(), &MatrixClient::eventRedacted, this,
             [this](const QString &roomId, const QString &eventId) {
         m_voicePlayback->handleRedaction(roomId, eventId);
@@ -4605,6 +4662,78 @@ void AppController::applyKeepMediaOnDevice()
 #endif
 }
 
+void AppController::applyStoreProtectionPreference()
+{
+    // Request only: the next store open decides, toggling never reopens one.
+#ifdef ENABLE_RUST_SDK_BACKEND
+    if (m_client) {
+        if (auto *rust = qobject_cast<RustSdkMatrixClient *>(m_client.get()))
+            rust->setStoreProtectionRequested(m_settings->labsProtectFreshStores());
+    }
+#endif
+}
+
+bool AppController::storeProtectionAvailable() const
+{
+    bool rustBackend = m_storeProtectionActualForTestSet;
+#ifdef ENABLE_RUST_SDK_BACKEND
+    rustBackend = rustBackend
+        || (m_client && qobject_cast<RustSdkMatrixClient *>(m_client.get()));
+#endif
+    const bool secureBackend = m_settings && m_settings->secretsAreSecure();
+    const bool passphrasePathAvailable =
+        m_storeUnlock && m_storeUnlock->available();
+    return SettingsManager::storeProtectionCapabilityAvailable(
+        rustBackend, secureBackend, passphrasePathAvailable);
+}
+
+void AppController::refreshStoreProtectionState()
+{
+    const QString userId = m_accounts ? m_accounts->activeUserId() : QString();
+    QString actual;
+#ifdef ENABLE_RUST_SDK_BACKEND
+    if (m_client && !userId.isEmpty()) {
+        if (auto *rust = qobject_cast<RustSdkMatrixClient *>(m_client.get())) {
+            if (rust->currentUserId() == userId)
+                actual = rust->storeProtectionState();
+        }
+    }
+#endif
+    if (m_storeProtectionActualForTestSet)
+        actual = m_storeProtectionActualForTest;
+    const QString token = SettingsManager::computedStoreProtectionStatus(actual);
+    const bool available = storeProtectionAvailable();
+    if (token != m_storeProtectionState || userId != m_storeProtectionUserId
+        || available != m_lastStoreProtectionAvailable) {
+        m_storeProtectionState = token;
+        m_storeProtectionUserId = userId;
+        m_lastStoreProtectionAvailable = available;
+        Q_EMIT storeProtectionStateChanged();
+    }
+}
+
+void AppController::setStoreProtectionActualForTest(const QString &actualState)
+{
+    m_storeProtectionActualForTest = actualState;
+    m_storeProtectionActualForTestSet = !actualState.isEmpty();
+    refreshStoreProtectionState();
+}
+
+void AppController::dropStoreProtectionState()
+{
+    m_storeProtectionActualForTest.clear();
+    m_storeProtectionActualForTestSet = false;
+    m_storeProtectionUserId.clear();
+    const bool available = storeProtectionAvailable();
+    const bool availabilityChanged = available != m_lastStoreProtectionAvailable;
+    m_lastStoreProtectionAvailable = available;
+    if (m_storeProtectionState != QLatin1String("unsupported")
+        || availabilityChanged) {
+        m_storeProtectionState = QStringLiteral("unsupported");
+        Q_EMIT storeProtectionStateChanged();
+    }
+}
+
 QString AppController::mediaKeepState() const
 {
     return m_client ? m_client->mediaKeepState() : QString();
@@ -4744,6 +4873,11 @@ void AppController::wireExtraPane(ConversationPane *pane)
         return;
     MessageComposer *composer = pane->composer();
     composer->attachments()->setStagedImages(&m_stagedImages);
+    if (m_resourcePolicy) {
+        const auto permits = m_resourcePolicy->workPermits();
+        composer->attachments()->setWorkPermits(permits);
+        pane->thread()->attachments()->setWorkPermits(permits);
+    }
     composer->setDraftStore(m_draftStore.get());
     composer->setClient(m_client.get());
     composer->setTypingNotificationsEnabled(
@@ -10195,6 +10329,7 @@ void AppController::onLoginSucceeded()
             });
         }
     }
+    refreshStoreProtectionState();
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
     updateAiAdmission();
 #endif
@@ -10415,6 +10550,7 @@ void AppController::refreshTrayUnread()
 void AppController::onLoggedOut()
 {
     retireMatrixLinkNavigation();
+    dropStoreProtectionState();
     if (!m_accountSwitching) {
         ++m_paneLifecycleGeneration;
         if (m_workspaces) {
@@ -10633,6 +10769,7 @@ void AppController::resetSessionNotificationState()
 
 void AppController::clearCrossAccountCaches()
 {
+    dropStoreProtectionState();
     const lightning::switchtrace::StepScope traceS6(
         lightning::switchtrace::Step::S6);
     m_voicePlayback->clearSession();
