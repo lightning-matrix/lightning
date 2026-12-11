@@ -280,19 +280,258 @@ pub(crate) fn load_journal(root: &Path) -> Result<Option<Journal>, Refuse> {
     }
 }
 
-pub(crate) fn write_journal(root: &Path, journal: &Journal) -> Result<(), Refuse> {
-    journal.validate()?;
-    let bytes = journal.to_json()?;
-    let tmp = root.join(format!("{JOURNAL_FILE}.tmp"));
+fn atomic_write(root: &Path, name: &str, bytes: &[u8]) -> Result<(), Refuse> {
+    let tmp = root.join(format!("{name}.tmp"));
     {
         let mut file = fs::File::create(&tmp).map_err(|_| Refuse::Io)?;
-        file.write_all(&bytes).map_err(|_| Refuse::Io)?;
+        file.write_all(bytes).map_err(|_| Refuse::Io)?;
         file.sync_all().map_err(|_| Refuse::Io)?;
     }
-    let target = root.join(JOURNAL_FILE);
-    fs::rename(&tmp, &target).map_err(|_| Refuse::Io)?;
+    fs::rename(&tmp, root.join(name)).map_err(|_| Refuse::Io)?;
     let parent = fs::File::open(root).map_err(|_| Refuse::Io)?;
     parent.sync_all().map_err(|_| Refuse::Io)
+}
+
+pub(crate) fn write_journal(root: &Path, journal: &Journal) -> Result<(), Refuse> {
+    journal.validate()?;
+    atomic_write(root, JOURNAL_FILE, &journal.to_json()?)
+}
+
+fn switch_marker(
+    root: &Path,
+    journal: &Journal,
+    report: &CopyReport,
+    connection_keys: &BTreeMap<StoreKind, [u8; 32]>,
+    media_key: Option<&[u8; 32]>,
+) -> Result<(), Refuse> {
+    let marker_path = root.join(storecrypt::MARKER_FILE);
+    let mut marker = match fs::read(&marker_path) {
+        Ok(bytes) => storecrypt::parse_marker(&bytes)?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => storecrypt::ProtectionMarker {
+            account_record_id: journal.account_record_id.clone(),
+            active_generation: journal.from_generation.clone(),
+            layout_version: storecrypt::MARKER_VERSION,
+            stores: BTreeMap::new(),
+        },
+        Err(_) => return Err(Refuse::Io),
+    };
+    if marker.account_record_id != journal.account_record_id {
+        return Err(Refuse::InconsistentRouting);
+    }
+    let mut stores = BTreeMap::new();
+    for item in &report.items {
+        let Some(kind) = item.kind else { continue };
+        let key_id = match item.mode {
+            StoreMode::SqlcipherV4V1 => {
+                let key = connection_keys.get(&kind).ok_or(Refuse::MissingKeyRecord)?;
+                crate::mediastore::store_key_id(kind, key)
+            }
+            StoreMode::SdkValuesV1 if kind == StoreKind::Media => match media_key {
+                Some(key) => crate::mediastore::key_id(key),
+                None => continue,
+            },
+            StoreMode::Plain => continue,
+            StoreMode::SdkValuesV1 => continue,
+        };
+        stores.insert(
+            kind.name().to_owned(),
+            storecrypt::StoreRecord { mode: item.mode, key_id: Some(key_id) },
+        );
+    }
+    marker.active_generation = journal.to_generation.clone();
+    marker.stores = stores;
+    let json = marker.to_json_pretty().map_err(|_| Refuse::MalformedJournal)?;
+    atomic_write(root, storecrypt::MARKER_FILE, json.as_bytes())?;
+    let destination = generation_dir(root, &journal.to_generation)
+        .map_err(|_| Refuse::InconsistentRouting)?;
+    if destination != root && destination.is_dir() {
+        atomic_write(&destination, storecrypt::MARKER_FILE, json.as_bytes())?;
+    }
+    Ok(())
+}
+
+pub(crate) fn activate(
+    root: &Path,
+    journal: &mut Journal,
+    operation_id: &str,
+    report: &CopyReport,
+    connection_keys: &BTreeMap<StoreKind, [u8; 32]>,
+    media_key: Option<&[u8; 32]>,
+) -> Result<Phase, Refuse> {
+    journal.apply(operation_id, Event::Activated)?;
+    write_journal(root, journal)?;
+    switch_marker(root, journal, report, connection_keys, media_key)?;
+    let destination = generation_dir(root, &journal.to_generation)
+        .map_err(|_| Refuse::InconsistentRouting)?;
+    if destination != root && destination.is_dir() {
+        atomic_write(&destination, JOURNAL_FILE, &journal.to_json()?)?;
+    }
+    Ok(journal.phase)
+}
+
+pub(crate) fn reconcile_marker(
+    root: &Path,
+    journal: &Journal,
+    report: &CopyReport,
+    connection_keys: &BTreeMap<StoreKind, [u8; 32]>,
+    media_key: Option<&[u8; 32]>,
+) -> Result<bool, Refuse> {
+    journal.validate()?;
+    if !journal.phase.activates() {
+        return Ok(false);
+    }
+    let marker_generation = match fs::read(root.join(storecrypt::MARKER_FILE)) {
+        Ok(bytes) => Some(storecrypt::parse_marker(&bytes)?.active_generation),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => return Err(Refuse::Io),
+    };
+    let destination = generation_dir(root, &journal.to_generation)
+        .map_err(|_| Refuse::InconsistentRouting)?;
+    let destination_generation = if destination != root && destination.is_dir() {
+        match fs::read(destination.join(storecrypt::MARKER_FILE)) {
+            Ok(bytes) => Some(storecrypt::parse_marker(&bytes)?.active_generation),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(_) => return Err(Refuse::Io),
+        }
+    } else {
+        None
+    };
+    if marker_generation.as_deref() == Some(journal.to_generation.as_str())
+        && destination_generation.as_deref() == Some(journal.to_generation.as_str())
+    {
+        return Ok(false);
+    }
+    switch_marker(root, journal, report, connection_keys, media_key)?;
+    if destination != root && destination.is_dir() {
+        atomic_write(&destination, JOURNAL_FILE, &journal.to_json()?)?;
+    }
+    Ok(true)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CleanupOutcome {
+    Removed,
+    Partial,
+    NoOp,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CleanupReport {
+    pub outcome: CleanupOutcome,
+    pub removed: Vec<String>,
+    pub remaining: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CleanupRefuse {
+    StaleOperation,
+    WrongPhase,
+    UnsafeTarget,
+    Journal(Refuse),
+}
+
+fn safe_rel(rel: &str) -> bool {
+    !rel.is_empty()
+        && !rel.starts_with('/')
+        && !rel.split('/').any(|part| part == ".." || part == ".")
+        && !rel.contains('\\')
+}
+
+pub(crate) fn cleanup_retired(
+    root: &Path,
+    journal: &mut Journal,
+    operation_id: &str,
+    inventory_rels: &[String],
+) -> Result<CleanupReport, CleanupRefuse> {
+    if operation_id != journal.operation_id {
+        return Err(CleanupRefuse::StaleOperation);
+    }
+    journal.validate().map_err(CleanupRefuse::Journal)?;
+    if journal.from_generation == journal.to_generation {
+        return Err(CleanupRefuse::UnsafeTarget);
+    }
+    if journal.phase == Phase::Complete {
+        return Ok(CleanupReport {
+            outcome: CleanupOutcome::NoOp,
+            removed: Vec::new(),
+            remaining: Vec::new(),
+        });
+    }
+    if !journal.phase.activates() {
+        return Err(CleanupRefuse::WrongPhase);
+    }
+    let mut targets: Vec<PathBuf> = Vec::new();
+    let mut labels: Vec<String> = Vec::new();
+    if journal.from_generation == LEGACY_GENERATION {
+        for rel in inventory_rels {
+            if !safe_rel(rel) || rel == storecrypt::MARKER_FILE || rel == JOURNAL_FILE {
+                return Err(CleanupRefuse::UnsafeTarget);
+            }
+            for suffix in ["", "-wal", "-shm", "-journal"] {
+                let candidate = root.join(format!("{rel}{suffix}"));
+                if candidate.symlink_metadata().is_ok() {
+                    targets.push(candidate);
+                    labels.push(format!("{rel}{suffix}"));
+                }
+            }
+        }
+    } else {
+        let dir = generation_dir(root, &journal.from_generation)
+            .map_err(|_| CleanupRefuse::UnsafeTarget)?;
+        if dir == root {
+            return Err(CleanupRefuse::UnsafeTarget);
+        }
+        let mut stack = vec![dir];
+        while let Some(current) = stack.pop() {
+            for entry in fs::read_dir(&current).map_err(|_| CleanupRefuse::UnsafeTarget)? {
+                let entry = entry.map_err(|_| CleanupRefuse::UnsafeTarget)?;
+                let path = entry.path();
+                let metadata = fs::symlink_metadata(&path)
+                    .map_err(|_| CleanupRefuse::UnsafeTarget)?;
+                if metadata.file_type().is_symlink() {
+                    return Err(CleanupRefuse::UnsafeTarget);
+                }
+                if metadata.is_dir() {
+                    stack.push(path);
+                } else {
+                    labels.push(
+                        path.strip_prefix(root)
+                            .map(|rel| rel.to_string_lossy().into_owned())
+                            .unwrap_or_default(),
+                    );
+                    targets.push(path);
+                }
+            }
+        }
+    }
+    let mut removed = Vec::new();
+    let mut remaining = Vec::new();
+    for (target, label) in targets.into_iter().zip(labels) {
+        match fs::remove_file(&target) {
+            Ok(()) => removed.push(label),
+            Err(_) => remaining.push(label),
+        }
+    }
+    let outcome = if !remaining.is_empty() {
+        CleanupOutcome::Partial
+    } else if removed.is_empty() {
+        CleanupOutcome::NoOp
+    } else {
+        CleanupOutcome::Removed
+    };
+    if outcome == CleanupOutcome::Partial {
+        if journal.phase == Phase::Activated {
+            journal.apply(operation_id, Event::CleanupPending).map_err(CleanupRefuse::Journal)?;
+            write_journal(root, journal).map_err(CleanupRefuse::Journal)?;
+        }
+        return Ok(CleanupReport { outcome, removed, remaining });
+    }
+    if journal.phase == Phase::Activated {
+        journal.apply(operation_id, Event::CleanupPending).map_err(CleanupRefuse::Journal)?;
+    }
+    journal.apply(operation_id, Event::Complete).map_err(CleanupRefuse::Journal)?;
+    write_journal(root, journal).map_err(CleanupRefuse::Journal)?;
+    Ok(CleanupReport { outcome, removed, remaining })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1171,6 +1410,178 @@ mod tests {
         assert!(!root.join(GENERATIONS_DIR).join("gen-2").exists(), "partial staging survives");
         assert_eq!(fs::read(root.join(GENERATIONS_DIR).join("keep.txt")).unwrap(), b"keep");
         assert_eq!(fs::read(root.join(STATE_DB)).unwrap(), source_before);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    fn fingerprint_journal(phase: Phase) -> Journal {
+        journal(phase, Some(FINGERPRINT))
+    }
+
+    fn activation_report() -> CopyReport {
+        CopyReport {
+            items: vec![
+                CopiedItem {
+                    rel: STATE_DB.to_owned(),
+                    kind: Some(StoreKind::State),
+                    mode: StoreMode::SqlcipherV4V1,
+                    bytes: 10,
+                    sha256: "0".repeat(64),
+                },
+                CopiedItem {
+                    rel: CRYPTO_DB.to_owned(),
+                    kind: Some(StoreKind::Crypto),
+                    mode: StoreMode::SqlcipherV4V1,
+                    bytes: 10,
+                    sha256: "1".repeat(64),
+                },
+                CopiedItem {
+                    rel: MEDIA_DB.to_owned(),
+                    kind: Some(StoreKind::Media),
+                    mode: StoreMode::SdkValuesV1,
+                    bytes: 5,
+                    sha256: "2".repeat(64),
+                },
+            ],
+            skipped: vec![storecrypt::MARKER_FILE.to_owned()],
+            required_bytes: 0,
+        }
+    }
+
+    #[test]
+    fn activation_switches_the_single_marker_after_the_journal_commit() {
+        let root = scratch("activate");
+        let dest = root.join(GENERATIONS_DIR).join("gen-2");
+        fs::create_dir_all(&dest).unwrap();
+        let old_marker = storecrypt::ProtectionMarker {
+            account_record_id: "acct-1".to_owned(),
+            active_generation: "gen-1".to_owned(),
+            layout_version: storecrypt::MARKER_VERSION,
+            stores: BTreeMap::new(),
+        };
+        fs::write(
+            root.join(storecrypt::MARKER_FILE),
+            old_marker.to_json_pretty().unwrap(),
+        )
+        .unwrap();
+        let mut keys = BTreeMap::new();
+        keys.insert(StoreKind::State, [0x71; 32]);
+        keys.insert(StoreKind::Crypto, [0x72; 32]);
+        let report = activation_report();
+        let mut j = fingerprint_journal(Phase::Verified);
+        assert_eq!(
+            activate(&root, &mut j, "op-1", &report, &keys, Some(&[0x73; 32])),
+            Ok(Phase::Activated)
+        );
+        let marker = storecrypt::parse_marker(
+            &fs::read(root.join(storecrypt::MARKER_FILE)).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(marker.active_generation, "gen-2");
+        assert_eq!(
+            marker.record(StoreKind::State).map(|record| (record.mode, record.key_id.clone())),
+            Some((
+                StoreMode::SqlcipherV4V1,
+                Some(crate::mediastore::store_key_id(StoreKind::State, &[0x71; 32]))
+            ))
+        );
+        assert_eq!(
+            marker.record(StoreKind::Media).map(|record| record.mode),
+            Some(StoreMode::SdkValuesV1)
+        );
+        let dest_marker = storecrypt::parse_marker(
+            &fs::read(dest.join(storecrypt::MARKER_FILE)).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(dest_marker, marker);
+        assert_eq!(load_journal(&dest).unwrap().unwrap().phase, Phase::Activated);
+        assert_eq!(
+            restart_action(Some(&j), "gen-2"),
+            Ok(Restart::Authoritative { generation: "gen-2".to_owned() })
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_crash_after_the_journal_commit_reconciles_the_marker_once() {
+        let root = scratch("activate-crash");
+        let dest = root.join(GENERATIONS_DIR).join("gen-2");
+        fs::create_dir_all(&dest).unwrap();
+        let mut keys = BTreeMap::new();
+        keys.insert(StoreKind::State, [0x71; 32]);
+        keys.insert(StoreKind::Crypto, [0x72; 32]);
+        let report = activation_report();
+        let mut j = fingerprint_journal(Phase::Verified);
+        j.apply("op-1", Event::Activated).unwrap();
+        write_journal(&root, &j).unwrap();
+        assert!(!root.join(storecrypt::MARKER_FILE).exists());
+        assert!(reconcile_marker(&root, &j, &report, &keys, Some(&[0x73; 32])).unwrap());
+        assert!(!reconcile_marker(&root, &j, &report, &keys, Some(&[0x73; 32])).unwrap());
+        let marker = storecrypt::parse_marker(
+            &fs::read(root.join(storecrypt::MARKER_FILE)).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(marker.active_generation, "gen-2");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn cleanup_removes_only_the_inventoried_legacy_files() {
+        let root = scratch("cleanup");
+        let dest = root.join(GENERATIONS_DIR).join("gen-2");
+        fs::create_dir_all(dest.join(MEDIA_FILES_DIR)).unwrap();
+        fs::write(dest.join(STATE_DB), b"new").unwrap();
+        fs::write(root.join(STATE_DB), b"old").unwrap();
+        fs::write(root.join(format!("{STATE_DB}-wal")), b"old-wal").unwrap();
+        let payload_rel = format!("{MEDIA_FILES_DIR}/pending.media");
+        fs::create_dir_all(root.join(MEDIA_FILES_DIR)).unwrap();
+        fs::write(root.join(&payload_rel), b"stale-payload").unwrap();
+        fs::write(root.join(storecrypt::MARKER_FILE), b"{}").unwrap();
+        let mut j = fingerprint_journal(Phase::Activated);
+        write_journal(&root, &j).unwrap();
+        assert_eq!(
+            cleanup_retired(&root, &mut j, "op-999", &[STATE_DB.to_owned()]),
+            Err(CleanupRefuse::StaleOperation)
+        );
+        assert!(root.join(STATE_DB).exists());
+        assert_eq!(
+            cleanup_retired(
+                &root,
+                &mut j,
+                "op-1",
+                &[STATE_DB.to_owned(), storecrypt::MARKER_FILE.to_owned()]
+            ),
+            Err(CleanupRefuse::UnsafeTarget)
+        );
+        let report = cleanup_retired(
+            &root,
+            &mut j,
+            "op-1",
+            &[STATE_DB.to_owned(), payload_rel.clone()],
+        )
+        .unwrap();
+        assert_eq!(report.outcome, CleanupOutcome::Removed);
+        assert_eq!(report.removed.len(), 3);
+        assert!(!root.join(STATE_DB).exists());
+        assert!(root.join(storecrypt::MARKER_FILE).exists());
+        assert_eq!(fs::read(dest.join(STATE_DB)).unwrap(), b"new");
+        assert_eq!(j.phase, Phase::Complete);
+        let again = cleanup_retired(&root, &mut j, "op-1", &[STATE_DB.to_owned()]).unwrap();
+        assert_eq!(again.outcome, CleanupOutcome::NoOp);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_partial_cleanup_stays_pending_with_the_exact_remainder() {
+        let root = scratch("cleanup-partial");
+        fs::write(root.join(STATE_DB), b"old").unwrap();
+        fs::create_dir_all(root.join(format!("{STATE_DB}-wal"))).unwrap();
+        let mut j = fingerprint_journal(Phase::Activated);
+        let report =
+            cleanup_retired(&root, &mut j, "op-1", &[STATE_DB.to_owned()]).unwrap();
+        assert_eq!(report.outcome, CleanupOutcome::Partial);
+        assert_eq!(report.remaining, vec![format!("{STATE_DB}-wal")]);
+        assert_eq!(j.phase, Phase::CleanupPending);
+        assert!(!root.join(STATE_DB).exists());
         let _ = fs::remove_dir_all(&root);
     }
 

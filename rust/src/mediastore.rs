@@ -189,6 +189,7 @@ pub(crate) const PROTECTION_FRESH: &str = "fresh";
 pub(crate) const PROTECTION_EXISTING: &str = "existing";
 pub(crate) const PROTECTION_PROTECTED: &str = "protected";
 pub(crate) const PROTECTION_REFUSED: &str = "refused";
+pub(crate) const PROTECTION_WITH_PLAINTEXT_COPY: &str = "protected_with_plaintext_copy";
 
 #[derive(Clone)]
 struct Protection {
@@ -196,6 +197,7 @@ struct Protection {
     requested: bool,
     account_record_id: String,
     keys: BTreeMap<StoreKind, KeyBytes>,
+    file_keys: BTreeMap<StoreKind, KeyBytes>,
     state: &'static str,
 }
 
@@ -210,6 +212,7 @@ fn empty_protection(owner: usize) -> Protection {
         requested: false,
         account_record_id: String::new(),
         keys: BTreeMap::new(),
+        file_keys: BTreeMap::new(),
         state: PROTECTION_UNPROTECTED,
     }
 }
@@ -243,6 +246,26 @@ pub(crate) fn set_protection_key(
             }
             None => {
                 entry.keys.remove(&kind);
+            }
+        }
+    }
+}
+
+pub(crate) fn set_store_connection_key(
+    owner: usize,
+    store_path: &Path,
+    kind: StoreKind,
+    key: Option<KeyBytes>,
+) {
+    if let Ok(mut map) = protection_registry().lock() {
+        let entry = map.entry(store_path.to_path_buf()).or_insert_with(|| empty_protection(owner));
+        entry.owner = owner;
+        match key {
+            Some(key) => {
+                entry.file_keys.insert(kind, key);
+            }
+            None => {
+                entry.file_keys.remove(&kind);
             }
         }
     }
@@ -461,11 +484,30 @@ fn recorded_account_id(store_path: &Path, snapshot: &Protection) -> Option<Strin
 }
 
 fn validate_marker_identity(
+    store_path: &Path,
     marker: &ProtectionMarker,
     recorded: Option<&str>,
 ) -> Result<(), &'static str> {
     if marker.active_generation != SUPPORTED_GENERATION {
-        return Err("its protection generation is not supported");
+        let journal_ok = crate::storemigrate::load_journal(store_path)
+            .ok()
+            .flatten()
+            .is_some_and(|journal| {
+                journal.account_record_id == marker.account_record_id
+                    && match crate::storemigrate::restart_action(
+                        Some(&journal),
+                        &marker.active_generation,
+                    ) {
+                        Ok(crate::storemigrate::Restart::Authoritative { generation })
+                        | Ok(crate::storemigrate::Restart::CleanupPending { generation, .. }) => {
+                            generation == marker.active_generation
+                        }
+                        Err(_) => false,
+                    }
+            });
+        if !journal_ok {
+            return Err("its protection generation is not supported");
+        }
     }
     match recorded {
         Some(id) if id == marker.account_record_id => Ok(()),
@@ -475,20 +517,23 @@ fn validate_marker_identity(
 }
 
 fn validate_marker_modes(marker: &ProtectionMarker) -> Result<(), &'static str> {
-    let mut keyed = 0;
+    let mut plain = 0;
+    let mut sdk_keyed = 0;
+    let mut file_keyed = 0;
     for kind in [StoreKind::State, StoreKind::EventCache, StoreKind::Crypto] {
         let record = marker.record(kind).ok_or("its protection record is incomplete")?;
         match record.mode {
-            StoreMode::Plain => {}
-            StoreMode::SdkValuesV1 => keyed += 1,
-            StoreMode::SqlcipherV4V1 => return Err("SQLCipher stores are not supported yet"),
+            StoreMode::Plain => plain += 1,
+            StoreMode::SdkValuesV1 => sdk_keyed += 1,
+            StoreMode::SqlcipherV4V1 => file_keyed += 1,
         }
     }
-    if keyed != 0 && keyed != 3 {
+    let uniform = (plain == 3) || (sdk_keyed == 3) || (file_keyed == 3);
+    if !uniform {
         return Err("its protection record mixes plain and keyed stores");
     }
     if let Some(search) = marker.record(StoreKind::Search) {
-        if !matches!(search.mode, StoreMode::Plain) {
+        if matches!(search.mode, StoreMode::SdkValuesV1) {
             return Err("protected search is not supported yet");
         }
     }
@@ -594,7 +639,7 @@ fn classify_account(
             return (Route::Plain, probe);
         }
     };
-    if let Err(reason) = validate_marker_identity(&marker, recorded) {
+    if let Err(reason) = validate_marker_identity(store_path, &marker, recorded) {
         return (Route::Refuse(reason), probe);
     }
     if let Err(reason) = validate_marker_modes(&marker) {
@@ -615,11 +660,40 @@ fn classify_account(
         probe.crypto,
     );
     use crate::storecrypt::OpenPlan;
+    let all_file_keyed = matches!(state, OpenPlan::OpenFileKeyed)
+        && matches!(event_cache, OpenPlan::OpenFileKeyed)
+        && matches!(crypto, OpenPlan::OpenFileKeyed);
+    if all_file_keyed {
+        let event_cache_db = if path_exists(&store_path.join(crate::cachelayout::EVENT_CACHE_DB))
+            .unwrap_or(false)
+        {
+            store_path.join(crate::cachelayout::EVENT_CACHE_DB)
+        } else {
+            store_path
+                .join(crate::cachelayout::CACHE_DIR)
+                .join(crate::cachelayout::EVENT_CACHE_DB)
+        };
+        for db in [
+            store_path.join(STATE_DATABASE_NAME),
+            store_path.join(CRYPTO_DATABASE_NAME),
+            event_cache_db,
+        ] {
+            let Ok(mut header) = std::fs::File::open(&db) else {
+                return (Route::Refuse("a protected store is missing or not readable"), probe);
+            };
+            use std::io::Read as _;
+            let mut bytes = [0u8; 16];
+            if header.read_exact(&mut bytes).is_err() || &bytes == b"SQLite format 3\0" {
+                return (Route::Refuse("a protected store is missing or not readable"), probe);
+            }
+        }
+        return (Route::Keyed(marker), probe);
+    }
     if matches!(state, OpenPlan::OpenFileKeyed)
         || matches!(event_cache, OpenPlan::OpenFileKeyed)
         || matches!(crypto, OpenPlan::OpenFileKeyed)
     {
-        return (Route::Refuse("SQLCipher stores are not supported yet"), probe);
+        return (Route::Refuse("its protection record mixes plain and keyed stores"), probe);
     }
     if matches!(state, OpenPlan::NeedsInspection | OpenPlan::Refuse(_) | OpenPlan::CreateFresh)
         || matches!(
@@ -680,6 +754,43 @@ pub(crate) fn protection_state(store_path: &Path) -> &'static str {
         .ok()
         .and_then(|map| map.get(store_path).map(|entry| entry.state))
         .unwrap_or(PROTECTION_UNPROTECTED)
+}
+
+fn plaintext_rollback_pending(store_path: &Path) -> bool {
+    let journal = crate::storemigrate::load_journal(store_path).ok().flatten();
+    let Some(journal) = journal else { return false };
+    if journal.from_generation != crate::storemigrate::LEGACY_GENERATION {
+        return false;
+    }
+    let routing = crate::storemigrate::restart_action(
+        Some(&journal),
+        &journal.to_generation,
+    );
+    if !matches!(
+        routing,
+        Ok(crate::storemigrate::Restart::Authoritative { .. })
+            | Ok(crate::storemigrate::Restart::CleanupPending { .. })
+    ) {
+        return false;
+    }
+    let mut candidates = Vec::new();
+    if store_path
+        .parent()
+        .and_then(|parent| parent.file_name())
+        .is_some_and(|name| name == "generations")
+    {
+        if let Some(grandparent) = store_path.parent().and_then(|parent| parent.parent()) {
+            candidates.push(grandparent.to_path_buf());
+        }
+    } else {
+        candidates.push(store_path.to_path_buf());
+    }
+    candidates.iter().any(|root| {
+        root.join(STATE_DATABASE_NAME).is_file()
+            || root.join(CRYPTO_DATABASE_NAME).is_file()
+            || root.join(crate::cachelayout::EVENT_CACHE_DB).is_file()
+            || root.join(MEDIA_DB).is_file()
+    })
 }
 
 fn protection_refusal(reason: &str) -> String {
@@ -817,12 +928,18 @@ fn validate_keyed_marker(
     marker: &ProtectionMarker,
     keys: &BTreeMap<StoreKind, KeyBytes>,
 ) -> Result<(), String> {
+    let snapshot = protection_snapshot(store_path);
     for kind in [StoreKind::State, StoreKind::EventCache, StoreKind::Crypto] {
         let record = marker
             .record(kind)
             .ok_or_else(|| protection_refusal("the store protection record is incomplete"))?;
-        if !matches!(record.mode, StoreMode::Plain) {
-            let key = keys.get(&kind).ok_or_else(|| {
+        let delivered = match record.mode {
+            StoreMode::Plain => None,
+            StoreMode::SdkValuesV1 => Some(keys.get(&kind)),
+            StoreMode::SqlcipherV4V1 => Some(snapshot.file_keys.get(&kind)),
+        };
+        if let Some(delivered) = delivered {
+            let key = delivered.ok_or_else(|| {
                 set_protection_state(store_path, PROTECTION_LOCKED);
                 protection_refusal("the store key is unavailable")
             })?;
@@ -920,7 +1037,18 @@ fn store_config_for(
             (crate::storecrypt::MarkerState::Present(marker), keys)
         }
     };
-    let custody = match keys.get(&kind) {
+    let snapshot = protection_snapshot(store_path);
+    let file_keyed = matches!(
+        marker_state,
+        crate::storecrypt::MarkerState::Present(marker)
+            if marker.record(kind).is_some_and(|record| record.mode == StoreMode::SqlcipherV4V1)
+    );
+    let custody_key = if file_keyed {
+        snapshot.file_keys.get(&kind)
+    } else {
+        keys.get(&kind)
+    };
+    let custody = match custody_key {
         Some(key) => crate::storecrypt::KeyCustody::Present { key_id: store_key_id(kind, &key.0) },
         None => crate::storecrypt::KeyCustody::Locked,
     };
@@ -938,8 +1066,15 @@ fn store_config_for(
             Err(protection_refusal("a protected store is missing"))
         }
         crate::storecrypt::OpenPlan::OpenFileKeyed => {
-            set_protection_state(store_path, PROTECTION_INSPECTION);
-            Err(protection_refusal("SQLCipher stores are not supported yet"))
+            let Some(file_key) = snapshot.file_keys.get(&kind) else {
+                set_protection_state(store_path, PROTECTION_LOCKED);
+                return Err(protection_refusal("a store key was not delivered"));
+            };
+            let mut config = base.connection_key(Some(&file_key.0));
+            if let Some(value_key) = keys.get(&kind) {
+                config = config.key(Some(&value_key.0));
+            }
+            Ok(config)
         }
         crate::storecrypt::OpenPlan::NeedsInspection => {
             set_protection_state(store_path, PROTECTION_INSPECTION);
@@ -1518,7 +1653,13 @@ pub(crate) async fn open_account_stores_with(
         AccountPlan::Plain => set_protection_state(store_path, PROTECTION_UNPROTECTED),
         // State, event cache and crypto are keyed, but search is still plain,
         // so the account is never reported as fully protected.
-        AccountPlan::Keyed { .. } => set_protection_state(store_path, PROTECTION_PARTIAL),
+        AccountPlan::Keyed { .. } => {
+            if plaintext_rollback_pending(store_path) {
+                set_protection_state(store_path, PROTECTION_WITH_PLAINTEXT_COPY);
+            } else {
+                set_protection_state(store_path, PROTECTION_PARTIAL);
+            }
+        }
         AccountPlan::Fresh { marker, .. } => {
             if write_marker_atomic(store_path, marker).is_err() {
                 remove_fresh_databases(store_path, &placement);
@@ -3733,6 +3874,83 @@ mod tests {
 
         let _ = fs::remove_dir_all(&source);
         let _ = fs::remove_dir_all(&other);
+    }
+
+    #[tokio::test]
+    async fn an_activated_generation_opens_through_the_normal_builder_path() {
+        if !cfg!(feature = "sqlcipher") {
+            return;
+        }
+        let root = Store::new("activated-open");
+        let dest = root.0.join(crate::storemigrate::GENERATIONS_DIR).join("gen-2");
+        fs::create_dir_all(&dest).unwrap();
+        let account = "acct-activated";
+        let file_key = [0x81u8; 32];
+        for db in [STATE_DATABASE_NAME, CRYPTO_DATABASE_NAME, crate::cachelayout::EVENT_CACHE_DB] {
+            let plain = root.0.join(format!("plain-{db}"));
+            {
+                let conn = rusqlite::Connection::open(&plain).unwrap();
+                conn.execute_batch("CREATE TABLE probe(v);").unwrap();
+            }
+            matrix_sdk_sqlite::copy_plain_database_to_encrypted(
+                &plain,
+                &dest.join(db),
+                &matrix_sdk_sqlite::ConnectionKey::new(&file_key),
+            )
+            .unwrap();
+            fs::remove_file(&plain).unwrap();
+        }
+        let mut stores = BTreeMap::new();
+        for kind in [StoreKind::State, StoreKind::EventCache, StoreKind::Crypto] {
+            stores.insert(
+                kind.name().to_owned(),
+                StoreRecord {
+                    mode: StoreMode::SqlcipherV4V1,
+                    key_id: Some(store_key_id(kind, &file_key)),
+                },
+            );
+        }
+        stores.insert(
+            StoreKind::Media.name().to_owned(),
+            StoreRecord {
+                mode: StoreMode::SdkValuesV1,
+                key_id: Some(key_id(&KEY_MEDIA)),
+            },
+        );
+        let marker = ProtectionMarker {
+            account_record_id: account.to_owned(),
+            active_generation: "gen-2".to_owned(),
+            layout_version: MARKER_VERSION,
+            stores,
+        };
+        write_marker_atomic(&dest, &marker).unwrap();
+        let journal = crate::storemigrate::Journal {
+            version: crate::storemigrate::JOURNAL_VERSION,
+            account_record_id: account.to_owned(),
+            operation_id: "op-1".to_owned(),
+            from_generation: "gen-1".to_owned(),
+            to_generation: "gen-2".to_owned(),
+            phase: crate::storemigrate::Phase::Activated,
+            key_record_fingerprint: Some("00112233445566778899aabbccddeeff".to_owned()),
+        };
+        crate::storemigrate::write_journal(&dest, &journal).unwrap();
+
+        set_protection(761, &dest, true, account);
+        set_key(761, &dest, Some(KeyBytes(KEY_MEDIA)), false);
+        for kind in [StoreKind::State, StoreKind::EventCache, StoreKind::Crypto] {
+            set_store_connection_key(761, &dest, kind, Some(KeyBytes(file_key)));
+        }
+        assert_eq!(protection_plan(&dest), PROTECTION_PROTECTED);
+        let (config, probe) = open_in(&dest, None)
+            .await
+            .expect("the activated generation opens with its file keys");
+        drop((config, probe));
+        assert_eq!(protection_state(&dest), PROTECTION_PARTIAL);
+
+        // Without the journal the same gen-2 marker still refuses.
+        fs::remove_file(dest.join(crate::storemigrate::JOURNAL_FILE)).unwrap();
+        assert_eq!(protection_plan(&dest), PROTECTION_REFUSED);
+        forget_store(761, &dest);
     }
 
 }
