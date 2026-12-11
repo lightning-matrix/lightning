@@ -12552,7 +12552,7 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../qml/MessageDelegate.qml" line="+6351"/>
+        <location filename="../qml/MessageDelegate.qml" line="+6373"/>
         <source>Image %1 of %2</source>
         <translation>%2 में से तस्वीर %1</translation>
     </message>
@@ -16605,7 +16605,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MessageDelegate</name>
     <message>
-        <location filename="../qml/MessageDelegate.qml" line="-4778"/>
+        <location filename="../qml/MessageDelegate.qml" line="-4800"/>
         <source>Today</source>
         <translation>आज</translation>
     </message>
@@ -16654,13 +16654,13 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+91"/>
         <location line="+1024"/>
-        <location line="+1484"/>
+        <location line="+1506"/>
         <location line="+1587"/>
         <source>Reply</source>
         <translation>जवाब दें</translation>
     </message>
     <message>
-        <location line="-4080"/>
+        <location line="-4102"/>
         <source>(original message not loaded)</source>
         <translation>(मूल संदेश लोड नहीं हुआ)</translation>
     </message>
@@ -16756,14 +16756,14 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+14"/>
-        <location line="+2962"/>
+        <location line="+2984"/>
         <location line="+1323"/>
         <location line="+1282"/>
         <source>Retry</source>
         <translation>फिर कोशिश करें</translation>
     </message>
     <message>
-        <location line="-5550"/>
+        <location line="-5572"/>
         <location line="+1546"/>
         <source>Cancel</source>
         <translation>रद्द करें</translation>
@@ -16775,52 +16775,52 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+224"/>
-        <location line="+1925"/>
+        <location line="+1947"/>
         <source>Hide image</source>
         <translation>छवि छिपाएँ</translation>
     </message>
     <message>
-        <location line="-1921"/>
+        <location line="-1943"/>
         <source>Hide</source>
         <translation>छिपाएँ</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+3087"/>
+        <location line="+3109"/>
         <source>React to message</source>
         <translation>संदेश पर रिएक्शन दें</translation>
     </message>
     <message>
-        <location line="-3083"/>
-        <location line="+3084"/>
+        <location line="-3105"/>
+        <location line="+3106"/>
         <source>React</source>
         <translation>रिएक्शन</translation>
     </message>
     <message>
-        <location line="-3061"/>
-        <location line="+3074"/>
+        <location line="-3083"/>
+        <location line="+3096"/>
         <source>Reply to message</source>
         <translation>संदेश का जवाब दें</translation>
     </message>
     <message>
-        <location line="-3028"/>
+        <location line="-3050"/>
         <source>Edit message</source>
         <translation>संदेश संपादित करें</translation>
     </message>
     <message>
         <location line="+25"/>
-        <location line="+3016"/>
+        <location line="+3038"/>
         <source>More message actions</source>
         <translation>संदेश के और विकल्प</translation>
     </message>
     <message>
-        <location line="-3012"/>
-        <location line="+3013"/>
+        <location line="-3034"/>
+        <location line="+3035"/>
         <source>More</source>
         <translation>और</translation>
     </message>
     <message>
-        <location line="-2878"/>
+        <location line="-2900"/>
         <source>%1 and %2</source>
         <translation>%1 और %2</translation>
     </message>
@@ -16876,19 +16876,19 @@ Signing out and signing in again is the only fix.</source>
         <translation>%1, %2 और %3 अन्य ने पढ़ा</translation>
     </message>
     <message>
-        <location line="+713"/>
+        <location line="+714"/>
         <source>Message · %1 · %2</source>
         <translation>संदेश · %1 · %2</translation>
     </message>
     <message>
-        <location line="-1313"/>
+        <location line="-1314"/>
         <location line="+4"/>
-        <location line="+1472"/>
+        <location line="+1494"/>
         <source>Reply in thread</source>
         <translation>थ्रेड में जवाब दें</translation>
     </message>
     <message>
-        <location line="-4544"/>
+        <location line="-4566"/>
         <source>sending…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16939,12 +16939,12 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+204"/>
-        <location line="+1925"/>
+        <location line="+1947"/>
         <source>Hidden image limit reached</source>
         <translation>छिपी तस्वीरों की सीमा पूरी हो गई</translation>
     </message>
     <message numerus="yes">
-        <location line="-1672"/>
+        <location line="-1694"/>
         <source>%1 and %n other(s)</source>
         <translation>
             <numerusform>%1 और %n अन्य</numerusform>
@@ -16953,18 +16953,18 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+238"/>
-        <location line="+4981"/>
+        <location line="+5003"/>
         <source>Replies (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4969"/>
-        <location line="+1057"/>
+        <location line="-4991"/>
+        <location line="+1079"/>
         <source>View replies</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-977"/>
+        <location line="-999"/>
         <source>thread (%1)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16979,7 +16979,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished">संदेश हटाने का कारण</translation>
     </message>
     <message>
-        <location line="+215"/>
+        <location line="+237"/>
         <source>Copy selection</source>
         <translation>चयन कॉपी करें</translation>
     </message>
@@ -17331,13 +17331,13 @@ Signing out and signing in again is the only fix.</source>
         <translation>अभी तक कोई स्थिति नहीं मिली।</translation>
     </message>
     <message>
-        <location line="-4810"/>
-        <location line="+1524"/>
+        <location line="-4832"/>
+        <location line="+1546"/>
         <source>Edit</source>
         <translation>संपादित करें</translation>
     </message>
     <message>
-        <location line="-4309"/>
+        <location line="-4331"/>
         <source>%1 B</source>
         <translation>%1 B</translation>
     </message>
@@ -17371,22 +17371,22 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="-681"/>
         <location line="+679"/>
-        <location line="+4314"/>
+        <location line="+4336"/>
         <location line="+468"/>
         <location line="+805"/>
         <source>GIF</source>
         <translation>GIF</translation>
     </message>
     <message>
-        <location line="-6266"/>
+        <location line="-6288"/>
         <location line="+53"/>
         <location line="+625"/>
-        <location line="+5207"/>
+        <location line="+5229"/>
         <source>Image</source>
         <translation>तस्वीर</translation>
     </message>
     <message>
-        <location line="-5883"/>
+        <location line="-5905"/>
         <source>Attachment</source>
         <translation>अटैचमेंट</translation>
     </message>
@@ -17454,7 +17454,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>(संपादित)</translation>
     </message>
     <message>
-        <location line="+2176"/>
+        <location line="+2198"/>
         <source>Add :%1: to my emoji</source>
         <translation>:%1: को मेरे इमोजी में जोड़ें</translation>
     </message>
@@ -17494,14 +17494,14 @@ Signing out and signing in again is the only fix.</source>
         <translation>संदेश की रिपोर्ट करें</translation>
     </message>
     <message>
-        <location line="-2287"/>
+        <location line="-2309"/>
         <location line="+1245"/>
-        <location line="+1056"/>
+        <location line="+1078"/>
         <source>Delete</source>
         <translation>हटाएँ</translation>
     </message>
     <message>
-        <location line="-1050"/>
+        <location line="-1072"/>
         <source>Remove message?</source>
         <translation>संदेश हटाएँ?</translation>
     </message>
@@ -17516,7 +17516,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>हटाएँ</translation>
     </message>
     <message>
-        <location line="+1115"/>
+        <location line="+1137"/>
         <source>Message details</source>
         <translation>संदेश का विवरण</translation>
     </message>
@@ -17593,12 +17593,12 @@ Signing out and signing in again is the only fix.</source>
         <translation>जिसका जवाब है</translation>
     </message>
     <message>
-        <location line="-2560"/>
+        <location line="-2582"/>
         <source>Show preview</source>
         <translation>प्रीव्यू दिखाएँ</translation>
     </message>
     <message>
-        <location line="+2402"/>
+        <location line="+2424"/>
         <source>Remove edits?</source>
         <translation>संपादन हटाएँ?</translation>
     </message>
@@ -17618,7 +17618,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>इससे मतदान बंद हो जाता है और परिणाम प्रकाशित होता है। पोल दोबारा खोला नहीं जा सकता।</translation>
     </message>
     <message>
-        <location line="-2243"/>
+        <location line="-2265"/>
         <location line="+1245"/>
         <source>Delete message?</source>
         <translation>संदेश हटाएँ?</translation>
@@ -17630,7 +17630,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>इससे संदेश रूम में सभी के लिए हट जाता है। इसे पूर्ववत नहीं किया जा सकता।</translation>
     </message>
     <message>
-        <location line="+1315"/>
+        <location line="+1337"/>
         <source>Open link in browser</source>
         <translation>लिंक ब्राउज़र में खोलें</translation>
     </message>
@@ -17712,10 +17712,10 @@ Signing out and signing in again is the only fix.</source>
         <translation>स्टिकर लोड नहीं हो सका — फिर कोशिश करने के लिए क्लिक करें</translation>
     </message>
     <message>
-        <location line="-6686"/>
+        <location line="-6708"/>
         <location line="+57"/>
         <location line="+628"/>
-        <location line="+5205"/>
+        <location line="+5227"/>
         <location line="+1075"/>
         <location line="+93"/>
         <source>Video</source>
@@ -17728,9 +17728,9 @@ Signing out and signing in again is the only fix.</source>
         <translation>वीडियो</translation>
     </message>
     <message>
-        <location line="-7069"/>
+        <location line="-7091"/>
         <location line="+681"/>
-        <location line="+5309"/>
+        <location line="+5331"/>
         <location line="+1278"/>
         <location line="+2"/>
         <location line="+29"/>
