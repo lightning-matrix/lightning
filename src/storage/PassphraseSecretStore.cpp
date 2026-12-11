@@ -405,9 +405,10 @@ bool PassphraseSecretStore::clearAccountSecrets(const QString &userId)
         fail(QStringLiteral("the passphrase vault belongs to another account"));
         return false;
     }
-    if (!QFile::exists(m_path) && m_state == State::Locked && m_codec
-        && m_codec->isAvailable()) {
+    if (!QFile::exists(m_path) && m_codec && m_codec->isAvailable()
+        && (m_state == State::Locked || m_state == State::Unlocked)) {
         eraseSecrets();
+        m_state = State::Locked;
         m_lastReadFailed = false;
         m_lastError.clear();
         return true;

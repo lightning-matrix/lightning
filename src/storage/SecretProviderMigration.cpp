@@ -475,8 +475,7 @@ SecretMigrationResult SecretProviderMigration::rewrapPassphrase(
     }
 
     const auto discard = [&](const QString &candidate) {
-        if (!candidate.isEmpty() && QFile::exists(candidate))
-            QFile::remove(candidate);
+        return candidate.isEmpty() || !QFile::exists(candidate) || QFile::remove(candidate);
     };
 
     if (!codec->write(staging, newPassphrase, account, secrets, &error)) {
@@ -503,6 +502,7 @@ SecretMigrationResult SecretProviderMigration::rewrapPassphrase(
     if (!copyFileDurable(path, backup, &error)) {
         scrubExpected(secrets);
         discard(staging);
+        discard(backup);
         return failed(SecretMigrationOutcome::DestinationFailed, SecretMigrationPhase::None,
                       error);
     }
@@ -558,7 +558,12 @@ SecretMigrationResult SecretProviderMigration::rewrapPassphrase(
     }
     scrubExpected(confirmed);
     scrubExpected(secrets);
-    discard(backup);
+    if (!discard(backup)) {
+        return failed(SecretMigrationOutcome::CleanupFailed, SecretMigrationPhase::Complete,
+                      QStringLiteral("the rewrapped vault confirmed but the retained copy "
+                                     "could not be removed"),
+                      true);
+    }
 
     SecretMigrationResult result;
     result.outcome = SecretMigrationOutcome::Complete;
