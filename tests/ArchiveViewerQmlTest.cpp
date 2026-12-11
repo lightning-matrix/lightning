@@ -237,11 +237,17 @@ private Q_SLOTS:
     void findFiltersAndLinkNeedsConfirmation()
     {
         setup();
-        QVERIFY(eval(QStringLiteral("findField.text = 'hostile'; findField.textEdited('hostile'); true")).toBool());
+        QQuickItem *field = find(QStringLiteral("archiveFindField"));
+        QVERIFY(field);
+        field->forceActiveFocus();
+        settle(50);
+        QVERIFY(field->hasActiveFocus());
+        QTest::keyClicks(window, QStringLiteral("hostile"));
         settle();
         QCOMPARE(app->archiveModel()->rowCount(), 1);
 
-        QVERIFY(eval(QStringLiteral("findField.text = ''; findField.textEdited(''); true")).toBool());
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_Backspace);
         settle();
         QCOMPARE(app->archiveModel()->rowCount(), 5);
 
