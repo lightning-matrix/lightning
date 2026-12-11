@@ -4182,6 +4182,7 @@ pub(crate) fn retract_membership(
 
     let delays = Arc::clone(&bridge.rtc_membership_delays);
     let operations = Arc::clone(&bridge.rtc_membership_operations);
+    let terminal = Arc::clone(&bridge.command_events);
     let timelines = Arc::clone(&bridge.timelines);
     let rollback_key = publish_key.clone();
 
