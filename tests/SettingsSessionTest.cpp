@@ -149,6 +149,8 @@ private Q_SLOTS:
     void forwardingPreferencesPersistWithoutChangingAnotherAccountsDefaults();
     void loginHomeserverPrefillIsAccountIndependent();
     void hiddenImagesPersistPerAccountAndSurviveSigningOut();
+    void hidingPastTheCapacityKeepsEarlierPreferences();
+    void selectiveUnhideAtCapacityKeepsNeighboursAndStaysInItsAccount();
     void pickerSizeIsWhitelistedBoundedAndForgettable();
     void freshProfileDefaultsToMatrixOrg();
     void windowGeometryRoundTripsAndRefusesAnUnrestorableSize();
@@ -1975,6 +1977,85 @@ void SettingsSessionTest::hiddenImagesPersistPerAccountAndSurviveSigningOut()
         QVERIFY2(settings.hiddenMediaKeys().isEmpty(),
                  "Show all hidden images left the stored list behind");
     }
+}
+
+void SettingsSessionTest::hidingPastTheCapacityKeepsEarlierPreferences()
+{
+    MediaVisibilityStore store;
+    QCOMPARE(store.capacity(), MediaVisibilityStore::kMaxHidden);
+    const QString oldest = QStringLiteral("$evt-oldest:example.org");
+    store.hide(oldest);
+    for (int i = 0; i < MediaVisibilityStore::kMaxHidden - 1; ++i)
+        store.hide(QStringLiteral("$evt-%1:example.org").arg(i));
+    QCOMPARE(store.hiddenCount(), MediaVisibilityStore::kMaxHidden);
+
+    store.hide(QStringLiteral("$evt-extra:example.org"));
+    QVERIFY2(store.isHidden(oldest),
+             "the 4097th hide silently revealed the oldest preference");
+    QVERIFY2(!store.isHidden(QStringLiteral("$evt-extra:example.org")),
+             "a hide past the capacity was recorded anyway");
+    QCOMPARE(store.hiddenCount(), MediaVisibilityStore::kMaxHidden);
+
+    // Showing one frees a slot again.
+    store.show(oldest);
+    store.hide(QStringLiteral("$evt-extra:example.org"));
+    QVERIFY(store.isHidden(QStringLiteral("$evt-extra:example.org")));
+    QVERIFY(!store.isHidden(oldest));
+}
+
+void SettingsSessionTest::selectiveUnhideAtCapacityKeepsNeighboursAndStaysInItsAccount()
+{
+    {
+        QSettings seed;
+        seed.setValue(QStringLiteral("accounts/alice_example.org/userId"),
+                      QStringLiteral("@alice:example.org"));
+        seed.setValue(QStringLiteral("accounts/bob_example.org/userId"),
+                      QStringLiteral("@bob:example.org"));
+        seed.setValue(QStringLiteral("accounts/active"),
+                      QStringLiteral("@alice:example.org"));
+        seed.sync();
+        QCOMPARE(seed.status(), QSettings::NoError);
+    }
+
+    SettingsManager settings;
+    QCOMPARE(settings.activeAccountUserId(), QStringLiteral("@alice:example.org"));
+    QStringList seeded;
+    seeded.reserve(MediaVisibilityStore::kMaxHidden);
+    for (int i = 0; i < MediaVisibilityStore::kMaxHidden; ++i)
+        seeded << QStringLiteral("$evt-%1:example.org").arg(i);
+    settings.setHiddenMediaKeys(seeded);
+    MediaVisibilityStore store;
+    store.setSettings(&settings);
+    QCOMPARE(store.hiddenCount(), MediaVisibilityStore::kMaxHidden);
+    QCOMPARE(settings.hiddenMediaKeys().size(), MediaVisibilityStore::kMaxHidden);
+
+    // Showing one keeps its neighbours and frees exactly one slot.
+    const QString middle = settings.hiddenMediaKeys().at(100);
+    const QString before = settings.hiddenMediaKeys().at(99);
+    const QString after = settings.hiddenMediaKeys().at(101);
+    store.show(middle);
+    QCOMPARE(store.hiddenCount(), MediaVisibilityStore::kMaxHidden - 1);
+    QVERIFY(!store.isHidden(middle));
+    QVERIFY(store.isHidden(before));
+    QVERIFY(store.isHidden(after));
+    QVERIFY(!settings.hiddenMediaKeys().contains(middle));
+    store.hide(QStringLiteral("$evt-new:example.org"));
+    QCOMPARE(store.hiddenCount(), MediaVisibilityStore::kMaxHidden);
+    QVERIFY(store.isHidden(QStringLiteral("$evt-new:example.org")));
+
+    // Another account sees only its own preferences.
+    settings.setActiveAccountUserId(QStringLiteral("@bob:example.org"));
+    store.reloadForAccount();
+    QCOMPARE(store.hiddenCount(), 0);
+    QVERIFY(settings.hiddenMediaKeys().isEmpty());
+    store.hide(QStringLiteral("$bob-only:example.org"));
+
+    settings.setActiveAccountUserId(QStringLiteral("@alice:example.org"));
+    store.reloadForAccount();
+    QCOMPARE(store.hiddenCount(), MediaVisibilityStore::kMaxHidden);
+    QVERIFY(!store.isHidden(middle));
+    QVERIFY(store.isHidden(QStringLiteral("$evt-new:example.org")));
+    QVERIFY(!store.isHidden(QStringLiteral("$bob-only:example.org")));
 }
 
 void SettingsSessionTest::hiddenComposerButtonsDefaultToNoneAndNormalize()

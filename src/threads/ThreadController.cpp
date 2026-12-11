@@ -42,7 +42,7 @@ ThreadController::ThreadController(QObject *parent)
         [this](const QString &tag) -> AttachmentQueueModel::Entry * {
             for (auto &entries : m_parkedAttachments)
                 for (auto &entry : entries)
-                    if (entry.posterTag == tag)
+                    if (entry.posterTag == tag || entry.variantTag == tag)
                         return &entry;
             return nullptr;
         });
@@ -50,7 +50,8 @@ ThreadController::ThreadController(QObject *parent)
         [this](const QString &id) -> AttachmentQueueModel::Entry * {
             for (auto &entries : m_parkedAttachments)
                 for (auto &entry : entries)
-                    if (entry.artifactId == id)
+                    if (entry.artifactId == id
+                        || entry.preVariantArtifactId == id)
                         return &entry;
             return nullptr;
         });
@@ -932,11 +933,13 @@ void ThreadController::pumpAttachments()
             return;
         if (state != QLatin1String("queued") || !entries[row].sendRequested)
             continue;
-        if (entries[row].posterPending || entries[row].artifactPending)
+        if (entries[row].posterPending || entries[row].artifactPending
+            || entries[row].variantApplyRequest != 0)
             return;
         dispatchAttachment(row);
         if (entries[row].state == QLatin1String("dispatching")
-            || entries[row].posterPending)
+            || entries[row].posterPending || entries[row].artifactPending
+            || entries[row].variantApplyRequest != 0)
             return;
     }
 }
@@ -954,7 +957,8 @@ void ThreadController::dispatchEntry(AttachmentQueueModel::Entry &entry,
 {
     if (!m_client || roomId.isEmpty() || rootEventId.isEmpty()
         || entry.state != QLatin1String("queued") || !entry.sendRequested
-        || entry.posterPending || entry.artifactPending)
+        || entry.posterPending || entry.artifactPending
+        || entry.variantApplyRequest != 0)
         return;
     quint64 opId = 0;
     // The same metadata policy as the room composer, at this send path's own
@@ -972,6 +976,12 @@ void ThreadController::dispatchEntry(AttachmentQueueModel::Entry &entry,
         entry.error = tr("Photo details could not be removed from this image, "
                          "so it was not sent. You can change this under "
                          "Settings, Privacy.");
+        return;
+    }
+    if (prepared == AttachmentQueueModel::SendImage::Stale) {
+        entry.state = QStringLiteral("failed");
+        entry.error = tr("The file changed since it was attached. Remove it "
+                         "and attach the current version again.");
         return;
     }
     if (entry.spoiler) {
@@ -1169,10 +1179,12 @@ void ThreadController::pumpParked(const QString &key)
             return;
         if (entry.state != QLatin1String("queued") || !entry.sendRequested)
             continue;
-        if (entry.posterPending || entry.artifactPending)
+        if (entry.posterPending || entry.artifactPending
+            || entry.variantApplyRequest != 0)
             return;
         dispatchEntry(entry, roomId, rootEventId);
-        if (entry.state == QLatin1String("dispatching") || entry.posterPending)
+        if (entry.state == QLatin1String("dispatching") || entry.posterPending
+            || entry.artifactPending || entry.variantApplyRequest != 0)
             return;
     }
 }
