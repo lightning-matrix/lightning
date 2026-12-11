@@ -980,7 +980,7 @@ Rectangle {
         property string eventId: ""
         readonly property int unnamed:
             Math.max(0, totalOthers - readers.length)
-        modal: true
+        modal: false
         dim: false
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
@@ -1001,6 +1001,12 @@ Rectangle {
             border.color: AppTheme.stormBorder
             border.width: 2
             radius: AppTheme.menuRadius + 6
+            // Non-modal: keep right/middle presses inside from reaching the
+            // message row's context menu or autoscroll beneath.
+            TapHandler {
+                acceptedButtons: Qt.RightButton | Qt.MiddleButton
+                gesturePolicy: TapHandler.WithinBounds
+            }
         }
         function formatReadTime(tsMs) {
             if (!tsMs || tsMs <= 0)
@@ -4141,6 +4147,13 @@ Rectangle {
                     receiptListPopover.anchorPoint = point
                     receiptListPopover.open()
                 }
+                property var receiptListOpenForEvent: function(eventId) {
+                    return !!eventId && receiptListPopover.visible
+                           && receiptListPopover.eventId === eventId
+                }
+                property var closeReceiptList: function() {
+                    receiptListPopover.close()
+                }
 
                 property var beginReplyForEvent: function(eventId) {
                     if (!eventId || eventId.length === 0) return
@@ -6315,6 +6328,8 @@ Rectangle {
                 openReactionPicker: timeline.openReactionPicker
                 openSenderProfile: timeline.openSenderProfile
                 openReceiptList: timeline.openReceiptList
+                receiptListOpenForEvent: timeline.receiptListOpenForEvent
+                closeReceiptList: timeline.closeReceiptList
                 closeTransientRowSurfaces: timeline.closeTransientRowSurfaces
             }
         }

@@ -4071,6 +4071,23 @@ Item {
                         readReceiptStrip.totalOthers, Qt.point(p.x, p.y),
                         model.eventId || "")
                 }
+                // Recorded at press time: a press outside the non-modal list
+                // popover already closes it before the tap is delivered.
+                property bool listOpenAtPress: false
+                function notePress() {
+                    var tv = root.timelineView
+                    listOpenAtPress = !!(tv && tv.receiptListOpenForEvent
+                                         && tv.receiptListOpenForEvent(
+                                                model.eventId || ""))
+                }
+                function toggleList(from) {
+                    var tv = root.timelineView
+                    if (listOpenAtPress && tv && tv.closeReceiptList) {
+                        tv.closeReceiptList()
+                        return
+                    }
+                    openList(from)
+                }
                 function openProfileFor(item, reader) {
                     if (!root.timelineView || !root.timelineView.openSenderProfile)
                         return
@@ -4262,13 +4279,14 @@ Item {
                 TapHandler {
                     enabled: root.rowActionsEnabled && !readReceiptStrip.sentOnly
                     gesturePolicy: TapHandler.WithinBounds
+                    onPressedChanged: if (pressed) receiptRow.notePress()
                     onTapped: function(eventPoint) {
                         var slot = receiptRow.slotAt(eventPoint.position.x)
                         if (slot < 0)
                             return
                         if (slot === receiptRow.restChips) {
                             receiptRow.forceActiveFocus(Qt.MouseFocusReason)
-                            receiptRow.openList(overflowPill)
+                            receiptRow.toggleList(overflowPill)
                             return
                         }
                         var chip = chipRepeater.itemAt(slot)
@@ -4281,6 +4299,7 @@ Item {
                     enabled: root.rowActionsEnabled && !readReceiptStrip.sentOnly
                     acceptedButtons: Qt.MiddleButton | Qt.RightButton
                     gesturePolicy: TapHandler.WithinBounds
+                    onPressedChanged: if (pressed) receiptRow.notePress()
                     onTapped: function(eventPoint) {
                         var slot = receiptRow.slotAt(eventPoint.position.x)
                         if (slot < 0)
@@ -4288,7 +4307,7 @@ Item {
                         receiptRow.forceActiveFocus(Qt.MouseFocusReason)
                         var src = slot === receiptRow.restChips
                                   ? overflowPill : chipRepeater.itemAt(slot)
-                        receiptRow.openList(src || receiptRow)
+                        receiptRow.toggleList(src || receiptRow)
                     }
                 }
                 ToolTip.text: readReceiptStrip.summary

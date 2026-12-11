@@ -1352,6 +1352,16 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(popover->property("visible").toBool(), 5000);
         QCOMPARE(popover->property("readers").toList().size(), 3);
         QVERIFY(!contextMenuOpened());
+
+        auto *readerRow = popover->findChild<QQuickItem *>(
+            QStringLiteral("receiptReaderRow"));
+        QVERIFY(readerRow);
+        QTest::mouseClick(&window, Qt::RightButton, Qt::NoModifier,
+                          centreOf(readerRow));
+        QTest::qWait(300);
+        QVERIFY(popover->property("visible").toBool());
+        QVERIFY(!contextMenuOpened());
+
         QMetaObject::invokeMethod(popover, "close");
         QTRY_VERIFY_WITH_TIMEOUT(!popover->property("visible").toBool(), 5000);
 
