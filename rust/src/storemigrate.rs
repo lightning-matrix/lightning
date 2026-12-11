@@ -711,6 +711,112 @@ fn copy_items(
     Ok(report)
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum VerifyRefuse {
+    MissingFile(String),
+    DigestMismatch(String),
+    AttachmentMismatch(String),
+    PlaintextDestination(String),
+    IntegrityFailed(String),
+    SchemaObjectMismatch(String),
+    SqlcipherUnavailable,
+}
+
+impl VerifyRefuse {
+    pub(crate) fn category(&self) -> &'static str {
+        match self {
+            VerifyRefuse::MissingFile(_) => "missing_file",
+            VerifyRefuse::DigestMismatch(_) => "digest_mismatch",
+            VerifyRefuse::AttachmentMismatch(_) => "attachment_mismatch",
+            VerifyRefuse::PlaintextDestination(_) => "plaintext_destination",
+            VerifyRefuse::IntegrityFailed(_) => "integrity_failed",
+            VerifyRefuse::SchemaObjectMismatch(_) => "schema_object_mismatch",
+            VerifyRefuse::SqlcipherUnavailable => "sqlcipher_unavailable",
+        }
+    }
+}
+
+fn schema_objects(path: &Path, key: Option<&[u8; 32]>) -> Result<i64, VerifyRefuse> {
+    let conn = rusqlite::Connection::open(path)
+        .map_err(|_| VerifyRefuse::IntegrityFailed(path.to_string_lossy().into_owned()))?;
+    if let Some(key) = key {
+        let literal = key.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+        conn.execute_batch(&format!("PRAGMA key = \"x'{literal}'\";"))
+            .map_err(|_| VerifyRefuse::IntegrityFailed(path.to_string_lossy().into_owned()))?;
+    }
+    conn.query_row("SELECT count(*) FROM sqlite_master", [], |row| row.get(0))
+        .map_err(|_| VerifyRefuse::IntegrityFailed(path.to_string_lossy().into_owned()))
+}
+
+pub(crate) fn verify_files(
+    source_root: &Path,
+    destination_root: &Path,
+    report: &CopyReport,
+    encrypted_keys: &BTreeMap<StoreKind, [u8; 32]>,
+) -> Result<(), VerifyRefuse> {
+    for item in &report.items {
+        let destination = destination_root.join(&item.rel);
+        if !destination.is_file() {
+            return Err(VerifyRefuse::MissingFile(item.rel.clone()));
+        }
+        let (bytes, sha256) = digest_file(&destination).map_err(|_| VerifyRefuse::MissingFile(item.rel.clone()))?;
+        if item.kind == Some(StoreKind::Media) || item.kind.is_none() {
+            if sha256 != item.sha256 || bytes != item.bytes {
+                return Err(VerifyRefuse::AttachmentMismatch(item.rel.clone()));
+            }
+            continue;
+        }
+        if sha256 != item.sha256 || bytes != item.bytes {
+            return Err(VerifyRefuse::DigestMismatch(item.rel.clone()));
+        }
+        let Some(kind) = item.kind else { continue };
+        if !cfg!(feature = "sqlcipher") {
+            return Err(VerifyRefuse::SqlcipherUnavailable);
+        }
+        let header = fs::read(&destination).unwrap_or_default();
+        if header.starts_with(b"SQLite format 3\0") {
+            return Err(VerifyRefuse::PlaintextDestination(item.rel.clone()));
+        }
+        let Some(key) = encrypted_keys.get(&kind) else {
+            return Err(VerifyRefuse::IntegrityFailed(item.rel.clone()));
+        };
+        let source = source_root.join(&item.rel);
+        let expected = schema_objects(&source, None)
+            .map_err(|_| VerifyRefuse::SchemaObjectMismatch(item.rel.clone()))?;
+        let conn = rusqlite::Connection::open(&destination)
+            .map_err(|_| VerifyRefuse::IntegrityFailed(item.rel.clone()))?;
+        let literal = key.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+        conn.execute_batch(&format!("PRAGMA key = \"x'{literal}'\";"))
+            .map_err(|_| VerifyRefuse::IntegrityFailed(item.rel.clone()))?;
+        let integrity: String = conn
+            .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+            .map_err(|_| VerifyRefuse::IntegrityFailed(item.rel.clone()))?;
+        if integrity != "ok" {
+            return Err(VerifyRefuse::IntegrityFailed(item.rel.clone()));
+        }
+        let actual: i64 = conn
+            .query_row("SELECT count(*) FROM sqlite_master", [], |row| row.get(0))
+            .map_err(|_| VerifyRefuse::IntegrityFailed(item.rel.clone()))?;
+        if actual != expected {
+            return Err(VerifyRefuse::SchemaObjectMismatch(item.rel.clone()));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn verify_and_promote(
+    journal: &mut Journal,
+    operation_id: &str,
+    source_root: &Path,
+    destination_root: &Path,
+    report: &CopyReport,
+    encrypted_keys: &BTreeMap<StoreKind, [u8; 32]>,
+) -> Result<Phase, Refuse> {
+    verify_files(source_root, destination_root, report, encrypted_keys)
+        .map_err(|_| Refuse::MalformedTransition)?;
+    journal.apply(operation_id, Event::Verified)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -960,6 +1066,28 @@ mod tests {
             tree_digest(&copy)
         };
         assert_eq!(before, after_without_dest, "the source changed during the copy");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_failed_verification_never_promotes_the_journal() {
+        if !cfg!(feature = "sqlcipher") {
+            return;
+        }
+        let root = scratch("promote-refused");
+        make_db(&root.join(CRYPTO_DB), b"ok");
+        let mut keys = BTreeMap::new();
+        keys.insert(StoreKind::Crypto, [0x52; 32]);
+        let report = copy_generation(&root, "gen-2", &keys, &BTreeMap::new()).unwrap();
+        let dest = root.join(GENERATIONS_DIR).join("gen-2");
+        let mut journal = Journal::begin("acct-1", "op-1", "gen-1", "gen-2").unwrap();
+        journal.apply("op-1", Event::Copied).unwrap();
+        let damaged = dest.join(CRYPTO_DB);
+        let mut bytes = fs::read(&damaged).unwrap();
+        bytes[32] ^= 0xff;
+        fs::write(&damaged, bytes).unwrap();
+        assert!(verify_and_promote(&mut journal, "op-1", &root, &dest, &report, &keys).is_err());
+        assert_eq!(journal.phase, Phase::Copied);
         let _ = fs::remove_dir_all(&root);
     }
 

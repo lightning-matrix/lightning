@@ -2812,6 +2812,17 @@ if(BUILD_TESTING)
     set_tests_properties(store-migration-journal PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    qt_add_executable(store-migration-verification-test
+        tests/StoreMigrationVerificationTest.cpp
+        src/storage/AppDataPaths.cpp
+        src/storage/PortableMode.cpp
+    )
+    target_include_directories(store-migration-verification-test PRIVATE src)
+    target_link_libraries(store-migration-verification-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME store-migration-verification COMMAND store-migration-verification-test)
+    set_tests_properties(store-migration-verification PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # Exec quoting for the AppImage launcher entry; its own unit because
     # main.cpp cannot be linked into a test.
     qt_add_executable(desktop-entry-quoting-test

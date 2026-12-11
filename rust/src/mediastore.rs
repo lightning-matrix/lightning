@@ -1619,6 +1619,318 @@ async fn crypto_account_precheck(
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct StandbyExpectations {
+    pub user_id: String,
+    pub device_id: String,
+    pub cross_signing_complete: bool,
+    pub megolm_session_count: usize,
+    pub tracked_session_fingerprints: Vec<String>,
+    pub queue_transactions: BTreeMap<String, Vec<String>>,
+    pub media_digests: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum VerifyError {
+    Files(crate::storemigrate::VerifyRefuse),
+    MissingStoreKind(StoreKind),
+    OfflineOpenFailed(&'static str),
+    IdentityMismatch,
+    CrossSigningMismatch,
+    SessionMismatch,
+    QueueMismatch(String),
+    MediaMismatch,
+}
+
+impl VerifyError {
+    pub(crate) fn category(&self) -> &'static str {
+        match self {
+            VerifyError::Files(refuse) => refuse.category(),
+            VerifyError::MissingStoreKind(_) => "missing_store",
+            VerifyError::OfflineOpenFailed(_) => "offline_open_failed",
+            VerifyError::IdentityMismatch => "identity_mismatch",
+            VerifyError::CrossSigningMismatch => "cross_signing_mismatch",
+            VerifyError::SessionMismatch => "session_mismatch",
+            VerifyError::QueueMismatch(_) => "queue_mismatch",
+            VerifyError::MediaMismatch => "media_mismatch",
+        }
+    }
+}
+
+fn short_fingerprint(parts: &[String]) -> String {
+    let mut hasher = Sha256::new();
+    for part in parts {
+        hasher.update(part.as_bytes());
+        hasher.update(b"\0");
+    }
+    hasher.finalize()[..16].iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn full_digest(bytes: &[u8]) -> String {
+    Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+const VERIFY_MEDIA_OWNER: usize = 987_654_321;
+
+pub(crate) async fn capture_expectations(
+    client: &matrix_sdk::Client,
+    rooms: &[&matrix_sdk::ruma::RoomId],
+) -> Result<StandbyExpectations, String> {
+    use matrix_sdk_base::crypto::store::CryptoStore;
+    use matrix_sdk_base::media::store::MediaStore as _;
+    use matrix_sdk_base::store::QueuedRequestKind;
+    use matrix_sdk_base::StateStore as _;
+
+    let user_id = client.user_id().ok_or("capture: no user")?.to_string();
+    let device_id = client.device_id().ok_or("capture: no device")?.to_string();
+    let machine_guard = client.olm_machine_for_testing().await;
+    let machine = machine_guard.as_ref().ok_or("capture: no olm machine")?;
+    let crypto = machine.store();
+    let cross_signing_complete = machine.cross_signing_status().await.is_complete();
+    let megolm_session_count = crypto.export_room_keys(|_| true).await.map_err(build_error)?.len();
+    let mut fingerprints = Vec::new();
+    for tracked in crypto.load_tracked_users().await.map_err(build_error)? {
+        let devices = crypto.get_user_devices(&tracked.user_id).await.map_err(build_error)?;
+        for device in devices.values() {
+            if let Some(curve) = device.curve25519_key() {
+                let sessions = crypto.get_sessions(&curve.to_base64()).await.map_err(build_error)?;
+                for session in sessions.unwrap_or_default() {
+                    fingerprints.push(short_fingerprint(&[session.session_id.to_string()]));
+                }
+            }
+        }
+    }
+    fingerprints.sort();
+    fingerprints.dedup();
+    let mut queue_transactions = BTreeMap::new();
+    let mut media_digests = Vec::new();
+    for room_id in rooms {
+        let requests = client
+            .state_store()
+            .load_send_queue_requests(room_id)
+            .await
+            .map_err(build_error)?;
+        let mut txids: Vec<String> = requests.iter().map(|r| r.transaction_id.to_string()).collect();
+        txids.sort();
+        queue_transactions.insert(room_id.to_string(), txids);
+        for request in &requests {
+            if let QueuedRequestKind::MediaUpload { cache_key, .. } = &request.kind {
+                let content = client
+                    .media_store()
+                    .lock()
+                    .await
+                    .map_err(|_| "capture: media lock")?
+                    .get_media_content(cache_key)
+                    .await
+                    .map_err(build_error)?;
+                if let Some(bytes) = content {
+                    media_digests.push(full_digest(&bytes));
+                }
+            }
+        }
+    }
+    media_digests.sort();
+    Ok(StandbyExpectations {
+        user_id,
+        device_id,
+        cross_signing_complete,
+        megolm_session_count,
+        tracked_session_fingerprints: fingerprints,
+        queue_transactions,
+        media_digests,
+    })
+}
+
+pub(crate) async fn verify_staged(
+    source_root: &Path,
+    destination_root: &Path,
+    report: &crate::storemigrate::CopyReport,
+    connection_keys: &BTreeMap<StoreKind, [u8; 32]>,
+    value_keys: &BTreeMap<StoreKind, [u8; 32]>,
+    media_key: Option<KeyBytes>,
+    expected: &StandbyExpectations,
+) -> Result<(), VerifyError> {
+    use matrix_sdk::authentication::matrix::MatrixSession;
+    use matrix_sdk::ruma::RoomId;
+    use matrix_sdk::store::RoomLoadSettings;
+    use matrix_sdk_base::crypto::store::CryptoStore;
+    use matrix_sdk_base::media::store::MediaStore as _;
+    use matrix_sdk_base::store::QueuedRequestKind;
+    use matrix_sdk_base::StateStore as _;
+    use matrix_sdk::{SessionMeta, SessionTokens};
+
+    crate::storemigrate::verify_files(source_root, destination_root, report, connection_keys)
+        .map_err(VerifyError::Files)?;
+    for kind in [StoreKind::State, StoreKind::Crypto, StoreKind::EventCache] {
+        if !report.items.iter().any(|item| item.kind == Some(kind)) {
+            return Err(VerifyError::MissingStoreKind(kind));
+        }
+        if !connection_keys.contains_key(&kind) {
+            return Err(VerifyError::MissingStoreKind(kind));
+        }
+    }
+    if !cfg!(feature = "sqlcipher") {
+        return Err(VerifyError::OfflineOpenFailed("sqlcipher unavailable"));
+    }
+    let config_for = |kind: StoreKind| {
+        let mut config = SqliteStoreConfig::new(destination_root)
+            .connection_key(Some(&connection_keys[&kind]));
+        if let Some(value) = value_keys.get(&kind) {
+            config = config.key(Some(value));
+        }
+        config
+    };
+    let state = Arc::new(
+        SqliteStateStore::open_with_config(&config_for(StoreKind::State))
+            .await
+            .map_err(|_| VerifyError::OfflineOpenFailed("state"))?,
+    );
+    let event_cache = Arc::new(
+        SqliteEventCacheStore::open_with_config(&config_for(StoreKind::EventCache))
+            .await
+            .map_err(|_| VerifyError::OfflineOpenFailed("event cache"))?,
+    );
+    let crypto = Arc::new(
+        SqliteCryptoStore::open_with_config(&config_for(StoreKind::Crypto))
+            .await
+            .map_err(|_| VerifyError::OfflineOpenFailed("crypto"))?,
+    );
+    crypto_account_precheck(&crypto, &expected.user_id, &expected.device_id)
+        .await
+        .map_err(|_| VerifyError::IdentityMismatch)?;
+    if let Some(key) = &media_key {
+        set_key(VERIFY_MEDIA_OWNER, destination_root, Some(key.clone()), true);
+    }
+    let plain = crate::labs::sqlite_config(destination_root, false);
+    let (media, _) = open_media_in(destination_root, destination_root, false, &plain)
+        .await
+        .map_err(|_| VerifyError::OfflineOpenFailed("media"))?;
+    let media_store: Arc<dyn matrix_sdk_base::media::store::MediaStore> = match media {
+        OpenedMedia::Sqlite(store) => Arc::new(store),
+        OpenedMedia::Memory => {
+            if expected.media_digests.is_empty() {
+                Arc::new(MemoryMediaStore::new())
+            } else {
+                forget(VERIFY_MEDIA_OWNER, destination_root);
+                return Err(VerifyError::MediaMismatch);
+            }
+        }
+    };
+    let store_config = StoreConfig::new(CrossProcessLockConfig::SingleProcess)
+        .state_store(state)
+        .event_cache_store(event_cache)
+        .crypto_store(crypto)
+        .media_store(media_store);
+    let client = matrix_sdk::Client::builder()
+        .homeserver_url("http://127.0.0.1:9")
+        .store_config(store_config)
+        .build()
+        .await
+        .map_err(|_| VerifyError::OfflineOpenFailed("client"))?;
+    let user_id = matrix_sdk::ruma::UserId::parse(&expected.user_id)
+        .map_err(|_| VerifyError::OfflineOpenFailed("identity"))?;
+    let device_id = matrix_sdk::ruma::DeviceId::parse(&expected.device_id)
+        .map_err(|_| VerifyError::OfflineOpenFailed("identity"))?;
+    client
+        .restore_session(
+            MatrixSession {
+                meta: SessionMeta { user_id: user_id.clone(), device_id: device_id.clone() },
+                tokens: SessionTokens { access_token: "migration-verify".to_owned(), refresh_token: None },
+            },
+            RoomLoadSettings::default(),
+        )
+        .await
+        .map_err(|_| VerifyError::IdentityMismatch)?;
+    if client.user_id() != Some(&user_id) || client.device_id() != Some(&device_id) {
+        forget(VERIFY_MEDIA_OWNER, destination_root);
+        return Err(VerifyError::IdentityMismatch);
+    }
+    let machine_guard = client.olm_machine_for_testing().await;
+    let Some(machine) = machine_guard.as_ref() else {
+        forget(VERIFY_MEDIA_OWNER, destination_root);
+        return Err(VerifyError::CrossSigningMismatch);
+    };
+    if machine.cross_signing_status().await.is_complete() != expected.cross_signing_complete {
+        forget(VERIFY_MEDIA_OWNER, destination_root);
+        return Err(VerifyError::CrossSigningMismatch);
+    }
+    let crypto = machine.store();
+    let megolm_count = crypto
+        .export_room_keys(|_| true)
+        .await
+        .map_err(|_| VerifyError::SessionMismatch)?
+        .len();
+    if megolm_count != expected.megolm_session_count {
+        forget(VERIFY_MEDIA_OWNER, destination_root);
+        return Err(VerifyError::SessionMismatch);
+    }
+    let mut fingerprints = Vec::new();
+    for tracked in crypto.load_tracked_users().await.map_err(|_| VerifyError::SessionMismatch)? {
+        let devices = crypto
+            .get_user_devices(&tracked.user_id)
+            .await
+            .map_err(|_| VerifyError::SessionMismatch)?;
+        for device in devices.values() {
+            if let Some(curve) = device.curve25519_key() {
+                let sessions = crypto
+                    .get_sessions(&curve.to_base64())
+                    .await
+                    .map_err(|_| VerifyError::SessionMismatch)?;
+                for session in sessions.unwrap_or_default() {
+                    fingerprints.push(short_fingerprint(&[session.session_id.to_string()]));
+                }
+            }
+        }
+    }
+    fingerprints.sort();
+    fingerprints.dedup();
+    if fingerprints != expected.tracked_session_fingerprints {
+        forget(VERIFY_MEDIA_OWNER, destination_root);
+        return Err(VerifyError::SessionMismatch);
+    }
+    let mut media_digests = Vec::new();
+    for (room, expected_txids) in &expected.queue_transactions {
+        let room_id = RoomId::parse(room).map_err(|_| VerifyError::QueueMismatch(room.clone()))?;
+        let requests = client
+            .state_store()
+            .load_send_queue_requests(&room_id)
+            .await
+            .map_err(|_| VerifyError::QueueMismatch(room.clone()))?;
+        let mut txids: Vec<String> =
+            requests.iter().map(|r| r.transaction_id.to_string()).collect();
+        txids.sort();
+        if txids != *expected_txids {
+            forget(VERIFY_MEDIA_OWNER, destination_root);
+            return Err(VerifyError::QueueMismatch(room.clone()));
+        }
+        for request in &requests {
+            if let QueuedRequestKind::MediaUpload { cache_key, .. } = &request.kind {
+                let content = client
+                    .media_store()
+                    .lock()
+                    .await
+                    .map_err(|_| VerifyError::MediaMismatch)?
+                    .get_media_content(cache_key)
+                    .await
+                    .map_err(|_| VerifyError::MediaMismatch)?;
+                match content {
+                    Some(bytes) => media_digests.push(full_digest(&bytes)),
+                    None => {
+                        forget(VERIFY_MEDIA_OWNER, destination_root);
+                        return Err(VerifyError::MediaMismatch);
+                    }
+                }
+            }
+        }
+    }
+    media_digests.sort();
+    forget(VERIFY_MEDIA_OWNER, destination_root);
+    if media_digests != expected.media_digests {
+        return Err(VerifyError::MediaMismatch);
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3203,6 +3515,224 @@ mod tests {
         assert!(!marker_path(&store.0).exists());
 
         forget_store(758, &store.0);
+    }
+
+    #[tokio::test]
+    async fn a_staged_generation_verifies_offline_and_each_mutation_fails_its_invariant() {
+        use matrix_sdk::ruma::{device_id, room_id, user_id};
+        use matrix_sdk::test_utils::mocks::MatrixMockServer;
+        use matrix_sdk_base::crypto::{CollectStrategy, EncryptionSettings};
+        use serde_json::json;
+
+        if !cfg!(feature = "sqlcipher") {
+            return;
+        }
+        fn scratch(tag: &str) -> PathBuf {
+            let path = std::env::temp_dir()
+                .join(format!("lightning-verify-{tag}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&path);
+            fs::create_dir_all(&path).unwrap();
+            path
+        }
+        async fn close_client(client: &matrix_sdk::Client) {
+            client.state_store().close().await.unwrap();
+            client.event_cache_store().close().await.unwrap();
+            client.media_store().close().await.unwrap();
+            let machine = client.olm_machine_for_testing().await;
+            if let Some(machine) = machine.as_ref() {
+                machine.store().close().await.unwrap();
+            }
+        }
+
+        let source = scratch("source");
+        let room_id = room_id!("!verify:localhost");
+        let peer_user = user_id!("@bob:example.org");
+        let peer_device = device_id!("B0B0B0B0B");
+        let server = MatrixMockServer::new().await;
+        server.mock_crypto_endpoints_preset().await;
+        let source_config = SqliteStoreConfig::new(&source);
+        let client = server
+            .client_builder_for_crypto_end_to_end(user_id!("@alice:example.org"), device_id!("4L1C3"))
+            .on_builder(|builder| {
+                builder.sqlite_store_with_config_and_cache_path(source_config, None::<PathBuf>)
+            })
+            .build()
+            .await;
+        let peer = server
+            .client_builder_for_crypto_end_to_end(peer_user, peer_device)
+            .build()
+            .await;
+        server.exchange_e2ee_identities(&client, &peer).await;
+        client.encryption().wait_for_e2ee_initialization_tasks().await;
+        let room = server.sync_joined_room(&client, room_id).await;
+        {
+            let machine_guard = client.olm_machine_for_testing().await;
+            let machine = machine_guard.as_ref().expect("olm machine");
+            machine.store().save_tracked_users(&[(peer_user, true)]).await.unwrap();
+            machine
+                .share_room_key(room_id, std::iter::empty(), EncryptionSettings::default())
+                .await
+                .unwrap();
+            let content: matrix_sdk::ruma::serde::Raw<matrix_sdk::ruma::events::AnyMessageLikeEventContent> =
+                matrix_sdk::ruma::serde::Raw::from_json_string(
+                    json!({ "msgtype": "m.text", "body": "verify" }).to_string(),
+                )
+                .unwrap();
+            machine.encrypt_room_event_raw(room_id, "m.room.message", &content).await.unwrap();
+            if let Some((transaction_id, request)) =
+                machine.get_missing_sessions(std::iter::once(peer_user)).await.unwrap()
+            {
+                let response = client.send(request).await.unwrap();
+                machine.mark_request_as_sent(&transaction_id, &response).await.unwrap();
+            }
+            let peer_data = machine.get_device(peer_user, peer_device, None).await.unwrap().expect("peer device");
+            let (requests, withheld) = machine
+                .encrypt_content_for_devices(
+                    vec![(*peer_data).clone()],
+                    "m.test",
+                    &json!({ "body": "verify" }),
+                    CollectStrategy::AllDevices,
+                )
+                .await
+                .unwrap();
+            assert!(withheld.is_empty() && !requests.is_empty());
+            machine.bootstrap_cross_signing(false).await.unwrap();
+        }
+        {
+            let queue = room.send_queue();
+            queue.set_enabled(false);
+            queue
+                .send_attachment(
+                    "verify.bin",
+                    mime::APPLICATION_OCTET_STREAM,
+                    b"verify-attachment-bytes".to_vec(),
+                    matrix_sdk::attachment::AttachmentConfig::new(),
+                )
+                .await
+                .unwrap();
+        }
+        let expected = capture_expectations(&client, &[room_id]).await.unwrap();
+        assert!(!expected.queue_transactions[room_id.as_str()].is_empty());
+        assert!(!expected.media_digests.is_empty());
+        assert!(!expected.tracked_session_fingerprints.is_empty());
+        assert!(expected.cross_signing_complete);
+        close_client(&client).await;
+        drop(room);
+        drop(client);
+        drop(peer);
+
+        // A second account whose stores must never verify as this one.
+        let other = scratch("other");
+        let other_server = MatrixMockServer::new().await;
+        other_server.mock_crypto_endpoints_preset().await;
+        let other_config = SqliteStoreConfig::new(&other);
+        let other_client = other_server
+            .client_builder_for_crypto_end_to_end(user_id!("@carol:example.org"), device_id!("CA401"))
+            .on_builder(|builder| {
+                builder.sqlite_store_with_config_and_cache_path(other_config, None::<PathBuf>)
+            })
+            .build()
+            .await;
+        let other_peer = other_server
+            .client_builder_for_crypto_end_to_end(peer_user, peer_device)
+            .build()
+            .await;
+        other_server.exchange_e2ee_identities(&other_client, &other_peer).await;
+        other_client.encryption().wait_for_e2ee_initialization_tasks().await;
+        close_client(&other_client).await;
+        drop(other_client);
+        drop(other_peer);
+
+        // The mock servers are gone: verification below can make no request
+        // that succeeds, and its homeserver port is closed besides.
+        drop(server);
+        drop(other_server);
+
+        let shared = [0x61u8; 32];
+        let mut keys = BTreeMap::new();
+        for kind in StoreKind::ALL {
+            keys.insert(kind, shared);
+        }
+        let dest_root = || source.join(crate::storemigrate::GENERATIONS_DIR).join("gen-2");
+        let make_copy = || {
+            let _ = fs::remove_dir_all(dest_root());
+            let mut report =
+                crate::storemigrate::copy_generation(&source, "gen-2", &keys, &BTreeMap::new())
+                    .unwrap();
+            report
+        };
+        let swap_with_other = |report: &mut crate::storemigrate::CopyReport, db: &str| {
+            let staged = scratch("swap-staged");
+            let err = matrix_sdk_sqlite::copy_plain_database_to_encrypted(
+                &other.join(db),
+                &staged.join(db),
+                &matrix_sdk_sqlite::ConnectionKey::new(&shared),
+            );
+            err.unwrap();
+            fs::copy(staged.join(db), dest_root().join(db)).unwrap();
+            let bytes = fs::read(dest_root().join(db)).unwrap();
+            let digest = full_digest(&bytes);
+            for item in &mut report.items {
+                if item.rel == db {
+                    item.bytes = bytes.len() as u64;
+                    item.sha256 = digest.clone();
+                }
+            }
+            let _ = fs::remove_dir_all(&staged);
+        };
+
+        let report = make_copy();
+        verify_staged(&source, &dest_root(), &report, &keys, &BTreeMap::new(), None, &expected)
+            .await
+            .expect("the copied generation verifies offline");
+
+        let mut report = make_copy();
+        {
+            let media = dest_root().join(MEDIA_DB);
+            let mut bytes = fs::read(&media).unwrap();
+            bytes[20] ^= 0xff;
+            fs::write(&media, bytes).unwrap();
+        }
+        assert_eq!(
+            verify_staged(&source, &dest_root(), &report, &keys, &BTreeMap::new(), None, &expected)
+                .await
+                .unwrap_err(),
+            VerifyError::Files(crate::storemigrate::VerifyRefuse::AttachmentMismatch(
+                MEDIA_DB.to_owned()
+            ))
+        );
+
+        let mut report = make_copy();
+        swap_with_other(&mut report, CRYPTO_DATABASE_NAME);
+        assert_eq!(
+            verify_staged(&source, &dest_root(), &report, &keys, &BTreeMap::new(), None, &expected)
+                .await
+                .unwrap_err(),
+            VerifyError::IdentityMismatch
+        );
+
+        let mut report = make_copy();
+        swap_with_other(&mut report, STATE_DATABASE_NAME);
+        assert_eq!(
+            verify_staged(&source, &dest_root(), &report, &keys, &BTreeMap::new(), None, &expected)
+                .await
+                .unwrap_err(),
+            VerifyError::QueueMismatch(room_id.to_string())
+        );
+
+        let report = make_copy();
+        let mut wrong_keys = keys.clone();
+        wrong_keys.insert(StoreKind::State, [0x62; 32]);
+        assert_eq!(
+            verify_staged(&source, &dest_root(), &report, &wrong_keys, &BTreeMap::new(), None, &expected)
+                .await
+                .unwrap_err()
+                .category(),
+            "integrity_failed"
+        );
+
+        let _ = fs::remove_dir_all(&source);
+        let _ = fs::remove_dir_all(&other);
     }
 
 }
