@@ -128,6 +128,8 @@ private Q_SLOTS:
     void aProviderWithoutACodecIsUnavailableAndNeverFallsBack();
     void anUnavailableCodecIsNeverWrittenThroughOrCleared();
     void lockingReleasesTheInMemorySecrets();
+    void clearingAnAbsentVaultSucceedsWhileLocked();
+    void clearingAnAbsentVaultSucceedsWhileUnlocked();
     void theRecordedProviderKindBelongsToItsAccountOnly();
 #ifdef ENABLE_RUST_SDK_BACKEND
     void theRealVaultCodecIsNotPlaintextAndOnlyOpensWithItsPassphrase();
@@ -159,6 +161,7 @@ void PassphraseSecretStoreTest::anEnrolledVaultRoundTripsEveryAllowListedSecret(
         {QStringLiteral("accessToken"), QStringLiteral("access-token-fixture")},
         {QStringLiteral("refreshToken"), QStringLiteral("refresh-token-fixture")},
         {QStringLiteral("oauthClientId"), QStringLiteral("oauth-client-fixture")},
+        {QStringLiteral("networkRoutePassword"), QStringLiteral("route-password-fixture")},
     };
     for (const auto &secret : secrets)
         QVERIFY2(store.storeSecret(user, secret.first, secret.second),
@@ -193,7 +196,8 @@ void PassphraseSecretStoreTest::aLockedMissIsInconclusiveAndNeverReportedAsAbsen
     QVERIFY(!store.storeSecret(user, QStringLiteral("accessToken"),
                                QStringLiteral("fixture")));
     QVERIFY(!store.deleteSecret(user, QStringLiteral("accessToken")));
-    QVERIFY(!store.clearAccountSecrets(user));
+    QVERIFY(store.clearAccountSecrets(user));
+    QVERIFY(store.isLocked());
 }
 
 void PassphraseSecretStoreTest::aWrongPassphraseLeavesTheVaultLockedAndIntact()
@@ -390,6 +394,50 @@ void PassphraseSecretStoreTest::lockingReleasesTheInMemorySecrets()
     QVERIFY(store.readSecret(user, QStringLiteral("accessToken")).isEmpty());
     QVERIFY(store.lastReadFailed());
     QVERIFY(!store.lock());
+}
+
+void PassphraseSecretStoreTest::clearingAnAbsentVaultSucceedsWhileLocked()
+{
+    QTemporaryDir root;
+    FakeVaultCodec codec;
+    const QString user = QStringLiteral("@alice:example.org");
+    const QString path = vaultPathIn(root, QStringLiteral("alice"));
+    {
+        PassphraseSecretStore store(path, accountFor(QStringLiteral("acct-alice"), user),
+                                    factoryFor(&codec));
+        QVERIFY(store.isLocked());
+        QVERIFY2(store.clearAccountSecrets(user), qPrintable(store.lastError()));
+    }
+    {
+        PassphraseSecretStore store(path, accountFor(QStringLiteral("acct-alice"), user),
+                                    factoryFor(&codec));
+        QVERIFY(store.enroll(QStringLiteral("absent passphrase")));
+        QVERIFY(store.storeSecret(user, QStringLiteral("accessToken"),
+                                  QStringLiteral("access-token-fixture")));
+        QVERIFY(QFile::remove(path));
+        QVERIFY(store.lock());
+        QVERIFY2(store.clearAccountSecrets(user), qPrintable(store.lastError()));
+    }
+}
+
+void PassphraseSecretStoreTest::clearingAnAbsentVaultSucceedsWhileUnlocked()
+{
+    QTemporaryDir root;
+    FakeVaultCodec codec;
+    const QString user = QStringLiteral("@alice:example.org");
+    const QString path = vaultPathIn(root, QStringLiteral("alice"));
+    PassphraseSecretStore store(path, accountFor(QStringLiteral("acct-alice"), user),
+                                factoryFor(&codec));
+    QVERIFY(store.enroll(QStringLiteral("absent passphrase")));
+    QVERIFY(store.storeSecret(user, QStringLiteral("accessToken"),
+                              QStringLiteral("access-token-fixture")));
+    QVERIFY(QFile::remove(path));
+    QVERIFY(!store.isLocked());
+    QVERIFY2(store.clearAccountSecrets(user), qPrintable(store.lastError()));
+    QVERIFY(store.isLocked());
+    QVERIFY(store.readSecret(user, QStringLiteral("accessToken")).isEmpty());
+    QVERIFY(store.lastReadFailed());
+    QVERIFY2(store.clearAccountSecrets(user), qPrintable(store.lastError()));
 }
 
 void PassphraseSecretStoreTest::theRecordedProviderKindBelongsToItsAccountOnly()
