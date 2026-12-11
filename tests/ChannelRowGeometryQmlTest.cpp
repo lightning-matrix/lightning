@@ -563,7 +563,7 @@ Rectangle {
             return nullptr;
         bool isButton = false;
         for (const QMetaObject *meta = item->metaObject(); meta;
-             meta = meta->superClassObject()) {
+             meta = meta->superClass()) {
             if (QByteArray(meta->className()).contains("AbstractButton")) {
                 isButton = true;
                 break;
