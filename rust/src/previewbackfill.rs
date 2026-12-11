@@ -459,15 +459,12 @@ pub(crate) fn across_ignore_change(
     if may_replace(remembered, &keep) { AcrossIgnore::Keep(keep) } else { AcrossIgnore::Leave }
 }
 
-/// A left room with no snapshot and no remembered authorship: what the UI shows for it may be anyone's.
+/// A left room with no snapshot: what the UI shows for it may be anyone's.
 pub(crate) fn unproven_preview(
     decision: &AcrossIgnore,
     latest: Option<&LatestSnapshot>,
-    remembered: Option<&Remembered>,
 ) -> bool {
-    matches!(decision, AcrossIgnore::Leave)
-        && latest.is_none()
-        && !matches!(remembered, Some(Remembered::Message(..) | Remembered::Undecryptable(..)))
+    matches!(decision, AcrossIgnore::Leave) && latest.is_none()
 }
 
 /// What a refreshed room keeps until its look answers.
@@ -817,21 +814,24 @@ mod tests {
         let bob = [uid("@bob:hs")];
         let left = across_ignore_change(&bob, None, None, false);
         assert_eq!(left, AcrossIgnore::Leave);
-        assert!(unproven_preview(&left, None, None),
+        assert!(unproven_preview(&left, None),
                 "nothing says who wrote the shown preview, so it cannot stay");
-        assert!(unproven_preview(&left, None, Some(&Remembered::Place(40))));
         let carols = Remembered::Message("carol's".into(), 50, Some(uid("@carol:hs")));
-        assert!(!unproven_preview(&left, None, Some(&carols)),
-                "a remembered author outside the change is proof enough");
+        let left_with_message = across_ignore_change(&bob, None, Some(&carols), false);
+        assert_eq!(left_with_message, AcrossIgnore::Leave);
+        assert!(unproven_preview(&left_with_message, None),
+                "a remembered author is not proof the shown line is theirs");
         let utd = Remembered::Undecryptable(50, None);
-        assert!(!unproven_preview(&left, None, Some(&utd)),
-                "the placeholder carries no author's text");
+        let left_with_utd = across_ignore_change(&bob, None, Some(&utd), false);
+        assert_eq!(left_with_utd, AcrossIgnore::Leave);
+        assert!(unproven_preview(&left_with_utd, None),
+                "a remembered placeholder does not prove the shown line either");
         let eve = snap("hi", 9, "@eve:hs");
         let proven = across_ignore_change(&bob, Some(&eve), Some(&carols), false);
         assert_eq!(proven, AcrossIgnore::Leave);
-        assert!(!unproven_preview(&proven, Some(&eve), Some(&carols)));
+        assert!(!unproven_preview(&proven, Some(&eve)), "a snapshot names its author");
         let kept = across_ignore_change(&bob, Some(&eve), None, false);
-        assert!(!unproven_preview(&kept, None, None), "only a left room can be unproven");
+        assert!(!unproven_preview(&kept, None), "only a left room can be unproven");
     }
 
     #[test]

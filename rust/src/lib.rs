@@ -17930,7 +17930,7 @@ async fn carry_previews_across_ignore_change(
                     changed, snapshot.as_ref(), kept.as_ref(), linked,
                 );
                 let decision = if !changed.is_empty()
-                    && previewbackfill::unproven_preview(&decision, snapshot.as_ref(), kept.as_ref())
+                    && previewbackfill::unproven_preview(&decision, snapshot.as_ref())
                 {
                     AcrossIgnore::Refresh
                 } else {
@@ -35865,8 +35865,10 @@ mod sync_payload_tests {
 
 #[cfg(test)]
 mod ignore_preview_wiring_tests {
-    use super::{room_payload, spawn_preview_looks};
-    use crate::previewbackfill::{remembered, set_ignored, Backfill, Remembered, RunGuard};
+    use super::{carry_previews_across_ignore_change, room_payload, spawn_preview_looks};
+    use crate::previewbackfill::{
+        remembered, set_ignored, Backfill, IgnoreTouched, Remembered, RunGuard,
+    };
     use matrix_sdk::ruma::{owned_device_id, room_id, OwnedRoomId, OwnedUserId};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
 
@@ -35932,6 +35934,76 @@ mod ignore_preview_wiring_tests {
         assert_eq!(tasks.len(), 2, "the scan adds the blank room");
         assert!(!backfill.is_eligible(&blank, backfill.now_ms()));
         tasks.abort_all();
+        drop(run);
+    }
+
+    #[tokio::test]
+    async fn an_ignore_change_refreshes_a_blank_room_with_no_proven_preview() {
+        let server = MatrixMockServer::new().await;
+        let client = client_as(&server, "@carry-blank:localhost").await;
+        let room = server.sync_joined_room(&client, room_id!("!carry-blank:localhost")).await;
+        let run = RunGuard::new(client.user_id().unwrap().to_owned());
+
+        let carried = carry_previews_across_ignore_change(
+            &client,
+            &run,
+            &mut Backfill::default(),
+            &mut IgnoreTouched::default(),
+            &["@bob:localhost".to_string()],
+        )
+        .await;
+        assert!(
+            carried.1.iter().any(|id| id == room.room_id().as_str()),
+            "a room nothing proves must be refreshed: {carried:?}"
+        );
+        drop(run);
+    }
+
+    #[tokio::test]
+    async fn an_ignore_change_refreshes_a_room_with_only_a_remembered_message() {
+        let server = MatrixMockServer::new().await;
+        let client = client_as(&server, "@carry-remembered:localhost").await;
+        let room =
+            server.sync_joined_room(&client, room_id!("!carry-remembered:localhost")).await;
+        let own = client.user_id().unwrap().to_owned();
+        let run = RunGuard::new(own.clone());
+        let carol: OwnedUserId = "@carol:localhost".try_into().unwrap();
+        run.remember(
+            room.room_id(),
+            Remembered::Message("carol's text".into(), 50, Some(carol)),
+        );
+
+        let carried = carry_previews_across_ignore_change(
+            &client,
+            &run,
+            &mut Backfill::default(),
+            &mut IgnoreTouched::default(),
+            &["@bob:localhost".to_string()],
+        )
+        .await;
+        assert!(
+            carried.1.iter().any(|id| id == room.room_id().as_str()),
+            "a remembered author does not prove the shown line: {carried:?}"
+        );
+        drop(run);
+    }
+
+    #[tokio::test]
+    async fn an_empty_ignore_delta_refreshes_nothing() {
+        let server = MatrixMockServer::new().await;
+        let client = client_as(&server, "@carry-empty:localhost").await;
+        let _room = server.sync_joined_room(&client, room_id!("!carry-empty:localhost")).await;
+        let run = RunGuard::new(client.user_id().unwrap().to_owned());
+
+        let carried = carry_previews_across_ignore_change(
+            &client,
+            &run,
+            &mut Backfill::default(),
+            &mut IgnoreTouched::default(),
+            &[],
+        )
+        .await;
+        assert!(carried.1.is_empty(), "no change, no refresh: {carried:?}");
         drop(run);
     }
 }

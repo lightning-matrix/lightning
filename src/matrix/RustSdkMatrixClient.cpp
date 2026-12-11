@@ -572,6 +572,7 @@ void RustSdkMatrixClient::clearLocalState()
     m_userId.clear();
     m_deviceId.clear();
     m_rooms.clear();
+    m_ignoredUsers.clear();
     m_memberListRecency.clear();
     m_roomOrder.clear();
     resetRoomListDrainState();
@@ -9340,7 +9341,7 @@ void RustSdkMatrixClient::handleTimelineEvent(const QJsonObject &event)
         if (roomIt != m_rooms.end() && !isEdit) {
             const QString body =
                 matrix::preview::normalizePreviewText(timelineEvent.body);
-            if (!body.isEmpty())
+            if (!body.isEmpty() && !m_ignoredUsers.contains(timelineEvent.sender))
                 roomIt->setPreviewText(body);
             roomIt->raiseActivity(timestampFromMs(static_cast<qint64>(
                 obj.value(QStringLiteral("timestamp_ms")).toDouble(0))));
@@ -16937,6 +16938,7 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
             if (!id.isEmpty())
                 users.append(id);
         }
+        m_ignoredUsers = QSet<QString>(users.cbegin(), users.cend());
         qCInfo(lcRust) << "ignore-list change: room previews kept="
                        << event.value(QStringLiteral("previews_kept")).toInt()
                        << "refreshed="
