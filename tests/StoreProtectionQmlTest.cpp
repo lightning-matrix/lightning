@@ -112,11 +112,11 @@ void StoreProtectionQmlTest::dialogShowsPhaseButtonsAndResidualWarning()
     QVERIFY(start->isVisible());
     QVERIFY(!cancel->isVisible());
     QVERIFY(!cleanup->isVisible());
-    auto *window = qobject_cast<QQuickItem *>(engine.rootObjects().constFirst());
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window);
     const QPoint center =
         start->mapToScene(QPointF(start->width() / 2, start->height() / 2)).toPoint();
-    QTest::mouseClick(window->window(), Qt::LeftButton, {}, center);
+    QTest::mouseClick(window, Qt::LeftButton, {}, center);
     QCOMPARE(backend->starts, 1);
 
     QVERIFY(writeFile(dir.path() + QStringLiteral("/matrix-sdk-state.sqlite3"), "legacy"));

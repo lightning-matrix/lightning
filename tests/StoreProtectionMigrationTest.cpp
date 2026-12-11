@@ -60,10 +60,14 @@ public:
     {
         auto completion = held;
         held = nullptr;
+        if (ok && writeOnRelease)
+            writeFile(rootDir + QStringLiteral("/lightning-store-migration.json"),
+                      journalJson(QStringLiteral("planned")));
         completion(heldToken, ok, blocker);
     }
 
     quint64 heldToken = 0;
+    bool writeOnRelease = false;
 };
 
 } // namespace
@@ -100,6 +104,7 @@ void StoreProtectionMigrationTest::doubleStartSharesOneOperation()
     FakeBackend *backend = nullptr;
     StoreProtectionController *controller = makeController(backend, dir);
     backend->hold = true;
+    backend->writeOnRelease = true;
     const quint64 first = controller->startMigration();
     QVERIFY(first != 0);
     QVERIFY(controller->busy());
