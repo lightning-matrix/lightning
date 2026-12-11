@@ -587,6 +587,8 @@ const CLASSES: &[(&str, EventClass)] = {
         ("cache_compacted", UiOnly),
         ("call_answer", UiOnly),
         ("call_candidates", UiOnly),
+        ("call_handoff", UiOnly),
+        ("call_handoff_sent", UiOnly),
         ("call_hangup", UiOnly),
         ("call_invite", UiOnly),
         ("call_negotiate", UiOnly),

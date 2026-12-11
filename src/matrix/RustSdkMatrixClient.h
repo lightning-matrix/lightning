@@ -766,6 +766,9 @@ public:
     quint64 rtcSendMediaKey(const QString &roomId, const QString &keyBase64,
                             int keyIndex,
                             const QString &targetsJson) override;
+    bool callHandoffBegin(const CallHandoffCommand &command) override;
+    quint64 callHandoffSend(const CallHandoffCommand &command) override;
+    void callHandoffFinish(const QString &handoffId) override;
     bool supportsSfu() const override { return true; }
     quint64 sfuConnect(const QString &serviceUrl,
                        const QString &roomId) override;
@@ -1332,6 +1335,8 @@ private:
     {
         return m_operations.diagnostics();
     }
+    QString handoffBindingJsonForTest(const CallHandoffCommand &command) const;
+    QString handoffEnvelopeJsonForTest(const CallHandoffCommand &command) const;
     friend class OfflineRestoreStateTest;
     friend class ContextHandlersTest;
     friend class BrowserSignInRollbackTest;
@@ -1443,7 +1448,8 @@ private:
                                const QString &passphrase,
                                const QByteArray *roomIdsJson,
                                const QString &stagingDir);
-    bool handleRoomCommandEvent(const QString &type, const QJsonObject &event);
+    bool handleRoomCommandEvent(const QString &type, const QJsonObject &event,
+                                quint64 eventGeneration);
     void handleMediaReady(const QJsonObject &event);
     void handleSendOk(const QJsonObject &event);
     void handleSendFailed(const QJsonObject &event);
@@ -1487,6 +1493,7 @@ private:
     matrix::operations::OperationLedger m_operations;
 #ifdef LIGHTNING_OPERATION_LEDGER_TEST
     std::function<QString(quint64)> m_operationStartForTest;
+    std::function<QString(const QByteArray &, quint64)> m_handoffSendForTest;
 #endif
     QHash<quint64, ProductOperationContext> m_productOperations;
     struct ProductEventView {

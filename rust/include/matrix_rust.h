@@ -2489,6 +2489,19 @@ char *mx_rust_rtc_send_media_key(void *client,
  * {"ok":false,"error":"..."}. Never returns key material.
  * Free with mx_rust_free_cstring. */
 char *mx_rust_rtc_check_media_key_envelope(const char *json);
+/* Call handoff v1 between two owner-cross-signed devices of this account.
+ * begin installs the one active binding for this bridge (room, slot, role,
+ * handoff id and the exact member instances); finish tombstones it; send
+ * carries one bounded envelope through SDK Olm to exactly the peer device.
+ * Inbound controls arrive as call_handoff {lifecycle, op, handoff_id, room_id,
+ * slot_id, source_device, target_device, source_member, target_member,
+ * source_epoch, previous_intent, reason}; send
+ * outcomes as call_handoff_sent {op_id, lifecycle, op, ok, category}. The
+ * envelope never carries a media key, access token, SFU JWT or SDP. */
+char *mx_rust_handoff_begin(void *client, const char *binding_json);
+char *mx_rust_handoff_finish(void *client, const char *handoff_id);
+char *mx_rust_handoff_send(void *client, const char *envelope_json,
+                          unsigned long long op_id);
 /* MatrixRTC phase 2 — LiveKit SFU signalling. Media stays on the C++
  * GStreamer engine; this is signalling only. Authorization uses a Matrix
  * OpenID token, so the access token never reaches the SFU, and the SFU's

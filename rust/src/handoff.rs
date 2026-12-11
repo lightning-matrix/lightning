@@ -181,6 +181,8 @@ impl Envelope {
             "handoff_id": self.handoff_id,
             "room_id": self.room_id,
             "slot_id": self.slot_id,
+            "source_device": self.source_device,
+            "target_device": self.target_device,
             "source_member": self.source_member,
             "target_member": self.target_member,
             "source_epoch": self.source_epoch,
@@ -1310,6 +1312,18 @@ mod tests {
         let mut wrong_version = content(Op::Request);
         wrong_version["v"] = json!(2);
         assert_eq!(decode(&wrong_version), Err(Reject::Malformed));
+    }
+
+    #[test]
+    fn handoff_wire_roundtrip_preserves_every_operation_and_participants() {
+        for op in [Op::Request, Op::Ready, Op::Complete, Op::Cancel, Op::Reject] {
+            let env = envelope(op);
+            assert_eq!(decode(&env.to_value()), Ok(env.clone()));
+            let payload = env.payload(7);
+            assert_eq!(payload["source_device"], json!(env.source_device));
+            assert_eq!(payload["target_device"], json!(env.target_device));
+            assert_eq!(payload["lifecycle"], json!(7));
+        }
     }
 
     #[test]
