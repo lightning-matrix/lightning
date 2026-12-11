@@ -1251,6 +1251,94 @@ private Q_SLOTS:
             popover->property("height").toReal() < 140, 5000);
     }
 
+    void middleAndRightClickOnTheFacepileOpenTheFullReceiptList()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(!loginAndRoomIdAt(controller,0).isEmpty());
+        const QString roomId = QStringLiteral("!general:mock.local");
+        QList<TimelineEvent> events =
+            textFixture(roomId, 3, QStringLiteral("fcpl"),
+                        QStringLiteral("facepile probe"));
+        TimelineEvent &last = events.last();
+        last.readBy = {{QStringLiteral("@r0:mock.local"), 3000},
+                       {QStringLiteral("@r1:mock.local"), 2000},
+                       {QStringLiteral("@r2:mock.local"), 1000}};
+        last.readByTotal = 3;
+
+        QQmlApplicationEngine engine;
+        QQuickWindow window;
+        QQuickItem *timeline = nullptr;
+        QQuickItem *root = paneWithEvents(controller, engine, window, roomId,
+                                          events, 0, 700, &timeline);
+        QVERIFY(root);
+        window.resize(1000, 700);
+        root->setSize(QSizeF(1000, 700));
+        QCoreApplication::processEvents();
+
+        auto *popover = root->findChild<QObject *>(
+            QStringLiteral("receiptListPopover"));
+        auto *profile = root->findChild<QObject *>(
+            QStringLiteral("senderProfilePopover"));
+        QVERIFY(popover && profile);
+        QVERIFY(!popover->property("visible").toBool());
+
+        const auto findPile = [&]() -> QQuickItem * {
+            const auto rows = root->findChildren<QQuickItem *>(
+                QStringLiteral("readReceiptRow"));
+            for (QQuickItem *row : rows)
+                if (row->isVisible() && row->width() > 0)
+                    return row;
+            return nullptr;
+        };
+        QQuickItem *pile = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((pile = findPile()) != nullptr, 5000);
+        const auto chips = pile->findChildren<QQuickItem *>(
+            QStringLiteral("readReceiptChip"));
+        QCOMPARE(chips.size(), 3);
+        auto *pill = pile->findChild<QQuickItem *>(
+            QStringLiteral("readReceiptOverflow"));
+        QVERIFY(pill && !pill->isVisible());
+
+        const auto centreOf = [](QQuickItem *item) {
+            return item->mapToScene(QPointF(item->width() / 2.0,
+                                            item->height() / 2.0)).toPoint();
+        };
+        const auto contextMenuOpened = [&]() {
+            auto *menu = root->findChild<QObject *>(
+                QStringLiteral("messageContextMenu"));
+            return menu && (menu->property("opened").toBool()
+                            || menu->property("visible").toBool());
+        };
+
+        QTest::mouseClick(&window, Qt::MiddleButton, Qt::NoModifier,
+                          centreOf(chips[1]));
+        QTRY_VERIFY_WITH_TIMEOUT(popover->property("visible").toBool(), 5000);
+        QCOMPARE(popover->property("readers").toList().size(), 3);
+        QCOMPARE(popover->property("totalOthers").toInt(), 3);
+        QVERIFY(!profile->property("opened").toBool());
+        QVERIFY(!contextMenuOpened());
+
+        QTest::mouseClick(&window, Qt::MiddleButton, Qt::NoModifier,
+                          centreOf(chips[1]));
+        QTRY_VERIFY_WITH_TIMEOUT(!popover->property("visible").toBool(), 5000);
+
+        QTest::mouseClick(&window, Qt::RightButton, Qt::NoModifier,
+                          centreOf(chips[1]));
+        QTRY_VERIFY_WITH_TIMEOUT(popover->property("visible").toBool(), 5000);
+        QCOMPARE(popover->property("readers").toList().size(), 3);
+        QVERIFY(!contextMenuOpened());
+        QMetaObject::invokeMethod(popover, "close");
+        QTRY_VERIFY_WITH_TIMEOUT(!popover->property("visible").toBool(), 5000);
+
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                          centreOf(chips[1]));
+        QTRY_VERIFY_WITH_TIMEOUT(profile->property("opened").toBool(), 5000);
+        QCOMPARE(profile->property("userId").toString(),
+                 QStringLiteral("@r1:mock.local"));
+        QVERIFY(!popover->property("visible").toBool());
+        QVERIFY(!contextMenuOpened());
+    }
+
     void timelineRowsCarryNoPermanentViewportObservers()
     {
         AppController controller(AppController::MockBackend);

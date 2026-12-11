@@ -977,6 +977,7 @@ Rectangle {
         objectName: "receiptListPopover"
         property var readers: []
         property int totalOthers: 0
+        property string eventId: ""
         readonly property int unnamed:
             Math.max(0, totalOthers - readers.length)
         modal: true
@@ -4119,6 +4120,11 @@ Rectangle {
                     pane.pagination.highlightedEventId
                 property var openReceiptList: function(readers, totalOthers,
                                                        point, eventId) {
+                    if (eventId && receiptListPopover.visible
+                            && receiptListPopover.eventId === eventId) {
+                        receiptListPopover.close()
+                        return
+                    }
                     var list = readers || []
                     var total = totalOthers
                     if (eventId && timelineModel
@@ -4131,6 +4137,7 @@ Rectangle {
                     }
                     receiptListPopover.readers = list
                     receiptListPopover.totalOthers = total
+                    receiptListPopover.eventId = eventId || ""
                     receiptListPopover.anchorPoint = point
                     receiptListPopover.open()
                 }
