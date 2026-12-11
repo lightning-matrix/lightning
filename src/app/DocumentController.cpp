@@ -297,12 +297,29 @@ bool DocumentController::applyRemotePatch(const QString &newText,
                                int(newText.size())));
     if (m_selectionStart > m_selectionEnd)
         std::swap(m_selectionStart, m_selectionEnd);
+    bool restoreWentStale = false;
+    if (m_hasRestorePreview && !headsEqual(newHeads, m_restoreExpectedHeads)) {
+        m_restoreStale = true;
+        m_restoreCurrentText = newText;
+        restoreWentStale = true;
+    }
     m_heads = newHeads;
     if (m_status == QLatin1String("loading"))
         setStatus(QStringLiteral("shared"));
     else if (!m_error.isEmpty())
         setStatus(m_status, QString());
     Q_EMIT textChanged();
+    if (restoreWentStale)
+        Q_EMIT restoreChanged();
+    if (!m_pendingRestoreCheckpoint.isEmpty() && newText == m_pendingRestoreText
+        && !headsEqual(newHeads, m_pendingRestoreHeads)) {
+        const QString checkpoint = m_pendingRestoreCheckpoint;
+        if (saveVersion(checkpoint)) {
+            m_pendingRestoreCheckpoint.clear();
+            m_pendingRestoreText.clear();
+            m_pendingRestoreHeads.clear();
+        }
+    }
     return true;
 }
 
@@ -456,6 +473,203 @@ void DocumentController::refreshVersions()
     }
 }
 
+bool DocumentController::prepareRestore(const QString &versionEventId)
+{
+    clearRestorePreview();
+    const QString capturedAccount = m_accountId;
+    const QString capturedRoom = m_roomId;
+    const QString capturedDocument = m_documentId;
+    const quint64 capturedGeneration = m_viewGeneration;
+    if (!m_client || !m_client->supportsProductEvents() || capturedDocument.isEmpty()
+        || capturedRoom.isEmpty() || !canEdit()) {
+        setRestoreError(QStringLiteral("unavailable"));
+        return false;
+    }
+    if (m_heads.isEmpty()) {
+        setRestoreError(QStringLiteral("no_heads"));
+        return false;
+    }
+    const DocumentVersionEntry *entry = m_versions->entryFor(versionEventId);
+    if (!entry) {
+        setRestoreError(QStringLiteral("unknown_version"));
+        return false;
+    }
+    const QString label = entry->label;
+    QString text;
+    QString category;
+    const bool ok = m_client->documentVersionText(
+        capturedRoom, capturedDocument, versionEventId, &text, &category);
+    if (capturedAccount != m_accountId || capturedRoom != m_roomId
+        || capturedDocument != m_documentId
+        || capturedGeneration != m_viewGeneration)
+        return false;
+    if (!ok) {
+        setRestoreError(category.isEmpty() ? QStringLiteral("unavailable") : category);
+        return false;
+    }
+    if (text.toUtf8().size() > kMaxTextUtf8Bytes || hasUnpairedSurrogate(text)) {
+        setRestoreError(QStringLiteral("unknown_head"));
+        return false;
+    }
+    m_hasRestorePreview = true;
+    m_restoreVersionId = versionEventId;
+    m_restoreVersionLabel = label;
+    m_restoreCurrentText = m_text;
+    m_restoreVersionText = text;
+    m_restoreExpectedHeads = m_heads;
+    m_restoreStale = false;
+    m_restoreGeneration = capturedGeneration;
+    m_restoreError.clear();
+    Q_EMIT restoreChanged();
+    return true;
+}
+
+bool DocumentController::confirmRestore(const QString &checkpointLabel)
+{
+    if (!m_hasRestorePreview) {
+        setRestoreError(QStringLiteral("no_preview"));
+        return false;
+    }
+    if (!m_client || !m_client->supportsProductEvents() || m_documentId.isEmpty()
+        || m_rootOp != 0 || m_viewGeneration != m_restoreGeneration || !canEdit()) {
+        setRestoreError(QStringLiteral("unavailable"));
+        return false;
+    }
+    const QString trimmedLabel = checkpointLabel.trimmed();
+    if (!trimmedLabel.isEmpty()) {
+        const int chars = scalarCount(trimmedLabel);
+        if (chars == 0 || chars > 80) {
+            setRestoreError(QStringLiteral("invalid_label"));
+            return false;
+        }
+    }
+    flushBuffered();
+    if (!headsEqual(m_heads, m_restoreExpectedHeads)) {
+        m_restoreCurrentText = m_text;
+        m_restoreExpectedHeads = m_heads;
+        m_restoreStale = true;
+        setRestoreError(QStringLiteral("stale_heads"));
+        return false;
+    }
+    const QString target = m_restoreVersionText;
+    const QString versionId = m_restoreVersionId;
+    const QString versionLabel = m_restoreVersionLabel;
+    const QString currentText = m_restoreCurrentText;
+    const QStringList expectedHeads = m_restoreExpectedHeads;
+    const quint64 generation = m_restoreGeneration;
+    if (m_text == target) {
+        if (!trimmedLabel.isEmpty() && !saveVersion(trimmedLabel)) {
+            setRestoreError(m_versionError.isEmpty()
+                                ? QStringLiteral("unavailable")
+                                : m_versionError);
+            return false;
+        }
+        clearRestorePreview();
+        return true;
+    }
+    clearRestorePreview();
+    if (!trimmedLabel.isEmpty()) {
+        m_pendingRestoreCheckpoint = trimmedLabel;
+        m_pendingRestoreText = target;
+        m_pendingRestoreHeads = expectedHeads;
+    }
+    int start = 0;
+    int deleteCount = 0;
+    QString inserted;
+    if (!spanBetween(m_text, target, &start, &deleteCount, &inserted)
+        || !applyLocalEdit(start, deleteCount, inserted)) {
+        m_pendingRestoreCheckpoint.clear();
+        m_pendingRestoreText.clear();
+        m_pendingRestoreHeads.clear();
+        m_hasRestorePreview = true;
+        m_restoreVersionId = versionId;
+        m_restoreVersionLabel = versionLabel;
+        m_restoreCurrentText = currentText;
+        m_restoreVersionText = target;
+        m_restoreExpectedHeads = expectedHeads;
+        m_restoreGeneration = generation;
+        Q_EMIT restoreChanged();
+        setRestoreError(QStringLiteral("invalid_edit"));
+        return false;
+    }
+    return true;
+}
+
+void DocumentController::cancelRestore()
+{
+    clearRestorePreview();
+}
+
+void DocumentController::clearRestorePreview()
+{
+    const bool hadPreview = m_hasRestorePreview || !m_restoreVersionId.isEmpty()
+        || !m_restoreVersionText.isEmpty() || m_restoreStale
+        || !m_restoreError.isEmpty();
+    m_hasRestorePreview = false;
+    m_restoreVersionId.clear();
+    m_restoreVersionLabel.clear();
+    m_restoreCurrentText.clear();
+    m_restoreVersionText.clear();
+    m_restoreExpectedHeads.clear();
+    m_restoreStale = false;
+    m_restoreError.clear();
+    m_restoreGeneration = 0;
+    if (hadPreview)
+        Q_EMIT restoreChanged();
+}
+
+void DocumentController::setRestoreError(const QString &error)
+{
+    if (error == m_restoreError)
+        return;
+    m_restoreError = error;
+    Q_EMIT restoreChanged();
+}
+
+bool DocumentController::headsEqual(const QStringList &left, const QStringList &right)
+{
+    if (left.size() != right.size())
+        return false;
+    QStringList sortedLeft = left;
+    QStringList sortedRight = right;
+    sortedLeft.sort();
+    sortedRight.sort();
+    return sortedLeft == sortedRight;
+}
+
+bool DocumentController::spanBetween(const QString &before, const QString &after,
+                                     int *start, int *deleteCount, QString *inserted)
+{
+    const int oldLength = int(before.size());
+    const int newLength = int(after.size());
+    const int common = qMin(oldLength, newLength);
+    int prefix = 0;
+    while (prefix < common && before.at(prefix) == after.at(prefix))
+        ++prefix;
+    int suffix = 0;
+    while (suffix < common - prefix
+           && before.at(oldLength - 1 - suffix) == after.at(newLength - 1 - suffix))
+        ++suffix;
+    if (prefix > 0 && prefix < common && before.at(prefix - 1).isHighSurrogate()
+        && before.at(prefix).isLowSurrogate()) {
+        --prefix;
+        if (suffix > 0)
+            --suffix;
+    }
+    if (suffix > 0 && oldLength - suffix > 0
+        && before.at(oldLength - suffix - 1).isHighSurrogate()
+        && before.at(oldLength - suffix).isLowSurrogate())
+        --suffix;
+    if (suffix > 0 && newLength - suffix > 0
+        && after.at(newLength - suffix - 1).isHighSurrogate()
+        && after.at(newLength - suffix).isLowSurrogate())
+        --suffix;
+    *start = prefix;
+    *deleteCount = oldLength - prefix - suffix;
+    *inserted = after.mid(prefix, newLength - prefix - suffix);
+    return true;
+}
+
 bool DocumentController::handleVersionEvent(const QString &roomId,
                                             const QString &documentId,
                                             const QString &eventId,
@@ -591,6 +805,10 @@ void DocumentController::clearScope()
     ++m_versionSelection;
     clearVersionView();
     m_versionError.clear();
+    m_pendingRestoreCheckpoint.clear();
+    m_pendingRestoreText.clear();
+    m_pendingRestoreHeads.clear();
+    clearRestorePreview();
     if (m_versions)
         m_versions->clear();
     Q_EMIT versionChanged();

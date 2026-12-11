@@ -1649,6 +1649,7 @@ set(APP_QML_FILES
     qml/OutboxList.qml
     qml/DocumentsSheet.qml
     qml/DocumentEditor.qml
+    qml/DocumentVersionsSheet.qml
     qml/CallAgendaPanel.qml
     qml/LabsConcurrentAccountsCard.qml
     qml/LocalAiSettings.qml

@@ -39,6 +39,14 @@ class DocumentController : public QObject
     Q_PROPERTY(qint64 versionTimestampMs READ versionTimestampMs NOTIFY versionChanged)
     Q_PROPERTY(bool viewingVersion READ viewingVersion NOTIFY versionChanged)
     Q_PROPERTY(QString versionError READ versionError NOTIFY versionChanged)
+    Q_PROPERTY(bool hasRestorePreview READ hasRestorePreview NOTIFY restoreChanged)
+    Q_PROPERTY(QString restoreVersionId READ restoreVersionId NOTIFY restoreChanged)
+    Q_PROPERTY(QString restoreVersionLabel READ restoreVersionLabel NOTIFY restoreChanged)
+    Q_PROPERTY(QString restoreCurrentText READ restoreCurrentText NOTIFY restoreChanged)
+    Q_PROPERTY(QString restoreVersionText READ restoreVersionText NOTIFY restoreChanged)
+    Q_PROPERTY(QStringList restoreExpectedHeads READ restoreExpectedHeads NOTIFY restoreChanged)
+    Q_PROPERTY(bool restoreStale READ restoreStale NOTIFY restoreChanged)
+    Q_PROPERTY(QString restoreError READ restoreError NOTIFY restoreChanged)
 
 public:
     explicit DocumentController(QObject *parent = nullptr);
@@ -66,6 +74,14 @@ public:
     qint64 versionTimestampMs() const { return m_versionTimestampMs; }
     bool viewingVersion() const { return !m_versionId.isEmpty(); }
     QString versionError() const { return m_versionError; }
+    bool hasRestorePreview() const { return m_hasRestorePreview; }
+    QString restoreVersionId() const { return m_restoreVersionId; }
+    QString restoreVersionLabel() const { return m_restoreVersionLabel; }
+    QString restoreCurrentText() const { return m_restoreCurrentText; }
+    QString restoreVersionText() const { return m_restoreVersionText; }
+    QStringList restoreExpectedHeads() const { return m_restoreExpectedHeads; }
+    bool restoreStale() const { return m_restoreStale; }
+    QString restoreError() const { return m_restoreError; }
 
     Q_INVOKABLE bool createDocument(const QString &roomId,
                                     const QString &title,
@@ -93,6 +109,13 @@ public:
     Q_INVOKABLE bool selectVersion(const QString &eventId);
     Q_INVOKABLE void closeVersionView();
     Q_INVOKABLE void refreshVersions();
+    // Captures the current heads beside the selected version text. Nothing is
+    // queued or mutated; a later head change marks the preview stale.
+    Q_INVOKABLE bool prepareRestore(const QString &versionEventId);
+    // Revalidates permission and the captured heads. Stale heads refresh the
+    // preview and refuse; refreshed heads must be confirmed again.
+    Q_INVOKABLE bool confirmRestore(const QString &checkpointLabel = QString());
+    Q_INVOKABLE void cancelRestore();
 
     // Echo-suppressed: never emits localEditRequested or sends.
     bool applyRemotePatch(const QString &newText, const QStringList &newHeads,
@@ -112,6 +135,7 @@ Q_SIGNALS:
     void scopeChanged();
     void textChanged();
     void versionChanged();
+    void restoreChanged();
     void localEditRequested(int startUtf16, int deleteCountUtf16,
                             const QString &insertedText);
 
@@ -157,6 +181,11 @@ private:
     void unsubscribeCaptured();
     void clearVersionView();
     void setVersionError(const QString &error);
+    void clearRestorePreview();
+    void setRestoreError(const QString &error);
+    static bool headsEqual(const QStringList &left, const QStringList &right);
+    static bool spanBetween(const QString &before, const QString &after,
+                            int *start, int *deleteCount, QString *inserted);
     static int scalarCount(const QString &text);
     static bool validHeads(const QStringList &heads);
     static bool dedupHeads(QStringList *heads);
@@ -192,6 +221,18 @@ private:
     qint64 m_versionTimestampMs = -1;
     QString m_versionError;
     quint64 m_versionSelection = 0;
+    bool m_hasRestorePreview = false;
+    QString m_restoreVersionId;
+    QString m_restoreVersionLabel;
+    QString m_restoreCurrentText;
+    QString m_restoreVersionText;
+    QStringList m_restoreExpectedHeads;
+    bool m_restoreStale = false;
+    QString m_restoreError;
+    quint64 m_restoreGeneration = 0;
+    QString m_pendingRestoreCheckpoint;
+    QString m_pendingRestoreText;
+    QStringList m_pendingRestoreHeads;
     QHash<quint64, Batch> m_batches;
     QStringList m_buffer;
     bool m_bufferFailed = false;

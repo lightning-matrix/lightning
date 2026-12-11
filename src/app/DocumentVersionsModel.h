@@ -4,6 +4,7 @@
 #include <QHash>
 #include <QString>
 #include <QStringList>
+#include <QVariantMap>
 #include <QVector>
 
 struct DocumentVersionEntry {
@@ -20,6 +21,7 @@ struct DocumentVersionEntry {
 class DocumentVersionsModel : public QAbstractListModel
 {
     Q_OBJECT
+    Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
 
 public:
     enum Role {
@@ -55,6 +57,11 @@ public:
     int indexOfEventId(const QString &eventId) const;
     const DocumentVersionEntry *entryAt(int row) const;
     const DocumentVersionEntry *entryFor(const QString &eventId) const;
+
+    Q_INVOKABLE QVariantMap get(int row) const;
+
+Q_SIGNALS:
+    void countChanged();
 
 private:
     QVector<DocumentVersionEntry> m_entries;

@@ -1069,6 +1069,302 @@ private Q_SLOTS:
         QCOMPARE(controller.text(), QStringLiteral("current"));
     }
 
+    bool openWithVersion(DocumentController &controller, FakeDocumentClient &client,
+                         const QString &versionText)
+    {
+        const QStringList heads{ head64(QLatin1Char('a')) };
+        client.versionTexts.insert(QStringLiteral("$v1:example.org"), versionText);
+        return openWithHeads(controller, QStringLiteral("current text"), heads)
+            && controller.handleVersionEvent(
+                   kRoom, kRoot, QStringLiteral("$v1:example.org"),
+                   QStringLiteral("@bob:example.org"),
+                   versionContent(QStringLiteral("Old"), { head64(QLatin1Char('b')) }),
+                   controller.viewGeneration());
+    }
+
+    void restorePreviewCapturesCurrentAndVersionWithoutMutation()
+    {
+        FakeDocumentClient client;
+        DocumentController controller;
+        controller.setClient(&client);
+        QSignalSpy localEdits(&controller,
+                              &DocumentController::localEditRequested);
+        QVERIFY(openWithVersion(controller, client, QStringLiteral("old text")));
+
+        QVERIFY(controller.prepareRestore(QStringLiteral("$v1:example.org")));
+        QVERIFY(controller.hasRestorePreview());
+        QCOMPARE(controller.restoreVersionId(), QStringLiteral("$v1:example.org"));
+        QCOMPARE(controller.restoreVersionLabel(), QStringLiteral("Old"));
+        QCOMPARE(controller.restoreCurrentText(), QStringLiteral("current text"));
+        QCOMPARE(controller.restoreVersionText(), QStringLiteral("old text"));
+        QCOMPARE(controller.restoreExpectedHeads(),
+                 QStringList{ head64(QLatin1Char('a')) });
+        QVERIFY(controller.restoreError().isEmpty());
+        QVERIFY(!controller.restoreStale());
+        QCOMPARE(controller.text(), QStringLiteral("current text"));
+        QCOMPARE(localEdits.count(), 0);
+        QCOMPARE(client.sendCalls, 0);
+        QCOMPARE(client.versionCalls, 0);
+    }
+
+    void restoreConfirmAppliesAsNewEditAndKeepsVersionReadable()
+    {
+        FakeDocumentClient client;
+        DocumentController controller;
+        controller.setClient(&client);
+        QSignalSpy localEdits(&controller,
+                              &DocumentController::localEditRequested);
+        QVERIFY(openWithVersion(controller, client, QStringLiteral("old text")));
+        QVERIFY(controller.prepareRestore(QStringLiteral("$v1:example.org")));
+
+        QVERIFY(controller.confirmRestore());
+        QCOMPARE(controller.text(), QStringLiteral("old text"));
+        QCOMPARE(localEdits.count(), 1);
+        QCOMPARE(localEdits.at(0).at(0).toInt(), 0);
+        QCOMPARE(localEdits.at(0).at(1).toInt(), 7);
+        QCOMPARE(localEdits.at(0).at(2).toString(), QStringLiteral("old"));
+        QCOMPARE(controller.pendingLocalEdits(), 1);
+        QVERIFY(!controller.hasRestorePreview());
+        QCOMPARE(client.sendCalls, 0);
+
+        const QStringList newHeads{ head64(QLatin1Char('c')) };
+        QVERIFY(controller.applyRemotePatch(QStringLiteral("old text"), newHeads,
+                                            controller.viewGeneration()));
+        QCOMPARE(controller.heads(), newHeads);
+        const DocumentVersionEntry *entry =
+            controller.versions()->entryFor(QStringLiteral("$v1:example.org"));
+        QVERIFY(entry);
+        QCOMPARE(entry->heads, QStringList{ head64(QLatin1Char('b')) });
+        QVERIFY(controller.selectVersion(QStringLiteral("$v1:example.org")));
+        QCOMPARE(controller.versionText(), QStringLiteral("old text"));
+        QCOMPARE(controller.text(), QStringLiteral("old text"));
+    }
+
+    void concurrentEditBetweenPreviewAndConfirmRefusesStaleThenApplies()
+    {
+        FakeDocumentClient client;
+        DocumentController controller;
+        controller.setClient(&client);
+        QSignalSpy localEdits(&controller,
+                              &DocumentController::localEditRequested);
+        QVERIFY(openWithVersion(controller, client, QStringLiteral("old text")));
+        QVERIFY(controller.prepareRestore(QStringLiteral("$v1:example.org")));
+
+        const QStringList remoteHeads{ head64(QLatin1Char('d')) };
+        QVERIFY(controller.applyRemotePatch(QStringLiteral("edited remotely"),
+                                            remoteHeads,
+                                            controller.viewGeneration()));
+        QVERIFY(controller.hasRestorePreview());
+        QVERIFY(controller.restoreStale());
+        QCOMPARE(controller.restoreCurrentText(), QStringLiteral("edited remotely"));
+
+        QVERIFY(!controller.confirmRestore());
+        QCOMPARE(controller.restoreError(), QStringLiteral("stale_heads"));
+        QCOMPARE(controller.restoreExpectedHeads(), remoteHeads);
+        QCOMPARE(controller.text(), QStringLiteral("edited remotely"));
+        QCOMPARE(localEdits.count(), 0);
+        QCOMPARE(client.sendCalls, 0);
+
+        QVERIFY(controller.confirmRestore());
+        QCOMPARE(controller.text(), QStringLiteral("old text"));
+        QCOMPARE(localEdits.count(), 1);
+        QCOMPARE(localEdits.at(0).at(1).toInt(),
+                 int(QStringLiteral("edited remotely").size()));
+        QVERIFY(!controller.hasRestorePreview());
+    }
+
+    void restoreCancelProducesNoMutation()
+    {
+        FakeDocumentClient client;
+        DocumentController controller;
+        controller.setClient(&client);
+        QSignalSpy localEdits(&controller,
+                              &DocumentController::localEditRequested);
+        QVERIFY(openWithVersion(controller, client, QStringLiteral("old text")));
+        QVERIFY(controller.prepareRestore(QStringLiteral("$v1:example.org")));
+
+        controller.cancelRestore();
+        QVERIFY(!controller.hasRestorePreview());
+        QVERIFY(controller.restoreVersionId().isEmpty());
+        QCOMPARE(controller.text(), QStringLiteral("current text"));
+        QCOMPARE(controller.pendingLocalEdits(), 0);
+        QCOMPARE(localEdits.count(), 0);
+        QCOMPARE(client.sendCalls, 0);
+        QCOMPARE(client.versionCalls, 0);
+        QVERIFY(!controller.confirmRestore());
+        QCOMPARE(controller.restoreError(), QStringLiteral("no_preview"));
+    }
+
+    void restoreQueueFailureLeavesBytesUnsavedAndNotShared()
+    {
+        FakeDocumentClient client;
+        DocumentController controller;
+        controller.setClient(&client);
+        connect(&controller, &DocumentController::localEditRequested, &controller,
+                [&controller](int, int, const QString &inserted) {
+                    controller.appendEdits({ change(inserted.toUtf8()) });
+                });
+        QVERIFY(openWithVersion(controller, client, QStringLiteral("old text")));
+        QVERIFY(controller.prepareRestore(QStringLiteral("$v1:example.org")));
+
+        client.failNextSend = true;
+        QVERIFY(controller.confirmRestore());
+        QTRY_COMPARE_WITH_TIMEOUT(client.sendCalls, 1, 2000);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.status(), QStringLiteral("failed"), 2000);
+        QCOMPARE(controller.error(), QStringLiteral("queue_write_failed"));
+        QVERIFY(controller.status() != QStringLiteral("shared"));
+        QCOMPARE(controller.m_buffer, QStringList{ change(QStringLiteral("old").toUtf8()) });
+        QCOMPARE(controller.pendingLocalEdits(), 1);
+        QCOMPARE(controller.text(), QStringLiteral("old text"));
+    }
+
+    void restoreCheckpointIsSavedOnlyForTheNewHeads()
+    {
+        FakeDocumentClient client;
+        DocumentController controller;
+        controller.setClient(&client);
+        QVERIFY(openWithVersion(controller, client, QStringLiteral("old text")));
+        QVERIFY(controller.prepareRestore(QStringLiteral("$v1:example.org")));
+
+        QVERIFY(controller.confirmRestore(QStringLiteral("Restored checkpoint")));
+        QCOMPARE(client.versionCalls, 0);
+        QCOMPARE(controller.text(), QStringLiteral("old text"));
+
+        // A non-restore remote patch must not consume the checkpoint.
+        QVERIFY(controller.applyRemotePatch(
+            QStringLiteral("someone else edited"),
+            QStringList{ head64(QLatin1Char('f')) },
+            controller.viewGeneration()));
+        QCOMPARE(client.versionCalls, 0);
+        QCOMPARE(controller.versions()->rowCount(), 1);
+
+        // An echo with unusable heads fails the save without discarding it.
+        QVERIFY(controller.applyRemotePatch(
+            QStringLiteral("old text"), QStringList{ QStringLiteral("h-echo") },
+            controller.viewGeneration()));
+        QCOMPARE(client.versionCalls, 0);
+        QCOMPARE(controller.versionError(), QStringLiteral("invalid_heads"));
+
+        const QStringList newHeads{ head64(QLatin1Char('e')) };
+        QVERIFY(controller.applyRemotePatch(QStringLiteral("old text"), newHeads,
+                                            controller.viewGeneration()));
+        QCOMPARE(client.versionCalls, 1);
+        QCOMPARE(client.lastVersionLabel, QStringLiteral("Restored checkpoint"));
+        QCOMPARE(client.lastVersionHeads, newHeads);
+        QCOMPARE(controller.versions()->rowCount(), 1);
+
+        client.finish(client.versionOp,
+                      MatrixClient::ProductEventKind::DocumentVersion, true,
+                      true, QStringLiteral("sent"),
+                      QStringLiteral("$restored:example.org"));
+        QCOMPARE(controller.versions()->rowCount(), 2);
+        const DocumentVersionEntry *entry =
+            controller.versions()->entryFor(QStringLiteral("$restored:example.org"));
+        QVERIFY(entry);
+        QCOMPARE(entry->heads, newHeads);
+    }
+
+    void restoreOfCurrentTextIsNoop()
+    {
+        FakeDocumentClient client;
+        DocumentController controller;
+        controller.setClient(&client);
+        QSignalSpy localEdits(&controller,
+                              &DocumentController::localEditRequested);
+        QVERIFY(openWithVersion(controller, client,
+                                QStringLiteral("current text")));
+        QVERIFY(controller.prepareRestore(QStringLiteral("$v1:example.org")));
+
+        QVERIFY(controller.confirmRestore());
+        QVERIFY(!controller.hasRestorePreview());
+        QCOMPARE(controller.text(), QStringLiteral("current text"));
+        QCOMPARE(controller.pendingLocalEdits(), 0);
+        QCOMPARE(localEdits.count(), 0);
+        QCOMPARE(client.sendCalls, 0);
+    }
+
+    void restoreCheckpointSurvivesSynchronousEchoDuringConfirm()
+    {
+        FakeDocumentClient client;
+        DocumentController controller;
+        controller.setClient(&client);
+        QVERIFY(openWithVersion(controller, client, QStringLiteral("old text")));
+        QVERIFY(controller.prepareRestore(QStringLiteral("$v1:example.org")));
+
+        const QStringList echoHeads{ head64(QLatin1Char('e')) };
+        connect(&controller, &DocumentController::localEditRequested, &controller,
+                [&controller, echoHeads](int, int, const QString &) {
+                    controller.applyRemotePatch(
+                        QStringLiteral("old text"), echoHeads,
+                        controller.viewGeneration());
+                });
+
+        QVERIFY(controller.confirmRestore(QStringLiteral("Sync checkpoint")));
+        QCOMPARE(controller.text(), QStringLiteral("old text"));
+        QCOMPARE(controller.heads(), echoHeads);
+        QCOMPARE(client.versionCalls, 1);
+        QCOMPARE(client.lastVersionLabel, QStringLiteral("Sync checkpoint"));
+        QCOMPARE(client.lastVersionHeads, echoHeads);
+        QCOMPARE(client.lastVersionRoom, kRoom);
+        QCOMPARE(client.lastVersionRoot, kRoot);
+    }
+
+    void restoreNoopWithLabelSavesCheckpointImmediately()
+    {
+        FakeDocumentClient client;
+        DocumentController controller;
+        controller.setClient(&client);
+        QVERIFY(openWithVersion(controller, client,
+                                QStringLiteral("current text")));
+        QVERIFY(controller.prepareRestore(QStringLiteral("$v1:example.org")));
+        const QStringList heads = controller.heads();
+
+        QVERIFY(controller.confirmRestore(
+            QStringLiteral("Same text checkpoint")));
+        QVERIFY(!controller.hasRestorePreview());
+        QCOMPARE(controller.text(), QStringLiteral("current text"));
+        QCOMPARE(controller.pendingLocalEdits(), 0);
+        QCOMPARE(client.sendCalls, 0);
+        QCOMPARE(client.versionCalls, 1);
+        QCOMPARE(client.lastVersionLabel, QStringLiteral("Same text checkpoint"));
+        QCOMPARE(client.lastVersionHeads, heads);
+
+        client.finish(client.versionOp,
+                      MatrixClient::ProductEventKind::DocumentVersion, true,
+                      true, QStringLiteral("sent"),
+                      QStringLiteral("$noop:example.org"));
+        QCOMPARE(controller.versions()->rowCount(), 2);
+        const DocumentVersionEntry *entry =
+            controller.versions()->entryFor(QStringLiteral("$noop:example.org"));
+        QVERIFY(entry);
+        QCOMPARE(entry->heads, heads);
+    }
+
+    void restoreGatesUnknownVersionLoadingAndRetiredScope()
+    {
+        FakeDocumentClient client;
+        DocumentController controller;
+        controller.setClient(&client);
+        QSignalSpy localEdits(&controller,
+                              &DocumentController::localEditRequested);
+
+        QVERIFY(controller.openDocument(kAccount, kRoom, kRoot, kDocUuid, kNonce));
+        QVERIFY(!controller.prepareRestore(QStringLiteral("$v1:example.org")));
+        QCOMPARE(controller.restoreError(), QStringLiteral("unavailable"));
+
+        QVERIFY(openWithVersion(controller, client, QStringLiteral("old text")));
+        QVERIFY(!controller.prepareRestore(QStringLiteral("$nope:example.org")));
+        QCOMPARE(controller.restoreError(), QStringLiteral("unknown_version"));
+        QVERIFY(!controller.hasRestorePreview());
+
+        QVERIFY(controller.prepareRestore(QStringLiteral("$v1:example.org")));
+        controller.handleRoomLeft();
+        QVERIFY(!controller.hasRestorePreview());
+        QVERIFY(!controller.confirmRestore());
+        QCOMPARE(localEdits.count(), 0);
+        QCOMPARE(client.sendCalls, 0);
+    }
+
     void staleVersionSelectionIsDiscarded()
     {
         FakeDocumentClient client;
