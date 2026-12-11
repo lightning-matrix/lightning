@@ -328,7 +328,7 @@ private:
                                   const QString &rendition,
                                   const QString &variant,
                                   const QVariantMap &preview);
-    void adoptVariantRendition(Entry &entry, const QString &path,
+    QString adoptVariantRendition(Entry &entry, const QString &path,
                                const QString &fileName, const QSize &size,
                                bool alpha, qint64 bytes);
     bool restorePreVariant(Entry &entry);

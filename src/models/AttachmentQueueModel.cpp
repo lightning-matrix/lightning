@@ -521,6 +521,13 @@ AttachmentQueueModel::Entry *AttachmentQueueModel::entryForArtifactId(
             return &m_entries[i];
         }
     }
+    for (int i = 0; i < m_entries.size(); ++i) {
+        if (!m_entries.at(i).preVariantArtifactId.isEmpty()
+            && m_entries.at(i).preVariantArtifactId == id) {
+            *row = i;
+            return &m_entries[i];
+        }
+    }
     *row = -1;
     return m_takenArtifactLookup ? m_takenArtifactLookup(id) : nullptr;
 }
@@ -637,6 +644,22 @@ void AttachmentQueueModel::onArtifactReady(const QString &id, quint64 revision,
         m_artifacts->release(id);
         return;
     }
+    // A capture that was still pending when a size variant adopted saves the
+    // original snapshot under the pre-variant id: resolve it there only, so
+    // the live rendition artifact is never overwritten by the original.
+    if (entry->artifactId != id
+        && entry->preVariantArtifactId == id) {
+        entry->preVariantArtifactRevision = revision;
+        entry->preVariantArtifactPath = m_artifacts->pathFor(id, revision);
+        entry->preVariantSourceChangedBeforeCapture =
+            !entry->preVariantPath.isEmpty() && !entry->preVariantConverted
+            && sourceFileChanged(*entry, entry->preVariantPath);
+        if (row < 0)
+            Q_EMIT takenEntryPrepared();
+        else
+            updateEntry(row);
+        return;
+    }
     entry->artifactPending = false;
     entry->artifactRevision = revision;
     entry->artifactPath = m_artifacts->pathFor(id, revision);
@@ -665,6 +688,18 @@ void AttachmentQueueModel::onArtifactFailed(const QString &id,
     Entry *entry = entryForArtifactId(id, &row);
     if (!entry)
         return;
+    if (entry->artifactId != id
+        && entry->preVariantArtifactId == id) {
+        entry->preVariantArtifactId.clear();
+        entry->preVariantArtifactRevision = 0;
+        entry->preVariantArtifactPath.clear();
+        entry->preVariantSourceChangedBeforeCapture = false;
+        if (row < 0)
+            Q_EMIT takenEntryPrepared();
+        else
+            updateEntry(row);
+        return;
+    }
     entry->artifactPending = false;
     entry->artifactRevision = 0;
     entry->artifactPath.clear();
@@ -1696,7 +1731,7 @@ bool pngApngHasAnimation(const QString &path, const QByteArray &bytes)
             && chunk.at(1) == type[1] && chunk.at(2) == type[2]
             && chunk.at(3) == type[3];
     };
-    const auto scan = [](QIODevice *device) {
+    const auto scan = [&chunkIs](QIODevice *device) {
         if (device->read(8).size() != 8)
             return false;
         for (int chunk = 0; chunk < 64; ++chunk) {
@@ -2235,12 +2270,29 @@ void AttachmentQueueModel::finishSizeVariants(int request, quint64 attachmentId,
     }
 }
 
-void AttachmentQueueModel::adoptVariantRendition(Entry &entry,
-                                                 const QString &path,
-                                                 const QString &fileName,
-                                                 const QSize &size, bool alpha,
-                                                 qint64 bytes)
+QString AttachmentQueueModel::adoptVariantRendition(Entry &entry,
+                                                      const QString &path,
+                                                      const QString &fileName,
+                                                      const QSize &size,
+                                                      bool alpha, qint64 bytes)
 {
+    // Capture first: a rendition with no retained snapshot must fail the
+    // choice honestly instead of being adopted unsendable.
+    QString category;
+    const QString capturedId = m_artifacts->beginFromFileNow(
+        path, alpha ? QStringLiteral("image/png")
+                    : QStringLiteral("image/jpeg"),
+        fileName, &category);
+    if (capturedId.isEmpty()) {
+        const QString message = tr(
+            "This attachment could not be prepared for sending. "
+            "Retry or remove it.");
+        entry.state = QStringLiteral("failed");
+        entry.error = message;
+        entry.retryable = true;
+        entry.sendRequested = false;
+        return message;
+    }
     dropStrip(entry);
     entry.inspection = 0;
     entry.reviewedMode.clear();
@@ -2278,30 +2330,19 @@ void AttachmentQueueModel::adoptVariantRendition(Entry &entry,
     entry.state = QStringLiteral("queued");
     entry.error.clear();
     entry.retryable = true;
-    // The rendition gets its own retained snapshot, so dispatch survives
-    // composer destruction like any reviewed bytes; the kept original's
-    // snapshot stays alive for a later restore.
-    {
-        QString category;
-        const QString previousId = entry.artifactId;
-        const QString id = m_artifacts->beginFromFileNow(
-            path, entry.mime, entry.fileName, &category);
-        if (hadKeptOriginal && !previousId.isEmpty()
-            && previousId != entry.preVariantArtifactId)
-            m_artifacts->release(previousId);
-        if (!id.isEmpty()) {
-            entry.artifactId = id;
-            entry.artifactRevision = 1;
-            entry.artifactPath = m_artifacts->pathFor(id, 1);
-            entry.sourceChangedBeforeCapture = false;
-        } else {
-            entry.artifactId.clear();
-            entry.artifactRevision = 0;
-            entry.artifactPath.clear();
-        }
-        entry.artifactPending = false;
-    }
+    // The rendition's own snapshot is live now, so dispatch survives composer
+    // destruction like any reviewed bytes; a superseded rendition's snapshot
+    // is released, the kept original's stays alive for a later restore.
+    if (hadKeptOriginal && !entry.artifactId.isEmpty()
+        && entry.artifactId != entry.preVariantArtifactId)
+        m_artifacts->release(entry.artifactId);
+    entry.artifactId = capturedId;
+    entry.artifactRevision = 1;
+    entry.artifactPath = m_artifacts->pathFor(capturedId, 1);
+    entry.artifactPending = false;
+    entry.sourceChangedBeforeCapture = false;
     // A send already requested keeps going; a size choice must not cancel it.
+    return {};
 }
 
 bool AttachmentQueueModel::restorePreVariant(Entry &entry)
@@ -2398,12 +2439,17 @@ void AttachmentQueueModel::finishSizeVariantApply(
         settleWithError(uploadLimitMessage());
         return;
     }
-    adoptVariantRendition(entry, path,
-                          result.value(QStringLiteral("fileName")).toString(),
-                          QSize(result.value(QStringLiteral("width")).toInt(),
-                                result.value(QStringLiteral("height")).toInt()),
-                          result.value(QStringLiteral("alpha")).toBool(),
-                          result.value(QStringLiteral("bytes")).toLongLong());
+    const QString adoptError = adoptVariantRendition(
+        entry, path,
+        result.value(QStringLiteral("fileName")).toString(),
+        QSize(result.value(QStringLiteral("width")).toInt(),
+              result.value(QStringLiteral("height")).toInt()),
+        result.value(QStringLiteral("alpha")).toBool(),
+        result.value(QStringLiteral("bytes")).toLongLong());
+    if (!adoptError.isEmpty()) {
+        settleWithError(adoptError);
+        return;
+    }
     Q_EMIT sizeVariantApplied(request, QString());
     // An outstanding Send waits for the chosen bytes; resume its pump now.
     if (entry.sendRequested)
@@ -2517,14 +2563,17 @@ QVariantMap AttachmentQueueModel::applySizeVariant(int row,
             removeOwnedRendition(result.value(QStringLiteral("path")).toString());
             return {{QStringLiteral("error"), uploadLimitMessage()}};
         }
-        adoptVariantRendition(entry,
-                              result.value(QStringLiteral("path")).toString(),
-                              result.value(QStringLiteral("fileName")).toString(),
-                              QSize(result.value(QStringLiteral("width")).toInt(),
-                                    result.value(QStringLiteral("height")).toInt()),
-                              result.value(QStringLiteral("alpha")).toBool(),
-                              result.value(QStringLiteral("bytes")).toLongLong());
+        const QString adoptError = adoptVariantRendition(
+            entry,
+            result.value(QStringLiteral("path")).toString(),
+            result.value(QStringLiteral("fileName")).toString(),
+            QSize(result.value(QStringLiteral("width")).toInt(),
+                  result.value(QStringLiteral("height")).toInt()),
+            result.value(QStringLiteral("alpha")).toBool(),
+            result.value(QStringLiteral("bytes")).toLongLong());
         updateEntry(row);
+        if (!adoptError.isEmpty())
+            return {{QStringLiteral("error"), adoptError}};
         return {};
     }
     const int request = m_nextEditRequest++;

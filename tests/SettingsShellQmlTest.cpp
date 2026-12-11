@@ -3632,14 +3632,17 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(list->property("visible").toBool(), 3000);
         QTRY_COMPARE_WITH_TIMEOUT(list->property("count").toInt(), 2, 3000);
 
+        auto *contentItem =
+            list->property("contentItem").value<QQuickItem *>();
+        QVERIFY(contentItem);
         QQuickItem *showFirst = nullptr;
         const auto buttons = list->findChildren<QQuickItem *>();
         for (QQuickItem *candidate : buttons) {
             if (candidate->property("text").toString()
                 != QStringLiteral("Show"))
                 continue;
-            QQuickItem *delegate = candidate->parentItem();
-            while (delegate && delegate->parentItem() != list)
+            QQuickItem *delegate = candidate;
+            while (delegate && delegate->parentItem() != contentItem)
                 delegate = delegate->parentItem();
             if (!delegate)
                 continue;

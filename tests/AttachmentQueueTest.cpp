@@ -2230,6 +2230,113 @@ private Q_SLOTS:
         QVERIFY(!QFileInfo::exists(editedArtifact));
     }
 
+    // A rendition whose retained capture fails is refused at adoption: the
+    // apply reports the failure, the entry fails honestly, and no send ever
+    // uploads the uncaptured rendition.
+    void aSizeVariantWhoseRenditionCaptureFailsIsRefused()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        composer.setImageMetadataMode(QStringLiteral("keep"));
+        QTemporaryDir dir;
+        const QString path = writeFile(dir, QStringLiteral("photo.jpg"),
+                                       gradientJpeg(640, 480, 95));
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        auto *queue = composer.attachments();
+        auto *store = queue->artifactStoreForTest();
+        QVERIFY(store);
+        store->setShortReadAfterForTest(0);
+        const auto applied =
+            applySizeVariantForTest(queue, 0, QStringLiteral("balanced"));
+        store->setShortReadAfterForTest(-1);
+        QVERIFY2(applied.value(QStringLiteral("error")).toString()
+                     .contains(QStringLiteral("could not be prepared")),
+                 qPrintable(applied.value(QStringLiteral("error"))
+                                .toString()));
+        const auto &entry = queue->entries().first();
+        QCOMPARE(entry.state, QStringLiteral("failed"));
+        QVERIFY2(entry.error.contains(
+                     QStringLiteral("could not be prepared")),
+                 qPrintable(entry.error));
+        QVERIFY(!entry.sendRequested);
+        QCOMPARE(entry.localPath, path);
+        QVERIFY(!entry.converted);
+        QVERIFY(!entry.artifactPath.isEmpty());
+
+        client.capturePathBytes = true;
+        composer.send();
+        QCOMPARE(client.fileSends, 0);
+    }
+
+    // A >16 MiB capture still in flight when a size variant adopts must
+    // resolve into the kept pre-variant snapshot when it finishes, so
+    // restoring Original sends the completed reviewed bytes.
+    void restoringOriginalResolvesACaptureFinishedAfterTheVariantAdopted()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        composer.setImageMetadataMode(QStringLiteral("keep"));
+        QTemporaryDir dir;
+        const QByteArray original =
+            rotatedJpeg(6) + QByteArray(17 * 1024 * 1024, 'p');
+        const QString path =
+            writeFile(dir, QStringLiteral("photo.jpg"), original);
+        auto *queue = composer.attachments();
+        AttachmentArtifactStore *store = queue->artifactStoreForTest();
+        QSemaphore entered;
+        QSemaphore release;
+        bool held = false;
+        store->setChunkHookForTest([&](qint64) {
+            if (held)
+                return;
+            held = true;
+            entered.release();
+            release.acquire();
+        });
+        const auto unblock = qScopeGuard([&] {
+            release.release();
+            store->setChunkHookForTest({});
+        });
+
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        QVERIFY(entered.tryAcquire(1, 10000));
+        QVERIFY(queue->entries().at(0).artifactPending);
+
+        const QVariantMap applied = applySizeVariantForTest(
+            queue, 0, QStringLiteral("balanced"));
+        QVERIFY2(applied.value(QStringLiteral("error")).toString().isEmpty(),
+                 qPrintable(applied.value(QStringLiteral("error")).toString()));
+        release.release();
+        store->setChunkHookForTest({});
+        settlePool();
+        QTRY_VERIFY_WITH_TIMEOUT(queue->entries().at(0).converted, 20000);
+        QVERIFY(!queue->entries().at(0).preVariantArtifactId.isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(
+            !queue->entries().at(0).preVariantArtifactPath.isEmpty(), 20000);
+
+        const QVariantMap restored = applySizeVariantForTest(
+            queue, 0, QStringLiteral("original"));
+        QVERIFY2(restored.value(QStringLiteral("error")).toString().isEmpty(),
+                 qPrintable(restored.value(QStringLiteral("error"))
+                                .toString()));
+        const auto &entry = queue->entries().first();
+        QVERIFY(!entry.converted);
+        QVERIFY(!entry.artifactPath.isEmpty());
+        QVERIFY(entry.artifactRevision > 0);
+        QVERIFY2(QFileInfo::exists(entry.artifactPath),
+                 "the restored artifact is the pending capture, not a path");
+        QCOMPARE(readAll(entry.artifactPath), original);
+
+        client.capturePathBytes = true;
+        composer.send();
+        QCOMPARE(client.fileSends, 1);
+        QCOMPARE(client.payload(), original);
+    }
+
     void independentClientsWithSameGenerationRetireIndependently()
     {
         FakeClient first;
