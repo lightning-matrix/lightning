@@ -1,9 +1,14 @@
 {
+  pkgs,
   lib,
   stdenv,
   cmake,
   ninja,
   pkg-config,
+  whisper-cpp,
+  tesseract,
+  leptonica,
+  llama-cpp,
   perl, # openssl-src runs OpenSSL's perl Configure
   gcc,
   ccache,
@@ -51,6 +56,14 @@ let
   spellDictionaries = import ./spell-dictionaries.nix {
     inherit lib stdenvNoCC fetchurl;
   };
+  # Local AI runtimes ship as separate executables in libexec/lightning.
+  # The pinned nixpkgs engines are required (ON), not AUTO, so a package
+  # either carries them or fails to configure; whisper.cpp is version-pinned
+  # in cmake/LightningAiRuntimes.cmake. Bergamot exists only on Linux x86_64;
+  # elsewhere the lane is explicitly OFF, never an AUTO pass.
+  aiLane = stdenv.hostPlatform.isLinux;
+  bergamotLane = aiLane && stdenv.hostPlatform.isx86_64;
+  bergamot = if bergamotLane then import ./bergamot.nix { inherit pkgs; } else null;
 in
 stdenv.mkDerivation {
   pname = "lightning-matrix-client";
@@ -97,7 +110,14 @@ stdenv.mkDerivation {
     qt6.qtimageformats # webp
     kdePackages.kimageformats # jxl
   ]
-  ++ gst;
+  ++ gst
+  ++ lib.optionals aiLane [
+    whisper-cpp
+    tesseract
+    leptonica
+    llama-cpp
+  ]
+  ++ lib.optionals bergamotLane [ bergamot ];
 
   cmakeFlags = [
     (lib.cmakeBool "ENABLE_RUST_SDK_BACKEND" withRustBackend)
@@ -109,6 +129,15 @@ stdenv.mkDerivation {
   ++ lib.optionals withBuildAccelerators [
     (lib.cmakeFeature "CMAKE_CXX_COMPILER_LAUNCHER" "ccache")
     (lib.cmakeFeature "CMAKE_LINKER_TYPE" "MOLD")
+  ]
+  ++ lib.optionals aiLane [
+    (lib.cmakeBool "LIGHTNING_AI_WHISPER" true)
+    (lib.cmakeBool "LIGHTNING_AI_TESSERACT" true)
+    (lib.cmakeBool "LIGHTNING_AI_LLAMA" true)
+  ]
+  ++ lib.optionals bergamotLane [
+    (lib.cmakeBool "LIGHTNING_AI_BERGAMOT" true)
+    (lib.cmakeFeature "Bergamot_ROOT" "${bergamot}")
   ];
 
   # Ninja's -j only limits CMake tasks; Cargo needs its own job budget.

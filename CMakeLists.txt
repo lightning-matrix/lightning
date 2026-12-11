@@ -10752,4 +10752,8 @@ if(BUILD_TESTING AND LIGHTNING_ENABLE_LOCAL_AI)
         COMMAND "${CMAKE_COMMAND}"
             "-DINSTALL_SCRIPT=${CMAKE_CURRENT_BINARY_DIR}/cmake_install.cmake"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/AiRuntimeInstallTest.cmake")
+    add_test(NAME ai-nix-package
+        COMMAND "${CMAKE_COMMAND}"
+            "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/AiNixPackageTest.cmake")
 endif()

@@ -1,7 +1,7 @@
 # Evaluate with the caller's package set, including its Qt and toolchain.
 final: _prev:
 let
-  package = final.qt6.callPackage ./package.nix { };
+  package = final.qt6.callPackage ./package.nix { pkgs = final; };
 in
 {
   lightning-matrix-client = package;
