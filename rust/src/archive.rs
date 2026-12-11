@@ -798,7 +798,7 @@ mod tests {
         let names: Vec<&str> = entries.iter().map(|(name, _)| name.as_str()).collect();
         assert_eq!(
             names,
-            ["format.json", "rooms/0.jsonl", "media/0.bin", "settings.json", "manifest.json"]
+            ["format.json", "media/0.bin", "rooms/0.jsonl", "settings.json", "manifest.json"]
         );
         let manifest: Value = serde_json::from_slice(&entries[4].1).unwrap();
         let listed = manifest["entries"].as_array().unwrap();
