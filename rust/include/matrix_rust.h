@@ -2109,6 +2109,32 @@ char *mx_rust_room_export_start(void *client,
    the export registered. Idempotent; emits nothing. */
 void mx_rust_room_export_cancel(void *client, unsigned long long op_id);
 
+/* Offline archive writer (rust/src/archive.rs). begin returns JSON
+   {"ok":bool,"handle":n,"error":""} and writes format.json first; records
+   and media chunks return 1 on success. finish writes the final manifest,
+   finishes the age stream and syncs the file; abort drops the writer
+   without finishing it. */
+char *mx_rust_archive_writer_begin(const char *path,
+                                   const char *passphrase,
+                                   const char *account_record_id,
+                                   const char *format_json);
+int mx_rust_archive_writer_record(unsigned long long handle,
+                                  unsigned int ordinal,
+                                  const char *line_json);
+int mx_rust_archive_writer_media_begin(unsigned long long handle,
+                                       unsigned int ordinal,
+                                       unsigned long long declared_size);
+int mx_rust_archive_writer_media_chunk(unsigned long long handle,
+                                       const unsigned char *data,
+                                       unsigned long long len);
+int mx_rust_archive_writer_media_finish(unsigned long long handle);
+int mx_rust_archive_writer_settings(unsigned long long handle,
+                                    const unsigned char *data,
+                                    unsigned long long len);
+char *mx_rust_archive_writer_finish(unsigned long long handle,
+                                    const char *manifest_extra_json);
+void mx_rust_archive_writer_abort(unsigned long long handle);
+
 /* ---------------------------------------------------------------------------
    LOCAL MESSAGE SEARCH (SQLite FTS5). See rust/src/localsearch.rs.
 

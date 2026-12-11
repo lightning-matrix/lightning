@@ -11499,6 +11499,102 @@ void RustSdkMatrixClient::cancelRoomExport(quint64 opId)
                                static_cast<unsigned long long>(opId));
 }
 
+quint64 RustSdkMatrixClient::archiveWriterBegin(const QString &path,
+                                                const QString &passphrase,
+                                                const QString &accountRecordId,
+                                                const QByteArray &formatJson)
+{
+    if (!m_rustHandle || path.isEmpty() || passphrase.isEmpty())
+        return 0;
+    const QByteArray pathBytes = QFile::encodeName(path);
+    const QByteArray passBytes = passphrase.toUtf8();
+    const QByteArray accountBytes = accountRecordId.toUtf8();
+    const QByteArray formatBytes(formatJson);
+    const QString reply = takeRustString(mx_rust_archive_writer_begin(
+        pathBytes.constData(), passBytes.constData(), accountBytes.constData(),
+        formatBytes.constData()));
+    const QJsonObject object =
+        QJsonDocument::fromJson(reply.toUtf8()).object();
+    if (!object.value(QStringLiteral("ok")).toBool())
+        return 0;
+    return object.value(QStringLiteral("handle")).toVariant().toULongLong();
+}
+
+bool RustSdkMatrixClient::archiveWriterRecord(quint64 handle, int ordinal,
+                                              const QByteArray &lineJson)
+{
+    if (!m_rustHandle || handle == 0)
+        return false;
+    QByteArray line(lineJson);
+    line.append('\0');
+    return mx_rust_archive_writer_record(handle, static_cast<unsigned int>(ordinal),
+                                         line.constData()) != 0;
+}
+
+bool RustSdkMatrixClient::archiveWriterMediaBegin(quint64 handle, int ordinal,
+                                                  qint64 declaredSize)
+{
+    if (!m_rustHandle || handle == 0 || declaredSize < 0)
+        return false;
+    return mx_rust_archive_writer_media_begin(
+               handle, static_cast<unsigned int>(ordinal),
+               static_cast<unsigned long long>(declaredSize))
+        != 0;
+}
+
+bool RustSdkMatrixClient::archiveWriterMediaChunk(quint64 handle,
+                                                  const QByteArray &chunk)
+{
+    if (!m_rustHandle || handle == 0)
+        return false;
+    return mx_rust_archive_writer_media_chunk(
+               handle,
+               reinterpret_cast<const unsigned char *>(chunk.constData()),
+               static_cast<unsigned long long>(chunk.size()))
+        != 0;
+}
+
+bool RustSdkMatrixClient::archiveWriterMediaFinish(quint64 handle)
+{
+    if (!m_rustHandle || handle == 0)
+        return false;
+    return mx_rust_archive_writer_media_finish(handle) != 0;
+}
+
+bool RustSdkMatrixClient::archiveWriterSettings(quint64 handle,
+                                                const QByteArray &bytes)
+{
+    if (!m_rustHandle || handle == 0)
+        return false;
+    return mx_rust_archive_writer_settings(
+               handle,
+               reinterpret_cast<const unsigned char *>(bytes.constData()),
+               static_cast<unsigned long long>(bytes.size()))
+        != 0;
+}
+
+bool RustSdkMatrixClient::archiveWriterFinish(quint64 handle,
+                                              const QByteArray &manifestExtraJson)
+{
+    if (!m_rustHandle || handle == 0)
+        return false;
+    QByteArray extra(manifestExtraJson);
+    extra.append('\0');
+    const QString reply = takeRustString(
+        mx_rust_archive_writer_finish(handle, extra.constData()));
+    return QJsonDocument::fromJson(reply.toUtf8())
+        .object()
+        .value(QStringLiteral("ok"))
+        .toBool(false);
+}
+
+void RustSdkMatrixClient::archiveWriterAbort(quint64 handle)
+{
+    if (!m_rustHandle || handle == 0)
+        return;
+    mx_rust_archive_writer_abort(handle);
+}
+
 quint64 RustSdkMatrixClient::writeRoomWidget(const QString &roomId,
                                              const QString &widgetId,
                                              const QString &contentJson)

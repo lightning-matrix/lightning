@@ -662,6 +662,21 @@ public:
     void cancelRoomExport(quint64 opId) override;
     bool supportsRoomExportWalk() const override
     { return m_rustHandle != nullptr; }
+    quint64 archiveWriterBegin(const QString &path, const QString &passphrase,
+                               const QString &accountRecordId,
+                               const QByteArray &formatJson) override;
+    bool archiveWriterRecord(quint64 handle, int ordinal,
+                             const QByteArray &lineJson) override;
+    bool archiveWriterMediaBegin(quint64 handle, int ordinal,
+                                 qint64 declaredSize) override;
+    bool archiveWriterMediaChunk(quint64 handle, const QByteArray &chunk) override;
+    bool archiveWriterMediaFinish(quint64 handle) override;
+    bool archiveWriterSettings(quint64 handle, const QByteArray &bytes) override;
+    bool archiveWriterFinish(quint64 handle,
+                             const QByteArray &manifestExtraJson) override;
+    void archiveWriterAbort(quint64 handle) override;
+    bool supportsArchiveWriter() const override
+    { return m_rustHandle != nullptr; }
     quint64 setRoomDisplayName(const QString &roomId,
                                const QString &name) override;
     quint64 setRoomMemberAvatar(const QString &roomId,

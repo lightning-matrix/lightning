@@ -7,12 +7,14 @@
 
 use std::collections::HashSet;
 use std::io::{self, Cursor, Read, Write};
+use std::sync::mpsc::{Receiver, SyncSender};
+use std::thread::JoinHandle;
 
 use age::secrecy::SecretString;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-use crate::secretenvelope::{self, EnvelopeBinding, EnvelopeError};
+use crate::secretenvelope::{self, EnvelopeBinding, EnvelopeError, EnvelopePurpose};
 
 pub(crate) const MAX_RECORD_BYTES: usize = 512 * 1024;
 pub(crate) const MAX_MESSAGES_PER_ROOM: usize = 100_000;
@@ -111,26 +113,60 @@ struct RoomBuffer {
     room_id: Option<String>,
 }
 
-/// Reader that caps every read at the media chunk bound while hashing and
-/// counting what the tar writer actually consumed.
-struct BoundedReader<'a, R: Read> {
-    inner: &'a mut R,
+/// Blocking reader fed by `feed_media` from another call on the same
+/// writer; the tar append runs on a helper thread so the caller thread only
+/// ever holds the bounded channel's worth of chunks.
+struct ChunkReader {
+    rx: Receiver<Vec<u8>>,
+    pending: Vec<u8>,
+    pos: usize,
     hasher: Sha256,
     total: u64,
+    declared: u64,
 }
 
-impl<R: Read> Read for BoundedReader<'_, R> {
+impl Read for ChunkReader {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let capped = buf.len().min(MAX_MEDIA_CHUNK_BYTES);
-        let count = self.inner.read(&mut buf[..capped])?;
-        self.hasher.update(&buf[..count]);
+        if self.total >= self.declared {
+            return Ok(0);
+        }
+        while self.pos >= self.pending.len() {
+            match self.rx.recv() {
+                Ok(chunk) => {
+                    self.pending = chunk;
+                    self.pos = 0;
+                }
+                Err(_) => return Ok(0),
+            }
+        }
+        let room = (self.declared - self.total) as usize;
+        let count = (self.pending.len() - self.pos).min(buf.len()).min(room);
+        let slice = &self.pending[self.pos..self.pos + count];
+        self.hasher.update(slice);
+        buf[..count].copy_from_slice(slice);
+        self.pos += count;
         self.total += count as u64;
         Ok(count)
     }
 }
 
-pub(crate) struct ArchiveWriter<W: Write> {
-    tar: tar::Builder<secretenvelope::EncryptStream<W>>,
+struct MediaInProgress<W: Write + Send> {
+    tx: Option<SyncSender<Vec<u8>>>,
+    handle: Option<
+        JoinHandle<(
+            tar::Builder<secretenvelope::EncryptStream<W>>,
+            u64,
+            String,
+            io::Result<()>,
+        )>,
+    >,
+    ordinal: u32,
+    declared: u64,
+    fed: u64,
+}
+
+pub(crate) struct ArchiveWriter<W: Write + Send> {
+    tar: Option<tar::Builder<secretenvelope::EncryptStream<W>>>,
     entries: Vec<EntryDigest>,
     total_plain: u64,
     room: Option<RoomBuffer>,
@@ -139,9 +175,10 @@ pub(crate) struct ArchiveWriter<W: Write> {
     settings_written: bool,
     failed: bool,
     finished: bool,
+    media: Option<MediaInProgress<W>>,
 }
 
-impl<W: Write> ArchiveWriter<W> {
+impl<W: Write + Send> ArchiveWriter<W> {
     pub(crate) fn begin(
         passphrase: SecretString,
         binding: &EnvelopeBinding,
@@ -158,7 +195,7 @@ impl<W: Write> ArchiveWriter<W> {
         }
         let stream = secretenvelope::encrypt_stream(passphrase, binding, out)?;
         let mut writer = Self {
-            tar: tar::Builder::new(stream),
+            tar: Some(tar::Builder::new(stream)),
             entries: Vec::new(),
             total_plain: 0,
             room: None,
@@ -167,6 +204,7 @@ impl<W: Write> ArchiveWriter<W> {
             settings_written: false,
             failed: false,
             finished: false,
+            media: None,
         };
         writer.append_bytes("format.json", format_json)?;
         Ok(writer)
@@ -179,6 +217,9 @@ impl<W: Write> ArchiveWriter<W> {
         if self.failed {
             return Err(ArchiveWriteError::Poisoned);
         }
+        if self.media.is_some() {
+            return Err(ArchiveWriteError::Invalid("media entry in progress"));
+        }
         Ok(())
     }
 
@@ -189,7 +230,8 @@ impl<W: Write> ArchiveWriter<W> {
             return Err(ArchiveWriteError::TotalTooLarge);
         }
         let header = header_for(name, bytes.len() as u64)?;
-        if let Err(error) = self.tar.append(&header, Cursor::new(bytes)) {
+        let tar = self.tar.as_mut().expect("tar builder present");
+        if let Err(error) = tar.append(&header, Cursor::new(bytes)) {
             self.failed = true;
             return Err(ArchiveWriteError::Io(error));
         }
@@ -275,11 +317,10 @@ impl<W: Write> ArchiveWriter<W> {
         self.append_bytes(&name, &room.buf)
     }
 
-    pub(crate) fn add_media<R: Read>(
+    pub(crate) fn begin_media(
         &mut self,
         ordinal: u32,
         declared_size: u64,
-        reader: &mut R,
     ) -> Result<(), ArchiveWriteError> {
         self.check_open()?;
         if declared_size > MAX_MEDIA_FILE_BYTES {
@@ -297,33 +338,121 @@ impl<W: Write> ArchiveWriter<W> {
         }
         let name = format!("media/{ordinal}.bin");
         let header = header_for(&name, declared_size)?;
-        let mut bounded = BoundedReader {
-            inner: reader,
-            hasher: Sha256::new(),
-            total: 0,
+        let mut tar = self.tar.take().expect("tar builder present");
+        let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<u8>>(2);
+        let handle = std::thread::spawn(move || {
+            let mut reader = ChunkReader {
+                rx,
+                pending: Vec::new(),
+                pos: 0,
+                hasher: Sha256::new(),
+                total: 0,
+                declared: declared_size,
+            };
+            let result = tar.append(&header, &mut reader);
+            let total = reader.total;
+            let sha256 = format!("{:x}", reader.hasher.finalize());
+            (tar, total, sha256, result)
+        });
+        self.media = Some(MediaInProgress {
+            tx: Some(tx),
+            handle: Some(handle),
+            ordinal,
+            declared: declared_size,
+            fed: 0,
+        });
+        Ok(())
+    }
+
+    pub(crate) fn feed_media(&mut self, bytes: &[u8]) -> Result<(), ArchiveWriteError> {
+        if bytes.len() > MAX_MEDIA_CHUNK_BYTES {
+            return Err(ArchiveWriteError::Invalid("media chunk too large"));
+        }
+        let over_long = {
+            let media = self
+                .media
+                .as_ref()
+                .ok_or(ArchiveWriteError::Invalid("no media entry in progress"))?;
+            media.fed + bytes.len() as u64 > media.declared
         };
-        if let Err(error) = self.tar.append(&header, &mut bounded) {
+        if over_long {
+            self.failed = true;
+            if let Some(media) = self.media.as_mut() {
+                media.tx.take();
+            }
+            return Err(ArchiveWriteError::Invalid("media longer than declared"));
+        }
+        let media = self.media.as_mut().expect("media entry present");
+        media.fed += bytes.len() as u64;
+        let tx = media.tx.as_ref().expect("media sender present");
+        tx.send(bytes.to_vec()).map_err(|_| {
+            ArchiveWriteError::Io(io::Error::new(
+                io::ErrorKind::BrokenPipe,
+                "media writer stopped",
+            ))
+        })?;
+        Ok(())
+    }
+
+    pub(crate) fn finish_media(&mut self) -> Result<(), ArchiveWriteError> {
+        let mut media = self
+            .media
+            .take()
+            .ok_or(ArchiveWriteError::Invalid("no media entry in progress"))?;
+        media.tx.take();
+        let handle = media.handle.take().expect("media thread present");
+        let (tar, total, sha256, result) = handle
+            .join()
+            .map_err(|_| ArchiveWriteError::Invalid("media writer thread panicked"))?;
+        self.tar = Some(tar);
+        if let Err(error) = result {
             self.failed = true;
             return Err(ArchiveWriteError::Io(error));
         }
-        if bounded.total != declared_size {
+        if total != media.declared || media.fed != media.declared {
             self.failed = true;
             return Err(ArchiveWriteError::Invalid("media size mismatch"));
         }
-        let mut extra = [0u8; 1];
-        match bounded.inner.read(&mut extra) {
-            Ok(0) => {}
-            _ => {
-                self.failed = true;
-                return Err(ArchiveWriteError::Invalid("media longer than declared"));
-            }
-        }
         self.entries.push(EntryDigest {
-            name,
-            bytes: bounded.total,
-            sha256: format!("{:x}", bounded.hasher.finalize()),
+            name: format!("media/{}.bin", media.ordinal),
+            bytes: total,
+            sha256,
         });
         Ok(())
+    }
+
+    pub(crate) fn add_media<R: Read>(
+        &mut self,
+        ordinal: u32,
+        declared_size: u64,
+        reader: &mut R,
+    ) -> Result<(), ArchiveWriteError> {
+        self.begin_media(ordinal, declared_size)?;
+        let mut chunk = vec![0u8; MAX_MEDIA_CHUNK_BYTES];
+        let mut remaining = declared_size;
+        while remaining > 0 {
+            let want = remaining.min(chunk.len() as u64) as usize;
+            let count = reader
+                .read(&mut chunk[..want])
+                .map_err(ArchiveWriteError::Io)?;
+            if count == 0 {
+                break;
+            }
+            remaining -= count as u64;
+            self.feed_media(&chunk[..count])?;
+        }
+        self.finish_media()
+    }
+
+    /// Drops the writer without finishing the age stream; joins a media
+    /// helper thread first so no writer outlives the abort.
+    pub(crate) fn abort(mut self) {
+        if let Some(mut media) = self.media.take() {
+            media.tx.take();
+            if let Some(handle) = media.handle.take() {
+                let _ = handle.join();
+            }
+        }
     }
 
     pub(crate) fn set_settings(&mut self, bytes: &[u8]) -> Result<(), ArchiveWriteError> {
@@ -379,15 +508,203 @@ impl<W: Write> ArchiveWriter<W> {
         let finished_entries = std::mem::take(&mut self.entries);
         self.append_bytes("manifest.json", &manifest_bytes)?;
         self.finished = true;
-        self.tar
-            .finish()
+        let mut tar = self.tar.take().expect("tar builder present");
+        tar.finish()
             .map_err(|error| ArchiveWriteError::Io(error))?;
-        let stream = self
-            .tar
+        let stream = tar
             .into_inner()
             .map_err(|error| ArchiveWriteError::Io(error))?;
         let out = stream.finish()?;
         Ok((out, finished_entries))
+    }
+}
+
+// FFI writer handles for the C++ export controller. Every call is scoped to
+// the handle; a failed finish removes the writer so no half-open archive can
+// be finished twice.
+static WRITERS: std::sync::Mutex<Option<std::collections::HashMap<u64, ArchiveWriter<std::fs::File>>>> =
+    std::sync::Mutex::new(None);
+static NEXT_WRITER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+fn writer_json(ok: bool, handle: u64, error: &str) -> *mut std::os::raw::c_char {
+    let text = serde_json::json!({"ok": ok, "handle": handle, "error": error}).to_string();
+    std::ffi::CString::new(text)
+        .map(|value| value.into_raw())
+        .unwrap_or_else(|_| std::ffi::CString::new("{}").unwrap().into_raw())
+}
+
+fn with_writer<R>(
+    handle: u64,
+    body: impl FnOnce(&mut ArchiveWriter<std::fs::File>) -> Result<R, ArchiveWriteError>,
+) -> Result<R, ArchiveWriteError> {
+    let mut guard = WRITERS.lock().unwrap();
+    let writers = guard.as_mut().ok_or(ArchiveWriteError::Invalid("no archive writers"))?;
+    let writer = writers
+        .get_mut(&handle)
+        .ok_or(ArchiveWriteError::Invalid("unknown archive writer handle"))?;
+    body(writer)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_archive_writer_begin(
+    path: *const std::os::raw::c_char,
+    passphrase: *const std::os::raw::c_char,
+    account_record_id: *const std::os::raw::c_char,
+    format_json: *const std::os::raw::c_char,
+) -> *mut std::os::raw::c_char {
+    let read = |ptr: *const std::os::raw::c_char| -> Option<String> {
+        if ptr.is_null() {
+            return None;
+        }
+        Some(unsafe { std::ffi::CStr::from_ptr(ptr) }.to_string_lossy().into_owned())
+    };
+    let (Some(path), Some(passphrase), Some(account), Some(format)) =
+        (read(path), read(passphrase), read(account_record_id), read(format_json))
+    else {
+        return writer_json(false, 0, "invalid-archive");
+    };
+    let binding = match EnvelopeBinding::new(EnvelopePurpose::Archive, &account) {
+        Ok(binding) => binding,
+        Err(_) => return writer_json(false, 0, "invalid-archive"),
+    };
+    let file = match std::fs::OpenOptions::new().write(true).create(true).truncate(true).open(&path) {
+        Ok(file) => file,
+        Err(_) => return writer_json(false, 0, "io"),
+    };
+    let writer = ArchiveWriter::begin(
+        SecretString::from(passphrase),
+        &binding,
+        format.as_bytes(),
+        file,
+    );
+    match writer {
+        Ok(writer) => {
+            let handle = NEXT_WRITER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            WRITERS
+                .lock()
+                .unwrap()
+                .get_or_insert_with(std::collections::HashMap::new)
+                .insert(handle, writer);
+            writer_json(true, handle, "")
+        }
+        Err(_) => writer_json(false, 0, "invalid-archive"),
+    }
+}
+
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_archive_writer_record(
+    handle: u64,
+    ordinal: u32,
+    line: *const std::os::raw::c_char,
+) -> std::os::raw::c_int {
+    if line.is_null() {
+        return 0;
+    }
+    let line = unsafe { std::ffi::CStr::from_ptr(line) }.to_string_lossy();
+    match with_writer(handle, |writer| writer.write_record(ordinal, line.as_bytes())) {
+        Ok(()) => 1,
+        Err(_) => 0,
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_archive_writer_media_begin(
+    handle: u64,
+    ordinal: u32,
+    declared_size: u64,
+) -> std::os::raw::c_int {
+    match with_writer(handle, |writer| writer.begin_media(ordinal, declared_size)) {
+        Ok(()) => 1,
+        Err(_) => 0,
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_archive_writer_media_chunk(
+    handle: u64,
+    data: *const u8,
+    len: usize,
+) -> std::os::raw::c_int {
+    if data.is_null() && len > 0 {
+        return 0;
+    }
+    let bytes = if len == 0 {
+        &[][..]
+    } else {
+        unsafe { std::slice::from_raw_parts(data, len) }
+    };
+    match with_writer(handle, |writer| writer.feed_media(bytes)) {
+        Ok(()) => 1,
+        Err(_) => 0,
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_archive_writer_media_finish(handle: u64) -> std::os::raw::c_int {
+    match with_writer(handle, |writer| writer.finish_media()) {
+        Ok(()) => 1,
+        Err(_) => 0,
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_archive_writer_settings(
+    handle: u64,
+    data: *const u8,
+    len: usize,
+) -> std::os::raw::c_int {
+    if data.is_null() && len > 0 {
+        return 0;
+    }
+    let bytes = if len == 0 {
+        &[][..]
+    } else {
+        unsafe { std::slice::from_raw_parts(data, len) }
+    };
+    match with_writer(handle, |writer| writer.set_settings(bytes)) {
+        Ok(()) => 1,
+        Err(_) => 0,
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_archive_writer_finish(
+    handle: u64,
+    manifest_extra_json: *const std::os::raw::c_char,
+) -> *mut std::os::raw::c_char {
+    if manifest_extra_json.is_null() {
+        return writer_json(false, handle, "invalid-archive");
+    }
+    let text = unsafe { std::ffi::CStr::from_ptr(manifest_extra_json) }.to_string_lossy();
+    let extra: Value = match serde_json::from_str(&text) {
+        Ok(value) => value,
+        Err(_) => return writer_json(false, handle, "invalid-archive"),
+    };
+    let writer = {
+        let mut guard = WRITERS.lock().unwrap();
+        guard.as_mut().and_then(|writers| writers.remove(&handle))
+    };
+    let Some(writer) = writer else {
+        return writer_json(false, handle, "invalid-archive");
+    };
+    match writer.finish(extra) {
+        Ok((file, _entries)) => {
+            let _ = file.sync_all();
+            writer_json(true, handle, "")
+        }
+        Err(_) => writer_json(false, handle, "invalid-archive"),
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_archive_writer_abort(handle: u64) {
+    let writer = {
+        let mut guard = WRITERS.lock().unwrap();
+        guard.as_mut().and_then(|writers| writers.remove(&handle))
+    };
+    if let Some(writer) = writer {
+        writer.abort();
     }
 }
 
