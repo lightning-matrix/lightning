@@ -1032,7 +1032,7 @@ mod tests {
         let ciphertext = build();
         let mut plain = decrypt_all(&ciphertext).unwrap();
         let at = plain
-            .windows(16)
+            .windows(b"hello archive".len())
             .position(|window| window == b"hello archive")
             .expect("record body inside the tar payload");
         plain[at] = b'H';

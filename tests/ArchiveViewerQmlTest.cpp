@@ -242,7 +242,8 @@ private Q_SLOTS:
         field->forceActiveFocus();
         settle(50);
         QVERIFY(field->hasActiveFocus());
-        QTest::keyClicks(window, QStringLiteral("hostile"));
+        for (QChar ch : QStringLiteral("hostile"))
+            QTest::keyClick(window, static_cast<Qt::Key>(ch.toUpper().unicode()));
         settle();
         QCOMPARE(app->archiveModel()->rowCount(), 1);
 

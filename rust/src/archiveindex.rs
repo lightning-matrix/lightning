@@ -1010,7 +1010,10 @@ mod tests {
             header.set_mode(0o644);
             header.set_mtime(0);
             header.set_entry_type(tar::EntryType::Regular);
-            header.set_path(name).unwrap();
+            if header.set_path(name).is_err() {
+                let old = header.as_old_mut();
+                old.name[..name.len()].copy_from_slice(name.as_bytes());
+            }
             header.set_cksum();
             builder.append(&header, Cursor::new(bytes)).unwrap();
         }
