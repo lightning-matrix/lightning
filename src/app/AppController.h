@@ -16,6 +16,7 @@
 #include "app/UiaController.h"
 #include "app/PasswordChangeController.h"
 #include "app/RoomKeyExportController.h"
+#include "app/StoreUnlockController.h"
 #include "backup/PortableBackupController.h"
 #include "backup/RecoveryBundleExportController.h"
 #include "models/MessageSearchController.h"
@@ -248,6 +249,10 @@ class AppController : public QObject
                NOTIFY keyringUnavailableChanged)
     Q_PROPERTY(QString mediaKeepState READ mediaKeepState
                NOTIFY mediaKeepStateChanged)
+    Q_PROPERTY(QString storeProtectionState READ storeProtectionState
+               NOTIFY storeProtectionStateChanged)
+    Q_PROPERTY(bool storeProtectionAvailable READ storeProtectionAvailable
+               NOTIFY storeProtectionStateChanged)
 
     Q_PROPERTY(bool canEditOwnDisplayName READ canEditOwnDisplayName
                NOTIFY loggedInChanged)
@@ -468,6 +473,7 @@ class AppController : public QObject
     Q_PROPERTY(UiaController* uia READ uia CONSTANT)
     Q_PROPERTY(PasswordChangeController* passwordChange READ passwordChange CONSTANT)
     Q_PROPERTY(RoomKeyExportController* roomKeyExport READ roomKeyExport CONSTANT)
+    Q_PROPERTY(StoreUnlockController* storeUnlock READ storeUnlock CONSTANT)
     Q_PROPERTY(PortableBackupController* portableBackup READ portableBackup CONSTANT)
     Q_PROPERTY(RecoveryBundleExportController* recoveryBundleExport
                    READ recoveryBundleExport CONSTANT)
@@ -634,6 +640,9 @@ public:
     bool accountSwitching() const { return m_accountSwitching; }
     bool keyringUnavailable() const { return m_keyringUnavailable; }
     QString mediaKeepState() const;
+    QString storeProtectionState() const { return m_storeProtectionState; }
+    bool storeProtectionAvailable() const;
+    void setStoreProtectionActualForTest(const QString &actualState);
 
     SettingsManager *settings() const;
     AppLockController *appLock() const { return m_appLock.get(); }
@@ -839,6 +848,10 @@ public:
     RoomKeyExportController *roomKeyExport() const
     {
         return m_roomKeyExport.get();
+    }
+    StoreUnlockController *storeUnlock() const
+    {
+        return m_storeUnlock.get();
     }
     PortableBackupController *portableBackup() const
     {
@@ -1215,6 +1228,7 @@ Q_SIGNALS:
     void liveAccountCountChanged();
     void liveAccountsMemoryPressureChanged();
     void keyringUnavailableChanged();
+    void storeProtectionStateChanged();
     void ownDisplayNameStateChanged();
     void ownAvatarStateChanged();
     void ownAvatarSaved();
@@ -1383,6 +1397,9 @@ private:
     // Turns live accounts on or off to match the setting, the test override
     // and the bridge.
     void applyLiveAccountsLabs();
+    void applyStoreProtectionPreference();
+    void refreshStoreProtectionState();
+    void dropStoreProtectionState();
     void startLiveAccounts();
     void stopLiveAccounts();
     void feedLiveAccountsForeground();
@@ -1597,6 +1614,11 @@ private:
     QObject *m_demoController = nullptr;
     lightning::accounts::RevocationProofs m_revocationProofs;
     bool m_liveAccountsLabsAvailable = false;
+    QString m_storeProtectionState = QStringLiteral("unsupported");
+    QString m_storeProtectionUserId;
+    bool m_lastStoreProtectionAvailable = false;
+    QString m_storeProtectionActualForTest;
+    bool m_storeProtectionActualForTestSet = false;
     qint64 m_appStartWallMs = 0;
     std::unique_ptr<AccountActivityModel> m_accountActivity;
     // Owned by m_accountActivity (its QObject child).
@@ -1828,6 +1850,7 @@ private:
     std::unique_ptr<UiaController> m_uia;
     std::unique_ptr<PasswordChangeController> m_passwordChange;
     std::unique_ptr<RoomKeyExportController> m_roomKeyExport;
+    std::unique_ptr<StoreUnlockController> m_storeUnlock;
     std::unique_ptr<PortableBackupController> m_portableBackup;
     std::unique_ptr<RecoveryBundleExportController> m_recoveryBundleExport;
     std::unique_ptr<PortableBackupImportAdapter> m_portableKeyImporter;

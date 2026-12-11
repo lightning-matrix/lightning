@@ -230,6 +230,7 @@ constexpr auto kAccountNetworkRoute = "networkRoute";
 constexpr auto kAccountDismissedSpaceBanners = "dismissedSpaceBanners";
 constexpr auto kLabsConcurrentAccounts = "labs/concurrentAccounts";
 constexpr auto kLabsConcurrentAccountsWarmSlot = "labs/concurrentAccountsWarmSlot";
+constexpr auto kLabsProtectFreshStores = "labs/protectFreshStores";
 constexpr auto kActivityReadHorizonDays = "ui/activityReadHorizonDays";
 constexpr auto kActivityUnseenOnly = "ui/activityUnseenOnly";
 
@@ -1522,6 +1523,81 @@ bool SettingsManager::keyringBackendChanged(const QString &userId) const
     return !recorded.isEmpty() && !current.isEmpty() && recorded != current;
 }
 
+bool SettingsManager::secretMigrationAccountCurrent(const QString &userId,
+                                                    const QString &expectedDeviceId) const
+{
+    const QString slug = slugForSavedAccount(userId.trimmed());
+    if (slug.isEmpty())
+        return false;
+    return expectedDeviceId.isEmpty()
+        || m_store->value(accountKey(slug, kAccountDeviceId)).toString() == expectedDeviceId;
+}
+
+bool SettingsManager::recordSecretMigrationPhase(const QString &userId,
+                                                 const QString &phaseName,
+                                                 const QString &sourceKind,
+                                                 const QString &destinationKind,
+                                                 const QString &fingerprint,
+                                                 const QString &operationId)
+{
+    const QString slug = slugForSavedAccount(userId.trimmed());
+    if (slug.isEmpty() || phaseName.isEmpty())
+        return false;
+    const QString group = accountKey(slug, "secretMigration") + QLatin1Char('/');
+    const bool healthy = m_store->status() == QSettings::NoError;
+    if (phaseName == QLatin1String("complete")) {
+        m_store->remove(accountKey(slug, "secretMigration"));
+    } else {
+        m_store->setValue(group + QLatin1String("phase"), phaseName);
+        m_store->setValue(group + QLatin1String("sourceKind"), sourceKind);
+        m_store->setValue(group + QLatin1String("destinationKind"), destinationKind);
+        m_store->setValue(group + QLatin1String("fingerprint"), fingerprint);
+        m_store->setValue(group + QLatin1String("operationId"), operationId);
+    }
+    m_store->sync();
+    return !healthy || m_store->status() == QSettings::NoError;
+}
+
+SettingsManager::SecretMigrationJournalRecord
+SettingsManager::secretMigrationJournalFor(const QString &userId) const
+{
+    SecretMigrationJournalRecord record;
+    const QString slug = slugForSavedAccount(userId.trimmed());
+    if (slug.isEmpty())
+        return record;
+    const QString group = accountKey(slug, "secretMigration") + QLatin1Char('/');
+    record.phase = m_store->value(group + QLatin1String("phase")).toString();
+    record.sourceKind = m_store->value(group + QLatin1String("sourceKind")).toString();
+    record.destinationKind =
+        m_store->value(group + QLatin1String("destinationKind")).toString();
+    record.fingerprint = m_store->value(group + QLatin1String("fingerprint")).toString();
+    record.operationId = m_store->value(group + QLatin1String("operationId")).toString();
+    return record;
+}
+
+bool SettingsManager::switchRecordedSecretProvider(const QString &userId,
+                                                   const QString &expectedDeviceId,
+                                                   const QString &destinationKind)
+{
+    const QString slug = slugForSavedAccount(userId.trimmed());
+    if (slug.isEmpty() || destinationKind.isEmpty()
+        || !secretMigrationAccountCurrent(userId, expectedDeviceId)) {
+        qCWarning(lcSettings) << "refusing to switch the recorded secret provider for a"
+                                 " changed or removed account";
+        return false;
+    }
+    const QString key = accountKey(slug, kAccountKeyringBackend);
+    const bool healthy = m_store->status() == QSettings::NoError;
+    m_store->setValue(key, destinationKind);
+    m_store->sync();
+    if (healthy && m_store->status() != QSettings::NoError) {
+        qCWarning(lcSettings) << "the recorded secret provider could not be written";
+        return false;
+    }
+    Q_EMIT secretBackendChanged();
+    return true;
+}
+
 void SettingsManager::adoptLegacyKeyringSessions()
 {
     if (!m_secretStore || !m_secretStore->isSharedBetweenInstalls())
@@ -2800,6 +2876,41 @@ void SettingsManager::setLabsConcurrentAccountsWarmSlot(bool on)
         return;
     m_store->setValue(QLatin1String(kLabsConcurrentAccountsWarmSlot), on);
     Q_EMIT labsConcurrentAccountsWarmSlotChanged();
+}
+
+bool SettingsManager::labsProtectFreshStores() const
+{
+    return storedTrue(m_store->value(QLatin1String(kLabsProtectFreshStores)));
+}
+
+void SettingsManager::setLabsProtectFreshStores(bool on)
+{
+    if (labsProtectFreshStores() == on)
+        return;
+    m_store->setValue(QLatin1String(kLabsProtectFreshStores), on);
+    Q_EMIT labsProtectFreshStoresChanged();
+}
+
+QString SettingsManager::computedStoreProtectionStatus(const QString &actualState)
+{
+    if (actualState == QLatin1String("protected"))
+        return QStringLiteral("protected");
+    if (actualState == QLatin1String("partial"))
+        return QStringLiteral("partial");
+    if (actualState == QLatin1String("locked"))
+        return QStringLiteral("locked");
+    if (actualState == QLatin1String("needs_inspection"))
+        return QStringLiteral("needs_inspection");
+    if (actualState == QLatin1String("unprotected"))
+        return QStringLiteral("unprotected");
+    return QStringLiteral("unsupported");
+}
+
+bool SettingsManager::storeProtectionCapabilityAvailable(bool rustBackend,
+                                                         bool secureBackend,
+                                                         bool passphrasePathAvailable)
+{
+    return rustBackend && (secureBackend || passphrasePathAvailable);
 }
 
 bool SettingsManager::developerTools() const
