@@ -9639,6 +9639,52 @@ mod tests {
         );
     }
 
+    /// Reply sends must go through the SDK calls that infer the reply
+    /// mention (`AddMentions::Yes`, skipped when the target is our own
+    /// message) instead of building the relation by hand (source scan).
+    #[test]
+    fn reply_sends_go_through_the_sdk_mention_inference() {
+        let source = include_str!("timeline.rs");
+        let code: String = source
+            .lines()
+            .map(|l| {
+                let trimmed = l.trim();
+                if trimmed.starts_with("//") { "" } else { l }
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let statements: Vec<String> = code
+            .split(|c| c == ';' || c == '{' || c == '}')
+            .map(|s| s.split_whitespace().collect::<Vec<_>>().join(" "))
+            .filter(|s| !s.is_empty())
+            .collect();
+        let count = |needle: &str| {
+            statements
+                .iter()
+                .filter(|s| s.contains(needle) && !s.contains("count(\""))
+                .count()
+        };
+
+        assert_eq!(
+            count("timeline.send_reply(content, reply_to)"),
+            2,
+            "room and thread text replies must both use timeline.send_reply \
+             so the SDK adds the replied-to sender to m.mentions"
+        );
+        assert_eq!(
+            count("attachment_config(info, thumbnail, caption, in_reply_to)"),
+            2,
+            "room and thread attachment sends must both preserve in_reply_to \
+             in the AttachmentConfig"
+        );
+        assert_eq!(
+            count(".send_attachment(source, mime, config)"),
+            1,
+            "the shared attachment send must pass the config through to \
+             Timeline::send_attachment unchanged"
+        );
+    }
+
     #[test]
     fn a_thread_edit_checks_the_thread_generation() {
         let source = include_str!("timeline.rs");

@@ -2,11 +2,13 @@
 
 #include <memory>
 
+#include <QColor>
 #include <QDateTime>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
+#include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSettings>
@@ -248,6 +250,85 @@ private Q_SLOTS:
         QQuickItem *chip = find(d, "messageRepliesChip");
         QVERIFY2(!chip || !chip->isVisible(),
                  "a message with no loaded replies must not show a reply chip");
+    }
+
+    void aReplyToMyMessageHighlightsUnlessThePushVerdictQuietsIt()
+    {
+        AppController controller(AppController::MockBackend);
+        const auto row = [&](bool mine, bool own, bool verdictKnown,
+                             bool highlighted) {
+            QVariantMap fixture = baseFixture(controller);
+            fixture.insert(QStringLiteral("replyToEventId"),
+                           QStringLiteral("$mine"));
+            fixture.insert(QStringLiteral("replyToSender"),
+                           mine ? QStringLiteral("Me") : QStringLiteral("Bob"));
+            fixture.insert(QStringLiteral("replyToSenderId"),
+                           mine ? QStringLiteral("@me:mock.local")
+                                : QStringLiteral("@bob:mock.local"));
+            fixture.insert(QStringLiteral("replyToPreview"),
+                           QStringLiteral("original"));
+            fixture.insert(QStringLiteral("replyToMe"), mine);
+            fixture.insert(QStringLiteral("isOwn"), own);
+            fixture.insert(QStringLiteral("mentionsMe"), false);
+            fixture.insert(QStringLiteral("pushVerdictKnown"), verdictKnown);
+            fixture.insert(QStringLiteral("pushHighlighted"), highlighted);
+            Delegate d;
+            QVariantMap out;
+            out.insert(QStringLiteral("built"),
+                       createDelegate(controller, fixture, d) && settle());
+            QQuickItem *bubble = find(d, "messageContentColumn");
+            QQuickItem *pill = find(d, "replyQuoteSenderPill");
+            QQuickItem *sender = find(d, "replyQuoteSender");
+            QQuickItem *quote = find(d, "replyNavigationTarget");
+            out.insert(QStringLiteral("bar"),
+                       bubble && bubble->property("mentionBarVisible").toBool());
+            out.insert(QStringLiteral("pill"),
+                       pill && pill->property("own").toBool());
+            out.insert(QStringLiteral("pillColor"),
+                       pill ? pill->property("color").value<QColor>() : QColor{});
+            out.insert(QStringLiteral("senderColor"),
+                       sender ? sender->property("color").value<QColor>()
+                              : QColor{});
+            out.insert(QStringLiteral("accessible"),
+                       quote ? QQmlProperty::read(
+                                   quote, QStringLiteral("Accessible.name"),
+                                   qmlContext(quote)).toString()
+                             : QString{});
+            return out;
+        };
+
+        const QVariantMap direct = row(true, false, false, false);
+        QVERIFY2(direct.value(QStringLiteral("built")).toBool(),
+                 "the reply row did not load");
+        QVERIFY2(direct.value(QStringLiteral("bar")).toBool(),
+                 "a reply to my message without m.mentions has no bar");
+        QVERIFY2(direct.value(QStringLiteral("pill")).toBool(),
+                 "the quote of my message is not marked as mine");
+        QVERIFY(direct.value(QStringLiteral("pillColor")).value<QColor>().alphaF()
+                > 0.0);
+        QVERIFY2(direct.value(QStringLiteral("accessible")).toString()
+                     .contains(QStringLiteral("Your message")),
+                 qPrintable(direct.value(QStringLiteral("accessible")).toString()));
+
+        const QVariantMap other = row(false, false, false, false);
+        QVERIFY2(!other.value(QStringLiteral("bar")).toBool(),
+                 "a reply to someone else is highlighted");
+        QVERIFY(!other.value(QStringLiteral("pill")).toBool());
+        QVERIFY2(other.value(QStringLiteral("senderColor")).value<QColor>()
+                     != direct.value(QStringLiteral("senderColor")).value<QColor>(),
+                 "my name in the quote did not take the own-name ink");
+        QVERIFY(other.value(QStringLiteral("accessible")).toString()
+                    .contains(QStringLiteral("Bob")));
+
+        const QVariantMap quiet = row(true, false, true, false);
+        QVERIFY2(!quiet.value(QStringLiteral("bar")).toBool(),
+                 "a user rule that does not highlight must suppress the bar");
+        const QVariantMap loud = row(true, false, true, true);
+        QVERIFY2(loud.value(QStringLiteral("bar")).toBool(),
+                 "a highlighted verdict must keep the bar");
+        const QVariantMap ownReply = row(true, true, false, false);
+        QVERIFY2(!ownReply.value(QStringLiteral("bar")).toBool(),
+                 "my own reply to my message is highlighted");
     }
 
     void aRowWithLoadedRepliesShowsTheirCount()

@@ -1435,6 +1435,7 @@ Item {
     }
 
     readonly property string replySenderKey: model.replyToSenderId || ""
+    readonly property bool replyTargetsMe: model.replyToMe === true
     readonly property bool replyOnOwnBubble:
         bubbleMode && model.isOwn === true
     readonly property bool drawsOnOwnBubble: bubbleMode && model.isOwn === true
@@ -1445,8 +1446,9 @@ Item {
     readonly property color inlineLinkInk:
         drawsOnOwnBubble ? AppTheme.ownBubbleText : AppTheme.link
     readonly property color replySenderInk:
-        replyOnOwnBubble ? AppTheme.ownBubbleText
-                         : AppTheme.userColor(replySenderKey)
+        replyTargetsMe && !replyOnOwnBubble ? AppTheme.accent
+        : replyOnOwnBubble ? AppTheme.ownBubbleText
+                           : AppTheme.userColor(replySenderKey)
     readonly property color replyBodyInk:
         replyOnOwnBubble ? ownBubbleSecondaryInk : AppTheme.textSecondary
 
@@ -2078,6 +2080,9 @@ Item {
                     || (model.mentionsMe === true
                         && (model.pushHighlighted === true
                             || model.pushVerdictKnown !== true))
+                    || (model.replyToMe === true && model.isOwn !== true
+                        && (model.pushHighlighted === true
+                            || model.pushVerdictKnown !== true))
                 Rectangle {
                     visible: bubble.mentionBarVisible
                     anchors.left: parent.left
@@ -2262,9 +2267,14 @@ Item {
                             border.width: activeFocus ? 2 : 0
                             border.color: AppTheme.focusRing
                             Accessible.role: Accessible.Button
-                            Accessible.name: (model.replyToSender || "").length > 0
-                                ? qsTr("Go to message from %1").arg(model.replyToSender)
-                                : qsTr("Go to the original message")
+                            Accessible.name: root.replyTargetsMe
+                                ? qsTr("Your message, replied to by %1").arg(
+                                      model.isOwn === true
+                                      ? qsTr("You")
+                                      : (model.senderDisplayName || model.sender))
+                                : (model.replyToSender || "").length > 0
+                                    ? qsTr("Go to message from %1").arg(model.replyToSender)
+                                    : qsTr("Go to the original message")
                             Accessible.onPressAction: root.navigateToReplyTarget()
                             Keys.onReturnPressed: (event) => {
                                 root.navigateToReplyTarget()
@@ -2353,16 +2363,34 @@ Item {
                                         }
                                     }
                                 }
-                                Label {
-                                    objectName: "replyQuoteSender"
-                                    text: model.replyToSender || qsTr("Reply")
-                                    textFormat: Text.PlainText
-                                    color: root.replySenderInk
-                                    font.pixelSize: AppTheme.textMeta
-                                    font.weight: AppTheme.weightStrong
-                                    elide: Label.ElideRight
-                                    maximumLineCount: 1
-                                    Layout.maximumWidth: AppTheme.scaled(180)
+                                Rectangle {
+                                    id: replySenderPill
+                                    objectName: "replyQuoteSenderPill"
+                                    readonly property bool own: root.replyTargetsMe
+                                    Layout.alignment: Qt.AlignVCenter
+                                    Layout.preferredWidth: Math.min(
+                                        replySenderLabel.implicitWidth + (own ? 12 : 0),
+                                        AppTheme.scaled(180))
+                                    Layout.preferredHeight:
+                                        replySenderLabel.implicitHeight + (own ? 4 : 0)
+                                    radius: height / 2
+                                    color: own ? Qt.alpha(root.replySenderInk, 0.14)
+                                               : "transparent"
+                                    Label {
+                                        id: replySenderLabel
+                                        objectName: "replyQuoteSender"
+                                        anchors.centerIn: parent
+                                        width: Math.min(implicitWidth,
+                                                        parent.width - (replySenderPill.own ? 12 : 0))
+                                        text: model.replyToSender || qsTr("Reply")
+                                        textFormat: Text.PlainText
+                                        color: root.replySenderInk
+                                        font.pixelSize: AppTheme.textMeta
+                                        font.weight: AppTheme.weightStrong
+                                        elide: Label.ElideRight
+                                        maximumLineCount: 1
+                                        horizontalAlignment: Text.AlignHCenter
+                                    }
                                 }
                                 Label {
                                     objectName: "replyQuoteBody"

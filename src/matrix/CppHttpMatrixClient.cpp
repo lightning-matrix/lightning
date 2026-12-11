@@ -720,6 +720,7 @@ void CppHttpMatrixClient::enrichReplyPreview(TimelineEvent &e) const
                 ? cachedDisplayName(*roomIt, candidate.sender)
                 : candidate.sender;
             e.replyToSender  = name;
+            e.replyToSenderId = candidate.sender;
             e.replyToPreview = matrix::media::previewSnippet(candidate.body, matrix::preview::kReplyPreviewMaxChars);
             return;
         }

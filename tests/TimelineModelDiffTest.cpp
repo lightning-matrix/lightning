@@ -243,6 +243,8 @@ private Q_SLOTS:
     void voiceReplyPreviewsKeepCopyTextAsTheFileName();
     void replyPreviewsOfASpoilerConcealIt();
     void aQuoteWithNoEmbeddedDetailsIsReadFromTheLoadedTarget();
+    void aReplyToMyMessageIsFlaggedEvenWhenDetailsArriveLate();
+    void anEnrichedReplyToMyMessageIsFlaggedWhenTheTargetArrives();
     void aQuoteFollowsItsTargetWhenTheTargetChanges();
     void aRedactedTargetDropsTheQuoteAndItsCachedExcerpt();
     void aQuoteOfASpoilerShowsNoThumbnail();
@@ -2997,6 +2999,89 @@ void TimelineModelDiffTest::aQuoteWithNoEmbeddedDetailsIsReadFromTheLoadedTarget
     Q_EMIT m_client->timelineReset(kRoom);
     QCOMPARE(role(own.eventId, TimelineModel::ReplyToPreviewRole).toString(),
              QStringLiteral("embedded wins"));
+}
+
+void TimelineModelDiffTest::aReplyToMyMessageIsFlaggedEvenWhenDetailsArriveLate()
+{
+    const QString me = QStringLiteral("@me:example.org");
+    auto reply = makeEvent(QStringLiteral("$reply"), QStringLiteral("answer"));
+    reply.replyToEventId = QStringLiteral("$mine");
+    m_client->mirror = { reply };
+    Q_EMIT m_client->timelineReset(kRoom);
+    const auto flagged = [this] {
+        for (int i = 0; i < m_model->rowCount(); ++i) {
+            if (m_model->eventIdAt(i) == QStringLiteral("$reply"))
+                return m_model->data(m_model->index(i),
+                                     TimelineModel::ReplyToMeRole).toBool();
+        }
+        return false;
+    };
+    QVERIFY2(!flagged(), "an unresolved reply target must not read as mine");
+
+    auto target = makeEvent(QStringLiteral("$mine"), QStringLiteral("original"));
+    target.sender = me;
+    QSignalSpy changed(m_model, &QAbstractItemModel::dataChanged);
+    m_client->mirror = { target, reply };
+    Q_EMIT m_client->eventInsertedAt(kRoom, 0, target);
+    bool repainted = false;
+    for (const auto &args : std::as_const(changed)) {
+        if (args.at(0).value<QModelIndex>().row() == 1
+            && args.at(2).value<QList<int>>().contains(
+                TimelineModel::ReplyToMeRole))
+            repainted = true;
+    }
+    QVERIFY2(repainted, "the reply row was not told its target is mine");
+    QVERIFY2(flagged(), "a loaded target from me must flag the reply");
+
+    auto detailed = reply;
+    detailed.replyToSenderId = me;
+    detailed.replyToSender = me;
+    m_client->mirror = { target, detailed };
+    Q_EMIT m_client->eventChangedAt(kRoom, 1, detailed);
+    QVERIFY(flagged());
+
+    auto other = detailed;
+    other.replyToSenderId = QStringLiteral("@bob:example.org");
+    other.replyToSender = QStringLiteral("@bob:example.org");
+    m_client->mirror = { target, other };
+    Q_EMIT m_client->eventChangedAt(kRoom, 1, other);
+    QVERIFY2(!flagged(), "a reply to another sender must not read as mine");
+}
+
+void TimelineModelDiffTest::anEnrichedReplyToMyMessageIsFlaggedWhenTheTargetArrives()
+{
+    const QString me = QStringLiteral("@me:example.org");
+    auto reply = makeEvent(QStringLiteral("$reply"), QStringLiteral("answer"));
+    reply.replyToEventId = QStringLiteral("$mine");
+    // Enriched-style quote: sender and preview already populated, sender id not.
+    reply.replyToSender = QStringLiteral("Me");
+    reply.replyToPreview = QStringLiteral("original");
+    m_client->mirror = { reply };
+    Q_EMIT m_client->timelineReset(kRoom);
+    const auto flagged = [this] {
+        for (int i = 0; i < m_model->rowCount(); ++i) {
+            if (m_model->eventIdAt(i) == QStringLiteral("$reply"))
+                return m_model->data(m_model->index(i),
+                                     TimelineModel::ReplyToMeRole).toBool();
+        }
+        return false;
+    };
+    QVERIFY2(!flagged(), "an unresolved reply target must not read as mine");
+
+    auto target = makeEvent(QStringLiteral("$mine"), QStringLiteral("original"));
+    target.sender = me;
+    QSignalSpy changed(m_model, &QAbstractItemModel::dataChanged);
+    m_client->mirror = { target, reply };
+    Q_EMIT m_client->eventInsertedAt(kRoom, 0, target);
+    bool repainted = false;
+    for (const auto &args : std::as_const(changed)) {
+        if (args.at(0).value<QModelIndex>().row() == 1
+            && args.at(2).value<QList<int>>().contains(
+                TimelineModel::ReplyToMeRole))
+            repainted = true;
+    }
+    QVERIFY2(repainted, "the enriched reply row was not told its target is mine");
+    QVERIFY2(flagged(), "a loaded target from me must flag the enriched reply");
 }
 
 void TimelineModelDiffTest::aQuoteFollowsItsTargetWhenTheTargetChanges()
