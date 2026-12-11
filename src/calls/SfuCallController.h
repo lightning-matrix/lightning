@@ -739,7 +739,8 @@ private Q_SLOTS:
                                          const QString &reason,
                                          quint64 generation,
                                          const QString &trackId,
-                                         quint64 probeId);
+                                         quint64 probeId,
+                                         bool authenticatedFrame);
     void setMediaBlockGenerationForTest(quint64 generation);
     void setSfuGenerationForTest(quint64 generation);
     void setMediaProbeSequenceForTest(quint64 sequence);
@@ -850,6 +851,7 @@ private:
         quint64 generation = 0;
         quint64 opId = 0;
         KeyRepairStatus state = KeyRepairStatus::None;
+        bool indeterminate = false;
     };
     static constexpr qint64 kKeyRepairCooldownMs = 60000;
     static constexpr int kKeyRepairMaxAttempts = 3;
@@ -1147,7 +1149,7 @@ private:
     QHash<QString, QString> m_streamOwners;
     void applyRemoteMediaBlock(const QString &streamId, const QString &trackId,
                                const QString &reason, quint64 generation,
-                               quint64 probeId);
+                               quint64 probeId, bool authenticatedFrame);
     bool mediaBlockGenerationIsCurrent(quint64 generation) const;
     void reconcileBlockedMediaStreams();
     void noteParticipantStreamOwners();

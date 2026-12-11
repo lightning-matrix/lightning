@@ -437,6 +437,7 @@ void SfuCallController::setRtcController(RtcController *rtc)
                                        RtcController::sameFocusUrl))
                         beginReconnect(QStringLiteral("focus_plan_changed"));
                 }
+                Q_EMIT callKeyRepairChanged();
             });
 }
 
@@ -485,9 +486,9 @@ void SfuCallController::setMediaEngine(SfuMediaEngine *engine)
     connect(m_engine, &SfuMediaEngine::remoteMediaBlocked, this,
             [this](const QString &streamId, const QString &reason,
                    quint64 generation, const QString &trackId,
-                   quint64 probeId) {
+                   quint64 probeId, bool authenticatedFrame) {
                 applyRemoteMediaBlock(streamId, trackId, reason, generation,
-                                      probeId);
+                                      probeId, authenticatedFrame);
             });
     connect(m_engine, &SfuMediaEngine::remotePlaybackFailed, this,
             &SfuCallController::onRemotePlaybackFailed);
@@ -2043,6 +2044,12 @@ void SfuCallController::onMembershipPublished(quint64 opId, bool ok,
     const MembershipSettleGuard settle(this);
     if (opId == 0)
         return;
+    const bool repairOp = opId == m_keyRepair.opId;
+    const bool staleRepairOp = opId == m_keyRepairStaleOp;
+    if (!repairOp && !staleRepairOp && opId != m_abandonedPublishOp
+        && opId != m_refreshOp && opId != m_publishOp) {
+        return;
+    }
     if (!delayId.isEmpty())
         m_delayedCategory.clear();
     else if (!delayedCategory.isEmpty())
@@ -2072,9 +2079,6 @@ void SfuCallController::onMembershipPublished(quint64 opId, bool ok,
                         !ok && delayId.isEmpty());
         return;
     }
-    const bool repairOp = m_keyRepair.opId != 0 && opId == m_keyRepair.opId;
-    const bool staleRepairOp =
-        m_keyRepairStaleOp != 0 && opId == m_keyRepairStaleOp;
     if (repairOp || staleRepairOp) {
         if (staleRepairOp)
             m_keyRepairStaleOp = 0;
@@ -2088,6 +2092,19 @@ void SfuCallController::onMembershipPublished(quint64 opId, bool ok,
         } else if (!eventId.isEmpty() && delayId.isEmpty()) {
             m_membershipAcceptedMs = QDateTime::currentMSecsSinceEpoch();
             m_membershipLongExpiryUnguarded = true;
+            m_delayId.clear();
+        }
+        if (repairOp) {
+            m_keyRepairTimeoutTimer.stop();
+            m_keyRepair.opId = 0;
+            const bool accepted = ok || !eventId.isEmpty();
+            if (accepted || m_keyRepair.indeterminate)
+                consumeKeyRepairAttempt();
+            if (!accepted && m_keyRepair.state == KeyRepairStatus::Requested) {
+                m_keyRepair.state = m_keyRepair.indeterminate
+                    ? KeyRepairStatus::Indeterminate : KeyRepairStatus::Failed;
+            }
+            Q_EMIT callKeyRepairChanged();
         }
         qCInfo(lcSfuCall) << "fresh membership for call key repair published ok="
                          << ok << "category=" << category;
@@ -2095,6 +2112,7 @@ void SfuCallController::onMembershipPublished(quint64 opId, bool ok,
     }
     if (m_refreshOp != 0 && opId == m_refreshOp) {
         m_refreshOp = 0;
+        Q_EMIT callKeyRepairChanged();
         if (!active())
             return;
         if (!ok) {
@@ -3826,11 +3844,6 @@ bool SfuCallController::applyTrustRefusal(const QString &identity,
     if (m_keyRepair.identity == identity
         && (m_keyRepair.state == KeyRepairStatus::Requested
             || m_keyRepair.state == KeyRepairStatus::Indeterminate)) {
-        if (m_keyRepair.opId != 0) {
-            m_keyRepairStaleOp = m_keyRepair.opId;
-            m_keyRepair.opId = 0;
-            m_keyRepairTimeoutTimer.stop();
-        }
         m_keyRepair.state = KeyRepairStatus::Failed;
         Q_EMIT callKeyRepairChanged();
     }
@@ -4244,7 +4257,8 @@ void SfuCallController::applyRemoteMediaBlock(const QString &streamId,
                                               const QString &trackId,
                                               const QString &reason,
                                               quint64 generation,
-                                              quint64 probeId)
+                                              quint64 probeId,
+                                              bool authenticatedFrame)
 {
     if (!sfuSessionLive() || streamId.isEmpty()
         || !mediaBlockGenerationIsCurrent(generation)) {
@@ -4294,7 +4308,7 @@ void SfuCallController::applyRemoteMediaBlock(const QString &streamId,
     Q_EMIT remoteMediaBlockedChanged();
     Q_EMIT participantsChanged();
     rebuildModels();
-    if (!clearedIdentity.isEmpty())
+    if (authenticatedFrame && !clearedIdentity.isEmpty())
         noteKeyRepairMediaResumed(clearedIdentity);
 }
 
@@ -5281,6 +5295,8 @@ void SfuCallController::republishMembership()
         qCWarning(lcSfuCall)
             << "membership refresh could not be dispatched — this device may "
                "expire out of the call while still connected";
+    } else {
+        Q_EMIT callKeyRepairChanged();
     }
 }
 
@@ -5311,8 +5327,7 @@ bool SfuCallController::keyRepairWouldMoveFocus() const
     bool otherExists = false;
     for (const QVariant &value : rows) {
         const QVariantMap row = value.toMap();
-        if (row.value(QStringLiteral("ownDevice")).toBool()
-            || row.value(QStringLiteral("ownUser")).toBool())
+        if (row.value(QStringLiteral("ownDevice")).toBool())
             continue;
         otherExists = true;
         const qint64 joined = row.value(QStringLiteral("joinedAtMs")).toLongLong();
@@ -5408,31 +5423,14 @@ void SfuCallController::consumeKeyRepairAttempt()
 }
 
 void SfuCallController::onMembershipPublishOutcome(quint64 opId,
-                                                   quint64 lifecycle, bool ok,
+                                                   quint64, bool,
                                                    bool indeterminate,
-                                                   const QString &category)
+                                                   const QString &)
 {
-    Q_UNUSED(lifecycle);
-    Q_UNUSED(category);
-    if (opId == 0)
-        return;
-    if (m_keyRepairStaleOp != 0 && opId == m_keyRepairStaleOp)
-        return;
-    if (m_keyRepair.opId == 0 || opId != m_keyRepair.opId
-        || m_keyRepair.generation != m_callGeneration || !active())
-        return;
-    m_keyRepairTimeoutTimer.stop();
-    m_keyRepairStaleOp = m_keyRepair.opId;
-    m_keyRepair.opId = 0;
-    if (ok) {
-        consumeKeyRepairAttempt();
-    } else if (indeterminate) {
-        consumeKeyRepairAttempt();
-        m_keyRepair.state = KeyRepairStatus::Indeterminate;
-    } else {
-        m_keyRepair.state = KeyRepairStatus::Failed;
+    if (opId != 0 && opId == m_keyRepair.opId
+        && m_keyRepair.generation == m_callGeneration && active()) {
+        m_keyRepair.indeterminate = indeterminate;
     }
-    Q_EMIT callKeyRepairChanged();
 }
 
 void SfuCallController::onKeyRepairTimeout()
@@ -5443,7 +5441,8 @@ void SfuCallController::onKeyRepairTimeout()
     m_keyRepairStaleOp = m_keyRepair.opId;
     m_keyRepair.opId = 0;
     consumeKeyRepairAttempt();
-    m_keyRepair.state = KeyRepairStatus::Indeterminate;
+    if (m_keyRepair.state == KeyRepairStatus::Requested)
+        m_keyRepair.state = KeyRepairStatus::Indeterminate;
     qCWarning(lcSfuCall)
         << "call key repair publish timed out; outcome is indeterminate and "
            "will not be retried automatically";
@@ -5466,12 +5465,8 @@ void SfuCallController::dropKeyRepairForIdentity(const QString &identity)
 {
     if (identity.isEmpty() || m_keyRepair.identity != identity)
         return;
-    if (m_keyRepair.opId != 0) {
-        m_keyRepairStaleOp = m_keyRepair.opId;
-        m_keyRepair.opId = 0;
-        m_keyRepairTimeoutTimer.stop();
-    }
-    m_keyRepair = {};
+    m_keyRepair.identity.clear();
+    m_keyRepair.state = KeyRepairStatus::None;
     Q_EMIT callKeyRepairChanged();
 }
 
@@ -5741,9 +5736,10 @@ void SfuCallController::teardown(State finalState, const QString &error)
     // onMembershipPublished() retracts it when the answer lands. The join's
     // publish and a heartbeat re-publish write the same state key, so one
     // slot holding the newest op is enough.
-    if (m_publishOp != 0 || m_refreshOp != 0 || m_keyRepair.opId != 0) {
-        m_abandonedPublishOp = m_publishOp != 0 ? m_publishOp
-            : (m_refreshOp != 0 ? m_refreshOp : m_keyRepair.opId);
+    const quint64 latestPublish = qMax(qMax(m_publishOp, m_refreshOp),
+                                      qMax(m_keyRepair.opId, m_keyRepairStaleOp));
+    if (latestPublish != 0) {
+        m_abandonedPublishOp = latestPublish;
         m_abandonedPublishRoomId = m_roomId;
     }
     m_publishOp = 0;
@@ -7865,9 +7861,10 @@ void SfuCallController::ingestParticipantsForTest(const QVariantList &updates)
 
 void SfuCallController::ingestRemoteMediaBlockedForTest(
     const QString &streamId, const QString &reason, quint64 generation,
-    const QString &trackId, quint64 probeId)
+    const QString &trackId, quint64 probeId, bool authenticatedFrame)
 {
-    applyRemoteMediaBlock(streamId, trackId, reason, generation, probeId);
+    applyRemoteMediaBlock(streamId, trackId, reason, generation, probeId,
+                          authenticatedFrame);
 }
 
 void SfuCallController::setMediaBlockGenerationForTest(quint64 generation)

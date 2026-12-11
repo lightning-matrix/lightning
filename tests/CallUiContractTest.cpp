@@ -3174,7 +3174,7 @@ Item {
             Q_ARG(QString, QStringLiteral("PA_unknown")),
             Q_ARG(QString, QStringLiteral("no_key")),
             Q_ARG(quint64, 1), Q_ARG(QString, QString()),
-            Q_ARG(quint64, 1)));
+            Q_ARG(quint64, 1), Q_ARG(bool, false)));
         QVERIFY(!call->mediaEncrypted());
         int unidentified = -1;
         QVERIFY(QMetaObject::invokeMethod(
@@ -7496,6 +7496,11 @@ Item {
                  "the repair action ignored the controller's pacing");
         QVERIFY2(status(daveTile).contains(QStringLiteral("minute")),
                  qPrintable(status(daveTile)));
+
+        stub.callStub()->repairCans.insert(QStringLiteral("bob-id"), true);
+        bobTile->setProperty("mediaBlockReason", QStringLiteral("missing_key"));
+        QTRY_VERIFY(button(bobTile) && button(bobTile)->isVisible());
+        QVERIFY(button(bobTile)->isEnabled());
 
         QVERIFY(QMetaObject::invokeMethod(aliceButton, "clicked"));
         settle();

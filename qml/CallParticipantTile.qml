@@ -132,18 +132,20 @@ Item {
     }
     readonly property string _repairBlockReason: {
         var revision = root.repairRevision
-        if (!root._repairOffered
+        if (!root._repairOffered || root.mediaBlockReason !== "missing_key"
                 || typeof app.groupCall.callKeyRepairBlockReason !== "function")
             return ""
         return app.groupCall.callKeyRepairBlockReason(root.identity)
     }
     readonly property bool _repairCanRequest: {
         var revision = root.repairRevision
-        if (!root._repairOffered)
+        if (!root._repairOffered || root.mediaBlockReason !== "missing_key")
             return false
         return app.groupCall.callKeyRepairCanRequest(root.identity)
     }
     readonly property string _repairStatusText: {
+        if (root._repairBlockReason === "focus")
+            return qsTr("Leave and rejoin the call to fix %1's audio").arg(root._label)
         if (root._repairState === "requested")
             return qsTr("Requested a fresh call membership for %1; waiting "
                         + "for their media to resume").arg(root._label)
@@ -159,8 +161,6 @@ Item {
                 return qsTr("No more call-audio repair attempts in this call")
             if (root._repairBlockReason === "cooldown")
                 return qsTr("Wait a minute before trying to fix %1's audio again").arg(root._label)
-            if (root._repairBlockReason === "focus")
-                return qsTr("Leave and rejoin the call to fix %1's audio").arg(root._label)
         }
         return ""
     }

@@ -437,17 +437,19 @@ namespace {
 void announceBlocked(SfuMediaEngine *engine, const QString &streamId,
                      const QString &reason, quint64 generation,
                      const QString &trackId, quint64 probeId,
-                     const std::shared_ptr<std::atomic<bool>> &live)
+                     const std::shared_ptr<std::atomic<bool>> &live,
+                     bool authenticatedFrame = false)
 {
     if (!engine)
         return;
     QMetaObject::invokeMethod(
         engine,
-        [engine, streamId, reason, generation, trackId, probeId, live] {
+        [engine, streamId, reason, generation, trackId, probeId, live,
+         authenticatedFrame] {
             if (!reason.isEmpty() && live && !live->load())
                 return;
             Q_EMIT engine->remoteMediaBlocked(streamId, reason, generation,
-                                              trackId, probeId);
+                trackId, probeId, authenticatedFrame && (!live || live->load()));
         },
         Qt::QueuedConnection);
 }
@@ -678,7 +680,8 @@ struct CryptoProbeCtx {
     quint64 ciphertextShaped = 0;
 };
 
-static void noteCryptoOutcome(CryptoProbeCtx *ctx, bool failed)
+static void noteCryptoOutcome(CryptoProbeCtx *ctx, bool failed,
+                              bool authenticatedFrame = false)
 {
     bool raise = false;
     const bool transitioned = ctx->blocked.note(failed, &raise);
@@ -689,7 +692,7 @@ static void noteCryptoOutcome(CryptoProbeCtx *ctx, bool failed)
             ctx->announcedReason.clear();
             announceBlocked(ctx->engine, ctx->streamId, QString(),
                             ctx->generation, ctx->trackId, ctx->probeId,
-                            ctx->live);
+                            ctx->live, authenticatedFrame);
         }
         return;
     }
@@ -1243,7 +1246,7 @@ GstPadProbeReturn cryptoProbe(GstPad *pad, GstPadProbeInfo *info,
     noteReceivedKeyframe(ctx, buffer);
     if (ctx->total)
         ctx->total->fetch_add(1);
-    noteCryptoOutcome(ctx,false);
+    noteCryptoOutcome(ctx, false, true);
     if (!ctx->encrypting) {
         ctx->run = 0;
         ctx->badIvRun = 0;
