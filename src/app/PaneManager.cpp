@@ -30,6 +30,7 @@ void PaneManager::setPrimaryPane(ConversationPane *pane)
     Entry entry;
     entry.pane = pane;
     entry.id = pane->paneId().isEmpty() ? QStringLiteral("p1") : pane->paneId();
+    attachPane(pane);
     m_entries.append(entry);
     m_focusedId = entry.id;
     endResetModel();
@@ -42,7 +43,20 @@ void PaneManager::setPaneFactory(PaneFactory factory)
 
 void PaneManager::setClient(MatrixClient *client)
 {
+    if (m_client == client)
+        return;
+    if (m_client)
+        m_client->disconnect(this);
     m_client = client;
+    if (m_client) {
+        connect(m_client, &MatrixClient::roomsChanged,
+                this, &PaneManager::refreshAvailability);
+        connect(m_client, &MatrixClient::initialSyncDoneChanged,
+                this, &PaneManager::refreshAvailability);
+        connect(m_client, &MatrixClient::roomUpdated,
+                this, &PaneManager::refreshAvailability);
+    }
+    refreshAvailability();
 }
 
 void PaneManager::setSettings(SettingsManager *settings)
@@ -244,11 +258,20 @@ void PaneManager::syncThread(Entry &entry)
     if (!entry.pane)
         return;
     ThreadController *thread = entry.pane->thread();
-    if (!thread || !entry.visible || entry.threadRoot.isEmpty()) {
+    const RoomInfo info = m_client ? m_client->roomInfo(entry.pane->roomId())
+                                   : RoomInfo{};
+    if (!thread || !entry.visible
+        || entry.pane->availability() != ConversationPane::Available
+        || info.id.isEmpty() || info.membership != RoomInfo::Joined) {
         if (thread && thread->active()) {
             thread->close();
             entry.pane->advanceThreadComposerGeneration();
         }
+        return;
+    }
+    if (entry.threadRoot.isEmpty()) {
+        if (entry.panelOwned && thread->active())
+            thread->close();
         return;
     }
     if (thread->active() && thread->roomId() == entry.pane->roomId()
@@ -279,33 +302,146 @@ void PaneManager::hideEntry(Entry &entry)
 
 void PaneManager::showEntry(Entry &entry)
 {
-    if (!entry.pane || entry.pane->roomId().isEmpty())
+    if (!entry.pane || entry.pane->roomId().isEmpty()
+        || entry.pane->availability() != ConversationPane::Available)
         return;
     entry.visible = true;
-    entry.pane->setVisible(true);
     entry.pane->timeline()->setRoomId(entry.pane->roomId());
-    if (entry.pane->readReceipts())
-        entry.pane->readReceipts()->setTimelineVisible(true);
-    syncThread(entry);
+    entry.pane->setVisible(true);
+    // Only the timeline's presentation gate can make it read-visible.
     if (entry.pane->pagination()) {
         const int mode = m_returnMode ? m_returnMode() : 0;
         entry.pane->pagination()->restoreConversation(entry.pane->roomId(), mode);
     }
 }
 
+void PaneManager::attachPane(ConversationPane *pane)
+{
+    if (!pane || m_attached.contains(pane))
+        return;
+    m_attached.insert(pane);
+    if (ThreadController *thread = pane->thread()) {
+        connect(thread, &ThreadController::stateChanged, this,
+                [this, pane, thread] {
+            // A room pane's side thread is owned by the panel, not the pane.
+            if (pane->threadRootId().isEmpty())
+                return;
+            for (Entry &entry : m_entries) {
+                if (entry.pane != pane)
+                    continue;
+                if (thread->state() == ThreadController::Failed
+                    && !pane->threadRootId().isEmpty())
+                    entry.threadFailed = true;
+                else if (thread->state() == ThreadController::Ready)
+                    entry.threadFailed = false;
+                break;
+            }
+            refreshAvailability();
+        });
+    }
+}
+
+void PaneManager::noteMembershipLoss(const QString &roomId, const QString &loss)
+{
+    if (roomId.isEmpty())
+        return;
+    const QString reason = loss == QLatin1String("banned")
+        ? QStringLiteral("banned") : QStringLiteral("left");
+    for (Entry &entry : m_entries) {
+        if (entry.pane && entry.pane->roomId() == roomId)
+            entry.membershipLoss = reason;
+    }
+    refreshAvailability();
+}
+
+void PaneManager::evaluateAvailability(Entry &entry)
+{
+    if (!entry.pane)
+        return;
+    const QString room = entry.pane->roomId();
+    if (room.isEmpty()) {
+        entry.pane->setAvailability(ConversationPane::Available);
+        return;
+    }
+    if (!m_client || !m_client->initialSyncDone()) {
+        entry.pane->setAvailability(ConversationPane::Loading);
+        return;
+    }
+    const RoomInfo info = m_client->roomInfo(room);
+    if (!info.id.isEmpty() && info.membership == RoomInfo::Joined)
+        entry.membershipLoss.clear();
+    if (!entry.membershipLoss.isEmpty()) {
+        entry.pane->setAvailability(ConversationPane::Unavailable, entry.membershipLoss);
+        return;
+    }
+    if (info.id.isEmpty()) {
+        entry.pane->setAvailability(ConversationPane::Unavailable,
+                                    QStringLiteral("unknown"));
+        return;
+    }
+    switch (info.membership) {
+    case RoomInfo::Joined:
+        if (!entry.pane->threadRootId().isEmpty() && entry.threadFailed)
+            entry.pane->setAvailability(ConversationPane::Unavailable,
+                                        QStringLiteral("thread_failed"));
+        else
+            entry.pane->setAvailability(ConversationPane::Available);
+        return;
+    case RoomInfo::Invited:
+    case RoomInfo::Knocked:
+        entry.pane->setAvailability(ConversationPane::Unavailable,
+                                    QStringLiteral("invited"));
+        return;
+    case RoomInfo::Banned:
+        entry.pane->setAvailability(ConversationPane::Unavailable,
+                                    QStringLiteral("banned"));
+        return;
+    case RoomInfo::Left:
+        break;
+    }
+    entry.pane->setAvailability(ConversationPane::Unavailable,
+                                QStringLiteral("left"));
+}
+
+void PaneManager::refreshAvailability()
+{
+    if (m_suppressRefresh)
+        return;
+    if (m_refreshing) {
+        m_refreshAgain = true;
+        return;
+    }
+    m_refreshing = true;
+    do {
+        m_refreshAgain = false;
+        for (Entry &entry : m_entries)
+            evaluateAvailability(entry);
+        rebuildVisibility();
+    } while (m_refreshAgain);
+    m_refreshing = false;
+}
+
 void PaneManager::rebuildVisibility()
 {
     for (Entry &entry : m_entries) {
         const bool wanted = m_mainScreenShown && entry.rendered && entry.pane
-            && !entry.pane->roomId().isEmpty();
+            && !entry.pane->roomId().isEmpty()
+            && entry.pane->availability() == ConversationPane::Available;
         if (wanted && !entry.visible)
             showEntry(entry);
         else if (!wanted && entry.visible)
             hideEntry(entry);
-        else if (wanted)
-            syncThread(entry);
+        else if (!wanted && entry.pane && !entry.pane->roomId().isEmpty()) {
+            entry.pane->setVisible(false);
+            entry.pane->readReceipts()->setTimelineVisible(false);
+            entry.pane->timeline()->setRoomId(QString());
+        }
     }
     rebuildBackendViews();
+    for (Entry &entry : m_entries) {
+        if (entry.visible)
+            syncThread(entry);
+    }
 }
 
 void PaneManager::rebuildBackendViews()
@@ -341,7 +477,8 @@ void PaneManager::rebuildBackendViews()
         const bool enteringSingle = m_lastVisibleCount != 1;
         if (!m_openRooms.contains(soleRoom)
             && (m_pendingSingleOpen == soleRoom
-                || (enteringSingle && m_everVisible))) {
+                || (enteringSingle && m_everVisible)
+                || m_entries.size() > 1)) {
             if (m_client && m_client->openRoomView(soleRoom)) {
                 m_openRooms.insert(soleRoom);
                 m_pendingSingleOpen.clear();
@@ -354,6 +491,20 @@ void PaneManager::rebuildBackendViews()
     } else {
         m_pendingSingleOpen.clear();
     }
+
+    const bool soleUnavailable = m_entries.size() == 1 && desired.isEmpty()
+        && m_entries.first().pane
+        && !m_entries.first().pane->roomId().isEmpty()
+        && m_entries.first().pane->availability()
+               == ConversationPane::Unavailable;
+    if (soleUnavailable) {
+        if (m_client && !m_singleTimelineReleased)
+            m_client->closeRoomTimeline();
+        m_singleTimelineReleased = true;
+    } else {
+        m_singleTimelineReleased = false;
+    }
+
     m_roomRefs = desired;
     m_lastVisibleCount = visiblePanes;
     if (visiblePanes > 0)
@@ -413,13 +564,16 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
         entry.id = record.id;
         entry.size = record.size;
         entry.threadRoot = record.thread;
+        entry.panelOwned = record.threadPanel;
         if (previous.contains(entry.pane)) {
             const Entry old = previous.value(entry.pane);
             entry.visible = old.visible;
             entry.rendered = old.rendered;
             entry.atLatest = old.atLatest;
             entry.hydrating = old.hydrating;
+            entry.threadFailed = old.threadFailed;
         }
+        attachPane(entry.pane);
         next.append(entry);
     }
     if (next.isEmpty())
@@ -427,6 +581,9 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
     if (!primaryUsed)
         next.first().pane = m_primary;
 
+    // Thread closes below emit stateChanged; rebuilding now would show a pane
+    // that is being removed.
+    m_suppressRefresh = true;
     QSet<ConversationPane *> kept;
     for (const Entry &entry : std::as_const(next))
         kept.insert(entry.pane);
@@ -460,9 +617,9 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
         }
     }
 
+    ConversationPane *oldFocusedPane = focusedPane();
     const QString oldFocus = m_focusedId;
     const QString oldFocusedRoom = focusedRoom();
-    ConversationPane *oldFocusedPane = focusedPane();
     beginResetModel();
     m_entries = next;
     for (int i = 0; i < m_entries.size(); ++i) {
@@ -479,7 +636,10 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
             || previous.value(entry.pane).threadRoot != record.thread) {
             entry.atLatest = false;
             entry.hydrating = false;
+            entry.threadFailed = false;
         }
+        if (oldRooms.value(entry.pane) != record.room)
+            entry.membershipLoss.clear();
         entry.pane->setTarget(record.room, nextThread);
         if (!entry.visible) {
             entry.pane->timeline()->setRoomId(QString());
@@ -502,16 +662,20 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
                 }
             }
         }
+        evaluateAvailability(entry);
     }
     m_focusedId = indexOfEntry(workspace.focus) >= 0
         ? workspace.focus : m_entries.first().id;
     endResetModel();
 
-    for (ConversationPane *pane : std::as_const(leftovers))
+    for (ConversationPane *pane : std::as_const(leftovers)) {
+        m_attached.remove(pane);
         pane->deleteLater();
+    }
 
     Q_EMIT countChanged();
-    rebuildVisibility();
+    m_suppressRefresh = false;
+    refreshAvailability();
     if (oldFocusedPane != focusedPane() || oldFocus != m_focusedId
         || oldFocusedRoom != focusedRoom())
         Q_EMIT focusedPaneChanged();
@@ -531,7 +695,7 @@ void PaneManager::setPaneSizes(const QList<WorkspaceSet::PaneRecord> &panes)
 bool PaneManager::focusPane(const QString &paneId)
 {
     const int index = indexOfEntry(paneId);
-    if (index < 0 || paneId == m_focusedId)
+    if (m_suppressRefresh || index < 0 || paneId == m_focusedId)
         return false;
     const QString previous = std::exchange(m_focusedId, paneId);
     const int oldIndex = indexOfEntry(previous);
@@ -575,13 +739,21 @@ void PaneManager::setPaneTarget(const QString &paneId, const QString &room,
     Entry &entry = m_entries[index];
     if (!entry.pane)
         return;
-    if (entry.pane->roomId() != room || entry.pane->threadRootId() != threadRoot) {
-        entry.atLatest = false;
-        entry.hydrating = false;
-    }
+    if (entry.pane->roomId() == room && entry.pane->threadRootId() == threadRoot)
+        return;
+    entry.hydrating = false;
+    m_suppressRefresh = true;
     entry.threadRoot = threadRoot;
+    entry.threadFailed = false;
+    entry.atLatest = false;
+    entry.panelOwned = false;
+    if (entry.pane->roomId() != room)
+        entry.membershipLoss.clear();
+    // Let the outgoing timeline persist its selection before the new target
+    // resets the model.
     entry.pane->setTarget(room, threadRoot);
-    rebuildVisibility();
+    m_suppressRefresh = false;
+    refreshAvailability();
     const QModelIndex idx = this->index(index, 0);
     Q_EMIT dataChanged(idx, idx,
                        { PaneRole, PaneIdRole, FocusedRole, RenderedRole });
@@ -595,8 +767,13 @@ void PaneManager::setThreadPanel(const QString &paneId, const QString &root,
         return;
     Entry &entry = m_entries[index];
     entry.threadRoot = open ? root : QString();
-    if (entry.visible)
-        syncThread(entry);
+    entry.panelOwned = open;
+    if (entry.visible) {
+        if (!open && entry.pane && entry.pane->thread()->active())
+            entry.pane->thread()->close();
+        else
+            syncThread(entry);
+    }
     const QModelIndex idx = this->index(index, 0);
     Q_EMIT dataChanged(idx, idx, { PaneRole });
 }
@@ -613,7 +790,7 @@ void PaneManager::setRenderedPanes(const QStringList &paneIds)
     }
     if (!changed)
         return;
-    rebuildVisibility();
+    refreshAvailability();
     if (!m_entries.isEmpty())
         Q_EMIT dataChanged(index(0, 0), index(int(m_entries.size()) - 1, 0),
                            { RenderedRole });
@@ -624,7 +801,7 @@ void PaneManager::setMainScreenShown(bool shown)
     if (m_mainScreenShown == shown)
         return;
     m_mainScreenShown = shown;
-    rebuildVisibility();
+    refreshAvailability();
 }
 
 void PaneManager::setPaneAtLatest(const QString &paneId, bool atLatest)
@@ -756,6 +933,7 @@ QString PaneManager::paneLimitReason() const
 
 void PaneManager::clearForAccountSwitch()
 {
+    m_suppressRefresh = true;
     ConversationPane *oldFocused = focusedPane();
     for (Entry &entry : m_entries) {
         if (entry.pane && entry.pane->readReceipts()) {
@@ -789,6 +967,7 @@ void PaneManager::clearForAccountSwitch()
     if (m_primary) {
         m_primary->setTarget(QString());
         m_primary->timeline()->setRoomId(QString());
+        m_primary->setAvailability(ConversationPane::Available);
         m_primary->composer()->clear();
         m_primary->setPaneId(QStringLiteral("p1"));
         Entry entry;
@@ -798,8 +977,11 @@ void PaneManager::clearForAccountSwitch()
         m_focusedId = entry.id;
     }
     endResetModel();
-    for (ConversationPane *pane : std::as_const(extras))
+    for (ConversationPane *pane : std::as_const(extras)) {
+        m_attached.remove(pane);
         pane->deleteLater();
+    }
+    m_suppressRefresh = false;
     Q_EMIT countChanged();
     if (oldFocused != m_primary)
         Q_EMIT focusedPaneChanged();

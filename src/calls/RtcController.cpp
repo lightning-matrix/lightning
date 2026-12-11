@@ -68,6 +68,8 @@ void RtcController::setClient(MatrixClient *client)
     if (m_client) {
         connect(m_client, &MatrixClient::rtcSessionReceived, this,
                 &RtcController::onSessionReceived);
+        connect(m_client, &MatrixClient::rtcSessionReadFinished, this,
+                &RtcController::onSessionReadFinished);
         connect(m_client, &MatrixClient::rtcSessionChanged, this,
                 &RtcController::onSessionPoked);
         connect(m_client, &MatrixClient::rtcTransportsReceived, this,
@@ -578,6 +580,19 @@ void RtcController::onSessionReceived(quint64 opId,
         Q_EMIT sessionChanged(session.roomId);
     }
     scheduleExpiryReread();
+}
+
+void RtcController::onSessionReadFinished(quint64 opId, bool ok,
+                                          const QString &category)
+{
+    const auto pending = m_pendingReads.constFind(opId);
+    if (pending == m_pendingReads.cend())
+        return;
+    const PendingRead read = *pending;
+    m_pendingReads.erase(pending);
+    m_roomsBeingRead.remove(read.roomId);
+    qCInfo(lcRtc) << "session read ended without a payload"
+                  << "ok=" << ok << "category=" << category;
 }
 
 bool RtcController::expiryReadDue(const QString &roomId, qint64 expiresAtMs,

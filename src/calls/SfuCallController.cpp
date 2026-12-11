@@ -462,6 +462,10 @@ void SfuCallController::setMediaEngine(SfuMediaEngine *engine)
             &SfuCallController::onEngineFailed);
     connect(m_engine, &SfuMediaEngine::transportStateChanged, this,
             &SfuCallController::onEngineTransportState);
+    connect(m_engine, &SfuMediaEngine::handoffQuiesced, this,
+            [this](quint64 generation) {
+                acceptHandoffQuiesced(generation);
+            });
     // Not failed(): onEngineFailed ends the call, and one broken capture
     // device must not.
     connect(m_engine, &SfuMediaEngine::publishFailed, this,
@@ -1323,6 +1327,8 @@ void SfuCallController::setScreenShareSourcesForTest(const QVariantList &rows)
 void SfuCallController::requestScreenShare()
 {
 #ifdef HAVE_LIGHTNING_WEBRTC
+    if (m_handoffFence != HandoffFence::None)
+        return;
     if (!active() || m_engine.isNull())
         return;
     if (m_state == State::Reconnecting) {
@@ -2958,19 +2964,27 @@ void SfuCallController::onSfuJoined(const QString &identity,
         m_engine->setServerInjectedTrailer(sifTrailer);
         m_engine->setIceServers(iceServers);
         applyAudioState();
-        publishTracks();
-        if (rejoin && m_screenSharing && m_shareSourceReusable) {
-            const bool wasPaused = m_screenSharePaused;
-            m_screenSharing = false;
-            if (!startScreenShareWithTarget(m_shareNodeId, -1,
-                                            m_shareWindowHandle,
-                                            m_shareCaptureRect, std::nullopt,
-                                            false, wasPaused)) {
-                qCWarning(lcSfuCall)
-                    << "screen share could not be resumed after the "
-                       "reconnect";
-                clearScreenSharePaused();
-                Q_EMIT mediaStateChanged();
+        if (handoffPauseActive()) {
+            // A committed pause re-engages the engine fence silently: the
+            // target must not see a second readiness acknowledgment.
+            m_handoffQuiesced = m_handoffReadyMayHaveBeenSent;
+            m_handoffEngineGeneration = m_engine->beginHandoffQuiesce();
+        } else {
+            publishTracks();
+            if (rejoin && m_screenSharing && m_shareSourceReusable) {
+                const bool wasPaused = m_screenSharePaused;
+                m_screenSharing = false;
+                if (!startScreenShareWithTarget(m_shareNodeId, -1,
+                                                m_shareWindowHandle,
+                                                m_shareCaptureRect,
+                                                std::nullopt, false,
+                                                wasPaused)) {
+                    qCWarning(lcSfuCall)
+                        << "screen share could not be resumed after the "
+                           "reconnect";
+                    clearScreenSharePaused();
+                    Q_EMIT mediaStateChanged();
+                }
             }
         }
     }
@@ -2988,6 +3002,10 @@ void SfuCallController::onSfuJoined(const QString &identity,
 void SfuCallController::publishTracks()
 {
 #ifdef HAVE_LIGHTNING_WEBRTC
+    if (handoffPauseActive()) {
+        qCInfo(lcSfuCall) << "publishTracks blocked by the handoff fence";
+        return;
+    }
     if (m_engine.isNull() || !m_client) {
         qCWarning(lcSfuCall) << "publishTracks skipped: engine or client gone";
         return;
@@ -5693,6 +5711,7 @@ void SfuCallController::teardown(State finalState, const QString &error)
     qCInfo(lcSfuCall) << "teardown state=" << static_cast<int>(finalState)
                       << "error=" << (error.isEmpty()
                                       ? QStringLiteral("<none>") : error);
+    clearHandoffFence();
     ++m_generation;
     ++m_deviceFallbackToken;
     m_waitingPortalReleaseCid.clear();
@@ -5907,7 +5926,7 @@ void SfuCallController::applyAudioState()
 #ifdef HAVE_LIGHTNING_WEBRTC
     if (m_engine.isNull())
         return;
-    m_engine->setMicrophoneMuted(m_micMuted);
+    m_engine->setMicrophoneMuted(m_micMuted || handoffPauseActive());
     m_engine->setOutputMuted(m_deafened);
     for (const auto &receiver : std::as_const(m_subscriberEngines)) {
         if (!receiver.isNull())
@@ -5930,6 +5949,8 @@ void SfuCallController::applyAudioState()
 
 void SfuCallController::setMicrophoneMuted(bool muted)
 {
+    if (m_handoffFence != HandoffFence::None && !muted)
+        return;
     if (m_micMuted == muted)
         return;
     m_micMuted = muted;
@@ -5956,6 +5977,8 @@ void SfuCallController::setDeafened(bool deafened)
         m_deafened = false;
         m_micMuted = m_micMutedBeforeDeafen;
     }
+    if (m_handoffFence != HandoffFence::None)
+        m_micMuted = true;
     applyAudioState();
     Q_EMIT mediaStateChanged();
 }
@@ -6093,8 +6116,10 @@ void SfuCallController::onCameraChoiceChanged()
 
 void SfuCallController::beginCameraSwitch(const QString &requestedId)
 {
-    if (!active() || !m_cameraOn || !cameraEngineReady() || !m_client)
+    if (m_handoffFence != HandoffFence::None || !active() || !m_cameraOn
+        || !cameraEngineReady() || !m_client) {
         return;
+    }
     const quint64 generation = m_callGeneration;
     const quint64 serial = m_cameraSwitchReporter.started
         ? m_cameraSwitchReporter.started(generation, requestedId)
@@ -6315,6 +6340,8 @@ void SfuCallController::armCameraReopenDeadline()
 
 void SfuCallController::setCameraOn(bool on)
 {
+    if (m_handoffFence != HandoffFence::None)
+        return;
     if (m_cameraOn == on || !active() || !cameraEngineReady() || !m_client)
         return;
     if (m_state == State::Reconnecting) {
@@ -6363,8 +6390,10 @@ void SfuCallController::setCameraOn(bool on)
 
 bool SfuCallController::retryCameraSwitch(const QString &requestedId)
 {
-    if (m_cameraSwitchPending || !active() || !cameraEngineReady() || !m_client)
+    if (m_handoffFence != HandoffFence::None || m_cameraSwitchPending
+        || !active() || !cameraEngineReady() || !m_client) {
         return false;
+    }
     const bool wasOn = m_cameraOn;
     if (!wasOn) {
         m_cameraOn = true;
@@ -6396,6 +6425,8 @@ bool SfuCallController::startScreenShareWithTarget(int pipewireNodeId, int pipew
                                                    bool paused)
 {
 #ifdef HAVE_LIGHTNING_WEBRTC
+    if (m_handoffFence != HandoffFence::None)
+        return false;
     if (!active() || m_engine.isNull() || !m_client)
         return false;
     if (!sfuSessionLive())
@@ -7056,6 +7087,121 @@ void SfuCallController::toggleScreenSharePaused()
     setScreenSharePaused(!m_screenSharePaused);
 }
 
+bool SfuCallController::pauseForHandoff()
+{
+    if (!active())
+        return false;
+    if (m_handoffFence != HandoffFence::None)
+        return true;
+#ifdef HAVE_LIGHTNING_WEBRTC
+    if (m_engine.isNull() || !m_engine->active())
+        return false;
+#else
+    if (!m_handoffQuiesceHookForTest)
+        return false;
+#endif
+    m_handoffIntent.microphone = !m_micMuted;
+    m_handoffIntent.camera = m_cameraOn;
+    m_handoffIntent.screenShare = m_screenSharing;
+    m_handoffReadyMayHaveBeenSent = false;
+    m_handoffQuiesced = false;
+    m_handoffFence = HandoffFence::Quiescing;
+
+    m_micMuted = true;
+    m_cameraOn = false;
+    endCameraSwitchForCall();
+    m_cameraAwaitingPortal = false;
+    if (!m_cameraPortal.isNull())
+        m_cameraPortal->cancel();
+    retireCameraCapture();
+#ifdef HAVE_LIGHTNING_WEBRTC
+    clearLocalVideoSurface(SfuMediaEngine::localCameraStreamId());
+    clearLocalVideoSurface(SfuMediaEngine::localScreenStreamId());
+#endif
+
+    unpublishTrack(m_screenCid);
+    if (!m_shareAudioCid.isEmpty()) {
+        unpublishTrack(m_shareAudioCid);
+        m_shareAudioCid.clear();
+    }
+    m_screenSharing = false;
+    m_screenShareSourceLabel.clear();
+    clearScreenSharePaused();
+    shareAudioShareEnded();
+    if (m_portal)
+        m_portal->cancel();
+    m_audioCid.clear();
+    m_cameraCid.clear();
+    m_screenCid.clear();
+    m_publishedTrackIds.clear();
+
+    applyAudioState();
+    applyVideoState();
+#ifdef HAVE_LIGHTNING_WEBRTC
+    m_handoffEngineGeneration = m_engine->beginHandoffQuiesce();
+#else
+    m_handoffEngineGeneration = m_handoffQuiesceHookForTest();
+#endif
+    Q_EMIT mediaStateChanged();
+    return true;
+}
+
+void SfuCallController::commitHandoffPause()
+{
+    if (m_handoffFence == HandoffFence::None)
+        return;
+    m_handoffFence = HandoffFence::Paused;
+    m_handoffReadyMayHaveBeenSent = true;
+    m_handoffIntent = {};
+}
+
+void SfuCallController::restoreHandoffPublishing()
+{
+    if (m_handoffFence == HandoffFence::None
+        || m_handoffReadyMayHaveBeenSent) {
+        return;
+    }
+    const HandoffIntentState prior = m_handoffIntent;
+    m_handoffFence = HandoffFence::None;
+    m_handoffIntent = {};
+    m_handoffQuiesced = false;
+    m_handoffEngineGeneration = 0;
+#ifdef HAVE_LIGHTNING_WEBRTC
+    if (!m_engine.isNull())
+        m_engine->cancelHandoffQuiesce();
+#endif
+    m_micMuted = !prior.microphone;
+    m_cameraOn = prior.camera;
+    // A screen share is never restarted automatically.
+    applyAudioState();
+#ifdef HAVE_LIGHTNING_WEBRTC
+    if (!m_engine.isNull() && m_client && sfuSessionLive())
+        publishTracks();
+#endif
+    applyVideoState();
+    Q_EMIT mediaStateChanged();
+}
+
+bool SfuCallController::acceptHandoffQuiesced(quint64 generation)
+{
+    if (m_handoffFence == HandoffFence::None || m_handoffQuiesced
+        || generation == 0 || generation != m_handoffEngineGeneration) {
+        return false;
+    }
+    m_handoffQuiesced = true;
+    Q_EMIT sourceQuiesced();
+    return true;
+}
+
+void SfuCallController::clearHandoffFence()
+{
+    m_handoffFence = HandoffFence::None;
+    m_handoffIntent = {};
+    m_handoffEngineGeneration = 0;
+    m_handoffQuiesced = false;
+    m_handoffReadyMayHaveBeenSent = false;
+}
+
 void SfuCallController::stopScreenShare()
 {
 #ifdef HAVE_LIGHTNING_WEBRTC
@@ -7118,6 +7264,7 @@ void SfuCallController::syncMicMuteToSfu()
 {
     if (!m_client || !active())
         return;
+    const bool muted = m_micMuted || handoffPauseActive();
     const QVariantMap own = ownParticipantRow();
     if (own.isEmpty())
         return;
@@ -7130,9 +7277,9 @@ void SfuCallController::syncMicMuteToSfu()
         const QString sid = track.value(QStringLiteral("sid")).toString();
         if (sid.isEmpty())
             return;
-        if (track.value(QStringLiteral("muted")).toBool() == m_micMuted)
+        if (track.value(QStringLiteral("muted")).toBool() == muted)
             return;
-        m_client->sfuMuteTrackFor(m_sfuGeneration, 0, sid, m_micMuted);
+        m_client->sfuMuteTrackFor(m_sfuGeneration, 0, sid, muted);
         return;
     }
 }

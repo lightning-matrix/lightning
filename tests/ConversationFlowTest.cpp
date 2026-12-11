@@ -850,6 +850,87 @@ private Q_SLOTS:
                  QStringLiteral("ok"));
     }
 
+    void inviteGenericFailureReportsPendingUsersAsUnknownOnce()
+    {
+        FakeClient client;
+        ConversationController controller;
+        controller.setClient(&client);
+        QSignalSpy done(&controller, &ConversationController::inviteBatchCompleted);
+        const QString room = QStringLiteral("!room:example.org");
+        controller.inviteUsers(room, { QStringLiteral("@a:example.org"),
+                                       QStringLiteral("@b:example.org") });
+        const quint64 op = client.lastOpId;
+        QCOMPARE(client.inviteCalls, 1);
+
+        Q_EMIT client.inviteBatchFinished(op, room, -1, -1);
+        QCOMPARE(done.count(), 1);
+        QCOMPARE(done.first().size(), 3);
+        QCOMPARE(done.first().at(0).toInt(), 0);
+        QCOMPARE(done.first().at(1).toInt(), 0);
+        QCOMPARE(done.first().at(2).toInt(), 2);
+        QVERIFY(!controller.busy());
+        for (const QVariant &value : controller.inviteResults()) {
+            QCOMPARE(value.toMap().value(QStringLiteral("state")).toString(),
+                     QStringLiteral("unknown"));
+        }
+        QCOMPARE(client.inviteCalls, 1);
+
+        Q_EMIT client.inviteBatchFinished(op, room, -1, -1);
+        QCOMPARE(done.count(), 1);
+    }
+
+    void inviteGenericFailureKeepsKnownSuccesses()
+    {
+        FakeClient client;
+        ConversationController controller;
+        controller.setClient(&client);
+        QSignalSpy done(&controller, &ConversationController::inviteBatchCompleted);
+        const QString room = QStringLiteral("!room:example.org");
+        controller.inviteUsers(room, { QStringLiteral("@a:example.org"),
+                                       QStringLiteral("@b:example.org") });
+        const quint64 op = client.lastOpId;
+        Q_EMIT client.inviteUserFinished(op, room,
+                                         QStringLiteral("@a:example.org"),
+                                         true, QString());
+        Q_EMIT client.inviteBatchFinished(op, room, -1, -1);
+        QCOMPARE(done.count(), 1);
+        QCOMPARE(done.first().size(), 3);
+        QCOMPARE(done.first().at(0).toInt(), 1);
+        QCOMPARE(done.first().at(1).toInt(), 0);
+        QCOMPARE(done.first().at(2).toInt(), 1);
+        const QVariantList rows = controller.inviteResults();
+        QCOMPARE(rows.at(0).toMap().value(QStringLiteral("state")).toString(),
+                 QStringLiteral("ok"));
+        QCOMPARE(rows.at(1).toMap().value(QStringLiteral("state")).toString(),
+                 QStringLiteral("unknown"));
+        QCOMPARE(client.inviteCalls, 1);
+    }
+
+    void lateInviteResultsAfterGenericFailureDoNotChangeTheBatch()
+    {
+        FakeClient client;
+        ConversationController controller;
+        controller.setClient(&client);
+        QSignalSpy done(&controller, &ConversationController::inviteBatchCompleted);
+        const QString room = QStringLiteral("!room:example.org");
+        controller.inviteUsers(room, { QStringLiteral("@a:example.org") });
+        const quint64 op = client.lastOpId;
+        Q_EMIT client.inviteBatchFinished(op, room, -1, -1);
+        QCOMPARE(done.count(), 1);
+        QCOMPARE(done.first().size(), 3);
+        QCOMPARE(done.first().at(2).toInt(), 1);
+
+        Q_EMIT client.inviteUserFinished(op, room,
+                                         QStringLiteral("@a:example.org"),
+                                         true, QString());
+        Q_EMIT client.inviteBatchFinished(op, room, 1, 0);
+        QCOMPARE(done.count(), 1);
+        QCOMPARE(controller.inviteResults().at(0).toMap()
+                     .value(QStringLiteral("state")).toString(),
+                 QStringLiteral("unknown"));
+        QCOMPARE(client.inviteCalls, 1);
+    }
+
     void closingTheDialogDoesNotUnlockASecondCreate()
     {
         FakeClient client;

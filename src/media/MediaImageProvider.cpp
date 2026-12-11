@@ -5,10 +5,12 @@
 #include "media/ImageFormatSupport.h"
 #include "media/ImageMetadataSize.h"
 #include "media/MediaBridge.h"
+#include "media/MediaDecodeDiagnostics.h"
 
 #include <QBuffer>
 #include <QElapsedTimer>
 #include <QImageReader>
+#include <QLoggingCategory>
 #include <QPainter>
 #include <QPainterPath>
 #include <QUrl>
@@ -185,14 +187,33 @@ QImage MediaImageProvider::requestImage(const QString &id, QSize *size,
     if (target.isValid()
         && (target.width() > kMaxDecodeEdge || target.height() > kMaxDecodeEdge))
         target.scale(kMaxDecodeEdge, kMaxDecodeEdge, Qt::KeepAspectRatio);
-    target = imagemeta::decodeSizeWithinBudget(
-        reader, target, imagemeta::kPreviewDecodeBudgetBytes);
-    if (!imagemeta::decodeFitsBudget(reader, target, imagemeta::kPreviewDecodeBudgetBytes))
+    const QString format = sniffed ? QString::fromLatin1(sniffed->qtFormat)
+                                   : QString::fromLatin1(reader.format());
+    const qint64 budget = imagemeta::kMediaPreviewDecodeBudgetBytes;
+    target = imagemeta::decodeSizeWithinBudget(reader, target, budget);
+    if (!imagemeta::decodeFitsBudget(reader, target, budget)) {
+        const qint64 needed = imagemeta::decodeAllocationBytes(reader, target);
+        const qint64 processLimit = qint64(QImageReader::allocationLimit()) << 20;
+        mediadecode::logRefusal(cacheKey,
+                                processLimit > 0 && needed > processLimit
+                                    ? "allocation_limit" : "too_large",
+                                QStringLiteral("format=%1 need=%2").arg(format).arg(needed));
         return {};
+    }
     if (target.isValid() && natural.isValid() && target != natural)
         reader.setScaledSize(target);
 
     QImage image = reader.read();
+    if (image.isNull()) {
+        QString reason = reader.errorString();
+        reason.replace(QLatin1Char('\n'), QLatin1Char(' '));
+        mediadecode::logRefusal(cacheKey,
+                                reason.contains(QLatin1String("allocation limit"),
+                                                Qt::CaseInsensitive)
+                                    ? "allocation_limit" : "decode_failed",
+                                QStringLiteral("format=%1 qtError=%2 reason=\"%3\"")
+                                    .arg(format).arg(int(reader.error())).arg(reason.left(160)));
+    }
     if (!image.isNull() && (maskCircle || maskRatio > 0.0))
         image = roundedMasked(image, maskCircle, maskRatio);
     else if (!image.isNull() && roundRatio > 0.0)

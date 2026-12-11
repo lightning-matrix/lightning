@@ -1,3 +1,30 @@
 {
-  "models": []
+  "models": [
+    {
+      "id": "qwen2.5-1.5b-instruct-q4_k_m",
+      "capabilities": [
+        "summarization"
+      ],
+      "engine": "llama",
+      "format": "gguf",
+      "displayName": "Qwen2.5 1.5B Instruct (Q4_K_M)",
+      "publisher": "Qwen (Alibaba Cloud)",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/blob/91cad51170dc346986eccefdc2dd33a9da36ead9/LICENSE",
+      "homepage": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF",
+      "files": [
+        {
+          "name": "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+          "url": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+          "size": 1117320736,
+          "sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"
+        }
+      ],
+      "allowedHosts": [
+        "huggingface.co",
+        "us.aws.cdn.hf.co"
+      ],
+      "recommended": true
+    }
+  ]
 }
