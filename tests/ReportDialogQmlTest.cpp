@@ -784,6 +784,8 @@ private Q_SLOTS:
         const qreal bottom =
             send->mapToItem(nullptr, QPointF(0, send->height())).y();
         QVERIFY(bottom <= m_window->height());
+    }
+
     void aSentUserReportOffersTheIgnoreAction()
     {
         auto *mock = m_app->findChild<MockMatrixClient *>();
