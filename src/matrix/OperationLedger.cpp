@@ -282,6 +282,7 @@ Settled OperationLedger::settleTyped(quint64 opId, quint64 lifecycle,
             ++m_diagnostics.duplicate;
             result.verdict = Settlement::Duplicate;
         } else {
+            ++m_diagnostics.unknown;
             result.verdict = Settlement::Unknown;
         }
         return result;

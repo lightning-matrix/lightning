@@ -46,7 +46,7 @@ private slots:
         QVERIFY2(src.contains(QStringLiteral("openLinkedThreadIfRoot(app.eventContext.model, row)")),
                  "the context-open jump (an event that is not loaded) must be covered");
         const QString joined = block(src, QStringLiteral("var eventId = root.resolved.eventId"),
-                                     QStringLiteral("root.finishLinkFlow()"));
+                                     QStringLiteral("root.revealForLink()"));
         QVERIFY2(joined.contains(QStringLiteral("root.threadLinkEvent = eventId")),
                  "the link flow must arm the thread open before it jumps");
         const QString reset = block(src, QStringLiteral("function resetAll()"),

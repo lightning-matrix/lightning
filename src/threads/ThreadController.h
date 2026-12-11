@@ -93,6 +93,8 @@ public:
     void setImageMetadataMode(const QString &mode);
     bool sendTextAsCaption() const { return m_sendTextAsCaption; }
     void setSendTextAsCaption(bool on);
+    bool roomMentionAllowed() const { return m_roomMentionAllowed; }
+    void setRoomMentionAllowed(bool allowed) { m_roomMentionAllowed = allowed; }
     void setDraftStore(class DraftStore *store) { m_drafts = store; }
     void discardAllAttachments();
 
@@ -183,6 +185,8 @@ public:
     Q_INVOKABLE void markReadNow();
     Q_INVOKABLE void openList(const QString &roomId);
     Q_INVOKABLE void closeList();
+    void requestComposerList(const QString &roomId);
+    void closeComposerList();
     Q_INVOKABLE void paginateList();
     // Forum view over a thread list (threads/ForumView.h); `threads` is passed
     // in so a QML binding depends on threadList.
@@ -225,6 +229,7 @@ Q_SIGNALS:
     void replyStateChanged();
     void followStateChanged();
     void listStateChanged();
+    void aboutToOpenThread(const QString &roomId, const QString &rootEventId);
     void attachmentsChanged();
     void attachmentRejected(const QString &reason);
     void pollCreateFinished(bool ok);
@@ -257,6 +262,7 @@ private:
     QHash<quint64, VoiceOp> m_voiceOps;
     QString m_imageMetadataMode = QStringLiteral("location");
     bool m_sendTextAsCaption = false;
+    bool m_roomMentionAllowed = true;
     ImageSendPrep m_imagePrep;
 
     MatrixClient *m_client = nullptr;
@@ -309,6 +315,8 @@ private:
     void noteThreadReadThrough(const QString &roomId, const QString &rootEventId,
                                qint64 timestampMs);
     void refreshListUnread(const TimelineEvent &root);
+    void startList(const QString &roomId);
+    void closeListSubscription();
     void refreshRoomThreadUnread();
     QString m_currentRoomId;
     int m_roomThreadUnread = 0;
@@ -332,6 +340,7 @@ private:
     QHash<quint64, PendingThreadRead> m_pendingThreadReads;
     quint64 m_nextThreadReadId = 1;
     bool m_listOpen = false;
+    bool m_composerListRequested = false;
     bool m_listLoading = false;
     bool m_listEndReached = false;
     bool m_listFailed = false;

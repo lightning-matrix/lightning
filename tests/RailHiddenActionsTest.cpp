@@ -22,6 +22,7 @@
 #include "app/AppController.h"
 #include "app/SettingsManager.h"
 #include "auth/AuthManager.h"
+#include "support/LabsAppHarness.h"
 
 namespace {
 constexpr auto kScene = R"QML(
@@ -42,6 +43,59 @@ Window {
     }
 }
 )QML";
+
+// Both RailHiddenActions instances the room list keeps (expanded + compact).
+// The layout passes chooserHost so only the one it shows answers a link prompt.
+constexpr auto kTwoHostScene = R"QML(
+import QtQuick
+import MatrixClient
+Window {
+    visible: true
+    width: 900
+    height: 600
+    RailHiddenActions {
+        objectName: "linkHostHeader"
+        x: 20; y: 20
+    }
+    RailHiddenActions {
+        objectName: "linkHostCompact"
+        x: 420; y: 20
+        vertical: true
+    }
+}
+)QML";
+
+QObject *cardInPopup(QObject *popup, QObject *window, const QString &userId)
+{
+    QQuickItem *list = nullptr;
+    if (auto *content = qvariant_cast<QQuickItem *>(
+            popup->property("contentItem")))
+        list = content->findChild<QQuickItem *>(
+            QStringLiteral("identityCardList"));
+    if (!list) {
+        const auto lists = window->findChildren<QQuickItem *>(
+            QStringLiteral("identityCardList"));
+        for (QQuickItem *candidate : lists) {
+            if (candidate->isVisible()) {
+                list = candidate;
+                break;
+            }
+        }
+    }
+    if (!list)
+        return nullptr;
+    const int count = list->property("count").toInt();
+    for (int i = 0; i < count; ++i) {
+        QQuickItem *item = nullptr;
+        QMetaObject::invokeMethod(list, "itemAtIndex",
+                                  Q_RETURN_ARG(QQuickItem *, item),
+                                  Q_ARG(int, i));
+        if (item && item->objectName()
+                        == QStringLiteral("identityCard_") + userId)
+            return item;
+    }
+    return nullptr;
+}
 }
 
 class RailHiddenActionsTest : public QObject
@@ -171,6 +225,97 @@ private slots:
         QVERIFY(f.open(QIODevice::ReadOnly));
         QVERIFY(QString::fromUtf8(f.readAll())
                     .contains(QStringLiteral("RailHiddenActions {")));
+    }
+
+    void onlyTheLayoutHostAnswersALinkAccountChoice()
+    {
+        QFile panel(QStringLiteral(QML_DIR "/RoomsPanel.qml"));
+        QVERIFY(panel.open(QIODevice::ReadOnly));
+        const QString panelSource = QString::fromUtf8(panel.readAll());
+        QVERIFY(panelSource.contains(
+            QStringLiteral("chooserHost: !root.compact")));
+        QVERIFY(panelSource.contains(
+            QStringLiteral("chooserHost: root.compact")));
+
+        QSettings config;
+        config.setValue(QStringLiteral("labs/concurrentAccounts"), false);
+        config.sync();
+        AppController app(AppController::MockBackend, false,
+                          labstest::inMemoryKeyring());
+        labstest::saveAccountsAndSignInAlice(app);
+        app.settings()->setSpacesRailVisible(false);
+
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty(QStringLiteral("app"), &app);
+        QQmlComponent component(&engine);
+        component.setData(QByteArray(kTwoHostScene),
+                          QUrl(QStringLiteral("railhidden-two-hosts.qml")));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *win = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(win);
+        QVERIFY(QTest::qWaitForWindowExposed(win));
+
+        auto *header = root->findChild<QQuickItem *>(
+            QStringLiteral("linkHostHeader"));
+        auto *compact = root->findChild<QQuickItem *>(
+            QStringLiteral("linkHostCompact"));
+        QVERIFY(header && compact);
+        compact->setProperty("chooserHost", false);
+
+        const QString link = QStringLiteral(
+            "https://matrix.to/#/!general:mock.local/$ev?via=mock.local");
+        QSignalSpy links(&app, &AppController::matrixLinkRequested);
+        app.queueExternalMatrixLink(link);
+        QCOMPARE(app.takeExternalMatrixLink(), QString());
+        QVERIFY(app.property("matrixLinkAccountChoicePending").toBool());
+
+        const auto openCount = [&root] {
+            int n = 0;
+            const auto all = root->findChildren<QObject *>();
+            for (QObject *each : all) {
+                if (each->objectName() == QStringLiteral("accountSwitcherPopover")
+                        && each->property("opened").toBool())
+                    ++n;
+            }
+            return n;
+        };
+        QTRY_COMPARE(openCount(), 1);
+        QCOMPARE(links.count(), 0);
+
+        QObject *chooser = nullptr;
+        for (QObject *each : root->findChildren<QObject *>()) {
+            if (each->objectName() == QStringLiteral("accountSwitcherPopover")
+                    && each->property("opened").toBool())
+                chooser = each;
+        }
+        QVERIFY(chooser);
+        QObject *duplicate = nullptr;
+        for (QObject *each : root->findChildren<QObject *>()) {
+            if (each->objectName() == QStringLiteral("accountSwitcherPopover")
+                    && each != chooser)
+                duplicate = each;
+        }
+        QVERIFY(duplicate);
+
+        // A close from the layout host that is not visible must not cancel
+        // the choice the shown host is asking for.
+        QVERIFY(QMetaObject::invokeMethod(duplicate, "open"));
+        QTRY_VERIFY(duplicate->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(duplicate, "close"));
+        QTRY_VERIFY(!duplicate->property("opened").toBool());
+        QVERIFY(app.property("matrixLinkAccountChoicePending").toBool());
+        QCOMPARE(links.count(), 0);
+
+        QMetaObject::invokeMethod(chooser, "refreshLabsRows");
+        QObject *card = nullptr;
+        QTRY_VERIFY((card = cardInPopup(chooser, root.get(),
+                                        labstest::kBob)) != nullptr);
+        QVERIFY(QMetaObject::invokeMethod(card, "activated"));
+        QTRY_COMPARE_WITH_TIMEOUT(links.count(), 1, 20000);
+        QCOMPARE(links.first().at(0).toString(), link);
+        QCOMPARE(app.auth()->currentUserId(), labstest::kBob);
+        QVERIFY(!app.property("matrixLinkAccountChoicePending").toBool());
     }
 };
 
