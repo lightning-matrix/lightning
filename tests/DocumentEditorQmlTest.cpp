@@ -973,10 +973,10 @@ private Q_SLOTS:
         QVERIFY(clickItem(restore));
         Fixture::settle();
 
-        auto *sheet = f.item(QStringLiteral("documentVersionsSheetHost"));
+        auto *flickable = f.item(QStringLiteral("documentVersionsFlickable"));
         auto *confirm = f.item(QStringLiteral("documentRestoreConfirmButton"));
-        QVERIFY(sheet && confirm);
-        QVERIFY(sheet->height() <= f.window->height());
+        QVERIFY(flickable && confirm);
+        QVERIFY(flickable->height() <= f.window->height());
         QTRY_VERIFY_WITH_TIMEOUT(
             [&] {
                 const QPointF mapped =
@@ -1156,14 +1156,15 @@ private Q_SLOTS:
         QVERIFY(clickItem(f.item(QStringLiteral("documentVersionsButton"))));
         Fixture::settle();
 
-        auto *sheet = f.item(QStringLiteral("documentVersionsSheetHost"));
-        QVERIFY(sheet);
-        QTRY_VERIFY(sheet->isVisible());
+        auto *sheetClose =
+            f.item(QStringLiteral("documentVersionsCloseButton"));
+        QVERIFY(sheetClose);
+        QTRY_VERIFY(sheetClose->isVisible());
         QVERIFY(f.editor()->property("visible").toBool());
 
         QTest::keyClick(f.window, Qt::Key_Escape);
         Fixture::settle();
-        QTRY_VERIFY(!sheet->isVisible());
+        QTRY_VERIFY(!sheetClose->isVisible());
         QVERIFY(f.editor()->property("visible").toBool());
         QVERIFY2(realWarnings(f.warnings).isEmpty(),
                  qPrintable(realWarnings(f.warnings).join('\n')));
