@@ -552,6 +552,9 @@ AppController::AppController(Backend backend, bool screenshotDemo,
             &AppController::noteClipboardCopy);
     connect(m_localization.get(), &LocalizationManager::languageChanged,
             m_about.get(), &AboutController::versionSummaryChanged);
+    m_archiveOpen = std::make_unique<ArchiveOpenController>(this);
+    m_archiveModel = std::make_unique<ArchiveModel>(this);
+    m_archiveModel->setController(m_archiveOpen.get());
     m_qrLogin      = std::make_unique<QrLoginController>(this);
     m_qrLogin->setQrStore(&m_qrCodeStore);
     primaryPane()->composer()->attachments()->setStagedImages(&m_stagedImages);
@@ -7776,6 +7779,11 @@ void AppController::showSettings()
     if (m_eventContext)
         m_eventContext->close();
     setCurrentScreen(SettingsScreen);
+}
+
+void AppController::openArchiveViewer()
+{
+    Q_EMIT archiveViewerRequested();
 }
 
 void AppController::showSettingsSection(const QString &section)

@@ -74,7 +74,9 @@ public:
     Q_INVOKABLE void search(const QString &query);
     Q_INVOKABLE void clearSearch();
     Q_INVOKABLE QByteArray mediaBytes(qint64 ordinal) const;
+    Q_INVOKABLE QString mediaDataUri(qint64 ordinal) const;
     Q_INVOKABLE QVariantMap roomCoverage(qint64 ordinal) const;
+    Q_INVOKABLE void fetchNextPage();
 
 Q_SIGNALS:
     void generationChanged();

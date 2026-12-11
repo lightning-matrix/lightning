@@ -30,6 +30,8 @@
 #include "app/AutoMarkReadController.h"
 #include "app/SettingsManager.h"
 #include "app/AppLockController.h"
+#include "backup/ArchiveModel.h"
+#include "backup/ArchiveOpenController.h"
 #include "app/CustomThemeStore.h"
 #include "app/NetworkRouteController.h"
 #include "media/MediaVisibilityStore.h"
@@ -404,6 +406,8 @@ class AppController : public QObject
     Q_PROPERTY(CryptoHealthModel* cryptoHealth READ cryptoHealth CONSTANT)
     Q_PROPERTY(RecoveryCenter* recovery READ recovery CONSTANT)
     Q_PROPERTY(RecoveryCenterModel* recoveryCenter READ recoveryCenter CONSTANT)
+    Q_PROPERTY(ArchiveOpenController* archiveOpen READ archiveOpen CONSTANT)
+    Q_PROPERTY(ArchiveModel* archiveModel READ archiveModel CONSTANT)
     Q_PROPERTY(QObject* backup READ backup CONSTANT)
     Q_PROPERTY(AppLockController* appLock READ appLock CONSTANT)
     Q_PROPERTY(QObject* accountPrefs READ accountPrefs CONSTANT)
@@ -637,6 +641,9 @@ public:
 
     SettingsManager *settings() const;
     AppLockController *appLock() const { return m_appLock.get(); }
+    ArchiveOpenController *archiveOpen() const { return m_archiveOpen.get(); }
+    ArchiveModel *archiveModel() const { return m_archiveModel.get(); }
+    Q_INVOKABLE void openArchiveViewer();
     ShortcutRegistry *shortcuts() const;
     GlobalShortcutsPortal *globalShortcuts() const { return m_globalShortcuts.get(); }
     LocalizationManager *localization() const;
@@ -1219,6 +1226,7 @@ Q_SIGNALS:
     void ownAvatarStateChanged();
     void ownAvatarSaved();
     void applicationQuitIntended();
+    void archiveViewerRequested();
     void ownDisplayNameSaved();
     void currentRoomIdChanged();
     void focusedPaneChanged();
@@ -1708,6 +1716,8 @@ private:
     std::unique_ptr<class BackupController> m_backup;
     std::unique_ptr<RecoveryCenter> m_recovery;
     std::unique_ptr<RecoveryCenterModel> m_recoveryCenter;
+    std::unique_ptr<ArchiveOpenController> m_archiveOpen;
+    std::unique_ptr<ArchiveModel> m_archiveModel;
     std::unique_ptr<class AccountPrefsController> m_accountPrefs;
     std::unique_ptr<class ScheduledSendController> m_scheduledSends;
     std::unique_ptr<class ActivityModel> m_activity;

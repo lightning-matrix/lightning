@@ -328,6 +328,13 @@ Item {
                     }
                 }
 
+                AppButton {
+                    objectName: "openArchiveButton"
+                    text: qsTr("Open offline archive…")
+                    Accessible.name: qsTr("Open offline archive")
+                    onClicked: app.openArchiveViewer()
+                }
+
                 ColumnLayout {
                     objectName: "signedInAccountsRecovery"
                     Layout.fillWidth: true

@@ -170,6 +170,11 @@ bool ArchiveModel::canFetchMore(const QModelIndex &parent) const
     return !m_exhausted && !m_rows.isEmpty();
 }
 
+void ArchiveModel::fetchNextPage()
+{
+    fetchIntoModel();
+}
+
 void ArchiveModel::fetchMore(const QModelIndex &parent)
 {
     if (parent.isValid())
@@ -241,4 +246,21 @@ QVariantMap ArchiveModel::roomCoverage(qint64 ordinal) const
             return map.value(QStringLiteral("coverage")).toMap();
     }
     return {};
+}
+
+QString ArchiveModel::mediaDataUri(qint64 ordinal) const
+{
+    const QByteArray bytes = mediaBytes(ordinal);
+    QString mime;
+    if (bytes.startsWith("\x89PNG\r\n\x1a\n"))
+        mime = QStringLiteral("image/png");
+    else if (bytes.startsWith("\xff\xd8\xff"))
+        mime = QStringLiteral("image/jpeg");
+    else if (bytes.startsWith("GIF8"))
+        mime = QStringLiteral("image/gif");
+    else if (bytes.size() >= 12 && bytes.startsWith("RIFF") && bytes.mid(8, 4) == "WEBP")
+        mime = QStringLiteral("image/webp");
+    else
+        return {};
+    return QStringLiteral("data:%1;base64,%2").arg(mime, QString::fromLatin1(bytes.toBase64()));
 }

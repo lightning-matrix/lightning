@@ -1371,6 +1371,8 @@ set(APP_QML_FILES
     qml/AttachmentReviewDialogs.qml
     qml/AttachmentImageEditDialog.qml
     qml/AttachmentRenameDialog.qml
+    qml/ArchiveViewer.qml
+    qml/ArchiveOpenDialog.qml
     qml/AppProgressBar.qml
     qml/AppBusyIndicator.qml
     qml/IdleCaret.qml
@@ -7204,6 +7206,18 @@ if(BUILD_TESTING)
     target_include_directories(create-poll-dialog-keys-test PRIVATE src)
     add_test(NAME create-poll-dialog-keys COMMAND create-poll-dialog-keys-test)
     set_tests_properties(create-poll-dialog-keys PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # The offline archive viewer: plain-text hostile bodies, honest
+    # coverage/missing-media states, find, and link confirmation gating.
+    qt_add_executable(archive-viewer-qml-test
+        tests/ArchiveViewerQmlTest.cpp
+    )
+    lightning_configure_qml_test(archive-viewer-qml-test)
+    target_include_directories(archive-viewer-qml-test PRIVATE src)
+    add_test(NAME archive-viewer-qml
+             COMMAND archive-viewer-qml-test)
+    set_tests_properties(archive-viewer-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Renaming an outgoing attachment without touching the source file:
