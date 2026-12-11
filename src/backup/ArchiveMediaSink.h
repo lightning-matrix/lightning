@@ -17,7 +17,7 @@ class ArchiveMediaSink
 {
 public:
     using ChunkWriter = std::function<bool(const QByteArray &chunk)>;
-    using Completion = std::function<void(const struct MediaResult &)>;
+    using Completion = std::function<void(const MediaResult &)>;
 
     struct Config {
         bool enabled = false;

@@ -55,7 +55,7 @@ private Q_SLOTS:
     {
         ArchiveCoverageTracker tracker;
         tracker.beginRoom(0, QStringLiteral("!a:x"), QStringLiteral("Alpha"));
-        tracker.observeRow(0, row(QStringLiteral("$1"), QStringLiteral("undecryptable")));
+        tracker.observeRow(0, row(QStringLiteral("$1"), QStringLiteral("undecryptable"), 10));
         tracker.observeRow(0, row(QStringLiteral("$2"), QStringLiteral("redacted"),
                                   20, QStringLiteral("was here")));
         tracker.finishRoom(0, QStringLiteral("start"), 1, 3);

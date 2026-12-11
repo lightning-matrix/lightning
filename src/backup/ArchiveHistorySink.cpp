@@ -164,7 +164,7 @@ QList<ArchiveHistorySink::PendingMedia> ArchiveHistorySink::pendingMedia() const
         pending.ordinal = record.mediaOrdinal;
         pending.filename = record.record.value(QStringLiteral("filename")).toString();
         pending.mimetype = record.record.value(QStringLiteral("mimetype")).toString();
-        pending.declaredSize = record.record.value(QStringLiteral("size")).toLongLong();
+        pending.declaredSize = record.record.value(QStringLiteral("size")).toVariant().toLongLong();
         out.append(pending);
     }
     return out;

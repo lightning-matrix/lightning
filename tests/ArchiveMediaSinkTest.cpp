@@ -88,7 +88,7 @@ private Q_SLOTS:
         QVERIFY(sink.beginMedia(QStringLiteral("$short"), 1, 5, 1));
         QVERIFY(sink.acceptMediaBytes(QStringLiteral("$short"), QByteArrayLiteral("abc")));
         QCOMPARE(results.last().omissionReason, QStringLiteral("size_mismatch"));
-        QVERIFY(chunks.isEmpty(), "mismatched bytes must not reach the container");
+        QVERIFY2(chunks.isEmpty(), "mismatched bytes must not reach the container");
         QCOMPARE(sink.budgetUsedBytes(), qint64(0));
     }
 
