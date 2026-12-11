@@ -307,7 +307,7 @@ fn switch_marker(
 ) -> Result<(), Refuse> {
     let marker_path = root.join(storecrypt::MARKER_FILE);
     let mut marker = match fs::read(&marker_path) {
-        Ok(bytes) => storecrypt::parse_marker(&bytes)?,
+        Ok(bytes) => storecrypt::parse_marker(&bytes).map_err(|_| Refuse::MalformedJournal)?,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => storecrypt::ProtectionMarker {
             account_record_id: journal.account_record_id.clone(),
             active_generation: journal.from_generation.clone(),
@@ -382,7 +382,7 @@ pub(crate) fn reconcile_marker(
         return Ok(false);
     }
     let marker_generation = match fs::read(root.join(storecrypt::MARKER_FILE)) {
-        Ok(bytes) => Some(storecrypt::parse_marker(&bytes)?.active_generation),
+        Ok(bytes) => Some(storecrypt::parse_marker(&bytes).map_err(|_| Refuse::MalformedJournal)?.active_generation),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(_) => return Err(Refuse::Io),
     };
@@ -390,7 +390,7 @@ pub(crate) fn reconcile_marker(
         .map_err(|_| Refuse::InconsistentRouting)?;
     let destination_generation = if destination != root && destination.is_dir() {
         match fs::read(destination.join(storecrypt::MARKER_FILE)) {
-            Ok(bytes) => Some(storecrypt::parse_marker(&bytes)?.active_generation),
+            Ok(bytes) => Some(storecrypt::parse_marker(&bytes).map_err(|_| Refuse::MalformedJournal)?.active_generation),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
             Err(_) => return Err(Refuse::Io),
         }
