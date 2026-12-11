@@ -645,6 +645,8 @@ set(APP_SOURCES
     src/app/PasswordChangeController.cpp
     src/app/RoomKeyExportController.h
     src/app/RoomKeyExportController.cpp
+    src/app/StoreProtectionController.h
+    src/app/StoreProtectionController.cpp
     src/app/StoreUnlockController.h
     src/app/StoreUnlockController.cpp
     src/app/ModerationController.h
@@ -1558,6 +1560,7 @@ set(APP_QML_FILES
     qml/SettingsBackupSection.qml
     qml/SettingsRecoveryBundleCard.qml
     qml/RecoveryBundleDialog.qml
+    qml/StoreProtectionDialog.qml
     qml/StoreUnlockDialog.qml
     qml/MediaPreviewSettings.qml
     qml/LowBandwidthProfileCard.qml
@@ -2954,6 +2957,20 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME store-unlock-controller COMMAND store-unlock-controller-test)
     set_tests_properties(store-unlock-controller PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    qt_add_executable(store-protection-migration-test
+        tests/StoreProtectionMigrationTest.cpp
+        src/app/StoreProtectionController.h
+        src/app/StoreProtectionController.cpp
+        src/storage/AppDataPaths.cpp
+        src/storage/PortableMode.cpp
+    )
+    target_include_directories(store-protection-migration-test PRIVATE src)
+    target_link_libraries(store-protection-migration-test
+        PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME store-protection-migration COMMAND store-protection-migration-test)
+    set_tests_properties(store-protection-migration PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     qt_add_executable(secret-provider-migration-test
@@ -6720,6 +6737,16 @@ if(BUILD_TESTING)
     target_link_libraries(recovery-bundle-qml-test PRIVATE Qt6::Test)
     add_test(NAME recovery-bundle-qml COMMAND recovery-bundle-qml-test)
     set_tests_properties(recovery-bundle-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    qt_add_executable(store-protection-qml-test
+        tests/StoreProtectionQmlTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(store-protection-qml-test)
+    target_link_libraries(store-protection-qml-test PRIVATE Qt6::Test)
+    add_test(NAME store-protection-qml COMMAND store-protection-qml-test)
+    set_tests_properties(store-protection-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     qt_add_executable(store-unlock-qml-test

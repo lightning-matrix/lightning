@@ -31,6 +31,12 @@ Item {
             return qsTr("Protected")
         if (state === "partial")
             return qsTr("Partly protected")
+        if (state === "protected_with_plaintext_copy")
+            return qsTr("Protected, old copy remains")
+        if (state === "protected_with_plaintext_copy")
+            return qsTr("The encrypted copy is in use, but the old unprotected "
+                        + "copy is still on this device. Remove it from "
+                        + "Protect storage to finish.")
         if (state === "locked")
             return qsTr("Locked")
         if (state === "needs_inspection")
@@ -12899,6 +12905,22 @@ Item {
                                     enabled: labsProtectCard.needsVault
                                     onClicked: root.revealSearchResult(
                                         { section: "privacy", anchor: "storeUnlockCard" })
+                                }
+                                AppButton {
+                                    objectName: "labsProtectExistingButton"
+                                    storm: true
+                                    Layout.alignment: Qt.AlignLeft
+                                    visible: root.storeProtectionState === "unprotected"
+                                             || root.storeProtectionState === "partial"
+                                             || root.storeProtectionState === "protected_with_plaintext_copy"
+                                    text: root.storeProtectionState === "protected_with_plaintext_copy"
+                                          ? qsTr("Remove the old unprotected copy…")
+                                          : qsTr("Protect existing storage…")
+                                    Accessible.name: text
+                                    onClicked: storeProtectionDialogItem.open()
+                                }
+                                StoreProtectionDialog {
+                                    id: storeProtectionDialogItem
                                 }
                             }
                         }
