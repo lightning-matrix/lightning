@@ -1,0 +1,445 @@
+#include "backup/ArchiveExportController.h"
+#include "matrix/MatrixClient.h"
+
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QtTest>
+
+using namespace archivebackup;
+
+namespace {
+
+class FakeClient final : public MatrixClient
+{
+public:
+    quint64 nextOp = 100;
+    quint64 nextHandle = 1;
+    bool failBegin = false;
+    bool failRecord = false;
+    bool failFinish = false;
+    bool failWalkStart = false;
+
+    quint64 walkOp = 0;
+    QString walkedRoom;
+    QList<quint64> cancelledOps;
+    quint64 writerHandle = 0;
+    QString writerPath;
+    QList<QByteArray> records;
+    QList<int> recordOrdinals;
+    QByteArray mediaBytes;
+    qint64 mediaDeclared = -1;
+    bool mediaFinished = false;
+    QByteArray settingsBytes;
+    bool writerAborted = false;
+    bool writerFinished = false;
+
+    quint64 fetchOp = 0;
+    QString fetchedKey;
+
+    bool supportsRoomExportWalk() const override { return true; }
+    quint64 startRoomExport(const QString &roomId, int, qint64, qint64, qint64) override
+    {
+        if (failWalkStart)
+            return 0;
+        walkedRoom = roomId;
+        walkOp = ++nextOp;
+        return walkOp;
+    }
+    void cancelRoomExport(quint64 opId) override { cancelledOps.append(opId); }
+
+    bool supportsArchiveWriter() const override { return true; }
+    quint64 archiveWriterBegin(const QString &path, const QString &, const QString &,
+                               const QByteArray &) override
+    {
+        if (failBegin)
+            return 0;
+        writerPath = path;
+        writerHandle = nextHandle++;
+        return writerHandle;
+    }
+    bool archiveWriterRecord(quint64, int ordinal, const QByteArray &line) override
+    {
+        if (failRecord)
+            return false;
+        recordOrdinals.append(ordinal);
+        records.append(line);
+        return true;
+    }
+    bool archiveWriterMediaBegin(quint64, int, qint64 declaredSize) override
+    {
+        mediaDeclared = declaredSize;
+        mediaBytes.clear();
+        return true;
+    }
+    bool archiveWriterMediaChunk(quint64, const QByteArray &chunk) override
+    {
+        mediaBytes += chunk;
+        return true;
+    }
+    bool archiveWriterMediaFinish(quint64) override
+    {
+        mediaFinished = true;
+        return true;
+    }
+    bool archiveWriterSettings(quint64, const QByteArray &bytes) override
+    {
+        settingsBytes = bytes;
+        return true;
+    }
+    bool archiveWriterFinish(quint64 handle, const QByteArray &) override
+    {
+        if (failFinish || handle != writerHandle)
+            return false;
+        writerFinished = true;
+        QFile file(writerPath);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            return false;
+        for (const QByteArray &line : records)
+            file.write(line + "\n");
+        file.write(mediaBytes);
+        file.close();
+        return true;
+    }
+    void archiveWriterAbort(quint64 handle) override
+    {
+        if (handle == writerHandle)
+            writerAborted = true;
+    }
+
+    quint64 fetchMedia(const QString &mediaKey, int, int) override
+    {
+        fetchedKey = mediaKey;
+        fetchOp = ++nextOp;
+        return fetchOp;
+    }
+    void cancelMediaFetch(quint64 opId) override { cancelledOps.append(opId); }
+
+    void deliverMedia(const QByteArray &bytes)
+    {
+        const quint64 op = fetchOp;
+        fetchOp = 0;
+        Q_EMIT mediaReady(op, fetchedKey, 0, bytes, QStringLiteral("image/png"),
+                          QStringLiteral("photo.png"));
+    }
+    void failFetch()
+    {
+        const quint64 op = fetchOp;
+        fetchOp = 0;
+        Q_EMIT mediaFailed(op, fetchedKey, 0, QStringLiteral("network"));
+    }
+    void emitPage(const QVariantList &rows, bool done,
+                  const QString &stopReason = QStringLiteral("history_end"))
+    {
+        Q_EMIT roomExportPage(walkOp, walkedRoom, rows, rows.size(), rows.size(), 0,
+                              done, done ? stopReason : QString(), false, 0);
+    }
+
+    // MatrixClient pure-virtual floor.
+    void login(const QString &, const QString &) override {}
+    void logout() override { Q_EMIT loggedOut(); }
+    bool restoreSession() override { return false; }
+    bool isLoggedIn() const override { return true; }
+    QString currentUserId() const override { return QStringLiteral("@me:example.org"); }
+    QString homeserverUrl() const override { return {}; }
+    void startSync() override {}
+    void stopSync() override {}
+    ConnectionState connectionState() const override { return Syncing; }
+    QList<RoomInfo> rooms() const override { return {}; }
+    QList<TimelineEvent> timeline(const QString &) const override { return {}; }
+    QString displayNameFor(const QString &id, const QString &) const override { return id; }
+    QString avatarMxcFor(const QString &, const QString &) const override { return {}; }
+    QStringList typingUsersFor(const QString &) const override { return {}; }
+    QUrl mediaDownloadUrl(const QString &) const override { return {}; }
+    QUrl mediaThumbnailUrl(const QString &, int, int, bool) const override { return {}; }
+    void sendTextMessage(const QString &, const QString &) override {}
+    void sendReply(const QString &, const QString &, const QString &) override {}
+    void editMessage(const QString &, const QString &, const QString &) override {}
+    void redactEvent(const QString &, const QString &, const QString &) override {}
+    void toggleReaction(const QString &, const QString &, const QString &) override {}
+    void sendTyping(const QString &, bool, int) override {}
+    void sendReadReceipt(const QString &, const QString &) override {}
+    void sendImage(const QString &, const QString &) override {}
+    void sendFile(const QString &, const QString &) override {}
+    void loadOlderMessages(const QString &) override {}
+    bool canPaginate(const QString &) const override { return false; }
+    bool paginating(const QString &) const override { return false; }
+};
+
+QVariantMap row(const QString &eventId, const QString &kind, qint64 ts,
+                const QString &body = QStringLiteral("hello"),
+                const QString &mediaKey = QString())
+{
+    QVariantMap map;
+    map.insert(QStringLiteral("eventId"), eventId);
+    map.insert(QStringLiteral("sender"), QStringLiteral("@ann:example.org"));
+    map.insert(QStringLiteral("senderName"), QStringLiteral("Ann"));
+    map.insert(QStringLiteral("timestampMs"), ts);
+    map.insert(QStringLiteral("kind"), kind);
+    map.insert(QStringLiteral("body"), body);
+    map.insert(QStringLiteral("mediaKey"), mediaKey);
+    map.insert(QStringLiteral("filename"),
+               kind == QLatin1String("image") ? QStringLiteral("photo.png") : QString());
+    map.insert(QStringLiteral("mimetype"),
+               kind == QLatin1String("image") ? QStringLiteral("image/png") : QString());
+    map.insert(QStringLiteral("size"), qint64(8));
+    return map;
+}
+
+ArchiveExportController::ExportRequest requestFor(const QString &target, bool media)
+{
+    ArchiveExportController::ExportRequest request;
+    request.accountId = QStringLiteral("@me:example.org");
+    request.rooms = { { QStringLiteral("!a:x"), QStringLiteral("Alpha") },
+                      { QStringLiteral("!b:x"), QStringLiteral("Beta") } };
+    request.includeMedia = media;
+    request.targetPath = target;
+    request.passphrase = QStringLiteral("archive-test-passphrase");
+    request.archiveId = QStringLiteral("export-test-1");
+    return request;
+}
+
+QString readAll(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return QString::fromUtf8(file.readAll());
+}
+
+QStringList dirEntries(const QTemporaryDir &dir)
+{
+    return QDir(dir.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot);
+}
+
+bool writeSentinel(const QString &path)
+{
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly | QIODevice::Truncate)
+        && file.write("prior-archive-sentinel") == 22 && file.close();
+}
+
+}
+
+class ArchiveExportControllerTest : public QObject
+{
+    Q_OBJECT
+
+private Q_SLOTS:
+    void successfulExportPublishesOnlyAtTheEnd()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString target = dir.filePath(QStringLiteral("archive.age"));
+        QVERIFY(writeSentinel(target));
+        FakeClient client;
+        ArchiveExportController controller;
+        controller.setClient(&client);
+        controller.setAccountId(QStringLiteral("@me:example.org"));
+        QSignalSpy finished(&controller, &ArchiveExportController::finished);
+
+        auto request = requestFor(target, true);
+        request.overwriteConsent = true;
+        QVERIFY2(controller.startExport(request).isEmpty(), "export did not start");
+        QCOMPARE(client.walkedRoom, QStringLiteral("!a:x"));
+
+        client.emitPage({ row(QStringLiteral("$pic"), QStringLiteral("image"), 30,
+                              QString(), QStringLiteral("export:1:$pic")),
+                          row(QStringLiteral("$text"), QStringLiteral("text"), 20) },
+                        true);
+        // Media fetch started after the walk; nothing published yet.
+        QCOMPARE(client.fetchedKey, QStringLiteral("export:1:$pic"));
+        QCOMPARE(readAll(target), QStringLiteral("prior-archive-sentinel"));
+        QVERIFY(!controller.coverageComplete());
+
+        client.deliverMedia(QByteArrayLiteral("PNGDATA!"));
+        QCOMPARE(client.walkedRoom, QStringLiteral("!b:x"));
+        client.emitPage({ row(QStringLiteral("$beta"), QStringLiteral("text"), 10) }, true);
+
+        QCOMPARE(finished.count(), 1);
+        QVERIFY(finished.takeFirst().at(0).toBool());
+        QVERIFY(controller.resultOk());
+        QVERIFY(controller.coverageComplete());
+        QCOMPARE(controller.roomsCompleted(), 2);
+        const QString published = readAll(target);
+        QVERIFY(published.contains(QStringLiteral("$pic")));
+        QVERIFY(published.contains(QStringLiteral("PNGDATA!")));
+        QVERIFY(published.contains(QStringLiteral("$beta")));
+        QVERIFY(client.writerFinished);
+        QCOMPARE(client.mediaBytes, QByteArrayLiteral("PNGDATA!"));
+        QCOMPARE(dirEntries(dir), QStringList{ QStringLiteral("archive.age") });
+    }
+
+    void writerFailurePreservesPriorTargetAndCleansTemp()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString target = dir.filePath(QStringLiteral("archive.age"));
+        QVERIFY(writeSentinel(target));
+        FakeClient client;
+        client.failFinish = true;
+        ArchiveExportController controller;
+        controller.setClient(&client);
+        QSignalSpy finished(&controller, &ArchiveExportController::finished);
+
+        auto request = requestFor(target, false);
+        request.rooms = request.rooms.mid(0, 1);
+        request.overwriteConsent = true;
+        QVERIFY2(controller.startExport(request).isEmpty(), "export did not start");
+        client.emitPage({ row(QStringLiteral("$1"), QStringLiteral("text"), 10) }, true);
+
+        QCOMPARE(finished.count(), 1);
+        QVERIFY(!finished.takeFirst().at(0).toBool());
+        QCOMPARE(readAll(target), QStringLiteral("prior-archive-sentinel"));
+        QCOMPARE(dirEntries(dir), QStringList{ QStringLiteral("archive.age") });
+    }
+
+    void cancelDuringWalkPreservesTargetAndAbortsWriter()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString target = dir.filePath(QStringLiteral("archive.age"));
+        QVERIFY(writeSentinel(target));
+        FakeClient client;
+        ArchiveExportController controller;
+        controller.setClient(&client);
+        QSignalSpy finished(&controller, &ArchiveExportController::finished);
+
+        auto request = requestFor(target, false);
+        request.overwriteConsent = true;
+        QVERIFY2(controller.startExport(request).isEmpty(), "export did not start");
+        client.emitPage({ row(QStringLiteral("$1"), QStringLiteral("text"), 10) }, false);
+        const int recordsBefore = client.records.size();
+        QVERIFY(recordsBefore >= 1);
+
+        controller.cancel();
+        QCOMPARE(finished.count(), 1);
+        QVERIFY(!finished.takeFirst().at(0).toBool());
+        QVERIFY(client.writerAborted);
+        QVERIFY(client.cancelledOps.contains(client.walkOp));
+        QCOMPARE(readAll(target), QStringLiteral("prior-archive-sentinel"));
+        QCOMPARE(dirEntries(dir), QStringList{ QStringLiteral("archive.age") });
+
+        // A late page after cancellation cannot re-enter the settled export.
+        client.emitPage({ row(QStringLiteral("$late"), QStringLiteral("text"), 9) }, true);
+        QCOMPARE(client.records.size(), recordsBefore);
+        QCOMPARE(finished.count(), 0);
+    }
+
+    void accountSwitchMidWalkAbortsOnce()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString target = dir.filePath(QStringLiteral("archive.age"));
+        FakeClient client;
+        ArchiveExportController controller;
+        controller.setClient(&client);
+        controller.setAccountId(QStringLiteral("@me:example.org"));
+        QSignalSpy finished(&controller, &ArchiveExportController::finished);
+
+        QVERIFY2(controller.startExport(requestFor(target, false)).isEmpty(),
+                 "export did not start");
+        client.emitPage({ row(QStringLiteral("$1"), QStringLiteral("text"), 10) }, false);
+        controller.setAccountId(QStringLiteral("@other:example.org"));
+        QCOMPARE(finished.count(), 1);
+        QVERIFY(!finished.takeFirst().at(0).toBool());
+        QVERIFY(client.writerAborted);
+        QVERIFY(!QFileInfo::exists(target));
+        QCOMPARE(dirEntries(dir), QStringList());
+    }
+
+    void overwriteDeclinedKeepsPriorFile()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString target = dir.filePath(QStringLiteral("archive.age"));
+        QVERIFY(writeSentinel(target));
+        FakeClient client;
+        ArchiveExportController controller;
+        controller.setClient(&client);
+        QSignalSpy finished(&controller, &ArchiveExportController::finished);
+
+        auto request = requestFor(target, false);
+        request.rooms = request.rooms.mid(0, 1);
+        request.overwriteConsent = false;
+        QVERIFY2(controller.startExport(request).isEmpty(), "export did not start");
+        client.emitPage({ row(QStringLiteral("$1"), QStringLiteral("text"), 10) }, true);
+
+        QCOMPARE(finished.count(), 1);
+        QVERIFY(!finished.takeFirst().at(0).toBool());
+        QCOMPARE(readAll(target), QStringLiteral("prior-archive-sentinel"));
+        QCOMPARE(dirEntries(dir), QStringList{ QStringLiteral("archive.age") });
+    }
+
+    void renameFailurePreservesPriorFile()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString target = dir.filePath(QStringLiteral("archive.age"));
+        QVERIFY(writeSentinel(target));
+        FakeClient client;
+        ArchiveExportController controller;
+        controller.setClient(&client);
+        controller.setRenameHookForTest([](const QString &, const QString &) {
+            return false;
+        });
+        QSignalSpy finished(&controller, &ArchiveExportController::finished);
+
+        auto request = requestFor(target, false);
+        request.rooms = request.rooms.mid(0, 1);
+        request.overwriteConsent = true;
+        QVERIFY2(controller.startExport(request).isEmpty(), "export did not start");
+        client.emitPage({ row(QStringLiteral("$1"), QStringLiteral("text"), 10) }, true);
+
+        QCOMPARE(finished.count(), 1);
+        QVERIFY(!finished.takeFirst().at(0).toBool());
+        QCOMPARE(readAll(target), QStringLiteral("prior-archive-sentinel"));
+        QCOMPARE(dirEntries(dir), QStringList{ QStringLiteral("archive.age") });
+    }
+
+    void secondStartWhileBusyIsRefused()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        FakeClient client;
+        ArchiveExportController controller;
+        controller.setClient(&client);
+        const QString target = dir.filePath(QStringLiteral("archive.age"));
+        QVERIFY2(controller.startExport(requestFor(target, false)).isEmpty(),
+                 "export did not start");
+        QVERIFY(!controller.startExport(requestFor(target, false)).isEmpty());
+        controller.cancel();
+    }
+
+    void failedMediaFetchIsCountedAndExportStillSucceeds()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString target = dir.filePath(QStringLiteral("archive.age"));
+        FakeClient client;
+        ArchiveExportController controller;
+        controller.setClient(&client);
+        QSignalSpy finished(&controller, &ArchiveExportController::finished);
+
+        auto request = requestFor(target, true);
+        request.rooms = request.rooms.mid(0, 1);
+        QVERIFY2(controller.startExport(request).isEmpty(), "export did not start");
+        client.emitPage({ row(QStringLiteral("$pic"), QStringLiteral("image"), 30,
+                              QString(), QStringLiteral("export:1:$pic")) },
+                        true);
+        client.failFetch();
+
+        QCOMPARE(finished.count(), 1);
+        QVERIFY(finished.takeFirst().at(0).toBool());
+        QCOMPARE(controller.mediaFailed(), 1);
+        QCOMPARE(client.records.size(), 1);
+        const QJsonObject record = QJsonDocument::fromJson(client.records.first()).object();
+        QVERIFY(!record.contains(QStringLiteral("media_ordinal")));
+    }
+};
+
+QTEST_MAIN(ArchiveExportControllerTest)
+#include "ArchiveExportControllerTest.moc"

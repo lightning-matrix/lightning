@@ -1097,6 +1097,8 @@ set(APP_SOURCES
     src/backup/ArchiveHistorySink.cpp
     src/backup/ArchiveMediaSink.h
     src/backup/ArchiveMediaSink.cpp
+    src/backup/ArchiveExportController.h
+    src/backup/ArchiveExportController.cpp
     src/crypto/SignOutKeyRisk.h
     src/crypto/SignOutKeyRisk.cpp
     src/privacy/AccountPrefs.h
@@ -10133,6 +10135,53 @@ if(BUILD_TESTING)
         Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME archive-media-sink COMMAND archive-media-sink-test)
     set_tests_properties(archive-media-sink PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    qt_add_executable(archive-export-controller-test
+        tests/ArchiveExportControllerTest.cpp
+        src/backup/ArchiveCoverage.h
+        src/backup/ArchiveCoverage.cpp
+        src/backup/ArchiveHistorySink.h
+        src/backup/ArchiveHistorySink.cpp
+        src/backup/ArchiveMediaSink.h
+        src/backup/ArchiveMediaSink.cpp
+        src/backup/ArchiveExportController.h
+        src/backup/ArchiveExportController.cpp
+        src/backup/BackupFile.h
+        src/backup/BackupFile.cpp
+        src/backup/BackupManifest.h
+        src/backup/BackupManifest.cpp
+        src/settings/SettingsPortable.h
+        src/settings/SettingsPortable.cpp
+        src/app/SettingsManager.h
+        src/app/SettingsManager.cpp
+        src/storage/SecretStore.h
+        src/storage/AppDataPaths.cpp
+        src/storage/PortableMode.cpp
+        src/update/Version.h
+        src/update/Version.cpp
+        src/app/LogExport.h
+        src/app/LogExport.cpp
+        src/app/AsyncLogSink.h
+        src/app/AsyncLogSink.cpp
+        src/app/SessionDiagnostics.h
+        src/app/SessionDiagnostics.cpp
+        src/crypto/E2eeDiagnostics.h
+        src/crypto/E2eeDiagnostics.cpp
+        src/matrix/MatrixClient.h
+        src/matrix/MatrixClient.cpp
+        src/matrix/EventPreview.h
+        src/matrix/EventPreview.cpp
+    )
+    target_include_directories(archive-export-controller-test PRIVATE src)
+    target_compile_definitions(archive-export-controller-test PRIVATE LIGHTNING_BACKUP_TEST)
+    target_link_libraries(archive-export-controller-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Test)
+    if(WIN32)
+        target_link_libraries(archive-export-controller-test PRIVATE advapi32)
+    endif()
+    add_test(NAME archive-export-controller COMMAND archive-export-controller-test)
+    set_tests_properties(archive-export-controller PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Recovery-bundle restore: whole-envelope preview, separate SDK key import
