@@ -1004,18 +1004,39 @@ mod tests {
 
     fn tar_bytes(entries: &[(String, Vec<u8>)]) -> Vec<u8> {
         let mut builder = tar::Builder::new(Vec::new());
+        let mut patches: Vec<(String, String)> = Vec::new();
         for (name, bytes) in entries {
+            // The tar builder refuses `..` paths; build with a placeholder and patch the header below.
+            let stored = name.replace("..", "aa");
+            if stored != *name {
+                patches.push((stored.clone(), name.clone()));
+            }
             let mut header = tar::Header::new_gnu();
             header.set_size(bytes.len() as u64);
             header.set_mode(0o644);
             header.set_mtime(0);
             header.set_entry_type(tar::EntryType::Regular);
-            header.set_path(name).unwrap();
+            header.set_path(&stored).unwrap();
             header.set_cksum();
             builder.append(&header, Cursor::new(bytes)).unwrap();
         }
         builder.finish().unwrap();
-        builder.into_inner().unwrap()
+        let mut out = builder.into_inner().unwrap();
+        for (stored, hostile) in patches {
+            assert_eq!(stored.len(), hostile.len());
+            for chunk in out.chunks_mut(512) {
+                if chunk.len() == 512 && &chunk[..stored.len()] == stored.as_bytes() {
+                    chunk[..hostile.len()].copy_from_slice(hostile.as_bytes());
+                    for byte in &mut chunk[148..156] {
+                        *byte = b' ';
+                    }
+                    let sum: u32 = chunk.iter().map(|&b| u32::from(b)).sum();
+                    chunk[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+                    break;
+                }
+            }
+        }
+        out
     }
 
     fn encrypt_archive(tar: &[u8], passphrase: &str) -> Vec<u8> {
