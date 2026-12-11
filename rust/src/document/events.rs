@@ -965,25 +965,29 @@ impl DocumentEvents<WorkerSink> {
         Some(f(&mut scope.reducer))
     }
 
+    // `None` when no document with this identity is active and open; the
+    // caller must not treat that as an authoritative empty snapshot.
     pub(crate) fn named_versions_for(
         &self,
         room_id: &str,
         root_id: &EventId,
-    ) -> Vec<NamedVersion> {
+    ) -> Option<Vec<NamedVersion>> {
         self.with_active(room_id, root_id, |reducer| {
             if reducer.require_open(root_id.as_str()).is_err() {
-                return Vec::new();
+                return None;
             }
-            reducer
-                .sink
-                .versions
-                .list()
-                .iter()
-                .filter(|version| !reducer.redacted.contains(version.event_id.as_str()))
-                .cloned()
-                .collect()
+            Some(
+                reducer
+                    .sink
+                    .versions
+                    .list()
+                    .iter()
+                    .filter(|version| !reducer.redacted.contains(version.event_id.as_str()))
+                    .cloned()
+                    .collect(),
+            )
         })
-        .unwrap_or_default()
+        .flatten()
     }
 
     pub(crate) fn named_version_text(
@@ -1001,7 +1005,7 @@ impl DocumentEvents<WorkerSink> {
             }
             let sink = &mut reducer.sink;
             let mut worker = sink.worker.take().ok_or(VersionRefusal::Unavailable)?;
-            let resolved = sink.versions.resolve_text(version_id.as_str(), &|heads| {
+            let resolved = sink.versions.resolve_text(version_id.as_str(), &mut |heads| {
                 worker
                     .restore_text(heads)
                     .map_err(|_| VersionRefusal::UnknownHead)
@@ -2142,7 +2146,7 @@ mod tests {
                 Delivery::Accepted(Accepted::Version)
             );
 
-            let snapshot = scopes.named_versions_for(ROOM, &root_id);
+            let snapshot = scopes.named_versions_for(ROOM, &root_id).expect("authoritative snapshot");
             assert_eq!(snapshot.len(), 1);
             assert_eq!(snapshot[0].event_id, version_id);
             assert_eq!(snapshot[0].label, "Named");
@@ -2156,11 +2160,9 @@ mod tests {
                 scopes.named_version_text(ROOM, &root_id, &version_event_id),
                 Ok("hello".to_owned())
             );
-            assert!(scopes
-                .named_versions_for("!other:localhost", &root_id)
-                .is_empty());
+            assert!(scopes.named_versions_for("!other:localhost", &root_id).is_none());
             let foreign_root = EventId::parse("$foreign:localhost").unwrap();
-            assert!(scopes.named_versions_for(ROOM, &foreign_root).is_empty());
+            assert!(scopes.named_versions_for(ROOM, &foreign_root).is_none());
             assert_eq!(
                 scopes.named_version_text("!other:localhost", &root_id, &version_event_id),
                 Err(VersionRefusal::Unavailable)
@@ -2195,7 +2197,10 @@ mod tests {
                 scopes.named_version_text(ROOM, &root_id, &version_event_id),
                 Err(VersionRefusal::UnknownVersion)
             );
-            assert!(scopes.named_versions_for(ROOM, &root_id).is_empty());
+            assert!(scopes
+                .named_versions_for(ROOM, &root_id)
+                .expect("authoritative snapshot")
+                .is_empty());
             assert_eq!(input.current_text().as_deref(), Some("hello later"));
         }
     }

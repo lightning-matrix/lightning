@@ -49,6 +49,7 @@ public:
 
     bool addVersion(const DocumentVersionEntry &entry);
     void upsertVersion(const DocumentVersionEntry &entry);
+    bool removeVersion(const QString &eventId);
     void clear();
 
     int indexOfEventId(const QString &eventId) const;

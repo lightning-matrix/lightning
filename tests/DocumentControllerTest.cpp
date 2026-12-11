@@ -118,12 +118,15 @@ public:
         return versionOp;
     }
 
-    QVariantList namedDocumentVersions(const QString &roomId,
-                                       const QString &documentEventId) override
+    bool namedDocumentVersions(const QString &roomId,
+                               const QString &documentEventId,
+                               QVariantList *versions) override
     {
         Q_UNUSED(roomId);
         Q_UNUSED(documentEventId);
-        return versionSnapshot;
+        if (versions)
+            *versions = versionSnapshot;
+        return versionsAuthoritative;
     }
 
     bool documentVersionText(const QString &roomId,
@@ -183,6 +186,7 @@ public:
     QString lastVersionLabel;
     QStringList lastVersionHeads;
     QVariantList versionSnapshot;
+    bool versionsAuthoritative = false;
     QHash<QString, QString> versionTexts;
     std::function<void()> onVersionText;
     int subscribeCalls = 0;
@@ -685,6 +689,7 @@ private Q_SLOTS:
                      ->timestampMs,
                  qint64(-1));
 
+        client.versionsAuthoritative = true;
         client.versionSnapshot = QVariantList{ QVariantMap{
             { QStringLiteral("event_id"), QStringLiteral("$v1:example.org") },
             { QStringLiteral("label"), QStringLiteral("Old") },
@@ -717,6 +722,41 @@ private Q_SLOTS:
         QVERIFY(controller.viewingVersion());
         QCOMPARE(controller.versionTimestampMs(), qint64(1700000000999LL));
         QCOMPARE(controller.versionText(), QStringLiteral("old text"));
+    }
+
+    void authoritativeSnapshotRemovalClearsViewedVersion()
+    {
+        FakeDocumentClient client;
+        DocumentController controller;
+        controller.setClient(&client);
+        const QStringList heads{ head64(QLatin1Char('a')) };
+        QVERIFY(openWithHeads(controller, QStringLiteral("current"), heads));
+        client.emitVersion(kRoom, kRoot, QStringLiteral("$v1:example.org"),
+                           QStringLiteral("@bob:example.org"),
+                           versionContent(QStringLiteral("Old"),
+                                          { head64(QLatin1Char('b')) }),
+                           controller.viewGeneration());
+        client.versionTexts.insert(QStringLiteral("$v1:example.org"),
+                                   QStringLiteral("old text"));
+        QVERIFY(controller.selectVersion(QStringLiteral("$v1:example.org")));
+        QVERIFY(controller.viewingVersion());
+
+        controller.refreshVersions();
+        QVERIFY(controller.viewingVersion());
+        QCOMPARE(controller.versionText(), QStringLiteral("old text"));
+        QCOMPARE(controller.versions()->rowCount(), 1);
+
+        client.versionsAuthoritative = true;
+        client.versionSnapshot = {};
+        controller.refreshVersions();
+        QCOMPARE(controller.versions()->rowCount(), 0);
+        QVERIFY(!controller.viewingVersion());
+        QVERIFY(controller.versionText().isEmpty());
+        QCOMPARE(controller.versionError(), QStringLiteral("unknown_version"));
+        QCOMPARE(controller.text(), QStringLiteral("current"));
+        QCOMPARE(controller.heads(), heads);
+        QCOMPARE(client.sendCalls, 0);
+        QCOMPARE(client.versionCalls, 0);
     }
 
     void missingHistoryIsExplicitNotCurrentText()

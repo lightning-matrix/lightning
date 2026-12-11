@@ -1015,12 +1015,17 @@ public:
         Q_UNUSED(heads); Q_UNUSED(viewGeneration);
         return 0;
     }
-    // Named-version snapshot for one captured document root.
-    virtual QVariantList namedDocumentVersions(const QString &roomId,
-                                               const QString &documentEventId)
+    // Named-version snapshot for one captured document root. Returns false
+    // when no document with that identity is active (not authoritative);
+    // true with *versions holding the authoritative list, possibly empty.
+    virtual bool namedDocumentVersions(const QString &roomId,
+                                       const QString &documentEventId,
+                                       QVariantList *versions)
     {
         Q_UNUSED(roomId); Q_UNUSED(documentEventId);
-        return {};
+        if (versions)
+            versions->clear();
+        return false;
     }
     // Exact historical text for one named version; false with a category
     // when the version or its history is unavailable.

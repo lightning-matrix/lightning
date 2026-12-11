@@ -131,7 +131,7 @@ impl VersionRegistry {
     pub fn resolve_text(
         &self,
         event_id: &str,
-        text_at: &dyn Fn(&[ChangeHash]) -> Result<String, VersionRefusal>,
+        text_at: &mut dyn FnMut(&[ChangeHash]) -> Result<String, VersionRefusal>,
     ) -> Result<String, VersionRefusal> {
         let version = self.get(event_id).ok_or(VersionRefusal::UnknownVersion)?;
         text_at(&version.heads)
@@ -235,16 +235,16 @@ mod tests {
             SaveOutcome::Saved
         );
 
-        let text_at = |heads: &[ChangeHash]| {
+        let mut text_at = |heads: &[ChangeHash]| {
             engine
                 .text_at(heads)
                 .map_err(|_| VersionRefusal::UnknownHead)
         };
         assert_eq!(
-            registry.resolve_text(VERSION_ID, &text_at).unwrap(),
+            registry.resolve_text(VERSION_ID, &mut text_at).unwrap(),
             "left "
         );
-        let both_text = registry.resolve_text("$both:localhost", &text_at).unwrap();
+        let both_text = registry.resolve_text("$both:localhost", &mut text_at).unwrap();
         let mut sorted: Vec<char> = both_text.chars().collect();
         sorted.sort_unstable();
         let mut expected: Vec<char> = "left right".chars().collect();
@@ -300,7 +300,7 @@ mod tests {
         );
         assert!(registry.is_empty());
         assert_eq!(
-            registry.resolve_text(VERSION_ID, &|_| Ok(String::new())),
+            registry.resolve_text(VERSION_ID, &mut |_| Ok(String::new())),
             Err(VersionRefusal::UnknownVersion)
         );
     }
@@ -390,13 +390,13 @@ mod tests {
             .save(VERSION_ID, "L", ALICE, None, &heads, &validate_against(&engine))
             .unwrap();
         let current = engine.current_text().unwrap();
-        let text_at = |heads: &[ChangeHash]| {
+        let mut text_at = |heads: &[ChangeHash]| {
             engine
                 .text_at(heads)
                 .map_err(|_| VersionRefusal::UnknownHead)
         };
         assert_eq!(
-            registry.resolve_text("$missing:localhost", &text_at),
+            registry.resolve_text("$missing:localhost", &mut text_at),
             Err(VersionRefusal::UnknownVersion)
         );
         assert_eq!(engine.current_text().unwrap(), current);

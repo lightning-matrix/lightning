@@ -9879,9 +9879,14 @@ pub unsafe extern "C" fn mx_rust_document_versions(
         let room_id = unsafe { cstr_arg(room_id) }?;
         let root = unsafe { cstr_arg(document_event_id) }?;
         let Ok(root_id) = EventId::parse(root) else {
-            return Ok("[]".to_owned());
+            return Ok("null".to_owned());
         };
-        let versions = bridge.document_events.named_versions_for(&room_id, &root_id);
+        // `null` means no document with this identity is active; an empty
+        // array is the authoritative snapshot of an open document.
+        let Some(versions) = bridge.document_events.named_versions_for(&room_id, &root_id)
+        else {
+            return Ok("null".to_owned());
+        };
         let array: Vec<serde_json::Value> = versions
             .iter()
             .map(|version| {

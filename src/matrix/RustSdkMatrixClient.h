@@ -628,8 +628,9 @@ public:
                                 const QString &label,
                                 const QStringList &heads,
                                 quint64 viewGeneration) override;
-    QVariantList namedDocumentVersions(const QString &roomId,
-                                       const QString &documentEventId) override;
+    bool namedDocumentVersions(const QString &roomId,
+                               const QString &documentEventId,
+                               QVariantList *versions) override;
     bool documentVersionText(const QString &roomId,
                              const QString &documentEventId,
                              const QString &versionEventId,

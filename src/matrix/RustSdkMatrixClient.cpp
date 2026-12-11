@@ -11395,22 +11395,25 @@ quint64 RustSdkMatrixClient::saveDocumentVersion(
     return opId;
 }
 
-QVariantList RustSdkMatrixClient::namedDocumentVersions(
-    const QString &roomId, const QString &documentEventId)
+bool RustSdkMatrixClient::namedDocumentVersions(
+    const QString &roomId, const QString &documentEventId,
+    QVariantList *versions)
 {
+    if (versions)
+        versions->clear();
     if (!m_rustHandle || roomId.isEmpty() || documentEventId.isEmpty())
-        return {};
+        return false;
     const QByteArray room = roomId.toUtf8();
     const QByteArray root = documentEventId.toUtf8();
     const QString result = takeRustString(mx_rust_document_versions(
         m_rustHandle, room.constData(), root.constData()));
     if (result.isEmpty() || result.startsWith(QStringLiteral("error:")))
-        return {};
+        return false;
     const QJsonDocument parsed =
         QJsonDocument::fromJson(result.toUtf8());
     if (!parsed.isArray())
-        return {};
-    QVariantList versions;
+        return false;
+    QVariantList snapshot;
     for (const QJsonValue &value : parsed.array()) {
         if (!value.isObject())
             continue;
@@ -11418,7 +11421,7 @@ QVariantList RustSdkMatrixClient::namedDocumentVersions(
         QStringList heads;
         for (const QJsonValue &head : object.value(QStringLiteral("heads")).toArray())
             heads.append(head.toString());
-        versions.append(QVariantMap{
+        snapshot.append(QVariantMap{
             { QStringLiteral("event_id"), object.value(QStringLiteral("event_id")).toString() },
             { QStringLiteral("label"), object.value(QStringLiteral("label")).toString() },
             { QStringLiteral("sender"), object.value(QStringLiteral("sender")).toString() },
@@ -11427,7 +11430,9 @@ QVariantList RustSdkMatrixClient::namedDocumentVersions(
             { QStringLiteral("heads"), heads },
         });
     }
-    return versions;
+    if (versions)
+        *versions = snapshot;
+    return true;
 }
 
 bool RustSdkMatrixClient::documentVersionText(const QString &roomId,

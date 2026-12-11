@@ -60,6 +60,21 @@ void DocumentVersionsModel::upsertVersion(const DocumentVersionEntry &entry)
     Q_EMIT dataChanged(index(row), index(row));
 }
 
+bool DocumentVersionsModel::removeVersion(const QString &eventId)
+{
+    const auto it = m_index.constFind(eventId);
+    if (it == m_index.constEnd())
+        return false;
+    const int row = it.value();
+    beginRemoveRows(QModelIndex(), row, row);
+    m_index.remove(eventId);
+    m_entries.removeAt(row);
+    for (int i = row; i < m_entries.size(); ++i)
+        m_index[m_entries.at(i).eventId] = i;
+    endRemoveRows();
+    return true;
+}
+
 void DocumentVersionsModel::clear()
 {
     if (m_entries.isEmpty())

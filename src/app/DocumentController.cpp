@@ -350,8 +350,11 @@ void DocumentController::refreshVersions()
 {
     if (!m_client || m_roomId.isEmpty() || m_documentId.isEmpty())
         return;
-    for (const QVariant &value :
-         m_client->namedDocumentVersions(m_roomId, m_documentId)) {
+    QVariantList snapshot;
+    if (!m_client->namedDocumentVersions(m_roomId, m_documentId, &snapshot))
+        return;
+    QStringList snapshotIds;
+    for (const QVariant &value : snapshot) {
         const QVariantMap map = value.toMap();
         DocumentVersionEntry entry;
         entry.eventId = map.value(QStringLiteral("event_id")).toString();
@@ -364,6 +367,7 @@ void DocumentController::refreshVersions()
         if (entry.eventId.isEmpty() || entry.sender.isEmpty() || chars == 0
             || chars > 80 || !dedupHeads(&entry.heads))
             continue;
+        snapshotIds.append(entry.eventId);
         const QString eventId = entry.eventId;
         const QString label = entry.label;
         const QString sender = entry.sender;
@@ -377,6 +381,17 @@ void DocumentController::refreshVersions()
             m_versionTimestampMs = timestampMs;
             Q_EMIT versionChanged();
         }
+    }
+    QStringList knownIds;
+    for (int row = 0; row < m_versions->rowCount(); ++row)
+        knownIds.append(m_versions->entryAt(row)->eventId);
+    for (const QString &id : std::as_const(knownIds)) {
+        if (!snapshotIds.contains(id))
+            m_versions->removeVersion(id);
+    }
+    if (!m_versionId.isEmpty() && !m_versions->entryFor(m_versionId)) {
+        clearVersionView();
+        setVersionError(QStringLiteral("unknown_version"));
     }
 }
 
@@ -406,12 +421,10 @@ bool DocumentController::handleVersionEvent(const QString &roomId,
     const int chars = scalarCount(entry.label);
     if (chars == 0 || chars > 80 || !dedupHeads(&entry.heads))
         return false;
-    if (!m_versions->addVersion(entry)) {
-        refreshVersions();
-        return false;
-    }
+    // Refresh first so an authoritative snapshot cannot drop the entry this
+    // event is admitting before the backend has admitted it.
     refreshVersions();
-    return true;
+    return m_versions->addVersion(entry);
 }
 
 void DocumentController::clearVersionView()
@@ -682,7 +695,6 @@ void DocumentController::onProductEventFinished(
         if (batchKind == BatchKind::Version) {
             m_versions->upsertVersion(
                 DocumentVersionEntry{ eventId, it->label, m_accountId, -1, it->heads });
-            refreshVersions();
         }
         if (batchKind == BatchKind::Root) {
             m_documentId = eventId;
