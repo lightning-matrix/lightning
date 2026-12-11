@@ -10150,15 +10150,6 @@ mod rel_s04 {
         (echo.transaction_id.clone(), image.source.clone(), thumbnail)
     }
 
-    /// A real send-queue attachment (file plus thumbnail) is pinned by the SDK
-    /// and must survive the normal clear and a restart; an evictable row must not.
-    fn plain_uri(source: &MediaSource) -> &matrix_sdk::ruma::MxcUri {
-        match source {
-            MediaSource::Plain(uri) => uri,
-            _ => panic!("the test expects a plain media source"),
-        }
-    }
-
     #[tokio::test(flavor = "multi_thread")]
     async fn clear_kept_media_preserves_queued_attachment_and_thumbnail() {
         let store = Store::new("rel-s04-pin");
