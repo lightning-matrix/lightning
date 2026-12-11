@@ -9311,7 +9311,8 @@ void RustSdkMatrixClient::handleTimelineEvent(const QJsonObject &event)
             && timelineEvent.type != TimelineEvent::StateChange
             && (!roomIt->lastActivity.isValid()
                 || timelineEvent.timestamp > roomIt->lastActivity)) {
-            if (roomrecency::replacesPreview(timelineEvent))
+            if (roomrecency::replacesPreview(timelineEvent)
+                && !m_ignoredUsers.contains(timelineEvent.sender))
                 setPreviewFrom(*roomIt, timelineEvent);
             roomIt->raiseActivity(timelineEvent.timestamp);
             Q_EMIT roomUpdated(roomId);
@@ -9412,7 +9413,8 @@ void RustSdkMatrixClient::handleTimelineEvent(const QJsonObject &event)
             && !isEdit
             && timelineEvent.type != TimelineEvent::StateChange;
         if (countsAsActivity) {
-            if (roomrecency::replacesPreview(timelineEvent))
+            if (roomrecency::replacesPreview(timelineEvent)
+                && !m_ignoredUsers.contains(timelineEvent.sender))
                 setPreviewFrom(*roomIt, timelineEvent);
             roomIt->raiseActivity(timelineEvent.timestamp);
             Q_EMIT roomUpdated(roomId);
@@ -9621,6 +9623,11 @@ void RustSdkMatrixClient::updateRoomPreviewFrom(
             roomIt->raiseActivity(event.timestamp);
             Q_EMIT roomUpdated(roomId);
             return;
+        }
+        if (m_ignoredUsers.contains(event.sender)) {
+            roomIt->raiseActivity(event.timestamp);
+            Q_EMIT roomUpdated(roomId);
+            continue;
         }
         setPreviewFrom(*roomIt, event);
         roomIt->raiseActivity(event.timestamp);
@@ -16901,8 +16908,10 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
             if (!id.isEmpty())
                 users.append(id);
         }
-        Q_EMIT ignoredUsersReceived(
-            opId(), event.value(QStringLiteral("ok")).toBool(), users);
+        const bool ok = event.value(QStringLiteral("ok")).toBool();
+        if (ok)
+            m_ignoredUsers = QSet<QString>(users.cbegin(), users.cend());
+        Q_EMIT ignoredUsersReceived(opId(), ok, users);
         return true;
     }
 
