@@ -2453,8 +2453,9 @@ char *mx_rust_rtc_check_media_key_envelope(const char *json);
  * begin installs the one active binding for this bridge (room, slot, role,
  * handoff id and the exact member instances); finish tombstones it; send
  * carries one bounded envelope through SDK Olm to exactly the peer device.
- * Inbound controls arrive as call_handoff {op, handoff_id, room_id, slot_id,
- * source_member, target_member, source_epoch, previous_intent, reason}; send
+ * Inbound controls arrive as call_handoff {lifecycle, op, handoff_id, room_id,
+ * slot_id, source_device, target_device, source_member, target_member,
+ * source_epoch, previous_intent, reason}; send
  * outcomes as call_handoff_sent {op_id, lifecycle, op, ok, category}. The
  * envelope never carries a media key, access token, SFU JWT or SDP. */
 char *mx_rust_handoff_begin(void *client, const char *binding_json);

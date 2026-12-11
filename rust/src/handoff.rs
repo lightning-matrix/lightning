@@ -1285,6 +1285,18 @@ mod tests {
     }
 
     #[test]
+    fn handoff_wire_roundtrip_preserves_every_operation_and_participants() {
+        for op in [Op::Request, Op::Ready, Op::Complete, Op::Cancel, Op::Reject] {
+            let env = envelope(op);
+            assert_eq!(decode(&env.to_value()), Ok(env.clone()));
+            let payload = env.payload(7);
+            assert_eq!(payload["source_device"], json!(env.source_device));
+            assert_eq!(payload["target_device"], json!(env.target_device));
+            assert_eq!(payload["lifecycle"], json!(7));
+        }
+    }
+
+    #[test]
     fn handoff_schema_bounds_envelope_ids_enums_and_members() {
         let mut large = content(Op::Request);
         large["room_id"] = json!(format!("!{}", "a".repeat(MAX_DECODED)));
