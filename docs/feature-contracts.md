@@ -681,6 +681,43 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   `appearanceValue`, which mirrors into a shared global fallback) and clears
   on verification, so it can never silence a later unverified session
 
+### Workspaces and side-by-side panes
+
+- **Model.** An account has 1-12 named workspaces; a workspace is an ordered
+  row of 1-4 horizontal panes with relative sizes and one focused pane. A pane
+  targets a room or a room+thread root. No grid, nesting or cross-account
+  panes. One pane keeps today's single-room chrome exactly.
+- **Uniqueness and focus.** A target appears at most once per workspace; a
+  room pane's open thread panel counts as that thread. Opening a shown target
+  focuses its pane. `app.currentRoomId` and every `app.timeline`/`composer`/
+  `pagination` alias follow the focused pane, and a dialog or delayed send
+  captures its own pane and is refused after a retarget, close or account
+  switch.
+- **Visibility and reading.** Only visible, rendered panes of the active
+  workspace hold a backend view and model. Hidden panes send no receipts and
+  flush the leave-time fully-read marker. Visible unfocused panes follow the
+  normal window-active/near-bottom rule; notifications are suppressed only for
+  rooms visible at latest.
+- **Persistence.** One `accounts/<slug>/workspaces` QSettings value holds the
+  JSON record (v1) and is written debounced; invalid panes drop individually,
+  a newer or damaged file loads the default and is not overwritten until the
+  user edits. Workspaces belong to one account: switching flushes and closes
+  the outgoing panes before loading the incoming account's.
+- **Unavailable targets.** Decided after initial sync: Loading before. A room
+  the account has not joined (left, banned, invited, unknown) or a thread that
+  failed shows a placeholder with the reason, "Choose another conversation"
+  (quick switcher in replace-pane mode) and "Remove pane" when another pane
+  exists. Entries are never dropped automatically; rejoining recovers in place.
+- **Narrow windows.** Narrow when the pane area is below
+  `paneCount × AppTheme.scaled(360)`: only the focused pane is rendered, with
+  an accessible "Pane N of M" switcher in its header, while Ctrl+F6 /
+  Ctrl+Shift+F6 cycle. Widening restores the saved sizes and all panes; narrow
+  mode never writes sizes.
+- **Stays single (focused pane only).** Event context, the thread list, room
+  info/search panels, pinned messages, room upgrade, calls/RTC, sticker
+  activity, quick-switcher history and back/forward history.
+- **Live: NOT TESTED.**
+
 ### Timeline and media
 
 - **Pinned messages** (`m.room.pinned_events`). Lightning invents NO storage
@@ -1075,7 +1112,10 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
     ordinary rows of the room timeline in time order, so keyboard selection,
     double-click reply, `:shortcode` completion, search and every row action
     work on them without a second implementation. Each root and reply carries
-    a thread tag (`threadTag`, the root id's identity ink).
+    a thread tag (`threadTag`, the root id's identity ink) in a dedicated
+    trailing-edge rail, mirrored in RTL. The rail reserves width rather than
+    height and keeps the message, hover actions and receipts outside the tag.
+    The tag falls back to its icon when the label does not fit.
   * Two presentation filters on `TimelineModel`, zero-height like the
     room-activity filter (rows stay in the model, so selection, search and
     receipts keep their indexes): `threadFilterRootId` narrows to one thread
@@ -1086,11 +1126,19 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
     (`threadRepliesToggleButton`). The narrowed thread wins while set; the
     filter bar's "Back to the room" returns to the room as the reader keeps it.
   * **§8 still holds for sending**: while narrowed, the ROOM composer targets
-    the thread (`MessageComposer::threadTargetRootId`, persistent across
-    sends) and text, rich text, replies, attachments, voice, polls, GIFs and
-    stickers all go through the SDK THREAD send paths
-    (`sendThreadReplyTo`, `sendThread*`), never a room send. A reply to a
-    thread reply shown inline goes into its thread as an in-thread reply.
+    the thread. In the interleaved Inline view, its target chip offers the
+    room and recent threads from the Threads list, without opening a thread
+    or changing the timeline filter. Ctrl+Shift+T targets the selected
+    message's root (or its thread root if it is a reply), and focuses the
+    composer; Ctrl+Alt+Shift+T or Esc on the chip returns to the room. Both
+    shortcuts are rebindable. `MessageComposer::threadTargetRootId` persists
+    across sends, clears on a room switch, and selects the corresponding
+    draft and attachment tray. Text, rich text, replies, attachments, voice,
+    polls, GIFs and stickers go through the SDK THREAD send paths
+    (`sendThreadReplyTo`, `sendThread*`) when the effective target is a
+    thread, never a room send. A reply to a thread reply shown inline still
+    goes into its thread as an in-thread reply; the chip shows this effective
+    destination.
   * The automatic read receipt covers only what the reader can see. Inline
     with the room shown whole it is UNTHREADED (the newest row may be a
     threaded event, which a main-thread receipt cannot name, and the reader
@@ -2846,7 +2894,13 @@ Normal mode still closes the panel. The setting is exported and synced.
 
 - **Esc order.** Insert: open completion popup, then Normal. Normal: a pending
   count/operator, then reply/edit/thread cancel, then the key leaves the
-  composer as it did before.
+  composer as it did before. Both mode keys are registry actions
+  (`composer.vimInsertEscape`, `composer.vimNormalEscape`), and the Insert one
+  may be a two-key sequence with a 500 ms timeout. Focusing the composer from
+  a selected message is `timeline.focusComposerFromSelection`.
+- **Badge.** Settings › Chat › Message box can hide the INSERT/NORMAL badge; the
+  cursor then shows the mode: a bar while typing, an accent-coloured block in
+  Normal mode, in both the room and thread composers.
 - **Normal never types.** The editor is `readOnly` there, which also disables
   the input method; unbound printable keys are swallowed, chords other than
   Ctrl+R pass to the app, and formatting shortcuts do nothing. Completion
@@ -3477,6 +3531,14 @@ what those devices send, or the reverse.
 **Default OFF**, deliberately: enabling it makes anyone who has not
 cross-signed their own devices unreadable, and doing that to an existing
 install unasked reads as the client breaking.
+
+**Calls follow the same switch.** Call media keys are to-device events, not
+room keys, so they have their own send path (`rtc::send_media_key`); it uses
+`IdentityBasedStrategy` under strict trust for the same reason: a device its
+owner has not cross-signed must not receive the media key. A call with such a
+device can therefore be silent in one direction. The receive half is
+deliberately weaker than the send half — `CrossSignedOrLegacy` still decrypts
+legacy Megolm sessions — and the settings copy says so.
 
 **RESTART TO APPLY**, said plainly in the UI. matrix-sdk 0.18 exposes no
 runtime setter for either half — `decryption_settings()` is read-only and
@@ -4549,3 +4611,73 @@ passcode or preserving the local encryption identity.
   A source without a media key cannot start or redirect playback.
 - The UI contract does not establish engine accuracy, inference time or peak
   memory; those require the real-engine evidence on the authorized test host.
+### Reporting
+
+A report goes only to the administrators of the reporter's own homeserver
+(`recipientServer()` from the own user id); never to the reported person, room
+moderators or a policy list. Message, room and user reports share the draft,
+the reason string and the state machine; the review step shows the recipient,
+report type, room id, event/user id and the exact submitted reason as fields.
+
+A message report carries the event by reference (room id + event id in the
+request path, a permalink in the reason). Extra evidence is limited to ticked
+rows from the already-loaded timeline that holds the event (main or thread,
+at most four extras); nothing is paginated, fetched or reconstructed.
+Redacted, undecryptable, not-sent and state rows are listed as not includable.
+Decrypted text is quoted only after the explicit include-text choice; in an
+encrypted room that choice carries the warning. Quotes are capped per item and
+in total; links are never truncated. No attachments are uploaded.
+
+Message report is offered whenever the backend supports it. Room and user
+reports are hidden until the homeserver probe answers and then shown only when
+the probe accepts them; an advertised-but-rejected request fails as
+`unsupported`. Entry points are hidden, not disabled, while the probe is
+unknown.
+
+States are `editing -> sending -> sent | failed`. One request is in flight; a
+second send is ignored while sending and after sent. Retry from failed submits
+the identical stored reason. A timeout is a failure whose text says the server
+may still have received it.
+
+Reporting is independent of Ignore/Block and of Local AI: a report never
+ignores, bans or kicks anyone, and it works with Local AI absent or disabled.
+The draft is memory only: cleared on cancel/close, logout and account switch,
+and a late result for a stale operation is dropped. Never log the reason, note,
+quoted text, display names, room id or event ids.
+
+### Summaries (experimental)
+
+A summary covers one conversation and only rows already loaded: selected
+messages, from a message to the newest loaded row, unread rows after the read
+marker, or a thread's root and loaded replies. It never paginates, searches or
+reads another room. The entry points exist only when the summarization
+capability is ready (master switch, runtime present, model installed), and
+every surface says Experimental.
+
+Caps: at most 2000 rows scanned, 200 included messages, 1500 characters per
+message and 12 000 characters total. Over a cap the oldest included messages
+are dropped and counted. Coverage counts undecryptable, redacted, not-sent,
+state/virtual and call rows, which are never sent to the engine; captionless
+media becomes a placeholder and a poll becomes its question. Missing history
+is counted, not hidden: a scope starting at the oldest loaded row without
+knowing the room start, and Unread without a loaded read marker, say so.
+
+The prompt is fixed instructions followed by a delimited data block; delimiter
+sequences, `[mN]` tokens, control characters and newlines inside message text
+and speaker names are neutralised and speakers capped. The prompt is not a
+safety boundary.
+
+Citation validation is structural: only contract lines survive, references
+must be in the request's source map, duplicates are removed, claims are capped,
+and uncited statements are dropped and counted. At navigation time the target
+is re-checked against the result's source set and redaction. Output is plain
+text: URLs are not links, and the only navigation is a citation chip to its own
+source event. Nothing is inserted into the composer, sent, reacted, redacted or
+marked read; a citation click is ordinary navigation.
+
+Redaction of a source discards the result; an edit marks it stale. Either
+cancels a running job. A summary is memory only: never written to disk,
+settings, caches or the search index, and logs carry scope kind, counts,
+durations and error category only. Model choice lives in Settings -> Labs ->
+Local AI; summaries make no network request, inference runs in the separate
+runtime process.

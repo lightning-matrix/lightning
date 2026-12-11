@@ -110,6 +110,10 @@ Item {
         && root.eventIdForActions() !== ""
         && !root.isGallery
     readonly property real selectionGutterWidth: 26
+    readonly property real selectionInset:
+        root.selectionMode && root.rowSelectable ? root.selectionGutterWidth : 0
+    readonly property real threadTagRailWidth: threadTagLoader.active
+        ? threadTagLoader.width + AppTheme.spacingXS * 2 : 0
     readonly property bool rtl: LayoutMirroring.enabled
     readonly property var messageRangeIds:
         root.timelineView && root.timelineView.messageRangeIds
@@ -1057,7 +1061,8 @@ Item {
         root.timelineView.openSenderProfile({
             userId: userId,
             displayName: model.senderDisplayName || "",
-            avatarUrl: model.senderAvatarMxc || ""
+            avatarUrl: model.senderAvatarMxc || "",
+            eventId: model.eventId || ""
         }, anchor || root.pointerAnchor())
     }
     function pointerAnchor() {
@@ -1492,7 +1497,7 @@ Item {
             ownBubble: root.bubbleMode && model.isOwn === true
             contentItems: root.bubbleMode ? [bubble] : bubbleContent.children
             collisionItems: {
-                var items = [metaRowLoader, previewLoader]
+                var items = [metaRowLoader, previewLoader, threadTagLoader]
                 var chips = reactionsLoader.item
                             ? reactionsLoader.item.children : []
                 for (var i = 0; i < chips.length; ++i)
@@ -1902,6 +1907,7 @@ Item {
         acceptedButtons: Qt.LeftButton
         function inOwnedBand(pos) {
             var skip = [bubble, avatarSlot.visible ? avatarSlot : null,
+                        threadTagLoader.visible ? threadTagLoader : null,
                         receiptStripLoader.row,
                         messageActionBarLoader.visible
                             ? messageActionBarLoader : null]
@@ -1943,7 +1949,9 @@ Item {
                  && !root.isThreadKeyWait
         y: root.messageTopSpacing
         x: root.selectionMode && root.rowSelectable ? root.selectionGutterWidth : 0
-        width: parent.width - x
+        // The tag rail reserves width rather than height, mirrored in RTL.
+        width: Math.max(0, parent.width - x - root.threadTagRailWidth)
+        transform: Translate { x: root.rtl ? root.threadTagRailWidth : 0 }
         spacing: 2
         z: 1
 
@@ -2237,68 +2245,6 @@ Item {
                             font.pixelSize: AppTheme.scaled(10)
                             Accessible.name: qsTr("Sent at %1").arg(text)
                         }
-                        }
-                    }
-
-                    Loader {
-                        id: threadTagLoader
-                        objectName: "threadTagLoader"
-                        active: root.threadInline && root.rowThreadId !== ""
-                                && model.redacted !== true
-                        visible: active
-                        Layout.fillWidth: false
-                        Layout.maximumWidth: root.contentInnerCap
-                        sourceComponent: AbstractButton {
-                            id: threadTag
-                            objectName: "threadTag"
-                            readonly property bool narrowed:
-                                (root.timelineModel.threadFilterRootId || "")
-                                === root.rowThreadId
-                            readonly property color ink:
-                                AppTheme.userColor(root.rowThreadId)
-                            enabled: root.rowActionsEnabled
-                            focusPolicy: Qt.NoFocus
-                            hoverEnabled: true
-                            padding: 0
-                            leftPadding: AppTheme.spacingXS
-                            rightPadding: AppTheme.spacingS
-                            implicitHeight: AppTheme.scaled(18)
-                            Accessible.name: text
-                            text: narrowed ? qsTr("Back to the room")
-                                           : qsTr("Open this thread")
-                            ToolTip.text: text
-                            ToolTip.visible: hovered
-                            ToolTip.delay: 500
-                            background: Rectangle {
-                                radius: height / 2
-                                color: threadTag.hovered
-                                       ? Qt.alpha(threadTag.ink, 0.22)
-                                       : Qt.alpha(threadTag.ink, 0.12)
-                            }
-                            contentItem: Row {
-                                spacing: AppTheme.spacingXS
-                                Icon {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    name: threadTag.narrowed ? "close" : "forum"
-                                    size: 12
-                                    color: threadTag.ink
-                                }
-                                Label {
-                                    objectName: "threadTagLabel"
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: (model.threadRootId || "").length > 0
-                                          ? qsTr("in thread") : qsTr("thread")
-                                    color: threadTag.ink
-                                    font.pixelSize: AppTheme.textMicro
-                                    font.strikeout: threadTag.narrowed
-                                }
-                            }
-                            onClicked: {
-                                if (narrowed)
-                                    root.timelineModel.threadFilterRootId = ""
-                                else
-                                    root.showThread(root.rowThreadId)
-                            }
                         }
                     }
 
@@ -2652,9 +2598,8 @@ Item {
                                       ? AppTheme.scaled(root.compactMode
                                                         || root.inThreadPanel ? 48 : 60)
                                       : AppTheme.scaled(
-                                            bodyLoader.isMediaCaption ? 12
-                                            : root.compactMode || root.inThreadPanel
-                                              ? 13 : 14),
+                                            root.compactMode || root.inThreadPanel
+                                            ? 13 : 14),
                                   model.redacted || model.undecryptable === true
                                   || root.isEmoteRow)
                         sourceComponent: TextEdit {
@@ -2825,9 +2770,8 @@ Item {
                                                    : AppTheme.otherBubbleText
                                             font.family: AppTheme.uiFont
                                             font.pixelSize: AppTheme.scaled(
-                                                root.mediaCaptionBody ? 12
-                                                : root.compactMode
-                                                  || root.inThreadPanel
+                                                root.compactMode
+                                                || root.inThreadPanel
                                                 ? 13 : 14)
                                             wrapMode: Text.Wrap
                                             readOnly: true
@@ -3944,6 +3888,96 @@ Item {
     }
 
     Loader {
+        id: threadTagLoader
+        objectName: "threadTagLoader"
+        active: root.threadInline && root.rowThreadId !== ""
+                && model.redacted !== true && root.presentableRow
+        visible: active && layout.visible && height > 0
+        readonly property real iconSize: AppTheme.scaled(13)
+        readonly property real iconOnlyWidth: iconSize + AppTheme.spacingXS * 2
+        readonly property real labelWidthCap: Math.min(AppTheme.scaled(112),
+            (root.width - root.selectionInset) / 4)
+        width: !active ? 0
+               : item && item.implicitWidth <= labelWidthCap
+                 ? item.implicitWidth : iconOnlyWidth
+        height: !active ? 0 : Math.max(0, Math.min(AppTheme.scaled(18),
+            Math.max(avatarSlot.implicitHeight, bubble.implicitHeight) - root.bubblePad,
+            root.height - y))
+        x: root.rtl ? root.selectionInset + AppTheme.spacingXS
+                    : root.width - width - AppTheme.spacingXS
+        y: layout.y + bubbleRow.y + root.bubblePad
+        z: 3
+        sourceComponent: AbstractButton {
+            id: threadTag
+            objectName: "threadTag"
+            readonly property bool narrowed:
+                (root.timelineModel.threadFilterRootId || "") === root.rowThreadId
+            readonly property color ink: AppTheme.userColor(root.rowThreadId)
+            readonly property color foreground:
+                AppTheme.contrastRatio(ink, "black") >= AppTheme.contrastRatio(ink, "white")
+                ? "black" : "white"
+            enabled: root.rowActionsEnabled
+            focusPolicy: Qt.NoFocus
+            hoverEnabled: true
+            padding: 0
+            leftPadding: AppTheme.spacingXS
+            rightPadding: AppTheme.spacingXS
+            implicitWidth: threadTagLoader.iconOnlyWidth + AppTheme.spacingXS
+                           + tagLabel.implicitWidth
+            implicitHeight: AppTheme.scaled(18)
+            Accessible.name: text
+            text: narrowed ? qsTr("Back to the room") : qsTr("Open this thread")
+            ToolTip.text: text
+            ToolTip.visible: hovered
+            ToolTip.delay: 500
+            background: Rectangle {
+                radius: height / 2
+                color: threadTag.ink
+                border.width: threadTag.hovered ? 1 : 0
+                border.color: threadTag.foreground
+            }
+            contentItem: Item {
+                Row {
+                    anchors.centerIn: parent
+                    width: Math.min(implicitWidth, parent.width)
+                    spacing: AppTheme.spacingXS
+                    Icon {
+                        objectName: "threadTagIcon"
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: threadTag.narrowed ? "close" : "forum"
+                        size: Math.max(1, Math.min(threadTagLoader.iconSize,
+                                                   Math.floor(threadTag.height - 2)))
+                        width: size
+                        height: size
+                        color: threadTag.foreground
+                    }
+                    Label {
+                        id: tagLabel
+                        objectName: "threadTagLabel"
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: threadTag.width + 0.01 >= threadTag.implicitWidth
+                                 && threadTag.height >= implicitHeight
+                        text: (model.threadRootId || "").length > 0
+                              ? qsTr("in thread")
+                              : model.threadReplyCount > 0
+                                ? qsTr("thread (%1)").arg(model.threadReplyCount)
+                                : qsTr("thread")
+                        color: threadTag.foreground
+                        font.pixelSize: AppTheme.textMicro
+                        font.strikeout: threadTag.narrowed
+                    }
+                }
+            }
+            onClicked: {
+                if (narrowed)
+                    root.timelineModel.threadFilterRootId = ""
+                else
+                    root.showThread(root.rowThreadId)
+            }
+        }
+    }
+
+    Loader {
         id: receiptStripLoader
         readonly property Item row: item ? item.row : null
         readonly property real rowWidth: row ? row.width : 0
@@ -3956,7 +3990,7 @@ Item {
         visible: active
         opacity: root.revealOpacity(root.receiptsMode)
         enabled: opacity > 0
-        x: layout.x
+        x: layout.x + (root.rtl ? root.threadTagRailWidth : 0)
         width: layout.width
         y: root.ownBubbleReceiptFooter
            ? layout.y + bubbleRow.y
@@ -4458,6 +4492,27 @@ Item {
         root.copyToClipboard(root.timelineModel.plainTextForMessages(
             root.messageIdsForCopy(fromKeyboard), app.settings.clockTimeFormat))
     }
+    function summarizeSelection() {
+        var ids = root.inDragSelection ? root.timelineView.dragSelection.ids
+                : root.inMessageRange ? root.messageRangeIds : []
+        if (ids.length === 0)
+            return
+        var roomId = root.timelineModel.realRoomIdForEvent(root.menuEventId || "")
+        if (roomId === "")
+            return
+        app.summaries.summarizeSelection(
+            roomId, ids, root.inThreadPanel ? (pane.thread.rootEventId || "") : "")
+    }
+    function summarizeFromHere() {
+        if (root.menuEventId === "")
+            return
+        var roomId = root.timelineModel.realRoomIdForEvent(root.menuEventId)
+        if (roomId === "")
+            return
+        app.summaries.summarizeFrom(
+            roomId, root.menuEventId,
+            root.inThreadPanel ? (pane.thread.rootEventId || "") : "")
+    }
     function copyMessageLink() {
         if (root.menuEventId !== "")
             root.copyToClipboard(
@@ -4723,7 +4778,8 @@ Item {
             dialogShortcuts: app.appLock.locked ? null : app.shortcuts
             ownsLocalShortcut: (event) => {
                 const key = app.shortcuts.sequenceFromKeyEvent(event.key, event.modifiers)
-                return key !== "" && Object.values(moreMenu.menuKeys).includes(key)
+                return key !== "" && moreMenu.localShortcuts.some(shortcut =>
+                    shortcut.enabled && shortcut.sequence === key)
             }
             menuWidth: AppTheme.menuWidthMessage
             contextLabel: qsTr("Message · %1 · %2")
@@ -4761,6 +4817,14 @@ Item {
                     forward: app.shortcuts.sequenceFor("menu.forward")
                 }
             }
+            readonly property var localShortcuts: [
+                replyShortcut, replyInThreadShortcut, editShortcut, saveShortcut,
+                copyTextShortcut, copyMessagesShortcut, copyImageShortcut, copyUserIdShortcut,
+                viewDetailsShortcut, viewSourceShortcut, forwardShortcut
+            ]
+            function itemAvailable(item) {
+                return item.visible && item.enabled
+            }
             function runItem(item) {
                 if (item.visible && item.enabled) {
                     item.triggered()
@@ -4768,70 +4832,83 @@ Item {
                 }
             }
             Shortcut {
+                id: replyShortcut
                 sequence: moreMenu.menuKeys.reply
-                enabled: moreMenu.opened && !app.appLock.locked
+                enabled: moreMenu.opened && !app.appLock.locked && moreMenu.itemAvailable(replyMenuItem)
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(replyMenuItem)
             }
             Shortcut {
+                id: replyInThreadShortcut
                 sequence: moreMenu.menuKeys.replyInThread
-                enabled: moreMenu.opened && !app.appLock.locked
+                enabled: moreMenu.opened && !app.appLock.locked && moreMenu.itemAvailable(replyInThreadMenuItem)
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(replyInThreadMenuItem)
             }
             Shortcut {
+                id: editShortcut
                 sequence: moreMenu.menuKeys.edit
-                enabled: moreMenu.opened && !app.appLock.locked
+                enabled: moreMenu.opened && !app.appLock.locked && moreMenu.itemAvailable(editMenuItem)
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(editMenuItem)
             }
             Shortcut {
+                id: saveShortcut
                 sequence: moreMenu.menuKeys.save
-                enabled: moreMenu.opened && !app.appLock.locked
+                enabled: moreMenu.opened && !app.appLock.locked && moreMenu.itemAvailable(saveMenuItem)
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(saveMenuItem)
             }
             Shortcut {
+                id: copyTextShortcut
                 sequence: moreMenu.menuKeys.copyText
                 enabled: moreMenu.opened && !app.appLock.locked
+                         && moreMenu.itemAvailable(copySelectionMenuItem.visible
+                                                   ? copySelectionMenuItem : copyTextMenuItem)
                 context: Qt.ApplicationShortcut
                 onActivated: copySelectionMenuItem.visible
                              ? moreMenu.runItem(copySelectionMenuItem)
                              : moreMenu.runItem(copyTextMenuItem)
             }
             Shortcut {
+                id: copyMessagesShortcut
                 sequence: moreMenu.menuKeys.copyMessages
-                enabled: moreMenu.opened && !app.appLock.locked
+                enabled: moreMenu.opened && !app.appLock.locked && moreMenu.itemAvailable(copyMessagesMenuItem)
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(copyMessagesMenuItem)
             }
             Shortcut {
+                id: copyImageShortcut
                 sequence: moreMenu.menuKeys.copyImage
-                enabled: moreMenu.opened && !app.appLock.locked
+                enabled: moreMenu.opened && !app.appLock.locked && moreMenu.itemAvailable(copyImageMenuItem)
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(copyImageMenuItem)
             }
             Shortcut {
+                id: copyUserIdShortcut
                 sequence: moreMenu.menuKeys.copyUserId
-                enabled: moreMenu.opened && !app.appLock.locked
+                enabled: moreMenu.opened && !app.appLock.locked && moreMenu.itemAvailable(copyUserIdMenuItem)
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(copyUserIdMenuItem)
             }
             Shortcut {
+                id: viewDetailsShortcut
                 sequence: moreMenu.menuKeys.viewDetails
-                enabled: moreMenu.opened && !app.appLock.locked
+                enabled: moreMenu.opened && !app.appLock.locked && moreMenu.itemAvailable(viewDetailsMenuItem)
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(viewDetailsMenuItem)
             }
             Shortcut {
+                id: viewSourceShortcut
                 sequence: moreMenu.menuKeys.viewSource
-                enabled: moreMenu.opened && !app.appLock.locked
+                enabled: moreMenu.opened && !app.appLock.locked && moreMenu.itemAvailable(viewSourceMenuItem)
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(viewSourceMenuItem)
             }
             Shortcut {
+                id: forwardShortcut
                 sequence: moreMenu.menuKeys.forward
-                enabled: moreMenu.opened && !app.appLock.locked
+                enabled: moreMenu.opened && !app.appLock.locked && moreMenu.itemAvailable(forwardMenuItem)
                 context: Qt.ApplicationShortcut
                 onActivated: moreMenu.runItem(forwardMenuItem)
             }
@@ -5127,6 +5204,27 @@ Item {
                 visible: root.inMessageRange || root.inDragSelection
                 enabled: visible
                 onTriggered: root.copyMessages()
+            }
+            AppMenuItem {
+                id: summarizeSelectionMenuItem
+                objectName: "summarizeSelectionMenuItem"
+                iconName: "description"
+                text: qsTr("Summarize selected messages… (experimental)")
+                visible: !!app.summaries && app.summaries.available
+                         && (root.inMessageRange || root.inDragSelection)
+                enabled: visible
+                onTriggered: root.summarizeSelection()
+            }
+            AppMenuItem {
+                id: summarizeFromHereMenuItem
+                objectName: "summarizeFromHereMenuItem"
+                iconName: "description"
+                text: qsTr("Summarize from here… (experimental)")
+                visible: !!app.summaries && app.summaries.available
+                         && root.menuEventId !== ""
+                         && model.redacted !== true && model.isVirtual !== true
+                enabled: visible
+                onTriggered: root.summarizeFromHere()
             }
             AppMenuItem {
                 iconName: "link"
@@ -6896,6 +6994,10 @@ Item {
                 }
             }
 
+            // Decoded bytes over the preview budget never load; Open still saves them.
+            readonly property bool tooLargeToPreview: !bridgeFailed
+                && img.status === Image.Error && bridgeSource.length > 0
+                && app.mediaBridge.cachedImageTooLarge(bridgeSource)
             readonly property string resolvedSource:
                 usesBridge ? bridgeSource
                            : root.isSvgImage ? ""
@@ -7161,12 +7263,15 @@ Item {
                 width: parent.width - 12
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
                 text: imageBox.bridgeFailed
                       ? (imageBox.retrySeconds > 0
                          ? qsTr("Media server unreachable — retrying in %1 min")
                                .arg(Math.max(1, Math.ceil(imageBox.retrySeconds / 60)))
                          : qsTr("Image failed to load — click to retry"))
-                      : qsTr("Image unavailable")
+                      : imageBox.tooLargeToPreview
+                        ? qsTr("Image too large to preview — open it to view or save")
+                        : qsTr("Image unavailable")
                 color: AppTheme.textMuted
                 font.pixelSize: AppTheme.textMeta
                 visible: !root.mediaHidden

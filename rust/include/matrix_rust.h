@@ -22,6 +22,20 @@ char *mx_rust_backend_name(void);
 char *mx_rust_status_string(void);
 char *mx_rust_version(void);
 
+/* Passphrase vault document (age scrypt). Both take the recorded account
+ * binding and the provider identity the document must match. read/replace
+ * answers {"ok":true,"secrets":{…}} / {"ok":true}, or "error: <category>"
+ * (no path, passphrase, token or key). Free every result with
+ * mx_rust_free_cstring. The secrets JSON is a secret: never log it. */
+char *mx_rust_passphrase_vault_open(
+    const char *path, const char *passphrase, const char *record_id,
+    const char *homeserver, const char *user_id, const char *device_id,
+    const char *provider_identity);
+char *mx_rust_passphrase_vault_write(
+    const char *path, const char *passphrase, const char *record_id,
+    const char *homeserver, const char *user_id, const char *device_id,
+    const char *provider_identity, const char *secrets);
+
 /* Before creating any clients: the caller owns the OS lock covering all of
  * its profile's account stores and retains it until actual process exit.
  * Allows SDK SingleProcess store locks. Do not call on an unguarded startup. */
@@ -1869,6 +1883,9 @@ char *mx_rust_upgrade_room(void *client,
  * answers on scheduled_update_result {op_id, delay_id, action, ok,
  * category}. */
 char *mx_rust_probe_delayed_events(void *client);
+/* Which report endpoints the server advertises; answers on report_support
+ * {lifecycle, room, user}. Never sends a report. */
+char *mx_rust_probe_report_support(void *client);
 char *mx_rust_schedule_message(void *client,
                                const char *room_id,
                                const char *body,
@@ -2049,6 +2066,20 @@ char *mx_rust_media_history_page(void *client,
                                  unsigned long long op_id);
 
 /* ---------------------------------------------------------------------------
+   ROOM MEDIA HISTORY RETRY. Same walk and answers as
+   `mx_rust_media_history_page`, plus `replay_op`: when non-zero it names the
+   page request whose start this call repeats, so a retry cannot skip a page
+   whose first answer the caller stopped waiting for. An unmatched ticket is
+   refused with an error string and moves nothing.
+*/
+char *mx_rust_media_history_replay(void *client,
+                                   const char *room_id,
+                                   unsigned int limit,
+                                   int restart,
+                                   unsigned long long replay_op,
+                                   unsigned long long op_id);
+
+/* ---------------------------------------------------------------------------
    ROOM EXPORT HISTORY WALK. See rust/src/roomexport.rs.
 
    Walks a room's history backwards from the live edge, independently of the
@@ -2220,7 +2251,8 @@ char *mx_rust_cancel_knock(void *client,
                            const char *room_id,
                            unsigned long long op_id);
 /* v0.7.x ignored users + reporting (SDK account-data / reporting APIs).
- * Results: ignore_user_result / ignored_users_list / report_message_result;
+ * Results: ignore_user_result / ignored_users_list / report_message_result /
+ * report_room_result / report_user_result;
  * remote (and local) list changes push ignored_users_changed from sync. */
 char *mx_rust_set_user_ignored(void *client,
                                const char *user_id,
@@ -2251,6 +2283,14 @@ char *mx_rust_report_message(void *client,
                              const char *event_id,
                              const char *reason,
                              unsigned long long op_id);
+char *mx_rust_report_room(void *client,
+                          const char *room_id,
+                          const char *reason,
+                          unsigned long long op_id);
+char *mx_rust_report_user(void *client,
+                          const char *user_id,
+                          const char *reason,
+                          unsigned long long op_id);
 /* 2026-08-18 voice-call signaling pipes (MSC2746 m.call.* v1 + the
  * m.rtc.notification/decline lane). Signaling only — no media stack exists;
  * SDP parameters are opaque required inputs and NEVER appear in poll

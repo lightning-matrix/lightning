@@ -1652,6 +1652,15 @@ artifact-provided case.
   The tiles re-read it on `participantsRevision`, which moves on every
   participant update, not only when the count changes.
 
+### Interoperability evidence
+
+The receive path is covered by unit and loopback tests (`ReceiveVideoCodecsTest`,
+`SfuMediaEngineTest`) and by the package capability matrix above. A real
+encrypted VP9 sender has not been connected to a packaged receiver from this
+revision: single-layer receive, SVC/multi-layer, packet-loss keyframe recovery
+and join/leave beside an AV1-only track are **NOT TESTED** (2026-12-09,
+`docs/live-validation.md`). Receive-only work is not VP9 send support.
+
 ### AV1 decision record
 
 The reference sender is livekit-client v2.22.3 (tagged; 2.22.0 remains the

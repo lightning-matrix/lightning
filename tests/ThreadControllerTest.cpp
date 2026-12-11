@@ -1195,6 +1195,181 @@ private Q_SLOTS:
         QVERIFY(controller.threadList().isEmpty());
     }
 
+    void composerThreadListSharesSubscriptionWithoutOpeningPanel()
+    {
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        ThreadController controller;
+        controller.setClient(&client);
+        controller.handleCurrentRoomChanged(kGeneral);
+        controller.requestComposerList(kGeneral);
+        QTRY_VERIFY(!controller.listLoading());
+        QVERIFY(!controller.listOpen());
+        QCOMPARE(controller.threadList().size(), 1);
+        QVERIFY(!controller.active());
+
+        controller.openList(kGeneral);
+        QVERIFY(controller.listOpen());
+        controller.closeList();
+        QVERIFY(!controller.listOpen());
+        QCOMPARE(controller.threadList().size(), 1);
+        const QString secondRoot = client.timeline(kGeneral).first().eventId;
+        client.sendThreadReply(kGeneral, secondRoot, QStringLiteral("fresh thread"));
+        QTRY_COMPARE(controller.threadList().size(), 2);
+        QCOMPARE(controller.threadList().first().toMap()
+                     .value(QStringLiteral("rootEventId")).toString(), secondRoot);
+
+        const QVariantList stale = controller.threadList();
+        controller.handleCurrentRoomChanged(kDm);
+        QVERIFY(!controller.listOpen());
+        QVERIFY(controller.threadList().isEmpty());
+        Q_EMIT client.threadListUpdated(kGeneral, stale, true, false);
+        QVERIFY(controller.threadList().isEmpty());
+
+        controller.handleCurrentRoomChanged(kGeneral);
+        controller.requestComposerList(kGeneral);
+        QTRY_COMPARE(controller.threadList().size(), 2);
+        controller.openList(kGeneral);
+        controller.closeComposerList();
+        QVERIFY(controller.listOpen());
+        QCOMPARE(controller.threadList().size(), 2);
+        controller.closeList();
+        QVERIFY(controller.threadList().isEmpty());
+    }
+
+    void composerListReopensAfterTheClientServesAnotherRoom()
+    {
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        ThreadController controller;
+        controller.setClient(&client);
+        controller.handleCurrentRoomChanged(kGeneral);
+        controller.requestComposerList(kGeneral);
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.listLoading(), kSignalTimeoutMs);
+        QCOMPARE(controller.threadList().size(), 1);
+
+        // Another pane moves the client's single list to its own room.
+        client.openThreadList(kDm);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.listFailed(), kSignalTimeoutMs);
+        QVERIFY(controller.threadList().isEmpty());
+
+        // The local room alone must not short-circuit the re-request: with the
+        // client back on this room, a new reply reaches the list again.
+        controller.requestComposerList(kGeneral);
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.listFailed(), kSignalTimeoutMs);
+        const QString root = client.timeline(kGeneral).first().eventId;
+        client.sendThreadReply(kGeneral, root, QStringLiteral("fresh thread"));
+        QTRY_COMPARE_WITH_TIMEOUT(controller.threadList().size(), 2,
+                                  kSignalTimeoutMs);
+
+        // A client-side close displaces the controller just the same.
+        client.closeThreadList();
+        QTRY_VERIFY_WITH_TIMEOUT(controller.listFailed(), kSignalTimeoutMs);
+        controller.requestComposerList(kGeneral);
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.listFailed(), kSignalTimeoutMs);
+        client.sendThreadReply(kGeneral, root, QStringLiteral("after close"));
+        QTRY_COMPARE_WITH_TIMEOUT(controller.threadList().size(), 2,
+                                  kSignalTimeoutMs);
+    }
+
+    void composerListsReopenAcrossPanesWithoutClosingAnotherRoomsList()
+    {
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        ThreadController general;
+        ThreadController dm;
+        general.setClient(&client);
+        dm.setClient(&client);
+        general.handleCurrentRoomChanged(kGeneral);
+        dm.handleCurrentRoomChanged(kDm);
+
+        general.requestComposerList(kGeneral);
+        QTRY_VERIFY_WITH_TIMEOUT(!general.listLoading(), kSignalTimeoutMs);
+        QCOMPARE(general.threadList().size(), 1);
+
+        dm.requestComposerList(kDm);
+        QTRY_VERIFY_WITH_TIMEOUT(!dm.listLoading(), kSignalTimeoutMs);
+        QTRY_VERIFY_WITH_TIMEOUT(general.listFailed(), kSignalTimeoutMs);
+        QVERIFY(general.threadList().isEmpty());
+
+        general.requestComposerList(kGeneral);
+        QTRY_VERIFY_WITH_TIMEOUT(!general.listFailed(), kSignalTimeoutMs);
+        QTRY_VERIFY_WITH_TIMEOUT(dm.listFailed(), kSignalTimeoutMs);
+        const QString generalRoot = client.timeline(kGeneral).first().eventId;
+        client.sendThreadReply(kGeneral, generalRoot,
+                               QStringLiteral("fresh general thread"));
+        QTRY_COMPARE_WITH_TIMEOUT(general.threadList().size(), 2,
+                                  kSignalTimeoutMs);
+
+        dm.requestComposerList(kDm);
+        QTRY_VERIFY_WITH_TIMEOUT(!dm.listFailed(), kSignalTimeoutMs);
+        QStringList dmRoots;
+        for (const auto &event : client.timeline(kDm))
+            dmRoots.append(event.eventId);
+        QVERIFY(dmRoots.size() >= 2);
+        client.sendThreadReply(kDm, dmRoots.first(), QStringLiteral("dm one"));
+        QTRY_COMPARE_WITH_TIMEOUT(dm.threadList().size(), 1, kSignalTimeoutMs);
+
+        // The first pane holds a stale room record, not the live client one:
+        // closing it must leave the second pane's list alone.
+        general.closeComposerList();
+        QVERIFY(!dm.listFailed());
+        client.sendThreadReply(kDm, dmRoots.last(), QStringLiteral("dm two"));
+        QTRY_COMPARE_WITH_TIMEOUT(dm.threadList().size(), 2, kSignalTimeoutMs);
+    }
+
+    void readingAThreadClearsItsDotWithoutThePanelOpen()
+    {
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        ThreadController controller;
+        controller.setClient(&client);
+        controller.handleCurrentRoomChanged(kGeneral);
+        controller.requestComposerList(kGeneral);
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.listLoading(), kSignalTimeoutMs);
+        QVERIFY(!controller.listOpen());
+
+        const QString rootId = firstThreadRootId(client, kGeneral);
+        QVERIFY(!rootId.isEmpty());
+        const auto events = client.timeline(kGeneral);
+        int rootRow = -1;
+        for (int i = 0; i < events.size(); ++i) {
+            if (events.at(i).eventId == rootId)
+                rootRow = i;
+        }
+        QVERIFY(rootRow >= 0);
+        TimelineEvent root = events.at(rootRow);
+        root.isThreadRoot = true;
+        root.threadUnread = true;
+        root.threadLatestTimestamp = QDateTime::currentDateTimeUtc().addSecs(-3600);
+        client.changeEventAtForTest(kGeneral, rootRow, root);
+        QVariantMap entry;
+        entry.insert(QStringLiteral("rootEventId"), rootId);
+        entry.insert(QStringLiteral("rootTimestamp"), root.timestamp);
+        entry.insert(QStringLiteral("latestTimestamp"), root.threadLatestTimestamp);
+        Q_EMIT client.threadListUpdated(kGeneral, {entry}, true, false);
+        const auto unread = [&controller, &rootId] {
+            for (const QVariant &e : controller.threadList()) {
+                const QVariantMap map = e.toMap();
+                if (map.value(QStringLiteral("rootEventId")).toString() == rootId)
+                    return map.value(QStringLiteral("unread")).toBool();
+            }
+            return false;
+        };
+        QVERIFY(unread());
+
+        controller.openThread(kGeneral, rootId);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.state(), ThreadController::Ready,
+                                  kSignalTimeoutMs);
+        controller.setViewerAtLatest(true);
+        controller.markRead();
+        QTRY_VERIFY_WITH_TIMEOUT(client.markThreadReadCallsForTest() >= 1,
+                                 kSignalTimeoutMs);
+        // No Threads panel is open; the composer's shared list still refreshes.
+        QTRY_VERIFY_WITH_TIMEOUT(!unread(), kSignalTimeoutMs);
+        QVERIFY(!controller.listOpen());
+    }
+
     void markReadDeduplicatesPerLatestReply()
     {
         MockMatrixClient client;

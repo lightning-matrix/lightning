@@ -102,6 +102,7 @@ pub struct LocalChange {
     pub heads: Vec<ChangeHash>,
 }
 
+#[derive(Clone)]
 pub struct DocumentEngine {
     doc: AutoCommit,
     text: ObjId,
@@ -244,6 +245,9 @@ impl DocumentEngine {
         if self.state == EngineState::Conflicted {
             return Err(RejectReason::Conflicted);
         }
+        if heads.iter().any(|head| !self.applied.contains(head)) {
+            return Err(RejectReason::UnknownHead);
+        }
         self.doc
             .text_at(&self.text, heads)
             .map_err(|_| RejectReason::UnknownHead)
@@ -276,33 +280,81 @@ impl DocumentEngine {
         if self.state == EngineState::Conflicted {
             return IngestOutcome::Conflicted;
         }
-        if bytes.len() > self.limits.max_change_bytes {
-            return IngestOutcome::Rejected(RejectReason::LimitExceeded(LimitKind::ChangeBytes));
-        }
-        let change = match Change::from_bytes(bytes.to_vec()) {
+        let change = match self.decode_change(bytes, authenticated_actor) {
             Ok(change) => change,
-            Err(_) => return IngestOutcome::Rejected(RejectReason::Malformed),
+            Err(reason) => return IngestOutcome::Rejected(reason),
         };
-        let actor = change.actor_id().clone();
-        if &actor != authenticated_actor {
-            return IngestOutcome::Rejected(RejectReason::ActorMismatch);
+        self.ingest_change(change)
+    }
+
+    pub(crate) fn ingest_batch<'a>(
+        &mut self,
+        changes: impl IntoIterator<Item = &'a [u8]>,
+        actor: &ActorId,
+    ) -> IngestOutcome {
+        if self.state == EngineState::Conflicted {
+            return IngestOutcome::Conflicted;
+        }
+        let changes = match changes
+            .into_iter()
+            .map(|bytes| self.decode_change(bytes, actor))
+            .collect::<Result<Vec<_>, _>>()
+        {
+            Ok(changes) => changes,
+            Err(reason) => return IngestOutcome::Rejected(reason),
+        };
+        let mut trial = self.clone();
+        let mut outcome = IngestOutcome::Duplicate;
+        for change in changes {
+            match trial.ingest_change(change) {
+                IngestOutcome::Rejected(reason) => return IngestOutcome::Rejected(reason),
+                IngestOutcome::Conflicted => {
+                    let conflict = trial.conflict.expect("conflict records its cause");
+                    let [first, second] = conflict.hashes;
+                    self.enter_conflict(conflict.actor, conflict.sequence, first, second);
+                    return IngestOutcome::Conflicted;
+                }
+                IngestOutcome::Applied { .. } => {
+                    outcome = IngestOutcome::Applied { heads: trial.heads.clone() };
+                }
+                pending @ IngestOutcome::Unresolved { .. }
+                    if !matches!(outcome, IngestOutcome::Applied { .. }) =>
+                {
+                    outcome = pending;
+                }
+                IngestOutcome::Unresolved { .. } | IngestOutcome::Duplicate => {}
+            }
+        }
+        *self = trial;
+        outcome
+    }
+
+    fn decode_change(&self, bytes: &[u8], actor: &ActorId) -> Result<Change, RejectReason> {
+        if bytes.len() > self.limits.max_change_bytes {
+            return Err(RejectReason::LimitExceeded(LimitKind::ChangeBytes));
+        }
+        let change = Change::from_bytes(bytes.to_vec()).map_err(|_| RejectReason::Malformed)?;
+        if change.actor_id() != actor {
+            return Err(RejectReason::ActorMismatch);
         }
         if actor.to_bytes().len() > MAX_ACTOR_BYTES {
-            return IngestOutcome::Rejected(RejectReason::Malformed);
+            return Err(RejectReason::Malformed);
         }
+        validate_change_ops(&change, &self.text_op)?;
+        Ok(change)
+    }
 
+    fn ingest_change(&mut self, change: Change) -> IngestOutcome {
         if change.raw_bytes().len() > self.limits.max_change_bytes {
             return IngestOutcome::Rejected(RejectReason::LimitExceeded(LimitKind::ChangeBytes));
         }
+        let actor = change.actor_id().clone();
         let hash = change.hash();
         let seq = change.seq();
         let key = (actor.clone(), seq);
         let existing = self.claims.get(&key).copied();
         if existing == Some(hash) {
             return IngestOutcome::Duplicate;
-        }
-        if let Err(reason) = validate_change_ops(&change, &self.text_op) {
-            return IngestOutcome::Rejected(reason);
         }
         if let Some(existing) = existing {
             self.enter_conflict(actor, seq, existing, hash);

@@ -158,6 +158,27 @@ private Q_SLOTS:
         QCOMPARE(registry->sequenceFor(QStringLiteral("app.quit")),
                  QStringLiteral("Ctrl+Q"));
     }
+    void aTwoChordEntrySequenceIsCapturedWithoutValidatingTheFirstChord()
+    {
+        row->setProperty("actionId", QStringLiteral("composer.vimInsertEscape"));
+        QVERIFY(QMetaObject::invokeMethod(row, "beginCapture"));
+        QTest::keyClick(&window, Qt::Key_J);
+        QVERIFY(row->property("capturing").toBool());
+        QCOMPARE(row->property("captureError").toString(), QString());
+        QTest::keyClick(&window, Qt::Key_K);
+        QTRY_VERIFY(!row->property("capturing").toBool());
+        QCOMPARE(row->property("captureError").toString(), QString());
+        QCOMPARE(registry->sequenceFor(QStringLiteral("composer.vimInsertEscape")),
+                 QStringLiteral("J, K"));
+
+        QVERIFY(QMetaObject::invokeMethod(row, "beginCapture"));
+        QTest::keyClick(&window, Qt::Key_J);
+        QVERIFY(row->property("capturing").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(!row->property("capturing").toBool(), 1200);
+        QCOMPARE(registry->sequenceFor(QStringLiteral("composer.vimInsertEscape")),
+                 QStringLiteral("J"));
+    }
+
     void dialogKeysCanBeCapturedWithoutAConflictWarning()
     {
         const QList<QPair<QString, Qt::Key>> actions = {

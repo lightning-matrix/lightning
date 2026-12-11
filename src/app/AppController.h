@@ -11,6 +11,7 @@
 #include "app/BulkRedactionController.h"
 #include "app/ModerationController.h"
 #include "app/NotificationTroubleshooter.h"
+#include "app/RecoveryCenter.h"
 #include "app/PushRulesController.h"
 #include "app/UiaController.h"
 #include "app/PasswordChangeController.h"
@@ -69,6 +70,7 @@
 #include "summaries/SummaryController.h"
 #endif
 
+#include <QDeadlineTimer>
 #include <QByteArray>
 #include <QElapsedTimer>
 #include <QTimer>
@@ -352,6 +354,8 @@ class AppController : public QObject
                NOTIFY liveAccountsActiveChanged)
     Q_PROPERTY(UnifiedInboxModel* unifiedInbox READ unifiedInbox
                NOTIFY liveAccountsActiveChanged)
+    Q_PROPERTY(bool matrixLinkAccountChoicePending READ matrixLinkAccountChoicePending
+               NOTIFY matrixLinkAccountChoiceChanged)
     Q_PROPERTY(AccountListModel* accountList READ accountList
                NOTIFY liveAccountsActiveChanged)
     Q_PROPERTY(int liveAccountCount READ liveAccountCount
@@ -399,6 +403,7 @@ class AppController : public QObject
     Q_PROPERTY(ModerationQueueController* moderationQueue READ moderationQueue CONSTANT)
     Q_PROPERTY(AboutController* about READ about CONSTANT)
     Q_PROPERTY(CryptoHealthModel* cryptoHealth READ cryptoHealth CONSTANT)
+    Q_PROPERTY(RecoveryCenter* recovery READ recovery CONSTANT)
     Q_PROPERTY(RecoveryCenterModel* recoveryCenter READ recoveryCenter CONSTANT)
     Q_PROPERTY(QObject* backup READ backup CONSTANT)
     Q_PROPERTY(AppLockController* appLock READ appLock CONSTANT)
@@ -689,6 +694,11 @@ public:
     { return m_paneLifecycleGeneration; }
     // Test-only: a second pane sharing the live client, settings and drafts.
     Q_INVOKABLE ConversationPane *createDetachedPaneForTest();
+    // Test-only: the mock backend keeps anchors in memory otherwise, so a
+    // restart test cannot prove the file round-trip.
+    void setAnchorPersistenceForTest(bool on);
+    bool anchorPersistenceEnabled() const
+    { return m_backend == RustBackend || m_anchorPersistenceForTest; }
     TimelineModel *timeline() const { return focusedPane()->timeline(); }
     QAbstractItemModel *timelineView() const
     { return focusedPane()->timelineView(); }
@@ -706,6 +716,7 @@ public:
     ModerationQueueController *moderationQueue() const { return m_moderationQueue.get(); }
     AboutController *about() const { return m_about.get(); }
     CryptoHealthModel *cryptoHealth() const { return m_cryptoHealth.get(); }
+    RecoveryCenter *recovery() const { return m_recovery.get(); }
     RecoveryCenterModel *recoveryCenter() const { return m_recoveryCenter.get(); }
     QObject *backup() const;
     QObject *accountPrefs() const;
@@ -797,6 +808,7 @@ public:
     void setLiveAccountsQuitBudgetMsForTest(int ms)
     { m_liveAccountsQuitBudgetMs = ms; }
     void setParkedOpenTimeoutMsForTest(int ms) { m_parkedOpenTimeoutMs = ms; }
+    void setMatrixLinkResolveBudgetMsForTest(int ms) { m_matrixLinkResolveBudgetMs = ms; }
     bool hasParkedOpenForTest() const { return m_parkedOpen.has_value(); }
     // Date-jump deadline seams; the lookup is injected so the read path is
     // exercised without a live homeserver.
@@ -941,15 +953,25 @@ public Q_SLOTS:
     bool showMain();
     void showSettings();
     void openRoom(const QString &roomId);
-    void openMatrixLink(const QString &link) { Q_EMIT matrixLinkRequested(link); }
+    void openMatrixLink(const QString &link);
     // From argv or a second launch: held until a signed-in MainScreen takes it.
     void queueExternalMatrixLink(const QString &link)
     {
         m_externalMatrixLink = link;
         Q_EMIT externalMatrixLinkQueued();
     }
-    QString takeExternalMatrixLink() { return std::exchange(m_externalMatrixLink, {}); }
+    QString takeExternalMatrixLink();
     QString userIdFromMatrixLink(const QString &link) const;
+    bool matrixLinkAccountChoicePending() const
+    { return m_pendingMatrixLink.has_value() && m_pendingMatrixLink->choosing; }
+    Q_INVOKABLE bool chooseMatrixLinkAccount(const QString &accountUserId);
+    Q_INVOKABLE void cancelMatrixLinkChoice();
+    Q_INVOKABLE bool matrixLinkCurrent(const QString &request) const;
+    Q_INVOKABLE bool resolveMatrixLink(const QString &request);
+    Q_INVOKABLE bool completeMatrixLink(const QString &request);
+    Q_INVOKABLE bool joinMatrixLink(const QString &request);
+    Q_INVOKABLE bool knockMatrixLink(const QString &request, const QString &reason);
+    Q_INVOKABLE void cancelMatrixLink(const QString &request);
 
     void openSpaceHome(const QString &spaceId);
     // Switches the Space selection and returns to the room last opened inside
@@ -983,6 +1005,8 @@ public Q_SLOTS:
                                             const QString &eventId,
                                             bool spoilerRevealed);
     Q_INVOKABLE void clearSharedPlaybackInvitation();
+    // Clears the launch focus request once QML has acted on it.
+    Q_INVOKABLE void consumeStartupComposerFocus(const QString &roomId);
 
     Q_INVOKABLE void setRoomNotificationMode(const QString &roomId, int mode);
     Q_INVOKABLE void setSpaceMuted(const QString &spaceId, bool mute);
@@ -1221,6 +1245,7 @@ Q_SIGNALS:
     void currentRoomIdChanged();
     void focusedPaneChanged();
     void composerFocusRequested(const QString &roomId);
+    void startupComposerFocusRequested(const QString &roomId);
     void loggedInChanged();
     void quietHoursActiveChanged();
     void connectionStatusChanged();
@@ -1232,7 +1257,13 @@ Q_SIGNALS:
     void errorReported(const QString &message);
     void noticeReported(const QString &message);
     void callStartRefused(const QString &message);
-    void matrixLinkRequested(const QString &link);
+    void matrixLinkRequested(const QString &link, const QString &request);
+    void matrixLinkNavigationEnded(const QString &request);
+    // No account information in the URI and more than one eligible account:
+    // the existing account switcher must choose one before anything resolves.
+    void matrixLinkAccountChoiceRequested(const QString &link,
+                                          const QStringList &accountUserIds);
+    void matrixLinkAccountChoiceChanged();
     void externalMatrixLinkQueued();
     /// Row, in the room list's own model, of the room openAdjacentRoom() opened.
     void roomCycled(int row);
@@ -1391,6 +1422,16 @@ private:
     bool claimCrossAccountOpen(const QString &accountUserId,
                                const QString &roomId, const QString &eventId,
                                const QString &threadRootId);
+    void routeMatrixLink(const QString &link, bool external);
+    void dispatchMatrixLink();
+    void clearPendingMatrixLink();
+    void beginMatrixLinkNavigation(const QString &link, const QString &accountUserId,
+                                   quint64 serial);
+    void retireMatrixLinkNavigation();
+    struct MatrixLinkTarget;
+    std::optional<MatrixLinkTarget> resolvedMatrixLinkTarget(const QString &request) const;
+    void navigateMatrixLink(const QString &request, const QString &roomId, bool isSpace);
+    QStringList matrixLinkAccounts() const;
     friend class CrossAccountOpenTest;
     void dispatchAccountAction(const ParkedOpen &action);
     void tryFireParkedOpen();
@@ -1431,7 +1472,11 @@ private:
     QString m_restoreRoomId;
     int m_restoreWindowMs = 30000;
     bool m_reopeningRestoredRoom = false;
+    bool m_restoreComposerFocus = false;
+    QString m_startupComposerFocusRoom;
     void armRestoreRoom(const QString &roomId);
+    void clearRestoreRoom();
+    void scheduleStartupComposerFocus();
     bool stepRoomHistory(bool forward);
     bool roomHistoryNavigationAllowed() const;
     QPointer<lightning::MouseNavigationFilter> m_mouseNavigation;
@@ -1616,6 +1661,35 @@ private:
         QString threadRootId;
     };
     std::optional<ClaimedOpen> m_claimedOpen;
+    struct PendingMatrixLink {
+        QString link;
+        QString userId;
+        QStringList candidates;
+        quint64 request = 0;
+        bool choosing = false;
+    };
+    std::optional<PendingMatrixLink> m_pendingMatrixLink;
+    quint64 m_matrixLinkSerial = 0;
+    quint64 m_matrixLinkSwitchAttempt = 0;
+    struct MatrixLinkTarget {
+        QString target;
+        QString roomId;
+        QString eventId;
+        QStringList via;
+        QString membership;
+        bool isSpace = false;
+    };
+    struct MatrixLinkNavigation {
+        QString request;
+        QString userId;
+        QString link;
+        quint64 generation = 0;
+        QDeadlineTimer deadline;
+        std::optional<MatrixLinkTarget> target;
+        bool navigating = false;
+    };
+    std::optional<MatrixLinkNavigation> m_matrixLinkNavigation;
+    int m_matrixLinkResolveBudgetMs = 30000;
     QSet<QString> m_liveRemovals;
     QStringList m_liveAccountsSteps;
     std::unique_ptr<MatrixClient> m_client;
@@ -1633,6 +1707,7 @@ private:
     std::unique_ptr<SpaceChannelModel> m_spaceChannels;
     std::unique_ptr<WidgetController> m_widgets;
     std::unique_ptr<QuickSwitcherModel> m_quickSwitcher;
+    bool m_anchorPersistenceForTest = false;
     // The anchor store outlives the pane: its PaginationController flushes it
     // on destruction.
     std::unique_ptr<ScrollAnchorStore> m_primaryAnchorStore;
@@ -1640,7 +1715,7 @@ private:
     std::vector<std::unique_ptr<ConversationPane>> m_testPanes;
     std::unique_ptr<PaneManager> m_panes;
     std::unique_ptr<WorkspaceController> m_workspaces;
-    ConversationPane *m_lastFocusedPane = nullptr;
+    QPointer<ConversationPane> m_lastFocusedPane;
     bool m_workspaceLoading = false;
     std::unique_ptr<DraftStore> m_draftStore;
     std::unique_ptr<class ScratchpadController> m_scratchpad;
@@ -1653,6 +1728,7 @@ private:
     std::unique_ptr<CryptoManager> m_crypto;
     std::unique_ptr<CryptoHealthModel> m_cryptoHealth;
     std::unique_ptr<class BackupController> m_backup;
+    std::unique_ptr<RecoveryCenter> m_recovery;
     std::unique_ptr<RecoveryCenterModel> m_recoveryCenter;
     std::unique_ptr<class AccountPrefsController> m_accountPrefs;
     std::unique_ptr<class ScheduledSendController> m_scheduledSends;

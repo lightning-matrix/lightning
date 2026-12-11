@@ -257,6 +257,8 @@ public:
     {
         m_defaultOpenRoomViews.removeAll(roomId);
     }
+    // Closes the sole backend timeline a single-pane window keeps open.
+    virtual void closeRoomTimeline() {}
     virtual bool openThreadView(const QString &roomId, const QString &rootEventId)
     {
         if (roomId.isEmpty() || rootEventId.isEmpty())
@@ -283,6 +285,8 @@ public:
     virtual bool supportsThreadList() const { return false; }
     virtual void openThreadList(const QString &roomId) { Q_UNUSED(roomId); }
     virtual void closeThreadList() {}
+    // The room whose thread list this client is serving, empty when none.
+    virtual QString threadListRoom() const { return {}; }
     virtual void paginateThreadList(const QString &roomId) { Q_UNUSED(roomId); }
     virtual void markThreadRead(const QString &roomId,
                                 const QString &rootEventId, quint64 opId)
@@ -991,9 +995,11 @@ public:
 
     // Typed collaborative-document and shared-playback operations. The backend
     // owns the exact event type and envelope; callers supply operation fields
-    // only. Each call returns the request id (0 when the capability is absent)
-    // and completes once through productEventFinished() with the same id and
-    // the captured document/session/view identity.
+    // only. Each call returns the request id (0 when the capability is absent).
+    // Durable document kinds may emit intermediate stages (`queued`, `saving`,
+    // `retry`) before exactly one terminal stage (`sent`, `failed`, `refused`,
+    // `indeterminate`); only the terminal settles the operation. Every emission
+    // carries the captured document/session/view identity.
     virtual bool supportsProductEvents() const { return false; }
     virtual quint64 createDocument(const QString &roomId, const QString &docUuid,
                                    const QString &title, const QString &actorNonce,
@@ -1070,8 +1076,9 @@ public:
     { Q_UNUSED(viewGeneration); }
 
     virtual quint64 requestMediaHistoryPage(const QString &roomId, int limit,
-                                            bool restart)
-    { Q_UNUSED(roomId); Q_UNUSED(limit); Q_UNUSED(restart); return 0; }
+                                            bool restart, quint64 replayOp = 0)
+    { Q_UNUSED(roomId); Q_UNUSED(limit); Q_UNUSED(restart);
+      Q_UNUSED(replayOp); return 0; }
     virtual bool supportsMediaHistory() const { return false; }
 
     virtual quint64 startRoomExport(const QString &roomId, int mode,
@@ -1092,6 +1099,7 @@ public:
     { Q_UNUSED(roomId); Q_UNUSED(mxc); return 0; }
     virtual bool supportsRoomProfiles() const { return false; }
     virtual void probeDelayedEvents() {}
+    virtual void probeReportSupport() {}
     virtual quint64 scheduleMessage(const QString &roomId, const QString &body,
                                     const QVariantMap &bodySpec,
                                     const QStringList &mentionUserIds,
@@ -1221,6 +1229,12 @@ public:
                                   const QString &eventId,
                                   const QString &reason)
     { Q_UNUSED(roomId); Q_UNUSED(eventId); Q_UNUSED(reason); return 0; }
+    virtual bool supportsRoomReporting() const { return false; }
+    virtual quint64 reportRoom(const QString &roomId, const QString &reason)
+    { Q_UNUSED(roomId); Q_UNUSED(reason); return 0; }
+    virtual bool supportsUserReporting() const { return false; }
+    virtual quint64 reportUser(const QString &userId, const QString &reason)
+    { Q_UNUSED(userId); Q_UNUSED(reason); return 0; }
     // Voice-call signaling (MSC2746 m.call.* v1 plus
     // m.rtc.notification/decline). SDP strings are opaque inputs from the media
     // backend, never logged or echoed. Non-capable backends return 0.
@@ -2154,6 +2168,11 @@ Q_SIGNALS:
     void reportMessageFinished(quint64 opId, const QString &roomId,
                                const QString &eventId, bool ok,
                                const QString &category);
+    void reportRoomFinished(quint64 opId, const QString &roomId, bool ok,
+                            const QString &category);
+    void reportUserFinished(quint64 opId, const QString &userId, bool ok,
+                            const QString &category);
+    void reportSupportChanged();
     void callSignalReceived(const CallSignal &signal);
     void callSendFinished(quint64 opId, bool ok, const QString &category,
                           const QString &callId, const QString &eventId);
@@ -2169,6 +2188,8 @@ Q_SIGNALS:
                                  const QString &category);
 
     void rtcSessionReceived(quint64 opId, const RtcSessionData &session);
+    // The accepted read ended without a session payload; release its interest.
+    void rtcSessionReadFinished(quint64 opId, bool ok, const QString &category);
     void rtcSessionChanged(const QString &roomId);
     void rtcTransportsReceived(quint64 opId, bool serverAnswered,
                                const QString &category,
@@ -2270,5 +2291,8 @@ Q_SIGNALS:
                     const QString &filename);
     void mediaFailed(quint64 opId, const QString &mediaKey, int kind,
                      const QString &category);
+    /// The worker has stopped and released this operation's staging; a
+    /// cancellation request may now settle as cancelled.
+    void operationCancelled(quint64 opId);
     void maxUploadSizeChanged();
 };

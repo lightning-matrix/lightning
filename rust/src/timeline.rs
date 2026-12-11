@@ -339,18 +339,130 @@ pub(crate) fn caption_content(caption: &str) -> Option<TextMessageEventContent> 
     (!caption.is_empty()).then(|| TextMessageEventContent::plain(caption))
 }
 
+fn room_boundary_before(c: char) -> bool {
+    !(c.is_alphanumeric()
+        || matches!(c, '@' | '_' | '-' | '.' | '/'))
+}
+
+/// A word keeps "@room" inside it; '.' and ':' only do when a domain or port
+/// follows, so "@room." ends the mention but "@room.example" does not.
+fn room_boundary_after(body: &str, at: usize) -> bool {
+    match body[at..].chars().next() {
+        None => true,
+        Some(c) if c.is_alphanumeric() || matches!(c, '_' | '-') => false,
+        Some(c) if matches!(c, '.' | ':') => body[at + c.len_utf8()..]
+            .chars()
+            .next()
+            .map_or(true, |next| !next.is_alphanumeric()),
+        Some(_) => true,
+    }
+}
+
+fn inside_markdown_code(body: &str, at: usize) -> bool {
+    let line_start = body[..at].rfind('\n').map_or(0, |i| i + 1);
+    let fences = body[..line_start]
+        .lines()
+        .filter(|line| line.trim_start().starts_with("```"))
+        .count();
+    if fences % 2 == 1 {
+        return true;
+    }
+    let mut ticks = 0;
+    let mut chars = body[line_start..at].chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            chars.next();
+            continue;
+        }
+        if c == '`' {
+            ticks += 1;
+        }
+    }
+    ticks % 2 == 1
+}
+
+fn inside_markdown_link(body: &str, at: usize) -> bool {
+    let positions: Vec<(usize, char)> = body.char_indices().collect();
+    for (idx, (pos, c)) in positions.iter().enumerate() {
+        if *c != '[' || (*pos > 0 && body[..*pos].ends_with('\\')) {
+            continue;
+        }
+        let mut j = idx + 1;
+        while j < positions.len() {
+            match positions[j].1 {
+                '\\' => j += 2,
+                ']' => break,
+                _ => j += 1,
+            }
+        }
+        if j >= positions.len() {
+            continue;
+        }
+        let close = positions[j].0;
+        let open_paren = close + 1;
+        if !body[open_paren..].starts_with('(') {
+            continue;
+        }
+        if let Some(end) = body[open_paren + 1..].find(')') {
+            let end = open_paren + 1 + end + 1;
+            if at >= *pos && at < end {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// A standalone "@room" in a body, as the room's own push rules match it:
+/// word boundaries on both sides, inside neither code nor a link.
+pub(crate) fn typed_room_mention(body: &str) -> bool {
+    const NEEDLE: &str = "@room";
+    let mut from = 0;
+    while let Some(rel) = body[from..].find(NEEDLE) {
+        let at = from + rel;
+        from = at + NEEDLE.len();
+        if let Some(c) = body[..at].chars().next_back() {
+            if !room_boundary_before(c) {
+                continue;
+            }
+        }
+        if !room_boundary_after(body, at + NEEDLE.len()) {
+            continue;
+        }
+        if inside_markdown_code(body, at) || inside_markdown_link(body, at) {
+            continue;
+        }
+        return true;
+    }
+    false
+}
+
+/// Captions carry their own mentions payload; the attachment paths have no
+/// mention id list, so the room flag is derived from the caption text.
+pub(crate) fn caption_mentions(
+    caption: &str,
+    room_mention_allowed: bool,
+) -> Mentions {
+    let mut mentions = Mentions::new();
+    if room_mention_allowed && typed_room_mention(caption) {
+        mentions.room = true;
+    }
+    mentions
+}
+
 pub(crate) fn attachment_config(
     info: Option<AttachmentInfo>,
     thumbnail: Option<Thumbnail>,
     caption: Option<String>,
     in_reply_to: Option<OwnedEventId>,
+    mentions: Mentions,
 ) -> AttachmentConfig {
     AttachmentConfig {
         txn_id: None,
         info,
         thumbnail,
         caption: caption_content(caption.as_deref().unwrap_or("")),
-        mentions: Some(Mentions::new()),
+        mentions: Some(mentions),
         in_reply_to,
     }
 }
@@ -3167,7 +3279,10 @@ impl TimelineRegistry {
         let events = Arc::clone(&self.events);
         let lane = send_lane_key(&room_id, "");
         self.spawn_ordered(runtime, lane, async move {
-            let config = attachment_config(info, thumbnail, caption, in_reply_to);
+            let allowed = crate::rooms::can_notify_room(timeline.room()).await;
+            let mentions = caption_mentions(caption.as_deref().unwrap_or(""), allowed);
+            let config =
+                attachment_config(info, thumbnail, caption, in_reply_to, mentions);
             let accepted = source
                 .send_on(&timeline, &registry.attachment_reads, mime, config)
                 .await;
@@ -3220,9 +3335,11 @@ impl TimelineRegistry {
                 return;
             }
             let transaction_id = matrix_sdk::ruma::TransactionId::new();
+            let allowed = crate::rooms::can_notify_room(&room).await;
+            let mentions = caption_mentions(caption.as_deref().unwrap_or(""), allowed);
             let mut config = matrix_sdk::attachment::AttachmentConfig::new()
                 .caption(caption_content(caption.as_deref().unwrap_or("")))
-                .mentions(Some(Mentions::new()))
+                .mentions(Some(mentions))
                 .txn_id(transaction_id.clone());
             if let Some(info) = info {
                 config = config.info(info);
@@ -3422,8 +3539,17 @@ impl TimelineRegistry {
                     .flatten()
                 }
             };
+            let room = RoomId::parse(&room_id)
+                .ok()
+                .and_then(|id| client.get_room(&id));
+            let allowed = match room {
+                Some(room) => crate::rooms::can_notify_room(&room).await,
+                None => false,
+            };
+            let mentions = caption_mentions(caption.as_deref().unwrap_or(""), allowed);
             let transaction = if let Some(timeline) = timeline {
-                let config = attachment_config(info, thumbnail, caption, in_reply_to);
+                let config =
+                    attachment_config(info, thumbnail, caption, in_reply_to, mentions);
                 source
                     .send_on(&timeline, &registry.attachment_reads, mime, config)
                     .await
@@ -9303,14 +9429,26 @@ mod tests {
     fn an_attachment_config_carries_the_reply_target() {
         let target = parse_reply_target("$target:example.org").unwrap();
         assert!(target.is_some());
-        let config = attachment_config(None, None, Some("look".to_owned()), target.clone());
+        let config = attachment_config(
+            None,
+            None,
+            Some("look".to_owned()),
+            target.clone(),
+            matrix_sdk::ruma::events::Mentions::new(),
+        );
         assert_eq!(config.in_reply_to, target);
         assert_eq!(
             config.caption.as_ref().map(|c| c.body.as_str()),
             Some("look"),
             "a caption must survive alongside the reply target"
         );
-        let plain = attachment_config(None, None, Some(String::new()), None);
+        let plain = attachment_config(
+            None,
+            None,
+            Some(String::new()),
+            None,
+            matrix_sdk::ruma::events::Mentions::new(),
+        );
         assert!(plain.in_reply_to.is_none());
         assert!(plain.caption.is_none());
     }
@@ -9320,6 +9458,42 @@ mod tests {
         let c = super::caption_content(" hi ").unwrap();
         assert_eq!((c.body.as_str(), c.formatted.is_none()), ("hi", true));
         assert!(super::caption_content("  ").is_none());
+    }
+
+    #[test]
+    fn typed_room_caption_needs_permission_and_boundaries() {
+        for (caption, allowed, expected) in [
+            ("@room bring coffee", true, true),
+            ("@room bring coffee", false, false),
+            ("x@room", true, false),
+            ("say `@room`", true, false),
+            ("[@room](https://example.org/x)", true, false),
+            ("https://example.org/@room", true, false),
+            ("@roomba", true, false),
+            ("@room.example", true, false),
+            ("@room:example.org", true, false),
+            ("```\n@room\n```", true, false),
+            ("@room.", true, true),
+            ("@room: hi", true, true),
+        ] {
+            assert_eq!(
+                super::caption_mentions(caption, allowed).room,
+                expected,
+                "{caption} allowed={allowed}"
+            );
+        }
+        let config = super::attachment_config(
+            None,
+            None,
+            Some("@room bring coffee".to_owned()),
+            None,
+            super::caption_mentions("@room bring coffee", true),
+        );
+        let mentions = config
+            .mentions
+            .expect("an attachment always carries m.mentions");
+        assert!(mentions.room, "the caption must notify the room");
+        assert!(mentions.user_ids.is_empty());
     }
 
     #[test]
@@ -9464,9 +9638,13 @@ mod tests {
             .find("\n    }\n")
             .unwrap_or_else(|| panic!("{import_def} has no end"));
         let after_import = &after[..cut];
+        let threads = after_import
+            .split("for (room_id, timeline) in threads {")
+            .nth(1)
+            .expect("retry_decryption_after_import has no thread retry loop");
         assert!(
             after_import.contains("thread_views")
-                && after_import.contains("timeline.retry_decryption("),
+                && threads.contains("timeline.retry_decryption("),
             "retry_decryption_after_import no longer retries the open thread",
         );
     }
@@ -10927,7 +11105,13 @@ mod tests {
         .unwrap();
         assert_eq!(pill["m.mentions"]["user_ids"], json!(["@max:example.org"]));
         assert_eq!(pill["m.mentions"]["room"], json!(true));
-        let config = super::attachment_config(None, None, Some("Max".to_owned()), None);
+        let config = super::attachment_config(
+            None,
+            None,
+            Some("Max".to_owned()),
+            None,
+            super::caption_mentions("Max", true),
+        );
         let caption_mentions = config.mentions.expect("an attachment always carries m.mentions");
         assert!(caption_mentions.user_ids.is_empty() && !caption_mentions.room);
     }

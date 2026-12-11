@@ -572,28 +572,32 @@ private Q_SLOTS:
             QStringLiteral("localAiSegments"));
         QVERIFY(repeater);
         QTRY_COMPARE(repeater->property("count").toInt(), 2);
-        QQuickItem *segments = nullptr;
-        QTRY_VERIFY((segments = [&]() -> QQuickItem * {
+        const auto segmentAt = [repeater](int index) -> QQuickItem * {
             QQmlExpression expression(qmlContext(repeater), repeater,
-                                      QStringLiteral("itemAt(1)"));
+                                      QStringLiteral("itemAt(%1)").arg(index));
             return expression.evaluate().value<QQuickItem *>();
-        }()));
-        QCOMPARE(accessibleName(segments, QStringLiteral("Accessible.description")),
-                 QStringLiteral("Uncertain"));
+        };
         QQuickItem *firstSegment = nullptr;
-        QTRY_VERIFY((firstSegment = [&]() -> QQuickItem * {
-            QQmlExpression expression(qmlContext(repeater), repeater,
-                                      QStringLiteral("itemAt(0)"));
-            return expression.evaluate().value<QQuickItem *>();
-        }()));
-        const QFont uncertainFont = segments->property("font").value<QFont>();
+        QQuickItem *uncertainSegment = nullptr;
+        QTRY_VERIFY((firstSegment = segmentAt(0))
+                    && (uncertainSegment = segmentAt(1)));
+        QVERIFY(firstSegment != uncertainSegment);
+        QCOMPARE(firstSegment->objectName(), QStringLiteral("localAiSegment_0"));
+        QCOMPARE(uncertainSegment->objectName(), QStringLiteral("localAiSegment_1"));
+        QCOMPARE(accessibleName(firstSegment, QStringLiteral("Accessible.description")),
+                 QString());
+        QCOMPARE(accessibleName(uncertainSegment, QStringLiteral("Accessible.description")),
+                 QStringLiteral("Uncertain"));
+        const QFont uncertainFont = uncertainSegment->property("font").value<QFont>();
         const QFont plainFont = firstSegment->property("font").value<QFont>();
         QVERIFY(uncertainFont.italic());
         QVERIFY(!plainFont.italic());
-        QVERIFY(segments->property("_ink").value<QColor>()
+        QVERIFY(uncertainSegment->property("_ink").value<QColor>()
                 != firstSegment->property("_ink").value<QColor>());
 
-        QMetaObject::invokeMethod(segments, "clicked");
+        QVERIFY(!m_controller->voicePlayback()->isCurrent(m_rowEventId));
+        QVERIFY(QMetaObject::invokeMethod(uncertainSegment, "clicked"));
+        QTRY_VERIFY(m_controller->voicePlayback()->isCurrent(m_rowEventId));
         QTRY_COMPARE(m_controller->voicePlayback()->position(), qint64(1000));
     }
 };
