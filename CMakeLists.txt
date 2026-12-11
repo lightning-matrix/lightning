@@ -7618,6 +7618,8 @@ if(BUILD_TESTING)
         target_include_directories(message-search-ffi-test PRIVATE src)
         add_test(NAME message-search-ffi COMMAND message-search-ffi-test)
         set_tests_properties(message-search-ffi PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
         # At-rest protection from the C++ side: a requested preference is not
         # proof, typed keys are delivered on the handle, and the account-store
         # inventory covers the SDK store and its siblings.
