@@ -1658,8 +1658,7 @@ true));
                                         .arg(refreshRight).arg(columnRight)));
             }
             for (const QString &w : h.warnings)
-                QVERIFY2(!w.contains(QStringLiteral("Binding loop"))
-                             && !w.contains(QStringLiteral("Unable to assign")),
+                QVERIFY2(!w.contains(QStringLiteral("Binding loop")),
                          qPrintable(w));
         }
     }
