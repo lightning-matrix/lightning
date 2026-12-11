@@ -136,3 +136,13 @@ Threat-to-test mapping (each row is owned by the named card's suite):
 | Offline viewer network/leak paths | pj-bak-18/19 model+QML tests; pj-bak-23 live protocol |
 | Wrong passphrase / unsupported version | pj-bak-13/14/20 tests; never a successful handle |
 
+
+## Evidence base
+
+Automated suites above were implemented against code tip
+`45e8767cc82a624e11b62bc7ba490ac1bda5d988` on the integration branch
+(focused CI re-runs on the landing tip are the authority for exact totals).
+Every live/platform row in this document remains NOT TESTED until its
+protocol runs: Stage A fresh-device restore, Stage B offline open, GUI
+passes and per-package resource/codec checks. No platform (Linux, Windows,
+macOS) is claimed beyond what those runs exercised.

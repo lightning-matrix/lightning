@@ -2787,6 +2787,53 @@ record when the single write begins. Entries older than seven days are pruned.
 Live behaviour (a real room walk, decrypting real encrypted media, opening the
 page in browsers): NOT TESTED.
 
+### Portable backup: recovery bundle (A) and offline archive (B)
+
+Two products with different promises, labelled apart in copy (`docs/portable-backup.md`
+is the format contract; this is the behaviour contract):
+
+- **Recovery bundle (A)** holds SDK-encrypted room keys plus optional portable
+  settings and a readable manifest — **no message text, no media**. Restore
+  signs in normally, imports keys, and history comes from the server by sync
+  and late decryption. A bundle can never make missing server history appear.
+- **Offline archive (B)** is one age-encrypted file (maintained `age` 0.12.1,
+  strict generated-entry uncompressed tar inside, no custom crypto) holding
+  the selected rooms' records as exported: JSONL per room, optional media,
+  optional settings, and a final manifest binding every entry's SHA-256 and
+  per-room coverage. It restores **nothing** into a live account and is never
+  an SDK event-cache import. The native viewer (`ArchiveViewer`, backed by an
+  ephemeral encrypted index destroyed on close) opens it offline with no
+  account, no composer/trust actions and no automatic network or autoplay;
+  included media renders only after integrity validation, missing media and
+  coverage gaps are shown, not hidden.
+
+Export (`ArchiveExportDialog`, `app.startArchiveExport`, `app.archiveExport` =
+`ArchiveExportController`) reuses the room-export walk — never a second
+history fetch — streaming pages through a bounded sink (16 MiB in flight) so
+memory does not scale with room size. Scope (rooms, range), the separate
+archive passphrase and the media budget (off by default; explicit MB budget
+when on) are immutable while running, and no fetch starts before the user
+confirms. A redaction observed for an already-emitted record aborts the
+unpublished export; one still queued is scrubbed before it is written. The
+encrypted file is staged privately beside the target and published by rename
+only after the writer finished, flushed and synced, and only with overwrite
+consent captured before the write; every pre-commit failure (cancel, account
+change, writer/flush/rename failure) leaves a prior valid file untouched and
+removes staging. One export per account and one expensive archive operation
+per process are enforced. The result states rooms/messages exported plus
+omitted/failed media and coverage completeness — "complete" means all history
+this account could retrieve within the chosen scope and limits, never all
+events ever sent. Neither file contains tokens, device private identity,
+crypto stores or authenticated URLs. A forgotten archive passphrase is
+unrecoverable, and redacting a message later cannot reach copies of an
+archive already exported; the dialog and docs say both plainly.
+
+Evidence is automated same-SHA suites (`archive` Rust codec/index tests,
+`archive-coverage`, `archive-history-sink`, `archive-media-sink`,
+`archive-export-controller`, `archive-export-qml`, `archive-model`,
+`archive-viewer-qml`); the Stage A fresh-device and Stage B live protocols
+in `docs/portable-backup.md` are NOT TESTED until run for real.
+
 ### The message box (composer) controls
 
 Left to right: attach, formatting, the text field, emoji, GIFs and stickers,
