@@ -388,7 +388,7 @@ async fn aborting_an_in_flight_send_aborts_the_request() {
     queue.set_enabled(true);
     server
         .mock_room_send()
-        .ok_with_delay(event_id!("$slow"), Duration::from_millis(1500))
+        .ok_with_delay(event_id!("$slow"), Duration::from_secs(10))
         .mount()
         .await;
     server

@@ -1676,7 +1676,7 @@ mod tests {
         let (client, room) = joined(&server, rid).await;
         server
             .mock_room_send()
-            .ok_with_delay(event_id!("$sent"), Duration::from_secs(2))
+            .ok_with_delay(event_id!("$sent"), Duration::from_secs(10))
             .mount()
             .await;
         server.mock_room_redact().ok(event_id!("$redaction")).expect(0).mount().await;

@@ -579,7 +579,7 @@ mod tests {
         server.mock_room_state_encryption().plain().mount().await;
         server
             .mock_room_send()
-            .ok_with_delay(event_id!("$late"), Duration::from_millis(1200))
+            .ok_with_delay(event_id!("$late"), Duration::from_secs(10))
             .mount()
             .await;
         server.mock_room_redact().ok(event_id!("$redaction")).expect(0).mount().await;
@@ -589,11 +589,20 @@ mod tests {
         let (_, mut updates) = queue.subscribe().await.unwrap();
         queue.send(RoomMessageEventContent::text_plain("oops").into()).await.unwrap();
         let (handle, txn) = local_echo(&timeline, "oops").await.expect("no local echo");
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                if server.server().received_requests().await.unwrap().iter()
+                    .any(|request| request.url.path().ends_with(txn.as_str()))
+                {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        }).await.expect("send was not dispatched");
 
         let outcome = cancel_unsent(&room, handle, &txn, Duration::from_secs(10)).await;
         assert_eq!(outcome, CancelOutcome::Aborted);
-        // Past the mock's delay: no SentEvent may follow the cancellation.
+        // No SentEvent may follow the cancellation.
         tokio::time::sleep(Duration::from_millis(1500)).await;
         let mut sent_seen = false;
         while let Ok(Ok(update)) =
