@@ -35,6 +35,8 @@ public:
         qint64 ordinal = -1;
         bool included = false;
         qint64 bytes = 0;
+        qint64 writtenBytes = 0;
+        bool entryAborted = false;
         QString sha256Hex;
         QString omissionReason;
     };
@@ -60,6 +62,7 @@ public:
 
 private:
     void complete(bool included, const QString &reason);
+    void emitOmission(const QString &eventId, qint64 ordinal, const QString &reason);
     void releaseReservation();
 
     Config m_config;

@@ -7,12 +7,18 @@ namespace archivebackup {
 void ArchiveMediaSink::configure(const Config &config, ChunkWriter writer,
                                  Completion completion)
 {
+    if (m_active)
+        complete(false, QStringLiteral("cancelled"));
     m_config = config;
     m_writer = std::move(writer);
     m_completion = std::move(completion);
+    m_revisionValid = nullptr;
     m_cancelled = false;
     m_active = false;
     m_eventId.clear();
+    m_ordinal = -1;
+    m_declaredSize = 0;
+    m_revision = 0;
     m_pending.clear();
     m_accepted = false;
     m_offset = 0;
@@ -45,15 +51,18 @@ void ArchiveMediaSink::complete(bool included, const QString &reason)
     result.eventId = m_eventId;
     result.ordinal = m_ordinal;
     result.included = included;
-    result.bytes = included ? m_written : 0;
+    result.bytes = m_written;
+    result.writtenBytes = m_written;
+    result.entryAborted = !included && m_written > 0;
     result.sha256Hex = included ? m_sha256Hex : QString();
     result.omissionReason = reason;
-    if (included)
-        m_budgetUsed += m_written;
+    m_budgetUsed += m_written;
     releaseReservation();
     const Completion completion = m_completion;
     m_active = false;
     m_eventId.clear();
+    m_ordinal = -1;
+    m_revision = 0;
     m_pending.clear();
     m_accepted = false;
     m_offset = 0;
@@ -64,39 +73,43 @@ void ArchiveMediaSink::complete(bool included, const QString &reason)
         completion(result);
 }
 
+void ArchiveMediaSink::emitOmission(const QString &eventId, qint64 ordinal,
+                                    const QString &reason)
+{
+    if (!m_completion)
+        return;
+    MediaResult result;
+    result.eventId = eventId;
+    result.ordinal = ordinal;
+    result.omissionReason = reason;
+    m_completion(result);
+}
+
 bool ArchiveMediaSink::beginMedia(const QString &eventId, qint64 ordinal,
                                   qint64 declaredSize, quint64 revision)
 {
-    if (m_cancelled || m_active)
+    if (m_active) {
+        emitOmission(eventId, ordinal, QStringLiteral("already_active"));
         return false;
+    }
+    if (m_cancelled) {
+        emitOmission(eventId, ordinal, QStringLiteral("cancelled"));
+        return false;
+    }
     if (!m_config.enabled) {
-        // Still complete through the callback so the caller can resolve the
-        // held record as omitted instead of leaking it.
-        m_eventId = eventId;
-        m_ordinal = ordinal;
-        m_active = true;
-        complete(false, QStringLiteral("media_disabled"));
+        emitOmission(eventId, ordinal, QStringLiteral("media_disabled"));
         return false;
     }
     if (declaredSize > m_config.maxFileBytes) {
-        m_eventId = eventId;
-        m_ordinal = ordinal;
-        m_active = true;
-        complete(false, QStringLiteral("too_large"));
+        emitOmission(eventId, ordinal, QStringLiteral("too_large"));
         return false;
     }
     if (declaredSize < 0 || m_budgetUsed + m_reserved + declaredSize > m_config.totalBudgetBytes) {
-        m_eventId = eventId;
-        m_ordinal = ordinal;
-        m_active = true;
-        complete(false, QStringLiteral("over_budget"));
+        emitOmission(eventId, ordinal, QStringLiteral("over_budget"));
         return false;
     }
     if (m_revisionValid && !m_revisionValid(eventId, revision)) {
-        m_eventId = eventId;
-        m_ordinal = ordinal;
-        m_active = true;
-        complete(false, QStringLiteral("revision_changed"));
+        emitOmission(eventId, ordinal, QStringLiteral("revision_changed"));
         return false;
     }
     m_active = true;
@@ -116,6 +129,8 @@ bool ArchiveMediaSink::beginMedia(const QString &eventId, qint64 ordinal,
 bool ArchiveMediaSink::acceptMediaBytes(const QString &eventId, const QByteArray &bytes)
 {
     if (!m_active || m_cancelled || eventId != m_eventId)
+        return false;
+    if (m_accepted)
         return false;
     if (m_revisionValid && !m_revisionValid(eventId, m_revision)) {
         complete(false, QStringLiteral("revision_changed"));
@@ -145,6 +160,14 @@ int ArchiveMediaSink::pump()
 {
     int chunks = 0;
     while (m_active && m_offset < m_pending.size()) {
+        if (m_revisionValid && !m_revisionValid(m_eventId, m_revision)) {
+            complete(false, QStringLiteral("revision_changed"));
+            return chunks;
+        }
+        if (m_config.chunkBytes <= 0) {
+            complete(false, QStringLiteral("invalid_chunk_size"));
+            return chunks;
+        }
         const qsizetype take = qMin(qsizetype(m_config.chunkBytes),
                                     m_pending.size() - m_offset);
         const QByteArray chunk = m_pending.sliced(m_offset, take);
@@ -160,6 +183,10 @@ int ArchiveMediaSink::pump()
         ++chunks;
     }
     if (m_active && m_accepted && m_offset >= m_pending.size()) {
+        if (m_revisionValid && !m_revisionValid(m_eventId, m_revision)) {
+            complete(false, QStringLiteral("revision_changed"));
+            return chunks;
+        }
         complete(true, QString());
     }
     return chunks;
@@ -175,23 +202,8 @@ void ArchiveMediaSink::failMedia(const QString &eventId, const QString &reason)
 void ArchiveMediaSink::cancel()
 {
     m_cancelled = true;
-    if (m_active) {
-        const Completion completion = m_completion;
-        MediaResult result;
-        result.eventId = m_eventId;
-        result.ordinal = m_ordinal;
-        result.included = false;
-        result.omissionReason = QStringLiteral("cancelled");
-        releaseReservation();
-        m_active = false;
-        m_eventId.clear();
-        m_pending.clear();
-        m_accepted = false;
-        m_offset = 0;
-        m_declaredSize = 0;
-        if (completion)
-            completion(result);
-    }
+    if (m_active)
+        complete(false, QStringLiteral("cancelled"));
 }
 
 }
