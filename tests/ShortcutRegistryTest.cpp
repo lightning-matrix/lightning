@@ -704,6 +704,20 @@ private Q_SLOTS:
         QVERIFY(roleFor(registry, QStringLiteral("shell.toggleRoomList"),
                         ShortcutRegistry::OverlapNoteRole)
                     .contains(QStringLiteral("Open Taker room")));
+
+        // Alt+V is reserved only while the emoji picker popup is open,
+        // which blocks window shortcuts, so a first-time room binding may
+        // take it and the row says so.
+        const QString popupRoom = QStringLiteral("!popuproom:one.example");
+        QCOMPARE(registry.setRoomShortcut(popupRoom, QStringLiteral("Popup room"),
+                                          QStringLiteral("Alt+V")), QString());
+        QCOMPARE(registry.sequenceForRoom(popupRoom), QStringLiteral("Alt+V"));
+        QVERIFY2(roleFor(registry, registry.roomShortcutActionId(popupRoom),
+                         ShortcutRegistry::OverlapNoteRole)
+                     .contains(QStringLiteral("emoji picker")),
+                 qPrintable(roleFor(registry,
+                                    registry.roomShortcutActionId(popupRoom),
+                                    ShortcutRegistry::OverlapNoteRole)));
         QCOMPARE(registry.conflictCount(), 0);
     }
 

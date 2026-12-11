@@ -7081,6 +7081,8 @@ if(BUILD_TESTING)
     )
     lightning_configure_qml_test(room-shortcut-qml-test)
     target_include_directories(room-shortcut-qml-test PRIVATE src)
+    target_compile_definitions(room-shortcut-qml-test PRIVATE
+        QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
     add_test(NAME room-shortcut-qml COMMAND room-shortcut-qml-test)
     set_tests_properties(room-shortcut-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

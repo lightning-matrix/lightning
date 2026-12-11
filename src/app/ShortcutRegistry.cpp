@@ -207,12 +207,13 @@ QString roomIdOfAction(const QString &actionId)
 }
 
 QString ShortcutRegistry::blockingReservedOwner(const QString &portable,
-                                                ActionContext context,
-                                                const QString &actionId) const
+                                                const Action &action) const
 {
     const QString owner = reservedOwner(portable);
     if (owner.isEmpty())
         return {};
+    const ActionContext context = action.context;
+    const QString &actionId = action.id;
     if (context == MessageSelectionContext
         && (portable == QStringLiteral("R") || portable == QStringLiteral("T")
             || portable == QStringLiteral("E")
@@ -231,7 +232,7 @@ QString ShortcutRegistry::blockingReservedOwner(const QString &portable,
         if (context == GlobalContext && actionId == QStringLiteral("thread.close"))
             return {};
     }
-    if (const Action *action = find(actionId); action && popupReserved(portable, *action))
+    if (popupReserved(portable, action))
         return {};
     return owner;
 }
@@ -1265,7 +1266,7 @@ QString ShortcutRegistry::validationErrorForAction(const Action &actionRef,
             .arg(portable);
     }
 
-    const QString owner = blockingReservedOwner(portable, action->context, actionId);
+    const QString owner = blockingReservedOwner(portable, *action);
     if (!owner.isEmpty()) {
         return tr("%1 is already used for %2. Two shortcuts on one key make "
                   "Qt fire neither of them.")
@@ -1471,7 +1472,7 @@ QString ShortcutRegistry::conflictNote(int row) const
     const QString mine = m_resolved.at(row);
     if (mine.isEmpty())
         return {};
-    const QString owner = blockingReservedOwner(mine, a.context, a.id);
+    const QString owner = blockingReservedOwner(mine, a);
     if (!owner.isEmpty())
         return tr("Also used for %1 — neither will work.").arg(owner);
     for (int i = 0; i < m_actions.size(); ++i) {

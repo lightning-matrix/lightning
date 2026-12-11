@@ -204,6 +204,8 @@ ApplicationWindow {
         auto *toast = qobject_cast<QQuickItem *>(toastObj);
         QVERIFY(toast);
         QTRY_VERIFY(toast->property("visible").toBool());
+        QCOMPARE(toast->property("actionHint").toString(),
+                 QStringLiteral("Remove the keyboard shortcut for Gone room"));
         QCOMPARE(m_controller->currentRoomId(), rooms.at(0).first);
         QCOMPARE(registry->sequenceForRoom(ghost), QStringLiteral("Ctrl+Alt+4"));
 
@@ -213,6 +215,103 @@ ApplicationWindow {
                                                          action->height() / 2)).toPoint();
         QTest::mouseClick(m_window, Qt::LeftButton, {}, centre);
         QTRY_COMPARE(registry->sequenceForRoom(ghost), QString());
+    }
+
+    void membershipLostDropsBindingForNonOpenRoom()
+    {
+        const auto rooms = listedRooms();
+        QVERIFY2(rooms.size() >= 2, "mock backend must list at least two joined rooms");
+        m_controller->openRoom(rooms.at(0).first);
+        QTRY_COMPARE(m_controller->currentRoomId(), rooms.at(0).first);
+
+        auto *registry = m_controller->shortcuts();
+        const QString roomId = rooms.at(1).first;
+        QCOMPARE(registry->setRoomShortcut(roomId, rooms.at(1).second,
+                                           QStringLiteral("Ctrl+Alt+5")), QString());
+        QCOMPARE(registry->sequenceForRoom(roomId), QStringLiteral("Ctrl+Alt+5"));
+
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        QVERIFY(QMetaObject::invokeMethod(mock, "roomMembershipLost",
+                                          Qt::DirectConnection,
+                                          Q_ARG(QString, roomId),
+                                          Q_ARG(QString, QStringLiteral("kicked")),
+                                          Q_ARG(QString, rooms.at(1).second)));
+        QCOMPARE(registry->sequenceForRoom(roomId), QString());
+        QCOMPARE(m_controller->currentRoomId(), rooms.at(0).first);
+    }
+
+    void shortcutRowShowsRoomNamesAsPlainText()
+    {
+        QQmlComponent rc(m_engine,
+                         QUrl::fromLocalFile(QStringLiteral(QML_DIR "/ShortcutRow.qml")));
+        QVERIFY2(rc.status() == QQmlComponent::Ready, qPrintable(rc.errorString()));
+        const QString markup =
+            QStringLiteral("Open <img src=\"http://127.0.0.1/\"> room");
+        const QString actionId = QStringLiteral("room.open.!evil:one.example");
+        auto makeRow = [&](bool withConflict) {
+            QVariantMap props{
+                { QStringLiteral("actionId"), actionId },
+                { QStringLiteral("description"), markup },
+                { QStringLiteral("currentSequence"), QStringLiteral("Ctrl+Alt+1") },
+                { QStringLiteral("defaultSequence"), QString() },
+                { QStringLiteral("isDefault"), false },
+                { QStringLiteral("conflictsWith"), withConflict ? markup : QString() },
+                { QStringLiteral("overlapNote"), markup },
+                { QStringLiteral("shadowNote"), markup },
+            };
+            auto *created =
+                qobject_cast<QQuickItem *>(rc.createWithInitialProperties(props));
+            if (!created)
+                return nullptr;
+            created->setParentItem(m_window->contentItem());
+            created->setWidth(560);
+            QTest::qWait(100);
+            return created;
+        };
+        auto checkPlain = [](QQuickItem *row, const QString &name) {
+            auto *label = row->findChild<QQuickItem *>(name);
+            QVERIFY2(label, qPrintable(name));
+            QCOMPARE(label->property("textFormat").toInt(), int(Qt::PlainText));
+            QVERIFY2(!label->property("richText").toBool(), qPrintable(name));
+        };
+
+        auto *conflictRow = makeRow(true);
+        QVERIFY2(conflictRow, qPrintable(rc.errorString()));
+        checkPlain(conflictRow, QStringLiteral("shortcutName_") + actionId);
+        checkPlain(conflictRow, QStringLiteral("shortcutConflict_") + actionId);
+        delete conflictRow;
+
+        auto *noteRow = makeRow(false);
+        QVERIFY2(noteRow, qPrintable(rc.errorString()));
+        noteRow->setProperty("captureError", markup);
+        QTest::qWait(100);
+        checkPlain(noteRow, QStringLiteral("shortcutName_") + actionId);
+        checkPlain(noteRow, QStringLiteral("shortcutOverlap_") + actionId);
+        checkPlain(noteRow, QStringLiteral("shortcutShadow_") + actionId);
+        checkPlain(noteRow, QStringLiteral("shortcutCaptureError_") + actionId);
+        delete noteRow;
+    }
+};
+        auto *row = qobject_cast<QQuickItem *>(rc.createWithInitialProperties(props));
+        QVERIFY2(row, qPrintable(rc.errorString()));
+        row->setParentItem(m_window->contentItem());
+        row->setWidth(560);
+        QTest::qWait(100);
+
+        const QStringList names = {
+            QStringLiteral("shortcutName_room.open.!evil:one.example"),
+            QStringLiteral("shortcutConflict_room.open.!evil:one.example"),
+            QStringLiteral("shortcutOverlap_room.open.!evil:one.example"),
+            QStringLiteral("shortcutShadow_room.open.!evil:one.example"),
+        };
+        for (const QString &name : names) {
+            auto *label = row->findChild<QQuickItem *>(name);
+            QVERIFY2(label, qPrintable(name));
+            QCOMPARE(label->property("textFormat").toInt(), int(Qt::PlainText));
+            QVERIFY2(!label->property("richText").toBool(), qPrintable(name));
+        }
+        delete row;
     }
 };
 

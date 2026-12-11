@@ -7,6 +7,7 @@
 #include "app/AccountAvatarStore.h"
 #include "app/AppController.h"
 #include "app/SettingsManager.h"
+#include "app/ShortcutRegistry.h"
 #include "matrix/CallSignal.h"
 #include "matrix/MatrixClient.h"
 #include "auth/AccountManager.h"
@@ -242,6 +243,39 @@ private Q_SLOTS:
         QTRY_VERIFY(!app.accountSwitching());
         app.setCurrentRoomId(roomA);
         QTRY_COMPARE(rosters.count(), 4);
+    }
+
+    void roomShortcutsFollowSignInAfterSignOut()
+    {
+        AppController app(AppController::MockBackend);
+        FakeSecretStore secrets;
+        app.settings()->setSecretStore(&secrets);
+        app.settings()->saveSession(kHsOne, kAlice,
+                                    QStringLiteral("ALICEDEV"),
+                                    QStringLiteral("alice-token-fixture"));
+        app.settings()->saveSession(kHsTwo, kBob,
+                                    QStringLiteral("BOBDEV"),
+                                    QStringLiteral("bob-token-fixture"));
+        const QString aliceRoom = QStringLiteral("!alice-room:one.example");
+        const QString bobRoom = QStringLiteral("!bob-room:two.example");
+        app.settings()->setActiveAccountUserId(kAlice);
+        app.settings()->setRoomShortcut(aliceRoom, QStringLiteral("Alice room"),
+                                        QStringLiteral("Ctrl+Alt+1"));
+        app.settings()->setActiveAccountUserId(kBob);
+        app.settings()->setRoomShortcut(bobRoom, QStringLiteral("Bob room"),
+                                        QStringLiteral("Ctrl+Alt+2"));
+
+        app.switchToAccount(kAlice);
+        QTRY_VERIFY(!app.accountSwitching());
+        QCOMPARE(app.shortcuts()->sequenceForRoom(aliceRoom),
+                 QStringLiteral("Ctrl+Alt+1"));
+        QCOMPARE(app.shortcuts()->sequenceForRoom(bobRoom), QString());
+
+        app.auth()->logout();
+        QTRY_COMPARE(app.auth()->currentUserId(), kBob);
+        QCOMPARE(app.shortcuts()->sequenceForRoom(bobRoom),
+                 QStringLiteral("Ctrl+Alt+2"));
+        QCOMPARE(app.shortcuts()->sequenceForRoom(aliceRoom), QString());
     }
 
     void aSignOutWaitingForItsCallNeverSignsOutTheNextAccount()

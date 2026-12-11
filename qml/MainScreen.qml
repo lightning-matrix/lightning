@@ -602,10 +602,11 @@ Item {
                     if (!app.openRoomByShortcut(roomId)) {
                         shellRoot.roomShortcutGoneRoomId = roomId
                         var name = app.shortcuts.roomShortcutName(roomId)
+                        roomShortcutGoneToast.actionHint =
+                            qsTr("Remove the keyboard shortcut for %1").arg(name)
                         roomShortcutGoneToast.show(
                             qsTr("You are no longer a member of %1.").arg(name),
-                            qsTr("Remove shortcut"),
-                            qsTr("Remove the keyboard shortcut for %1").arg(name))
+                            qsTr("Remove shortcut"))
                     }
                 }
             }

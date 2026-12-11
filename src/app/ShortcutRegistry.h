@@ -233,8 +233,7 @@ private:
     QString storedOverride(const QString &actionId) const;
     QString conflictNote(int row) const;
     QString blockingReservedOwner(const QString &portable,
-                                  ActionContext context,
-                                  const QString &actionId) const;
+                                  const Action &action) const;
     QString shadowNote(int row) const;
     QString overlapNote(int row) const;
     const Reserved *popupReserved(const QString &portable, const Action &action) const;

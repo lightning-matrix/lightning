@@ -3643,9 +3643,13 @@ true, ringSeconds, acceptOffered,
                 const bool wasOpen = !roomId.isEmpty() && roomId == m_currentRoomId;
                 if (wasOpen)
                     closeCurrentRoomNoLongerIn(roomId);
-                else if (m_voicePlayback->active()
-                         && m_voicePlayback->roomId() == roomId)
-                    m_voicePlayback->stop();
+                else {
+                    if (m_voicePlayback->active()
+                        && m_voicePlayback->roomId() == roomId)
+                        m_voicePlayback->stop();
+                    if (m_shortcuts)
+                        m_shortcuts->removeRoomShortcut(roomId);
+                }
                 const QString notice =
                     lightning::rooms::membershipLostNotice(loss, roomName, wasOpen);
                 if (!notice.isEmpty())
@@ -9610,8 +9614,6 @@ void AppController::onLoginSucceeded()
         setCurrentRoomId(QString{});
         if (m_roomInfo)
             m_roomInfo->setRoomId(QString{});
-        if (m_shortcuts)
-            m_shortcuts->reload();
         if (m_mediaVisibility)
             m_mediaVisibility->reloadForAccount();
         if (m_moderation)
@@ -9642,6 +9644,8 @@ void AppController::onLoginSucceeded()
             });
         }
     }
+    if (m_shortcuts)
+        m_shortcuts->reload();
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
     updateAiAdmission();
 #endif
@@ -10594,6 +10598,8 @@ void AppController::failAccountSwitch(const QString &message)
         if (m_recoveryCenter)
             m_recoveryCenter->resetForAccount(m_settings->activeAccountUserId());
         clearCrossAccountCaches();
+        if (m_shortcuts)
+            m_shortcuts->reload();
         if (m_client->restoreSession())
             return;
     }
@@ -11789,6 +11795,8 @@ void AppController::finishFallbackRelease(const QString &fallback, int result)
         if (m_recoveryCenter)
             m_recoveryCenter->resetForAccount(m_settings->activeAccountUserId());
         clearCrossAccountCaches();
+        if (m_shortcuts)
+            m_shortcuts->reload();
         if (m_client->restoreSession())
             return;
     } else {
