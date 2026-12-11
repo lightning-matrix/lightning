@@ -2312,6 +2312,11 @@ mod cross_signing_server_tests {
         assert_eq!(record["action"], "enable");
         assert_eq!(record["phase"], "mutation_started");
         let _ = handle.await;
+        assert_ne!(
+            timelines.lifecycle(),
+            lifecycle,
+            "the hook must retire the lifecycle after the post-drive checks"
+        );
         let results: Vec<serde_json::Value> = seen(&events)
             .into_iter()
             .filter(|value| value["type"] == "backup_action_result")
