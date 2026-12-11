@@ -17,6 +17,7 @@ Window {
     property var archiveModel: (typeof app !== "undefined" && app) ? app.archiveModel : null
     property var archiveOpen: (typeof app !== "undefined" && app) ? app.archiveOpen : null
     property string pendingLink: ""
+    property string saveAsError: ""
 
     function coverageText() {
         if (!root.archiveOpen || !root.archiveOpen.opened || !root.archiveModel)
@@ -71,6 +72,39 @@ Window {
             root.pendingLink = "";
         }
         onRejected: root.pendingLink = ""
+    }
+
+    Dialog {
+        id: saveConfirm
+        objectName: "archiveSaveConfirm"
+        title: qsTr("Save this room as plain text?")
+        modal: true
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        anchors.centerIn: parent
+        width: Math.min(480, root.width - AppTheme.spacing24 * 2)
+        Label {
+            anchors.fill: parent
+            text: qsTr("This writes the decrypted messages of the current room to a plain-text file that anyone who can read it can read in full. It is not encrypted. Continue only to a file you control.")
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+            color: AppTheme.textPrimary
+        }
+        onAccepted: saveDialog.open()
+    }
+
+    NativeFileDialog {
+        id: saveDialog
+        objectName: "archiveSaveDialog"
+        fileMode: "save"
+        title: qsTr("Save archive room as text")
+        currentFolder: (typeof app !== "undefined" && app)
+                       ? app.defaultFileDialogFolder() : ""
+        currentName: "archive-room.txt"
+        nameFilters: [qsTr("Text (*.txt)"), qsTr("All files (*)")]
+        onAccepted: {
+            root.saveAsError = (typeof app !== "undefined" && app)
+                    ? app.exportArchiveRoomText(selectedFile, true) : ""
+        }
     }
 
     ColumnLayout {
@@ -139,6 +173,13 @@ Window {
             }
 
             Button {
+                objectName: "archiveSaveAsButton"
+                text: qsTr("Save room as text…")
+                visible: root.archiveOpen && root.archiveOpen.opened
+                onClicked: saveConfirm.open()
+            }
+
+            Button {
                 objectName: "archiveCloseButton"
                 text: qsTr("Close archive")
                 visible: root.archiveOpen && root.archiveOpen.opened
@@ -177,6 +218,15 @@ Window {
             Layout.fillWidth: true
             visible: root.archiveOpen && root.archiveOpen.error !== ""
             text: root.archiveOpen ? root.archiveOpen.error : ""
+            wrapMode: Text.Wrap
+            color: AppTheme.textPrimary
+        }
+
+        Label {
+            objectName: "archiveSaveAsError"
+            Layout.fillWidth: true
+            visible: root.saveAsError !== ""
+            text: root.saveAsError
             wrapMode: Text.Wrap
             color: AppTheme.textPrimary
         }
@@ -245,6 +295,7 @@ Window {
                 }
 
                 Image {
+                    id: mediaImage
                     objectName: "archiveMediaImage"
                     Layout.fillWidth: true
                     Layout.maximumHeight: 360
@@ -256,7 +307,7 @@ Window {
 
                 Label {
                     objectName: "archiveMediaUnsupported"
-                    visible: delegateCol.mediaShown && delegateCol.mediaUrl.length === 0
+                    visible: delegateCol.mediaShown && (delegateCol.mediaUrl.length === 0 || mediaImage.status === Image.Error)
                     text: qsTr("Included media cannot be displayed here.")
                     color: AppTheme.textSecondary
                 }
