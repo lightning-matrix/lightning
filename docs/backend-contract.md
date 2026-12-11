@@ -373,7 +373,11 @@ evidence table assigns each covered example to one group):
   rows are in this group, as are the space-child wrappers for
   add/order/suggested/remove only (`mx_rust_space_children` itself
   rides a plain `spawn_room_action` in `discover.rs` and is
-  uncovered). These
+  uncovered). Named exceptions that look dual-ledger from the Qt
+  side but are group (c) by mechanism: `mx_rust_cross_signing_action`,
+  `mx_rust_set_display_name`, `mx_rust_set_own_avatar`/
+  `clear_own_avatar` and `mx_rust_room_widget_write` (see group c).
+  These
   rows get the full admission, single-settle, panic-settle and
   bounded-delivery claims below. The logical key is
   `(bridge, lifecycle, op_id)`; ids are never reused within a bridge
@@ -388,7 +392,7 @@ evidence table assigns each covered example to one group):
   individual `rooms` rows whose wrappers skip the ledger
   (`set_room_name`/`topic`/`avatar`, `set_member_power_level`,
   `set_room_power_level_key`, `moderate_user`, `get_url_preview`,
-  `report_message`, …). For these there is **no Qt settle and no
+  `report_message`, `event_cache_clear`, …). For these there is **no Qt settle and no
   duplicate tombstone**: a typed terminal is delivered as-is
   (the dual-owned room-edit/space-child branch explicitly accepts
   an `Unknown` Qt verdict), a duplicate typed terminal is not
@@ -401,7 +405,10 @@ evidence table assigns each covered example to one group):
   claims do not.
 - **(c) Qt-only rows** — `auth` and `export` families
   (`mx_rust_oauth_management_url`, `mx_rust_change_password`,
-  `mx_rust_password_change_probe`, `mx_rust_export_room_keys`):
+  `mx_rust_password_change_probe`, `mx_rust_export_room_keys`), plus
+  the `identity`/`room_widgets` exceptions `mx_rust_cross_signing_action`,
+  `mx_rust_set_display_name`, `mx_rust_set_own_avatar`/`clear_own_avatar`
+  and `mx_rust_room_widget_write`:
   the Qt wrapper begins/accepts and the Qt ledger is the
   single-settle mechanism, but Rust has **no ledger guard and no
   reserved slot**. Workers run on plain `spawn_room_action` whose
@@ -412,18 +419,28 @@ evidence table assigns each covered example to one group):
   the Qt entry stays pending until lifecycle retirement. No
   admission-budget, panic-settle or bounded-delivery claim applies
   to group (c); only the Qt-side single-settle/tombstone behaviour
-  does. One further exception: `exportRoomKeys` returns its op id
+  does. The named exceptions ride plain spawns too
+  (`spawn_room_action` in `rust/src/profile.rs:59,321,364` and
+  `rust/src/widgets.rs:70`; cross-signing uses
+  `spawn_reported_action` in `rust/src/uia.rs:1050`, whose panic
+  yields only an uncorrelated `error` event) — same absence of Rust
+  guard, reserved slot and panic-settle. One further exception: `exportRoomKeys` returns its op id
   even on a synchronous Rust refusal and queues one
   `roomKeyExportFinished(opId, false, 0, category)` signal after
   returning (`RustSdkMatrixClient.cpp:11608`) — for this wrapper
   `0` does **not** mean refused, unlike every other covered wrapper.
 
-`mx_rust_room_bridges` (Rust `Family::Rooms`), `mx_rust_local_search`
-and `mx_rust_media_history_page` are **not** covered examples of any
+`mx_rust_room_bridges` (Rust `Family::Rooms`), `mx_rust_local_search`,
+`mx_rust_media_history_page`, `mx_rust_event_at_timestamp`
+(correlated spawn, `rust/src/rooms.rs:4668`) and
+`mx_rust_request_event_source` (correlated spawn,
+`rust/src/rooms.rs:4762`) are **not** covered examples of any
 group: their wrappers ignore the FFI return string
-(`IGNORED (legacy contract: …)` in the inventory), so a refused
-start is invisible to the caller — no admission guarantee. Their
-Rust workers do reserve/settle internally, but consumers must treat
+(`IGNORED (legacy contract: …)` in the inventory; the last two
+discard it and always return the op id,
+`src/matrix/RustSdkMatrixClient.cpp:9989`), so a refused start is
+invisible to the caller — no admission guarantee. Their Rust
+workers do reserve/settle internally, but consumers must treat
 silence as *no answer*, exactly like group (b)'s generic envelope.
 
 Everything else keeps its older, weaker route and must not be read as
