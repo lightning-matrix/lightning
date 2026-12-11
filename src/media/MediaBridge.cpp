@@ -2568,8 +2568,13 @@ void MediaBridge::cancelSaveRequests(const QList<quint64> &ids)
             fetches.append({it.key(), it->saveId});
     }
     for (const SaveWrite &write : std::as_const(m_saveWrites)) {
-        if (immediate.remove(write.saveId))
-            write.cancelled->store(true);
+        if (!immediate.contains(write.saveId))
+            continue;
+        write.cancelled->store(true);
+        // A writer at the publish hook settles from its own result; any
+        // other writer settles now and drops its late result.
+        if (write.publishing && write.publishing->load())
+            immediate.remove(write.saveId);
     }
     for (quint64 id : ids) {
         if (immediate.contains(id))
@@ -2809,17 +2814,24 @@ void MediaBridge::writeSaveFile(const QUrl &destination, const QByteArray &bytes
     }
     const quint64 serial = m_nextSaveWrite++;
     auto cancelled = std::make_shared<std::atomic<bool>>(false);
-    m_saveWrites.insert(serial, {saveId, cancelled});
+    auto publishing = std::make_shared<std::atomic<bool>>(false);
+    m_saveWrites.insert(serial, {saveId, cancelled, publishing});
     QPointer<MediaBridge> self(this);
     QThreadPool::globalInstance()->start(
-        [self, folder, leaf, payload = bytes, cancelled, serial,
+        [self, folder, leaf, payload = bytes, cancelled, publishing, serial,
          hook = m_saveWriteHook, publishHook = m_savePublishHook,
          forceRename = m_saveForceRenamePublish,
          unavailable = m_savePublishUnavailable]() mutable {
+            const std::function<void()> publishGate =
+                publishHook ? [publishHook, publishing] {
+                                  publishing->store(true);
+                                  publishHook();
+                              }
+                            : std::function<void()>{};
             if (hook)
                 hook();
             const SaveWriteResult result = writeSaveFileBlocking(
-                folder, leaf, payload, publishHook, forceRename, unavailable,
+                folder, leaf, payload, publishGate, forceRename, unavailable,
                 *cancelled);
             payload.clear();
             if (!self)

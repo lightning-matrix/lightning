@@ -473,6 +473,7 @@ private:
     struct SaveWrite {
         quint64 saveId = 0;
         std::shared_ptr<std::atomic<bool>> cancelled;
+        std::shared_ptr<std::atomic<bool>> publishing;
     };
     // Writes running on the pool. Absent = cancelled or session cleared, and
     // the late result is dropped.
