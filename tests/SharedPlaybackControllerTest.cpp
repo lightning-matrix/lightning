@@ -1805,10 +1805,9 @@ private Q_SLOTS:
     void sourceFailureKeepsItsCategoryAndBlocksConsent()
     {
         const QStringList categories{
-            QStringLiteral("unsupported-media"),
-            QStringLiteral("missing-keys"),
-            QStringLiteral("network-unavailable"),
-            QStringLiteral("permission-denied"),
+            QStringLiteral("unsupported"),
+            QStringLiteral("unavailable"),
+            QStringLiteral("fetch"),
         };
         for (const QString &category : categories) {
             Harness h;
@@ -1831,6 +1830,7 @@ private Q_SLOTS:
                             reply(MID_ID, ALICE),
                             QStringLiteral("$late:example.org"));
             QCOMPARE(h.starts.count(), 0);
+            QVERIFY(!h.controller.leaseLive());
         }
     }
 
@@ -1872,7 +1872,7 @@ private Q_SLOTS:
         }
     }
 
-    void missingKeyFailureThenLateDecryptNeedsFreshConsentAndReply()
+    void sourceFailureThenLateDecryptHistoryNeedsFreshConsentAndReply()
     {
         Harness h;
         const quint64 generation = h.controller.join(
@@ -1881,14 +1881,15 @@ private Q_SLOTS:
         h.controller.setViewGeneration(VIEW);
         h.deliverControl(5, MID_ID, BOB, 1'000, true,
                          QStringLiteral("$control:example.org"));
-        h.controller.sourceFailed(generation, QStringLiteral("missing-keys"));
+        h.controller.sourceFailed(generation, QStringLiteral("unavailable"));
         QCOMPARE(h.controller.state(),
                  SharedPlaybackController::State::Error);
 
         h.deliverSample(5, MID_ID, 1, BOB, 1'000, true,
                         reply(MID_ID, ALICE),
-                        QStringLiteral("$late-decrypt:example.org"));
+                        QStringLiteral("$late-decrypt:example.org"), true);
         QCOMPARE(h.starts.count(), 0);
+        QVERIFY(!h.controller.leaseLive());
 
         h.controller.leave();
         h.joinReady();
@@ -1899,12 +1900,14 @@ private Q_SLOTS:
 
         h.deliverSample(5, MID_ID, 2, BOB, 1'000, true,
                         reply(MID_ID, ALICE),
-                        QStringLiteral("$replayed:example.org"));
+                        QStringLiteral("$replayed:example.org"), true);
         QCOMPARE(h.starts.count(), 0);
+        QVERIFY(!h.controller.leaseLive());
         h.deliverSample(5, MID_ID, 3, BOB, 1'000, true,
                         reply(nonce, ALICE),
                         QStringLiteral("$fresh:example.org"));
         QCOMPARE(h.starts.count(), 1);
+        QVERIFY(h.controller.leaseLive());
     }
 
     void fetchCancellationReleasesTheSubscriptionAndIgnoresLateReady()
@@ -1922,7 +1925,7 @@ private Q_SLOTS:
         h.controller.sourceReady(generation);
         QCOMPARE(h.controller.state(),
                  SharedPlaybackController::State::Idle);
-        h.controller.sourceFailed(generation, QStringLiteral("missing-keys"));
+        h.controller.sourceFailed(generation, QStringLiteral("unavailable"));
         QCOMPARE(h.controller.state(),
                  SharedPlaybackController::State::Idle);
         QVERIFY(h.controller.lastError().isEmpty());
