@@ -1036,8 +1036,9 @@ void MessageComposer::onAttachmentQueueFinished(quint64 opId,
     Q_UNUSED(category);
     if (!m_client || opId == 0)
         return;
-    // The SDK owning the job and the local prepare finishing both settle the
-    // tray row; only a result that is neither keeps it for a retry.
+    // An accepted job belongs to the SDK's outbox now; settlement here only
+    // removes the composer row it took over from. A result that is neither
+    // keeps the row for a retry.
     const bool settled = ok || accepted;
     if (accepted && !transactionId.isEmpty()) {
         for (auto &entry : m_attachments->entries()) {

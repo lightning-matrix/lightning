@@ -1316,6 +1316,8 @@ if(LIGHTNING_ENABLE_LOCAL_AI)
         src/ai/UtteranceSegmenter.cpp
         src/ai/TranslationPairs.h
         src/ai/TranslationPairs.cpp
+        src/ai/TranslationPreparer.h
+        src/ai/TranslationPreparer.cpp
         src/summaries/SummaryController.h
         src/summaries/SummaryController.cpp
     )
@@ -2321,6 +2323,28 @@ if(BUILD_TESTING)
         set_tests_properties(ai-runtime-bergamot-backend PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+        if(LIGHTNING_AI_BERGAMOT_AVAILABLE)
+            qt_add_executable(ai-runtime-bergamot-real-test
+                tests/BergamotRuntimeTest.cpp
+                src/ai/runtimes/bergamot/BergamotBackend.cpp
+                src/ai/runtimes/bergamot/BergamotEngine.cpp)
+            target_include_directories(ai-runtime-bergamot-real-test PRIVATE src)
+            target_compile_definitions(ai-runtime-bergamot-real-test PRIVATE
+                USE_INTGEMM=1
+                COMPILE_CPU=1
+                BLAS_FOUND=1
+                USE_SENTENCEPIECE
+                AI_BERGAMOT_RUNTIME="$<TARGET_FILE:lightning-ai-bergamot>")
+            add_dependencies(ai-runtime-bergamot-real-test lightning-ai-bergamot)
+            target_link_libraries(ai-runtime-bergamot-real-test
+                PRIVATE lightning-ai-runtime-sdk Qt6::Test Bergamot::bergamot)
+            add_test(NAME ai-runtime-bergamot-real
+                COMMAND ai-runtime-bergamot-real-test)
+            set_tests_properties(ai-runtime-bergamot-real PROPERTIES
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+                TIMEOUT 1200)
+        endif()
+
         qt_add_executable(ai-model-manager-test tests/AiModelManagerTest.cpp)
         target_include_directories(ai-model-manager-test PRIVATE src)
         qt_add_resources(ai-model-manager-test "ai_catalog"
@@ -2391,6 +2415,14 @@ if(BUILD_TESTING)
             PRIVATE lightning-app-testlib Qt6::Test)
         add_test(NAME ai-transcription COMMAND ai-transcription-test)
         set_tests_properties(ai-transcription PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-translation-test tests/AiTranslationTest.cpp)
+        target_include_directories(ai-translation-test PRIVATE src)
+        target_link_libraries(ai-translation-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-translation COMMAND ai-translation-test)
+        set_tests_properties(ai-translation PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
         qt_add_executable(ai-lifecycle-test tests/AiLifecycleTest.cpp)

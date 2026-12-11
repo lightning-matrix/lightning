@@ -22,14 +22,20 @@ Dialog {
     readonly property var outbox: (typeof app !== "undefined" && app && app.outbox)
                                   ? app.outbox : null
     property string threadScope: "unread"
+    property Item pointerResult: null
+    property point lastResultPointerPosition: Qt.point(-1, -1)
     property bool unsentFilter: false
     readonly property bool unsentAvailable: !!outbox
         && (outbox.count > 0 || outbox.health !== "healthy")
-    readonly property bool showingUnsent: unsentFilter && unsentAvailable
-    property Item pointerResult: null
-    property point lastResultPointerPosition: Qt.point(-1, -1)
-    readonly property bool showingThreads: !!activity && activity.filter === "threads"
-    readonly property bool showingFollowUps: !!activity && activity.filter === "todo"
+    readonly property bool showingUnsent: unsentFilter
+    onUnsentAvailableChanged: {
+        if (!unsentAvailable && unsentFilter)
+            Qt.callLater(root.leaveUnavailableUnsent)
+    }
+    readonly property bool showingThreads: !showingUnsent && !!activity
+                                          && activity.filter === "threads"
+    readonly property bool showingFollowUps: !showingUnsent && !!activity
+                                            && activity.filter === "todo"
     readonly property var followUps: typeof app !== "undefined" ? app.followUps : null
     readonly property var threadRows: {
         if (!showingThreads || !activity || !activity.threadActivity)
@@ -39,6 +45,7 @@ Dialog {
     }
     onShowingThreadsChanged: pointerResult = null
     onShowingFollowUpsChanged: pointerResult = null
+    onShowingUnsentChanged: pointerResult = null
     onOpened: {
         pointerResult = null
         if (showingUnsent) {
@@ -60,6 +67,18 @@ Dialog {
         activity.searchQuery = ""
         if (activity.releaseSeenRows)
             activity.releaseSeenRows()
+    }
+
+    function leaveUnavailableUnsent() {
+        // A snapshot can change health before it replaces the rows.
+        if (unsentAvailable || !unsentFilter)
+            return
+        unsentFilter = false
+        if (!opened)
+            return
+        var target = showingFollowUps ? followUpList
+                   : showingThreads ? threadList : listView
+        target.forceActiveFocus(Qt.ShortcutFocusReason)
     }
 
     function openPanel() {
@@ -87,14 +106,16 @@ Dialog {
         return action
     }
     function isFindKey(event) {
+        if (root.showingUnsent)
+            return false
         if (!app.shortcuts)
             return event.key === Qt.Key_F && event.modifiers === Qt.ControlModifier
         const seq = app.shortcuts.sequenceFromKeyEvent(event.key, event.modifiers)
         return seq.length > 0 && seq === app.shortcuts.sequenceFor("room.find")
     }
     function searchHasText() {
-        return activitySearch.text.length > 0
-            || (!!root.activity && root.activity.searchQuery.length > 0)
+        return !root.showingUnsent && (activitySearch.text.length > 0
+            || (!!root.activity && root.activity.searchQuery.length > 0))
     }
     function clearSearch() {
         activitySearch.clear()
@@ -135,7 +156,8 @@ Dialog {
         list.forceActiveFocus(Qt.ShortcutFocusReason)
     }
     function typedText(event) {
-        if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))
+        if (root.showingUnsent
+                || (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)))
             return ""
         const t = event.text || ""
         return t.length > 0 && t.trim().length > 0 && t.charCodeAt(0) >= 32
@@ -347,7 +369,8 @@ Dialog {
             }
             StatusChip {
                 storm: true
-                visible: root.activity && root.activity.unseenCount > 0
+                visible: !root.showingUnsent && root.activity
+                         && root.activity.unseenCount > 0
                 label: root.activity
                        ? qsTr("%n new", "", root.activity.unseenCount) : ""
                 tone: "bolt"
@@ -355,6 +378,7 @@ Dialog {
             Item { Layout.fillWidth: true }
             AppButton {
                 objectName: "activityMarkAllSeen"
+                visible: !root.showingUnsent
                 Keys.forwardTo: [dialogKeySink]
                 storm: true
                 kind: "ghost"
@@ -367,6 +391,7 @@ Dialog {
             IconButton {
                 id: activityOptionsButton
                 objectName: "activityOptionsButton"
+                visible: !root.showingUnsent
                 Keys.forwardTo: [dialogKeySink]
                 storm: true
                 iconName: "more_horiz"
@@ -458,9 +483,12 @@ Dialog {
                                        : (root.activity ? root.activity.filter : "all")
             onActivated: (value) => {
                 if (value === "unsent") {
+                    if (!root.unsentAvailable)
+                        return
                     root.unsentFilter = true
                     Qt.callLater(function() {
-                        unsentList.forceActiveFocus(Qt.ShortcutFocusReason)
+                        if (root.opened && root.showingUnsent)
+                            unsentList.forceActiveFocus(Qt.ShortcutFocusReason)
                     })
                     return
                 }
@@ -508,7 +536,8 @@ Dialog {
 
         RowLayout {
             Layout.fillWidth: true
-            visible: root.activity && root.activity.filter === "keywords"
+            visible: !root.showingUnsent && root.activity
+                     && root.activity.filter === "keywords"
             spacing: AppTheme.spacing8
             Label {
                 Layout.fillWidth: true
