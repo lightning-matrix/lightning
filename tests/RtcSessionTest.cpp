@@ -209,6 +209,7 @@ private Q_SLOTS:
     void availabilityNeedsAPositiveTransport();
     void anUnansweredReadReleasesItsRoom();
     void aFailedReadReleasesItsRoomImmediately();
+    void aSessionReadFailureReleasesTheRoomForARetry();
     void aReplacedClientsLateReplyCannotBeDelivered();
     void oneRoomsFocusDoesNotDecideAnothers();
     void anEncryptedRoomRefusesWithoutMediaEncryption();

@@ -282,6 +282,27 @@ QJsonObject rtcKeySentResult(quint64 opId, bool ok, const QString &category,
     };
 }
 
+QJsonObject rtcHandsEvent(quint64 opId, const QString &roomId)
+{
+    return QJsonObject{
+        { QStringLiteral("type"), QStringLiteral("rtc_hands") },
+        { QStringLiteral("op_id"), static_cast<double>(opId) },
+        { QStringLiteral("room_id"), roomId },
+        { QStringLiteral("hands"), QJsonArray{
+            QJsonObject{
+                { QStringLiteral("user_id"), QStringLiteral("@b:example.org") },
+                { QStringLiteral("device_id"), QStringLiteral("B") },
+                { QStringLiteral("rtc_identity"),
+                  QStringLiteral("@b:example.org:B") },
+                { QStringLiteral("membership_event_id"),
+                  QStringLiteral("$membership") },
+                { QStringLiteral("reaction_event_id"),
+                  QStringLiteral("$reaction") },
+            },
+        } },
+    };
+}
+
 QJsonObject rtcSendResultEvent(quint64 opId, bool ok, const QString &category,
                                const QString &eventId)
 {
