@@ -210,6 +210,10 @@ Rectangle {
     property var openImage: function(mediaKey, httpUrl) {}
     property var openArtwork: function(source, title) {}
     property var saveMedia: function(mediaKey, filename, mime, ask, msgtype) {}
+    property var openReceiptList: function(readers, totalOthers, point, eventId) {}
+    property var receiptListOpenForEvent: function(eventId) { return false }
+    property var closeReceiptList: function() {}
+    property var receiptListCloseInfo: function() { return null }
 
     property var rootData: ({})
     function refreshRoot() { rootData = pane.thread.rootInfo() }
@@ -1652,6 +1656,10 @@ Rectangle {
                 property var openImage: panel.openImage
                 property var openArtwork: panel.openArtwork
                 property var saveMedia: panel.saveMedia
+                property var openReceiptList: panel.openReceiptList
+                property var receiptListOpenForEvent: panel.receiptListOpenForEvent
+                property var closeReceiptList: panel.closeReceiptList
+                property var receiptListCloseInfo: panel.receiptListCloseInfo
                 property string downloadSurface: "thread"
                 property var openReactionPicker: function(eventId, point, expanded) {
                     if (!eventId || eventId.length === 0)

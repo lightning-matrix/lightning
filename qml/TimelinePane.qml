@@ -4330,8 +4330,11 @@ Rectangle {
                     receiptListPopover.close()
                 }
                 property var receiptListCloseInfo: function() {
-                    return { eventId: receiptListPopover.lastClosedEventId,
-                             ms: receiptListPopover.lastCloseMs }
+                    var info = { eventId: receiptListPopover.lastClosedEventId,
+                                 ms: receiptListPopover.lastCloseMs }
+                    receiptListPopover.lastCloseMs = 0
+                    receiptListPopover.lastClosedEventId = ""
+                    return info
                 }
 
                 property var beginReplyForEvent: function(eventId) {
@@ -6824,6 +6827,10 @@ Rectangle {
             root.startDownload(mediaKey, filename, mime, ask, "thread",
                                msgtype)
         }
+        openReceiptList: timeline.openReceiptList
+        receiptListOpenForEvent: timeline.receiptListOpenForEvent
+        closeReceiptList: timeline.closeReceiptList
+        receiptListCloseInfo: timeline.receiptListCloseInfo
     }
 
     Item {

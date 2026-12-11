@@ -1374,6 +1374,50 @@ private Q_SLOTS:
         QVERIFY(!contextMenuOpened());
     }
 
+    void receiptListCloseInfoIsConsumedOnRead()
+    {
+        AppController controller(AppController::MockBackend);
+        QVERIFY(!loginAndRoomIdAt(controller,0).isEmpty());
+        const QString roomId = QStringLiteral("!general:mock.local");
+        QList<TimelineEvent> events =
+            textFixture(roomId, 2, QStringLiteral("fcplci"),
+                        QStringLiteral("close info probe"));
+
+        QQmlApplicationEngine engine;
+        QQuickWindow window;
+        QQuickItem *timeline = nullptr;
+        QQuickItem *root = paneWithEvents(controller, engine, window, roomId,
+                                          events, 0, 700, &timeline);
+        QVERIFY(root && timeline);
+        auto *popover = root->findChild<QObject *>(
+            QStringLiteral("receiptListPopover"));
+        QVERIFY(popover);
+
+        QQmlExpression open(qmlContext(timeline), timeline,
+            QStringLiteral(
+                "openReceiptList([{userId: \"@a:mock.local\","
+                " displayName: \"A\", avatarMxc: \"\", tsMs: 0}], 1,"
+                " Qt.point(40, 40), \"$fcplci-read\")"));
+        QVERIFY2(!open.hasError(), open.error().toString().toUtf8().constData());
+        QTRY_VERIFY_WITH_TIMEOUT(popover->property("visible").toBool(), 5000);
+        QQmlExpression close(qmlContext(timeline), timeline,
+                             QStringLiteral("receiptListPopover.close()"));
+        QVERIFY2(!close.hasError(),
+                 close.error().toString().toUtf8().constData());
+        QTRY_VERIFY_WITH_TIMEOUT(!popover->property("visible").toBool(), 5000);
+
+        const QJSValue fn = qvariant_cast<QJSValue>(
+            timeline->property("receiptListCloseInfo"));
+        QVERIFY(fn.isCallable());
+        const QJSValue first = fn.call();
+        QCOMPARE(first.property("eventId").toString(),
+                 QStringLiteral("$fcplci-read"));
+        QVERIFY(first.property("ms").toNumber() > 0);
+        const QJSValue second = fn.call();
+        QVERIFY(second.property("eventId").toString().isEmpty());
+        QCOMPARE(second.property("ms").toNumber(), 0.0);
+    }
+
     void timelineRowsCarryNoPermanentViewportObservers()
     {
         AppController controller(AppController::MockBackend);
