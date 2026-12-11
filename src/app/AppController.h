@@ -1571,7 +1571,6 @@ private:
     bool m_liveAccountsLabsAvailable = false;
     QString m_storeProtectionState = QStringLiteral("unsupported");
     QString m_storeProtectionUserId;
-    quint64 m_storeProtectionGeneration = 0;
     bool m_lastStoreProtectionAvailable = false;
     QString m_storeProtectionActualForTest;
     bool m_storeProtectionActualForTestSet = false;

@@ -1056,12 +1056,12 @@ AppController::AppController(Backend backend, bool screenshotDemo,
         m_storeUnlock->setBackend(std::move(backend));
     };
     connect(m_accounts.get(), &AccountManager::activeUserIdChanged, this,
+            [this] { dropStoreProtectionState(); });
+    connect(m_accounts.get(), &AccountManager::activeUserIdChanged, this,
             bindStoreUnlock);
     bindStoreUnlock();
     connect(m_storeUnlock.get(), &StoreUnlockController::stateChanged, this,
             [this] { refreshStoreProtectionState(); });
-    connect(m_accounts.get(), &AccountManager::activeUserIdChanged, this,
-            [this] { dropStoreProtectionState(); });
     refreshStoreProtectionState();
     m_roomExport = std::make_unique<RoomExportController>(this);
     m_offlinePacks = std::make_unique<OfflinePackController>(this);
@@ -4511,24 +4511,25 @@ bool AppController::storeProtectionAvailable() const
 
 void AppController::refreshStoreProtectionState()
 {
+    const QString userId = m_accounts ? m_accounts->activeUserId() : QString();
     QString actual;
 #ifdef ENABLE_RUST_SDK_BACKEND
-    if (m_client) {
-        if (auto *rust = qobject_cast<RustSdkMatrixClient *>(m_client.get()))
-            actual = rust->storeProtectionState();
+    if (m_client && !userId.isEmpty()) {
+        if (auto *rust = qobject_cast<RustSdkMatrixClient *>(m_client.get())) {
+            if (rust->currentUserId() == userId)
+                actual = rust->storeProtectionState();
+        }
     }
 #endif
     if (m_storeProtectionActualForTestSet)
         actual = m_storeProtectionActualForTest;
     const QString token = SettingsManager::computedStoreProtectionStatus(actual);
-    const QString userId = m_accounts ? m_accounts->activeUserId() : QString();
     const bool available = storeProtectionAvailable();
     if (token != m_storeProtectionState || userId != m_storeProtectionUserId
         || available != m_lastStoreProtectionAvailable) {
         m_storeProtectionState = token;
         m_storeProtectionUserId = userId;
         m_lastStoreProtectionAvailable = available;
-        ++m_storeProtectionGeneration;
         Q_EMIT storeProtectionStateChanged();
     }
 }
@@ -4542,11 +4543,14 @@ void AppController::setStoreProtectionActualForTest(const QString &actualState)
 
 void AppController::dropStoreProtectionState()
 {
-    ++m_storeProtectionGeneration;
     m_storeProtectionActualForTest.clear();
     m_storeProtectionActualForTestSet = false;
     m_storeProtectionUserId.clear();
-    if (m_storeProtectionState != QLatin1String("unsupported")) {
+    const bool available = storeProtectionAvailable();
+    const bool availabilityChanged = available != m_lastStoreProtectionAvailable;
+    m_lastStoreProtectionAvailable = available;
+    if (m_storeProtectionState != QLatin1String("unsupported")
+        || availabilityChanged) {
         m_storeProtectionState = QStringLiteral("unsupported");
         Q_EMIT storeProtectionStateChanged();
     }

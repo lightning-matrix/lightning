@@ -6640,9 +6640,20 @@ private slots:
                                   QStringLiteral("Local storage: Partly protected"),
                                   3000);
 
+        QList<QPair<QString, QString>> seen;
+        const QMetaObject::Connection recorder = connect(
+            m_controller, &AppController::storeProtectionStateChanged, [&] {
+                seen.append({ settings->activeAccountUserId(),
+                              m_controller->storeProtectionState() });
+            });
         settings->setActiveAccountUserId(bob);
         QCoreApplication::processEvents();
         QCOMPARE(settings->activeAccountUserId(), bob);
+        QVERIFY(!seen.isEmpty());
+        for (const auto &entry : seen) {
+            if (entry.first == bob)
+                QCOMPARE(entry.second, QStringLiteral("unsupported"));
+        }
         QCOMPARE(m_controller->storeProtectionState(),
                  QStringLiteral("unsupported"));
         QTRY_COMPARE_WITH_TIMEOUT(labsStatus->property("text").toString(),
@@ -6653,13 +6664,19 @@ private slots:
                 QStringLiteral("is not available for this account")),
             3000);
 
+        seen.clear();
         m_controller->setStoreProtectionActualForTest(QStringLiteral("locked"));
         QCOMPARE(m_controller->storeProtectionState(), QStringLiteral("locked"));
         QCOMPARE(settings->activeAccountUserId(), bob);
+        QVERIFY(!seen.isEmpty());
+        QCOMPARE(seen.last().first, bob);
+        QCOMPARE(seen.last().second, QStringLiteral("locked"));
+        disconnect(recorder);
         QTRY_COMPARE_WITH_TIMEOUT(labsStatus->property("text").toString(),
                                   QStringLiteral("Local storage: Locked"), 3000);
     }
 
+#ifdef ENABLE_RUST_SDK_BACKEND
     void protectFreshStoresToggleWritesSettingWithoutChangingState()
     {
         auto *settings = m_controller->settings();
@@ -6694,7 +6711,9 @@ private slots:
                                   QStringLiteral("Local storage: Partly protected"),
                                   3000);
     }
+#endif
 
+#ifdef ENABLE_RUST_SDK_BACKEND
     void storeProtectionVaultButtonFollowsBackendAndState()
     {
         auto *settings = m_controller->settings();
@@ -6776,6 +6795,7 @@ private slots:
         QTRY_VERIFY(!toggle->property("enabled").toBool());
         QTRY_VERIFY(unavailable->isVisible());
     }
+#endif
 };
 
 int main(int argc, char *argv[])
