@@ -997,6 +997,21 @@ mod tests {
     const PASS: &str = "archive-codec-test-passphrase";
     const ACCOUNT: &str = "test-account";
 
+    static OPEN_COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+    #[derive(Clone)]
+    struct SharedBuf(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl std::io::Write for SharedBuf {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
     fn binding() -> EnvelopeBinding {
         EnvelopeBinding::new(EnvelopePurpose::Archive, ACCOUNT).unwrap()
     }
@@ -1372,22 +1387,44 @@ mod tests {
         writer.feed_media(&rest).unwrap();
         writer.finish_media().unwrap();
         let (out, entries) = writer.finish(json!({})).unwrap();
-        assert!(entries.iter().any(|entry| entry.name == "media/0.bin"));
-        assert!(decrypt_all(&out).is_ok());
+        let mut expected = vec![b'b'; MAX_MEDIA_CHUNK_BYTES];
+        expected.extend_from_slice(&[b'c'; 16]);
+        let entry = entries.iter().find(|entry| entry.name == "media/0.bin").unwrap();
+        assert_eq!(entry.bytes, expected.len() as u64);
+        assert_eq!(entry.sha256, sha256_hex(&expected));
+        let plain = decrypt_all(&out).unwrap();
+        let found = tar_entries(&plain);
+        assert_eq!(
+            found.iter().find(|(name, _)| name == "media/0.bin").unwrap().1,
+            expected
+        );
     }
 
     #[test]
     fn abort_with_media_in_progress_joins_cleanly() {
+        let sink = SharedBuf(std::sync::Arc::new(std::sync::Mutex::new(Vec::new())));
         let mut writer = ArchiveWriter::begin(
             SecretString::from(PASS.to_owned()),
             &binding(),
             &format_json(),
-            Vec::new(),
+            sink.clone(),
         )
         .unwrap();
         writer.begin_media(0, 100).unwrap();
         writer.feed_media(b"partial").unwrap();
-        writer.abort();
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            writer.abort();
+            let _ = done_tx.send(());
+        });
+        done_rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("abort with media in progress must settle");
+        let partial = sink.0.lock().unwrap().clone();
+        assert!(
+            decrypt_all(&partial).is_err(),
+            "aborted partial output must not decrypt as complete"
+        );
     }
 
     #[test]
@@ -1534,5 +1571,90 @@ mod tests {
         let plain = decrypt_all(&out).unwrap();
         let found = tar_entries(&plain);
         assert_eq!(found[1].1, payload);
+    }
+
+    fn assert_archive_open_fails(bytes: &[u8], tag: &str) {
+        let n = OPEN_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "lightning-archive22-{tag}-{}-{n}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let archive_path = dir.join("a.age");
+        std::fs::write(&archive_path, bytes).unwrap();
+        let scratch = dir.join("scratch");
+        let key_hex = "2222222222222222222222222222222222222222222222222222222222222222";
+        let path_c = std::ffi::CString::new(archive_path.to_str().unwrap()).unwrap();
+        let pass_c = std::ffi::CString::new(PASS).unwrap();
+        let key_c = std::ffi::CString::new(key_hex).unwrap();
+        let scratch_c = std::ffi::CString::new(scratch.to_str().unwrap()).unwrap();
+        let raw = unsafe {
+            crate::archiveindex::mx_rust_archive_open(
+                path_c.as_ptr(),
+                pass_c.as_ptr(),
+                key_c.as_ptr(),
+                scratch_c.as_ptr(),
+                991 + n as u64,
+            )
+        };
+        let text = unsafe { std::ffi::CStr::from_ptr(raw) }.to_string_lossy().into_owned();
+        unsafe { crate::mx_rust_free_cstring(raw) };
+        let opened: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(opened["ok"], false, "{tag}: open must fail: {opened}");
+        assert!(
+            !scratch.join("archive-index.db").exists(),
+            "{tag}: failed open left an index behind"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn multi_chunk_truncation_and_tamper_never_open() {
+        const STREAM_CHUNK: usize = 65_552;
+        let payload: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
+        let mut writer = ArchiveWriter::begin(
+            SecretString::from(PASS.to_owned()),
+            &binding(),
+            &format_json(),
+            Vec::new(),
+        )
+        .unwrap();
+        writer
+            .add_media(0, payload.len() as u64, &mut Cursor::new(&payload))
+            .unwrap();
+        let (ciphertext, _entries) = writer.finish(json!({})).unwrap();
+        let plain = decrypt_all(&ciphertext).unwrap();
+        let chunks = plain.len().div_ceil(65_536);
+        assert!(chunks >= 3, "need at least 3 STREAM chunks, got {chunks}");
+        assert_ne!(plain.len() % 65_536, 0);
+        let header_len = ciphertext.len() - plain.len() - chunks * 16;
+        assert_eq!(
+            header_len + (chunks - 1) * STREAM_CHUNK
+                + (plain.len() - (chunks - 1) * 65_536)
+                + chunks * 16,
+            ciphertext.len()
+        );
+
+        let mut truncations: Vec<usize> =
+            (1..chunks).map(|k| header_len + k * STREAM_CHUNK).collect();
+        truncations.push(ciphertext.len() - 1);
+        truncations.push(ciphertext.len() - 16);
+        for len in &truncations {
+            assert!(decrypt_all(&ciphertext[..*len]).is_err(), "truncation at {len}");
+            assert_archive_open_fails(&ciphertext[..*len], "trunc");
+        }
+
+        for offset in [
+            header_len + STREAM_CHUNK + 100,
+            header_len + 2 * STREAM_CHUNK + 100,
+            ciphertext.len() - 1,
+        ] {
+            let mut tampered = ciphertext.clone();
+            tampered[offset] ^= 0xff;
+            assert!(decrypt_all(&tampered).is_err(), "tamper at {offset}");
+            assert_archive_open_fails(&tampered, "tamper");
+        }
+        assert!(decrypt_all(&ciphertext).is_ok());
     }
 }

@@ -26,6 +26,8 @@ const MAX_SETTINGS_BYTES: u64 = 512 * 1024;
 const MAX_MEDIA_BYTES: u64 = 512 * 1024 * 1024;
 const MAX_TOTAL_MEDIA_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_JSONL_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+// tar-rs Builder::finish writes 1024 zero trailer bytes and the entries iterator consumes at most one block of them.
+const MAX_TAR_TAIL_BYTES: u64 = 1024;
 const INDEX_FILE: &str = "archive-index.db";
 const BINDING_PREFIX: &[u8] = b"lightning-secret-envelope/";
 
@@ -597,10 +599,21 @@ fn open_index_keyed(
     }
     // Drain the tar tail so the age final chunk authenticates through EOF.
     let mut rest = archive.into_inner();
-    let mut tail = Vec::new();
-    rest.read_to_end(&mut tail).map_err(|_| ArchiveError::Truncated)?;
-    if !tail.iter().all(|&b| b == 0) {
-        return Err(ArchiveError::Invalid);
+    let mut tail_total: u64 = 0;
+    let mut tail_buf = [0u8; 8 * 1024];
+    loop {
+        check_cancel(cancelled)?;
+        let count = rest.read(&mut tail_buf).map_err(|_| ArchiveError::Truncated)?;
+        if count == 0 {
+            break;
+        }
+        if tail_buf[..count].iter().any(|&b| b != 0) {
+            return Err(ArchiveError::Invalid);
+        }
+        tail_total += count as u64;
+        if tail_total > MAX_TAR_TAIL_BYTES {
+            return Err(ArchiveError::Invalid);
+        }
     }
     check_cancel(cancelled)?;
 
@@ -1012,6 +1025,10 @@ mod tests {
             header.set_entry_type(tar::EntryType::Regular);
             if header.set_path(name).is_err() {
                 let old = header.as_old_mut();
+                assert!(
+                    name.len() <= old.name.len(),
+                    "tar entry name exceeds the 100-byte header field: {name}"
+                );
                 old.name[..name.len()].copy_from_slice(name.as_bytes());
             }
             header.set_cksum();
@@ -1084,6 +1101,39 @@ mod tests {
 
     fn standard_ciphertext() -> Vec<u8> {
         encrypt_archive(&tar_bytes(&standard_entries()), PASS)
+    }
+
+    fn assert_scratch_has_no_sentinel(dir: &Path) {
+        fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+            let Ok(entries) = std::fs::read_dir(dir) else { return };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, out);
+                } else {
+                    out.push(path);
+                }
+            }
+        }
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            assert!(!dir.join(format!("{INDEX_FILE}{suffix}")).exists(), "index file left behind");
+        }
+        let mut files = Vec::new();
+        walk(dir, &mut files);
+        for file in files {
+            let bytes = std::fs::read(&file).unwrap_or_default();
+            for sentinel in [
+                b"ARCHIVE-SENTINEL-9173".as_slice(),
+                b"ARCHIVE-SENTINEL-9173 hello".as_slice(),
+                b"SENTINEL-9173".as_slice(),
+            ] {
+                assert!(
+                    !bytes.windows(sentinel.len()).any(|window| window == sentinel),
+                    "sentinel leaked into {}",
+                    file.display()
+                );
+            }
+        }
     }
 
     #[test]
@@ -1231,5 +1281,42 @@ mod tests {
         let count: i64 = guard.conn.as_ref().unwrap()
             .query_row("SELECT count(*) FROM messages", [], |r| r.get(0)).unwrap();
         assert_eq!(count, 4);
+    }
+
+    #[test]
+    fn oversized_zero_tail_is_rejected_without_scratch_index() {
+        if !cfg!(feature = "sqlcipher") { return; }
+        let mut tar = tar_bytes(&standard_entries());
+        tar.extend(std::iter::repeat(0u8).take(1024 * 1024));
+        let (_h, scratch, err) = open_bytes(&encrypt_archive(&tar, PASS), "bigtail");
+        assert!(matches!(err, Err(ArchiveError::Invalid)));
+        assert_scratch_has_no_sentinel(&scratch);
+
+        let mut tar = tar_bytes(&standard_entries());
+        tar.push(1);
+        let (_h, scratch, err) = open_bytes(&encrypt_archive(&tar, PASS), "nonzerotail");
+        assert!(matches!(err, Err(ArchiveError::Invalid)));
+        assert_scratch_has_no_sentinel(&scratch);
+    }
+
+    #[test]
+    fn duplicate_format_entry_is_rejected() {
+        if !cfg!(feature = "sqlcipher") { return; }
+        let first = serde_json::to_vec(&json!({"version":1,"archive_id":"test-archive-1","scope":"all_rooms"})).unwrap();
+        let second = serde_json::to_vec(&json!({"version":1,"archive_id":"test-archive-2","scope":"all_rooms"})).unwrap();
+        let mut entries: Vec<(String, Vec<u8>)> = vec![
+            ("format.json".into(), first),
+            ("format.json".into(), second),
+        ];
+        entries.extend(
+            standard_entries()
+                .into_iter()
+                .filter(|(name, _)| name != "format.json" && name != "manifest.json"),
+        );
+        let manifest = manifest_for(&entries);
+        entries.push(("manifest.json".into(), manifest));
+        let (_h, scratch, err) = open_bytes(&encrypt_archive(&tar_bytes(&entries), PASS), "dupformat");
+        assert!(matches!(err, Err(ArchiveError::Invalid)));
+        assert_scratch_has_no_sentinel(&scratch);
     }
 }
