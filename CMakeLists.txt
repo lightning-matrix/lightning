@@ -1091,6 +1091,8 @@ set(APP_SOURCES
     src/backup/PortableBackupController.cpp
     src/backup/ArchiveOpenController.h
     src/backup/ArchiveOpenController.cpp
+    src/backup/ArchiveModel.h
+    src/backup/ArchiveModel.cpp
     src/backup/RecoveryBundleExportController.h
     src/backup/RecoveryBundleExportController.cpp
     src/crypto/SignOutKeyRisk.h
@@ -5434,6 +5436,20 @@ if(BUILD_TESTING)
     target_include_directories(room-export-test PRIVATE src)
     target_link_libraries(room-export-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME room-export COMMAND room-export-test)
+
+    # The offline archive model: paged/search reads over an injected index
+    # backend (no Matrix client anywhere), stale-generation rejection, and
+    # the open controller's cancel/failure scratch cleanup.
+    qt_add_executable(archive-model-test
+        tests/ArchiveModelTest.cpp
+        src/backup/ArchiveModel.h
+        src/backup/ArchiveModel.cpp
+        src/backup/ArchiveOpenController.h
+        src/backup/ArchiveOpenController.cpp
+    )
+    target_include_directories(archive-model-test PRIVATE src)
+    target_link_libraries(archive-model-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME archive-model COMMAND archive-model-test)
 
     # The versioned adversarial event corpus is read by Rust projections and
     # this C++ notification/preview projection from the same file.

@@ -55,6 +55,7 @@ public:
     QVariantList page(qint64 roomOrdinal, qint64 offset, qint64 limit);
     QVariantList search(const QString &query, qint64 offset, qint64 limit);
     QByteArray media(qint64 ordinal);
+    bool hasMedia(qint64 ordinal);
 
     // Test seam: runs instead of the Rust open when set (worker thread).
     void setOpenHookForTest(

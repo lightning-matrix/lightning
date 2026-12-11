@@ -943,6 +943,21 @@ pub unsafe extern "C" fn mx_rust_archive_media_free(ptr: *mut u8, len: usize) {
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn mx_rust_archive_has_media(handle: u64, ordinal: i64) -> c_char {
+    let arc = {
+        let guard = HANDLES.lock().unwrap();
+        guard.as_ref().and_then(|map| map.get(&handle)).cloned()
+    };
+    let Some(arc) = arc else { return 0 };
+    let guard = arc.lock().unwrap();
+    let Some(conn) = guard.conn.as_ref() else { return 0 };
+    let count: i64 = conn
+        .query_row("SELECT count(*) FROM media WHERE ordinal = ?1", params![ordinal], |r| r.get(0))
+        .unwrap_or(0);
+    (count > 0) as c_char
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn mx_rust_archive_close(handle: u64) -> *mut c_char {
     let removed = {
         let mut guard = HANDLES.lock().unwrap();

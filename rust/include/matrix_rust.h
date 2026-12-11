@@ -54,6 +54,7 @@ char *mx_rust_archive_search(unsigned long long handle, const char *query,
 unsigned char *mx_rust_archive_media(unsigned long long handle,
                                      long long ordinal, size_t *out_len);
 void mx_rust_archive_media_free(unsigned char *data, size_t len);
+char mx_rust_archive_has_media(unsigned long long handle, long long ordinal);
 char *mx_rust_archive_close(unsigned long long handle);
 
 /* Before creating any clients: the caller owns the OS lock covering all of

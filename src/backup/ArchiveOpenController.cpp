@@ -292,3 +292,15 @@ QByteArray ArchiveOpenController::media(qint64 ordinal)
     return {};
 #endif
 }
+
+bool ArchiveOpenController::hasMedia(qint64 ordinal)
+{
+#ifdef ENABLE_RUST_SDK_BACKEND
+    if (m_handle == 0 || m_openHook)
+        return false;
+    return mx_rust_archive_has_media(m_handle, ordinal) != 0;
+#else
+    Q_UNUSED(ordinal);
+    return false;
+#endif
+}
