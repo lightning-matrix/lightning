@@ -152,6 +152,7 @@ private Q_SLOTS:
     void consecutiveIdenticalCustomUpdatesCollapseIntoOneRow();
     void aDifferentUserOrPackBreaksTheCustomRun();
     void removedStickerPacksWithoutNamesDoNotMergeAndNameNoEmptyPack();
+    void twoRedactedBackgroundUpdatesStayTwoDeletedRows();
     void dateDividerBetweenActivityDaysMergesTheRun();
     void multiDayActivityRunMergesIntoOneGroup();
     void aDayWhoseActivityPrecedesAMessageKeepsItsDivider();
@@ -498,6 +499,33 @@ void StateActivityGroupingTest::removedStickerPacksWithoutNamesDoNotMergeAndName
     }
     QVERIFY(!entries.at(2).toMap().value(QStringLiteral("description")).toString()
                  .contains(QStringLiteral("removed the sticker pack")));
+}
+
+void StateActivityGroupingTest::twoRedactedBackgroundUpdatesStayTwoDeletedRows()
+{
+    TimelineEvent first = makeCustomState(
+        QStringLiteral("$bgredacted0"),
+        QStringLiteral("org.lightning_matrix.room.background"),
+        QStringLiteral("room_background_changed"));
+    first.redacted = true;
+    TimelineEvent second = makeCustomState(
+        QStringLiteral("$bgredacted1"),
+        QStringLiteral("org.lightning_matrix.room.background"),
+        QStringLiteral("room_background_changed"));
+    second.redacted = true;
+    m_client->mirror = { first, second };
+    m_model->setRoomId(kRoom);
+
+    const QVariantList entries =
+        m_model->data(m_model->index(0), TimelineModel::StateGroupEntriesRole)
+            .toList();
+    QCOMPARE(entries.size(), 2);
+    for (const QVariant &entry : entries) {
+        const QVariantMap row = entry.toMap();
+        QCOMPARE(row.value(QStringLiteral("count")).toInt(), 1);
+        QCOMPARE(row.value(QStringLiteral("description")).toString(),
+                 QStringLiteral("[message deleted]"));
+    }
 }
 
 void StateActivityGroupingTest::dateDividerBetweenActivityDaysMergesTheRun()

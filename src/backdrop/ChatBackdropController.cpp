@@ -970,21 +970,16 @@ void ChatBackdropController::setShared(const QString &scopeId,
             content.insert(QStringLiteral("color"),
                            m_prepared->stats.dominant.name(QColor::HexRgb).toUpper());
     } else {
-        const QVariantMap resolved = sharedResolvedFor(scopeId);
-        const bool ownRecord =
-            resolved.value(QStringLiteral("source")).toString()
-            == QLatin1String("room");
         const Shared own = m_shared.value(scopeId);
-        if (!ownRecord || own.unsupported) {
+        if (own.content.isEmpty() || own.unsupported) {
             qCWarning(lcBackdrop) << "shared write op=" << opId << "scope="
                                   << scopeTag(scopeId)
                                   << "stage=prepare result=fail category=no_picture"
-                                  << "inherited=" << !ownRecord
                                   << "unsupported=" << own.unsupported;
             setLastError(QStringLiteral("no_picture"));
             return;
         }
-        const QVariantMap current = resolved.value(QStringLiteral("record")).toMap();
+        const QVariantMap current = own.content;
         const QString url = current.value(QStringLiteral("url")).toString();
         if (!url.startsWith(QLatin1String("mxc://"))) {
             qCWarning(lcBackdrop) << "shared write op=" << opId << "scope="
@@ -1016,12 +1011,15 @@ void ChatBackdropController::clearShared(const QString &scopeId)
         return;
     const Shared own = m_shared.value(scopeId);
     const QVariantMap resolved = sharedResolvedFor(scopeId);
-    const bool ownRecord =
-        resolved.value(QStringLiteral("source")).toString() == QLatin1String("room");
-    if (own.unsupported || (!ownRecord && !own.confirmedAbsent)) {
+    const bool ownRecord = !own.content.isEmpty();
+    const bool inherits =
+        resolved.value(QStringLiteral("source")).toString() == QLatin1String("space");
+    if (own.unsupported
+        || (!ownRecord && !(own.confirmedAbsent && !inherits))) {
         qCWarning(lcBackdrop) << "shared clear scope=" << scopeTag(scopeId)
                               << "result=refused own_record=" << ownRecord
                               << "absent=" << own.confirmedAbsent
+                              << "inherited=" << inherits
                               << "unsupported=" << own.unsupported;
         setLastError(QStringLiteral("no_picture"));
         return;

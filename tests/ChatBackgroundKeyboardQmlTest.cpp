@@ -689,6 +689,9 @@ ApplicationWindow {
         QVERIFY(remove);
         QTRY_VERIFY(remove->isVisible());
         QVERIFY(remove->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(remove, "clicked"));
+        QTRY_COMPARE(client.writes.size(), 1);
+        QVERIFY(!client.lastContent.contains(QStringLiteral("url")));
         backdrops->setShowShared(true);
         backdrops->setClient(nullptr);
     }

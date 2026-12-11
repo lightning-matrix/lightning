@@ -760,6 +760,49 @@ private Q_SLOTS:
                  QStringLiteral("none"));
     }
 
+    void aHiddenOwnRecordCanStillBeWrittenAndCleared()
+    {
+        SettingsManager settings;
+        FakeBackdropClient client;
+        client.roomList = { room(kRoom) };
+        ChatBackdropController backdrops;
+        backdrops.setSettings(&settings);
+        backdrops.setClient(&client);
+        backdrops.requestRoom(kRoom);
+        QVariantMap answered = shared(QStringLiteral("mxc://e.org/own"));
+        answered.insert(QStringLiteral("sender"), QStringLiteral("@me:example.org"));
+        Q_EMIT client.roomBackgroundReceived(client.opFor(kRoom), kRoom,
+                                             answered, true, false);
+        backdrops.setShowShared(false);
+        backdrops.setRoomHidden(kRoom, true);
+        backdrops.setShared(kRoom, QVariantMap{ { QStringLiteral("dim"), 0.6 } });
+        QCOMPARE(client.writes.size(), 1);
+        QVERIFY(client.lastContent.contains(QStringLiteral("mxc://e.org/own")));
+
+        Q_EMIT client.roomBackgroundSet(client.writes.first().opId, kRoom, true,
+                                        shared(QStringLiteral("mxc://e.org/own"), 60),
+                                        QString());
+        backdrops.clearShared(kRoom);
+        QCOMPARE(client.writes.size(), 2);
+        QVERIFY(!client.lastContent.contains(QStringLiteral("url")));
+    }
+
+    void aClearIsNotConfirmedAbsentWhenASpacePictureIsInherited()
+    {
+        FakeBackdropClient client;
+        client.roomList = { room(kRoom), room(kSpace, true, { kRoom }) };
+        ChatBackdropController backdrops;
+        backdrops.setClient(&client);
+        backdrops.requestRoom(kRoom);
+        Q_EMIT client.roomBackgroundReceived(client.opFor(kSpace), kSpace,
+                                             shared(QStringLiteral("mxc://e.org/space")),
+                                             false, false);
+        Q_EMIT client.roomBackgroundAbsent(client.opFor(kRoom), kRoom, true);
+        backdrops.clearShared(kRoom);
+        QVERIFY2(client.writes.isEmpty(),
+                 "a confirmed-absent own slot cleared an inherited Space picture");
+    }
+
     void aPresentationOnlyApplyNeverCopiesAnInheritedSpacePicture()
     {
         FakeBackdropClient client;
