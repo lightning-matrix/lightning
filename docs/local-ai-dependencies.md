@@ -507,14 +507,14 @@ entries must go through the same compressed/unpacked hash and limit checks.
 
 | Item | Owner |
 |---|---|
-| No engine input exists in the current Nix dev shell/package; the source record is fixed but nothing is buildable until `lai-1`/`lai-7b` add the inputs or source derivations | implementation/packaging |
+| `whisper-cpp`/`tesseract`/`leptonica`/`llama-cpp` are in `nix/devShells.nix` and `nix/package.nix` since lai-7b, and Bergamot is imported on Linux x86_64 only; the missing item is installed-package/live proof | PKG-AI-04..14 |
 | Bergamot itself has no nixpkgs package. Linux x86_64 compile/link and model-load proof is in section 9; aarch64, Windows and macOS are not done | PKG-AI-02 / packaging |
 | No SSE2-compatible Bergamot/Int8 setup exists in the pinned revision. The shipped x86_64 Bergamot floor is SSE4.1 (Marian `-msse4.1`); the section 9 smoke records the translation result on SSE4.1 and refuses a result below it, but an SSE2-only host run is still a named missing capability | PKG-AI-02 / packaging |
 | The package lane must prove the SSE4.1-only and SSE2-only Bergamot outcomes (CPUID/`lscpu` + probe result), not QSKIP them | PKG-AI-03 / packaging |
 | Qwen 1.1 GB downloaded-byte hash; whisper base/small downloaded-byte hashes; other Mozilla pairs | model catalog cards |
 | Per-file model terms for whisper, tessdata_fast and Mozilla models are repository-level only; no separate per-file grant was found | catalog review |
 | Tesseract/Leptonica Windows and macOS source builds; Bergamot Windows/macOS toolchains and the macOS ARM SGEMM choice | packaging cards / PKG-AI-02 |
-| `packaging-ci/packaging/common/ai-sources.json` and the source-build script are not created; the nix/CMake prefix recipe is in section 10 | parked packaging cards (`pkg-ai-04/06/08/10/13`) |
+| `packaging-ci/packaging/common/ai-sources.json` and the source-build script are not created; the nix/CMake prefix recipe is in section 10 | follow-up packaging cards (PKG-AI-04/06/08/10/13) |
 | No compile, runtime or inference evidence was produced by this card; it is a read-only dependency record | PKG-AI-02/03 and the feature cards |
 
 ## 7. Rejected alternatives
@@ -652,8 +652,8 @@ before launching the engine and fails the proof when the runner lacks
 `Bonjour` -> `Hello`. CTest registers this proof in the pinned dev shell.
 
 **Lanes.** Only Linux x86_64 is executed here. Windows, macOS and ARM64 are
-NOT RUN: this environment has no such builder, and they belong to the parked
-`pkg-ai-08`/`pkg-ai-10` cards. macOS ARM's default Accelerate SGEMM choice and
+NOT RUN: this environment has no such builder, and they belong to the follow-up
+`PKG-AI-08`/`PKG-AI-10` cards. macOS ARM's default Accelerate SGEMM choice and
 the Windows MinGW/MSVC `CMAKE_SYSTEM_PROCESSOR` behaviour are still unproven
 (section 6). No result from this lane is evidence for another one.
 
@@ -726,11 +726,11 @@ must not treat absence as a translation result.
 configures both modes, compiles and links a small example against the installed
 prefix only, and runs a real `Bonjour` -> `Hello` translation through
 `BlockingService`. Other targets are NOT RUN: Windows, macOS and ARM64 recipes
-are owned by the parked package cards, and no result here is evidence for them.
+are owned by the follow-up package cards (PKG-AI-04/06/08/10/13), and no result here is evidence for them.
 
 **Not in this card.** `packaging-ci/packaging/common/ai-sources.json` and
-`packaging-ci/scripts/build-ai-dependencies.sh` stay with the parked package
-cards. They must record the source closure and the same prefix layout per
+`packaging-ci/scripts/build-ai-dependencies.sh` stay with the follow-up package
+cards (PKG-AI-04/06/08/10/13). They must record the source closure and the same prefix layout per
 target, drive this recipe (or an equivalent source build), verify the installed
 bytes, keep model files and the Lightning runtime adapter out of the library
 prefix, and run the equivalent compile/link/run gate on each target they claim.

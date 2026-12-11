@@ -4614,7 +4614,11 @@ Linux-x86_64 only. Every other format ships no runtime yet: Flatpak
 (PKG-AI-04/05), AppImage/deb/rpm (PKG-AI-06/07), Windows (PKG-AI-08/09),
 macOS (PKG-AI-10/11, Bergamot excluded) and Snap (PKG-AI-13/14) run the
 validator in `warn` mode until their lane lands, then promote to
-`required` with the engine list in `lib.sh`. Until a person runs a real
+`required` with the engine list in `lib.sh`. Bergamot is expected only in
+the Flatpak set because its pinned prefix builds on Linux x86_64 only and
+no PKG-AI card stages it in AppImage/deb/rpm (Windows/macOS/Snap likewise
+excluded) — do not add it to another lane's expected set without a card.
+Until a person runs a real
 model through each installed package, every capability on every lane is
 LIVE: NOT TESTED.
 

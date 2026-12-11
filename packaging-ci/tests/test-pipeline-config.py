@@ -1564,6 +1564,11 @@ check("ai_status_check()" in lib_src,
 check("local-ai compiled-in: yes" in _main_cpp
       and "local-ai compiled-in: no" in _main_cpp,
       "--ai-status still prints the compiled-in line the helper keys on")
+check('string(TOUPPER "${LIGHTNING_AI_TESSERACT}" _lightning_ai_tesseract_mode_cmp)' in _top_cmake
+      and '_lightning_ai_tesseract_mode_cmp STREQUAL "OFF"' in _top_cmake
+      and 'string(TOUPPER "${LIGHTNING_AI_BERGAMOT}" _lightning_ai_bergamot_mode_cmp)' in _top_cmake
+      and '_lightning_ai_bergamot_mode_cmp STREQUAL "OFF"' in _top_cmake,
+      "the configure summary compares the Tesseract/Bergamot modes case-insensitively")
 _ai_lanes = [
     ("validate-appimage.sh", "whisper,tesseract,llama"),
     ("validate-deb.sh", "whisper,tesseract,llama"),
@@ -1634,8 +1639,16 @@ _ai_cases = [
      "off", "", True, "compiled out, as expected"),
     ("off, absent optional engines pass", _ai_present, 0,
      "off", "", True, "required engines present: none"),
-    ("the command itself failed", _ai_present, 2,
-     "warn", "whisper", False, "--ai-status itself failed (exit 2)"),
+    ("warn, the command itself failed", _ai_present, 2,
+     "warn", "whisper", True, "--ai-status itself failed (exit 2)"),
+    ("required, the command itself failed", _ai_present, 2,
+     "required", "whisper", False, "--ai-status itself failed (exit 2)"),
+    ("warn, no compiled-in line",
+     "engine=whisper installed=no path-found=no\nunrelated output\n", 0,
+     "warn", "whisper", True, "printed no compiled-in line"),
+    ("required, no compiled-in line",
+     "engine=whisper installed=no path-found=no\nunrelated output\n", 0,
+     "required", "whisper", False, "printed no compiled-in line"),
     ("no transcript, required", "", 0,
      "required", "whisper", False, "produced no output at all"),
 ]

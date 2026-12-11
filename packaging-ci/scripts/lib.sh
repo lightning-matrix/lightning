@@ -625,8 +625,11 @@ assert_desktop_status() {
 # on Linux x86_64, staged by nix/package.nix; no packaging-ci validator);
 # Flatpak PKG-AI-04/05 whisper,tesseract,bergamot,llama; AppImage/deb/rpm
 # PKG-AI-06/07 whisper,tesseract,llama; Windows PKG-AI-08/09
-# whisper,tesseract,llama; macOS PKG-AI-10/11 whisper,tesseract,llama
-# (Bergamot unsupported there); Snap PKG-AI-13/14 whisper,tesseract,llama.
+# whisper,tesseract,llama; macOS PKG-AI-10/11 whisper,tesseract,llama;
+# Snap PKG-AI-13/14 whisper,tesseract,llama. Bergamot is expected only in
+# the Flatpak set because its pinned prefix builds on Linux x86_64 only and
+# no PKG-AI card stages it elsewhere yet, so AppImage/deb/rpm (and the
+# already-excluded Windows/macOS/Snap sets) must not gain it without a card.
 ai_status_check() {
     local label="$1" log="$2" status="$3" mode="$4" required="${5:-}"
     case "$mode" in required|warn|off) ;; *) die "ai_status_check: unknown mode '$mode'" ;; esac
@@ -637,10 +640,13 @@ ai_status_check() {
         return 0
     fi
     cat "$log"
-    [[ "$status" == 0 ]] || die "$label: --ai-status itself failed (exit $status)"
+    if [[ "$status" != 0 ]]; then
+        $complain "$label: --ai-status itself failed (exit $status)"
+        return 0
+    fi
     local clean compiled
     clean="$(tr -d '\r' <"$log")"
-    compiled="$(grep -m1 '^local-ai compiled-in: ' <<<"$clean" | awk '{print $NF}')"
+    compiled="$(grep -m1 '^local-ai compiled-in: ' <<<"$clean" | awk '{print $NF}' || true)"
     if [[ -z "$compiled" ]]; then
         $complain "$label: --ai-status printed no compiled-in line -- it crashed, hung or is an older build. The transcript is above."
         return 0
