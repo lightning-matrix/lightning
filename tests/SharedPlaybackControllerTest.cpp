@@ -633,6 +633,40 @@ private Q_SLOTS:
         QCOMPARE(h.starts.count(), 2);
     }
 
+    void callStartPausesLocalPlaybackUntilExplicitPlay()
+    {
+        Harness h;
+        h.joinReady();
+        QVERIFY(h.controller.publishPlay());
+        QCOMPARE(h.starts.count(), 1);
+
+        h.controller.handleCallStarted();
+        QCOMPARE(h.controller.state(),
+                 SharedPlaybackController::State::PausedLocally);
+        QCOMPARE(h.pauses.count(), 1);
+        QCOMPARE(h.starts.count(), 1);
+        h.controller.handleCallEnded();
+        QCOMPARE(h.starts.count(), 1);
+
+        QVERIFY(h.controller.publishPlay());
+        QCOMPARE(h.starts.count(), 2);
+    }
+
+    void callStartAfterLocalPauseDoesNotRestartPlayback()
+    {
+        Harness h;
+        h.joinReady();
+        QVERIFY(h.controller.publishPlay());
+        QCOMPARE(h.starts.count(), 1);
+        h.controller.pauseLocally();
+        QCOMPARE(h.pauses.count(), 1);
+
+        h.controller.handleCallStarted();
+        QCOMPARE(h.starts.count(), 1);
+        h.controller.handleCallEnded();
+        QCOMPARE(h.starts.count(), 1);
+    }
+
     void callStartWhileLoadingWaitsForExplicitArmAfterTheCall()
     {
         Harness h;

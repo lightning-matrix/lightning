@@ -983,6 +983,15 @@ public Q_SLOTS:
                                             const QString &eventId,
                                             bool spoilerRevealed);
     Q_INVOKABLE void clearSharedPlaybackInvitation();
+    void clearSharedPlaybackPending();
+    void setSharedPlaybackPendingForTest(quint64 opId,
+                                         const QVariantMap &source,
+                                         const QString &roomId,
+                                         const QString &eventId);
+    bool hasSharedPlaybackPendingForTest() const
+    {
+        return m_sharedPlaybackStartOpId != 0;
+    }
 
     Q_INVOKABLE void setRoomNotificationMode(const QString &roomId, int mode);
     Q_INVOKABLE void setSpaceMuted(const QString &spaceId, bool mute);

@@ -139,8 +139,7 @@ quint64 SharedPlaybackPlayer::load(quint64 joinGeneration,
 {
     if (joinGeneration == 0 || mediaKey.isEmpty())
         return 0;
-    if (!m_accountId.isEmpty() && m_shared
-        && m_shared->accountId() != m_accountId) {
+    if (m_shared && m_shared->accountId() != m_accountId) {
         return 0;
     }
     if (m_joinGeneration == joinGeneration && m_mediaKey == mediaKey

@@ -516,6 +516,7 @@ void SharedPlaybackController::handleCallStarted()
     if (m_sessionId.isEmpty() || m_ended || m_error)
         return;
     revokeConsent();
+    m_localPaused = true;
     refreshState();
     updatePlayback();
 }

@@ -1430,8 +1430,10 @@ AppController::AppController(Backend backend, bool screenshotDemo,
                     || MatrixClient::isContextTimelineId(timelineId))
                     return;
                 const QString source = m_sharedPlayback->sourceEventId();
-                if (source.isEmpty() || (event.eventId != source
-                                         && event.replacesEventId != source))
+                const QString roomId = MatrixClient::threadTimelineRoomId(timelineId);
+                if (source.isEmpty() || roomId != m_sharedPlayback->roomId()
+                    || (event.eventId != source
+                        && event.replacesEventId != source))
                     return;
                 if (event.redacted) {
                     m_sharedPlaybackPlayer->handleSourceInvalidated(
@@ -1529,11 +1531,13 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     connect(m_client.get(), &MatrixClient::loggedOut, this, [this] {
         m_sharedPlayback->setAccount(QString(), 0);
         m_sharedPlaybackPlayer->setAccount(QString(), 0);
+        clearSharedPlaybackPending();
     });
     connect(this, &AppController::accountSwitchingChanged, this, [this] {
         if (!m_accountSwitching)
             return;
         clearSharedPlaybackInvitation();
+        clearSharedPlaybackPending();
         if (m_sharedPlaybackPlayer)
             m_sharedPlaybackPlayer->unload();
         if (m_sharedPlayback)
@@ -3056,8 +3060,12 @@ true, ringSeconds, acceptOffered,
             m_resourcePolicy->prefetchAllowed());
         const auto permits = m_resourcePolicy->workPermits();
         m_mediaBridge->setWorkPermits(permits);
-        primaryPane()->composer()->attachments()->setWorkPermits(permits);
-        primaryPane()->thread()->attachments()->setWorkPermits(permits);
+        if (m_panes) {
+            for (ConversationPane *pane : m_panes->panes()) {
+                pane->composer()->attachments()->setWorkPermits(permits);
+                pane->thread()->attachments()->setWorkPermits(permits);
+            }
+        }
     };
     connect(m_resourcePolicy.get(), &lightning::ResourcePolicy::changed,
             this, applyResourcePolicy);
@@ -4673,6 +4681,8 @@ void AppController::wireExtraPane(ConversationPane *pane)
         return;
     MessageComposer *composer = pane->composer();
     composer->attachments()->setStagedImages(&m_stagedImages);
+    if (m_resourcePolicy)
+        composer->attachments()->setWorkPermits(m_resourcePolicy->workPermits());
     composer->setDraftStore(m_draftStore.get());
     composer->setClient(m_client.get());
     composer->setTypingNotificationsEnabled(
@@ -4731,6 +4741,8 @@ void AppController::wireExtraPane(ConversationPane *pane)
     thread->setClient(m_client.get());
     thread->setDraftStore(m_draftStore.get());
     thread->attachments()->setStagedImages(&m_stagedImages);
+    if (m_resourcePolicy)
+        thread->attachments()->setWorkPermits(m_resourcePolicy->workPermits());
     thread->model()->setInlineImageAspect(inlineAspect);
     thread->model()->setInlineImageResolver(inlineResolver);
     thread->model()->setSenderGroupWindowSeconds(groupWindow);
@@ -5377,6 +5389,24 @@ void AppController::clearSharedPlaybackInvitation()
         return;
     m_sharedPlaybackInvitation.clear();
     Q_EMIT sharedPlaybackInvitationChanged();
+}
+
+void AppController::clearSharedPlaybackPending()
+{
+    m_sharedPlaybackStartOpId = 0;
+    m_sharedPlaybackPendingSource.clear();
+    m_sharedPlaybackPendingRoomId.clear();
+    m_sharedPlaybackPendingEventId.clear();
+}
+
+void AppController::setSharedPlaybackPendingForTest(
+    quint64 opId, const QVariantMap &source, const QString &roomId,
+    const QString &eventId)
+{
+    m_sharedPlaybackStartOpId = opId;
+    m_sharedPlaybackPendingSource = source;
+    m_sharedPlaybackPendingRoomId = roomId;
+    m_sharedPlaybackPendingEventId = eventId;
 }
 
 bool AppController::startVoiceRecording(const QString &owner)

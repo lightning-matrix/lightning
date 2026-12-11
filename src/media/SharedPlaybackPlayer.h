@@ -101,6 +101,8 @@ public:
 
     // Test seams.
     quint64 loadGenerationForTest() const { return m_loadGeneration; }
+    QString accountIdForTest() const { return m_accountId; }
+    quint64 accountGenerationForTest() const { return m_accountGeneration; }
     int playerStartsForTest() const { return m_playerStarts; }
     int pauseCountForTest() const { return m_pauseCount; }
     int pinCountForTest() const { return m_pinCount; }

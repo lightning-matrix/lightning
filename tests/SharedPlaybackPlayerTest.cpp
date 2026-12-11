@@ -480,7 +480,7 @@ private Q_SLOTS:
         QCOMPARE(h.player.playerStartsForTest(), 0);
     }
 
-    void aSourceDescriptorBoundToAnotherAccountCannotLoad()
+    void loadRefusedWhenPlayerAndControllerAccountsDiffer()
     {
         Harness h;
         h.player.setAccount(ALICE, 1);
