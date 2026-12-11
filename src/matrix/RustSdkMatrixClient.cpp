@@ -6861,7 +6861,7 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
                 quint64(opId), eventGeneration, family,
                 matrix::operations::Outcome::Cancelled);
             if (settled.verdict == matrix::operations::Settlement::Won)
-                handleRoomCommandEvent(type, event);
+                handleRoomCommandEvent(type, event, eventGeneration);
             break;
         }
         return true;
@@ -6878,13 +6878,13 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
             const auto progress = m_operations.progress(quint64(opId), eventGeneration,
                 matrix::operations::Family::Export, context);
             if (progress == matrix::operations::Progress::Accepted)
-                handleRoomCommandEvent(type, event);
+                handleRoomCommandEvent(type, event, eventGeneration);
         } else {
             const auto settled = m_operations.settle(quint64(opId), eventGeneration,
                 matrix::operations::Family::Export, page ? matrix::operations::Outcome::Succeeded
                                                          : matrix::operations::Outcome::Failed, context);
             if (settled.verdict == matrix::operations::Settlement::Won)
-                handleRoomCommandEvent(type, event);
+                handleRoomCommandEvent(type, event, eventGeneration);
         }
         return true;
     }
