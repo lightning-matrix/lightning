@@ -82,8 +82,6 @@ private:
 TimelineScrollController::TimelineScrollController(QObject *parent)
     : QObject(parent)
     , m_scrollTraceEnabled(qEnvironmentVariableIsSet("LIGHTNING_SCROLL_TRACE"))
-    , m_cacheTraceEnabled(qEnvironmentVariableIsSet("LIGHTNING_TIMELINE_CACHE_TRACE")
-                          || qEnvironmentVariableIsSet("LIGHTNING_EVENTCACHE_TRACE"))
     , m_recorderEnabled(m_scrollTraceEnabled
                         || qEnvironmentVariableIsSet("LIGHTNING_SCROLL_RECORDER"))
 {

@@ -2686,7 +2686,6 @@ dependencies = [
  "tendril",
  "tokio",
  "tokio-tungstenite",
- "tracing",
  "tracing-subscriber",
  "url",
 ]

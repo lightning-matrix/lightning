@@ -18,7 +18,6 @@ class TimelineScrollController : public QObject
                    NOTIFY wheelSpeedChanged)
     Q_PROPERTY(bool motionActive READ motionActive NOTIFY motionActiveChanged)
     Q_PROPERTY(bool scrollTraceEnabled READ scrollTraceEnabled CONSTANT)
-    Q_PROPERTY(bool cacheTraceEnabled READ cacheTraceEnabled CONSTANT)
     Q_PROPERTY(bool scrollRecorderEnabled READ scrollRecorderEnabled CONSTANT)
     Q_PROPERTY(int scrollIncidentCount READ scrollIncidentCount
                    NOTIFY scrollIncidentCountChanged)
@@ -38,7 +37,6 @@ public:
 
     bool motionActive() const { return m_motionActive; }
     bool scrollTraceEnabled() const { return m_scrollTraceEnabled; }
-    bool cacheTraceEnabled() const { return m_cacheTraceEnabled; }
     bool scrollRecorderEnabled() const { return m_recorderEnabled; }
     int scrollIncidentCount() const { return m_incidentCount; }
     static constexpr int kRecorderCapacity = 1024;
@@ -153,7 +151,6 @@ private:
     double m_pixelFactor = 1.0;
 
     bool m_scrollTraceEnabled = false;
-    bool m_cacheTraceEnabled = false;
 
     struct ScrollRecord {
         qint64 ms = 0;

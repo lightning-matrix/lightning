@@ -261,7 +261,6 @@ private:
     bool m_seenLoading = false;
     bool m_initialHistoryRequested = false;
     bool m_initialHistoryHasSucceeded = false;
-    int m_resetCachedItems = 0;
     QTimer m_autoRetryTimer;
     // The SDK reports pagination idle independently of the diff stream. Stay
     // single-flight until the batch's rows arrive or this bounded window
