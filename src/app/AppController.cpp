@@ -5319,10 +5319,14 @@ void AppController::primeSharedPlaybackStartForTest(quint64 opId,
 
 void AppController::clearSharedPlaybackInvitation()
 {
-    if (m_sharedPlaybackInvitation.isEmpty())
-        return;
+    const bool hadInvitation = !m_sharedPlaybackInvitation.isEmpty();
+    m_sharedPlaybackStartOpId = 0;
+    m_sharedPlaybackPendingSource.clear();
+    m_sharedPlaybackPendingRoomId.clear();
+    m_sharedPlaybackPendingEventId.clear();
     m_sharedPlaybackInvitation.clear();
-    Q_EMIT sharedPlaybackInvitationChanged();
+    if (hadInvitation)
+        Q_EMIT sharedPlaybackInvitationChanged();
 }
 
 bool AppController::startVoiceRecording(const QString &owner)
@@ -10163,6 +10167,7 @@ void AppController::clearCrossAccountCaches()
     const lightning::switchtrace::StepScope traceS6(
         lightning::switchtrace::Step::S6);
     m_voicePlayback->clearSession();
+    clearSharedPlaybackInvitation();
     m_playback->stopAll();
     m_playback->forgetResumePositions();
     resetVoicePrefetch();
