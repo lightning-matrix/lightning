@@ -2799,7 +2799,8 @@ is the format contract; this is the behaviour contract):
 - **Offline archive (B)** is one age-encrypted file (maintained `age` 0.12.1,
   strict generated-entry uncompressed tar inside, no custom crypto) holding
   the selected rooms' records as exported: JSONL per room, optional media,
-  optional settings, and a final manifest binding every entry's SHA-256 and
+  an optional settings entry the format permits but the current export does
+  not write, and a final manifest binding every entry's SHA-256 and
   per-room coverage. It restores **nothing** into a live account and is never
   an SDK event-cache import. The native viewer (`ArchiveViewer`, backed by an
   ephemeral encrypted index destroyed on close) opens it offline with no
@@ -2809,8 +2810,10 @@ is the format contract; this is the behaviour contract):
 
 Export (`ArchiveExportDialog`, `app.startArchiveExport`, `app.archiveExport` =
 `ArchiveExportController`) reuses the room-export walk — never a second
-history fetch — streaming pages through a bounded sink (16 MiB in flight) so
-memory does not scale with room size. Scope (rooms, range), the separate
+history fetch — streaming pages through a bounded queue (16 MiB of queued
+record bytes; a record that cannot fit after draining aborts the export) with
+a capped set of emitted event IDs, so memory does not scale without bound
+with room size. Scope (rooms, range), the separate
 archive passphrase and the media budget (off by default; explicit MB budget
 when on) are immutable while running, and no fetch starts before the user
 confirms. A redaction observed for an already-emitted record aborts the
@@ -2819,9 +2822,11 @@ encrypted file is staged privately beside the target and published by rename
 only after the writer finished, flushed and synced, and only with overwrite
 consent captured before the write; every pre-commit failure (cancel, account
 change, writer/flush/rename failure) leaves a prior valid file untouched and
-removes staging. One export per account and one expensive archive operation
-per process are enforced. The result states rooms/messages exported plus
-omitted/failed media and coverage completeness — "complete" means all history
+removes staging. Only one export runs per process (a process-wide gate in
+`ArchiveExportController`); opening an archive is guarded per controller
+instance, so an export and an open may run concurrently. The result states
+rooms/messages exported plus omitted/failed media and coverage completeness —
+"complete" means all history
 this account could retrieve within the chosen scope and limits, never all
 events ever sent. Neither file contains tokens, device private identity,
 crypto stores or authenticated URLs. A forgotten archive passphrase is
