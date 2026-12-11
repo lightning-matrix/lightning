@@ -255,7 +255,7 @@ private Q_SLOTS:
         QQuickItem *linkButton = findVisible(viewer->contentItem(), QStringLiteral("archiveLinkButton"));
         QVERIFY(linkButton);
         const int mediaBefore = backend->mediaCalls;
-        testsupport::clickWhenSettled(window, linkButton);
+        testsupport::clickWhenSettled(viewer, linkButton);
         settle();
         QObject *confirm = viewer->findChild<QObject *>(
             QStringLiteral("archiveLinkConfirm"));
