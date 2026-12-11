@@ -1,5 +1,7 @@
 #pragma once
 
+#include "app/DocumentVersionsModel.h"
+
 #include <QHash>
 #include <QObject>
 #include <QString>
@@ -29,6 +31,14 @@ class DocumentController : public QObject
     Q_PROPERTY(bool canEdit READ canEdit NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(int pendingBatches READ pendingBatches NOTIFY changed)
+    Q_PROPERTY(DocumentVersionsModel *versions READ versions CONSTANT)
+    Q_PROPERTY(QString versionText READ versionText NOTIFY versionChanged)
+    Q_PROPERTY(QString versionId READ versionId NOTIFY versionChanged)
+    Q_PROPERTY(QString versionLabel READ versionLabel NOTIFY versionChanged)
+    Q_PROPERTY(QString versionSender READ versionSender NOTIFY versionChanged)
+    Q_PROPERTY(qint64 versionTimestampMs READ versionTimestampMs NOTIFY versionChanged)
+    Q_PROPERTY(bool viewingVersion READ viewingVersion NOTIFY versionChanged)
+    Q_PROPERTY(QString versionError READ versionError NOTIFY versionChanged)
 
 public:
     explicit DocumentController(QObject *parent = nullptr);
@@ -48,6 +58,14 @@ public:
     QString error() const { return m_error; }
     int pendingBatches() const { return int(m_batches.size()); }
     quint64 viewGeneration() const { return m_viewGeneration; }
+    DocumentVersionsModel *versions() const { return m_versions; }
+    QString versionText() const { return m_versionText; }
+    QString versionId() const { return m_versionId; }
+    QString versionLabel() const { return m_versionLabel; }
+    QString versionSender() const { return m_versionSender; }
+    qint64 versionTimestampMs() const { return m_versionTimestampMs; }
+    bool viewingVersion() const { return !m_versionId.isEmpty(); }
+    QString versionError() const { return m_versionError; }
 
     Q_INVOKABLE bool createDocument(const QString &roomId,
                                     const QString &title,
@@ -69,12 +87,28 @@ public:
     Q_INVOKABLE void setSelection(int startUtf16, int endUtf16);
     Q_INVOKABLE void flush();
     Q_INVOKABLE void close();
+    // Sends one named checkpoint for the current known heads. The entry
+    // joins the model only on the SDK sent confirmation.
+    Q_INVOKABLE bool saveVersion(const QString &label);
+    // Opens the immutable historical view for one stored version. Never
+    // touches the current text, heads or send queue; missing history is
+    // reported through versionError instead of falling back to current text.
+    Q_INVOKABLE bool selectVersion(const QString &eventId);
+    Q_INVOKABLE void closeVersionView();
+    Q_INVOKABLE void refreshVersions();
 
     // Applies a remote CRDT patch result (full current text + heads) under
     // the echo-suppression guard: no localEditRequested, no send. Stale
     // generations and foreign scopes are ignored.
     bool applyRemotePatch(const QString &newText, const QStringList &newHeads,
                           quint64 viewGeneration);
+    // Admits one SDK-delivered version event under the captured scope.
+    // Foreign roots, malformed labels/heads and duplicate event ids are
+    // ignored without touching current editor state.
+    bool handleVersionEvent(const QString &roomId, const QString &documentId,
+                            const QString &eventId, const QString &senderId,
+                            const QVariantMap &content,
+                            quint64 viewGeneration);
     void handleRoomLeft();
     void handleAccountRetired();
 
@@ -82,16 +116,19 @@ Q_SIGNALS:
     void changed();
     void scopeChanged();
     void textChanged();
+    void versionChanged();
     void localEditRequested(int startUtf16, int deleteCountUtf16,
                             const QString &insertedText);
 
 private:
-    enum class BatchKind { Root, Change };
+    enum class BatchKind { Root, Change, Version };
     enum class BatchState { Saving, SavedLocally, Shared, Failed };
 
     struct Batch {
         BatchKind kind = BatchKind::Change;
         BatchState state = BatchState::Saving;
+        QString label;
+        QStringList heads;
     };
 
     static constexpr int kMaxBatchChanges = 8;
@@ -116,6 +153,11 @@ private:
     void retireScope(const QString &error);
     void subscribeToCaptured();
     void unsubscribeCaptured();
+    void clearVersionView();
+    void setVersionError(const QString &error);
+    static int scalarCount(const QString &text);
+    static bool validHeads(const QStringList &heads);
+    static bool dedupHeads(QStringList *heads);
     static bool splitBatches(const QStringList &changes,
                              QVector<QStringList> *batches);
     static bool isUtf16Boundary(const QString &text, int pos);
@@ -140,6 +182,14 @@ private:
     QString m_error;
     quint64 m_rootOp = 0;
     quint64 m_viewGeneration = 0;
+    DocumentVersionsModel *m_versions = nullptr;
+    QString m_versionText;
+    QString m_versionId;
+    QString m_versionLabel;
+    QString m_versionSender;
+    qint64 m_versionTimestampMs = -1;
+    QString m_versionError;
+    quint64 m_versionSelection = 0;
     QHash<quint64, Batch> m_batches;
     QStringList m_buffer;
     QTimer m_idleTimer;
