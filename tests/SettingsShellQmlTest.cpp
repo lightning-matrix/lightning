@@ -6702,6 +6702,11 @@ private slots:
             settings->setLabsProtectFreshStores(false);
             m_controller->setStoreProtectionActualForTest(QString());
         });
+        QVERIFY(settings->saveSession(
+            QStringLiteral("https://mock.local"),
+            QStringLiteral("@alice:mock.local"),
+            QStringLiteral("ALICEDEVICE"),
+            QStringLiteral("alice-fixture-token")));
         settings->setLabsProtectFreshStores(false);
         settings->setActiveAccountUserId(QString());
         settings->setActiveAccountUserId(QStringLiteral("@alice:mock.local"));
@@ -6739,6 +6744,9 @@ private slots:
         const QString bob = QStringLiteral("@bob:mock.local");
         SecretStore *originalStore = settings->secretStore();
         matrix::app_data::AccountIdentity identity;
+        QVERIFY(settings->saveSession(QStringLiteral("https://mock.local"), alice,
+                                       QStringLiteral("ALICEDEVICE"),
+                                       QStringLiteral("alice-fixture-token")));
         QVERIFY(settings->resolveSavedIdentity(alice, &identity));
         QVERIFY(!identity.accountRoot.isEmpty());
         const QString vaultPath =
