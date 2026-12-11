@@ -47,3 +47,70 @@ homeserver:
 
 Repeat on a second server implementation before claiming that server route;
 one implementation proves only that route.
+
+## Stage B format (pj-bak-05 decision record)
+
+Choice, frozen before B implementation cards:
+
+- **Envelope:** a normal binary age v1 file, scrypt recipient, produced by the
+  maintained `age` crate pinned at `=0.12.1` (already the vault dependency;
+  verify `rust/Cargo.toml` and `cargo-sources.json` hashes before any bump).
+  The decrypted payload starts with the shared secret-envelope binding line
+  (`lightning-secret-envelope/1 archive <account-record-id>`, see
+  `rust/src/secretenvelope.rs`) so a vault file can never be opened as an
+  archive and vice versa. No custom KDF, AEAD, nonce or chunk scheme exists
+  in Lightning; authentication runs through the age stream to EOF, and a
+  truncated or tampered final chunk is never a successful open.
+- **Payload:** an *uncompressed* tar stream (maintained `tar` crate pinned at
+  `=0.4.46`, already vendored transitively) holding only generated entry
+  names: `format.json` first, one `rooms/<ordinal>.jsonl` per selected room,
+  optional `media/<ordinal>.bin`, optional `settings.json`, and `manifest.json`
+  last. No compression, no directory extraction, no links/devices/sparse/PAX
+  path entries, no unknown entries, no duplicate names. “Offline/read-only”
+  is a property of the viewer, never of the writer path: the writer streams
+  records into the age encryptor and finishes it before publication; the
+  reader decrypts into an ephemeral encrypted index and exposes nothing
+  until EOF and every manifest digest verify.
+- **Records:** one JSON object per line inside encryption — type/version,
+  room/event ids, sender/display name, timestamp, plain body, relation
+  references (reply/thread_root/replaced_by), `redacted` and
+  `undecryptable` markers, and the included-media ordinal when present.
+  Record bodies are data, never trusted HTML.
+- **Manifest:** binds every entry's exact byte count and SHA-256 and carries
+  per-room coverage: requested range, first/last observed event and time,
+  whether the readable history start was reached, gaps, undecryptable and
+  redacted counts, unresolved edits, media included/failed/omitted counts,
+  and the cap/network/stall reason when the walk stopped early. “Complete”
+  means all history this account could retrieve within the chosen scope and
+  declared limits — never all events ever sent.
+- **Limits (initial, reviewed budgets rather than measurements):** archive
+  hard cap 10 GiB; decoded JSONL record 512 KiB; 100,000 messages per room;
+  manifest 1 MiB; settings 512 KiB; one media file 512 MiB. Media is opt-in,
+  off by default, with a user-visible total budget (1 GiB offered when
+  enabled). In-flight content is budgeted at 16 MiB in the history sink and
+  2 MiB per media chunk. Unsupported format/manifest/record versions are
+  rejected deterministically — never an empty successful archive.
+- **Rejected alternatives:** a home-grown chunked AEAD format (rejected: no
+  reviewed implementation, and age already provides streaming
+  authentication); compressed tar (rejected: inflation bounds must hold
+  during the read and compression buys nothing inside an already-encrypted
+  stream); extracting entries to a plaintext tree or database (rejected:
+  plaintext scratch); importing archive rows into the live SDK event cache
+  (rejected: the viewer is isolated and read-only by construction).
+- **Gate honesty:** Stage A has automated same-SHA evidence and the live
+  protocol above, but no fresh-device live PASS exists yet. B's format is
+  frozen here as specified; B's live claims stay NOT TESTED until the
+  pj-bak-23 protocol runs on a real exported archive.
+
+Threat-to-test mapping (each row is owned by the named card's suite):
+
+| Threat | Proof |
+|---|---|
+| Truncation/tamper, incl. final age chunk | pj-bak-13 codec tests; pj-bak-22 boundary matrix |
+| Hostile tar/JSON, duplicate/hostile entries | pj-bak-13 writer rejection; pj-bak-17/22 reader tests |
+| Resource bounds (record/room/archive/media) | pj-bak-13/14/15/16 budget tests; pj-bak-22 memory cases |
+| Plaintext scratch | pj-bak-16/17/22 sentinel scans of scratch paths |
+| Redaction after emission | pj-bak-15 sink abort + pj-bak-16 revision mismatch omission |
+| Offline viewer network/leak paths | pj-bak-18/19 model+QML tests; pj-bak-23 live protocol |
+| Wrong passphrase / unsupported version | pj-bak-13/14/20 tests; never a successful handle |
+
