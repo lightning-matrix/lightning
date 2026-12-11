@@ -111,7 +111,7 @@ void StoreProtectionQmlTest::dialogShowsPhaseButtonsAndResidualWarning()
     QVERIFY(start->isVisible());
     QVERIFY(!cancel->isVisible());
     QVERIFY(!cleanup->isVisible());
-    QTEST::mouseClick(start, start->boundingRect().center());
+    QTest::mouseClick(start, start->boundingRect().center());
     QCOMPARE(backend->starts, 1);
 
     QVERIFY(writeFile(dir.path() + QStringLiteral("/matrix-sdk-state.sqlite3"), "legacy"));

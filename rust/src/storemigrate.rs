@@ -1645,6 +1645,7 @@ mod tests {
 
     #[test]
     fn quiesce_reserves_only_after_the_last_owner_releases() {
+        let _labs = crate::labs::LABS_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         let dir = scratch("quiesce-released");
         let store = Arc::new(());
         let mut probe = crate::storeclose::StoreProbe::default();
@@ -1674,6 +1675,7 @@ mod tests {
 
     #[test]
     fn a_timed_out_quiesce_restores_admission_and_holds_no_reservation() {
+        let _labs = crate::labs::LABS_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         let dir = scratch("quiesce-timeout");
         let store = Arc::new(());
         let mut probe = crate::storeclose::StoreProbe::default();
@@ -1699,6 +1701,7 @@ mod tests {
 
     #[test]
     fn a_concurrent_second_client_refuses_the_reservation() {
+        let _labs = crate::labs::LABS_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         let dir = scratch("quiesce-second-client");
         let id = crate::storeclose::path_id(&dir).unwrap();
         let first = crate::storeclose::reserve(id.clone(), 81).unwrap();
