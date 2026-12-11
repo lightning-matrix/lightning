@@ -3626,6 +3626,9 @@ private slots:
         QVERIFY(store->isHidden(first));
         QVERIFY(store->isHidden(second));
 
+        auto *screen = item("settingsScreenRoot");
+        QVERIFY(screen);
+        const QVariant savedOutlines = screen->property("expandedOutlines");
         openSection(QStringLiteral("privacy"));
         auto *list = item("hiddenMediaList");
         QVERIFY(list);
@@ -3666,9 +3669,8 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(list->property("count").toInt(), 1, 3000);
 
         store->show(second);
+        screen->setProperty("expandedOutlines", savedOutlines);
         m_controller->showSettingsSection(QStringLiteral("appearance"));
-        QCoreApplication::processEvents();
-        m_controller->showMain();
         QCoreApplication::processEvents();
     }
 
