@@ -3635,23 +3635,30 @@ private slots:
         auto *contentItem =
             list->property("contentItem").value<QQuickItem *>();
         QVERIFY(contentItem);
-        QQuickItem *showFirst = nullptr;
-        const auto buttons = list->findChildren<QQuickItem *>();
-        for (QQuickItem *candidate : buttons) {
-            if (candidate->property("text").toString()
-                != QStringLiteral("Show"))
-                continue;
-            QQuickItem *delegate = candidate;
-            while (delegate && delegate->parentItem() != contentItem)
-                delegate = delegate->parentItem();
-            if (!delegate)
-                continue;
-            for (QQuickItem *sibling : delegate->childItems()) {
-                if (sibling->property("text").toString() == first)
-                    showFirst = candidate;
+        ensureVisible(list);
+        const auto findShowFirst = [contentItem, list, &first]() {
+            for (QQuickItem *delegate : contentItem->childItems()) {
+                bool labelsFirst = false;
+                QQuickItem *show = nullptr;
+                const auto subtree =
+                    delegate->findChildren<QQuickItem *>();
+                for (QQuickItem *descendant : subtree) {
+                    const QString text =
+                        descendant->property("text").toString();
+                    if (text == first)
+                        labelsFirst = true;
+                    else if (text == QStringLiteral("Show"))
+                        show = descendant;
+                }
+                if (labelsFirst && show)
+                    return show;
             }
-        }
-        QVERIFY2(showFirst, "no Show button was found for the first key");
+            Q_UNUSED(list);
+            return static_cast<QQuickItem *>(nullptr);
+        };
+        QQuickItem *showFirst = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((showFirst = findShowFirst()) != nullptr,
+                                 3000);
         clickItem(showFirst);
         QTRY_VERIFY_WITH_TIMEOUT(!store->isHidden(first), 3000);
         QVERIFY2(store->isHidden(second),
