@@ -31,7 +31,6 @@ const MAX_TAR_TAIL_BYTES: u64 = 1024;
 const INDEX_FILE: &str = "archive-index.db";
 const BINDING_PREFIX: &str = "lightning-secret-envelope/";
 const MAX_BINDING_LINE: usize = 200;
-const MAX_TAR_TAIL_BYTES: u64 = 1024 * 1024;
 
 #[derive(Debug)]
 pub(crate) enum ArchiveError {
