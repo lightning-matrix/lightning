@@ -763,6 +763,15 @@ file keys delivered after the fact, and the inventoried legacy files are
 then removed with the journal reaching `Complete`. Reopening without the
 delivered keys, or with a wrong file key, refuses.
 
+Integrated storage-tree sentinel sweep
+(`storemigrate::tests::the_storage_tree_sentinel_sweep_leaves_only_the_documented_media_copy`):
+after legacy cleanup the account-root sweep leaves exactly the documented
+plaintext media copy, and after the non-legacy retired generation is removed
+it is empty. Green at `6828bf8a74600a136482b834f4b03086c2474f92`, pipeline
+`3188465379` (cargo `storemigrate` 27 passed, 0 failed, 0 ignored; ctest
+`store-migration|store-protection` 5/5). This changes no NOT TESTED row and
+enables no Protected claim.
+
 Still **NOT TESTED** live: a packaged build migrating a real account on a
 real homeserver (OS-keyring and keyringless-vault routes), exactly-once
 delivery of the queued attachment after reconnect, and restart unlock on a
@@ -878,9 +887,9 @@ assumed from another platform's result.
 | Upstream-compatible connection hook and generic whole-database copy in the pinned SDK SQLite crate, with reviewed patch/licence/provenance and negative tests | PJ-EHM-09 | Hook, Linux copy adapter and the SDK preservation fixture (custom value, Olm session, cross-signing secrets, tracked user/device, Megolm, queued attachment upload/dependent link/cached bytes) proved in `rust/src/store_hook_spike.rs`; Opus review of the patch pending; Windows/macOS lanes unproved | dependent existing-store migration cards until this proof and review pass |
 | `age` release pin, source/lock hashes, licence and KDF bounds for the passphrase vault | PJ-EHM-12 | PINNED: `age 0.12.1`, see section 11; envelope module and tests landed | keyringless protected path (the pin itself does not unlock anything until the dependent cards wire it up) |
 | Keyring and keyringless existing-account migration on packaged builds | PJ-EHM-25 | NOT RUN live; deterministic rehearsal only (section 7.4) and the production driver is not yet wired to the dialog backend | any live support claim |
-| Typed key custody (`StoreKeyKind`, six resolution states, confirmed write/read-back) | PJ-EHM-02 | Landed in the integrated base (`StoreKeyCustody`, mediastore suites); not re-measured by this chain | fresh protected stores, vault keys |
-| Protection marker and open-plan state machine | PJ-EHM-03 | Landed in the integrated base (`storecrypt`); journal-routed generations accepted only with an activating journal | every computed state and refusal path |
-| Fresh-store native key wiring | PJ-EHM-04 | Landed in the integrated base for fresh accounts; search remains separately gated | fresh protected accounts |
+| Typed key custody (`StoreKeyKind`, six resolution states, confirmed write/read-back) | PJ-EHM-02 | Landed in the integrated base at `6b702285f9cdc64b69748c0a576f65ebcbfa3de8` (`StoreKeyCustody`, mediastore suites); not re-measured by this chain | fresh protected stores, vault keys |
+| Protection marker and open-plan state machine | PJ-EHM-03 | Landed in the integrated base at `eed40681ab3612aadcbc37bc8789aea57d651d44` (`storecrypt`); journal-routed generations accepted only with an activating journal | every computed state and refusal path |
+| Fresh-store native key wiring | PJ-EHM-04 | Landed in the integrated base at `1d8bf30accd3ba672c86b356ed17cb6bc8527b89` for fresh accounts; search remains separately gated | fresh protected accounts |
 | Migration journal, interruption tests, downgrade refusal, platform matrix | migration cards PJ-EHM-19..24 | Journal, quiesce, copy, offline verify, activation and cleanup implemented with Rust+C++ focused suites on this branch (section 7.4); live/platform rows remain NOT TESTED | claiming D8 migration complete |
 | Live GUI/live account evidence for every state and the keyringless restart | dependent feature cards | NOT RUN | calling any flow shipped |
 

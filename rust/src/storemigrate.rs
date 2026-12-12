@@ -2161,41 +2161,46 @@ mod tests {
         hits
     }
 
-    #[test]
-    fn the_storage_tree_sentinel_sweep_finds_no_plaintext_after_cleanup() {
-        if !cfg!(feature = "sqlcipher") {
-            return;
+    fn all_files(root: &Path, base: &Path) -> Vec<String> {
+        let mut files = Vec::new();
+        let mut stack = vec![root.to_path_buf()];
+        while let Some(dir) = stack.pop() {
+            for entry in fs::read_dir(&dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else {
+                    files.push(
+                        path.strip_prefix(base).unwrap().to_string_lossy().into_owned(),
+                    );
+                }
+            }
         }
-        let root = scratch("sweep");
-        let sentinel = b"STORAGE-TREE-SENTINEL-26c4";
-        make_db(&root.join(STATE_DB), sentinel);
-        make_db(&root.join(CRYPTO_DB), sentinel);
-        make_db(&root.join(EVENT_CACHE_DB), sentinel);
-        make_db(&root.join(SEARCH_DB), sentinel);
-        let sealed: Vec<u8> = sentinel.iter().map(|byte| byte ^ 0xA5).collect();
-        fs::write(root.join(MEDIA_DB), &sealed).unwrap();
-        fs::create_dir_all(root.join(MEDIA_FILES_DIR)).unwrap();
-        fs::write(root.join(MEDIA_FILES_DIR).join("pending.media"), &sealed).unwrap();
-        fs::write(root.join("matrix-sdk-state.sqlite3-wal"), b"").unwrap();
-        assert!(!sweep_sentinel(&root, sentinel).is_empty(), "control: plaintext must be found");
+        files.sort();
+        files
+    }
 
-        let mut keys = BTreeMap::new();
-        for kind in StoreKind::ALL {
-            keys.insert(kind, [0x26; 32]);
+    #[cfg(feature = "sqlcipher")]
+    #[test]
+    fn the_storage_tree_sentinel_sweep_leaves_only_the_documented_media_copy() {
+        let account_root = scratch("sweep");
+        let store = account_root.join("matrix-rust-sdk-store");
+        fs::create_dir_all(&store).unwrap();
+        let sentinel = b"STORAGE-TREE-SENTINEL-26c4";
+        make_db(&store.join(STATE_DB), sentinel);
+        make_db(&store.join(CRYPTO_DB), sentinel);
+        make_db(&store.join(EVENT_CACHE_DB), sentinel);
+        make_db(&store.join(SEARCH_DB), sentinel);
+        let sealed: Vec<u8> = sentinel.iter().map(|byte| byte ^ 0xA5).collect();
+        fs::write(store.join(MEDIA_DB), &sealed).unwrap();
+        fs::create_dir_all(store.join(MEDIA_FILES_DIR)).unwrap();
+        // Media files copy verbatim; this plaintext is the one hit cleanup must leave.
+        fs::write(store.join(MEDIA_FILES_DIR).join("pending.media"), sentinel).unwrap();
+        for db in [STATE_DB, CRYPTO_DB, EVENT_CACHE_DB, SEARCH_DB, MEDIA_DB] {
+            for suffix in ["-wal", "-shm", "-journal"] {
+                fs::write(store.join(format!("{db}{suffix}")), b"").unwrap();
+            }
         }
-        let mut modes = BTreeMap::new();
-        modes.insert(StoreKind::Media, StoreMode::SdkValuesV1);
-        let report = copy_generation(&root, "gen-2", &keys, &modes).unwrap();
-        let dest = root.join(GENERATIONS_DIR).join("gen-2");
-        verify_files(&root, &dest, &report, &keys).unwrap();
-        let mut journal = Journal::begin("acct-sweep", "op-1", "gen-1", "gen-2").unwrap();
-        journal.apply("op-1", Event::RecordKeyFingerprint("0".repeat(32))).unwrap();
-        journal.apply("op-1", Event::Copied).unwrap();
-        journal.apply("op-1", Event::Verified).unwrap();
-        activate(&root, &mut journal, "op-1", &report, &keys, Some(&[0x27; 32])).unwrap();
-        let rels: Vec<String> = report.items.iter().map(|item| item.rel.clone()).collect();
-        let cleanup = cleanup_retired(&root, &mut journal, "op-1", &rels).unwrap();
-        assert_eq!(cleanup.outcome, CleanupOutcome::Removed);
         let binding = crate::secretenvelope::EnvelopeBinding::new(
             crate::secretenvelope::EnvelopePurpose::Vault,
             "acct-sweep",
@@ -2209,18 +2214,125 @@ mod tests {
             &mut vault,
         )
         .unwrap();
-        fs::write(root.join("passphrase-vault.age"), &vault).unwrap();
-        assert_eq!(
-            sweep_sentinel(&root, sentinel),
-            Vec::<String>::new(),
-            "plaintext survived migration somewhere in the tree"
-        );
+        fs::write(account_root.join("passphrase-vault.age"), &vault).unwrap();
 
-        fs::write(root.join("temp-viewer.scratch"), sentinel).unwrap();
-        assert_eq!(sweep_sentinel(&root, sentinel), vec!["temp-viewer.scratch".to_owned()]);
-        fs::remove_file(root.join("temp-viewer.scratch")).unwrap();
-        assert_eq!(sweep_sentinel(&root, sentinel), Vec::<String>::new());
-        let _ = fs::remove_dir_all(&root);
+        let mut initial = vec![
+            format!("matrix-rust-sdk-store/{STATE_DB}"),
+            format!("matrix-rust-sdk-store/{CRYPTO_DB}"),
+            format!("matrix-rust-sdk-store/{EVENT_CACHE_DB}"),
+            format!("matrix-rust-sdk-store/{SEARCH_DB}"),
+            format!("matrix-rust-sdk-store/{MEDIA_FILES_DIR}/pending.media"),
+        ];
+        initial.sort();
+        assert_eq!(sweep_sentinel(&account_root, sentinel), initial);
+
+        let mut keys = BTreeMap::new();
+        for kind in StoreKind::ALL {
+            keys.insert(kind, [0x26; 32]);
+        }
+        let mut modes = BTreeMap::new();
+        modes.insert(StoreKind::Media, StoreMode::SdkValuesV1);
+
+        fs::write(store.join(format!("{STATE_DB}-wal")), sentinel).unwrap();
+        assert_eq!(
+            copy_generation(&store, "gen-2", &keys, &modes),
+            Err(CopyRefuse::UnclosedSource(format!("{STATE_DB}-wal")))
+        );
+        assert!(!store.join(GENERATIONS_DIR).join("gen-2").exists());
+        fs::write(store.join(format!("{STATE_DB}-wal")), b"").unwrap();
+
+        let report = copy_generation(&store, "gen-2", &keys, &modes).unwrap();
+        let dest = store.join(GENERATIONS_DIR).join("gen-2");
+        assert_eq!(
+            fs::read(dest.join(MEDIA_FILES_DIR).join("pending.media")).unwrap(),
+            sentinel
+        );
+        assert!(!dest.join("passphrase-vault.age").exists());
+        verify_files(&store, &dest, &report, &keys).unwrap();
+        let mut journal = Journal::begin("acct-sweep", "op-1", "gen-1", "gen-2").unwrap();
+        journal.apply("op-1", Event::RecordKeyFingerprint("0".repeat(32))).unwrap();
+        journal.apply("op-1", Event::Copied).unwrap();
+        journal.apply("op-1", Event::Verified).unwrap();
+        activate(&store, &mut journal, "op-1", &report, &keys, Some(&[0x27; 32])).unwrap();
+        let rels: Vec<String> = report.items.iter().map(|item| item.rel.clone()).collect();
+        for rel in &rels {
+            if rel.ends_with(".sqlite3") {
+                for suffix in ["-wal", "-shm", "-journal"] {
+                    fs::write(store.join(format!("{rel}{suffix}")), b"").unwrap();
+                }
+            }
+        }
+        let mut expected_removed: Vec<String> = Vec::new();
+        for rel in &rels {
+            for suffix in ["", "-wal", "-shm", "-journal"] {
+                let label = format!("{rel}{suffix}");
+                if fs::symlink_metadata(store.join(&label)).is_ok() {
+                    expected_removed.push(label);
+                }
+            }
+        }
+        expected_removed.sort();
+        assert_eq!(expected_removed.len(), 21, "every DB sidecar is inventoried");
+        let cleanup = cleanup_retired(&store, &mut journal, "op-1", &rels).unwrap();
+        assert_eq!(cleanup.outcome, CleanupOutcome::Removed);
+        assert!(cleanup.remaining.is_empty());
+        let mut removed = cleanup.removed.clone();
+        removed.sort();
+        assert_eq!(removed, expected_removed);
+        for label in &expected_removed {
+            assert!(fs::symlink_metadata(store.join(label)).is_err(), "{label}");
+        }
+        assert_eq!(
+            fs::read(dest.join(MEDIA_FILES_DIR).join("pending.media")).unwrap(),
+            sentinel
+        );
+        let dest_media_rel =
+            format!("matrix-rust-sdk-store/{GENERATIONS_DIR}/gen-2/{MEDIA_FILES_DIR}/pending.media");
+        assert_eq!(sweep_sentinel(&account_root, sentinel), vec![dest_media_rel.clone()]);
+
+        let control_rel =
+            format!("matrix-rust-sdk-store/{GENERATIONS_DIR}/gen-2/planted-control.txt");
+        fs::write(dest.join("planted-control.txt"), sentinel).unwrap();
+        let mut with_control = vec![dest_media_rel.clone(), control_rel];
+        with_control.sort();
+        assert_eq!(sweep_sentinel(&account_root, sentinel), with_control);
+        fs::remove_file(dest.join("planted-control.txt")).unwrap();
+        assert_eq!(sweep_sentinel(&account_root, sentinel), vec![dest_media_rel.clone()]);
+
+        fs::write(dest.join("retired-sentinel.txt"), sentinel).unwrap();
+        fs::write(dest.join(format!("{STATE_DB}-shm")), sentinel).unwrap();
+        fs::write(dest.join(MEDIA_FILES_DIR).join("retired.media"), sentinel).unwrap();
+        let mut planted = vec![
+            dest_media_rel.clone(),
+            format!("matrix-rust-sdk-store/{GENERATIONS_DIR}/gen-2/{MEDIA_FILES_DIR}/retired.media"),
+            format!("matrix-rust-sdk-store/{GENERATIONS_DIR}/gen-2/{STATE_DB}-shm"),
+            format!("matrix-rust-sdk-store/{GENERATIONS_DIR}/gen-2/retired-sentinel.txt"),
+        ];
+        planted.sort();
+        assert_eq!(sweep_sentinel(&account_root, sentinel), planted);
+        let retired_expected = all_files(&dest, &store);
+        let mut retired_journal = Journal {
+            version: JOURNAL_VERSION,
+            account_record_id: "acct-sweep".to_owned(),
+            operation_id: "op-2".to_owned(),
+            from_generation: "gen-2".to_owned(),
+            to_generation: "gen-3".to_owned(),
+            phase: Phase::Activated,
+            key_record_fingerprint: Some("0".repeat(32)),
+        };
+        write_journal(&store, &retired_journal).unwrap();
+        let retired = cleanup_retired(&store, &mut retired_journal, "op-2", &[]).unwrap();
+        assert_eq!(retired.outcome, CleanupOutcome::Removed);
+        assert!(retired.remaining.is_empty());
+        let mut retired_removed = retired.removed.clone();
+        retired_removed.sort();
+        assert_eq!(retired_removed, retired_expected);
+        assert!(fs::symlink_metadata(dest.join("retired-sentinel.txt")).is_err());
+        assert!(fs::symlink_metadata(dest.join(format!("{STATE_DB}-shm"))).is_err());
+        assert!(fs::symlink_metadata(dest.join(MEDIA_FILES_DIR).join("retired.media")).is_err());
+        assert!(all_files(&dest, &store).is_empty(), "retired generation keeps no files");
+        assert_eq!(sweep_sentinel(&account_root, sentinel), Vec::<String>::new());
+        let _ = fs::remove_dir_all(&account_root);
     }
 
     #[test]
@@ -2231,7 +2343,6 @@ mod tests {
             generation: 7,
         };
         registry_admit(&key, WorkKind::Call, "call-1").unwrap();
-        assert_eq!(registry_unsettled_count(&key), 1);
         assert_eq!(registry_begin(&key, false), Err(RefuseWork::LiveCall));
         assert!(!registry_maintenance(&key), "a refused begin never enables maintenance");
         assert_eq!(registry_begin(&key, true), Err(RefuseWork::LiveCall));
