@@ -1821,6 +1821,7 @@ void AiController::onJobFinished(const JobResult &result)
         if (stored.modelId.isEmpty() && !direct.modelIds.isEmpty())
             stored.modelId = direct.modelIds.first();
         insertDirectResult(publicId, stored);
+        Q_EMIT jobResult(stored);
         Q_EMIT resultReady(publicId);
         return;
     }
@@ -1850,17 +1851,26 @@ void AiController::onJobFinished(const JobResult &result)
     }
     it->progress = 1;
     const auto capability = capabilityFromId(it->capability);
+    JobResult published = result;
     if (result.error != ErrorCode::None
         || (capability && !validateSource(result.source, *capability))) {
         it->state = QStringLiteral("failed");
         it->error = result.error != ErrorCode::None
             ? result.error : ErrorCode::SourceChanged;
+        published.error = it->error;
+        published.text.clear();
+        published.segments.clear();
+        published.language.clear();
+        published.extra = QJsonObject{};
     } else {
         it->state = QStringLiteral("done");
         it->error = ErrorCode::None;
         m_results.put(result);
     }
     bump();
+    if (!attemptCurrent(job.key, job.attempt, job.generation))
+        return;
+    Q_EMIT jobResult(published);
     Q_EMIT resultReady(result.jobId);
 }
 
@@ -2241,6 +2251,7 @@ quint64 AiController::submitInternal(JobRequest request,
         refused.error = ErrorCode::SourceUnavailable;
         refused.source = request.source;
         insertDirectResult(publicId, refused);
+        Q_EMIT jobResult(refused);
         Q_EMIT resultReady(publicId);
         return publicId;
     }
@@ -2251,6 +2262,7 @@ quint64 AiController::submitInternal(JobRequest request,
         refused.error = error;
         refused.source = request.source;
         insertDirectResult(publicId, refused);
+        Q_EMIT jobResult(refused);
         Q_EMIT resultReady(publicId);
         return publicId;
     }
@@ -2336,6 +2348,7 @@ quint64 AiController::submitInternal(JobRequest request,
                 failed.source = directIt->source;
                 insertDirectResult(publicId, failed);
                 m_directJobs.erase(directIt);
+                Q_EMIT jobResult(failed);
                 Q_EMIT resultReady(publicId);
                 return;
             }
@@ -2349,6 +2362,7 @@ quint64 AiController::submitInternal(JobRequest request,
                 failed.source = directIt->source;
                 insertDirectResult(publicId, failed);
                 m_directJobs.erase(directIt);
+                Q_EMIT jobResult(failed);
                 Q_EMIT resultReady(publicId);
                 return;
             }
@@ -2360,6 +2374,7 @@ quint64 AiController::submitInternal(JobRequest request,
                 failed.source = directIt->source;
                 insertDirectResult(publicId, failed);
                 m_directJobs.erase(directIt);
+                Q_EMIT jobResult(failed);
                 Q_EMIT resultReady(publicId);
                 return;
             }

@@ -99,6 +99,9 @@ void connectSummaryResults(lightning::ai::AiController *ai,
 #endif
 #include "calls/CallController.h"
 #include "calls/captions/CallCaptionController.h"
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+#include "calls/captions/AiCaptionRecognizer.h"
+#endif
 #include "calls/OneToOneDm.h"
 #include "calls/CallSoundPlayer.h"
 #include "calls/SoundRegistry.h"
@@ -7142,6 +7145,16 @@ QObject *AppController::callCaptions()
 {
     if (!m_callCaptions) {
         m_callCaptions = std::make_unique<CallCaptionController>(this);
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+        if (auto *ai = qobject_cast<lightning::ai::AiController *>(this->ai())) {
+            auto *recognizer = new AiCaptionRecognizer(
+                ai, [this] {
+                    return m_groupCall ? m_groupCall->roomId() : QString();
+                },
+                this);
+            m_callCaptions->setRecognizer(recognizer);
+        }
+#endif
         updateCallCaptionContext();
     }
     return m_callCaptions.get();
