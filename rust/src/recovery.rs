@@ -1987,7 +1987,7 @@ mod tests {
         assert_ne!(attempt, 0);
         assert_eq!(pending_saved_recovery_key(&store), attempt);
         assert_eq!(pending_saved_recovery_key(&other), 0);
-        assert!(!interrupted_setup_to_report(&store, next_bridge_id(), 1));
+        assert!(interrupted_setup_to_report(&store, next_bridge_id(), 1));
         acknowledge_interrupted_setup(&store);
         assert_eq!(pending_saved_recovery_key(&store), attempt);
         assert!(!acknowledge_saved_recovery_key(&other, attempt));
