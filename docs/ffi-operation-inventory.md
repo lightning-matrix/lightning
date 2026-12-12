@@ -56,9 +56,9 @@ case (`ffi-wrapper-contract`) unless a runtime suite already owns the row (`oper
 
 ## Totals
 
-- Exported declarations: **388** (360 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
-- Kinds: accepted 175, send 68, auth 35, sub 36, sync 42, control 18, job 14.
-- Asynchronous rows without a usable correlation key: **123** (recorded per row in the residual block below).
+- Exported declarations: **405** (368 string/buffer-returning `char*`/`unsigned char*`, 37 handle/status/void/number returns).
+- Kinds: accepted 175, send 68, auth 35, sub 36, sync 56, control 21, job 14.
+- Asynchronous rows without a usable correlation key: **125** (recorded per row in the residual block below).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **56**
   (32 legacy-contract, 24 fire-and-forget).
 - Every row names `ffi-wrapper-contract` as its structural test. Runtime evidence per family is
@@ -165,6 +165,15 @@ mx_rust_status_string	sync	rustBackendStatus	none	n/a (synchronous)	n/a (synchro
 mx_rust_version	sync	rustBackendVersion	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
 mx_rust_passphrase_vault_open	sync	PassphraseSecretStore.cpp	none	n/a (synchronous)	n/a (synchronous value)	account	none (no poll event)	ffi-wrapper-contract	Synchronous authenticated vault read; wrong passphrase/account/provider refuses without secrets; no poll event.
 mx_rust_passphrase_vault_write	sync	PassphraseSecretStore.cpp	none	n/a (synchronous)	n/a (synchronous value)	account	none (no poll event)	ffi-wrapper-contract	Synchronous atomic vault replace; secrets JSON is secret and must not be logged; no poll event.
+mx_rust_archive_open	sync	ArchiveOpenController::openArchive	op_id	checked (error JSON)	n/a (synchronous value)	generation	none (no poll event)	ffi-wrapper-contract	Synchronous open on a worker; ok/error JSON carries the handle or a failure code, and cancellation is by op_id.
+mx_rust_archive_open_cancel	control	ArchiveOpenController::cancelOpen	op_id	n/a (no terminal)	n/a (cancel; no terminal)	none	none (no poll event)	ffi-wrapper-contract	Synchronous control; no terminal event by design.
+mx_rust_archive_rooms	sync	ArchiveOpenController::finishOpen	none	checked (error JSON)	n/a (synchronous value)	generation	none (no poll event)	ffi-wrapper-contract	Synchronous value; archive handle and generation in the JSON reply, no poll event.
+mx_rust_archive_page	sync	ArchiveOpenController::page	none	checked (error JSON)	n/a (synchronous value)	generation	none (no poll event)	ffi-wrapper-contract	Synchronous value; caller refuses a reply whose generation differs, no poll event.
+mx_rust_archive_search	sync	ArchiveOpenController::search	none	checked (error JSON)	n/a (synchronous value)	generation	none (no poll event)	ffi-wrapper-contract	Synchronous value; caller refuses a reply whose generation differs, no poll event.
+mx_rust_archive_media	sync	ArchiveOpenController::media	none	checked (null on failure)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; bytes freed with mx_rust_archive_media_free, no poll event.
+mx_rust_archive_media_free	control	ArchiveOpenController::media	none	n/a (no terminal)	n/a (control)	none	none (no poll event)	ffi-wrapper-contract	Synchronous control; no terminal event by design.
+mx_rust_archive_has_media	sync	ArchiveOpenController::hasMedia	none	n/a (synchronous value)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
+mx_rust_archive_close	sync	ArchiveOpenController::closeArchive/finishOpen	none	checked (error JSON)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; releases the archive handle, no poll event.
 mx_rust_profile_lock_held	auth	main	none	checked (error string)	n/a (synchronous lifecycle)	lifecycle	none (no poll event)	ffi-wrapper-contract	Lifecycle/auth flow; completion is the named login/logout event or a synchronous lifetime action.
 mx_rust_create	auth	ensureRustHandleForStorePath	none	checked (error string)	n/a (returns handle)	lifecycle	none (no poll event)	ffi-wrapper-contract	Lifecycle/auth flow; completion is the named login/logout event or a synchronous lifetime action.
 mx_rust_destroy	auth	completeOAuthLogin/completeSsoLogin/ensureRustHandleForStorePath/finishSignOut/releaseAuthHandle/releaseProvidersHandle/releaseRevokeHandle/releaseWhoamiHandle/revokeRefusedSignIn	none	checked (error string)	n/a (releases handle)	lifecycle	none (no poll event)	ffi-wrapper-contract	Lifecycle/auth flow; completion is the named login/logout event or a synchronous lifetime action.
@@ -400,6 +409,14 @@ mx_rust_media_history_page	job	requestMediaHistoryPage	op_id	checked (error stri
 mx_rust_media_history_replay	job	requestMediaHistoryPage	op_id	checked (error string)	media_history_page, media_history_failed	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	Long-running job with progress events.
 mx_rust_room_export_start	job	startRoomExport	op_id	checked (error string)	room_export_page, room_export_failed	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	Long-running job with progress events.
 mx_rust_room_export_cancel	control	cancelRoomExport	op_id	n/a (no terminal)	n/a (cancel; no terminal)	none	none (no poll event)	ffi-wrapper-contract	Synchronous control; no terminal event by design.
+mx_rust_archive_writer_begin	sync	archiveWriterBegin	none	checked (error JSON)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; writer handle in the ok JSON, no poll event.
+mx_rust_archive_writer_record	sync	archiveWriterRecord	none	checked (nonzero result)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
+mx_rust_archive_writer_media_begin	sync	archiveWriterMediaBegin	none	checked (nonzero result)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
+mx_rust_archive_writer_media_chunk	sync	archiveWriterMediaChunk	none	checked (nonzero result)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
+mx_rust_archive_writer_media_finish	sync	archiveWriterMediaFinish	none	checked (nonzero result)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
+mx_rust_archive_writer_settings	sync	archiveWriterSettings	none	checked (nonzero result)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
+mx_rust_archive_writer_finish	sync	archiveWriterFinish	none	checked (error JSON)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; ok/error JSON from the finished writer, no poll event.
+mx_rust_archive_writer_abort	control	archiveWriterAbort	none	n/a (no terminal)	n/a (control)	none	none (no poll event)	ffi-wrapper-contract	Synchronous control; no terminal event by design.
 mx_rust_local_search	accepted	localSearch	op_id	checked (error string)	local_search_result	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_search_index_stats	accepted	searchIndexStats	op_id	checked (error string)	search_index_stats / op_outcome	lifecycle	operation ledger	ffi-wrapper-contract	Nonterminal search_index_rebuild_progress while opening an old plaintext projection; exactly one terminal.
 mx_rust_search_index_sweep	job	sweepSearchIndex	op_id	checked (error string)	search_index_swept / op_outcome	lifecycle	operation ledger	ffi-wrapper-contract	Shares a single open/rebuild with stats; nonterminal search_index_rebuild_progress.
@@ -768,6 +785,8 @@ mx_rust_set_store_protection	control	none	control
 mx_rust_set_store_key	control	none	control
 mx_rust_drain_room_actions	control	none	control
 mx_rust_set_search_store_key	control	none	control
+mx_rust_archive_media_free	control	none	control
+mx_rust_archive_writer_abort	control	none	control
 ```
 <!-- ffi-residuals:end -->
 

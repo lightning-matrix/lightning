@@ -1424,4 +1424,24 @@ ApplicationWindow {
         target: app
         function onErrorReported(msg) { statusBar.lastError = msg }
     }
+
+    property var archiveViewerWindow: null
+
+    Component {
+        id: archiveViewerComponent
+        ArchiveViewer {}
+    }
+
+    Connections {
+        target: app
+        function onArchiveViewerRequested() {
+            if (!window.archiveViewerWindow)
+                window.archiveViewerWindow = archiveViewerComponent.createObject(null);
+            if (window.archiveViewerWindow) {
+                window.archiveViewerWindow.show();
+                window.archiveViewerWindow.raise();
+                window.archiveViewerWindow.requestActivate();
+            }
+        }
+    }
 }
