@@ -473,6 +473,11 @@ Rectangle {
         stub.setData(QByteArrayLiteral(R"(
 import QtQuick
 QtObject {
+    property QtObject settings: QtObject {
+        signal roomNotificationModeChanged(string roomId)
+        function roomNotificationMode(id) { return 0 }
+    }
+    property QtObject mediaBridge: QtObject {}
     property QtObject spaces: QtObject {
         property string activeSpaceId: "!s:x"
         property string communityRoomId: "!s:x"
