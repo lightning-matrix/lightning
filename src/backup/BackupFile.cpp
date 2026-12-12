@@ -1381,6 +1381,57 @@ bool snapshotTarget(const QString &path, TargetSnapshot *snapshot, QString *erro
     return true;
 }
 
+bool publishCompletedFile(const QString &tempPath, const QString &targetPath,
+                          const TargetSnapshot &expectedTarget, bool expectedTargetSet,
+                          bool overwrite, QString *error)
+{
+    const auto fail = [error](const char *code) {
+        if (error)
+            *error = QString::fromLatin1(code);
+        return false;
+    };
+    const QFileInfo tempInfo(tempPath);
+    if (tempPath.isEmpty() || tempInfo.isSymLink() || !tempInfo.isFile())
+        return fail("temporary");
+    if (QFileInfo(targetPath).isSymLink())
+        return fail("symlink_target");
+    bool replace = overwrite;
+    if (expectedTargetSet) {
+        TargetSnapshot current;
+        if (!snapshotTarget(targetPath, &current, error))
+            return false;
+        if (current.exists != expectedTarget.exists)
+            return fail(current.exists ? "target_exists" : "target_changed");
+        if (current.exists) {
+            if (!overwrite)
+                return fail("target_exists");
+            if (current.identity != expectedTarget.identity)
+                return fail("target_changed");
+        }
+        replace = overwrite && expectedTarget.exists;
+    } else if (!overwrite && QFileInfo::exists(targetPath)) {
+        return fail("target_exists");
+    }
+    if (replace) {
+        std::error_code ec;
+        std::filesystem::rename(QFile::encodeName(tempPath).constData(),
+                                QFile::encodeName(targetPath).constData(), ec);
+        return ec ? fail("rename_failed") : true;
+    }
+#ifdef Q_OS_UNIX
+    const QByteArray from = QFile::encodeName(tempPath);
+    const QByteArray to = QFile::encodeName(targetPath);
+    if (::link(from.constData(), to.constData()) != 0)
+        return fail(errno == EEXIST ? "target_exists" : "rename_failed");
+    ::unlink(from.constData());
+    return true;
+#else
+    if (QFileInfo::exists(targetPath))
+        return fail("target_exists");
+    return QFile::rename(tempPath, targetPath) ? true : fail("rename_failed");
+#endif
+}
+
 WriteResult writeBundle(const WriteRequest &request)
 {
     WriteResult result;

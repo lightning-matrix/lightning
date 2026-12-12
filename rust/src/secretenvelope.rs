@@ -173,6 +173,45 @@ impl From<io::Error> for EnvelopeError {
     }
 }
 
+/// A streaming age encryptor with the binding line already written; the
+/// caller finishes it explicitly, so a dropped writer never authenticates.
+pub(crate) struct EncryptStream<W: Write> {
+    inner: age::stream::StreamWriter<W>,
+}
+
+impl<W: Write> Write for EncryptStream<W> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.inner.write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+impl<W: Write> EncryptStream<W> {
+    pub(crate) fn finish(self) -> Result<W, EnvelopeError> {
+        Ok(self.inner.finish()?)
+    }
+}
+
+pub(crate) fn encrypt_stream<W: Write>(
+    passphrase: SecretString,
+    binding: &EnvelopeBinding,
+    ciphertext: W,
+) -> Result<EncryptStream<W>, EnvelopeError> {
+    let mut recipient = age::scrypt::Recipient::new(passphrase);
+    recipient.set_work_factor(ENCRYPT_WORK_FACTOR);
+    let encryptor =
+        age::Encryptor::with_recipients(std::iter::once(&recipient as &dyn age::Recipient))
+            .map_err(EnvelopeError::Encrypt)?;
+    let mut writer = EncryptStream {
+        inner: encryptor.wrap_output(ciphertext)?,
+    };
+    writer.write_all(binding.encode().as_bytes())?;
+    Ok(writer)
+}
+
 /// Encrypts `plaintext` to `ciphertext`, prefixing the authenticated payload
 /// with the binding line. The age stream is finished before returning.
 pub(crate) fn encrypt<R: Read, W: Write>(
@@ -181,13 +220,7 @@ pub(crate) fn encrypt<R: Read, W: Write>(
     mut plaintext: R,
     ciphertext: W,
 ) -> Result<(), EnvelopeError> {
-    let mut recipient = age::scrypt::Recipient::new(passphrase);
-    recipient.set_work_factor(ENCRYPT_WORK_FACTOR);
-    let encryptor =
-        age::Encryptor::with_recipients(std::iter::once(&recipient as &dyn age::Recipient))
-            .map_err(EnvelopeError::Encrypt)?;
-    let mut writer = encryptor.wrap_output(ciphertext)?;
-    writer.write_all(binding.encode().as_bytes())?;
+    let mut writer = encrypt_stream(passphrase, binding, ciphertext)?;
     io::copy(&mut plaintext, &mut writer)?;
     writer.finish()?;
     Ok(())

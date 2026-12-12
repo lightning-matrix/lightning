@@ -16,6 +16,7 @@
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QCoreApplication>
+#include "backup/ArchiveRoomScope.h"
 #include "crypto/BackupController.h"
 #include "privacy/AccountPrefsController.h"
 #include "crypto/E2eeDiagnostics.h"
@@ -588,6 +589,9 @@ AppController::AppController(Backend backend, bool screenshotDemo,
             &AppController::noteClipboardCopy);
     connect(m_localization.get(), &LocalizationManager::languageChanged,
             m_about.get(), &AboutController::versionSummaryChanged);
+    m_archiveOpen = std::make_unique<ArchiveOpenController>(this);
+    m_archiveModel = std::make_unique<ArchiveModel>(this);
+    m_archiveModel->setController(m_archiveOpen.get());
     m_qrLogin      = std::make_unique<QrLoginController>(this);
     m_qrLogin->setQrStore(&m_qrCodeStore);
     primaryPane()->composer()->attachments()->setStagedImages(&m_stagedImages);
@@ -1183,6 +1187,7 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     m_portableBackup->setImporter(m_portableKeyImporter.get());
     m_recoveryBundleExport = std::make_unique<RecoveryBundleExportController>(this);
     m_recoveryBundleExport->setSettings(m_settings.get());
+    m_archiveExport = std::make_unique<ArchiveExportController>(this);
     connect(m_accounts.get(), &AccountManager::activeUserIdChanged, this,
             [this] {
                 if (m_portableKeyImporter)
@@ -1191,6 +1196,8 @@ AppController::AppController(Backend backend, bool screenshotDemo,
                     m_portableBackup->setAccountId(m_accounts->activeUserId());
                 if (m_recoveryBundleExport)
                     m_recoveryBundleExport->setAccountId(m_accounts->activeUserId());
+                if (m_archiveExport)
+                    m_archiveExport->setAccountId(m_accounts->activeUserId());
             });
     m_portableBackup->setAccountId(m_accounts->activeUserId());
     m_recoveryBundleExport->setAccountId(m_accounts->activeUserId());
@@ -1230,6 +1237,7 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     connect(m_storeUnlock.get(), &StoreUnlockController::stateChanged, this,
             [this] { refreshStoreProtectionState(); });
     refreshStoreProtectionState();
+    m_archiveExport->setAccountId(m_accounts->activeUserId());
     m_roomExport = std::make_unique<RoomExportController>(this);
     m_offlinePacks = std::make_unique<OfflinePackController>(this);
     m_moderation = std::make_unique<ModerationController>(this);
@@ -3608,6 +3616,7 @@ true, ringSeconds, acceptOffered,
     m_accountManagement->setClient(m_client.get());
     m_roomKeyExport->setClient(m_client.get());
     m_recoveryBundleExport->setClient(m_client.get());
+    m_archiveExport->setClient(m_client.get());
     m_roomExport->setClient(m_client.get());
     m_offlinePacks->setClient(m_client.get());
     m_moderation->setClient(m_client.get());
@@ -4310,6 +4319,8 @@ true, ringSeconds, acceptOffered,
                 m_portableBackup->setAccountId(QString());
             if (m_recoveryBundleExport)
                 m_recoveryBundleExport->setAccountId(QString());
+            if (m_archiveExport)
+                m_archiveExport->setAccountId(QString());
             m_roomKeyImportState.clear();
             m_roomKeyImportImported = 0;
             m_roomKeyImportTotal = 0;
@@ -8452,6 +8463,11 @@ void AppController::showSettings()
     setCurrentScreen(SettingsScreen);
 }
 
+void AppController::openArchiveViewer()
+{
+    Q_EMIT archiveViewerRequested();
+}
+
 void AppController::showSettingsSection(const QString &section)
 {
     m_requestedSettingsSection = section;
@@ -9407,6 +9423,54 @@ QString AppController::startRoomExport(const QUrl &fileUrl,
         job.loadedEvents = primaryPane()->timeline()->events();
     }
     return m_roomExport->start(job);
+}
+
+QString AppController::startArchiveExport(const QUrl &fileUrl,
+                                          const QString &passphrase,
+                                          bool includeMedia,
+                                          int mediaBudgetMb,
+                                          bool overwriteConsent,
+                                          bool allRooms,
+                                          const QVariantList &selectedRoomIds,
+                                          int rangeMode,
+                                          int limit)
+{
+    if (!m_archiveExport || !m_client)
+        return tr("This account cannot write an offline archive yet.");
+    if (!fileUrl.isValid() || !fileUrl.isLocalFile())
+        return tr("Choose a file on this computer.");
+    if (passphrase.isEmpty())
+        return tr("Choose an archive passphrase.");
+    if (includeMedia && (mediaBudgetMb < 1 || mediaBudgetMb > 2048))
+        return tr("Enter a media budget from 1 to 2048 MB.");
+
+    ArchiveExportController::ExportRequest request;
+    request.accountId = m_accounts ? m_accounts->activeUserId() : QString();
+    request.includeMedia = includeMedia;
+    request.mediaBudgetBytes = qint64(mediaBudgetMb) * 1024 * 1024;
+    request.targetPath = fileUrl.toLocalFile();
+    request.overwriteConsent = overwriteConsent;
+    request.passphrase = passphrase;
+    request.rangeMode = rangeMode;
+    request.limit = limit;
+    if (rangeMode == 0 && (limit < 1 || limit > 100000))
+        return tr("Enter a number of messages from 1 to 100,000.");
+
+    QList<QPair<QString, QString>> scope;
+    if (!archivebackup::selectArchiveRooms(m_client->rooms(), allRooms,
+                                           selectedRoomIds, &scope))
+        return tr("One of the selected rooms is no longer available.");
+    for (const auto &entry : scope)
+        request.rooms.append({ entry.first, entry.second });
+    if (request.rooms.isEmpty())
+        return tr("Choose at least one room to include.");
+
+    QString snapshotError;
+    if (!backup::snapshotTarget(request.targetPath, &request.expectedTarget,
+                                &snapshotError))
+        return tr("Could not check that file. Nothing was saved.");
+    request.expectedTargetSet = true;
+    return m_archiveExport->startExport(request);
 }
 
 void AppController::openLobby()

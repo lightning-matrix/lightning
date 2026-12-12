@@ -100,6 +100,7 @@ mod invites;
 mod membership_lost;
 mod keyexport;
 mod keyimport;
+mod archiveindex;
 mod localsearch;
 mod location;
 mod mediafetch;
@@ -115,6 +116,8 @@ mod sendrecovery;
 mod outbox;
 #[cfg_attr(not(test), allow(dead_code))]
 mod secretenvelope;
+#[cfg_attr(not(test), allow(dead_code))]
+mod archive;
 mod secretvault;
 mod vaultffi;
 mod sessiontokens;

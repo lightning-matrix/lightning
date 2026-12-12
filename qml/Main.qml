@@ -1424,4 +1424,17 @@ ApplicationWindow {
         target: app
         function onErrorReported(msg) { statusBar.lastError = msg }
     }
+
+    ArchiveViewer {
+        id: archiveViewer
+    }
+
+    Connections {
+        target: app
+        function onArchiveViewerRequested() {
+            archiveViewer.show();
+            archiveViewer.raise();
+            archiveViewer.requestActivate();
+        }
+    }
 }
