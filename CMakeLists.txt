@@ -10229,6 +10229,16 @@ if(BUILD_TESTING)
     set_tests_properties(archive-export-controller PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    qt_add_executable(archive-room-scope-test
+        tests/ArchiveRoomScopeTest.cpp
+        src/backup/ArchiveRoomScope.h
+    )
+    target_include_directories(archive-room-scope-test PRIVATE src)
+    target_link_libraries(archive-room-scope-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME archive-room-scope COMMAND archive-room-scope-test)
+    set_tests_properties(archive-room-scope PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # Recovery-bundle restore: whole-envelope preview, separate SDK key import
     # and portable-settings outcomes, and account/generation/op isolation.
     qt_add_executable(portable-backup-controller-test

@@ -105,11 +105,12 @@ AppDialog {
             allRooms, selectedRoomIds(),
             rangeMode === "latest" ? 0 : 1,
             parseInt(countField.text, 10) || 0)
-        replaceConsent = false
-        wipe()
         if (problem && problem.length > 0) {
             failure = problem
             success = ""
+        } else {
+            replaceConsent = false
+            wipe()
         }
     }
 
@@ -214,6 +215,10 @@ AppDialog {
                 onClicked: root.allRooms = false
             }
         }
+        RoomPickerModel {
+            id: roomPickerModel
+            sourceModel: root.rooms
+        }
         ListView {
             objectName: "archiveExportRoomList"
             enabled: !root.busy
@@ -221,7 +226,7 @@ AppDialog {
             Layout.preferredHeight: Math.min(contentHeight, 160)
             visible: !root.allRooms
             clip: true
-            model: !root.allRooms ? root.rooms : null
+            model: !root.allRooms ? roomPickerModel : null
             ScrollBar.vertical: AppScrollBar {}
             delegate: ItemDelegate {
                 required property int index

@@ -61,23 +61,38 @@ class FakeRoomsModel : public QAbstractListModel
     Q_OBJECT
 
 public:
-    int rowCount(const QModelIndex &) const override { return 1; }
-    QVariant data(const QModelIndex &, int role) const override
+    int rowCount(const QModelIndex &) const override { return 3; }
+    QVariant data(const QModelIndex &index, int role) const override
     {
+        const int row = index.row();
         if (role == RoomIdRole)
-            return QStringLiteral("!room1:test");
+            return row == 0 ? QStringLiteral("!room1:test")
+                            : row == 1 ? QStringLiteral("!space1:test")
+                                       : QStringLiteral("!invited1:test");
         if (role == NameRole)
-            return QStringLiteral("Room One");
+            return row == 0 ? QStringLiteral("Room One")
+                            : row == 1 ? QStringLiteral("Space One")
+                                       : QStringLiteral("Invited One");
+        if (role == CanonicalAliasRole)
+            return row == 0 ? QStringLiteral("#room1:test") : QString();
+        if (role == IsSpaceRole)
+            return row == 1;
+        if (role == MembershipRole)
+            return row == 2 ? QStringLiteral("invited") : QStringLiteral("joined");
         return {};
     }
     QHash<int, QByteArray> roleNames() const override
     {
         return { { RoomIdRole, QByteArrayLiteral("roomId") },
-                 { NameRole, QByteArrayLiteral("name") } };
+                 { NameRole, QByteArrayLiteral("name") },
+                 { CanonicalAliasRole, QByteArrayLiteral("canonicalAlias") },
+                 { IsSpaceRole, QByteArrayLiteral("isSpace") },
+                 { MembershipRole, QByteArrayLiteral("membership") } };
     }
 
 private:
-    enum Roles { RoomIdRole = Qt::UserRole + 1, NameRole };
+    enum Roles { RoomIdRole = Qt::UserRole + 1, NameRole, CanonicalAliasRole, IsSpaceRole,
+                 MembershipRole };
 };
 
 class FakeApp : public QObject
@@ -102,7 +117,7 @@ public:
         for (const QVariant &id : roomIds)
             start.selectedRoomIds.append(id.toString());
         starts.append(start);
-        return {};
+        return startError;
     }
 
     struct Start {
@@ -115,6 +130,7 @@ public:
         QStringList selectedRoomIds;
     };
     QList<Start> starts;
+    QString startError;
 
 private:
     FakeExporter *m_exporter;
@@ -399,6 +415,17 @@ private Q_SLOTS:
         QVERIFY(roomList);
         QTRY_VERIFY(roomList->property("visible").toBool());
         QVERIFY(roomList->property("enabled").toBool());
+        QTRY_COMPARE(roomList->property("count").toInt(), 1);
+        QObject *picker = roomList->property("model").value<QObject *>();
+        QVERIFY(picker);
+        QString firstId;
+        QVERIFY(QMetaObject::invokeMethod(picker, "roomIdAt",
+                                          Q_RETURN_ARG(QString, firstId), Q_ARG(int, 0)));
+        QCOMPARE(firstId, QStringLiteral("!room1:test"));
+        QString secondId = QStringLiteral("unset");
+        QVERIFY(QMetaObject::invokeMethod(picker, "roomIdAt",
+                                          Q_RETURN_ARG(QString, secondId), Q_ARG(int, 1)));
+        QCOMPARE(secondId, QString());
 
         QVERIFY(QMetaObject::invokeMethod(root, "toggleRoom",
                                           Q_ARG(QVariant, QStringLiteral("!room1:test")),
@@ -419,6 +446,41 @@ private Q_SLOTS:
         QVERIFY(!app.starts.first().allRooms);
         QCOMPARE(app.starts.first().selectedRoomIds,
                  QStringList({ QStringLiteral("!room1:test") }));
+    }
+
+    void failureKeepsPassphraseAndConsent()
+    {
+        FakeExporter exporter;
+        FakeApp app(&exporter);
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty(QStringLiteral("app"), &app);
+        QObject *root = loadDialog(engine);
+        QVERIFY(root);
+        QVERIFY(root->setProperty("target", QUrl(QStringLiteral("file:///tmp/a.age"))));
+        QObject *pass = root->findChild<QObject *>(QStringLiteral("archiveExportPassphraseField"));
+        QObject *confirm = root->findChild<QObject *>(QStringLiteral("archiveExportConfirmField"));
+        QObject *failure = root->findChild<QObject *>(QStringLiteral("archiveExportFailure"));
+        QVERIFY(pass && confirm && failure);
+        QVERIFY(pass->setProperty("text", QStringLiteral("archive-pass-1")));
+        QVERIFY(confirm->setProperty("text", QStringLiteral("archive-pass-1")));
+        QVERIFY(root->setProperty("replaceConsent", true));
+
+        app.startError = QStringLiteral("simulated start failure");
+        QVERIFY(QMetaObject::invokeMethod(root, "startExport"));
+        QCOMPARE(app.starts.size(), 1);
+        QTRY_VERIFY(failure->property("visible").toBool());
+        QCOMPARE(failure->property("text").toString(),
+                 QStringLiteral("simulated start failure"));
+        QCOMPARE(pass->property("text").toString(), QStringLiteral("archive-pass-1"));
+        QCOMPARE(confirm->property("text").toString(), QStringLiteral("archive-pass-1"));
+        QVERIFY(root->property("replaceConsent").toBool());
+
+        app.startError.clear();
+        QVERIFY(QMetaObject::invokeMethod(root, "startExport"));
+        QCOMPARE(app.starts.size(), 2);
+        QCOMPARE(pass->property("text").toString(), QString());
+        QCOMPARE(confirm->property("text").toString(), QString());
+        QVERIFY(!root->property("replaceConsent").toBool());
     }
 
     void dialogNeverBindsAVaultCredential()

@@ -16,6 +16,7 @@
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QCoreApplication>
+#include "backup/ArchiveRoomScope.h"
 #include "crypto/BackupController.h"
 #include "privacy/AccountPrefsController.h"
 #include "crypto/E2eeDiagnostics.h"
@@ -8774,24 +8775,12 @@ QString AppController::startArchiveExport(const QUrl &fileUrl,
     if (rangeMode == 0 && (limit < 1 || limit > 100000))
         return tr("Enter a number of messages from 1 to 100,000.");
 
-    QHash<QString, RoomInfo> byId;
-    for (const RoomInfo &info : m_client->rooms())
-        byId.insert(info.id, info);
-    if (allRooms) {
-        for (const RoomInfo &info : m_client->rooms()) {
-            if (info.membership == RoomInfo::Joined && !info.isSpace)
-                request.rooms.append({ info.id, info.name });
-        }
-    } else {
-        for (const QVariant &value : selectedRoomIds) {
-            const QString roomId = value.toString();
-            const auto found = byId.constFind(roomId);
-            if (found == byId.constEnd() || found->membership != RoomInfo::Joined
-                || found->isSpace)
-                return tr("One of the selected rooms is no longer available.");
-            request.rooms.append({ roomId, found->name });
-        }
-    }
+    QList<QPair<QString, QString>> scope;
+    if (!archivebackup::selectArchiveRooms(m_client->rooms(), allRooms,
+                                           selectedRoomIds, &scope))
+        return tr("One of the selected rooms is no longer available.");
+    for (const auto &entry : scope)
+        request.rooms.append({ entry.first, entry.second });
     if (request.rooms.isEmpty())
         return tr("Choose at least one room to include.");
 
