@@ -5,7 +5,6 @@
 #include <QJsonObject>
 #include <QSignalBlocker>
 #include <QSignalSpy>
-#include <QSignalBlocker>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -1368,7 +1367,7 @@ private Q_SLOTS:
         Q_EMIT rust->verificationRequestReceived(
             QStringLiteral("flow-incoming"),
             QStringLiteral("@bob:example.org"),
-            QStringLiteral("BOBDEV"), false);
+            QStringLiteral("BOBDEV"), false, false);
         QCOMPARE(app.verificationState(), QStringLiteral("requested"));
         QCOMPARE(app.verificationRole(), QStringLiteral("other_user"));
         QCOMPARE(app.verificationOtherUser(),
@@ -1532,7 +1531,7 @@ private Q_SLOTS:
         QVERIFY(!app.verificationActive());
 
         // Bare failures cannot close an outgoing other-user consent/failure.
-        failVerification(rust, QString(), QStringLiteral("network"));
+        failVerification(rust, QString(), QStringLiteral("network"), -1);
         QCOMPARE(app.property("verificationFailureCategory").toString(),
                  QStringLiteral("own_identity_missing"));
 #endif
@@ -1589,6 +1588,34 @@ private Q_SLOTS:
 #endif
     }
 
+    void anOutgoingOtherUserTerminalMustMatchItsProducerDirection()
+    {
+#ifndef ENABLE_RUST_SDK_BACKEND
+        QSKIP("Verification exists on the Rust backend only.");
+#else
+        AppController app(AppController::RustBackend);
+        auto *rust = rustClient(app);
+        QVERIFY(rust);
+        const QString flow = QStringLiteral("flow-outgoing");
+        reachOutgoingOther(app, rust, flow, QStringLiteral("@bob:example.org"));
+
+        QJsonObject terminal{
+            {QStringLiteral("type"), QStringLiteral("verification_cancelled")},
+            {QStringLiteral("flow_id"), flow},
+            {QStringLiteral("category"), QStringLiteral("cancelled_remote")},
+            {QStringLiteral("we_started"), false},
+        };
+        rust->handleRustEventForTest(terminal);
+        QCOMPARE(app.verificationState(), QStringLiteral("waiting_for_other_session"));
+        QVERIFY(app.verificationTerminalText().isEmpty());
+
+        terminal[QStringLiteral("we_started")] = true;
+        rust->handleRustEventForTest(terminal);
+        QCOMPARE(app.verificationState(), QStringLiteral("cancelled"));
+        QCOMPARE(app.verificationCancelReason(), QStringLiteral("cancelled_remote"));
+#endif
+    }
+
     void cancelledPendingOtherUserStartCancelsTheReturnedFlow_data()
     {
         QTest::addColumn<bool>("newerFlow");
@@ -1629,7 +1656,7 @@ private Q_SLOTS:
         if (newerFlow) {
             Q_EMIT rust->verificationRequestReceived(
                 QStringLiteral("flow-new"), QStringLiteral("@carol:example.org"),
-                QStringLiteral("CAROLDEV"), false);
+                QStringLiteral("CAROLDEV"), false, false);
             QCOMPARE(app.verificationState(), QStringLiteral("requested"));
         }
         const QString state = app.verificationState();

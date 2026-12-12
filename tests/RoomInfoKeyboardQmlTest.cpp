@@ -12,6 +12,7 @@
 
 #include <QtTest/QtTest>
 
+#include <QAccessible>
 #include <QKeyEvent>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -28,6 +29,7 @@
 #include "app/PinnedMessagesController.h"
 #include "app/RoomInfoController.h"
 #include "auth/AuthManager.h"
+#include "crypto/IdentityChangeModel.h"
 #include "matrix/MockMatrixClient.h"
 
 namespace {
@@ -42,10 +44,15 @@ ApplicationWindow {
     height: 600
     visible: true
     property alias panel: p
+    property alias review: identityReview
+    IdentityReviewDialog {
+        id: identityReview
+    }
     RoomInfoPanel {
         id: p
         width: 360
         height: 600
+        identityReview: identityReview
     }
 }
 )QML";
@@ -424,6 +431,68 @@ private Q_SLOTS:
                  "the Overview must not scroll under an open combo popup");
         QVERIFY(QMetaObject::invokeMethod(popup, "close"));
         QTRY_VERIFY(flick->property("interactive").toBool());
+    }
+
+    void identityWarningChipOpensTheReviewFromTheKeyboard()
+    {
+        QVariantMap member;
+        member.insert(QStringLiteral("userId"),
+                      QStringLiteral("@bob:mock.local"));
+        member.insert(QStringLiteral("displayName"), QStringLiteral("Bob"));
+        member.insert(QStringLiteral("avatarUrl"), QString());
+        member.insert(QStringLiteral("membership"), QStringLiteral("joined"));
+        member.insert(QStringLiteral("role"), QStringLiteral("default"));
+        member.insert(QStringLiteral("ambiguous"), false);
+        member.insert(QStringLiteral("isOwn"), false);
+        m_mock->roster = {member};
+
+        auto *model = m_controller->identityChanges();
+        model->resetForAccount();
+        model->roomViewOpened(kRoom, 1, 1);
+        QVariantMap warning;
+        warning.insert(QStringLiteral("user_id"),
+                       QStringLiteral("@bob:mock.local"));
+        warning.insert(QStringLiteral("kind"),
+                       QStringLiteral("pin_violation"));
+        warning.insert(QStringLiteral("fingerprint"), QStringLiteral("FP-BOB"));
+        QVariantMap event;
+        event.insert(QStringLiteral("room_id"), kRoom);
+        event.insert(QStringLiteral("lifecycle"), qulonglong(1));
+        event.insert(QStringLiteral("view_generation"), qulonglong(1));
+        event.insert(QStringLiteral("revision"), qulonglong(1));
+        event.insert(QStringLiteral("state"), QStringLiteral("ready"));
+        event.insert(QStringLiteral("complete"), true);
+        event.insert(QStringLiteral("warnings"), QVariantList{warning});
+        event.insert(QStringLiteral("added"), QVariantList{warning});
+        event.insert(QStringLiteral("removed"), QStringList{});
+        auto *stock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(stock != nullptr);
+        stock->publishIdentityWarningsForTest(event);
+
+        reopen();
+        showSection(QStringLiteral("people"));
+        QTRY_VERIFY(!m_controller->roomInfo()->loading());
+        QQuickItem *chip = itemNamed(QStringLiteral("memberIdentityWarningChip"));
+        QVERIFY(chip != nullptr);
+        QTRY_VERIFY(chip->isVisible());
+        QCOMPARE(chip->property("text").toString(),
+                 QStringLiteral("Identity changed"));
+
+        QAccessibleInterface *accessible =
+            QAccessible::queryAccessibleInterface(chip);
+        QVERIFY(accessible != nullptr);
+        QCOMPARE(accessible->role(), QAccessible::Button);
+        QCOMPARE(accessible->text(QAccessible::Name),
+                 QStringLiteral("Identity changed"));
+
+        QVERIFY(focusOn(chip));
+        QTest::keyClick(m_quick, Qt::Key_Return);
+        auto *review = m_window->property("review").value<QObject *>();
+        QVERIFY(review != nullptr);
+        QTRY_VERIFY(review->property("opened").toBool());
+        QCOMPARE(review->property("focusUserId").toString(),
+                 QStringLiteral("@bob:mock.local"));
+        model->resetForAccount();
     }
 };
 

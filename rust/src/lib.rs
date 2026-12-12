@@ -7373,6 +7373,7 @@ pub unsafe extern "C" fn mx_rust_timeline_reload_at_live(
         let Some(client) = bridge.client.lock().ok().and_then(|g| g.clone()) else {
             return Err("Rust SDK session is not logged in.".to_owned());
         };
+        bridge.identities.retain_only(&bridge.events, &room_id);
         bridge
             .timelines
             .reload_room_at_live(&bridge.runtime, client.clone(), room_id.clone());

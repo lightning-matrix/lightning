@@ -273,6 +273,25 @@ impl Registry {
         true
     }
 
+    /// Ends every subscription except the room whose view is being reloaded.
+    pub fn retain_only(&self, events: &EventQueueRef, room_id: &str) {
+        let Ok(mut inner) = self.inner.lock() else { return };
+        let kept = inner.rooms.remove(room_id);
+        let retired = std::mem::take(&mut inner.rooms);
+        if let Some(sub) = kept {
+            inner.rooms.insert(room_id.to_owned(), sub);
+        }
+        let retired_ids: Vec<String> = retired.keys().cloned().collect();
+        for (_, sub) in retired {
+            if let Some(abort) = sub.abort {
+                abort.abort();
+            }
+        }
+        if !retired_ids.is_empty() {
+            purge_identity_events(events, Some(&retired_ids));
+        }
+    }
+
     /// Re-emits the stored state for a view that adopted an existing
     /// subscription. A pending load is not replayed: its first snapshot will
     /// arrive on the subscription itself.

@@ -44,6 +44,7 @@
 #include "auth/AuthManager.h"
 #include "crypto/CryptoBootstrapModel.h"
 #include "crypto/CryptoHealthModel.h"
+#include "crypto/IdentityChangeModel.h"
 #include "crypto/CryptoManager.h"
 #include "crypto/TrustOnboarding.h"
 #include "privacy/PrivacyOverview.h"
@@ -412,6 +413,7 @@ class AppController : public QObject
     Q_PROPERTY(ModerationQueueController* moderationQueue READ moderationQueue CONSTANT)
     Q_PROPERTY(AboutController* about READ about CONSTANT)
     Q_PROPERTY(CryptoHealthModel* cryptoHealth READ cryptoHealth CONSTANT)
+    Q_PROPERTY(IdentityChangeModel* identityChanges READ identityChanges CONSTANT)
     Q_PROPERTY(RecoveryCenter* recovery READ recovery CONSTANT)
     Q_PROPERTY(RecoveryCenterModel* recoveryCenter READ recoveryCenter CONSTANT)
     Q_PROPERTY(QObject* backup READ backup CONSTANT)
@@ -731,6 +733,7 @@ public:
     ModerationQueueController *moderationQueue() const { return m_moderationQueue.get(); }
     AboutController *about() const { return m_about.get(); }
     CryptoHealthModel *cryptoHealth() const { return m_cryptoHealth.get(); }
+    IdentityChangeModel *identityChanges() const { return m_identityChanges.get(); }
     RecoveryCenter *recovery() const { return m_recovery.get(); }
     RecoveryCenterModel *recoveryCenter() const { return m_recoveryCenter.get(); }
     QObject *backup() const;
@@ -1795,6 +1798,7 @@ private:
     std::unique_ptr<MediaManager> m_media;
     std::unique_ptr<CryptoManager> m_crypto;
     std::unique_ptr<CryptoHealthModel> m_cryptoHealth;
+    std::unique_ptr<IdentityChangeModel> m_identityChanges;
     std::unique_ptr<class BackupController> m_backup;
     std::unique_ptr<RecoveryCenter> m_recovery;
     std::unique_ptr<RecoveryCenterModel> m_recoveryCenter;

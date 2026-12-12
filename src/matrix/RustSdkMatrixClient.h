@@ -162,6 +162,11 @@ public:
     // Starts an explicit verification of another account. The user must have
     // accepted the DM/invite disclosure first; op_id correlates the answer.
     void startUserVerification(const QString &userId, quint64 opId);
+    bool pinIdentity(const QString &userId, const QString &fingerprint,
+                     quint64 lifecycle, quint64 opId) override;
+    bool withdrawIdentityVerification(const QString &userId,
+                                      const QString &fingerprint,
+                                      quint64 lifecycle, quint64 opId) override;
     quint64 verificationSessionGeneration() const
     {
         return m_lifecycle.acceptsActive(m_handleGeneration)
@@ -1314,6 +1319,12 @@ private:
         handleRustEvent(event, m_lifecycle.activeGeneration());
     }
 
+    void markPendingIdentityActionForTest(quint64 opId)
+    {
+        if (opId != 0)
+            m_pendingIdentityActions.insert(opId);
+    }
+
     // Drives the same admission/terminal path as the wrappers without a live
     // Rust handle; typed and generic events still enter through handleRustEvent.
     quint64 admitOperationForTest(quint64 opId,
@@ -1394,11 +1405,11 @@ private:
     friend class MultiViewClientTest;
     friend class MessageExpiryBridgeTest;
     friend class RoomListDrainTest;
+    friend class VerificationFlowTest;
     friend class OperationLedgerTest;
     friend class ProductEventBridgeTest;
     friend class RoomKeyImportTest;
     friend class AccountRemovalRetryTest;
-    friend class VerificationFlowTest;
     std::function<QString(const QString &)> m_cancelVerificationForTest;
 
     void finishSignOut(const QString &serverResult, const QString &serverMessage);
@@ -1624,6 +1635,9 @@ private:
     QHash<QString, int> m_roomViewRefs;
     // Identity-warning (lifecycle, generation) of each open room view.
     QHash<QString, QPair<quint64, quint64>> m_identityWarningsBindings;
+    // Pin/withdraw ids come from the model and are not ledger operations, so
+    // a generic failure envelope must still be routed to their outcome.
+    QSet<quint64> m_pendingIdentityActions;
     quint64 m_staleDiffGeneration = 0;
     int m_staleDiffCount = 0;
     static constexpr int kMaxRecentRedactions = 512;
