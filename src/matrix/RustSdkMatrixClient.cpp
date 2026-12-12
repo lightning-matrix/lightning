@@ -7103,8 +7103,7 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
                 publicOpId, event.value(QStringLiteral("action")).toString(), ok,
                 event.value(QStringLiteral("recovery_key")).toString(),
                 event.value(QStringLiteral("category")).toString(),
-                event.value(QStringLiteral("key_id")).toString(),
-                event.value(QStringLiteral("saved_key_attempt")).toVariant().toULongLong());
+                event.value(QStringLiteral("key_id")).toString());
         } else {
             emitIdentityOperationTerminal(
                 settled.context.kind, publicOpId, ok,
@@ -10085,21 +10084,6 @@ void RustSdkMatrixClient::acknowledgeInterruptedSetup()
 {
     if (m_rustHandle)
         mx_rust_acknowledge_interrupted_setup(m_rustHandle);
-}
-
-quint64 RustSdkMatrixClient::pendingSavedRecoveryKey() const
-{
-    if (!m_loggedIn || !m_rustHandle
-        || !m_lifecycle.acceptsActive(m_handleGeneration))
-        return 0;
-    return mx_rust_pending_saved_recovery_key(m_rustHandle);
-}
-
-bool RustSdkMatrixClient::acknowledgeSavedRecoveryKey(quint64 attempt)
-{
-    return m_loggedIn && m_rustHandle && attempt != 0
-        && m_lifecycle.acceptsActive(m_handleGeneration)
-        && mx_rust_acknowledge_saved_recovery_key(m_rustHandle, attempt) != 0;
 }
 
 void RustSdkMatrixClient::recoverFromBackup(const QString &recoveryKey)
@@ -16903,8 +16887,7 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
             event.value(QStringLiteral("ok")).toBool(),
             event.value(QStringLiteral("recovery_key")).toString(),
             event.value(QStringLiteral("category")).toString(),
-            event.value(QStringLiteral("key_id")).toString(),
-            event.value(QStringLiteral("saved_key_attempt")).toVariant().toULongLong());
+            event.value(QStringLiteral("key_id")).toString());
         return true;
     }
 

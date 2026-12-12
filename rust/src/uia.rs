@@ -121,7 +121,6 @@ pub(crate) struct CrossSigningJob {
     guard: Option<crate::opoutcome::CompletionGuard>,
     // The command lane that reserved this operation's terminal delivery.
     settle_queue: Option<crate::EventQueueRef>,
-    saved_key_attempt: u64,
 }
 
 impl CrossSigningJob {
@@ -145,7 +144,6 @@ impl CrossSigningJob {
             attempt: None,
             guard: None,
             settle_queue: None,
-            saved_key_attempt: 0,
         }
     }
 }
@@ -1350,19 +1348,12 @@ pub(crate) async fn run_cross_signing_pass(
     after_lifecycle_check(op_id);
     let post_key_id = key_id.clone();
     let action = job.action.clone();
-    let saved_key_attempt = match &drive {
-        Drive::Done(Some(_)) if post_key_id.is_some() => {
-            job.attempt.as_ref().map_or(0, |a| a.attempt())
-        }
-        _ => job.saved_key_attempt,
-    };
     let result = move |ok: bool, key: Option<String>, category: &str| {
         json!({
             "type": "backup_action_result", "op_id": op_id,
             "lifecycle": lifecycle, "action": action, "ok": ok,
             "recovery_key": key.unwrap_or_default(),
             "key_id": key_id,
-            "saved_key_attempt": saved_key_attempt,
             "category": category,
         })
     };

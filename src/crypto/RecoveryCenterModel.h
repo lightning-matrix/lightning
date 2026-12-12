@@ -104,17 +104,12 @@ private:
     static QString knowledgeName(Knowledge knowledge);
 
     void rebuild();
-    void appendSetupRows(QVector<Row> &rows, const QDateTime &healthObserved,
-                         const QDateTime &progressObserved) const;
     void publish(const QVector<Row> &rows);
     QVariantMap buildReadiness() const;
     static QVariantMap emptyReadiness();
     void abortRefresh();
     void onHealthChanged();
     void onProgressChanged();
-    void onBackupChanged();
-    void bindBackupContext();
-    bool backupContextCurrent() const;
     QDateTime now() const;
 
     CryptoHealthModel *m_health = nullptr;
@@ -135,8 +130,6 @@ private:
     QDateTime m_progressObservedAt;
     QString m_accountUserId;
     quint64 m_generation = 0;
-    quint64 m_backupGeneration = 0;
-    quint64 m_backupHealthGeneration = 0;
     int m_revision = 0;
     bool m_refreshing = false;
     bool m_progressOutstanding = false;

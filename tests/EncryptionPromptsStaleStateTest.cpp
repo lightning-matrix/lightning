@@ -54,7 +54,6 @@ public:
     Q_INVOKABLE void submitPassword(const QString &) {}
     Q_INVOKABLE void cancelAuth() {}
     Q_INVOKABLE void dismissRecoveryKey() {}
-    Q_INVOKABLE void acknowledgeSavedRecoveryKey() {}
 Q_SIGNALS:
     void changed();
 };

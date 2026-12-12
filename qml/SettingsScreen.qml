@@ -11394,27 +11394,6 @@ Item {
                                     font.pixelSize: AppTheme.settingsOptionSize
                                     text: app.backup.error
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    visible: app.backup.savedRecoveryKeyPending
-                                             && app.backup.recoveryKey.length === 0
-                                    wrapMode: Text.WordWrap
-                                    lineHeight: AppTheme.lineHeightBody
-                                    lineHeightMode: Text.ProportionalHeight
-                                    color: AppTheme.stormDanger
-                                    font.pixelSize: AppTheme.settingsOptionSize
-                                    text: qsTr("Lightning has not recorded that you saved the new recovery key. Only confirm if you have a copy of that key.")
-                                }
-                                AppButton {
-                                    visible: app.backup.savedRecoveryKeyPending
-                                             && app.backup.recoveryKey.length === 0
-                                    enabled: !app.backup.busy
-                                    storm: true
-                                    kind: "primary"
-                                    size: "sm"
-                                    text: qsTr("I have saved it")
-                                    onClicked: app.backup.acknowledgeSavedRecoveryKey()
-                                }
                                 Rectangle {
                                     Layout.fillWidth: true
                                     visible: app.backup.recoveryKey.length > 0
