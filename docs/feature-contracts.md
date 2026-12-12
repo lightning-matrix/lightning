@@ -1031,9 +1031,15 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   focusable Qt controls reachable by Tab and keyboard activation; status
   changes and heartbeat updates do not move focus, Join hands focus to Follow
   and Leave returns it to Join. Titles, sender names and status are plain text.
-- **Tests:** `shared-playback`, `shared-playback-qml`. GUI keyboard/RTL/large
-  text and two-client live behaviour are NOT TESTED here; the final
-  verification gates own them.
+- **Tests:** `shared-playback`, `shared-playback-player`,
+  `shared-playback-video-qml`, `shared-playback-qml`. A 25-cycle lifecycle
+  loop (join, source replacement, follow, overlay attach/detach, row-sink
+  destruction, call interruption, leave) asserts exactly one outstanding pin
+  while joined and zero after leaving, no fetch cancels, the same single
+  player object throughout, an inactive timer and empty seen/candidate sets
+  after leaving, and under 16 MiB RSS growth after the first cycle. Real GUI
+  driving, real-codec decode and two-client live behaviour are NOT TESTED
+  here; the final verification gates own them.
 
 ### Threads
 

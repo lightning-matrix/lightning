@@ -102,7 +102,6 @@ public:
             Q_EMIT operationCancelled(opId);
     }
     void finishCancel(quint64 opId) { Q_EMIT operationCancelled(opId); }
-    void cancelMediaFetch(quint64 opId) override { cancels.append(opId); }
     struct Eviction { QString roomId; QString eventId; };
     QList<Eviction> evictions;
     MediaEvictionReport evictEventMedia(const QString &roomId,
