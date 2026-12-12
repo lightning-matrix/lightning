@@ -10,6 +10,7 @@
 #include <QUrl>
 #include <QVariantList>
 
+#include "app/WorkPermits.h"
 #include "media/ImageSendPrep.h"
 #include "media/FolderArchive.h"
 
@@ -25,10 +26,15 @@ namespace lightning::svgraster {
 struct Result;
 }
 
+namespace lightning::logexport {
+struct ZipEntry;
+}
+
 class MatrixClient;
 class StagedImageStore;
 class VideoPosterExtractor;
 class AttachmentArtifactStore;
+
 
 class AttachmentQueueModel : public QAbstractListModel
 {
@@ -166,6 +172,7 @@ public:
 
     void setClient(MatrixClient *client);
     void setStagedImages(StagedImageStore *store) { m_stagedImages = store; }
+    void setWorkPermits(std::shared_ptr<lightning::WorkPermits> permits);
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -308,6 +315,13 @@ private:
     QString preparedSourcePath(const Entry &entry) const;
     void cancelPosterJob(const Entry &entry);
     void startStripJob(const Entry &entry);
+    void startFolderScan(const QString &path,
+                         const std::shared_ptr<std::atomic_bool> &flag,
+                         std::shared_ptr<lightning::WorkPermits::Permit> permit);
+    void startArchiveWrite(const QString &name,
+                           const QList<lightning::logexport::ZipEntry> &entries,
+                           const std::shared_ptr<std::atomic_bool> &flag,
+                           std::shared_ptr<lightning::WorkPermits::Permit> permit);
     void finishStrip(const QString &tag, const ImageSendPrep::Prepared &result);
     void dropStrip(Entry &entry);
     void applyImageEdit(int request, const QString &error, const QString &path,
@@ -362,5 +376,10 @@ private:
     folderarchive::Review m_folderReview;
     bool m_buildingArchive = false;
     std::shared_ptr<std::atomic_bool> m_folderCancel;
+    std::shared_ptr<lightning::WorkPermits> m_workPermits;
+    quint64 m_folderPermitRequest = 0;
+    quint64 m_archivePermitRequest = 0;
+    QHash<QString, quint64> m_stripPermitRequests;
+    QHash<QString, std::shared_ptr<lightning::WorkPermits::Permit>> m_stripPermits;
     int m_nextEditRequest = 1;
 };

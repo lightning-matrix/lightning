@@ -7,11 +7,14 @@
 #include "storage/StoreKeyCustody.h"
 
 #include <QCoreApplication>
+#include <QFile>
 #include <QHash>
 #include <QSet>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
+
+#include <utility>
 
 namespace msk = matrix::media_store_key;
 namespace stk = matrix::store_key;
@@ -161,6 +164,10 @@ private Q_SLOTS:
     void theCustodyStatesStayDistinguishable();
     void aKeyWhoseReadBackDiffersIsNeverCreated();
     void theMediaKindAliasesTheExistingMediaStoreKey();
+    void searchDecisionCoversEveryCustodyAndProtectionState();
+    void searchDecisionNeverSelectsPlaintextWithoutAnAnswer();
+    void protectionMarkerClassificationIsAccountScoped();
+    void searchDecisionLeavesStoreFilesUntouched();
 
 private:
     QTemporaryDir m_configHome;
@@ -657,6 +664,140 @@ void MediaStoreKeyTest::theMediaKindAliasesTheExistingMediaStoreKey()
     const msk::Resolution legacy = msk::read(&fresh, kUser);
     QCOMPARE(legacy.found, msk::Found::Present);
     QCOMPARE(legacy.key, created.key);
+}
+
+void MediaStoreKeyTest::searchDecisionCoversEveryCustodyAndProtectionState()
+{
+    const stk::AccountBinding account{ QStringLiteral("record-one"), kUser };
+    stk::Resolution present;
+    present.state = stk::ResolutionState::Present;
+    present.key = QByteArray(stk::kKeyBytes, 'k');
+    stk::Resolution absent;
+    absent.state = stk::ResolutionState::AbsentConfirmed;
+    stk::Resolution locked;
+    locked.state = stk::ResolutionState::Locked;
+    stk::Resolution unreadable;
+    unreadable.state = stk::ResolutionState::Unreadable;
+    stk::Resolution corrupt;
+    corrupt.state = stk::ResolutionState::Corrupt;
+    stk::Resolution unsupported;
+    unsupported.state = stk::ResolutionState::Unsupported;
+
+    const auto decide = [&](const stk::Resolution &search,
+                            stk::AccountProtection protection,
+                            bool backend = true) {
+        return stk::decideSearchKey(account, search, backend, protection);
+    };
+
+    QCOMPARE(stk::searchKeyFfiState(decide(present, stk::AccountProtection::Unprotected)), 1);
+    QCOMPARE(stk::searchKeyFfiState(decide(present, stk::AccountProtection::Protected)), 1);
+    QCOMPARE(decide(present, stk::AccountProtection::Protected).key, present.key);
+
+    QCOMPARE(stk::searchKeyFfiState(decide(absent, stk::AccountProtection::Unprotected)), 0);
+    QCOMPARE(stk::searchKeyFfiState(decide(absent, stk::AccountProtection::Protected)), 2);
+    for (const stk::Resolution *bad : {&locked, &unreadable, &corrupt, &unsupported}) {
+        QCOMPARE(stk::searchKeyFfiState(decide(*bad, stk::AccountProtection::Unprotected)), 2);
+        QCOMPARE(stk::searchKeyFfiState(decide(*bad, stk::AccountProtection::Protected)), 2);
+        QVERIFY(decide(*bad, stk::AccountProtection::Unprotected).key.isEmpty());
+    }
+    QCOMPARE(stk::searchKeyFfiState(
+                 decide(absent, stk::AccountProtection::Unknown)), 2);
+    QCOMPARE(stk::searchKeyFfiState(
+                 decide(present, stk::AccountProtection::Unknown)), 2);
+    const stk::AccountBinding unbound{ QString(), QString() };
+    QCOMPARE(stk::searchKeyFfiState(stk::decideSearchKey(
+                 unbound, absent, true, stk::AccountProtection::Unprotected)), 2);
+}
+
+void MediaStoreKeyTest::searchDecisionNeverSelectsPlaintextWithoutAnAnswer()
+{
+    const stk::AccountBinding account{ QStringLiteral("record-one"), kUser };
+    stk::Resolution absent;
+    absent.state = stk::ResolutionState::AbsentConfirmed;
+    stk::Resolution present;
+    present.state = stk::ResolutionState::Present;
+    present.key = QByteArray(stk::kKeyBytes, 'k');
+    for (const stk::Resolution *search : {&absent, &present}) {
+        QCOMPARE(stk::searchKeyFfiState(stk::decideSearchKey(
+                     account, *search, false,
+                     stk::AccountProtection::Unprotected)), 2);
+    }
+    FakeStore unavailable;
+    unavailable.available = false;
+    const stk::Resolution read =
+        stk::read(&unavailable, account, stk::StoreKeyKind::Search);
+    QCOMPARE(read.state, stk::ResolutionState::Unreadable);
+    QCOMPARE(stk::searchKeyFfiState(stk::decideSearchKey(
+                 account, read, unavailable.isAvailable(),
+                 stk::AccountProtection::Protected)), 2);
+    QCOMPARE(unavailable.writes, 0);
+}
+
+void MediaStoreKeyTest::protectionMarkerClassificationIsAccountScoped()
+{
+    const QString account = QStringLiteral("record-one");
+    const QByteArray plain = R"({"layout_version":1,"account_record_id":"record-one","active_generation":"g1","stores":{"state":{"mode":"plain"},"search":{"mode":"plain"}}})";
+    const QByteArray protectedStore = R"({"layout_version":1,"account_record_id":"record-one","active_generation":"g1","stores":{"state":{"mode":"sdk-values-v1","key_id":"00112233445566778899aabbccddeeff"},"search":{"mode":"plain"}}})";
+    const QByteArray sqlcipher = R"({"layout_version":1,"account_record_id":"record-one","active_generation":"g1","stores":{"search":{"mode":"sqlcipher-v4-v1","key_id":"00112233445566778899aabbccddeeff"}}})";
+    QVERIFY(stk::classifyProtectionMarker(plain, account)
+            == stk::AccountProtection::Unprotected);
+    QVERIFY(stk::classifyProtectionMarker(protectedStore, account)
+            == stk::AccountProtection::Protected);
+    QVERIFY(stk::classifyProtectionMarker(sqlcipher, account)
+            == stk::AccountProtection::Protected);
+    QVERIFY(stk::classifyProtectionMarker(plain, QStringLiteral("record-two"))
+            == stk::AccountProtection::Unknown);
+    QVERIFY(stk::classifyProtectionMarker(QByteArrayLiteral("not json"), account)
+            == stk::AccountProtection::Unknown);
+    QVERIFY(stk::classifyProtectionMarker(
+                QByteArrayLiteral("{\"layout_version\":2,\"account_record_id\":\"record-one\",\"stores\":{}}"),
+                account)
+            == stk::AccountProtection::Unknown);
+    QVERIFY(stk::classifyProtectionMarker(
+                QByteArrayLiteral("{\"layout_version\":1,\"account_record_id\":\"record-one\",\"stores\":{\"search\":{\"mode\":\"new-mode\"}}}"),
+                account)
+            == stk::AccountProtection::Unknown);
+    QVERIFY(stk::classifyProtectionMarker(QByteArray(), account)
+            == stk::AccountProtection::Unknown);
+    const QByteArray emptyStores =
+        R"({"layout_version":1,"account_record_id":"record-one","stores":{}})";
+    const auto emptyProtection = stk::classifyProtectionMarker(emptyStores, account);
+    QVERIFY(emptyProtection == stk::AccountProtection::Unknown);
+    stk::Resolution absent;
+    absent.state = stk::ResolutionState::AbsentConfirmed;
+    QCOMPARE(stk::searchKeyFfiState(stk::decideSearchKey(
+                 stk::AccountBinding{ account, kUser }, absent, true,
+                 emptyProtection)), 2);
+}
+
+void MediaStoreKeyTest::searchDecisionLeavesStoreFilesUntouched()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QByteArray main = QByteArrayLiteral("main-bytes");
+    const QByteArray wal = QByteArrayLiteral("wal-bytes");
+    const QByteArray shm = QByteArrayLiteral("shm-bytes");
+    for (const auto &pair : {std::pair<QString, QByteArray>{QStringLiteral("lightning-search.sqlite3"), main},
+                             std::pair<QString, QByteArray>{QStringLiteral("lightning-search.sqlite3-wal"), wal},
+                             std::pair<QString, QByteArray>{QStringLiteral("lightning-search.sqlite3-shm"), shm}}) {
+        QFile file(dir.filePath(pair.first));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(pair.second), static_cast<qint64>(pair.second.size()));
+    }
+    const stk::AccountBinding account{ QStringLiteral("record-one"), kUser };
+    stk::Resolution absent;
+    absent.state = stk::ResolutionState::AbsentConfirmed;
+    QCOMPARE(stk::searchKeyFfiState(stk::decideSearchKey(
+                 account, absent, true, stk::AccountProtection::Protected)), 2);
+    const auto read = [&](const QString &name) {
+        QFile file(dir.filePath(name));
+        if (!file.open(QIODevice::ReadOnly))
+            return QByteArray();
+        return file.readAll();
+    };
+    QCOMPARE(read(QStringLiteral("lightning-search.sqlite3")), main);
+    QCOMPARE(read(QStringLiteral("lightning-search.sqlite3-wal")), wal);
+    QCOMPARE(read(QStringLiteral("lightning-search.sqlite3-shm")), shm);
 }
 
 QTEST_GUILESS_MAIN(MediaStoreKeyTest)

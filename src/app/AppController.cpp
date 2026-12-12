@@ -3191,7 +3191,7 @@ true, ringSeconds, acceptOffered,
         }
         if (state == MatrixClient::Syncing) {
             m_messageSearch->sweepIndex();
-            m_client->searchIndexStats();
+            m_messageSearch->refreshIndexStats();
             if (!m_searchIndexTimer.isActive())
                 m_searchIndexTimer.start();
         } else {
@@ -3226,6 +3226,18 @@ true, ringSeconds, acceptOffered,
             m_resourcePolicy->mediaMaxConcurrent(),
             m_resourcePolicy->mediaMaxHeavyConcurrent(),
             m_resourcePolicy->prefetchAllowed());
+        const auto permits = m_resourcePolicy->workPermits();
+        m_mediaBridge->setWorkPermits(permits);
+        if (m_panes) {
+            for (ConversationPane *pane : m_panes->panes()) {
+                if (!pane)
+                    continue;
+                if (pane->composer() && pane->composer()->attachments())
+                    pane->composer()->attachments()->setWorkPermits(permits);
+                if (pane->thread() && pane->thread()->attachments())
+                    pane->thread()->attachments()->setWorkPermits(permits);
+            }
+        }
     };
     connect(m_resourcePolicy.get(), &lightning::ResourcePolicy::changed,
             this, applyResourcePolicy);
@@ -3271,6 +3283,10 @@ true, ringSeconds, acceptOffered,
     // was open, and a clip whose event was already redacted when its room is
     // reopened. A redaction in a room that is open in neither timeline is
     // caught when that room is next opened.
+    // Only this event's media keys are released; another event sharing the
+    // same MXC keeps its own.
+    connect(m_client.get(), &MatrixClient::eventRedacted,
+            m_mediaBridge.get(), &MediaBridge::invalidateEvent);
     connect(m_client.get(), &MatrixClient::eventRedacted, this,
             [this](const QString &roomId, const QString &eventId) {
         m_voicePlayback->handleRedaction(roomId, eventId);
@@ -4842,6 +4858,11 @@ PaneManager *AppController::panes() const
     return m_panes.get();
 }
 
+std::shared_ptr<lightning::WorkPermits> AppController::workPermitsForTest() const
+{
+    return m_resourcePolicy ? m_resourcePolicy->workPermits() : nullptr;
+}
+
 WorkspaceController *AppController::workspaces() const
 {
     return m_workspaces.get();
@@ -5002,6 +5023,10 @@ void AppController::wireExtraPane(ConversationPane *pane)
     thread->setClient(m_client.get());
     thread->setDraftStore(m_draftStore.get());
     thread->attachments()->setStagedImages(&m_stagedImages);
+    if (m_resourcePolicy) {
+        composer->attachments()->setWorkPermits(m_resourcePolicy->workPermits());
+        thread->attachments()->setWorkPermits(m_resourcePolicy->workPermits());
+    }
     thread->model()->setInlineImageAspect(inlineAspect);
     thread->model()->setInlineImageResolver(inlineResolver);
     thread->model()->setSenderGroupWindowSeconds(groupWindow);
@@ -7888,6 +7913,10 @@ ConversationPane *AppController::createDetachedPaneForTest()
     pane->thread()->setClient(m_client.get());
     pane->thread()->setDraftStore(m_draftStore.get());
     pane->thread()->attachments()->setStagedImages(&m_stagedImages);
+    if (m_resourcePolicy) {
+        pane->composer()->attachments()->setWorkPermits(m_resourcePolicy->workPermits());
+        pane->thread()->attachments()->setWorkPermits(m_resourcePolicy->workPermits());
+    }
     pane->richComposerBridge()->setThread(pane->thread());
     pane->pagination()->setAnchorStore(m_primaryAnchorStore.get());
     pane->pagination()->setClient(m_client.get());

@@ -13,6 +13,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -1553,6 +1554,16 @@ char *mx_rust_store_protection_plan(void *client);
  * "locked" or "protected". "partial" means state, event cache and crypto are
  * keyed but search is still plain. */
 char *mx_rust_store_protection_state(void *client);
+/* The local search index's key and protection state for this handle, before
+ * the first search. `state` 0: unprotected, the plaintext FTS5 index stays as
+ * it was; 1: keyed, `key_len` 32 selects SQLCipher and replaces an old
+ * plaintext index (derived data only); 2: locked, a protected account whose
+ * key is unavailable, so no index is opened or created. A wrong or missing key
+ * never rewrites an encrypted index and never touches the SDK stores. The
+ * caller scrubs `key`; nothing is logged or echoed. Returns "" or
+ * "error: ...". */
+char *mx_rust_set_search_store_key(void *client, const unsigned char *key,
+                                   unsigned long long key_len, int state);
 /* This handle's network route (rust/src/route.rs), right after mx_rust_create
  * (or mx_rust_create_background) and before any sign-in or restore, like the
  * media store key. `route_json`: {"state":"none"}, {"state":"unavailable"}, or
@@ -2150,11 +2161,16 @@ char *mx_rust_local_search(void *client,
                            unsigned long long op_id);
 /* What the index holds, so the UI can say what search covers instead of
    implying it covers everything. Answers on
-   `search_index_stats {op_id, messages, rooms}`. */
+   `search_index_stats {op_id, lifecycle, ok, messages, rooms, rebuild, category}`.
+   An accepted open/rebuild runs off the caller thread; while copying, the
+   nonterminal `search_index_rebuild_progress {op_id, lifecycle, kind, rebuild}`
+   may precede the terminal. */
 char *mx_rust_search_index_stats(void *client, unsigned long long op_id);
 /* Walk every joined room's cached events into the index. Bounded per call and
-   cooperative, so sign-out never waits for it. Answers on
-   `search_index_swept {op_id, rooms, written, messages, indexed_rooms}`. */
+   cooperative. Shares the asynchronous search open/rebuild and its progress
+   contract above. Answers on
+   `search_index_swept {op_id, lifecycle, ok, rooms, written, messages,
+   indexed_rooms, rebuild, category}`. */
 char *mx_rust_search_index_sweep(void *client, unsigned long long op_id);
 /* Page ONE room backwards and index what arrives — "index this room's
    history". Bounded. Answers on `search_index_deepened {op_id, ok, room_id,
@@ -2168,7 +2184,9 @@ char *mx_rust_room_search_coverage(void *client, const char *room_id, unsigned l
 /* Stop the "index this room" walk `op_id` at its next page. */
 char *mx_rust_cancel_room_search_index(void *client, unsigned long long op_id);
 /* Forget one event (the redaction path — a redacted message must not stay
-   findable by its own text), one room, or everything. Synchronous, no event. */
+   findable by its own text), one room, or everything. No event; invalidations
+   during an open/rebuild are applied before the index is exposed. Clear may
+   refuse while it is opening. */
 char *mx_rust_search_index_forget_event(void *client, const char *event_id);
 char *mx_rust_search_index_forget_room(void *client, const char *room_id);
 char *mx_rust_search_index_clear(void *client);
@@ -2975,6 +2993,16 @@ unsigned char *mx_rust_media_take(void *client,
                                   unsigned long long op_id,
                                   size_t *out_len);
 void mx_rust_media_free(unsigned char *data, size_t len);
+/*
+ * Release the media keys an event owns (its own key, gallery items, edited-file
+ * keys) and evict their payloads through the SDK media store. A URI another
+ * media key still references is kept; an unsent local attachment is never
+ * offered. Failed evictions are retried on the next release. Returns JSON
+ *   {"keys":n,"removed":n,"failed":n}
+ */
+char *mx_rust_forget_event_media(void *client,
+                                 const char *room_id,
+                                 const char *event_id);
 
 /* Emits one upload_limit event with the server's m.upload.size. */
 char *mx_rust_fetch_upload_limit(void *client);

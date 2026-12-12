@@ -19,6 +19,8 @@
 #include "app/PaneManager.h"
 #include "app/SettingsManager.h"
 #include "app/WorkspaceController.h"
+#include "app/WorkPermits.h"
+#include "models/AttachmentQueueModel.h"
 #include "models/MessageComposer.h"
 #include "storage/InMemorySecretStore.h"
 
@@ -847,6 +849,41 @@ private Q_SLOTS:
         QVERIFY(hasAction(actions, QStringLiteral("pane-close")));
         QVERIFY(hasAction(actions, QStringLiteral("pane-focus-next")));
         QVERIFY(hasAction(actions, QStringLiteral("pane-focus-prev")));
+    }
+
+    void aSecondPaneAttachmentPreparationIsPermitGatedAfterCreation()
+    {
+        openTwoPanes();
+        ConversationPane *second = nullptr;
+        for (ConversationPane *pane : m_controller->panes()->panes()) {
+            if (pane && pane != m_controller->primaryPane())
+                second = pane;
+        }
+        QVERIFY(second != nullptr);
+
+        const auto permits = m_controller->workPermitsForTest();
+        QVERIFY(permits != nullptr);
+        permits->setOptionalLimit(0);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("payload.bin"));
+        {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            const QByteArray payload(16 * 1024 * 1024 + 1, 'x');
+            QCOMPARE(file.write(payload), qint64(payload.size()));
+        }
+        AttachmentQueueModel *queue = second->composer()->attachments();
+        QVERIFY(queue != nullptr);
+        QVERIFY(queue->addFile(QUrl::fromLocalFile(path)).isEmpty());
+        QCOMPARE(queue->rowCount(), 1);
+        QTest::qWait(500);
+        QVERIFY(queue->entries().at(0).artifactPending);
+        QVERIFY(queue->entries().at(0).mime.isEmpty());
+
+        permits->setOptionalLimit(1);
+        QTRY_VERIFY_WITH_TIMEOUT(!queue->entries().at(0).artifactPending, 10000);
     }
 
 private:
