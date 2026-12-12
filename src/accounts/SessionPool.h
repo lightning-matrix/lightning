@@ -92,6 +92,15 @@ public:
     struct RemovalResult { bool storeFree = false; ServerSignOut serverSignOut = ServerSignOut::NotLive; };
     void retireForRemoval(const QString &uid, std::function<void(RemovalResult)> done);
 
+    // Store-migration maintenance: retire uid's background host (persisted)
+    // and block re-admission until resumeAfterMaintenance. done(true) only
+    // after the store latch confirms every background owner closed.
+    quint64 quiesceForMaintenance(const QString &uid,
+                                  std::function<void(bool)> done);
+    void resumeAfterMaintenance(const QString &uid);
+    bool accountInMaintenance(const QString &uid) const
+    { return m_maintenance.contains(uid); }
+
     bool holdsStore(const QString &uid) const;
     bool admissionPressure() const { return m_admissionPressure; }
     // holdsStore(), or a keyring write of uid's sign-in not yet returned (a
@@ -277,6 +286,8 @@ private:
     QSet<QString> m_needsRestart;
     QSet<QString> m_stopInFlight;
     QSet<QString> m_releasedForForeground;
+    QSet<QString> m_maintenance;
+    QHash<QString, quint64> m_maintenanceTickets;
     QSet<QString> m_removing;
     QSet<QString> m_storeBusy;
     QHash<QString, qint64> m_claimWaitSince;

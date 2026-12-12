@@ -508,7 +508,10 @@ impl SearchIndex {
         }
 
         // Read-write so a hot journal beside the old index can be recovered before copying.
-        let source = Connection::open(&source_path)
+        let source = Connection::open_with_flags(
+            &source_path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
+        )
         .map_err(|e| fail(RebuildState::Failed, &format!("cannot read the old search index: {e}"), &staging_path))?;
         let copied = (|| -> Result<(i64, i64), String> {
             let tx = staging.conn.unchecked_transaction()

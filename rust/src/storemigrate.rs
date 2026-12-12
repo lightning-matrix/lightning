@@ -61,7 +61,7 @@ impl Phase {
         .find(|phase| phase.name() == name)
     }
 
-    fn activates(self) -> bool {
+    pub(crate) fn activates(self) -> bool {
         self >= Phase::Activated
     }
 }
@@ -106,6 +106,17 @@ fn read_marker(path: &Path) -> Result<Option<storecrypt::ProtectionMarker>, Refu
         )),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(_) => Err(Refuse::Io),
+    }
+}
+
+impl From<storecrypt::Refuse> for Refuse {
+    fn from(cause: storecrypt::Refuse) -> Self {
+        match cause {
+            storecrypt::Refuse::MalformedMarker => Refuse::MalformedJournal,
+            storecrypt::Refuse::UnsupportedVersion => Refuse::UnsupportedVersion,
+            storecrypt::Refuse::InvalidGeneration => Refuse::InvalidGeneration,
+            _ => Refuse::InvalidField,
+        }
     }
 }
 
@@ -176,7 +187,13 @@ impl Journal {
                 if self.phase.activates() || !storecrypt::valid_key_id(&fingerprint) {
                     return Err(Refuse::MalformedTransition);
                 }
-                self.key_record_fingerprint = Some(fingerprint);
+                if let Some(existing) = &self.key_record_fingerprint {
+                    if *existing != fingerprint {
+                        return Err(Refuse::MalformedTransition);
+                    }
+                } else {
+                    self.key_record_fingerprint = Some(fingerprint);
+                }
             }
             Event::Copied if self.phase == Phase::Planned => self.phase = Phase::Copied,
             Event::Verified if self.phase == Phase::Copied => self.phase = Phase::Verified,
@@ -293,24 +310,70 @@ pub(crate) fn restart_action(
 }
 
 pub(crate) fn load_journal(root: &Path) -> Result<Option<Journal>, Refuse> {
+    use std::io::Read;
     let path = root.join(JOURNAL_FILE);
-    match fs::read(&path) {
-        Ok(bytes) => Ok(Some(parse_journal(&bytes)?)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(_) => Err(Refuse::Io),
+    let mut file = match fs::File::open(&path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(Refuse::Io),
+    };
+    let mut bytes = Vec::new();
+    std::io::Read::by_ref(&mut file)
+        .take((MAX_JOURNAL_BYTES + 1) as u64)
+        .read_to_end(&mut bytes)
+        .map_err(|_| Refuse::Io)?;
+    if bytes.len() > MAX_JOURNAL_BYTES {
+        return Err(Refuse::MalformedJournal);
     }
+    Ok(Some(parse_journal(&bytes)?))
+}
+
+fn sync_parent_dir(dir: &Path) -> Result<(), Refuse> {
+    #[cfg(unix)]
+    {
+        if dir.as_os_str().is_empty() {
+            return Ok(());
+        }
+        let parent = fs::File::open(dir).map_err(|_| Refuse::Io)?;
+        parent.sync_all().map_err(|_| Refuse::Io)?;
+    }
+    #[cfg(not(unix))]
+    let _ = dir;
+    Ok(())
 }
 
 fn atomic_write(root: &Path, name: &str, bytes: &[u8]) -> Result<(), Refuse> {
-    let tmp = root.join(format!("{name}.tmp"));
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+    let suffix = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let tmp_name = format!("{name}.tmp-{}-{suffix}", std::process::id());
+    let tmp = root.join(&tmp_name);
+    let _ = fs::remove_file(&tmp);
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
     {
-        let mut file = fs::File::create(&tmp).map_err(|_| Refuse::Io)?;
-        file.write_all(bytes).map_err(|_| Refuse::Io)?;
-        file.sync_all().map_err(|_| Refuse::Io)?;
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
     }
-    fs::rename(&tmp, root.join(name)).map_err(|_| Refuse::Io)?;
-    let parent = fs::File::open(root).map_err(|_| Refuse::Io)?;
-    parent.sync_all().map_err(|_| Refuse::Io)
+    let mut file = match options.open(&tmp) {
+        Ok(file) => file,
+        Err(_) => {
+            let _ = fs::remove_file(&tmp);
+            return Err(Refuse::Io);
+        }
+    };
+    if file.write_all(bytes).and_then(|_| file.sync_all()).is_err() {
+        drop(file);
+        let _ = fs::remove_file(&tmp);
+        return Err(Refuse::Io);
+    }
+    drop(file);
+    if fs::rename(&tmp, root.join(name)).is_err() {
+        let _ = fs::remove_file(&tmp);
+        return Err(Refuse::Io);
+    }
+    sync_parent_dir(root)
 }
 
 pub(crate) fn write_journal(root: &Path, journal: &Journal) -> Result<(), Refuse> {
@@ -318,13 +381,54 @@ pub(crate) fn write_journal(root: &Path, journal: &Journal) -> Result<(), Refuse
     atomic_write(root, JOURNAL_FILE, &journal.to_json()?)
 }
 
-fn switch_marker(
+fn real_dir(path: &Path) -> bool {
+    matches!(fs::symlink_metadata(path), Ok(m) if m.is_dir() && !m.file_type().is_symlink())
+}
+
+fn activation_preflight(
+    root: &Path,
+    journal: &Journal,
+    report: &CopyReport,
+    connection_keys: &BTreeMap<StoreKind, [u8; 32]>,
+) -> Result<PathBuf, Refuse> {
+    journal.validate()?;
+    let destination = generation_dir(root, &journal.to_generation)
+        .map_err(|_| Refuse::InconsistentRouting)?;
+    if destination != root && !real_dir(&destination) {
+        return Err(Refuse::InconsistentRouting);
+    }
+    let mut seen: Vec<StoreKind> = Vec::new();
+    for item in &report.items {
+        if let Some(kind) = item.kind {
+            if seen.contains(&kind) {
+                return Err(Refuse::InvalidField);
+            }
+            seen.push(kind);
+        }
+    }
+    for kind in [StoreKind::State, StoreKind::EventCache, StoreKind::Crypto] {
+        let present = report
+            .items
+            .iter()
+            .filter(|item| item.kind == Some(kind) && item.mode == StoreMode::SqlcipherV4V1)
+            .count();
+        if present != 1 {
+            return Err(Refuse::InvalidField);
+        }
+        if !connection_keys.contains_key(&kind) {
+            return Err(Refuse::MissingKeyRecord);
+        }
+    }
+    Ok(destination)
+}
+
+fn expected_marker(
     root: &Path,
     journal: &Journal,
     report: &CopyReport,
     connection_keys: &BTreeMap<StoreKind, [u8; 32]>,
     media_key: Option<&[u8; 32]>,
-) -> Result<(), Refuse> {
+) -> Result<storecrypt::ProtectionMarker, Refuse> {
     let marker_path = root.join(storecrypt::MARKER_FILE);
     let mut marker = match read_marker(&marker_path)? {
         Some(marker) => marker,
@@ -360,11 +464,35 @@ fn switch_marker(
     }
     marker.active_generation = journal.to_generation.clone();
     marker.stores = stores;
+    Ok(marker)
+}
+
+fn parsed_marker(dir: &Path) -> Result<Option<storecrypt::ProtectionMarker>, Refuse> {
+    match fs::read(dir.join(storecrypt::MARKER_FILE)) {
+        Ok(bytes) => Ok(Some(
+            storecrypt::parse_marker(&bytes).map_err(marker_refuse)?,
+        )),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err(Refuse::Io),
+    }
+}
+
+fn switch_marker(
+    root: &Path,
+    journal: &Journal,
+    report: &CopyReport,
+    connection_keys: &BTreeMap<StoreKind, [u8; 32]>,
+    media_key: Option<&[u8; 32]>,
+) -> Result<(), Refuse> {
+    let marker = expected_marker(root, journal, report, connection_keys, media_key)?;
     let json = marker.to_json_pretty().map_err(marker_refuse)?;
     atomic_write(root, storecrypt::MARKER_FILE, json.as_bytes())?;
     let destination = generation_dir(root, &journal.to_generation)
         .map_err(|_| Refuse::InconsistentRouting)?;
-    if destination != root && destination.is_dir() {
+    if destination != root {
+        if !real_dir(&destination) {
+            return Err(Refuse::InconsistentRouting);
+        }
         atomic_write(&destination, storecrypt::MARKER_FILE, json.as_bytes())?;
     }
     Ok(())
@@ -378,13 +506,18 @@ pub(crate) fn activate(
     connection_keys: &BTreeMap<StoreKind, [u8; 32]>,
     media_key: Option<&[u8; 32]>,
 ) -> Result<Phase, Refuse> {
+    if operation_id != journal.operation_id {
+        return Err(Refuse::StaleOperation);
+    }
     read_marker(&root.join(storecrypt::MARKER_FILE))?;
+    let destination = activation_preflight(root, journal, report, connection_keys)?;
+    if destination != root && destination.is_dir() {
+        read_marker(&destination.join(storecrypt::MARKER_FILE))?;
+    }
     journal.apply(operation_id, Event::Activated)?;
     write_journal(root, journal)?;
     switch_marker(root, journal, report, connection_keys, media_key)?;
-    let destination = generation_dir(root, &journal.to_generation)
-        .map_err(|_| Refuse::InconsistentRouting)?;
-    if destination != root && destination.is_dir() {
+    if destination != root {
         atomic_write(&destination, JOURNAL_FILE, &journal.to_json()?)?;
     }
     Ok(journal.phase)
@@ -401,26 +534,29 @@ pub(crate) fn reconcile_marker(
     if !journal.phase.activates() {
         return Ok(false);
     }
-    let marker_generation =
-        read_marker(&root.join(storecrypt::MARKER_FILE))?.map(|marker| marker.active_generation);
-    let destination = generation_dir(root, &journal.to_generation)
-        .map_err(|_| Refuse::InconsistentRouting)?;
-    let destination_generation = if destination != root && destination.is_dir() {
-        read_marker(&destination.join(storecrypt::MARKER_FILE))?
-            .map(|marker| marker.active_generation)
-    } else {
-        None
-    };
-    if marker_generation.as_deref() == Some(journal.to_generation.as_str())
-        && destination_generation.as_deref() == Some(journal.to_generation.as_str())
-    {
-        return Ok(false);
+    read_marker(&root.join(storecrypt::MARKER_FILE))?;
+    let destination = activation_preflight(root, journal, report, connection_keys)?;
+    let expected = expected_marker(root, journal, report, connection_keys, media_key)?;
+    let json = expected.to_json_pretty().map_err(marker_refuse)?;
+    if destination != root {
+        read_marker(&destination.join(storecrypt::MARKER_FILE))?;
     }
-    switch_marker(root, journal, report, connection_keys, media_key)?;
-    if destination != root && destination.is_dir() {
-        atomic_write(&destination, JOURNAL_FILE, &journal.to_json()?)?;
+    let mut wrote = false;
+    if parsed_marker(root)? != Some(expected.clone()) {
+        atomic_write(root, storecrypt::MARKER_FILE, json.as_bytes())?;
+        wrote = true;
     }
-    Ok(true)
+    if destination != root {
+        if parsed_marker(&destination)? != Some(expected) {
+            atomic_write(&destination, storecrypt::MARKER_FILE, json.as_bytes())?;
+            wrote = true;
+        }
+        if load_journal(&destination)? != Some(journal.clone()) {
+            atomic_write(&destination, JOURNAL_FILE, &journal.to_json()?)?;
+            wrote = true;
+        }
+    }
+    Ok(wrote)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -475,12 +611,38 @@ pub(crate) fn cleanup_retired(
     if !journal.phase.activates() {
         return Err(CleanupRefuse::WrongPhase);
     }
+    if let Ok(bytes) = fs::read(root.join(storecrypt::MARKER_FILE)) {
+        if let Ok(marker) = storecrypt::parse_marker(&bytes) {
+            if marker.account_record_id != journal.account_record_id {
+                return Err(CleanupRefuse::UnsafeTarget);
+            }
+        }
+    }
+    for rel in inventory_rels {
+        let final_component = rel.rsplit('/').next().unwrap_or(rel);
+        let base = final_component.strip_suffix(".tmp").unwrap_or(final_component);
+        if rel.starts_with(&format!("{GENERATIONS_DIR}/"))
+            || base == storecrypt::MARKER_FILE
+            || base == JOURNAL_FILE
+        {
+            return Err(CleanupRefuse::UnsafeTarget);
+        }
+    }
     let mut targets: Vec<PathBuf> = Vec::new();
     let mut labels: Vec<String> = Vec::new();
     if journal.from_generation == LEGACY_GENERATION {
         for rel in inventory_rels {
             if !safe_rel(rel) || rel == storecrypt::MARKER_FILE || rel == JOURNAL_FILE {
                 return Err(CleanupRefuse::UnsafeTarget);
+            }
+            let parts: Vec<&str> = rel.split('/').collect();
+            for end in 1..parts.len() {
+                let intermediate = root.join(parts[..end].join("/"));
+                if let Ok(metadata) = fs::symlink_metadata(&intermediate) {
+                    if metadata.file_type().is_symlink() {
+                        return Err(CleanupRefuse::UnsafeTarget);
+                    }
+                }
             }
             for suffix in ["", "-wal", "-shm", "-journal"] {
                 let candidate = root.join(format!("{rel}{suffix}"));
@@ -491,9 +653,13 @@ pub(crate) fn cleanup_retired(
             }
         }
     } else {
+        let generations = root.join(GENERATIONS_DIR);
+        if matches!(fs::symlink_metadata(&generations), Ok(m) if m.file_type().is_symlink()) {
+            return Err(CleanupRefuse::UnsafeTarget);
+        }
         let dir = generation_dir(root, &journal.from_generation)
             .map_err(|_| CleanupRefuse::UnsafeTarget)?;
-        if dir == root {
+        if dir == root || !real_dir(&dir) {
             return Err(CleanupRefuse::UnsafeTarget);
         }
         let mut stack = vec![dir];
@@ -633,6 +799,7 @@ pub(crate) enum QuiesceRefuse {
     TimedOutNotClosed,
     ReserveRefused(u64),
     InvalidPath,
+    NoOwnersRegistered,
 }
 
 pub(crate) fn quiesce_and_reserve(
@@ -646,22 +813,166 @@ pub(crate) fn quiesce_and_reserve(
         return Err(QuiesceRefuse::NotMaintenance);
     }
     if !admission.unsettled().is_empty() {
-        return Err(QuiesceRefuse::Unsettled);
-    }
-    let released =
-        crate::storeclose::wait_released(probes, budget, crate::storeclose::RuntimeShutdown::Completed);
-    if !released.closed {
         admission.abort();
-        return Err(QuiesceRefuse::TimedOutNotClosed);
+        return Err(QuiesceRefuse::Unsettled);
     }
     let id = crate::storeclose::path_id(store_path).map_err(|_| {
         admission.abort();
         QuiesceRefuse::InvalidPath
     })?;
-    crate::storeclose::reserve(id, owner_serial).map_err(|holder| {
+    let registered = crate::storeclose::snapshot_registered(store_path);
+    if registered.is_empty() && probes.is_empty() {
+        admission.abort();
+        return Err(QuiesceRefuse::NoOwnersRegistered);
+    }
+    let reservation = crate::storeclose::reserve(id, owner_serial).map_err(|holder| {
         admission.abort();
         QuiesceRefuse::ReserveRefused(holder)
-    })
+    })?;
+    let mut everyone: Vec<Arc<crate::storeclose::StoreProbe>> = registered;
+    everyone.extend(probes.iter().cloned());
+    let released = crate::storeclose::wait_released(
+        &everyone,
+        budget,
+        crate::storeclose::RuntimeShutdown::Completed,
+    );
+    if !released.closed {
+        drop(reservation);
+        admission.abort();
+        return Err(QuiesceRefuse::TimedOutNotClosed);
+    }
+    Ok(reservation)
+}
+
+/// One admission registry for an account store: keyed by store path, owner
+/// serial and generation, so a stale generation's callbacks never settle
+/// another generation's work.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct AccountKey {
+    pub store_path: String,
+    pub serial: u64,
+    pub generation: u64,
+}
+
+#[derive(Default)]
+pub(crate) struct RegistryEntry {
+    pub admission: MaintenanceAdmission,
+    pub reservation: Option<crate::storeclose::Reservation>,
+}
+
+fn admission_registry()
+-> &'static std::sync::Mutex<std::collections::HashMap<AccountKey, RegistryEntry>> {
+    static REGISTRY: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<AccountKey, RegistryEntry>>,
+    > = std::sync::OnceLock::new();
+    REGISTRY.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+pub(crate) fn work_kind_from_code(code: i32) -> Option<WorkKind> {
+    match code {
+        0 => Some(WorkKind::Send),
+        1 => Some(WorkKind::Upload),
+        2 => Some(WorkKind::Export),
+        3 => Some(WorkKind::Call),
+        _ => None,
+    }
+}
+
+pub(crate) fn registry_begin(key: &AccountKey, live_call: bool) -> Result<(), RefuseWork> {
+    let mut map = admission_registry().lock().map_err(|_| RefuseWork::Maintenance)?;
+    let entry = map.entry(key.clone()).or_default();
+    if live_call || entry.admission.active_call() {
+        return Err(RefuseWork::LiveCall);
+    }
+    entry.admission.begin()
+}
+
+pub(crate) fn registry_admit(
+    key: &AccountKey,
+    kind: WorkKind,
+    token: &str,
+) -> Result<(), RefuseWork> {
+    let mut map = admission_registry().lock().map_err(|_| RefuseWork::Maintenance)?;
+    let entry = map.entry(key.clone()).or_default();
+    entry.admission.admit(kind, token)
+}
+
+pub(crate) fn registry_settle(key: &AccountKey, kind: WorkKind, token: &str) -> bool {
+    let Ok(mut map) = admission_registry().lock() else {
+        return false;
+    };
+    match map.get_mut(key) {
+        Some(entry) => entry.admission.settle(kind, token),
+        None => false,
+    }
+}
+
+pub(crate) fn registry_abort(key: &AccountKey) -> bool {
+    let Ok(mut map) = admission_registry().lock() else {
+        return false;
+    };
+    match map.get_mut(key) {
+        Some(entry) => {
+            entry.reservation = None;
+            entry.admission.abort()
+        }
+        None => false,
+    }
+}
+
+pub(crate) fn registry_maintenance(key: &AccountKey) -> bool {
+    let Ok(map) = admission_registry().lock() else {
+        return false;
+    };
+    map.get(key).is_some_and(|entry| entry.admission.maintenance())
+}
+
+pub(crate) fn registry_unsettled_count(key: &AccountKey) -> usize {
+    let Ok(map) = admission_registry().lock() else {
+        return 0;
+    };
+    map.get(key).map_or(0, |entry| entry.admission.unsettled().len())
+}
+
+/// Quiesce through the registry entry: the stored admission decides, the
+/// registered probes decide closure, and the reservation is kept on the
+/// entry until abort/release. Every refusal aborts admission.
+pub(crate) fn registry_quiesce_and_reserve(
+    key: &AccountKey,
+    store_path: &Path,
+    budget: Duration,
+) -> Result<(), QuiesceRefuse> {
+    let mut map = match admission_registry().lock() {
+        Ok(map) => map,
+        Err(_) => return Err(QuiesceRefuse::InvalidPath),
+    };
+    let Some(entry) = map.get_mut(key) else {
+        return Err(QuiesceRefuse::NotMaintenance);
+    };
+    let reservation = quiesce_and_reserve(
+        &mut entry.admission,
+        store_path,
+        key.serial,
+        &[],
+        budget,
+    )?;
+    entry.reservation = Some(reservation);
+    Ok(())
+}
+
+pub(crate) fn registry_release_reservation(key: &AccountKey) -> bool {
+    let Ok(mut map) = admission_registry().lock() else {
+        return false;
+    };
+    match map.get_mut(key) {
+        Some(entry) => {
+            let held = entry.reservation.is_some();
+            entry.reservation = None;
+            entry.admission.abort();
+            held
+        }
+        None => false,
+    }
 }
 
 const STATE_DB: &str = "matrix-sdk-state.sqlite3";
@@ -1137,6 +1448,81 @@ mod tests {
     }
 
     #[test]
+    fn a_different_fingerprint_cannot_replace_the_recorded_one() {
+        const OTHER: &str = "ffeeddccbbaa99887766554433221100";
+        let mut j = Journal::begin("acct-1", "op-1", "gen-1", "gen-2").unwrap();
+        assert_eq!(
+            j.apply("op-1", Event::RecordKeyFingerprint(FINGERPRINT.to_owned())),
+            Ok(Phase::Planned)
+        );
+        assert_eq!(j.apply("op-1", Event::Copied), Ok(Phase::Copied));
+        assert_eq!(
+            j.apply("op-1", Event::RecordKeyFingerprint(FINGERPRINT.to_owned())),
+            Ok(Phase::Copied)
+        );
+        assert_eq!(j.apply("op-1", Event::Verified), Ok(Phase::Verified));
+        assert_eq!(
+            j.apply("op-1", Event::RecordKeyFingerprint(OTHER.to_owned())),
+            Err(Refuse::MalformedTransition)
+        );
+        assert_eq!(j.key_record_fingerprint.as_deref(), Some(FINGERPRINT));
+        assert_eq!(j.phase, Phase::Verified);
+        assert_eq!(j.apply("op-1", Event::Activated), Ok(Phase::Activated));
+    }
+
+    #[test]
+    fn every_phase_accepts_only_its_next_event() {
+        const OTHER: &str = "ffeeddccbbaa99887766554433221100";
+        let phases = [
+            Phase::Planned,
+            Phase::Copied,
+            Phase::Verified,
+            Phase::Activated,
+            Phase::CleanupPending,
+            Phase::Complete,
+        ];
+        let events = [
+            Event::Copied,
+            Event::Verified,
+            Event::Activated,
+            Event::CleanupPending,
+            Event::Complete,
+            Event::RecordKeyFingerprint(FINGERPRINT.to_owned()),
+        ];
+        for phase in phases {
+            for event in &events {
+                let base = journal(phase, Some(FINGERPRINT));
+                let mut candidate = base.clone();
+                let expected = match (phase, event) {
+                    (Phase::Planned, Event::Copied) => Ok(Phase::Copied),
+                    (Phase::Copied, Event::Verified) => Ok(Phase::Verified),
+                    (Phase::Verified, Event::Activated) => Ok(Phase::Activated),
+                    (Phase::Activated, Event::CleanupPending) => {
+                        Ok(Phase::CleanupPending)
+                    }
+                    (Phase::CleanupPending, Event::Complete) => Ok(Phase::Complete),
+                    (_, Event::RecordKeyFingerprint(_)) if phase < Phase::Activated => {
+                        Ok(phase)
+                    }
+                    _ => Err(Refuse::MalformedTransition),
+                };
+                assert_eq!(candidate.apply("op-1", event.clone()), expected, "{phase:?} {event:?}");
+                if expected.is_err() {
+                    assert_eq!(candidate, base, "{phase:?} {event:?} refusal mutated");
+                }
+            }
+        }
+        let mut verified = journal(Phase::Verified, Some(FINGERPRINT));
+        assert_eq!(verified.apply("op-2", Event::Activated), Err(Refuse::StaleOperation));
+        assert_eq!(verified.phase, Phase::Verified);
+        let mut planned = journal(Phase::Planned, Some(FINGERPRINT));
+        assert_eq!(
+            planned.apply("op-2", Event::RecordKeyFingerprint(OTHER.to_owned())),
+            Err(Refuse::StaleOperation)
+        );
+    }
+
+    #[test]
     fn restart_routing_is_deterministic_around_the_pointer_switch() {
         for phase in [Phase::Planned, Phase::Copied, Phase::Verified] {
             let j = journal(phase, Some(FINGERPRINT));
@@ -1167,6 +1553,13 @@ mod tests {
             })
         );
         assert_eq!(
+            restart_action(Some(&j), "gen-2"),
+            Ok(Restart::CleanupPending {
+                generation: "gen-2".to_owned(),
+                retired: "gen-1".to_owned()
+            })
+        );
+        assert_eq!(
             restart_action(None, "gen-1"),
             Ok(Restart::Authoritative { generation: "gen-1".to_owned() })
         );
@@ -1181,7 +1574,22 @@ mod tests {
             generation_dir(root, "gen-2"),
             Ok(root.join("generations").join("gen-2"))
         );
-        for hostile in ["../escape", "..", ".", "/abs", "gen/2", "gen\\2", "", "gen 2"] {
+        for hostile in [
+            "../escape",
+            "..",
+            ".",
+            "/abs",
+            "gen/2",
+            "gen\\2",
+            "",
+            "gen 2",
+            "CON",
+            "nul",
+            "com1",
+            "gen-2.",
+            "...",
+            "con.txt",
+        ] {
             assert_eq!(generation_dir(root, hostile), Err(Refuse::InvalidGeneration), "{hostile:?}");
         }
     }
@@ -1216,6 +1624,63 @@ mod tests {
         write_journal(&dir, &j).unwrap();
         assert_eq!(load_journal(&dir), Ok(Some(j)));
         assert_eq!(load_journal(&dir).unwrap().unwrap().phase, Phase::Verified);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_oversize_journal_is_refused_without_touching_its_bytes() {
+        let dir = scratch("oversize");
+        let oversize = vec![b'{'; MAX_JOURNAL_BYTES + 1];
+        fs::write(dir.join(JOURNAL_FILE), &oversize).unwrap();
+        assert_eq!(load_journal(&dir), Err(Refuse::MalformedJournal));
+        assert_eq!(fs::read(dir.join(JOURNAL_FILE)).unwrap(), oversize);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn write_journal_to_a_regular_file_fails_and_creates_nothing() {
+        let dir = scratch("root-is-file");
+        let root_file = dir.join("not-a-directory");
+        fs::write(&root_file, b"keep").unwrap();
+        let j = journal(Phase::Planned, Some(FINGERPRINT));
+        assert_eq!(write_journal(&root_file, &j), Err(Refuse::Io));
+        assert_eq!(fs::read(&root_file).unwrap(), b"keep");
+        let mut names: Vec<String> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names, vec!["not-a-directory".to_owned()]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_refused_apply_and_write_leave_the_journal_byte_identical() {
+        let dir = scratch("refused-write");
+        let mut j = Journal::begin("acct-1", "op-1", "gen-1", "gen-2").unwrap();
+        j.apply("op-1", Event::RecordKeyFingerprint(FINGERPRINT.to_owned())).unwrap();
+        write_journal(&dir, &j).unwrap();
+        let before = fs::read(dir.join(JOURNAL_FILE)).unwrap();
+        let mut refused = j.clone();
+        assert_eq!(refused.apply("op-1", Event::Verified), Err(Refuse::MalformedTransition));
+        assert_eq!(
+            refused.apply(
+                "op-1",
+                Event::RecordKeyFingerprint("ffeeddccbbaa99887766554433221100".to_owned())
+            ),
+            Err(Refuse::MalformedTransition)
+        );
+        assert_eq!(
+            write_journal(&dir, &journal(Phase::Activated, None)),
+            Err(Refuse::MissingKeyRecord)
+        );
+        assert_eq!(fs::read(dir.join(JOURNAL_FILE)).unwrap(), before);
+        assert_eq!(load_journal(&dir), Ok(Some(j)));
+        let names: Vec<String> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, vec![JOURNAL_FILE.to_owned()]);
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -1443,6 +1908,13 @@ mod tests {
                     sha256: "0".repeat(64),
                 },
                 CopiedItem {
+                    rel: EVENT_CACHE_DB.to_owned(),
+                    kind: Some(StoreKind::EventCache),
+                    mode: StoreMode::SqlcipherV4V1,
+                    bytes: 10,
+                    sha256: "3".repeat(64),
+                },
+                CopiedItem {
                     rel: CRYPTO_DB.to_owned(),
                     kind: Some(StoreKind::Crypto),
                     mode: StoreMode::SqlcipherV4V1,
@@ -1481,6 +1953,7 @@ mod tests {
         let mut keys = BTreeMap::new();
         keys.insert(StoreKind::State, [0x71; 32]);
         keys.insert(StoreKind::Crypto, [0x72; 32]);
+        keys.insert(StoreKind::EventCache, [0x74; 32]);
         let report = activation_report();
         let mut j = fingerprint_journal(Phase::Verified);
         assert_eq!(
@@ -1524,6 +1997,7 @@ mod tests {
         let mut keys = BTreeMap::new();
         keys.insert(StoreKind::State, [0x71; 32]);
         keys.insert(StoreKind::Crypto, [0x72; 32]);
+        keys.insert(StoreKind::EventCache, [0x74; 32]);
         let report = activation_report();
         let mut j = fingerprint_journal(Phase::Verified);
         j.apply("op-1", Event::Activated).unwrap();
@@ -1662,16 +2136,115 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    fn sweep_sentinel(root: &Path, sentinel: &[u8]) -> Vec<String> {
+        let mut hits = Vec::new();
+        let mut stack = vec![root.to_path_buf()];
+        while let Some(dir) = stack.pop() {
+            for entry in fs::read_dir(&dir).unwrap() {
+                let entry = entry.unwrap();
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if let Ok(bytes) = fs::read(&path) {
+                    if bytes.windows(sentinel.len()).any(|window| window == sentinel) {
+                        hits.push(
+                            path.strip_prefix(root)
+                                .unwrap()
+                                .to_string_lossy()
+                                .into_owned(),
+                        );
+                    }
+                }
+            }
+        }
+        hits.sort();
+        hits
+    }
+
+    #[test]
+    fn the_storage_tree_sentinel_sweep_finds_no_plaintext_after_cleanup() {
+        if !cfg!(feature = "sqlcipher") {
+            return;
+        }
+        let root = scratch("sweep");
+        let sentinel = b"STORAGE-TREE-SENTINEL-26c4";
+        make_db(&root.join(STATE_DB), sentinel);
+        make_db(&root.join(CRYPTO_DB), sentinel);
+        make_db(&root.join(EVENT_CACHE_DB), sentinel);
+        make_db(&root.join(SEARCH_DB), sentinel);
+        let sealed: Vec<u8> = sentinel.iter().map(|byte| byte ^ 0xA5).collect();
+        fs::write(root.join(MEDIA_DB), &sealed).unwrap();
+        fs::create_dir_all(root.join(MEDIA_FILES_DIR)).unwrap();
+        fs::write(root.join(MEDIA_FILES_DIR).join("pending.media"), &sealed).unwrap();
+        fs::write(root.join("matrix-sdk-state.sqlite3-wal"), b"").unwrap();
+        assert!(!sweep_sentinel(&root, sentinel).is_empty(), "control: plaintext must be found");
+
+        let mut keys = BTreeMap::new();
+        for kind in StoreKind::ALL {
+            keys.insert(kind, [0x26; 32]);
+        }
+        let mut modes = BTreeMap::new();
+        modes.insert(StoreKind::Media, StoreMode::SdkValuesV1);
+        let report = copy_generation(&root, "gen-2", &keys, &modes).unwrap();
+        let dest = root.join(GENERATIONS_DIR).join("gen-2");
+        verify_files(&root, &dest, &report, &keys).unwrap();
+        let mut journal = Journal::begin("acct-sweep", "op-1", "gen-1", "gen-2").unwrap();
+        journal.apply("op-1", Event::RecordKeyFingerprint("0".repeat(32))).unwrap();
+        journal.apply("op-1", Event::Copied).unwrap();
+        journal.apply("op-1", Event::Verified).unwrap();
+        activate(&root, &mut journal, "op-1", &report, &keys, Some(&[0x27; 32])).unwrap();
+        let rels: Vec<String> = report.items.iter().map(|item| item.rel.clone()).collect();
+        let cleanup = cleanup_retired(&root, &mut journal, "op-1", &rels).unwrap();
+        assert_eq!(cleanup.outcome, CleanupOutcome::Removed);
+        let binding = crate::secretenvelope::EnvelopeBinding::new(
+            crate::secretenvelope::EnvelopePurpose::Vault,
+            "acct-sweep",
+        )
+        .unwrap();
+        let mut vault = Vec::new();
+        crate::secretenvelope::encrypt(
+            age::secrecy::SecretString::from("sweep-passphrase".to_owned()),
+            &binding,
+            sentinel.as_slice(),
+            &mut vault,
+        )
+        .unwrap();
+        fs::write(root.join("passphrase-vault.age"), &vault).unwrap();
+        assert_eq!(
+            sweep_sentinel(&root, sentinel),
+            Vec::<String>::new(),
+            "plaintext survived migration somewhere in the tree"
+        );
+
+        fs::write(root.join("temp-viewer.scratch"), sentinel).unwrap();
+        assert_eq!(sweep_sentinel(&root, sentinel), vec!["temp-viewer.scratch".to_owned()]);
+        fs::remove_file(root.join("temp-viewer.scratch")).unwrap();
+        assert_eq!(sweep_sentinel(&root, sentinel), Vec::<String>::new());
+        let _ = fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn a_live_call_blocks_maintenance_without_enabling_it() {
-        let mut admission = MaintenanceAdmission::new();
-        admission.admit(WorkKind::Call, "call-1").unwrap();
-        assert_eq!(admission.begin(), Err(RefuseWork::LiveCall));
-        assert!(!admission.maintenance());
-        assert!(admission.settle(WorkKind::Call, "call-1"));
-        admission.begin().unwrap();
-        assert_eq!(admission.admit(WorkKind::Send, "txn-1"), Err(RefuseWork::Maintenance));
-        assert_eq!(admission.begin(), Err(RefuseWork::AlreadyMaintenance));
+        let key = AccountKey {
+            store_path: format!("live-call-{}-{:?}", std::process::id(), std::thread::current().id()),
+            serial: 91,
+            generation: 7,
+        };
+        registry_admit(&key, WorkKind::Call, "call-1").unwrap();
+        assert_eq!(registry_unsettled_count(&key), 1);
+        assert_eq!(registry_begin(&key, false), Err(RefuseWork::LiveCall));
+        assert!(!registry_maintenance(&key), "a refused begin never enables maintenance");
+        assert_eq!(registry_begin(&key, true), Err(RefuseWork::LiveCall));
+        assert!(registry_settle(&key, WorkKind::Call, "call-1"));
+        assert_eq!(registry_begin(&key, true), Err(RefuseWork::LiveCall));
+        registry_begin(&key, false).unwrap();
+        assert!(registry_maintenance(&key));
+        assert_eq!(registry_admit(&key, WorkKind::Send, "txn-1"), Err(RefuseWork::Maintenance));
+        assert_eq!(registry_begin(&key, false), Err(RefuseWork::AlreadyMaintenance));
+        let stale = AccountKey { generation: 8, ..key.clone() };
+        assert!(!registry_settle(&stale, WorkKind::Call, "call-1"));
+        assert!(registry_abort(&key));
+        assert!(!registry_maintenance(&key));
     }
 
     #[test]
@@ -1689,8 +2262,7 @@ mod tests {
             quiesce_and_reserve(&mut admission, &dir, 51, &[], Duration::from_millis(10)).unwrap_err(),
             QuiesceRefuse::Unsettled
         );
-        assert!(admission.maintenance(), "an unsettled refusal keeps the wait explicit");
-        assert!(admission.abort());
+        assert!(!admission.maintenance(), "an unsettled refusal restores ordinary admission");
         admission.admit(WorkKind::Send, "txn-2").unwrap();
         assert_eq!(admission.unsettled().len(), 3, "queued work stays owned, never discarded");
         let _ = fs::remove_dir_all(&dir);
@@ -1710,6 +2282,7 @@ mod tests {
 
     #[test]
     fn quiesce_reserves_only_after_the_last_owner_releases() {
+        let _labs = crate::labs::LABS_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         let dir = scratch("quiesce-released");
         let store = Arc::new(());
         let mut probe = crate::storeclose::StoreProbe::default();
@@ -1739,6 +2312,7 @@ mod tests {
 
     #[test]
     fn a_timed_out_quiesce_restores_admission_and_holds_no_reservation() {
+        let _labs = crate::labs::LABS_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         let dir = scratch("quiesce-timeout");
         let store = Arc::new(());
         let mut probe = crate::storeclose::StoreProbe::default();
@@ -1764,6 +2338,7 @@ mod tests {
 
     #[test]
     fn an_in_process_reservation_refuses_a_second_quiesce() {
+        let _labs = crate::labs::LABS_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         let dir = scratch("quiesce-second-client");
         let id = crate::storeclose::path_id(&dir).unwrap();
         let first = crate::storeclose::reserve(id.clone(), 81).unwrap();
@@ -1780,6 +2355,33 @@ mod tests {
         );
         assert!(!admission.maintenance());
         drop(held_store);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_empty_probe_list_cannot_bypass_a_live_registered_owner() {
+        let _labs = crate::labs::LABS_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let dir = scratch("quiesce-empty-probes");
+        let id = crate::storeclose::path_id(&dir).unwrap();
+        let own = crate::storeclose::reserve(id.clone(), 93).unwrap();
+        let mut probe = crate::storeclose::StoreProbe::default();
+        probe.hold_reservation(own);
+        let held_store = Arc::new(());
+        probe.store("state", &held_store);
+        crate::storeclose::register(&dir, probe);
+        let mut admission = MaintenanceAdmission::new();
+        admission.begin().unwrap();
+        assert_eq!(
+            quiesce_and_reserve(&mut admission, &dir, 93, &[], Duration::from_millis(20)).unwrap_err(),
+            QuiesceRefuse::TimedOutNotClosed
+        );
+        assert!(!admission.maintenance(), "ordinary admission is restored");
+        admission.admit(WorkKind::Send, "txn-after").unwrap();
+        drop(held_store);
+        assert!(
+            crate::storeclose::reserve(id, 94).is_ok(),
+            "the refused quiesce holds no reservation"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -1857,6 +2459,7 @@ mod tests {
         fs::write(root.join(storecrypt::MARKER_FILE), &marker_before).unwrap();
         let report = activation_report();
         let mut j = fingerprint_journal(Phase::Verified);
+        write_journal(&root, &j).unwrap();
         assert_eq!(
             activate(&root, &mut j, "op-1", &report, &BTreeMap::new(), Some(&[0x73; 32])),
             Err(Refuse::MissingKeyRecord)
@@ -1864,7 +2467,19 @@ mod tests {
         assert_eq!(
             fs::read_to_string(root.join(storecrypt::MARKER_FILE)).unwrap(),
             marker_before,
-            "the failed switch leaves the old marker bytes alone"
+            "the refused activation leaves the old marker bytes alone"
+        );
+        assert_eq!(
+            load_journal(&root).unwrap().unwrap().phase,
+            Phase::Verified,
+            "a preflight refusal never commits the journal"
+        );
+        j.apply("op-1", Event::Activated).unwrap();
+        write_journal(&root, &j).unwrap();
+        assert_eq!(
+            fs::read_to_string(root.join(storecrypt::MARKER_FILE)).unwrap(),
+            marker_before,
+            "the crash between commit and switch leaves the old marker"
         );
         let loaded = load_journal(&root).unwrap().unwrap();
         assert_eq!(loaded.phase, Phase::Activated, "the journal commit won");
@@ -1875,6 +2490,7 @@ mod tests {
         let mut keys = BTreeMap::new();
         keys.insert(StoreKind::State, [0x71; 32]);
         keys.insert(StoreKind::Crypto, [0x72; 32]);
+        keys.insert(StoreKind::EventCache, [0x74; 32]);
         assert!(reconcile_marker(&root, &loaded, &report, &keys, Some(&[0x73; 32])).unwrap());
         fs::write(dest.join(STATE_DB), b"post-activation-write").unwrap();
         assert!(!reconcile_marker(&root, &loaded, &report, &keys, Some(&[0x73; 32])).unwrap());
@@ -1888,6 +2504,257 @@ mod tests {
             b"post-activation-write",
             "new writes are never rewound to the stale generation"
         );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    fn activation_keys() -> BTreeMap<StoreKind, [u8; 32]> {
+        let mut keys = BTreeMap::new();
+        keys.insert(StoreKind::State, [0x71; 32]);
+        keys.insert(StoreKind::Crypto, [0x72; 32]);
+        keys.insert(StoreKind::EventCache, [0x74; 32]);
+        keys
+    }
+
+    fn verified_root(name: &str) -> (PathBuf, PathBuf, Journal, String) {
+        let root = scratch(name);
+        let dest = root.join(GENERATIONS_DIR).join("gen-2");
+        fs::create_dir_all(&dest).unwrap();
+        let marker_before = marker_text("gen-1");
+        fs::write(root.join(storecrypt::MARKER_FILE), &marker_before).unwrap();
+        let j = fingerprint_journal(Phase::Verified);
+        write_journal(&root, &j).unwrap();
+        (root, dest, j, marker_before)
+    }
+
+    #[test]
+    fn activate_refuses_a_report_without_the_event_cache_before_any_write() {
+        let (root, dest, mut j, marker_before) = verified_root("activate-no-event");
+        let mut report = activation_report();
+        report.items.retain(|item| item.kind != Some(StoreKind::EventCache));
+        assert_eq!(
+            activate(&root, &mut j, "op-1", &report, &activation_keys(), Some(&[0x73; 32])),
+            Err(Refuse::InvalidField)
+        );
+        assert_eq!(load_journal(&root).unwrap().unwrap().phase, Phase::Verified);
+        assert_eq!(fs::read_to_string(root.join(storecrypt::MARKER_FILE)).unwrap(), marker_before);
+        assert!(!dest.join(storecrypt::MARKER_FILE).exists());
+        assert!(!dest.join(JOURNAL_FILE).exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn activate_refuses_a_missing_destination_before_any_write() {
+        let root = scratch("activate-no-dest");
+        let marker_before = marker_text("gen-1");
+        fs::write(root.join(storecrypt::MARKER_FILE), &marker_before).unwrap();
+        let mut j = fingerprint_journal(Phase::Verified);
+        write_journal(&root, &j).unwrap();
+        assert_eq!(
+            activate(
+                &root,
+                &mut j,
+                "op-1",
+                &activation_report(),
+                &activation_keys(),
+                Some(&[0x73; 32])
+            ),
+            Err(Refuse::InconsistentRouting)
+        );
+        assert_eq!(load_journal(&root).unwrap().unwrap().phase, Phase::Verified);
+        assert_eq!(fs::read_to_string(root.join(storecrypt::MARKER_FILE)).unwrap(), marker_before);
+        assert!(!root.join(GENERATIONS_DIR).join("gen-2").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn activate_refuses_a_duplicate_state_item_before_any_write() {
+        let (root, dest, mut j, marker_before) = verified_root("activate-duplicate");
+        let mut report = activation_report();
+        let duplicate = report.items[0].clone();
+        report.items.push(duplicate);
+        assert_eq!(
+            activate(&root, &mut j, "op-1", &report, &activation_keys(), Some(&[0x73; 32])),
+            Err(Refuse::InvalidField)
+        );
+        assert_eq!(load_journal(&root).unwrap().unwrap().phase, Phase::Verified);
+        assert_eq!(fs::read_to_string(root.join(storecrypt::MARKER_FILE)).unwrap(), marker_before);
+        assert!(!dest.join(storecrypt::MARKER_FILE).exists());
+        assert!(!dest.join(JOURNAL_FILE).exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn activate_refuses_a_missing_connection_key_before_any_write() {
+        let (root, dest, mut j, marker_before) = verified_root("activate-missing-key");
+        let mut keys = activation_keys();
+        keys.remove(&StoreKind::EventCache);
+        assert_eq!(
+            activate(
+                &root,
+                &mut j,
+                "op-1",
+                &activation_report(),
+                &keys,
+                Some(&[0x73; 32])
+            ),
+            Err(Refuse::MissingKeyRecord)
+        );
+        assert_eq!(load_journal(&root).unwrap().unwrap().phase, Phase::Verified);
+        assert_eq!(fs::read_to_string(root.join(storecrypt::MARKER_FILE)).unwrap(), marker_before);
+        assert!(!dest.join(storecrypt::MARKER_FILE).exists());
+        assert!(!dest.join(JOURNAL_FILE).exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    fn activated_root(name: &str) -> (PathBuf, PathBuf, Journal, CopyReport, BTreeMap<StoreKind, [u8; 32]>) {
+        let (root, dest, mut j, _marker_before) = verified_root(name);
+        let report = activation_report();
+        let keys = activation_keys();
+        activate(&root, &mut j, "op-1", &report, &keys, Some(&[0x73; 32])).unwrap();
+        (root, dest, j, report, keys)
+    }
+
+    #[test]
+    fn reconcile_writes_a_missing_destination_journal_when_both_markers_match() {
+        let (root, dest, journal, report, keys) = activated_root("reconcile-no-dest-journal");
+        fs::remove_file(dest.join(JOURNAL_FILE)).unwrap();
+        assert!(reconcile_marker(&root, &journal, &report, &keys, Some(&[0x73; 32])).unwrap());
+        assert_eq!(load_journal(&dest).unwrap(), Some(journal.clone()));
+        assert!(!reconcile_marker(&root, &journal, &report, &keys, Some(&[0x73; 32])).unwrap());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn reconcile_updates_a_verified_destination_journal_to_the_activated_one() {
+        let (root, dest, journal, report, keys) = activated_root("reconcile-verified-journal");
+        let mut verified = journal.clone();
+        verified.phase = Phase::Verified;
+        write_journal(&dest, &verified).unwrap();
+        assert!(reconcile_marker(&root, &journal, &report, &keys, Some(&[0x73; 32])).unwrap());
+        assert_eq!(load_journal(&dest).unwrap(), Some(journal.clone()));
+        assert!(!reconcile_marker(&root, &journal, &report, &keys, Some(&[0x73; 32])).unwrap());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn reconcile_rewrites_a_destination_marker_with_wrong_store_records() {
+        let (root, dest, journal, report, keys) = activated_root("reconcile-wrong-dest-marker");
+        let root_marker_before = fs::read(root.join(storecrypt::MARKER_FILE)).unwrap();
+        fs::write(dest.join(storecrypt::MARKER_FILE), marker_text("gen-2")).unwrap();
+        assert!(reconcile_marker(&root, &journal, &report, &keys, Some(&[0x73; 32])).unwrap());
+        let dest_marker =
+            storecrypt::parse_marker(&fs::read(dest.join(storecrypt::MARKER_FILE)).unwrap()).unwrap();
+        let root_marker =
+            storecrypt::parse_marker(&fs::read(root.join(storecrypt::MARKER_FILE)).unwrap()).unwrap();
+        assert_eq!(dest_marker, root_marker);
+        assert_eq!(fs::read(root.join(storecrypt::MARKER_FILE)).unwrap(), root_marker_before);
+        assert!(!reconcile_marker(&root, &journal, &report, &keys, Some(&[0x73; 32])).unwrap());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn cleanup_refuses_an_inventory_pointing_at_the_active_generation() {
+        let root = scratch("cleanup-active-target");
+        let dest = root.join(GENERATIONS_DIR).join("gen-2");
+        fs::create_dir_all(&dest).unwrap();
+        fs::write(dest.join(STATE_DB), b"new").unwrap();
+        fs::write(dest.join(JOURNAL_FILE), b"destination-journal").unwrap();
+        fs::write(root.join(storecrypt::MARKER_FILE), b"{}").unwrap();
+        let mut j = fingerprint_journal(Phase::Activated);
+        write_journal(&root, &j).unwrap();
+        assert_eq!(
+            cleanup_retired(
+                &root,
+                &mut j,
+                "op-1",
+                &[format!("generations/gen-2/{STATE_DB}")]
+            ),
+            Err(CleanupRefuse::UnsafeTarget)
+        );
+        assert_eq!(fs::read(dest.join(STATE_DB)).unwrap(), b"new");
+        assert_eq!(
+            cleanup_retired(
+                &root,
+                &mut j,
+                "op-1",
+                &[format!("generations/gen-2/{JOURNAL_FILE}")]
+            ),
+            Err(CleanupRefuse::UnsafeTarget)
+        );
+        assert_eq!(fs::read(dest.join(JOURNAL_FILE)).unwrap(), b"destination-journal");
+        assert_eq!(j.phase, Phase::Activated);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cleanup_refuses_a_legacy_target_through_a_symlinked_directory() {
+        let root = scratch("cleanup-symlink-legacy");
+        let victim = scratch("cleanup-symlink-victim");
+        fs::write(victim.join("keep.db"), b"keep").unwrap();
+        std::os::unix::fs::symlink(&victim, root.join("linkdir")).unwrap();
+        let mut j = fingerprint_journal(Phase::Activated);
+        write_journal(&root, &j).unwrap();
+        assert_eq!(
+            cleanup_retired(&root, &mut j, "op-1", &["linkdir/keep.db".to_owned()]),
+            Err(CleanupRefuse::UnsafeTarget)
+        );
+        assert_eq!(fs::read(victim.join("keep.db")).unwrap(), b"keep");
+        let _ = fs::remove_dir_all(&root);
+        let _ = fs::remove_dir_all(&victim);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cleanup_refuses_a_non_legacy_retired_dir_replaced_by_a_symlink() {
+        let root = scratch("cleanup-symlink-retired");
+        let victim = scratch("cleanup-retired-victim");
+        fs::write(victim.join("keep.txt"), b"keep").unwrap();
+        fs::create_dir_all(root.join(GENERATIONS_DIR)).unwrap();
+        std::os::unix::fs::symlink(&victim, root.join(GENERATIONS_DIR).join("gen-2")).unwrap();
+        fs::write(root.join(storecrypt::MARKER_FILE), marker_text("gen-3")).unwrap();
+        let mut j = Journal {
+            version: JOURNAL_VERSION,
+            account_record_id: "acct-1".to_owned(),
+            operation_id: "op-1".to_owned(),
+            from_generation: "gen-2".to_owned(),
+            to_generation: "gen-3".to_owned(),
+            phase: Phase::Activated,
+            key_record_fingerprint: Some(FINGERPRINT.to_owned()),
+        };
+        write_journal(&root, &j).unwrap();
+        assert_eq!(
+            cleanup_retired(&root, &mut j, "op-1", &[]),
+            Err(CleanupRefuse::UnsafeTarget)
+        );
+        assert_eq!(fs::read(victim.join("keep.txt")).unwrap(), b"keep");
+        let _ = fs::remove_dir_all(&root);
+        let _ = fs::remove_dir_all(&victim);
+    }
+
+    #[test]
+    fn cleanup_refuses_when_the_root_marker_belongs_to_another_account() {
+        let root = scratch("cleanup-foreign-marker");
+        fs::write(root.join(STATE_DB), b"old").unwrap();
+        let foreign = storecrypt::ProtectionMarker {
+            account_record_id: "other-account".to_owned(),
+            active_generation: "gen-2".to_owned(),
+            layout_version: storecrypt::MARKER_VERSION,
+            stores: BTreeMap::new(),
+        };
+        fs::write(
+            root.join(storecrypt::MARKER_FILE),
+            foreign.to_json_pretty().unwrap(),
+        )
+        .unwrap();
+        let mut j = fingerprint_journal(Phase::Activated);
+        write_journal(&root, &j).unwrap();
+        assert_eq!(
+            cleanup_retired(&root, &mut j, "op-1", &[STATE_DB.to_owned()]),
+            Err(CleanupRefuse::UnsafeTarget)
+        );
+        assert_eq!(fs::read(root.join(STATE_DB)).unwrap(), b"old");
+        assert_eq!(j.phase, Phase::Activated);
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -1999,6 +2866,7 @@ mod tests {
 
     #[test]
     fn a_stale_destination_and_an_in_process_reservation_refuse_without_any_write() {
+        let _labs = crate::labs::LABS_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         let root = scratch("refuse-no-writes");
         make_db(&root.join(STATE_DB), b"sentinel");
         fs::write(root.join(storecrypt::MARKER_FILE), marker_text("gen-1")).unwrap();

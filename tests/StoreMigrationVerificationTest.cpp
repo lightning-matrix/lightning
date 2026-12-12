@@ -27,7 +27,8 @@ private:
     {
         return "{\"version\":1,\"account_record_id\":\"acct-1\",\"operation_id\":\"op-1\","
                "\"from_generation\":\"gen-1\",\"to_generation\":\"gen-2\",\"phase\":\""
-            + phase.toUtf8() + "\"}";
+            + phase.toUtf8()
+            + "\",\"key_record_fingerprint\":\"00112233445566778899aabbccddeeff\"}";
     }
     bool seed(const QString &markerGeneration, const QString &phase)
     {
