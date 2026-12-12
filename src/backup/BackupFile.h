@@ -41,6 +41,14 @@ struct TargetSnapshot
 bool snapshotTarget(const QString &path, TargetSnapshot *snapshot,
                     QString *error = nullptr);
 
+// Publishes a completed staging file: the expected snapshot is rechecked
+// immediately before the commit, consent to replace a snapshotted file is a
+// single atomic rename (never an unlink first), and without consent the
+// publish is exclusive so a late-created target is never overwritten.
+bool publishCompletedFile(const QString &tempPath, const QString &targetPath,
+                          const TargetSnapshot &expectedTarget, bool expectedTargetSet,
+                          bool overwrite, QString *error = nullptr);
+
 struct WriteRequest {
     QString targetPath;
     TargetSnapshot expectedTarget;
