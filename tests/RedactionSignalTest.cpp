@@ -182,7 +182,7 @@ private Q_SLOTS:
             QStringLiteral("$kept"), QStringLiteral("unrelated body"));
         kept.insert(QStringLiteral("reply_to_event_id"), id);
         kept.insert(QStringLiteral("reply_to_preview"), QStringLiteral("fixture body"));
-        client.m_timelineTracker.request(room);
+        client.m_timelineTrackers[room].request(room);
         client.handleRustEventForTest(redaction_fixture::timelineReset(
             room, QJsonArray{row, kept}));
         QCOMPARE(model.visibleTextForEvent(id), QStringLiteral("fixture body"));
@@ -195,7 +195,7 @@ private Q_SLOTS:
             room, 1, QStringLiteral("set"), 0, row));
         QVERIFY(model.visibleTextForEvent(id).isEmpty());
 
-        client.m_timelineTracker.request(room);
+        client.m_timelineTrackers[room].request(room);
         client.handleRustEventForTest(redaction_fixture::timelineReset(
             room, QJsonArray{row, kept}, 2));
         QVERIFY(model.visibleTextForEvent(id).isEmpty());
