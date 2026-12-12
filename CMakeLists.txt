@@ -1099,6 +1099,10 @@ set(APP_SOURCES
     src/backup/BackupFile.cpp
     src/backup/PortableBackupController.h
     src/backup/PortableBackupController.cpp
+    src/backup/ArchiveOpenController.h
+    src/backup/ArchiveOpenController.cpp
+    src/backup/ArchiveModel.h
+    src/backup/ArchiveModel.cpp
     src/backup/RecoveryBundleExportController.h
     src/backup/RecoveryBundleExportController.cpp
     src/crypto/SignOutKeyRisk.h
@@ -1379,6 +1383,8 @@ set(APP_QML_FILES
     qml/AttachmentReviewDialogs.qml
     qml/AttachmentImageEditDialog.qml
     qml/AttachmentRenameDialog.qml
+    qml/ArchiveViewer.qml
+    qml/ArchiveOpenDialog.qml
     qml/AppProgressBar.qml
     qml/AppBusyIndicator.qml
     qml/IdleCaret.qml
@@ -5613,6 +5619,31 @@ if(BUILD_TESTING)
     target_link_libraries(room-export-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME room-export COMMAND room-export-test)
 
+    # The offline archive model: paged/search reads over an injected index
+    # backend (no Matrix client anywhere), stale-generation rejection, and
+    # the open controller's cancel/failure scratch cleanup.
+    qt_add_executable(archive-model-test
+        tests/ArchiveModelTest.cpp
+        src/backup/ArchiveModel.h
+        src/backup/ArchiveModel.cpp
+        src/backup/ArchiveOpenController.h
+        src/backup/ArchiveOpenController.cpp
+    )
+    target_include_directories(archive-model-test PRIVATE src)
+    target_link_libraries(archive-model-test PRIVATE Qt6::Core Qt6::Test)
+    target_compile_definitions(archive-model-test PRIVATE
+        LIGHTNING_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    if(ENABLE_RUST_SDK_BACKEND)
+        add_dependencies(archive-model-test matrix-client-rust-build)
+        target_link_libraries(archive-model-test PRIVATE matrix-client-rust)
+        if(UNIX AND NOT APPLE)
+            target_link_libraries(archive-model-test PRIVATE dl pthread m)
+        endif()
+        target_compile_definitions(archive-model-test PRIVATE
+            ENABLE_RUST_SDK_BACKEND=1)
+    endif()
+    add_test(NAME archive-model COMMAND archive-model-test)
+
     # The versioned adversarial event corpus is read by Rust projections and
     # this C++ notification/preview projection from the same file.
     qt_add_executable(derived-fixture-corpus-test
@@ -7441,6 +7472,18 @@ if(BUILD_TESTING)
     target_include_directories(create-poll-dialog-keys-test PRIVATE src)
     add_test(NAME create-poll-dialog-keys COMMAND create-poll-dialog-keys-test)
     set_tests_properties(create-poll-dialog-keys PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # The offline archive viewer: plain-text hostile bodies, honest
+    # coverage/missing-media states, find, and link confirmation gating.
+    qt_add_executable(archive-viewer-qml-test
+        tests/ArchiveViewerQmlTest.cpp
+    )
+    lightning_configure_qml_test(archive-viewer-qml-test)
+    target_include_directories(archive-viewer-qml-test PRIVATE src)
+    add_test(NAME archive-viewer-qml
+             COMMAND archive-viewer-qml-test)
+    set_tests_properties(archive-viewer-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Renaming an outgoing attachment without touching the source file:

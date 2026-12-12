@@ -56,8 +56,8 @@ case (`ffi-wrapper-contract`) unless a runtime suite already owns the row (`oper
 
 ## Totals
 
-- Exported declarations: **388** (360 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
-- Kinds: accepted 175, send 68, auth 35, sub 36, sync 42, control 18, job 14.
+- Exported declarations: **397** (366 string/buffer-returning `char*`/`unsigned char*`, 31 handle/status/void/number returns).
+- Kinds: accepted 175, send 68, auth 35, sub 36, sync 49, control 20, job 14.
 - Asynchronous rows without a usable correlation key: **123** (recorded per row in the residual block below).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **56**
   (32 legacy-contract, 24 fire-and-forget).
@@ -548,6 +548,15 @@ mx_rust_store_protection_plan	sync	applyStoreProtection	none	n/a (synchronous)	n
 mx_rust_store_protection_state	sync	storeProtectionState	none	n/a (synchronous)	n/a (synchronous value)	lifecycle	none (no poll event)	ffi-wrapper-contract	Describes protection established by the last store open.
 mx_rust_rtc_check_media_key_envelope	sync	RtcBridgePayloadTest	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Validates the shared Rust and C++ media-key envelope fixtures.
 mx_rust_drain_room_actions	control	drainShutdownActions	none	n/a (synchronous report)	n/a (synchronous report)	lifecycle	none (no poll event)	ffi-wrapper-contract	Drains the tracked room actions before stopping the session.
+mx_rust_archive_open	sync	ArchiveOpenController	op_id	checked (error JSON)	n/a (synchronous value)	archive generation	none (no poll event)	ffi-wrapper-contract	Synchronous JSON result from the caller worker; cancellation is by op_id and the result carries the archive generation.
+mx_rust_archive_open_cancel	control	ArchiveOpenController	op_id	n/a (no terminal)	n/a (control)	none	none (no poll event)	ffi-wrapper-contract	Synchronous control; cancels an in-flight open by op_id, no terminal event by design.
+mx_rust_archive_rooms	sync	ArchiveOpenController	handle+generation	checked (error JSON)	n/a (synchronous value)	archive generation	none (no poll event)	ffi-wrapper-contract	Synchronous JSON room list for a validated archive handle.
+mx_rust_archive_page	sync	ArchiveOpenController	handle+generation	checked (error JSON)	n/a (synchronous value)	archive generation	none (no poll event)	ffi-wrapper-contract	Synchronous JSON message page for a validated archive handle.
+mx_rust_archive_search	sync	ArchiveOpenController	handle+generation	checked (error JSON)	n/a (synchronous value)	archive generation	none (no poll event)	ffi-wrapper-contract	Synchronous JSON search page for a validated archive handle.
+mx_rust_archive_media	sync	ArchiveOpenController	handle+generation	checked (null on error)	n/a (synchronous value)	archive generation	none (no poll event)	ffi-wrapper-contract	Synchronous validated media bytes for an archive ordinal; caller frees with mx_rust_archive_media_free.
+mx_rust_archive_media_free	control	ArchiveOpenController	handle+generation	n/a (no terminal)	n/a (control)	none	none (no poll event)	ffi-wrapper-contract	Synchronous control; frees the buffer returned by mx_rust_archive_media, no terminal event by design.
+mx_rust_archive_has_media	sync	ArchiveOpenController	handle+generation	n/a (synchronous value)	n/a (synchronous value)	archive generation	none (no poll event)	ffi-wrapper-contract	Synchronous flag for validated media presence by archive ordinal.
+mx_rust_archive_close	sync	ArchiveOpenController	handle+generation	checked (error JSON)	n/a (synchronous value)	archive generation	none (no poll event)	ffi-wrapper-contract	Synchronous JSON result; releases the archive handle and invalidates its generation.
 ```
 <!-- ffi-inventory:end -->
 

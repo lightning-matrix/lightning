@@ -37,6 +37,27 @@ char *mx_rust_passphrase_vault_write(
     const char *homeserver, const char *user_id, const char *device_id,
     const char *provider_identity, const char *secrets);
 
+/* Offline archive viewer index (ephemeral SQLCipher scratch keyed by the
+ * caller-supplied random key_hex; nothing persists the key). open answers
+ * {"ok":true,"handle":N,"archive_id":…,"generation":…,"coverage":…} or
+ * {"ok":false,"error":"<code>"}. Free results with mx_rust_free_cstring.
+ * Cancel an in-flight open by op_id; the worker then removes its scratch. */
+char *mx_rust_archive_open(const char *path, const char *passphrase,
+                           const char *key_hex, const char *scratch_dir,
+                           unsigned long long op_id);
+void mx_rust_archive_open_cancel(unsigned long long op_id);
+char *mx_rust_archive_rooms(unsigned long long handle);
+char *mx_rust_archive_page(unsigned long long handle, long long room_ordinal,
+                           long long offset, long long limit);
+char *mx_rust_archive_search(unsigned long long handle, const char *query,
+                             long long offset, long long limit);
+unsigned char *mx_rust_archive_media(unsigned long long handle,
+                                     long long ordinal, size_t *out_len);
+void mx_rust_archive_media_free(unsigned char *data, size_t len);
+char mx_rust_archive_has_media(unsigned long long handle, long long ordinal);
+long long mx_rust_archive_media_size(unsigned long long handle, long long ordinal);
+char *mx_rust_archive_close(unsigned long long handle);
+
 /* Before creating any clients: the caller owns the OS lock covering all of
  * its profile's account stores and retains it until actual process exit.
  * Allows SDK SingleProcess store locks. Do not call on an unguarded startup. */

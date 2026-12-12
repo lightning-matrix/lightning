@@ -76,6 +76,9 @@ sha2 = "=0.10.9"
 # release, default features off: no ssh, plugin, armor, async or CLI helpers.
 # Re-review the crate hashes in cargo-sources.json before any bump.
 age = { version = "=0.12.1", default-features = false }
+# Offline archive container (PJ-BAK-13): strict generated-entry tar subset
+# inside the age envelope. Already vendored transitively via matrix-sdk.
+tar = "=0.4.46"
 # LiveKit SFU signalling: protocol types and a WebSocket only, no media stack
 # (media stays on the GStreamer engine). The full `livekit` crate pulls
 # webrtc-sys, which downloads libwebrtc at build time and breaks
