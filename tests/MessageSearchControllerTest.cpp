@@ -2032,6 +2032,33 @@ private Q_SLOTS:
         QCOMPARE(model.totalCount(), 3);
     }
 
+    void anAccountSwitchForgetsThePreviousAccountsRedactions()
+    {
+        ManualSearchClient first;
+        ManualSearchClient second;
+        QVERIFY(login(first));
+        QVERIFY(login(second));
+        MessageSearchController model;
+        model.setDebounceMs(0);
+        model.setClient(&first);
+        model.setSource(QStringLiteral("server"));
+        const QString room = QStringLiteral("!general:mock.local");
+        model.setQuery(QStringLiteral("switch"));
+        QTRY_COMPARE(model.state(), QStringLiteral("loading"));
+        Q_EMIT first.eventRedacted(room, QStringLiteral("$shared"));
+
+        model.setClient(&second);
+        model.search();
+        QTRY_COMPARE(model.state(), QStringLiteral("loading"));
+        second.answerServer(
+            QVariantList{ resultRow(room, QStringLiteral("$shared"),
+                                    QStringLiteral("the next account's body")) });
+        QTRY_COMPARE(model.state(), QStringLiteral("results"));
+        QCOMPARE(model.rowCount(), 1);
+        QCOMPARE(model.rowAt(0).value(QStringLiteral("eventId")).toString(),
+                 QStringLiteral("$shared"));
+    }
+
     void aPendingPageAfterRedactionOverflowCannotRestoreAResult()
     {
         ManualSearchClient client;

@@ -12,6 +12,10 @@ index is never an identity. Private exports (a room export written to a user
 file, media saved with Save As) are outside automatic cleanup: a file already
 handed to the user is not rewritten or deleted.
 
+Disappearing-content expiry must request the ordinary redaction and rely on this
+same `eventRedacted` invalidation path. It must not add a second projection
+cleanup path or report a message gone before the server accepts the redaction.
+
 | Projection | Source of truth | Key | Owner | Storage | Invalidation signal today | Stale-response risk | Tests |
 |---|---|---|---|---|---|---|---|
 | Main room timeline | SDK room timeline, mirrored by `RustSdkMatrixClient::m_timelines`; `TimelineModel` rows | room id + event id (`item_id` for non-event rows) | `TimelineModel`, `RustSdkMatrixClient` | memory | `eventRedacted` once per account generation, room and event, whether the room is open or closed; the open row is still rewritten only by the SDK's `eventChangedAt` diff and shares that one signal | a pagination/reset answer or reordered diff prepared before the redaction can re-show the old row; a late diff cannot emit a second signal | `tests/TimelineModelDiffTest.cpp`, `tests/NotificationProducerTest.cpp`, `tests/RedactionSignalTest.cpp` |
@@ -26,9 +30,9 @@ handed to the user is not rewritten or deleted.
 | Unified inbox | `UnifiedInboxModel::Entry` per account | account user id + event id (and `editId` for an edit) | `UnifiedInboxModel`; background accounts via `BackgroundSessionHost` | memory | `dropEvent(accountUserId, eventId)` is called for a background account; the model refuses the active account, so it has no row to drop | a later sync/backfill or a stale catch-up answer can re-add a background row, not an active-account one | `tests/UnifiedInboxModelTest.cpp` covers `dropEvent` and the active-account refusal |
 | Desktop notifications | `NotificationManager` held and shown payloads | event id | `NotificationManager` | memory | `withdrawEvent(eventId)` from `AppController` and background hosts | a held undecryptable or queued notification must be withdrawn too; `withdrawEvent` covers both lists | `tests/NotificationProducerTest.cpp` |
 | Voice playback and queue | `VoicePlaybackController` state; local index for findability | room id + event id | `VoicePlaybackController`, `AppController` | memory; index in Rust store | `eventRedacted` stops the active clip and removes it from the queue; the index forgets the event | a clip started from an older timeline row is re-checked on timeline changes and room switches | `tests/VoicePlaybackTest.cpp` |
-| Image/video viewers | QML overlay properties (source, media key) copied when opened | media key/source, not the event | QML `ImageViewerOverlay`, `VideoViewerOverlay` | memory and the already-decoded media | none: an open viewer is not closed or blanked by a redaction | media already delivered to the viewer stays visible until the user closes it; the app cannot revoke it | none |
-| In-memory media | `MediaBridge` decoded and playable caches | cache key (media key + kind/edge) | `MediaBridge` | memory and staged cache files | none: no event-keyed invalidation API | a cached decrypt or an in-flight fetch can publish the bytes again after the redaction | `tests/MediaBridgeTest.cpp` does not cover redaction |
-| Disposable caches | mock/HTTP `CacheStore` (`events` table); SDK media cache | event id / media key | `CacheStore` (`markEventRedacted`), SDK media store | app-owned SQLite for the mock backend; SDK cache for the Rust backend | mock backend sets `redacted=1` and clears `body` only; the Rust SDK owns its cache | reply preview, media filename/mxc and reactions columns of the mock row survive; SDK cache eviction is not event-keyed | `tests/CacheStoreSecurityTest.cpp` does not cover redaction |
+| Image/video viewers | QML overlay entries or the active player | event id and media key for images | QML `ImageViewerOverlay`, `VideoViewerOverlay` | memory and already-decoded media | `eventMediaInvalidated` removes the image entry and closes the image viewer when no entries remain | active video playback has no direct listener for this signal | `tests/MediaViewerNavigationQmlTest.cpp` covers the image viewer |
+| In-memory media | `MediaBridge` decoded and playable caches | event-owned cache and media keys | `MediaBridge` | memory and staged cache files | `invalidateEvent` removes matching cache entries and cancels pending work | in-flight completions for invalidated keys are dropped | `tests/MediaBridgeTest.cpp` covers targeted invalidation and stale completion |
+| Disposable caches | mock/HTTP `CacheStore` (`events` table) and Rust media store | event id and media keys | `CacheStore`, Rust media store | app-owned SQLite and account media cache | `markEventRedacted` scrubs body, reply, media and reaction fields; `MediaBridge` requests event-scoped media eviction through the client | the cache tombstone blocks stale row updates; failed media evictions can be retried | `tests/CacheStoreSecurityTest.cpp`, `tests/MediaBridgeTest.cpp` |
 | Local-AI derived results | not present in this tree; `AiController::invalidateEvent` is owned by lai-2 | event id | lai-2 | not present | none until lai-2 lands: its event invalidation must be called from the same redaction signal | a summary/OCR/transcript derived from a redacted event must be purged by its source reference | none in this tree |
 | Private exports | user-written room export / saved media file | not tracked | user file | outside app storage | none by design | an exported copy is not recalled; document it as out of scope | `tests/RoomExportTest.cpp` covers export only |
 
@@ -38,3 +42,43 @@ handed to the user is not rewritten or deleted.
 refused to remove. Any refused file makes the outcome `clean_failed`, so the
 Settings action reports a failed clear instead of a success and can be run
 again; the count of what was already removed is kept.
+## Live verification (2026-12-01)
+
+Flatpak `lightning_0.10.7+git20261201.f0f392f_amd64`, source `f0f392f5`,
+Qt 6.11.3, GStreamer 1.26.11, org.kde.Platform 6.11, package pipeline
+3139157793 (build job 18539309134). Disposable accounts on a local Continuwuity
+(`127.0.0.1:18008`); redactions were sent by Element Web 1.12.24 in a private
+headless Chromium. Synthetic content only; evidence in
+`/mnt/storage/scratch/oc-live/rel-28/evidence/`.
+
+| Projection | Live verdict | Evidence |
+|---|---|---|
+| Main room timeline | PASS | A text and an encrypted image showed "Message deleted" live; the redacted rows stayed gone after closing and reopening the room and after restarting the app. |
+| Thread timeline | NOT TESTED | No thread was opened; the thread diff shares the main timeline model path. |
+| Event context view | NOT TESTED | No permalink/context jump was opened. |
+| Reply and thread previews | PASS | The reply preview changed from the original body to "Original message removed" while the reply body remained. |
+| Media browser | PASS | With the Media tab open, the encrypted image was the only tile; it disappeared live ("0 media items", "Nothing of this kind"). |
+| Local search results | PASS | An indexed result was open; redaction removed it live and the dialog showed "No matches in indexed messages". |
+| Server search results | PASS | A server result was open; redaction removed it live and the dialog showed "No messages found". |
+| Saved items | PASS | A saved row open in Saved messages changed live to "Message unavailable or redacted". |
+| Activity | NOT TESTED | Only one foreground account; no activity entries were produced. |
+| Unified inbox | NOT TESTED | No background-account row existed. |
+| Desktop notifications | PASS | A private dunst server showed the notification; redaction logged "withdrew a notification for a removed message". |
+| Voice playback and queue | PASS | A playing voice message and its docked mini player disappeared when the event was redacted. |
+| Image/video viewers | NOT TESTED | Neither viewer was open during the live redactions. |
+| In-memory media | PASS | Redaction logged `media invalidated keys=1 blobs=0 cached=1`; the media-browser tile did not reappear. |
+| Disposable caches | NOT TESTED | The live run used the Rust backend; the mock/HTTP `CacheStore` and SDK media-cache eviction were not exercised. |
+| Local-AI derived results | NOT TESTED | The feature is not present in this tree. |
+| Private exports | NOT TESTED | No Save As export was made; it remains outside automatic cleanup. |
+
+No live FAIL. Remaining gaps, each already covered by the table above:
+
+- Image viewer removal and active video playback still need live checks with
+  the viewers open. Owner REL-D04/c13-6.
+- Activity and unified-inbox live coverage needs a background account: owner
+  APP-02/c13-6.
+- Thread and event-context live cases need those views open: owner REL-D03/D05.
+- A mock-backend run should check `CacheStore` row scrubbing. A Rust-backend
+  run should verify disk media eviction. Owner REL-D04.
+- Local-AI invalidation remains owned by lai-2 and must call the same signal.
+- Private exports stay out of scope by design.
