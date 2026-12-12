@@ -193,9 +193,12 @@ Threat-to-test mapping (each row is owned by the named card's suite):
 
 ## Evidence base
 
-Automated suites above were implemented against code tip
-`45e8767cc82a624e11b62bc7ba490ac1bda5d988` on the integration branch
-(focused CI re-runs on the landing tip are the authority for exact totals).
+Automated suites above were measured on code tip
+`d4ce36e9e04534a63349172a87b44815b7906d13` (focused pipeline 3188309639:
+Rust-tree ctest 7/7 passed for the listed suites with zero `FAIL!` lines;
+cargo `archive` filter 25 passed, 0 failed, 1 ignored). The focused runner
+does not run the non-Rust tree; focused re-runs on the landing tip are the
+authority for exact totals there.
 Every live/platform row in this document remains NOT TESTED until its
 protocol runs: Stage A fresh-device restore, Stage B offline open, GUI
 passes and per-package resource/codec checks. No platform (Linux, Windows,

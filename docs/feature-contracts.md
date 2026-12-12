@@ -2833,11 +2833,16 @@ crypto stores or authenticated URLs. A forgotten archive passphrase is
 unrecoverable, and redacting a message later cannot reach copies of an
 archive already exported; the dialog and docs say both plainly.
 
-Evidence is automated same-SHA suites (`archive` Rust codec/index tests,
+Evidence is automated suites (`archive` Rust codec/index tests,
 `archive-coverage`, `archive-history-sink`, `archive-media-sink`,
 `archive-export-controller`, `archive-export-qml`, `archive-model`,
-`archive-viewer-qml`); the Stage A fresh-device and Stage B live protocols
-in `docs/portable-backup.md` are NOT TESTED until run for real.
+`archive-viewer-qml`) measured on code tip
+`d4ce36e9e04534a63349172a87b44815b7906d13` (focused pipeline 3188309639:
+Rust-tree ctest 7/7 passed, zero `FAIL!` lines; cargo `archive` filter
+25 passed, 0 failed, 1 ignored; the focused runner does not run the
+non-Rust tree, and landing-tip re-runs are the authority there); the
+Stage A fresh-device and Stage B live protocols in
+`docs/portable-backup.md` are NOT TESTED until run for real.
 
 ### The message box (composer) controls
 
