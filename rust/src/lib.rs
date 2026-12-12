@@ -1999,6 +1999,7 @@ pub unsafe extern "C" fn mx_rust_login(
         let active_request = Arc::clone(&bridge.active_request);
         let active_sas = Arc::clone(&bridge.active_sas);
         let active_qr = Arc::clone(&bridge.active_qr);
+        let active_start = Arc::clone(&bridge.verification_start);
         let sync_notify = Arc::clone(&bridge.sync_notify);
         let shared_runtime = Arc::clone(&bridge.runtime);
         let custody = Arc::clone(&bridge.custody);
@@ -2021,6 +2022,7 @@ pub unsafe extern "C" fn mx_rust_login(
                             Arc::clone(&active_request),
                             Arc::clone(&active_sas),
                             Arc::clone(&active_qr),
+                            Arc::clone(&active_start),
                             Arc::clone(&sync_notify),
                         );
                         let mut builder = client
@@ -2158,6 +2160,7 @@ pub unsafe extern "C" fn mx_rust_restore_from_file(
         let active_sas = Arc::clone(&bridge.active_sas);
         let sync_notify = Arc::clone(&bridge.sync_notify);
         let active_qr = Arc::clone(&bridge.active_qr);
+        let active_start = Arc::clone(&bridge.verification_start);
         let shared_runtime = Arc::clone(&bridge.runtime);
         let outbox_generation = bridge.stop_outbox();
         let outbox_session = Arc::clone(&bridge.outbox_session);
@@ -2219,6 +2222,7 @@ pub unsafe extern "C" fn mx_rust_restore_from_file(
                             Arc::clone(&active_request),
                             Arc::clone(&active_sas),
                             Arc::clone(&active_qr),
+                            Arc::clone(&active_start),
                             Arc::clone(&sync_notify),
                         );
                         if let Err(err) =
@@ -2300,6 +2304,7 @@ pub unsafe extern "C" fn mx_rust_restore(
         let sync_notify = Arc::clone(&bridge.sync_notify);
         let active_sas = Arc::clone(&bridge.active_sas);
         let active_qr = Arc::clone(&bridge.active_qr);
+        let active_start = Arc::clone(&bridge.verification_start);
         let shared_runtime = Arc::clone(&bridge.runtime);
         let token_task = Arc::clone(&bridge.token_task);
         let token_sink = bridge.token_sink();
@@ -2341,6 +2346,7 @@ pub unsafe extern "C" fn mx_rust_restore(
                             Arc::clone(&active_request),
                             Arc::clone(&active_sas),
                             Arc::clone(&active_qr),
+                            Arc::clone(&active_start),
                             Arc::clone(&sync_notify),
                         );
                         if let Ok(mut guard) = token_task.lock() {
@@ -5233,6 +5239,20 @@ impl VerificationStartGate {
         VerificationClaim::Claimed
     }
 
+    fn invalidate(&self) {
+        self.attempt.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn claim_incoming<T>(&self, slot: &Mutex<Option<T>>, value: T) -> bool {
+        let _guard = self.gate.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let Ok(mut guard) = slot.lock() else { return false };
+        if guard.is_some() {
+            return false;
+        }
+        *guard = Some(value);
+        true
+    }
+
     fn publish(
         &self,
         attempt: u64,
@@ -5287,12 +5307,16 @@ fn verification_failure_event(
     flow_id: &str,
     lifecycle: u64,
     category: VerificationFailureCategory,
+    owner_attempt: u64,
+    we_started: bool,
 ) -> serde_json::Value {
     json!({
         "type": "verification_failed",
         "flow_id": flow_id,
         "lifecycle": lifecycle,
         "category": category.as_str(),
+        "attempt": owner_attempt,
+        "we_started": we_started,
     })
 }
 
@@ -5300,12 +5324,16 @@ fn verification_cancelled_event(
     flow_id: &str,
     lifecycle: u64,
     category: VerificationFailureCategory,
+    owner_attempt: u64,
+    we_started: bool,
 ) -> serde_json::Value {
     json!({
         "type": "verification_cancelled",
         "flow_id": flow_id,
         "lifecycle": lifecycle,
         "category": category.as_str(),
+        "attempt": owner_attempt,
+        "we_started": we_started,
     })
 }
 
@@ -5479,6 +5507,7 @@ async fn drive_qr_flow(
             if category != VerificationFailureCategory::CancelledLocal {
                 enqueue(events, verification_cancelled_event(
                     flow_id, lifecycle, category,
+                    0, request.we_started(),
                 ));
             }
             return QrOutcome::Finished;
@@ -5499,6 +5528,7 @@ async fn drive_qr_flow(
                 if category != VerificationFailureCategory::CancelledLocal {
                     enqueue(events, verification_cancelled_event(
                         flow_id, lifecycle, category,
+                        0, request.we_started(),
                     ));
                 }
                 return QrOutcome::Finished;
@@ -5559,6 +5589,7 @@ async fn drive_qr_flow(
             .await;
             enqueue(events, verification_failure_event(
                 flow_id, lifecycle, VerificationFailureCategory::Timeout,
+                0, request.we_started(),
             ));
             return QrOutcome::Finished;
         }
@@ -5668,6 +5699,7 @@ enum PendingRequest {
 trait PendingRequestView: FlowIdentity {
     fn peer_key(&self) -> &str;
     fn pending(&self) -> PendingRequest;
+    fn we_started(&self) -> bool;
 }
 
 fn request_cancel_category(request: &VerificationRequest) -> VerificationFailureCategory {
@@ -5691,13 +5723,17 @@ impl PendingRequestView for VerificationRequest {
             PendingRequest::Answered
         }
     }
+
+    fn we_started(&self) -> bool {
+        VerificationRequest::we_started(self)
+    }
 }
 
 fn pending_request_step<R: PendingRequestView>(
     slot: &Mutex<Option<R>>,
     flow_id: &str,
     peer: &str,
-) -> (bool, Option<VerificationFailureCategory>) {
+) -> (bool, Option<(VerificationFailureCategory, bool)>) {
     let Ok(mut guard) = slot.lock() else { return (false, None) };
     let state = match guard.as_ref() {
         Some(request) if request.flow_key() == flow_id && request.peer_key() == peer => {
@@ -5709,11 +5745,14 @@ fn pending_request_step<R: PendingRequestView>(
         PendingRequest::Waiting => (true, None),
         PendingRequest::Answered => (false, None),
         PendingRequest::Cancelled(category) => {
+            let we_started = guard
+                .as_ref()
+                .is_some_and(|request| request.we_started());
             // Noted BEFORE the slot is cleared, under its lock: an Accept that
             // finds the slot empty afterwards also finds the note.
             note_pending_cancelled(flow_id);
             *guard = None;
-            (false, Some(category))
+            (false, Some((category, we_started)))
         }
     }
 }
@@ -5761,9 +5800,11 @@ async fn watch_pending_request(
             return;
         }
         let (keep_watching, cancelled) = pending_request_step(&slot, &flow_id, peer.as_str());
-        if let Some(category) = cancelled {
+        if let Some((category, we_started)) = cancelled {
             if category != VerificationFailureCategory::CancelledLocal {
-                let mut event = verification_cancelled_event(&flow_id, lifecycle, category);
+                let mut event = verification_cancelled_event(
+                    &flow_id, lifecycle, category, 0, we_started,
+                );
                 event["other_user_id"] = json!(peer.as_str());
                 enqueue(&events, event);
             }
@@ -5901,7 +5942,9 @@ async fn drive_sas_flow(
 ) {
     let poll = std::time::Duration::from_millis(VERIFICATION_POLL_MS);
     let fail = |category: VerificationFailureCategory| {
-        enqueue(events, verification_failure_event(flow_id, lifecycle, category));
+        enqueue(events, verification_failure_event(
+            flow_id, lifecycle, category, 0, request.we_started(),
+        ));
     };
 
     // Someone must send `m.key.verification.start`; matrix-sdk does not, and
@@ -5956,6 +5999,7 @@ async fn drive_sas_flow(
             if category != VerificationFailureCategory::CancelledLocal {
                 enqueue(events, verification_cancelled_event(
                     flow_id, lifecycle, category,
+                    0, request.we_started(),
                 ));
             }
         } else {
@@ -6038,6 +6082,7 @@ async fn drive_sas_flow(
                     if category != VerificationFailureCategory::CancelledLocal {
                         enqueue(events, verification_cancelled_event(
                             flow_id, lifecycle, category,
+                            0, request.we_started(),
                         ));
                     }
                     return;
@@ -6106,6 +6151,7 @@ pub unsafe extern "C" fn mx_rust_accept_verification(
                 if category != VerificationFailureCategory::CancelledLocal {
                     enqueue(&events, verification_cancelled_event(
                         &flow_id, lifecycle, category,
+                        0, request.we_started(),
                     ));
                 }
                 return;
@@ -6118,6 +6164,7 @@ pub unsafe extern "C" fn mx_rust_accept_verification(
             {
                 enqueue(&events, verification_failure_event(
                     &flow_id, lifecycle, classify_verification_error(&err),
+                    0, request.we_started(),
                 ));
                 return;
             }
@@ -6162,6 +6209,7 @@ fn ffi_sas_action(
             if let Err(err) = action(sas.clone()).await {
                 enqueue(&events, verification_failure_event(
                     &stored_flow, lifecycle, classify_verification_error(&err),
+                    0, sas.we_started(),
                 ));
             }
         });
@@ -6219,6 +6267,7 @@ pub unsafe extern "C" fn mx_rust_confirm_qr_verification(
             if let Err(err) = qr.confirm().await {
                 enqueue(&events, verification_failure_event(
                     &stored_flow, lifecycle, classify_verification_error(&err),
+                    0, qr.we_started(),
                 ));
             }
         });
@@ -6234,9 +6283,28 @@ pub unsafe extern "C" fn mx_rust_cancel_verification(
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
         let flow_id = unsafe { cstr_arg(flow_id) }?;
+        // Dismissing any verification also invalidates a pending outgoing start.
+        bridge.verification_start.invalidate();
         let sas_entry = bridge.active_sas.lock().ok().and_then(|g| g.clone());
         let qr_entry = bridge.active_qr.lock().ok().and_then(|g| g.clone());
         let request = bridge.active_request.lock().ok().and_then(|g| g.clone());
+        let we_started = sas_entry
+            .as_ref()
+            .filter(|(stored, _)| stored == &flow_id)
+            .map(|(_, sas)| sas.we_started())
+            .or_else(|| {
+                qr_entry
+                    .as_ref()
+                    .filter(|(stored, _)| stored == &flow_id)
+                    .map(|(_, qr)| qr.we_started())
+            })
+            .or_else(|| {
+                request
+                    .as_ref()
+                    .filter(|request| request.flow_id() == flow_id)
+                    .map(|request| request.we_started())
+            })
+            .unwrap_or(false);
         let lifecycle = bridge.timelines.lifecycle();
         let timelines = Arc::clone(&bridge.timelines);
         let events = Arc::clone(&bridge.events);
@@ -6284,11 +6352,12 @@ pub unsafe extern "C" fn mx_rust_cancel_verification(
             }
             match failure {
                 Some(category) => enqueue(&events, verification_failure_event(
-                    &flow_id, lifecycle, category,
+                    &flow_id, lifecycle, category, 0, we_started,
                 )),
                 None if matched => enqueue(&events, verification_cancelled_event(
                     &flow_id, lifecycle,
                     VerificationFailureCategory::CancelledLocal,
+                    0, we_started,
                 )),
                 None => {}
             }
@@ -6298,9 +6367,9 @@ pub unsafe extern "C" fn mx_rust_cancel_verification(
     })
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn mx_rust_start_own_verification(
+fn start_own_verification_inner(
     ptr: *mut c_void,
+    owner_attempt: u64,
 ) -> *mut c_char {
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
@@ -6326,7 +6395,9 @@ pub unsafe extern "C" fn mx_rust_start_own_verification(
             let fail = |category: VerificationFailureCategory| {
                 starts.publish(
                     attempt, &timelines, lifecycle, &events,
-                    verification_failure_event("", lifecycle, category),
+                    verification_failure_event(
+                        "", lifecycle, category, owner_attempt, true,
+                    ),
                 );
             };
             let Some(user_id) = client.user_id().map(|u| u.to_owned()) else {
@@ -6359,7 +6430,6 @@ pub unsafe extern "C" fn mx_rust_start_own_verification(
             if !timelines.lifecycle_current(lifecycle) {
                 return;
             }
-
             let request = match identity
                 .request_verification_with_methods(advertised_verification_methods())
                 .await
@@ -6412,6 +6482,7 @@ pub unsafe extern "C" fn mx_rust_start_own_verification(
                 attempt, &timelines, lifecycle, &events,
                 json!({
                     "type": "verification_request_started",
+                    "attempt": owner_attempt,
                     "flow_id": flow_id.clone(),
                     "lifecycle": lifecycle,
                     "other_user_id": other_user,
@@ -6464,7 +6535,9 @@ pub unsafe extern "C" fn mx_rust_start_own_verification(
                 if category != VerificationFailureCategory::CancelledLocal {
                     starts.publish(
                         attempt, &timelines, lifecycle, &events,
-                        verification_cancelled_event(&flow_id, lifecycle, category),
+                        verification_cancelled_event(
+                            &flow_id, lifecycle, category, owner_attempt, true,
+                        ),
                     );
                 }
                 return;
@@ -6505,6 +6578,21 @@ pub unsafe extern "C" fn mx_rust_start_user_verification(
         identities::other_user::start(&bridge, &user_id, expected_lifecycle, op_id)
             .map(|_| String::new())
     })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_start_own_verification(
+    ptr: *mut c_void,
+) -> *mut c_char {
+    start_own_verification_inner(ptr, 0)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_start_own_verification_attempt(
+    ptr: *mut c_void,
+    owner_attempt: u64,
+) -> *mut c_char {
+    start_own_verification_inner(ptr, owner_attempt)
 }
 
 #[no_mangle]
@@ -7330,6 +7418,7 @@ pub unsafe extern "C" fn mx_rust_timeline_reload_at_live(
         let Some(client) = bridge.client.lock().ok().and_then(|g| g.clone()) else {
             return Err("Rust SDK session is not logged in.".to_owned());
         };
+        bridge.identities.retain_only(&bridge.events, &room_id);
         bridge
             .timelines
             .reload_room_at_live(&bridge.runtime, client.clone(), room_id.clone());
@@ -16091,6 +16180,7 @@ fn install_event_handlers(
     active_request: Arc<Mutex<Option<VerificationRequest>>>,
     active_sas: KeyedFlowSlot<SasVerification>,
     active_qr: KeyedFlowSlot<QrVerification>,
+    active_start: Arc<VerificationStartGate>,
     sync_notify: Arc<syncnotify::SyncNotify>,
 ) {
     let background = bgsession::for_queue(&events).is_some();
@@ -16143,6 +16233,7 @@ fn install_event_handlers(
     let verif_slot = Arc::clone(&active_request);
     let verif_sas_slot = Arc::clone(&active_sas);
     let verif_qr_slot = Arc::clone(&active_qr);
+    let verif_start = Arc::clone(&active_start);
     // The Client is an INJECTED argument, never a captured clone: a handler
     // lives inside the Client it is registered on, so a captured Client is a
     // reference cycle and the Client (with every SQLite store it holds) is
@@ -16155,6 +16246,7 @@ fn install_event_handlers(
             let slot = Arc::clone(&verif_slot);
             let sas_slot = Arc::clone(&verif_sas_slot);
             let qr_slot = Arc::clone(&verif_qr_slot);
+            let starts = Arc::clone(&verif_start);
             async move {
                 let lifecycle = timelines.lifecycle();
                 let flow_id = ev.content.transaction_id.to_string();
@@ -16188,7 +16280,9 @@ fn install_event_handlers(
                     return;
                 }
 
-                if flow_slots_are_live(&slot, &sas_slot, &qr_slot) {
+                if flow_slots_are_live(&slot, &sas_slot, &qr_slot)
+                    || !starts.claim_incoming(&slot, request.clone())
+                {
                     let _ = request.cancel().await;
                     return;
                 }
@@ -16208,9 +16302,6 @@ fn install_event_handlers(
                 );
                 let watched_flow = request.flow_id().to_string();
                 let watched_peer = request.other_user_id().to_owned();
-                if let Ok(mut g) = slot.lock() {
-                    *g = Some(request);
-                }
                 tokio::spawn(watch_pending_request(
                     Arc::clone(&slot), Arc::clone(&events), watched_flow, watched_peer,
                     lifecycle, Arc::clone(&timelines),
@@ -16244,6 +16335,8 @@ fn install_event_handlers(
                             "category": classify_verification_cancel(
                                 false, &ev.content.code,
                             ).as_str(),
+                            "attempt": 0,
+                            "we_started": false,
                         }),
                     );
                 }
@@ -23177,6 +23270,64 @@ mod tests {
         }
 
         #[test]
+        fn a_cancelled_start_cannot_claim_a_request_slot() {
+            let (request, _, _) = slots();
+            let gate = crate::VerificationStartGate::default();
+            let events: crate::EventQueueRef = Arc::new(Mutex::new(Default::default()));
+            let stale = gate.begin(&events, || false).expect("stale start");
+            let current = gate.begin(&events, || false).expect("current start");
+            assert_eq!(
+                gate.claim(stale, &request, |slot| slot.is_none(), FakeFlow::live("stale")),
+                crate::VerificationClaim::Stale,
+            );
+            assert!(request_flow(&request).is_none());
+            assert_eq!(
+                gate.claim(current, &request, |slot| slot.is_none(), FakeFlow::live("current")),
+                crate::VerificationClaim::Claimed,
+            );
+            assert_eq!(request_flow(&request).as_deref(), Some("current"));
+            assert_eq!(
+                gate.claim(stale, &request, |slot| slot.is_none(), FakeFlow::live("stale")),
+                crate::VerificationClaim::Stale,
+            );
+            assert_eq!(request_flow(&request).as_deref(), Some("current"));
+        }
+
+        #[test]
+        fn incoming_admission_cannot_overwrite_a_concurrent_outgoing_request() {
+            let (request, sas, qr) = slots();
+            let gate = crate::VerificationStartGate::default();
+            let events: crate::EventQueueRef = Arc::new(Mutex::new(Default::default()));
+            assert!(!crate::flow_slots_are_live(&request, &sas, &qr));
+            let attempt = gate.begin(&events, || false).expect("outgoing start");
+            assert_eq!(
+                gate.claim(
+                    attempt, &request, |slot| slot.is_none(),
+                    FakeFlow::live("outgoing"),
+                ),
+                crate::VerificationClaim::Claimed,
+            );
+            assert!(crate::flow_slots_are_live(&request, &sas, &qr));
+            assert!(!gate.claim_incoming(&request, FakeFlow::live("incoming")));
+            assert_eq!(request_flow(&request).as_deref(), Some("outgoing"));
+        }
+
+        #[test]
+        fn incoming_admission_reserves_the_slot_before_delivery() {
+            let (request, sas, qr) = slots();
+            let gate = crate::VerificationStartGate::default();
+            let events: crate::EventQueueRef = Arc::new(Mutex::new(Default::default()));
+            *request.lock().unwrap() = Some(FakeFlow::finished("old"));
+            assert!(!crate::flow_slots_are_live(&request, &sas, &qr));
+            assert!(gate.claim_incoming(&request, FakeFlow::live("incoming")));
+            assert!(gate
+                .begin(&events, || crate::flow_slots_are_live(&request, &sas, &qr))
+                .is_none());
+            assert!(!gate.claim_incoming(&request, FakeFlow::live("second-incoming")));
+            assert_eq!(request_flow(&request).as_deref(), Some("incoming"));
+        }
+
+        #[test]
         fn a_live_request_blocks_a_second_start() {
             let (request, sas, qr) = slots();
             *request.lock().unwrap() = Some(FakeFlow::live("flow-a"));
@@ -23206,6 +23357,10 @@ mod tests {
                 fn pending(&self) -> PendingRequest {
                     self.state.clone()
                 }
+
+                fn we_started(&self) -> bool {
+                    true
+                }
             }
             let slot = |state| {
                 Mutex::new(Some(Pending { flow_id: "flow-a".to_owned(), state }))
@@ -23226,7 +23381,13 @@ mod tests {
             assert!(cancelled.lock().unwrap().is_some(), "a different peer cleared the slot");
             assert_eq!(
                 pending_request_step(&cancelled, "flow-a", peer),
-                (false, Some(crate::VerificationFailureCategory::CancelledRemote))
+                (
+                    false,
+                    Some((
+                        crate::VerificationFailureCategory::CancelledRemote,
+                        true,
+                    )),
+                )
             );
             assert!(cancelled.lock().unwrap().is_none(), "a cancelled request keeps the slot");
             assert_eq!(crate::accept_without_request_reply("flow-a"), "");
@@ -38129,6 +38290,8 @@ mod verification_failure_categories {
             "flow-category",
             11,
             classify_verification_error(&secret_error(secret)),
+            0,
+            true,
         );
         let serialized = serde_json::to_string(&event).expect("serialize");
         assert!(!serialized.contains(secret), "raw SDK text leaked: {serialized}");
@@ -38136,31 +38299,39 @@ mod verification_failure_categories {
     }
 
     #[test]
-    fn failure_and_cancel_events_carry_flow_and_lifecycle_only() {
+    fn failure_and_cancel_events_carry_flow_lifecycle_and_ownership() {
         let failure = verification_failure_event(
             "flow-7",
             42,
             VerificationFailureCategory::Network,
+            9,
+            false,
         );
         let failure = failure.as_object().expect("object");
-        assert_eq!(failure.len(), 4);
+        assert_eq!(failure.len(), 6);
         assert_eq!(failure["type"], "verification_failed");
         assert_eq!(failure["flow_id"], "flow-7");
         assert_eq!(failure["lifecycle"], 42);
         assert_eq!(failure["category"], "network");
+        assert_eq!(failure["attempt"].as_u64(), Some(9));
+        assert_eq!(failure["we_started"].as_bool(), Some(false));
         assert!(!failure.contains_key("message"));
 
         let cancelled = verification_cancelled_event(
             "flow-8",
             43,
             VerificationFailureCategory::CancelledLocal,
+            11,
+            true,
         );
         let cancelled = cancelled.as_object().expect("object");
-        assert_eq!(cancelled.len(), 4);
+        assert_eq!(cancelled.len(), 6);
         assert_eq!(cancelled["type"], "verification_cancelled");
         assert_eq!(cancelled["flow_id"], "flow-8");
         assert_eq!(cancelled["lifecycle"], 43);
         assert_eq!(cancelled["category"], "cancelled_local");
+        assert_eq!(cancelled["attempt"].as_u64(), Some(11));
+        assert_eq!(cancelled["we_started"].as_bool(), Some(true));
         assert!(!cancelled.contains_key("message"));
     }
 
@@ -38184,6 +38355,7 @@ mod verification_failure_categories {
             &events,
             verification_failure_event(
                 "", timelines.lifecycle(), VerificationFailureCategory::OwnIdentityMissing,
+                0, true,
             ),
         ));
         assert!(events.lock().unwrap().is_empty(), "a stale attempt published");
@@ -38269,7 +38441,9 @@ mod verification_failure_categories {
     fn an_unauthenticated_start_reports_own_identity_missing() {
         let bridge = unauthenticated_bridge();
         let ptr = ptr_of(&bridge);
-        let reply = unsafe { take(super::mx_rust_start_own_verification(ptr)) };
+        let reply = unsafe {
+            take(super::mx_rust_start_own_verification_attempt(ptr, 77))
+        };
         assert!(reply.is_empty(), "start dispatch: {reply}");
 
         let failure = wait_for_event(
@@ -38279,6 +38453,8 @@ mod verification_failure_categories {
         );
         assert_eq!(failure["category"], "own_identity_missing", "{failure}");
         assert_eq!(failure["flow_id"], "");
+        assert_eq!(failure["attempt"].as_u64(), Some(77));
+        assert_eq!(failure["we_started"].as_bool(), Some(true));
         assert!(
             !failure.as_object().expect("object").contains_key("message"),
             "raw SDK prose leaked: {failure}"

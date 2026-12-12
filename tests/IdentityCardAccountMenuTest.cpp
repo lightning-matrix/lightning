@@ -30,6 +30,7 @@
 #include "auth/AuthManager.h"
 #include "crypto/CryptoHealthModel.h"
 #include "matrix/MatrixClient.h"
+#include "matrix/MockMatrixClient.h"
 #include "storage/SecretStore.h"
 #include "support/SettledClick.h"
 
@@ -153,7 +154,24 @@ ApplicationWindow {
         // outside the target window.
         y: 300
     }
+
+    MemberProfilePopover {
+        id: profilePopover
+        objectName: "profilePopover"
+        parent: Overlay.overlay
+    }
+
     function openMenu() { menu.open() }
+    function openProfile(userId, displayName, isOwn) {
+        profilePopover.openFor({
+            userId: userId,
+            displayName: displayName,
+            membership: "join",
+            role: "",
+            avatarUrl: "",
+            isOwn: isOwn === true
+        })
+    }
 }
 )QML";
 
@@ -193,6 +211,36 @@ private:
                 return item;
         }
         return nullptr;
+    }
+
+    MockMatrixClient *mockClient() const
+    {
+        const QString active = m_controller->accounts()->activeUserId();
+        for (auto *client : m_controller->findChildren<MockMatrixClient *>()) {
+            if (client->currentUserId() == active)
+                return client;
+        }
+        return m_controller->findChild<MockMatrixClient *>();
+    }
+
+    void openProfile(const QString &userId, const QString &displayName,
+                     bool isOwn = false)
+    {
+        QVERIFY(QMetaObject::invokeMethod(
+            m_root, "openProfile", Q_ARG(QVariant, userId),
+            Q_ARG(QVariant, displayName), Q_ARG(QVariant, isOwn)));
+        auto *popover = find(QStringLiteral("profilePopover"));
+        QVERIFY(popover);
+        QTRY_VERIFY(popover->property("opened").toBool());
+    }
+
+    void closeProfile()
+    {
+        auto *popover = find(QStringLiteral("profilePopover"));
+        if (!popover)
+            return;
+        QMetaObject::invokeMethod(popover, "close");
+        QTRY_VERIFY(!popover->property("visible").toBool());
     }
 
     void openMenu()
@@ -1674,6 +1722,186 @@ Item {
         }
         m_controller->settings()->setLabsConcurrentAccounts(true);
         QTRY_COMPARE(m_controller->liveAccountsActive(), liveAvailable);
+    }
+
+    void profileTrustStatesUseIdentityFactsOnly()
+    {
+        m_controller->switchToAccount(kAlice);
+        QTRY_VERIFY(!m_controller->accountSwitching());
+        auto *mock = mockClient();
+        QVERIFY(mock);
+
+        const auto identity = [](bool known, bool verified,
+                                 bool previously, bool violation) {
+            return QVariantMap{{QStringLiteral("known"), known},
+                               {QStringLiteral("verified"), verified},
+                               {QStringLiteral("previously_verified"), previously},
+                               {QStringLiteral("verification_violation"), violation}};
+        };
+        const auto result = [](const QVariantMap &facts, const QString &query,
+                               const QVariantList &devices = {}) {
+            QVariantMap map{{QStringLiteral("identity"), facts},
+                            {QStringLiteral("identityQuery"), query}};
+            if (!devices.isEmpty())
+                map.insert(QStringLiteral("devices"), devices);
+            return map;
+        };
+        // The unverified case carries a verified DEVICE: a device boolean must
+        // not promote the person's identity.
+        const QVariantList verifiedDevice{
+            QVariantMap{{QStringLiteral("known"), true},
+                        {QStringLiteral("verified"), true},
+                        {QStringLiteral("locally_trusted"), true}}};
+        struct TrustCase {
+            QString userId;
+            QVariantMap facts;
+            QString label;
+            QString detailPart;
+            QString actionText;
+        };
+        const QList<TrustCase> cases{
+            {QStringLiteral("@verified:mock.local"),
+             result(identity(true, true, false, false), QStringLiteral("ready")),
+             QStringLiteral("Identity verified"),
+             QStringLiteral("verified on this device"),
+             QStringLiteral("Verify again")},
+            {QStringLiteral("@unverified:mock.local"),
+             result(identity(true, false, false, false), QStringLiteral("ready"),
+                    verifiedDevice),
+             QStringLiteral("Not verified"),
+             QStringLiteral("not verified on this device"),
+             QStringLiteral("Verify")},
+            {QStringLiteral("@changed:mock.local"),
+             result(identity(true, false, true, true), QStringLiteral("ready")),
+             QStringLiteral("Identity changed"),
+             QStringLiteral("changed after it was verified"),
+             QStringLiteral("Verify")},
+            {QStringLiteral("@unknown:mock.local"),
+             result(identity(false, false, false, false), QStringLiteral("failed")),
+             QStringLiteral("Unknown"),
+             QStringLiteral("unknown to this device"),
+             QStringLiteral("Verify")},
+        };
+
+        for (const auto &c : cases) {
+            mock->setUserClientsResultForTest(c.userId, c.facts);
+            openProfile(c.userId, QStringLiteral("Test Person"));
+
+            auto *state = find(QStringLiteral("profileTrustState"));
+            auto *detail = find(QStringLiteral("profileTrustDetail"));
+            auto *action = find(QStringLiteral("profileTrustVerifyButton"));
+            QVERIFY2(state && detail && action, qPrintable(c.userId));
+            QTRY_COMPARE(state->property("text").toString(), c.label);
+            QTRY_VERIFY2(
+                detail->property("text").toString().contains(
+                    c.detailPart, Qt::CaseInsensitive),
+                qPrintable(QStringLiteral("%1: \"%2\"")
+                               .arg(c.userId,
+                                    detail->property("text").toString())));
+            QVERIFY(action->property("visible").toBool());
+            QCOMPARE(action->property("text").toString(), c.actionText);
+            closeProfile();
+        }
+
+        openProfile(kAlice, QStringLiteral("Alice"), true);
+        auto *section = find(QStringLiteral("profileTrustSection"));
+        QVERIFY(section);
+        QTRY_VERIFY(!section->property("visible").toBool());
+        closeProfile();
+    }
+
+    void staleProfileIdentityResponseCannotMarkTheNextProfileVerified()
+    {
+        m_controller->switchToAccount(kAlice);
+        QTRY_VERIFY(!m_controller->accountSwitching());
+        auto *mock = mockClient();
+        QVERIFY(mock);
+
+        const QString first = QStringLiteral("@slow:mock.local");
+        const QString next = QStringLiteral("@next:mock.local");
+        mock->setUserClientsResultForTest(
+            first, {{QStringLiteral("identity"),
+                     QVariantMap{{QStringLiteral("known"), true},
+                                 {QStringLiteral("verified"), true}}},
+                    {QStringLiteral("identityQuery"), QStringLiteral("ready")}});
+        mock->setUserClientsResultForTest(
+            next, {{QStringLiteral("identity"),
+                    QVariantMap{{QStringLiteral("known"), true},
+                                {QStringLiteral("verified"), false}}},
+                   {QStringLiteral("identityQuery"), QStringLiteral("ready")}});
+        mock->holdUserClientsForTest(first);
+        mock->holdUserClientsForTest(next);
+
+        openProfile(first, QStringLiteral("Slow"));
+        openProfile(next, QStringLiteral("Next"));
+
+        auto *state = find(QStringLiteral("profileTrustState"));
+        auto *detail = find(QStringLiteral("profileTrustDetail"));
+        QVERIFY(state && detail);
+        QTRY_COMPARE(state->property("text").toString(), QStringLiteral("Unknown"));
+
+        // The previous profile's verified answer lands while the next one is
+        // still loading: it belongs to the old user and must not be borrowed.
+        mock->releaseUserClientsForTest(first);
+        QTest::qWait(50);
+        QCOMPARE(state->property("text").toString(), QStringLiteral("Unknown"));
+        QCOMPARE(detail->property("text").toString(),
+                 QStringLiteral("Checking their identity keys…"));
+
+        mock->releaseUserClientsForTest(next);
+        QTRY_COMPARE(state->property("text").toString(),
+                     QStringLiteral("Not verified"));
+        closeProfile();
+    }
+
+    void profileOpenSendsNothingAndVerifyOnlyBeginsOnTheAction()
+    {
+        m_controller->switchToAccount(kAlice);
+        QTRY_VERIFY(!m_controller->accountSwitching());
+        auto *mock = mockClient();
+        QVERIFY(mock);
+
+        if (!m_controller->verificationState().isEmpty())
+            m_controller->cancelVerification();
+        const QString target = QStringLiteral("@dana:mock.local");
+        mock->setUserClientsResultForTest(
+            target, {{QStringLiteral("identity"),
+                      QVariantMap{{QStringLiteral("known"), true},
+                                  {QStringLiteral("verified"), false}}},
+                     {QStringLiteral("identityQuery"), QStringLiteral("ready")}});
+
+        QSignalSpy verificationStates(
+            m_controller, &AppController::verificationStateChanged);
+        QSignalSpy errors(m_controller, &AppController::errorReported);
+        openProfile(target, QStringLiteral("Dana"));
+
+        auto *state = find(QStringLiteral("profileTrustState"));
+        QVERIFY(state);
+        QTRY_COMPARE(state->property("text").toString(),
+                     QStringLiteral("Not verified"));
+        QCOMPARE(m_controller->verificationState(), QString());
+        QCOMPARE(m_controller->verificationTargetUserId(), QString());
+        QCOMPARE(verificationStates.count(), 0);
+        QCOMPARE(errors.count(), 0);
+        // The only request made while opening is the read-only key lookup.
+        QVERIFY(mock->userClientRequests.contains(target));
+
+        auto *action = find(QStringLiteral("profileTrustVerifyButton"));
+        QVERIFY(action);
+        QVERIFY(action->property("visible").toBool());
+        QMetaObject::invokeMethod(action, "clicked");
+
+        // The profile button reached beginUserVerification(). This suite runs
+        // the mock backend, where that entry point refuses with its backend
+        // message; the Rust-backed target/consent path is covered by
+        // verification-flow.
+        QTRY_COMPARE(errors.count(), 1);
+        QVERIFY(errors.takeFirst().at(0).toString().contains(
+            QStringLiteral("Rust backend")));
+        QCOMPARE(m_controller->verificationState(), QString());
+        QCOMPARE(m_controller->verificationTargetUserId(), QString());
+        QVERIFY(!find(QStringLiteral("profilePopover"))
+                     ->property("opened").toBool());
     }
 };
 

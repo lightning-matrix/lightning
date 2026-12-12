@@ -106,6 +106,27 @@ leave directly (client-side link previews, link media, calls) are refused for
 that account. GIF search, the updater and the browser keep the system's network
 settings. Details in `docs/network-profiles.md`.
 
+**Identity warnings, pin and verification.** The identity-warning model is
+local and room-scoped: Lightning asks the SDK for identity status changes only
+for rooms currently open, keeps the resulting user IDs and warning kind in
+memory for those views, and sends none of it anywhere. Opening a profile that
+shows cross-signing facts asks the SDK for that user's identity
+(`request_user_identity`), so a key query reaches the homeserver and may be
+federated as any device-key query is; there is no address book and no
+background scan of joined rooms.
+
+Pinning an identity and withdrawing a verification change the SDK's local
+trust record and post no message. Starting a verification with another user is
+different: the SDK may create or reuse a private room, invite the peer when
+they are not in it, and send the verification request there, so the peer and
+the homeserver see that room and request. Lightning starts it only from the
+explicit Verify action, never from opening or focusing a profile. That surface
+is not yet wired in this tree; its contract requires the action copy to disclose
+that a private conversation may be opened or the peer invited before starting
+(see `feature-contracts.md`, "Identity warnings, pin and verification").
+Verification changes what Lightning trusts; it does not by itself make earlier
+messages readable or unreadable.
+
 ## 2. Link previews — homeserver first, then the linked site; **off by default**
 
 **Destination:** first the user's homeserver (its authenticated `preview_url`

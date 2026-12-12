@@ -9,6 +9,7 @@
 
 #include <QFile>
 #include <QHash>
+#include <QJsonObject>
 #include <QSignalSpy>
 #include <QStringList>
 #include <QTest>
@@ -29,6 +30,9 @@ private slots:
     void closeThenReopenThroughThePublicApiIgnoresTheOldView();
     void deferredRecoveryIsScopedToTheSameViewRequest();
     void warmSubscriptionFollowsSuccessfulViewAdmission();
+#ifdef ENABLE_RUST_SDK_BACKEND
+    void failedIdentityOperationOutcomeReachesIdentityHandling();
+#endif
 
 private:
     static QString sourceFile(const QString &path)
@@ -162,6 +166,8 @@ void MultiViewClientTest::reloadAndReuseReachTheIdentityRegistry()
         QStringLiteral("#[no_mangle]"), reloadStart + 1);
     QVERIFY(reloadEnd > reloadStart);
     const QString reload = libSource.mid(reloadStart, reloadEnd - reloadStart);
+    QVERIFY2(reload.contains(QStringLiteral("retain_only(&bridge.events, &room_id)")),
+             "reload must retire the identity subscriptions of other views");
     QVERIFY2(reload.contains(
                  QStringLiteral("open_identity_view(bridge, &client, &room_id)")),
              "reload must reconcile identity subscriptions with the visible rooms");
@@ -534,6 +540,33 @@ void MultiViewClientTest::closeThenReopenThroughThePublicApiIgnoresTheOldView()
     QCOMPARE(client.timeline(timelineId).first().body, QStringLiteral("new"));
 #endif
 }
+
+#ifdef ENABLE_RUST_SDK_BACKEND
+void MultiViewClientTest::failedIdentityOperationOutcomeReachesIdentityHandling()
+{
+    SettingsManager settings;
+    RustSdkMatrixClient client(&settings);
+    const quint64 opId = 4242;
+    client.markPendingIdentityActionForTest(opId);
+
+    QSignalSpy finished(&client, &MatrixClient::identityActionFinished);
+    QJsonObject event;
+    event.insert(QStringLiteral("type"), QStringLiteral("op_outcome"));
+    event.insert(QStringLiteral("op_id"), qint64(opId));
+    event.insert(QStringLiteral("family"), QStringLiteral("identity"));
+    event.insert(QStringLiteral("outcome"), QStringLiteral("failed"));
+    event.insert(QStringLiteral("category"), QStringLiteral("network"));
+    client.handleRustEventForTest(event);
+
+    QCOMPARE(finished.count(), 1);
+    QCOMPARE(finished.at(0).at(0).toULongLong(), opId);
+    QCOMPARE(finished.at(0).at(3).toBool(), false);
+    QCOMPARE(finished.at(0).at(4).toString(), QStringLiteral("network"));
+
+    client.handleRustEventForTest(event);
+    QCOMPARE(finished.count(), 1);
+}
+#endif
 
 QTEST_MAIN(MultiViewClientTest)
 #include "MultiViewClientTest.moc"

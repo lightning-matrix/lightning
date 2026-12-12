@@ -450,6 +450,9 @@ char *mx_rust_confirm_qr_verification(void *client, const char *flow_id);
  * the client is not logged in.
  */
 char *mx_rust_start_own_verification(void *client);
+/* The caller-owned attempt id is echoed on pre-flow verification failures so
+ * a dismissed or replaced start cannot settle a newer one. */
+char *mx_rust_start_own_verification_attempt(void *client, uint64_t owner_attempt);
 
 /*
  * Start an explicit verification of a DIFFERENT Matrix account through its
@@ -1510,6 +1513,10 @@ char *mx_rust_stickers_upload_to_user_pack(void *client,
  * either half — so a change takes effect at the next sign-in, not now. Takes
  * no client handle for that reason. */
 char *mx_rust_set_strict_device_trust(int enabled);
+/* The strict-trust policy this handle captured when it was built, as JSON:
+ * `strict`, `source`, the sending/receiving strategies, the configured
+ * setting and whether a rebuild would change it. */
+char *mx_rust_trust_policy(void *client);
 /* Whether media the user opens is kept between sessions: the SDK media
  * store (encrypted with the account's key; encrypted-room media only when
  * that key is in a secure keyring), plus plain kept files inside the

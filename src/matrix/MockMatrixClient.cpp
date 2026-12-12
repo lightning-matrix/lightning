@@ -1081,6 +1081,50 @@ bool MockMatrixClient::openRoomView(const QString &roomId)
     return true;
 }
 
+bool MockMatrixClient::pinIdentity(const QString &userId,
+                                   const QString &fingerprint,
+                                   quint64 lifecycle, quint64 opId)
+{
+    Q_UNUSED(lifecycle);
+    ++m_identityPinCalls;
+    m_lastIdentityAction = QStringLiteral("pin");
+    m_lastIdentityUserId = userId;
+    m_lastIdentityFingerprint = fingerprint;
+    m_lastIdentityOpId = opId;
+    if (m_identityActionsComplete) {
+        Q_EMIT identityActionFinished(opId, userId, m_lastIdentityAction, true,
+                                      QString(), true, false, false);
+    }
+    return true;
+}
+
+bool MockMatrixClient::withdrawIdentityVerification(
+    const QString &userId, const QString &fingerprint, quint64 lifecycle,
+    quint64 opId)
+{
+    Q_UNUSED(lifecycle);
+    ++m_identityWithdrawCalls;
+    m_lastIdentityAction = QStringLiteral("withdraw_verification");
+    m_lastIdentityUserId = userId;
+    m_lastIdentityFingerprint = fingerprint;
+    m_lastIdentityOpId = opId;
+    if (m_identityActionsComplete) {
+        Q_EMIT identityActionFinished(opId, userId, m_lastIdentityAction, true,
+                                      QString(), true, false, false);
+    }
+    return true;
+}
+
+void MockMatrixClient::completeIdentityActionForTest(bool ok,
+                                                    const QString &category)
+{
+    if (m_lastIdentityOpId == 0)
+        return;
+    Q_EMIT identityActionFinished(m_lastIdentityOpId, m_lastIdentityUserId,
+                                  m_lastIdentityAction, ok, category, ok,
+                                  false, false);
+}
+
 void MockMatrixClient::closeRoomView(const QString &roomId)
 {
     ++m_roomViewCloses;
@@ -3873,19 +3917,37 @@ quint64 MockMatrixClient::requestUserClients(const QString &userId)
 {
     userClientRequests.append(userId);
     const quint64 op = m_aboutOp++;
-    QTimer::singleShot(0, this, [this, op, userId] {
-        QVariantList devices;
-        if (userId == QLatin1String("@friend:mock.local")) {
-            devices.append(QVariantMap{{QStringLiteral("deviceId"), QStringLiteral("MOCKDEV1")},
-                                       {QStringLiteral("name"), QStringLiteral("Element Web: Firefox on Linux")}});
-            devices.append(QVariantMap{{QStringLiteral("deviceId"), QStringLiteral("MOCKDEV2")},
-                                       {QStringLiteral("name"), QString()}});
-        }
-        Q_EMIT userClientsListed(op, QVariantMap{{QStringLiteral("ok"), true},
-                                                 {QStringLiteral("userId"), userId},
-                                                 {QStringLiteral("devices"), devices}});
-    });
+    if (mockHeldUserClients.contains(userId)) {
+        mockHeldUserClientOps.insert(userId, op);
+        return op;
+    }
+    QTimer::singleShot(0, this, [this, op, userId] { deliverUserClients(op, userId); });
     return op;
+}
+
+void MockMatrixClient::releaseUserClientsForTest(const QString &userId)
+{
+    if (!mockHeldUserClients.removeOne(userId))
+        return;
+    const quint64 op = mockHeldUserClientOps.take(userId);
+    QTimer::singleShot(0, this, [this, op, userId] { deliverUserClients(op, userId); });
+}
+
+void MockMatrixClient::deliverUserClients(quint64 op, const QString &userId)
+{
+    QVariantMap result = mockUserClients.value(userId);
+    QVariantList devices = result.value(QStringLiteral("devices")).toList();
+    if (!mockUserClients.contains(userId)
+        && userId == QLatin1String("@friend:mock.local")) {
+        devices.append(QVariantMap{{QStringLiteral("deviceId"), QStringLiteral("MOCKDEV1")},
+                                   {QStringLiteral("name"), QStringLiteral("Element Web: Firefox on Linux")}});
+        devices.append(QVariantMap{{QStringLiteral("deviceId"), QStringLiteral("MOCKDEV2")},
+                                   {QStringLiteral("name"), QString()}});
+    }
+    result.insert(QStringLiteral("ok"), true);
+    result.insert(QStringLiteral("userId"), userId);
+    result.insert(QStringLiteral("devices"), devices);
+    Q_EMIT userClientsListed(op, result);
 }
 
 bool MockMatrixClient::clearSearchIndex()

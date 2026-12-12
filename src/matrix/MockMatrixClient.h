@@ -161,6 +161,32 @@ public:
             out.append(timelineId);
         return out;
     }
+    bool pinIdentity(const QString &userId, const QString &fingerprint,
+                     quint64 lifecycle, quint64 opId) override;
+    bool withdrawIdentityVerification(const QString &userId,
+                                      const QString &fingerprint,
+                                      quint64 lifecycle, quint64 opId) override;
+    void publishIdentityWarningsForTest(const QVariantMap &event)
+    { Q_EMIT identityWarningsChanged(event); }
+    Q_INVOKABLE void completeIdentityActionForTest(bool ok, const QString &category = {});
+    Q_INVOKABLE void setIdentityActionsCompleteForTest(bool complete)
+    { m_identityActionsComplete = complete; }
+    Q_INVOKABLE void resetIdentityActionsForTest()
+    {
+        m_identityPinCalls = 0;
+        m_identityWithdrawCalls = 0;
+        m_lastIdentityActionOk = true;
+        m_lastIdentityCategory.clear();
+        m_lastIdentityFingerprint.clear();
+        m_lastIdentityAction.clear();
+        m_lastIdentityUserId.clear();
+        m_lastIdentityOpId = 0;
+        m_identityActionsComplete = true;
+    }
+    Q_INVOKABLE int identityPinCallsForTest() const { return m_identityPinCalls; }
+    Q_INVOKABLE int identityWithdrawCallsForTest() const { return m_identityWithdrawCalls; }
+    Q_INVOKABLE QString lastIdentityFingerprintForTest() const { return m_lastIdentityFingerprint; }
+    Q_INVOKABLE quint64 lastIdentityOpIdForTest() const { return m_lastIdentityOpId; }
     void setThreadRepliesInLiveTimeline(bool inLive) override
     { m_threadRepliesInLive = inLive; }
     void setUnthreadedReadReceipts(bool on) override
@@ -506,6 +532,7 @@ private:
     QString m_adoptedUserForTest;
     void seedMockData();
     void seedScreenshotDemoData();
+    void deliverUserClients(quint64 op, const QString &userId);
     bool m_screenshotDemoMode = false;
     bool m_threadRepliesInLive = false;
     bool m_unthreadedReadReceipts = false;
@@ -750,7 +777,16 @@ public:
     quint64 requestHomeserverInfo() override;
     quint64 requestAccountDataListing(const QString &roomId) override;
     quint64 requestUserClients(const QString &userId) override;
+    void setUserClientsResultForTest(const QString &userId,
+                                     const QVariantMap &result)
+    { mockUserClients.insert(userId, result); }
+    void holdUserClientsForTest(const QString &userId)
+    { if (!mockHeldUserClients.contains(userId)) mockHeldUserClients.append(userId); }
+    void releaseUserClientsForTest(const QString &userId);
     QStringList userClientRequests;
+    QHash<QString, QVariantMap> mockUserClients;
+    QStringList mockHeldUserClients;
+    QHash<QString, quint64> mockHeldUserClientOps;
     int eventCacheClears = 0;
     int homeserverInfoRequests = 0;
     QStringList accountDataRequests;
@@ -889,4 +925,13 @@ public:
     QString mockDisplayNameFailReason;
     bool mockDisplayNameFailSilently = false;
     int displayNameWrites = 0;
+    int m_identityPinCalls = 0;
+    int m_identityWithdrawCalls = 0;
+    bool m_identityActionsComplete = true;
+    bool m_lastIdentityActionOk = true;
+    QString m_lastIdentityCategory;
+    QString m_lastIdentityFingerprint;
+    QString m_lastIdentityAction;
+    QString m_lastIdentityUserId;
+    quint64 m_lastIdentityOpId = 0;
 };

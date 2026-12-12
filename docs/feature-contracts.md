@@ -1438,10 +1438,10 @@ delete: the shelf shows only what the saved reference still resolves to.
     every other request is refused (SDK `should_share_key`). Trust is never
     promoted: "verified" is the SDK's own `is_verified()` (local trust or
     cross-signing), and accepting a key verifies nothing.
-  - **Lightning's fallback** (`recover_keys_for_utds`, open room and thread):
-    after a 2 s grace for the two routes above, it fetches what is still
-    undecryptable per session on its 30 s .. 32 min backoff and logs why a
-    fetch failed. The manual Retry stays a bounded diagnostic control.
+  - **Lightning's fallback** (`recover_keys_for_utds`, room, open thread and
+    context view): after a 2 s grace for the two routes above, it fetches what
+    is still undecryptable per session on its 30 s .. 32 min backoff and logs
+    why a fetch failed. The manual Retry stays a bounded diagnostic control.
 - Request VOLUME of those routes. Every decryption attempt that fails for a
   session not yet handled costs up to two requests: one backup GET for that
   session (the SDK spawns these per event with no concurrency bound; it skips
@@ -1475,6 +1475,25 @@ delete: the shelf shows only what the saved reference still resolves to.
 
 These mechanisms cannot guarantee recovery of historical messages whose keys
 were never backed up or shared.
+
+#### Recovery and verification evidence
+
+Element interoperability requires a live run with an Element peer. The
+automated cases below use source inspection and synthetic fixtures.
+
+| Surface | Source | Automated cases (registered) | GUI | Real server / Element |
+|---|---|---|---|---|
+| Room timeline UTD fallback | `recover_keys_for_utds` (`RecoveryScope::Room`) and `download_backup_keys_for_room` in `rust/src/timeline.rs` | `utd_recovery_tests::an_undecryptable_event_fetches_its_key_from_the_backup`, `a_gap_fetched_encrypted_event_keeps_one_utd_row_for_activity`, `a_gap_fetched_utd_row_is_replaced_once_after_the_key_import`, `a_stale_gap_response_adds_no_utd_row`; `timeline::the_fallback_pass_skips_sessions_the_sdk_already_recovered`, `a_recovery_pass_marks_at_most_32_of_33_sessions` | NOT TESTED | PASS for the room hook on 2026-09-15 (`e72d97d`); Element interoperability NOT TESTED |
+| Backup recovery epoch and room retry marks | `apply_backup_recovery_outcome` and `reset_backup_attempts` (`rust/src/lib.rs`, `rust/src/timeline.rs`) | `utd_recovery_tests::a_usable_recovery_frees_every_exhausted_room_but_fetches_only_the_open_one`, `an_old_pass_cannot_poison_a_room_in_the_new_recovery_epoch`, `a_failed_or_keyless_recovery_keeps_every_counter_and_downloads_nothing`, `a_manual_retry_admitted_before_a_reset_fetches_nothing_in_the_new_epoch`, `an_automatic_pass_in_its_grace_cannot_fetch_after_a_recovery_reset`, `a_whole_room_pass_in_backoff_does_not_retry_after_a_reset`; `multiview_tests::backup_epoch_admits_only_the_focused_view_then_focus_admits_the_other_once` | NOT TESTED | NOT TESTED |
+| Open thread timeline | `RecoveryScope::Thread` on the initial snapshot and every diff. `retry_decryption_after_import` retries open thread views. | `retry_decryption_after_import_reaches_the_open_thread` (source structure), `thread_utd_tests::an_undecryptable_thread_reply_in_the_room_timeline_names_its_thread` (SDK timeline projection) | FAIL on `78a1ab00` | FAIL on `78a1ab00`: the open thread did not display the decrypted reply until restart |
+| Context (jump-to-event) view | `RecoveryScope::Context` on the first page and every diff | `timeline::the_context_recovery_gate_checks_the_context_generation`, `a_context_view_recovers_its_undecryptable_rows`, `a_context_view_waits_for_the_recovery_grace_before_fetching`, `closing_a_context_drops_its_pending_pass_and_the_next_one_runs`, `key_arrival_routes_its_sessions_to_the_context_views_room`, `both_decryption_retry_paths_reach_the_context_timeline` | NOT TESTED | NOT TESTED |
+| Verification categories and flow ownership | `rust/src/lib.rs` closed categories and generation/flow checks; `tests/VerificationFlowTest.cpp` | CTest `verification-flow`; `verification_failure_categories::start_errors_map_to_stable_categories`, `cancel_direction_and_code_map_to_stable_categories` | NOT TESTED | NOT TESTED with Element |
+
+The test definitions are in [the Rust bridge](../rust/src/lib.rs),
+[timeline recovery](../rust/src/timeline.rs),
+[multiview](../rust/src/multiview_tests.rs), and
+[`verification-flow`](../tests/VerificationFlowTest.cpp).
+The earlier room-only result is recorded in [live validation](live-validation.md).
 
 **Recovery center.** Settings → Privacy & security shows one section built
 from the separate dimensions the crypto health and bootstrap models already
@@ -3560,12 +3579,131 @@ legacy Megolm sessions — and the settings copy says so.
 
 **RESTART TO APPLY**, said plainly in the UI. matrix-sdk 0.18 exposes no
 runtime setter for either half — `decryption_settings()` is read-only and
-there is no recipient-strategy setter — so the alternative would be
-rebuilding the client, store and timeline registry underneath the user. It is
-a process global read at client-BUILD time for the same reason:
-`build_client` is the one path for password login, OAuth and the auth probe.
+there is no recipient-strategy setter — so a settings change cannot reach a
+client that is already built. The setting is read when a handle is built and
+captured on that handle (`RustSdkMatrixClient::trustSnapshot`,
+`labs::TrustPolicy`), including a background profile's choice across promotion;
+the UI shows configured, effective and pending-reconnect separately.
 
-Live validation: **NOT TESTED**.
+Conformance. "Executed" names a registered test case in this tree that the CI
+run executes; state is claimed per client, never inferred from a setting being
+present.
+
+| Behaviour | State | Implementation | Test evidence |
+|---|---|---|---|
+| Post-login recovery prompt | Supported | `CryptoBootstrapModel::needsRecoveryKey`/`statusMessage`, `qml/HomePane.qml` `homeSecurityCard` | `crypto-bootstrap-model` `verifiedWithoutBackupFallsBackToRecoveryKey`, `unansweredRequestEscalatesToManualRecovery`, `unverifiedIdentityBlocksRequests` (executed) |
+| Cross-signing setup prompt | Client-specific: settings action only, never automatic | `qml/CrossSigningSetupCard.qml`, `SettingsScreen.qml` `backupEnableButton`, `BackupController::runCrossSigning` | `backup-controller` `crossSigningActionsAreAccepted`, `anExistingRecoveryKeyNeedsAnExplicitChoice`; `encryption-prompts-stale-state` `hidingTheCardDisarmsTheResetConfirmation` (executed) |
+| Own-session verification offer | Supported, explicit only | `SettingsScreen.qml` `strictTrustCard.strictTrustVerificationOffer`, `AppController::startOwnVerification` | `privacy-settings-qml` `theStrictTrustVerificationOfferIsExplicitAndCancelable` (executed) |
+| Other-user verification start | Partial: controller and Rust only, no profile entry point in this tree | `AppController::beginUserVerification`/`startUserVerification`, `identities::other_user::start`, `VerificationPanel.qml` DM-side-effect copy | `verification-flow` `outgoingStartNeedsAnExplicitTargetAndKeepsIncomingOtherUser` (executed); cargo `identities::other_user` `absent_dm_creates_one_dm_for_the_intended_user`, `existing_dm_reuses_the_room_and_targets_the_intended_user`, `removed_peer_is_reinvited_before_the_request`, `own_identity_is_refused_without_any_request`, `stale_lifecycle_is_refused_without_any_request` (executed). No QML caller of `beginUserVerification`; `VerificationPanel.qml` can only complete an already-started flow. |
+| Both MSC4153 knobs from one setting | Supported | `labs::TrustPolicy::room_key_recipient_strategy`/`sender_device_trust_requirement`, `build_client` | cargo `strict_trust_off_keeps_the_sdk_defaults`, `strict_trust_on_selects_identity_based_sending_and_cross_signed_or_legacy_receiving` (executed) |
+| Configured vs effective vs pending restart | Supported | `labs::TrustPolicy::report`, `SessionDiagnostics::strictTrust*`, `SettingsScreen.qml` labels | `session-diagnostics` `reportPendingReconnectSeparatesCapturedFromConfigured`, `reportLeavesTrustUnknownWithoutABuiltClient`, `reportKeepsAdoptedBackgroundPolicyAndRedactsIdentifiers` (executed); cargo `strict_trust_setting_changes_after_build_are_pending_not_applied`, `strict_trust_background_profile_overrides_the_setting_and_survives_promotion`, `login_ok_carries_the_built_trust_snapshot`, `a_setting_change_after_build_keeps_the_emitted_snapshot` (executed) |
+| Call media keys under the captured policy | Supported | `RustClient::call_key_recipient_strategy`, `rtc::send_media_key_with` | cargo `call_key_sends_follow_the_handles_captured_trust_strategy` (executed) |
+| UTD cause categories | Supported | `timeline::utd_category`, `RustTimelineIngest`, `MessageDelegate.qml` | `media-placeholder-qml` `senderTrustFailuresHaveTheirOwnCopy` (executed); cargo `every_sdk_utd_cause_keeps_its_actionable_category` (executed) |
+| Local send-policy refusal and action | Supported | `rooms::send_policy_refusal`, `RustTimelineIngest`, `MessageDelegate.qml`, `AppController::openSendPolicyRecovery` | `send-policy-failure-qml` `aRefusedSendNamesItsPolicyCause`, `aSessionPolicyActionStartsVerificationWithoutResending`, `aChangedIdentityActionOpensReviewWithoutResending`, `aStaleAccountCannotOpenTheRecoveryFlow`, `nonPolicyFailuresOfferNoPolicyAction` (executed); cargo `send_refusal_maps_every_typed_policy_variant`, `send_refusal_maps_the_send_queue_wedge_variants`, `send_refusal_timeline_carries_each_typed_category_and_users` (executed) |
+| Room identity-warning stream | Partial: Rust produces it; no Qt consumer or wrapper in this tree | `identities::Registry` (`identity_warnings`), `mx_rust_identity_pin`/`mx_rust_identity_withdraw_verification` | cargo `nonempty_initial_snapshot_reports_each_warning_kind`, `pinned_after_pin_violation_removes_the_warning_without_trust`, `verified_after_verification_violation_removes_the_warning_without_trust`, `every_visible_room_has_its_own_single_subscription`, `close_then_reopen_discards_old_generation_and_queued_events`, `account_change_retires_every_generation`, `warning_entries_carry_the_reviewed_fingerprint`, `pin_acknowledges_only_the_reviewed_identity`, `withdraw_never_runs_a_verification`, `a_changed_identity_is_refused_before_acting` (executed). No C++/QML consumer; the FFI has no wrapper. |
+| Own-device secret request (gossip) | Supported | `install_event_handlers` `ToDeviceSecretSendEvent`, `queue_missing_secret_requests`, `emit_crypto_bootstrap("secret_request")`, `CryptoBootstrapModel` | `crypto-bootstrap-model` `secretRequestAttemptsRefineWaitingState`, `unverifiedIdentityBlocksRequests`, `exhaustedLadderEscalatesExplicitly`, `secretResponseNamesProcessingState` (executed); cargo `secret_request_event_shape_matches_bootstrap_events` (executed) |
+| Room-key request and forwarding | Supported (SDK feature; both halves) | `rust/Cargo.toml` `automatic-room-key-forwarding`, SDK `should_share_key`/`is_any_verified`; see E2EE above | cargo `utd_recovery_tests` `a_failure_asks_our_verified_device_for_the_key`, `no_request_goes_out_without_a_verified_device_of_ours`, `an_undecryptable_event_fetches_its_key_from_the_backup`, `without_a_backup_key_a_failure_fetches_nothing` (executed) |
+| Lifecycle ownership | Supported | `identities::Registry::sync_visible` (one subscription per visible room, abort on last close/account change), `AppController::openSendPolicyRecovery` account check | cargo `every_visible_room_has_its_own_single_subscription`, `reload_retires_the_other_open_room_and_keeps_the_target`, `close_then_reopen_discards_old_generation_and_queued_events`, `account_change_retires_every_generation`, `a_retired_account_receives_no_identity_outcome` (executed); `send-policy-failure-qml` `aStaleAccountCannotOpenTheRecoveryFlow` (executed) |
+
+The identity-warning stream is a warning source, not a trust directory: the
+SDK reports `Pinned` for a departed user, and the module removes the warning
+for `Pinned`/`Verified`/membership removal without promoting trust. Absence of
+a warning is not a verification badge.
+
+Live validation: **NOT TESTED**. A live check must enable strict trust on an
+unverified session and confirm configured/effective/pending, cancel and
+restart, then exercise calls and older untrusted history with a second device;
+verify another user explicitly and confirm the DM/invite side effect; confirm
+pin/withdraw and identity warnings once a UI consumes them; and confirm both
+directions of the key-request/forwarding routes after verification.
+
+### Identity warnings, pin and verification
+
+Room-scoped SDK identity warnings are a review aid, not a trust badge and not
+a trust audit.
+
+**Scope is the visible room.** `sync_identity_views` (`rust/src/lib.rs`) mirrors
+the timeline registry's currently open room views into
+`identities::Registry::sync_visible`; `start_identity_subscription` creates one
+`Room::subscribe_to_identity_status_changes` stream per room. Identical open
+views share the subscription; closing the last view cancels it; a reopen gets a
+fresh generation. No subscription is created for a joined room that is not
+open, and there is no background scan. A key change in a room that is not open
+therefore produces no banner until that room is opened again.
+
+**States.** `IdentityChangeModel` (`src/crypto/IdentityChangeModel.h`) exposes
+Idle, Loading, Ready and Failed per room. A subscription is Loading until the
+SDK's initial snapshot arrives; that snapshot may be empty. Ready-empty means
+"no warning in this snapshot", never "verified", and an update that arrives
+before the initial snapshot is discarded. Failed carries only the allow-listed
+category `room_unavailable` or `subscribe_failed`, never SDK text. Stale
+account lifecycles, view generations and revisions are ignored.
+
+**Only two states warn.** A `PinViolation` or `VerificationViolation` adds a
+warning entry. `Pinned`, `Verified` and membership removal remove that entry;
+they are not rendered as a trust value, and a member who leaves loses the
+banner without becoming verified or pinned. Display-name, avatar and other
+profile edits never become identity warnings
+(`ProfileActivityTest::profileChangesNeverBecomeIdentityWarnings`,
+`ProfileActivityTest::keyResetWarningSurvivesProfileChangesAndDeparture`).
+
+**Pin is acknowledgement, not verification.** `mx_rust_identity_pin` calls the
+SDK's `UserIdentity::pin()`, which records the identity presently shown as
+acceptable and clears its pin violation. It does not verify the peer, must
+never add a "verified" label, and is not a substitute for a verification flow.
+The action carries the reviewed public master-key fingerprint and the account
+lifecycle. The identity is fetched again before the write, and a changed
+fingerprint fails with `invalid` instead of acknowledging a different key. A
+missing identity is `not_found`, a failed lookup `network`, and a failed write
+`storage`; exactly one identity outcome is delivered, and a retired account
+receives none (`identities::tests::pin_acknowledges_only_the_reviewed_identity`,
+`identities::tests::a_changed_identity_is_refused_before_acting`,
+`identities::tests::a_missing_identity_is_reported_not_acknowledged`,
+`identities::tests::a_lookup_failure_is_one_network_outcome`).
+
+**Withdrawal is explicit and confirmed.** `mx_rust_identity_withdraw_verification`
+calls the SDK's `UserIdentity::withdraw_verification()` only after the user
+confirms it. It clears the SDK's local verification for that identity. It does
+not redact messages, re-encrypt history, unshare keys already sent, or assert
+that the peer's devices are compromised. The same fingerprint, lifecycle and
+single-outcome rules apply, and a successful action re-reads SDK facts instead
+of setting a verified flag optimistically
+(`identities::tests::withdraw_never_runs_a_verification`,
+`identities::tests::one_failure_outcome_and_no_second_event`,
+`identities::tests::a_retired_account_receives_no_identity_outcome`).
+
+**Profile facts stay separate.** The profile identity query returns `known`
+plus `verified`, `previously_verified` and `verification_violation` only when
+the SDK has an identity (`rust/src/aboutinfo.rs`;
+`E2eeBridgeTest::userClientTrustFactsSurviveTheBridge`). `known=false` or a
+failed query is Unknown, never "unverified"; these fields neither create nor
+suppress room warnings
+(`aboutinfo::tests::an_absent_identity_is_unknown_not_unverified`).
+
+**Verify is an explicit action.** When the other-user verification surface is
+present it uses the SDK's `request_verification_with_methods` and nothing else.
+The SDK may create a private DM or re-invite a peer who left one, then send the
+request there; the copy must say that before starting. Opening, focusing or
+merely displaying a profile or banner must not start verification, create a DM
+or invite anyone. A profile identity lookup may still query the homeserver,
+as described in `privacy.md`. A successful flow refreshes SDK facts; SAS/QR
+acceptance stays SDK-owned. In this tree the
+warning model and the pin/withdraw FFI exist, but the review banner, People
+badge, profile trust section and explicit other-user Verify action are not yet
+wired, so this paragraph binds that surface rather than claiming its copy is
+already on screen.
+
+Automated coverage: `identity-change-model` (states, stale revisions,
+generations and lifecycles, safe display fields,
+`tests/IdentityChangeModelTest.cpp`), `profile-activity` (profile edits and
+departure; `tests/ProfileActivityTest.cpp`), `e2ee-bridge` (profile identity
+facts; `tests/E2eeBridgeTest.cpp`), and the `identities::tests` Rust cases
+named above.
+
+Live validation: **NOT TESTED**. Still required: a real pin violation and
+verification violation with a peer client, a confirmed withdrawal, and an
+explicit other-user verification that creates or re-invites a DM. No live run
+was performed for this contract.
 
 ### Policy lists (Mjolnir-style moderation)
 

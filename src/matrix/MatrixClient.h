@@ -348,6 +348,27 @@ public:
         closeThread();
     }
     virtual QStringList openRoomViews() const { return m_defaultOpenRoomViews; }
+    // Both re-fetch the identity and compare its public master-key fingerprint
+    // with the reviewed one before any SDK write; a mismatch is refused.
+    virtual bool pinIdentity(const QString &userId, const QString &fingerprint,
+                             quint64 lifecycle, quint64 opId)
+    {
+        Q_UNUSED(userId);
+        Q_UNUSED(fingerprint);
+        Q_UNUSED(lifecycle);
+        Q_UNUSED(opId);
+        return false;
+    }
+    virtual bool withdrawIdentityVerification(const QString &userId,
+                                              const QString &fingerprint,
+                                              quint64 lifecycle, quint64 opId)
+    {
+        Q_UNUSED(userId);
+        Q_UNUSED(fingerprint);
+        Q_UNUSED(lifecycle);
+        Q_UNUSED(opId);
+        return false;
+    }
     virtual void setThreadRepliesInLiveTimeline(bool inLive) { Q_UNUSED(inLive); }
     virtual void setUnthreadedReadReceipts(bool on) { Q_UNUSED(on); }
     // Admits event types the timeline otherwise hides; applies to timelines built afterwards.
@@ -1981,6 +2002,12 @@ Q_SIGNALS:
     // remove an entry and are never a trust value. "ready" with an empty
     // warnings list is the completed initial snapshot.
     void identityWarningsChanged(const QVariantMap &event);
+    // One correlated answer per accepted pin/withdraw. A refused start does not
+    // emit; the caller sees pinIdentity()/withdraw...() return false.
+    void identityActionFinished(quint64 opId, const QString &userId,
+                                const QString &action, bool ok,
+                                const QString &category, bool factsKnown,
+                                bool verified, bool verificationViolation);
 
     void roomNotificationModeChanged(const QString &roomId, int mode,
                                      bool userDefined);

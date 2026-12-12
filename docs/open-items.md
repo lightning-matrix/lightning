@@ -2726,15 +2726,19 @@ ruma models as a TUPLE variant and which therefore lands on `Inconclusive` —
 bounded at 32 minutes and self-correcting once the SDK refreshes the version —
 so the `Forbidden` lever rarely fires on this endpoint.
 
-**KNOWN LIMITATION:** the hook is on the ROOM and THREAD timelines only.
-`retry_decryption_after_import` now also retries the OPEN thread's own
-timeline, so a key imported for the room decrypts that thread's replies
-without a further retry. A thread that is not open when the key arrives still
-decrypts only on its next retry.
+**KNOWN LIMITATION:** the automatic hook runs on the room, open-thread and
+context (jump-to-event) timelines. `retry_decryption_after_import` asks each
+open room and thread timeline for that room, and its context view, to retry.
+A closed view reads the SDK cache on reopening.
 
-**LIVE VALIDATION: PASS** (2026-09-15, on `e72d97d`). What it does NOT cover:
-Element interoperability, recovery across a room switch, and the THREAD
-timeline hook — the room hook is what was exercised.
+**EVIDENCE:** the registered automated cases for room, thread, context and
+backup-epoch recovery are listed under E2EE in `docs/feature-contracts.md`.
+**LIVE VALIDATION: PASS for the room hook only** (2026-09-15, on `e72d97d`).
+On `78a1ab00`, Element and Lightning exchanged encrypted text and media, and
+the room row recovered in place. The open thread failed to display the
+recovered reply until restart (`thread_reply_out_of_view`); the thread retry
+was already present in that build. Context recovery and wrong-session denial
+remain unverified on a live server.
 
 The mechanism this fix closes, recorded when it was still open: A user reported
 undecryptable messages that re-entering the recovery passphrase fixed. An

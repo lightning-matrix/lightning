@@ -46,6 +46,8 @@ Rectangle {
     clip: true
 
     property var roomData: ({})
+    // Hosted by TimelinePane; opens the shared identity-review dialog.
+    property var identityReview: null
     signal closeRequested()
     // Media & Files hands viewing/saving to TimelinePane. Pass the list and the
     // index, never a key alone: the picture may be absent from the loaded
@@ -2113,6 +2115,33 @@ Rectangle {
                                     visible: member.membership === "banned"
                                     tone: "danger"
                                     label: qsTr("Banned")
+                                }
+                                AppButton {
+                                    objectName: "memberIdentityWarningChip"
+                                    readonly property int warningsRevision:
+                                        app.identityChanges.warningsRevision
+                                    readonly property string warningKind:
+                                        warningsRevision >= 0
+                                        && app.roomInfo.roomId.length > 0
+                                        ? app.identityChanges.warningKind(
+                                              app.roomInfo.roomId,
+                                              member.userId || "")
+                                        : ""
+                                    visible: warningKind.length > 0
+                                    size: "sm"
+                                    storm: true
+                                    kind: "secondary"
+                                    text: warningKind === "pin_violation"
+                                        ? qsTr("Identity changed")
+                                        : qsTr("Verification warning")
+                                    Accessible.role: Accessible.Button
+                                    Accessible.name: text
+                                    onClicked: {
+                                        if (root.identityReview)
+                                            root.identityReview.openFor(
+                                                app.roomInfo.roomId,
+                                                member.userId)
+                                    }
                                 }
                             }
                             PlainToolTip {

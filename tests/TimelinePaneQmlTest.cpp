@@ -15912,6 +15912,82 @@ private Q_SLOTS:
         QVERIFY2(!input->hasActiveFocus(),
                  "a focused context grabbed the second pane's composer");
     }
+
+    void identityWarningBannerReactsToTheModel()
+    {
+        AppController controller(AppController::MockBackend);
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock != nullptr);
+        QSignalSpy warningSpy(mock, &MatrixClient::identityWarningsChanged);
+        QVERIFY(!loginAndRoomIdAt(controller, 0).isEmpty());
+        const QString roomId = QStringLiteral("!general:mock.local");
+        controller.setCurrentRoomId(roomId);
+        QVERIFY(mock->openRoomView(roomId));
+
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        connect(&engine, &QQmlEngine::warnings, this,
+                [&warnings](const QList<QQmlError> &errors) {
+                    for (const auto &e : errors) warnings << e.toString();
+                });
+        engine.rootContext()->setContextProperty("app", &controller);
+        QSignalSpy createdSpy(&engine, &QQmlApplicationEngine::objectCreated);
+        engine.loadFromModule(QStringLiteral("MatrixClient"),
+                              QStringLiteral("TimelinePane"));
+        if (createdSpy.isEmpty())
+            QVERIFY(createdSpy.wait(kSignalTimeoutMs));
+        auto *root = qobject_cast<QQuickItem *>(
+            createdSpy.at(0).at(0).value<QObject *>());
+        QVERIFY(root != nullptr);
+
+        QQuickWindow window;
+        window.resize(1200, 700);
+        root->setParentItem(window.contentItem());
+        root->setWidth(window.width());
+        root->setHeight(window.height());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+        QVariantMap base;
+        for (int attempt = 0; attempt < 200 && base.isEmpty(); ++attempt) {
+            for (const QList<QVariant> &args : warningSpy) {
+                const QVariantMap candidate = args.at(0).toMap();
+                if (candidate.value(QStringLiteral("room_id")).toString()
+                        == roomId
+                    && candidate.value(QStringLiteral("lifecycle"))
+                           .toULongLong() > 0) {
+                    base = candidate;
+                }
+            }
+            if (base.isEmpty())
+                QTest::qWait(20);
+        }
+        QVERIFY(!base.isEmpty());
+
+        auto *banner = root->findChild<QQuickItem *>(
+            QStringLiteral("identityWarningBanner"));
+        QVERIFY(banner != nullptr);
+        QVERIFY(!banner->isVisible());
+
+        QVariantMap entry;
+        entry.insert(QStringLiteral("user_id"),
+                     QStringLiteral("@bob:mock.local"));
+        entry.insert(QStringLiteral("kind"), QStringLiteral("pin_violation"));
+        entry.insert(QStringLiteral("fingerprint"), QStringLiteral("FP-BOB"));
+        QVariantMap event = base;
+        event.insert(QStringLiteral("revision"),
+                     qulonglong(base.value(QStringLiteral("revision"))
+                                    .toULongLong() + 1));
+        event.insert(QStringLiteral("warnings"), QVariantList{entry});
+        event.insert(QStringLiteral("added"), QVariantList{entry});
+        event.insert(QStringLiteral("state"), QStringLiteral("ready"));
+        event.insert(QStringLiteral("complete"), true);
+        mock->publishIdentityWarningsForTest(event);
+
+        QTRY_VERIFY_WITH_TIMEOUT(banner->isVisible(), kSignalTimeoutMs);
+        QCOMPARE(banner->property("warningCount").toInt(), 1);
+        QCOMPARE(realWarnings(warnings), QStringList{});
+    }
 };
 
 int main(int argc, char *argv[])

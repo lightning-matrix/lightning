@@ -1602,6 +1602,7 @@ set(APP_QML_FILES
     qml/PresenceDot.qml
     qml/VerificationPanel.qml
     qml/VerificationDialog.qml
+    qml/IdentityReviewDialog.qml
     qml/UiaPromptDialog.qml
     qml/ChangePasswordSection.qml
     qml/EmailAddressesSection.qml
@@ -7318,6 +7319,21 @@ if(BUILD_TESTING)
         Qt6::Core Qt6::Gui Qt6::Qml Qt6::Test)
     add_test(NAME identity-change-model COMMAND identity-change-model-test)
 
+    # Identity review dialog: real offscreen component, only real warning
+    # kinds, reviewed fingerprint on each action, explicit verify, withdrawal
+    # confirmation, stale-revision refusal and accessible labels.
+    qt_add_executable(identity-review-qml-test
+        tests/IdentityReviewQmlTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(identity-review-qml-test)
+    target_compile_definitions(identity-review-qml-test PRIVATE
+        LIGHTNING_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(identity-review-qml-test PRIVATE Qt6::Test)
+    add_test(NAME identity-review-qml COMMAND identity-review-qml-test)
+    set_tests_properties(identity-review-qml PROPERTIES ENVIRONMENT
+        "QT_QPA_PLATFORM=offscreen;DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/lightning-no-daemon")
+
     # "This device can never decrypt" policy: the tri-state latch (Unknown is
     # neither fault nor clearance) and the /keys/query re-check rate limit.
     qt_add_executable(own-device-key-watch-test
@@ -7379,6 +7395,18 @@ if(BUILD_TESTING)
     target_include_directories(message-rail-collision-test PRIVATE src)
     add_test(NAME message-rail-collision COMMAND message-rail-collision-test)
     set_tests_properties(message-rail-collision PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # A locally refused send names its policy cause and routes to session
+    # verification or identity review without resending the failed echo.
+    qt_add_executable(send-policy-failure-qml-test
+        tests/SendPolicyFailureQmlTest.cpp
+    )
+    lightning_configure_qml_test(send-policy-failure-qml-test)
+    target_include_directories(send-policy-failure-qml-test PRIVATE src)
+    add_test(NAME send-policy-failure-qml
+        COMMAND send-policy-failure-qml-test)
+    set_tests_properties(send-policy-failure-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Avatars, reactions and read receipts in Show / On hover / Hide, and
