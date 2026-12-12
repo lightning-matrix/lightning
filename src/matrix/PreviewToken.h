@@ -124,7 +124,66 @@ inline QString stateSentence(QStringView sentence, QString actor, QString target
         return t(QT_TRANSLATE_NOOP("EventPreview", "Membership for %1 changed.")).arg(target);
     if (sentence == QLatin1String("unsupported_event"))
         return t(QT_TRANSLATE_NOOP("EventPreview", "Unsupported event (%1)")).arg(target);
+    if (sentence == QLatin1String("room_background_changed"))
+        return t(QT_TRANSLATE_NOOP("EventPreview", "%1 changed the room background.")).arg(actor);
+    if (sentence == QLatin1String("room_background_removed"))
+        return t(QT_TRANSLATE_NOOP("EventPreview", "%1 removed the room background.")).arg(actor);
+    if (sentence == QLatin1String("sticker_pack_removed"))
+        return t(QT_TRANSLATE_NOOP("EventPreview", "%1 removed the sticker pack.")).arg(actor);
+    if (sentence == QLatin1String("sticker_pack_changed"))
+        return t(QT_TRANSLATE_NOOP("EventPreview", "%1 updated the sticker pack.")).arg(actor);
+    if (sentence == QLatin1String("sticker_pack_updated"))
+        return t(QT_TRANSLATE_NOOP("EventPreview", "%1 updated the sticker pack %2."))
+            .arg(actor, target);
     return {};
+}
+
+// A repeated run of the same custom state event: the sentence carries the
+// count instead of being repeated in the room-updates group.
+inline QString stateSentenceCounted(QStringView sentence, QString actor,
+                                    QString target, int count, bool isolate = true)
+{
+    if (count <= 1)
+        return stateSentence(sentence, actor, target, isolate);
+    if (isolate) {
+        const auto wrap = [](QString &name) {
+            if (!name.isEmpty())
+                name = QChar(0x2068) + name + QChar(0x2069);
+        };
+        wrap(actor);
+        wrap(target);
+    }
+    const auto plural = [count](const char *source, const QString &one,
+                                const QString &many) {
+        const QString raw = QCoreApplication::translate("EventPreview", source,
+                                                        nullptr, count);
+        if (raw == QString::fromLatin1(source).replace(QLatin1String("%n"),
+                                                       QString::number(count))) {
+            QString english = count == 1 ? one : many;
+            return english.replace(QLatin1String("%n"), QString::number(count));
+        }
+        return raw;
+    };
+    if (sentence == QLatin1String("room_background_changed"))
+        return plural(QT_TRANSLATE_N_NOOP("EventPreview",
+                                          "%1 changed the room background %n time(s)."),
+                      QStringLiteral("%1 changed the room background %n time."),
+                      QStringLiteral("%1 changed the room background %n times."))
+            .arg(actor);
+    if (sentence == QLatin1String("room_background_removed"))
+        return plural(QT_TRANSLATE_N_NOOP("EventPreview",
+                                          "%1 removed the room background %n time(s)."),
+                      QStringLiteral("%1 removed the room background %n time."),
+                      QStringLiteral("%1 removed the room background %n times."))
+            .arg(actor);
+    if (sentence == QLatin1String("sticker_pack_updated"))
+        return plural(QT_TRANSLATE_N_NOOP(
+                          "EventPreview",
+                          "%1 updated the sticker pack %2 %n time(s)."),
+                      QStringLiteral("%1 updated the sticker pack %2 %n time."),
+                      QStringLiteral("%1 updated the sticker pack %2 %n times."))
+            .arg(actor, target);
+    return stateSentence(sentence, actor, target, false);
 }
 
 inline const QSet<QString> &stateSentenceNames()
@@ -136,6 +195,11 @@ inline const QSet<QString> &stateSentenceNames()
         QStringLiteral("encryption_enabled"), QStringLiteral("room_upgraded"),
         QStringLiteral("call_started"), QStringLiteral("video_call_started"),
         QStringLiteral("policy_rule_updated"), QStringLiteral("settings_updated"),
+        QStringLiteral("room_background_changed"),
+        QStringLiteral("room_background_removed"),
+        QStringLiteral("sticker_pack_updated"),
+        QStringLiteral("sticker_pack_removed"),
+        QStringLiteral("sticker_pack_changed"),
         QStringLiteral("space_parent_removed"), QStringLiteral("policy_rule_removed"),
         QStringLiteral("member_joined"), QStringLiteral("member_left"),
         QStringLiteral("member_invited"), QStringLiteral("invitation_accepted"),

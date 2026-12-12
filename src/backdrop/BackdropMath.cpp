@@ -424,22 +424,22 @@ Resolved resolve(const QString &roomId, const ResolveInput &in)
         out.record = in.personalRoom;
         return out;
     }
-    const bool shared = in.showShared && !in.roomHidden;
-    if (shared && !in.sharedRoom.isEmpty()) {
+    const auto visible = [&in](const QString &scope) {
+        return in.showShared && (!in.roomHidden || in.ownScopes.contains(scope));
+    };
+    if (visible(roomId) && !in.sharedRoom.isEmpty()) {
         out.source = QStringLiteral("room");
         out.scopeId = roomId;
         out.record = in.sharedRoom;
         return out;
     }
-    if (shared) {
-        for (const auto &space : in.sharedSpaces) {
-            if (space.second.isEmpty())
-                continue;
-            out.source = QStringLiteral("space");
-            out.scopeId = space.first;
-            out.record = space.second;
-            return out;
-        }
+    for (const auto &space : in.sharedSpaces) {
+        if (space.second.isEmpty() || !visible(space.first))
+            continue;
+        out.source = QStringLiteral("space");
+        out.scopeId = space.first;
+        out.record = space.second;
+        return out;
     }
     if (!in.personalDefault.isEmpty()) {
         out.source = QStringLiteral("personal-default");

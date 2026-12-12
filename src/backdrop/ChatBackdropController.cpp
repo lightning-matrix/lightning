@@ -320,6 +320,8 @@ void ChatBackdropController::setClient(MatrixClient *client)
     if (m_client) {
         connect(m_client, &MatrixClient::roomBackgroundReceived, this,
                 &ChatBackdropController::handleReceived);
+        connect(m_client, &MatrixClient::roomBackgroundAbsent, this,
+                &ChatBackdropController::handleAbsent);
         connect(m_client, &MatrixClient::roomBackgroundSet, this,
                 &ChatBackdropController::handleSet);
         connect(m_client, &MatrixClient::roomBackgroundChanged, this,
@@ -497,8 +499,14 @@ QVariantMap ChatBackdropController::backdropFor(const QString &roomId) const
                         .contains(roomId);
     in.showShared = showShared();
     in.sharedRoom = m_shared.value(roomId).content;
-    for (const QString &space : spaceChainFor(roomId))
-        in.sharedSpaces.append(qMakePair(space, m_shared.value(space).content));
+    if (m_shared.value(roomId).mine)
+        in.ownScopes.append(roomId);
+    for (const QString &space : spaceChainFor(roomId)) {
+        const Shared shared = m_shared.value(space);
+        in.sharedSpaces.append(qMakePair(space, shared.content));
+        if (shared.mine)
+            in.ownScopes.append(space);
+    }
 
     const backdrop::Resolved resolved = backdrop::resolve(roomId, in);
     const bool shared = resolved.source == QLatin1String("room")
@@ -620,24 +628,61 @@ void ChatBackdropController::handleReceived(quint64 opId, const QString &roomId,
     }
     m_inFlight.erase(it);
 
+    QVariantMap wire = content;
+    const QString sender = wire.take(QStringLiteral("sender")).toString();
     Shared next;
-    const bool has = content.value(QStringLiteral("url")).toString()
+    const bool has = wire.value(QStringLiteral("url")).toString()
                          .startsWith(QLatin1String("mxc://"));
     if (has)
-        next.content = contentFromWire(content);
+        next.content = contentFromWire(wire);
+    next.senderKnown = has && !sender.isEmpty();
+    next.mine = has && next.senderKnown && m_client
+                && sender == m_client->currentUserId();
     qCInfo(lcBackdrop) << "shared read op=" << opId << "scope=" << scopeTag(roomId)
                        << "background=" << has << "can_set=" << canSet
                        << "newer_schema=" << unsupportedVersion;
     next.canSet = canSet;
     next.unsupported = unsupportedVersion;
     next.known = true;
+    next.confirmedAbsent = false;
     const Shared previous = m_shared.value(roomId);
     m_shared.insert(roomId, next);
     if (m_rereadAfterAnswer.remove(roomId))
         refreshScope(roomId);
     if (previous.known && previous.content == next.content
         && previous.canSet == next.canSet
-        && previous.unsupported == next.unsupported)
+        && previous.unsupported == next.unsupported
+        && previous.mine == next.mine
+        && previous.senderKnown == next.senderKnown
+        && previous.confirmedAbsent == next.confirmedAbsent)
+        return;
+    bump();
+}
+
+void ChatBackdropController::handleAbsent(quint64 opId, const QString &roomId,
+                                          bool canSet)
+{
+    const auto it = m_inFlight.constFind(opId);
+    if (it == m_inFlight.constEnd() || it.value() != roomId) {
+        qCDebug(lcBackdrop) << "shared absent answer dropped op=" << opId
+                            << "scope=" << scopeTag(roomId);
+        return;
+    }
+    m_inFlight.erase(it);
+    const Shared previous = m_shared.value(roomId);
+    Shared next;
+    next.canSet = canSet;
+    next.known = true;
+    next.confirmedAbsent = true;
+    m_shared.insert(roomId, next);
+    if (m_rereadAfterAnswer.remove(roomId))
+        refreshScope(roomId);
+    if (previous.known && previous.content.isEmpty()
+        && previous.canSet == next.canSet
+        && previous.unsupported == next.unsupported
+        && previous.mine == next.mine
+        && previous.senderKnown == next.senderKnown
+        && previous.confirmedAbsent == next.confirmedAbsent)
         return;
     bump();
 }
@@ -672,8 +717,11 @@ void ChatBackdropController::handleSet(quint64 opId, const QString &roomId,
                            .startsWith(QLatin1String("mxc://"))
                        ? contentFromWire(content)
                        : QVariantMap();
+    next.mine = !next.content.isEmpty();
+    next.senderKnown = next.mine;
     next.unsupported = false;
     next.known = true;
+    next.confirmedAbsent = next.content.isEmpty();
     m_shared.insert(roomId, next);
     if (m_prepared)
         discardPrepared();
@@ -795,9 +843,47 @@ QVariantMap ChatBackdropController::sharedFor(const QString &scopeId) const
     return m_shared.value(scopeId).content;
 }
 
+QVariantMap ChatBackdropController::sharedResolvedFor(const QString &roomId) const
+{
+    QVariantMap out;
+    out.insert(QStringLiteral("source"), QStringLiteral("none"));
+    out.insert(QStringLiteral("scopeId"), QString());
+    out.insert(QStringLiteral("record"), QVariantMap());
+    if (roomId.isEmpty())
+        return out;
+
+    backdrop::ResolveInput in;
+    in.roomHidden = roomHidden(roomId);
+    in.showShared = showShared();
+    in.sharedRoom = m_shared.value(roomId).content;
+    if (m_shared.value(roomId).mine)
+        in.ownScopes.append(roomId);
+    for (const QString &space : spaceChainFor(roomId)) {
+        const Shared shared = m_shared.value(space);
+        in.sharedSpaces.append(qMakePair(space, shared.content));
+        if (shared.mine)
+            in.ownScopes.append(space);
+    }
+    const backdrop::Resolved resolved = backdrop::resolve(roomId, in);
+    out.insert(QStringLiteral("source"), resolved.source);
+    out.insert(QStringLiteral("scopeId"), resolved.scopeId);
+    out.insert(QStringLiteral("record"), resolved.record);
+    return out;
+}
+
 bool ChatBackdropController::canSetShared(const QString &scopeId) const
 {
     return m_shared.value(scopeId).canSet;
+}
+
+bool ChatBackdropController::sharedMine(const QString &scopeId) const
+{
+    return m_shared.value(scopeId).mine;
+}
+
+bool ChatBackdropController::sharedSenderKnown(const QString &scopeId) const
+{
+    return m_shared.value(scopeId).senderKnown;
 }
 
 bool ChatBackdropController::sharedUnsupported(const QString &scopeId) const
@@ -884,7 +970,16 @@ void ChatBackdropController::setShared(const QString &scopeId,
             content.insert(QStringLiteral("color"),
                            m_prepared->stats.dominant.name(QColor::HexRgb).toUpper());
     } else {
-        const QVariantMap current = m_shared.value(scopeId).content;
+        const Shared own = m_shared.value(scopeId);
+        if (own.content.isEmpty() || own.unsupported) {
+            qCWarning(lcBackdrop) << "shared write op=" << opId << "scope="
+                                  << scopeTag(scopeId)
+                                  << "stage=prepare result=fail category=no_picture"
+                                  << "unsupported=" << own.unsupported;
+            setLastError(QStringLiteral("no_picture"));
+            return;
+        }
+        const QVariantMap current = own.content;
         const QString url = current.value(QStringLiteral("url")).toString();
         if (!url.startsWith(QLatin1String("mxc://"))) {
             qCWarning(lcBackdrop) << "shared write op=" << opId << "scope="
@@ -914,6 +1009,21 @@ void ChatBackdropController::clearShared(const QString &scopeId)
 {
     if (!sharedAvailable() || scopeId.isEmpty() || m_pendingWrite != 0)
         return;
+    const Shared own = m_shared.value(scopeId);
+    const QVariantMap resolved = sharedResolvedFor(scopeId);
+    const bool ownRecord = !own.content.isEmpty();
+    const bool inherits =
+        resolved.value(QStringLiteral("source")).toString() == QLatin1String("space");
+    if (own.unsupported
+        || (!ownRecord && !(own.confirmedAbsent && !inherits))) {
+        qCWarning(lcBackdrop) << "shared clear scope=" << scopeTag(scopeId)
+                              << "result=refused own_record=" << ownRecord
+                              << "absent=" << own.confirmedAbsent
+                              << "inherited=" << inherits
+                              << "unsupported=" << own.unsupported;
+        setLastError(QStringLiteral("no_picture"));
+        return;
+    }
     setLastError(QString());
     m_pendingWrite = m_nextOpId++;
     m_pendingWriteScope = scopeId;

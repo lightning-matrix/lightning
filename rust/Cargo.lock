@@ -2688,6 +2688,7 @@ dependencies = [
  "tokio-tungstenite",
  "tracing-subscriber",
  "url",
+ "wiremock",
 ]
 
 [[package]]

@@ -250,11 +250,35 @@ pub(crate) fn compose_content(requested: &Value, url: &str) -> Option<Value> {
     }
 }
 
-fn answer_fields(parsed: &Parsed) -> (Value, i64) {
+fn answer_fields(parsed: &Parsed, sender: &str) -> (Value, i64) {
     match parsed {
-        Parsed::Background(content) => (content.clone(), 0),
+        Parsed::Background(content) => {
+            let mut content = content.clone();
+            if let Value::Object(map) = &mut content {
+                map.insert("sender".into(), json!(sender));
+            }
+            (content, 0)
+        }
         Parsed::UnsupportedVersion(version) => (Value::Null, *version),
         Parsed::None => (Value::Null, 0),
+    }
+}
+
+/// The member who sent a background state event, or "" when it is absent.
+fn sender_of(event: &Value) -> String {
+    event
+        .get("sender")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// A content-only answer carries no sender; keep the sender from stored state.
+fn keep_stored_sender(response: String, stored: &str) -> String {
+    if response.is_empty() {
+        stored.to_owned()
+    } else {
+        response
     }
 }
 
@@ -273,11 +297,12 @@ pub(crate) fn fetch_room_background(
         let config = RequestConfig::new()
             .disable_retry()
             .timeout(BACKGROUND_REQUEST_TIMEOUT);
-        let request = get_state_event_for_key::v3::Request::new(
+        let mut request = get_state_event_for_key::v3::Request::new(
             room.room_id().to_owned(),
             StateEventType::from(ROOM_BACKGROUND_EVENT),
             String::new(),
         );
+        request.format = get_state_event_for_key::v3::StateEventFormat::Event;
         let stored = room
             .get_state_event(StateEventType::from(ROOM_BACKGROUND_EVENT), "")
             .await
@@ -288,29 +313,43 @@ pub(crate) fn fetch_room_background(
                     RawAnySyncOrStrippedState::Sync(ev) => ev.json().get().to_owned(),
                     RawAnySyncOrStrippedState::Stripped(ev) => ev.json().get().to_owned(),
                 };
-                serde_json::from_str::<Value>(&json).ok().map(|v| parse_content(&v))
+                serde_json::from_str::<Value>(&json)
+                    .ok()
+                    .map(|v| (parse_content(&v), sender_of(&v)))
             });
         let room_key = room.room_id().to_string();
-        let parsed = if stored.is_none()
+        let (parsed, sender, absent) = if stored.is_none()
             && crate::optprobe::state_known_absent(&client, &room_key, ROOM_BACKGROUND_EVENT)
         {
-            Parsed::None
+            (Parsed::None, String::new(), true)
         } else {
             crate::optprobe::state_pace(&client).await;
             match client.send(request).with_request_config(config).await {
                 Ok(response) => {
                     crate::optprobe::state_forget(&client, &room_key, ROOM_BACKGROUND_EVENT);
+                    let stored_sender = stored
+                        .as_ref()
+                        .map(|(_, sender)| sender.as_str())
+                        .unwrap_or_default();
                     serde_json::from_str::<Value>(response.event_or_content.get())
-                        .map(|v| parse_content(&v))
-                        .unwrap_or(Parsed::None)
+                        .map(|v| {
+                            (
+                                parse_content(&v),
+                                keep_stored_sender(sender_of(&v), stored_sender),
+                                false,
+                            )
+                        })
+                        .unwrap_or((Parsed::None, String::new(), false))
                 }
                 Err(err) => {
                     let text = err.to_string().to_ascii_lowercase();
                     if text.contains("m_not_found") || text.contains("404") {
                         crate::optprobe::state_mark_absent(&client, &room_key, ROOM_BACKGROUND_EVENT);
-                        Parsed::None
+                        (Parsed::None, String::new(), true)
                     } else {
-                        stored.unwrap_or(Parsed::None)
+                        stored
+                            .map(|(parsed, sender)| (parsed, sender, false))
+                            .unwrap_or((Parsed::None, String::new(), false))
                     }
                 }
             }
@@ -329,7 +368,7 @@ pub(crate) fn fetch_room_background(
         if !timelines.lifecycle_current(lifecycle) {
             return;
         }
-        let (content, newer_version) = answer_fields(&parsed);
+        let (content, newer_version) = answer_fields(&parsed, &sender);
         enqueue(
             &events,
             json!({
@@ -341,6 +380,7 @@ pub(crate) fn fetch_room_background(
                 "can_set": can_set,
                 "unsupported_version": newer_version > 0,
                 "schema_version": newer_version,
+                "absent": absent,
             }),
         );
     });
@@ -571,15 +611,46 @@ mod tests {
             parse_content(&json!({"version": 2, "url": "mxc://example.org/abc"})),
             Parsed::UnsupportedVersion(2)
         );
-        let (content, newer) =
-            answer_fields(&parse_content(&json!({"version": 3, "url": "mxc://e.org/a"})));
+        let (content, newer) = answer_fields(
+            &parse_content(&json!({"version": 3, "url": "mxc://e.org/a"})),
+            "@a:e.org",
+        );
         assert!(content.is_null());
         assert_eq!(newer, 3);
-        let (_, none) = answer_fields(&parse_content(&json!({"url": "mxc://e.org/a"})));
+        let (_, none) = answer_fields(&parse_content(&json!({"url": "mxc://e.org/a"})), "");
         assert_eq!(none, 0);
         assert_eq!(parse_content(&json!({"version": 0, "url": "mxc://e.org/a"})), Parsed::None);
         assert_eq!(parse_content(&json!({"version": "1", "url": "mxc://e.org/a"})), Parsed::None);
         assert_eq!(parse_content(&json!({"version": 1.5, "url": "mxc://e.org/a"})), Parsed::None);
+    }
+
+    #[test]
+    fn the_answer_names_who_set_the_picture() {
+        let event = json!({
+            "type": ROOM_BACKGROUND_EVENT,
+            "sender": "@me:example.org",
+            "content": {"url": "mxc://example.org/abc"},
+        });
+        let (content, _) = answer_fields(&parse_content(&event), &sender_of(&event));
+        assert_eq!(content["sender"], "@me:example.org");
+        assert_eq!(content["url"], "mxc://example.org/abc");
+        let unsigned = json!({
+            "type": ROOM_BACKGROUND_EVENT,
+            "content": {"url": "mxc://example.org/abc"},
+        });
+        assert_eq!(sender_of(&unsigned), "");
+    }
+
+    #[test]
+    fn a_content_only_response_keeps_the_stored_sender() {
+        assert_eq!(
+            keep_stored_sender(String::new(), "@me:example.org"),
+            "@me:example.org"
+        );
+        assert_eq!(
+            keep_stored_sender("@new:example.org".to_owned(), "@old:example.org"),
+            "@new:example.org"
+        );
     }
 
     #[test]
@@ -671,6 +742,127 @@ mod tests {
         let expected = change_payload(room.as_str());
         assert_eq!(queued, vec![expected.clone(), expected], "{queued:?}");
         assert_eq!(queued[0].as_object().map(|o| o.len()), Some(2));
+    }
+
+    fn wait_for_room_background(bridge: &crate::RustClient) -> Value {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            let event = {
+                let mut queue = bridge.events.lock().expect("events");
+                let index = queue.iter().position(|line| {
+                    serde_json::from_str::<Value>(line)
+                        .map(|value| value["type"] == "room_background")
+                        .unwrap_or(false)
+                });
+                index.map(|index| {
+                    let line = queue.remove(index).expect("queued event");
+                    serde_json::from_str::<Value>(&line).expect("event json")
+                })
+            };
+            if let Some(event) = event {
+                return event;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "fetch_room_background queued no answer"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    async fn background_client(
+        server: &matrix_sdk::test_utils::mocks::MatrixMockServer,
+        room: &matrix_sdk::ruma::RoomId,
+        stored: Option<Value>,
+    ) -> matrix_sdk::Client {
+        use matrix_sdk::ruma::api::client::sync::sync_events::v5;
+        use matrix_sdk::ruma::serde::Raw;
+        use matrix_sdk_base::RequestedRequiredStates;
+
+        let client = server.client_builder().build().await;
+        let mut response = v5::Response::new("pos-1".to_owned());
+        let mut entry = v5::response::Room::default();
+        if let Some(stored) = stored {
+            entry.required_state = vec![Raw::from_json_string(stored.to_string())
+                .expect("stored state")];
+        }
+        response.rooms.insert(room.to_owned(), entry);
+        client
+            .process_sliding_sync_test_helper(&response, &RequestedRequiredStates::default())
+            .await
+            .expect("sync processed");
+        client
+    }
+
+    #[test]
+    fn a_content_only_background_response_keeps_the_stored_sender() {
+        use matrix_sdk::test_utils::mocks::MatrixMockServer;
+        use wiremock::{
+            Mock, ResponseTemplate,
+            matchers::{method, path_regex},
+        };
+
+        let bridge = crate::RustClient::new(std::path::PathBuf::new()).expect("bridge");
+        let room = matrix_sdk::ruma::room_id!("!bg:localhost");
+        bridge.runtime.block_on(async {
+            let server = MatrixMockServer::new().await;
+            let stored = json!({
+                "type": ROOM_BACKGROUND_EVENT,
+                "state_key": "",
+                "event_id": "$stored",
+                "sender": "@old:localhost",
+                "origin_server_ts": 1,
+                "content": { "version": 1, "url": "mxc://example.org/stored" }
+            });
+            let client = background_client(&server, room, Some(stored)).await;
+            Mock::given(method("GET"))
+                .and(path_regex(
+                    r".*/rooms/.*/state/org\.lightning_matrix\.room\.background/?$",
+                ))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "version": 1,
+                    "url": "mxc://example.org/new"
+                })))
+                .mount(server.server())
+                .await;
+            *bridge.client.lock().expect("client slot") = Some(client);
+            fetch_room_background(&bridge, 1, room.to_string()).expect("fetch accepted");
+        });
+        let event = wait_for_room_background(&bridge);
+        assert_eq!(event["content"]["url"], "mxc://example.org/new");
+        assert_eq!(event["content"]["sender"], "@old:localhost");
+        assert_eq!(event["absent"], false);
+    }
+
+    #[test]
+    fn an_absent_background_read_carries_the_absent_flag() {
+        use matrix_sdk::test_utils::mocks::MatrixMockServer;
+        use wiremock::{
+            Mock, ResponseTemplate,
+            matchers::{method, path_regex},
+        };
+
+        let bridge = crate::RustClient::new(std::path::PathBuf::new()).expect("bridge");
+        let room = matrix_sdk::ruma::room_id!("!bg-absent:localhost");
+        bridge.runtime.block_on(async {
+            let server = MatrixMockServer::new().await;
+            let client = background_client(&server, room, None).await;
+            Mock::given(method("GET"))
+                .and(path_regex(
+                    r".*/rooms/.*/state/org\.lightning_matrix\.room\.background/?$",
+                ))
+                .respond_with(ResponseTemplate::new(404).set_body_json(json!({
+                    "errcode": "M_NOT_FOUND",
+                    "error": "Not found"
+                })))
+                .mount(server.server())
+                .await;
+            *bridge.client.lock().expect("client slot") = Some(client);
+            fetch_room_background(&bridge, 2, room.to_string()).expect("fetch accepted");
+        });
+        let event = wait_for_room_background(&bridge);
+        assert_eq!(event["absent"], true);
+        assert!(event["content"].is_null());
     }
 
     #[test]

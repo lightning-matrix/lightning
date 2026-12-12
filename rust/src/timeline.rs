@@ -6756,8 +6756,34 @@ pub(crate) fn state_sentence(kind: &str) -> &'static str {
         "m.call" => "call_started",
         "m.call.video" => "video_call_started",
         kind if is_policy_rule_type(kind) => "policy_rule_updated",
+        kind if kind == crate::backdrop::ROOM_BACKGROUND_EVENT => "room_background_changed",
+        kind if kind == crate::stickers::ROOM_EMOTES
+            || kind == crate::stickers::STABLE_ROOM_PACK =>
+        {
+            "sticker_pack_updated"
+        }
         _ => "settings_updated",
     }
+}
+
+fn room_background_sentence(content: &serde_json::Value) -> &'static str {
+    let has_picture = content
+        .get("url")
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(crate::backdrop::is_usable_url);
+    if has_picture {
+        "room_background_changed"
+    } else {
+        "room_background_removed"
+    }
+}
+
+fn event_content(event: &EventTimelineItem) -> serde_json::Value {
+    event
+        .original_json()
+        .and_then(|raw| raw.deserialize_as::<serde_json::Value>().ok())
+        .and_then(|value| value.get("content").cloned())
+        .unwrap_or(serde_json::Value::Null)
 }
 
 fn membership_sentence(change: Option<matrix_sdk_ui::timeline::MembershipChange>) -> &'static str {
@@ -6789,6 +6815,13 @@ fn state_sentence_english(sentence: &str, actor: &str, target: &str) -> String {
         "call_started" => format!("{actor} started a call."),
         "video_call_started" => format!("{actor} started a video call."),
         "policy_rule_updated" => format!("{actor} updated a moderation rule."),
+        "room_background_changed" => format!("{actor} changed the room background."),
+        "room_background_removed" => format!("{actor} removed the room background."),
+        "sticker_pack_updated" => {
+            format!("{actor} updated the sticker pack {target}.")
+        }
+        "sticker_pack_removed" => format!("{actor} removed the sticker pack."),
+        "sticker_pack_changed" => format!("{actor} updated the sticker pack."),
         "space_parent_removed" => format!("{actor} removed this room from a space."),
         "policy_rule_removed" => format!("{actor} removed a moderation rule."),
         "member_joined" => format!("{target} joined the room."),
@@ -7297,10 +7330,33 @@ fn event_item_to_json(
         TimelineItemContent::OtherState(state) => {
             let kind = state.content().event_type().to_string();
             let actor = event.sender().to_string();
+            let content = event_content(event);
+            let (sentence, target) =
+                if kind == crate::backdrop::ROOM_BACKGROUND_EVENT {
+                    (room_background_sentence(&content), String::new())
+                } else if kind == crate::stickers::ROOM_EMOTES
+                    || kind == crate::stickers::STABLE_ROOM_PACK
+                {
+                    let name = crate::stickers::pack_state_name(&content);
+                    if !name.is_empty() {
+                        ("sticker_pack_updated", name)
+                    } else if content.as_object().is_some_and(|object| {
+                        !object.contains_key("images") && !object.contains_key("pack")
+                    }) {
+                        ("sticker_pack_removed", String::new())
+                    } else {
+                        ("sticker_pack_changed", String::new())
+                    }
+                } else {
+                    (state_sentence(&kind), String::new())
+                };
             out["msgtype"] = "state".into();
-            out["state_kind"] = kind.clone().into();
-            out["state_sentence"] = state_sentence(&kind).into();
-            out["body"] = state_row_text(&kind, &actor).into();
+            out["state_kind"] = kind.into();
+            out["state_sentence"] = sentence.into();
+            if !target.is_empty() {
+                out["state_target"] = target.clone().into();
+            }
+            out["body"] = state_sentence_english(sentence, &actor, &target).into();
         }
         TimelineItemContent::FailedToParseMessageLike { .. } => {
             out["msgtype"] = "unsupported".into();
@@ -9132,7 +9188,7 @@ mod tests {
     use super::{
         backup_attempt_allowed, backup_attempt_backoff, failed_state_parse_body,
         failed_state_sentence, find_img_tag, membership_sentence, state_sentence,
-        state_sentence_english,
+        state_sentence_english, room_background_sentence,
         is_rtc_membership_event, raw_displayed_formatted_body,
         sessions_by_room_from_import, state_row_text, substitute_emoticons,
         attachment_config, parse_reply_target, TimelineRegistry, MAX_BACKUP_ATTEMPTS,
@@ -10226,6 +10282,9 @@ mod tests {
             ("org.example.custom", "settings_updated"),
             ("m.policy.rule.userx", "settings_updated"),
             ("m.room.name.extra", "settings_updated"),
+            ("org.lightning_matrix.room.background", "room_background_changed"),
+            ("im.ponies.room_emotes", "sticker_pack_updated"),
+            ("m.room.image_pack", "sticker_pack_updated"),
         ] {
             assert_eq!(state_sentence(kind), sentence, "{kind}");
         }
@@ -10238,6 +10297,38 @@ mod tests {
             Some("policy_rule_removed")
         );
         assert_eq!(failed_state_sentence("m.space.parent", "invalid type"), None);
+    }
+
+    #[test]
+    fn lightning_custom_state_has_its_own_words() {
+        assert_eq!(
+            room_background_sentence(&serde_json::json!({"url": "mxc://example.org/a"})),
+            "room_background_changed"
+        );
+        assert_eq!(
+            room_background_sentence(&serde_json::json!({})),
+            "room_background_removed"
+        );
+        assert_eq!(
+            state_sentence_english("room_background_changed", "@a:b.c", ""),
+            "@a:b.c changed the room background."
+        );
+        assert_eq!(
+            state_sentence_english("room_background_removed", "@a:b.c", ""),
+            "@a:b.c removed the room background."
+        );
+        assert_eq!(
+            state_sentence_english("sticker_pack_updated", "@a:b.c", "Cats"),
+            "@a:b.c updated the sticker pack Cats."
+        );
+        assert_eq!(
+            state_sentence_english("sticker_pack_removed", "@a:b.c", ""),
+            "@a:b.c removed the sticker pack."
+        );
+        assert_eq!(
+            state_sentence_english("sticker_pack_changed", "@a:b.c", ""),
+            "@a:b.c updated the sticker pack."
+        );
     }
 
     #[test]
@@ -12981,6 +13072,38 @@ mod hidden_event_tests {
             "redacts": id, "content": { "redacts": id } });
         event["unsigned"] = unsigned;
         event
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_nameless_pack_removal_does_not_end_in_an_empty_pack_name() {
+        let mut pack = wire(
+            "$pack:hidden.example",
+            "im.ponies.room_emotes",
+            json!({}),
+        );
+        pack["state_key"] = json!("");
+        let mut changed = wire(
+            "$packchanged:hidden.example",
+            "im.ponies.room_emotes",
+            json!({ "images": { "x": {} }, "pack": {} }),
+        );
+        changed["state_key"] = json!("");
+        let (_timeline, rows) = live_timeline_of(vec![pack, changed], true).await;
+        let row = |id: &str| {
+            rows.iter()
+                .find(|(row_id, _)| row_id == id)
+                .map(|(_, row)| row.clone())
+                .unwrap_or_else(|| panic!("{id} has no row: {rows:?}"))
+        };
+        let removed = row("$pack:hidden.example");
+        assert_eq!(removed["state_sentence"], "sticker_pack_removed");
+        assert_eq!(removed["body"], "@bob:hidden.example removed the sticker pack.");
+        assert!(!removed["body"].as_str().unwrap_or_default().contains("sticker pack ."));
+        let updated = row("$packchanged:hidden.example");
+        assert_eq!(updated["state_sentence"], "sticker_pack_changed");
+        assert_eq!(updated["body"], "@bob:hidden.example updated the sticker pack.");
+        assert!(!updated["body"].as_str().unwrap_or_default()
+            .contains("removed the sticker pack"));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -15632,12 +15632,18 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
         return true;
     }
     if (type == QLatin1String("room_background")) {
+        const quint64 opId = static_cast<quint64>(
+            event.value(QStringLiteral("op_id")).toDouble(0));
+        const QString roomId = event.value(QStringLiteral("room_id")).toString();
+        const bool canSet = event.value(QStringLiteral("can_set")).toBool(false);
+        if (event.value(QStringLiteral("absent")).toBool(false)) {
+            Q_EMIT roomBackgroundAbsent(opId, roomId, canSet);
+            return true;
+        }
         Q_EMIT roomBackgroundReceived(
-            static_cast<quint64>(
-                event.value(QStringLiteral("op_id")).toDouble(0)),
-            event.value(QStringLiteral("room_id")).toString(),
+            opId, roomId,
             event.value(QStringLiteral("content")).toObject().toVariantMap(),
-            event.value(QStringLiteral("can_set")).toBool(false),
+            canSet,
             event.value(QStringLiteral("unsupported_version")).toBool(false));
         return true;
     }
