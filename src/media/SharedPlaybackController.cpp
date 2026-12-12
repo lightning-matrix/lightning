@@ -82,6 +82,12 @@ QString SharedPlaybackController::pendingNonce() const
     return m_outstanding ? m_outstanding->nonce : QString();
 }
 
+QString SharedPlaybackController::controllerUserId() const
+{
+    const Control *winner = winningControl();
+    return winner ? winner->stamp.sender : QString();
+}
+
 qint64 SharedPlaybackController::now() const
 {
     return m_clock ? m_clock() : steadyNowMs();
@@ -202,6 +208,7 @@ void SharedPlaybackController::clearSession()
     m_lastRequestAt = -1;
     m_bootstrapAttempts = 0;
     m_outstanding.reset();
+    const bool hadController = winningControl() != nullptr;
     m_controls.clear();
     m_seen.clear();
     m_seenOrder.clear();
@@ -224,6 +231,8 @@ void SharedPlaybackController::clearSession()
     m_syncClock = SharedPlaybackClock();
     if (m_timer)
         m_timer->stop();
+    if (hadController)
+        Q_EMIT controllerChanged();
 }
 
 quint64 SharedPlaybackController::join(const QString &roomId,
@@ -277,6 +286,7 @@ quint64 SharedPlaybackController::join(const QString &roomId,
     m_lastRequestAt = -1;
     m_bootstrapAttempts = 0;
     m_outstanding.reset();
+    const bool hadController = winningControl() != nullptr;
     m_controls.clear();
     m_seen.clear();
     m_seenOrder.clear();
@@ -295,6 +305,8 @@ quint64 SharedPlaybackController::join(const QString &roomId,
     m_syncClock = SharedPlaybackClock();
     m_syncClock.setDurationMs(qint64(m_maxDurationMs));
     startTimer();
+    if (hadController)
+        Q_EMIT controllerChanged();
     Q_EMIT sessionChanged();
     Q_EMIT consentChanged();
     Q_EMIT leaseChanged();
@@ -1057,6 +1069,7 @@ void SharedPlaybackController::applyControl(const Stamp &stamp,
     }
     if (!changed)
         return;
+    Q_EMIT controllerChanged();
 
     clearLease();
     clearChallenges();
