@@ -1192,6 +1192,8 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     bindStoreUnlock();
     connect(m_storeUnlock.get(), &StoreUnlockController::stateChanged, this,
             [this] { refreshStoreProtectionState(); });
+    connect(m_storeMigration.get(), &StoreProtectionController::stateChanged, this,
+            [this] { refreshStoreProtectionState(); });
     refreshStoreProtectionState();
     m_roomExport = std::make_unique<RoomExportController>(this);
     m_offlinePacks = std::make_unique<OfflinePackController>(this);

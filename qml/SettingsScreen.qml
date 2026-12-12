@@ -33,10 +33,6 @@ Item {
             return qsTr("Partly protected")
         if (state === "protected_with_plaintext_copy")
             return qsTr("Protected, old copy remains")
-        if (state === "protected_with_plaintext_copy")
-            return qsTr("The encrypted copy is in use, but the old unprotected "
-                        + "copy is still on this device. Remove it from "
-                        + "Protect storage to finish.")
         if (state === "locked")
             return qsTr("Locked")
         if (state === "needs_inspection")
@@ -56,6 +52,10 @@ Item {
         if (state === "partial")
             return qsTr("Some of this account's local stores are protected "
                         + "and some are not.")
+        if (state === "protected_with_plaintext_copy")
+            return qsTr("The encrypted copy is in use, but the old unprotected "
+                        + "copy is still on this device. Remove it from "
+                        + "Protect storage to finish.")
         if (state === "locked")
             return qsTr("This account's protected local storage is locked. "
                         + "It is not missing and nothing was changed. "

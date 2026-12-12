@@ -7,8 +7,8 @@
 #include <memory>
 
 // Drives one existing-account store migration to completion asynchronously.
-// Completions carry the controller token; a stale token (account switch or
-// a newer operation) is dropped instead of reporting into the new account.
+// Completions carry the controller token plus the account scope captured at
+// start; a stale scope clears busy without reporting into the new account.
 class StoreMigrationBackend
 {
 public:
@@ -59,11 +59,15 @@ public:
     ~StoreProtectionController() override;
 
     void setBackend(std::unique_ptr<StoreMigrationBackend> backend);
-    // Binds to one account session and its recorded Rust store root. A
-    // different account or generation retires any in-flight operation.
+    // Binds to one account session and its recorded Rust store root. The
+    // in-flight token survives a switch so its completion can clear busy.
     void setAccount(const QString &userId, quint64 generation, const QString &storeRootDir);
     QString accountId() const { return m_accountId; }
     quint64 generation() const { return m_generation; }
+    void setFreeSpaceProviderForTest(std::function<qint64(const QString &path)> provider)
+    {
+        m_freeSpaceProvider = std::move(provider);
+    }
 
     bool available() const;
     bool busy() const { return m_op != 0; }
@@ -85,15 +89,29 @@ signals:
     void stateChanged();
 
 private:
+    enum class OpKind { None, Start, Cancel, Cleanup };
+
     void readJournal();
-    void complete(quint64 token, bool ok, const QString &blocker);
+    void scheduleSizeScan();
+    void ensureRequiredBytes();
+    quint64 beginOp(OpKind kind);
+    void complete(quint64 token, bool ok, const QString &blocker,
+                  const QString &accountId, quint64 generation, const QString &storeRootDir);
+    QString sanitizedBlocker(const QString &blocker) const;
 
     QString m_accountId;
     quint64 m_generation = 0;
     QString m_storeRootDir;
     std::unique_ptr<StoreMigrationBackend> m_backend;
+    std::function<qint64(const QString &path)> m_freeSpaceProvider;
     quint64 m_nextToken = 0;
     quint64 m_op = 0;
+    OpKind m_opKind = OpKind::None;
+    QString m_opAccountId;
+    quint64 m_opGeneration = 0;
+    QString m_opStoreRootDir;
+    quint64 m_scanSeq = 0;
+    bool m_sizeReady = false;
     QString m_phase = QStringLiteral("none");
     QString m_blocker;
     bool m_residualPlaintextCopy = false;

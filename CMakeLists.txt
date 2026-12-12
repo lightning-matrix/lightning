@@ -2968,7 +2968,7 @@ if(BUILD_TESTING)
     )
     target_include_directories(store-protection-migration-test PRIVATE src)
     target_link_libraries(store-protection-migration-test
-        PRIVATE Qt6::Core Qt6::Test)
+        PRIVATE Qt6::Core Qt6::Test Qt6::Concurrent)
     add_test(NAME store-protection-migration COMMAND store-protection-migration-test)
     set_tests_properties(store-protection-migration PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

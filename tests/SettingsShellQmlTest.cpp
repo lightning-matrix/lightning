@@ -6598,6 +6598,9 @@ private slots:
         const Case cases[] = {
             { "unprotected", "unprotected", "Not protected",
               "existing account is unchanged" },
+            { "protected_with_plaintext_copy", "protected_with_plaintext_copy",
+              "Protected, old copy remains",
+              "old unprotected copy is still on this device" },
             { "partial", "partial", "Partly protected", "some are not" },
             { "locked", "locked", "Locked", "you do not need to sign in again" },
             { "needs_inspection", "needs_inspection", "Storage needs inspection",

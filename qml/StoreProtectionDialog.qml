@@ -18,6 +18,19 @@ AppDialog {
 
     readonly property string phase: migration !== null ? migration.phase : "none"
     readonly property bool busy: migration !== null && migration.busy
+    readonly property bool storeLocked: typeof app !== "undefined" && app
+                                        && app.storeUnlock && app.storeUnlock.available
+                                        && !app.storeUnlock.unlocked
+                                        && app.storeUnlock.vaultExists
+
+    onOpened: if (migration) migration.refresh()
+
+    Timer {
+        interval: 1000
+        running: root.visible && root.migration !== null
+        repeat: true
+        onTriggered: if (root.migration) root.migration.refresh()
+    }
 
     function phaseText() {
         switch (phase) {
@@ -27,7 +40,35 @@ AppDialog {
         case "activated": return qsTr("Encrypted storage is active.")
         case "cleanup_pending": return qsTr("Encrypted storage is active; cleanup is pending.")
         case "complete": return qsTr("Protected. The old plaintext copy is gone.")
+        case "needs_inspection":
+            return qsTr("This account's local storage needs inspection "
+                        + "before migration can continue.")
         default: return qsTr("This account is not protected yet.")
+        }
+    }
+
+    function blockerText() {
+        switch (migration !== null ? migration.blocker : "") {
+        case "driver_unavailable":
+            return qsTr("Protecting storage is not available for this account yet.")
+        case "already_activated":
+            return qsTr("The encrypted copy is already in use, so it cannot be cancelled. "
+                        + "Removing the old copy is still available.")
+        case "nothing_to_cancel":
+            return qsTr("There is no migration in progress to cancel.")
+        case "nothing_to_clean_up":
+            return qsTr("There is no old copy left to remove.")
+        case "disk_full":
+            return qsTr("Not enough free space to make the encrypted copy. "
+                        + "Free up space, then try again.")
+        case "wrong_passphrase":
+            return qsTr("The passphrase did not unlock this account. Try again.")
+        case "needs_inspection":
+            return qsTr("This account's local storage needs inspection "
+                        + "before migration can continue.")
+        default:
+            return qsTr("Protecting storage could not continue. "
+                        + "This account is unchanged; try again later.")
         }
     }
 
@@ -81,7 +122,7 @@ AppDialog {
             color: AppTheme.stormDanger
             font.pixelSize: AppTheme.settingsHintSize
             visible: root.migration !== null && root.migration.blocker.length > 0
-            text: root.migration !== null ? root.migration.blocker : ""
+            text: root.blockerText()
             Accessible.name: text
         }
         Label {
@@ -91,10 +132,7 @@ AppDialog {
             textFormat: Text.PlainText
             color: AppTheme.stormTextMuted
             font.pixelSize: AppTheme.settingsHintSize
-            visible: root.migration !== null
-                     && (typeof app !== "undefined" && app && app.storeUnlock
-                         && app.storeUnlock.available && !app.storeUnlock.unlocked
-                         && app.storeUnlock.vaultExists)
+            visible: root.storeLocked
             text: qsTr("Unlock with your passphrase first, then protect storage. "
                        + "You do not need to sign in again.")
             Accessible.name: text
@@ -110,7 +148,7 @@ AppDialog {
                 kind: "primary"
                 visible: root.phase === "none" || root.phase === "planned"
                 enabled: root.migration !== null && root.migration.available
-                         && !root.busy
+                         && !root.busy && !root.storeLocked
                 text: qsTr("Protect storage")
                 Accessible.name: text
                 onClicked: if (root.migration) root.migration.startMigration()
@@ -119,7 +157,7 @@ AppDialog {
                 objectName: "storeMigrationCancelButton"
                 storm: true
                 visible: root.migration !== null && root.migration.canCancel
-                enabled: !root.busy
+                enabled: root.migration !== null && root.migration.available
                 text: qsTr("Cancel migration")
                 Accessible.name: text
                 onClicked: if (root.migration) root.migration.cancelMigration()
@@ -129,7 +167,8 @@ AppDialog {
                 storm: true
                 kind: "primary"
                 visible: root.migration !== null && root.migration.canCleanup
-                enabled: !root.busy
+                enabled: root.migration !== null && root.migration.available
+                         && !root.busy
                 text: qsTr("Remove the old unprotected copy…")
                 Accessible.name: text
                 onClicked: if (root.migration) root.migration.finishCleanup()
