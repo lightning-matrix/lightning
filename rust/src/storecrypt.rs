@@ -198,15 +198,28 @@ pub(crate) fn valid_account_id(id: &str) -> bool {
 }
 
 pub(crate) fn valid_generation(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= MAX_GENERATION_BYTES
-        && name != "."
-        && name != ".."
-        && !name.contains('/')
-        && !name.contains('\\')
-        && name
+    if name.is_empty()
+        || name.len() > MAX_GENERATION_BYTES
+        || name == "."
+        || name == ".."
+        || name.ends_with('.')
+        || name.contains('/')
+        || name.contains('\\')
+        || !name
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    {
+        return false;
+    }
+    let stem = name.split('.').next().unwrap_or(name);
+    let upper = stem.to_ascii_uppercase();
+    if matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL") {
+        return false;
+    }
+    let bytes = upper.as_bytes();
+    !(bytes.len() == 4
+        && (bytes.starts_with(b"COM") || bytes.starts_with(b"LPT"))
+        && (b'1'..=b'9').contains(&bytes[3]))
 }
 
 pub(crate) fn valid_key_id(key_id: &str) -> bool {
