@@ -90,6 +90,13 @@ public:
         return lastOp;
     }
 
+    quint64 ackRecoveryKey(const QString &keyId) override
+    {
+        Q_UNUSED(keyId);
+        lastOp = ++op;
+        return lastOp;
+    }
+
     quint64 requestBackupProgress() override
     {
         ++progressRequests;
@@ -646,8 +653,11 @@ private Q_SLOTS:
                  QStringLiteral("known"));
         QCOMPARE(row.value(QString::fromLatin1(kActionId)).toString(),
                  QStringLiteral("openBackupSetup"));
-        QVERIFY(row.value(QString::fromLatin1(kExplanation)).toString()
-                    .contains(QStringLiteral("interrupted")));
+        const QString explanation =
+            row.value(QString::fromLatin1(kExplanation)).toString();
+        QVERIFY(explanation.contains(QStringLiteral("interrupted")));
+        QVERIFY(!explanation.contains(QStringLiteral("never given")));
+        QVERIFY(!explanation.contains(QStringLiteral("could be shown")));
         QVERIFY(!issueIds(f.model).contains(
             QStringLiteral("keyNotAcknowledged")));
     }
@@ -698,7 +708,7 @@ private Q_SLOTS:
             QStringLiteral("keyNotAcknowledged")));
     }
 
-    void successfulSetupKeepsTheWarningUntilTheKeyIsSaved()
+    void successfulRetryKeepsTheWarningUntilTheKeyIsAcknowledged()
     {
         Fixture f;
         f.apply(readySnapshot());
@@ -709,29 +719,51 @@ private Q_SLOTS:
             QStringLiteral("keyNotAcknowledged")));
 
         f.backup.runAction(QStringLiteral("enable"));
-        f.client.finishKeySetup(QStringLiteral("NEW-RECOVERY-KEY"));
-        QVERIFY(issueIds(f.model).contains(QStringLiteral("keyNotAcknowledged")));
-        f.model.refresh();
-        f.deliverProgress(QStringLiteral("enabled"), QStringLiteral("done"),
-                          10, 10);
-        QCOMPARE(f.backup.recoveryKey(), QStringLiteral("NEW-RECOVERY-KEY"));
         QVERIFY(issueIds(f.model).contains(
             QStringLiteral("keyNotAcknowledged")));
-
-        f.backup.acknowledgeSavedRecoveryKey();
-        QVERIFY(f.backup.recoveryKey().isEmpty());
-        QCOMPARE(f.client.savedKeyAcknowledgements, 1);
-        QVERIFY(!issueIds(f.model).contains(QStringLiteral("keyNotAcknowledged")));
+        Q_EMIT f.client.backupActionFinished(
+            f.client.lastOp, QStringLiteral("enable"), true,
+            QStringLiteral("NEW-RECOVERY-KEY"), QString(),
+            QStringLiteral("key-id-1"));
         f.model.refresh();
         f.deliverProgress(QStringLiteral("enabled"), QStringLiteral("done"),
                           10, 10);
 
-        QVERIFY(!issueIds(f.model).contains(QStringLiteral("setupIncomplete")));
-        QVERIFY(!issueIds(f.model).contains(
+        QVERIFY(issueIds(f.model).contains(
             QStringLiteral("keyNotAcknowledged")));
+        QVERIFY(!issueIds(f.model).contains(QStringLiteral("setupIncomplete")));
         QVERIFY(!issueIds(f.model).contains(
             QStringLiteral("setupStateUnknown")));
         QVERIFY(issueIds(f.model).contains(QStringLiteral("backupUsable")));
+
+        f.backup.acknowledgeSavedRecoveryKey();
+        Q_EMIT f.client.backupActionFinished(
+            f.client.lastOp, QStringLiteral("ack_recovery_key"), true,
+            QString(), QStringLiteral("saved"));
+        QVERIFY(!issueIds(f.model).contains(
+            QStringLiteral("keyNotAcknowledged")));
+    }
+
+    void acknowledgedKeyKeepsTheWarningWhenAttemptStillNeedsReconciliation()
+    {
+        Fixture f;
+        f.apply(readySnapshot());
+        Q_EMIT f.client.backupActionFinished(
+            0, QStringLiteral("enable"), false, QString(),
+            QStringLiteral("setup_interrupted"));
+        f.backup.runAction(QStringLiteral("enable"));
+        Q_EMIT f.client.backupActionFinished(
+            f.client.lastOp, QStringLiteral("enable"), true,
+            QStringLiteral("NEW-RECOVERY-KEY"), QString(),
+            QStringLiteral("key-id-1"));
+
+        f.backup.acknowledgeSavedRecoveryKey();
+        Q_EMIT f.client.backupActionFinished(
+            f.client.lastOp, QStringLiteral("ack_recovery_key"), true,
+            QString(), QStringLiteral("reconcile_required"));
+
+        QVERIFY(issueIds(f.model).contains(
+            QStringLiteral("keyNotAcknowledged")));
     }
 
     void aFreshlyDisplayedKeyAppearsImmediatelyAndWhenRefreshed()
