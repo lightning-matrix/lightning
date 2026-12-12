@@ -117,6 +117,14 @@ spell_selftest_status=$?
 set -e
 assert_spell_selftest AppImage dist/appimage-spell-selftest.txt "$spell_selftest_status" bundled
 
+# Local AI runtimes arrive with PKG-AI-06; warn-only until that lane lands.
+set +e
+( cd /tmp && timeout 180s env QT_QPA_PLATFORM=offscreen "$ROOT/$app" --ai-status ) \
+    > dist/appimage-ai-status.txt 2>&1
+ai_status_status=$?
+set -e
+ai_status_check AppImage dist/appimage-ai-status.txt "$ai_status_status" warn "whisper,tesseract,llama"
+
 # Payload audit on the extracted squashfs.
 audit=$(mktemp -d)
 desktop_home=$(mktemp -d)

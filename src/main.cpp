@@ -26,6 +26,7 @@
 #include <QtMultimedia/private/qplatformmediaintegration_p.h>
 #endif
 #include <functional>
+#include <memory>
 #include <QQuickItem>
 #include "app/FontManager.h"
 #include "app/StorageController.h"
@@ -1852,6 +1853,7 @@ const QStringList kAiStatusEngines = {
     QStringLiteral("bergamot"), QStringLiteral("llama"),
 };
 
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
 QString aiStatusVersion(const QString &version)
 {
     QString cleaned;
@@ -1866,6 +1868,7 @@ QString aiStatusVersion(const QString &version)
     }
     return cleaned.isEmpty() ? QStringLiteral("unknown") : cleaned;
 }
+#endif
 
 } // namespace
 
@@ -1880,29 +1883,29 @@ int printAiStatus()
 
     for (const QString &id : kAiStatusEngines) {
         const bool pathFound = registry.engine(id).has_value();
-        EngineInfo answer;
+        auto answer = std::make_shared<EngineInfo>();
         if (pathFound) {
-            bool done = false;
+            auto done = std::make_shared<bool>(false);
             registry.ensureHello(id,
-                                 [&answer, &done](const EngineInfo &info) {
-                                     answer = info;
-                                     done = true;
+                                 [answer, done](const EngineInfo &info) {
+                                     *answer = info;
+                                     *done = true;
                                  });
             QElapsedTimer waited;
             waited.start();
-            while (!done && waited.elapsed() < 20000) {
+            while (!*done && waited.elapsed() < 20000) {
                 QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
             }
-            if (!done)
-                answer = EngineInfo{};
+            if (!*done)
+                *answer = EngineInfo{};
         }
-        if (pathFound && answer.verified) {
+        if (pathFound && answer->verified) {
             QStringList caps;
-            for (const Capability capability : answer.capabilities)
+            for (const Capability capability : answer->capabilities)
                 caps << capabilityId(capability);
             out << "engine=" << id
                 << " installed=yes path-found=yes version="
-                << aiStatusVersion(answer.version)
+                << aiStatusVersion(answer->version)
                 << " capabilities="
                 << (caps.isEmpty() ? QStringLiteral("none")
                                    : caps.join(QLatin1Char(',')))
