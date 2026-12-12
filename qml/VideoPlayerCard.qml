@@ -71,7 +71,7 @@ FocusScope {
         case "server_error": case "rate_limited": case "request_failure":
         case "unrecognized":
             return "network"
-        case "not_found":
+        case "not_found": case "bad_request": // Synapse answers a missing mxc with 400, not 404
             return "unavailable"
         case "too_large":
             return "too_large"
