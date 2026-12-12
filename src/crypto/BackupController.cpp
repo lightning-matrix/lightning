@@ -535,6 +535,8 @@ void BackupController::showReconciliation(const QString &category)
     }
     Q_EMIT stateChanged();
     Q_EMIT cryptoHealthStale();
+    if (m_client)
+        m_client->acknowledgeInterruptedSetup();
 }
 
 QString BackupController::recoveryFailureText(const QString &category,
@@ -626,7 +628,6 @@ void BackupController::runAction(const QString &action)
     m_errorCategory.clear();
     m_notice.clear();
     m_reconciliationInNotice = false;
-    setSetupInterrupted(false);
     clearAuth();
     const quint64 opId = m_client->backupAction(action);
     if (opId == 0) {
@@ -662,7 +663,6 @@ void BackupController::runCrossSigning(const QString &action,
     m_errorCategory.clear();
     m_notice.clear();
     m_reconciliationInNotice = false;
-    setSetupInterrupted(false);
     clearAuth();
     const quint64 opId = m_client->crossSigningAction(
         action, haveKey ? currentRecoveryKey : QString(), replaceRecoveryKey);

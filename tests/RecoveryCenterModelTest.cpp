@@ -1253,6 +1253,7 @@ private Q_SLOTS:
         QCOMPARE(upload.value(QStringLiteral("observedAt")).toDateTime(),
                  acceptedAt);
 
+        f.client.enterSession(QStringLiteral("bob:example.org"));
         f.model.setAccountUserId(QStringLiteral("bob:example.org"));
         f.backup.requestProgress();
         f.deliverProgress(QStringLiteral("enabled"), QStringLiteral("done"),
@@ -1477,6 +1478,7 @@ private Q_SLOTS:
         QVERIFY(readinessState(afterSwitch, uploadKey)
                 != QStringLiteral("some"));
 
+        f.client.enterSession(QStringLiteral("carol:example.org"));
         f.model.setAccountUserId(QStringLiteral("carol:example.org"));
         f.apply(readySnapshot());
         f.model.refresh();
