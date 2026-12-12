@@ -594,7 +594,7 @@ pub(crate) trait RepublishBackend: Send + Sync {
     ) -> RepublishRoomState;
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum RepublishRoomState {
     /// The room could not be resolved, so no state was computed.
     Unavailable,
