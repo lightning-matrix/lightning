@@ -123,6 +123,7 @@
 #include "app/PinnedMessagesController.h"
 #include "app/SavedMessagesController.h"
 #include "app/RemindersController.h"
+#include "app/MessageExpiryController.h"
 #include "app/FollowUpController.h"
 #include "app/MeetingNotesController.h"
 #include "app/RoomKnowledgeController.h"
@@ -459,6 +460,7 @@ class AppController : public QObject
                    NOTIFY focusedPaneChanged)
     Q_PROPERTY(SavedMessagesController* savedMessages READ savedMessages CONSTANT)
     Q_PROPERTY(RemindersController* reminders READ reminders CONSTANT)
+    Q_PROPERTY(MessageExpiryController* messageExpiry READ messageExpiry CONSTANT)
     Q_PROPERTY(FollowUpController* followUps READ followUps CONSTANT)
     Q_PROPERTY(MeetingNotesController* meetingNotes READ meetingNotes CONSTANT)
     Q_PROPERTY(RoomKnowledgeController* roomKnowledge READ roomKnowledge CONSTANT)
@@ -836,6 +838,8 @@ public:
     PinnedMessagesController *pinned() const { return focusedPane()->pinned(); }
     SavedMessagesController *savedMessages() const { return m_savedMessages.get(); }
     RemindersController *reminders() const { return m_reminders.get(); }
+    MessageExpiryController *messageExpiry() const
+    { return m_messageExpiry.get(); }
     FollowUpController *followUps() const { return m_followUps.get(); }
     MeetingNotesController *meetingNotes() const { return m_meetingNotes.get(); }
     RoomKnowledgeController *roomKnowledge() const
@@ -1875,6 +1879,7 @@ private:
     void noteRtcSessionForRing(const QString &roomId);
     std::unique_ptr<SavedMessagesController> m_savedMessages;
     std::unique_ptr<RemindersController> m_reminders;
+    std::unique_ptr<MessageExpiryController> m_messageExpiry;
     std::unique_ptr<FollowUpController> m_followUps;
     std::unique_ptr<MeetingNotesController> m_meetingNotes;
     std::unique_ptr<RoomKnowledgeController> m_roomKnowledge;

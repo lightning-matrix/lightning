@@ -665,6 +665,8 @@ set(APP_SOURCES
     src/app/RemindersController.cpp
     src/app/MessageExpiryPolicy.h
     src/app/MessageExpiryPolicy.cpp
+    src/app/MessageExpiryController.h
+    src/app/MessageExpiryController.cpp
     src/app/FollowUpController.h
     src/app/FollowUpController.cpp
     src/app/DocumentController.h
@@ -5286,6 +5288,31 @@ if(BUILD_TESTING)
     target_link_libraries(message-expiry-store-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME message-expiry-store COMMAND message-expiry-store-test)
     set_tests_properties(message-expiry-store PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # Remove later: bounded execution with an injected clock and fake backend.
+    qt_add_executable(message-expiry-controller-test
+        tests/MessageExpiryControllerTest.cpp
+        src/app/MessageExpiryController.h
+        src/app/MessageExpiryController.cpp
+        src/app/MessageExpiryPolicy.h
+        src/app/MessageExpiryPolicy.cpp
+        src/storage/MessageExpiryStore.h
+        src/storage/MessageExpiryStore.cpp
+        src/storage/AppDataPaths.h
+        src/storage/AppDataPaths.cpp
+        src/storage/PortableMode.h
+        src/storage/PortableMode.cpp
+        src/matrix/MatrixClient.h
+        src/matrix/MatrixClient.cpp
+        src/accounts/SessionScheduler.h
+        src/accounts/SessionScheduler.cpp
+    )
+    target_include_directories(message-expiry-controller-test PRIVATE src)
+    target_link_libraries(message-expiry-controller-test PRIVATE
+        Qt6::Core Qt6::Test)
+    add_test(NAME message-expiry-controller COMMAND message-expiry-controller-test)
+    set_tests_properties(message-expiry-controller PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     qt_add_executable(room-knowledge-controller-test

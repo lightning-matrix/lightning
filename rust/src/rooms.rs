@@ -10362,6 +10362,14 @@ mod rel_s04 {
         serde_json::to_string(a).ok() == serde_json::to_string(b).ok()
     }
 
+    // ruma 0.34's MediaSource has no PartialEq; its URI is the identity.
+    fn media_url(source: &MediaSource) -> String {
+        match source {
+            MediaSource::Plain(uri) => uri.to_string(),
+            MediaSource::Encrypted(file) => file.url.to_string(),
+        }
+    }
+
     async fn queued_attachment(
         client: &matrix_sdk::Client,
         room: &RoomId,
@@ -10392,6 +10400,8 @@ mod rel_s04 {
         (echo.transaction_id.clone(), image.source.clone(), thumbnail)
     }
 
+    /// A real send-queue attachment (file plus thumbnail) is pinned by the SDK
+    /// and must survive the normal clear and a restart; an evictable row must not.
     #[tokio::test(flavor = "multi_thread")]
     async fn clear_kept_media_preserves_queued_attachment_and_thumbnail() {
         let store = Store::new("rel-s04-pin");
@@ -10480,6 +10490,10 @@ mod rel_s04 {
         assert_eq!(after_txn, transaction_id, "the send-queue transaction changed");
         assert!(same_source(&after_file, &file), "the attachment was re-keyed");
         assert!(same_source(&after_thumbnail, &thumbnail), "the thumbnail was re-keyed");
+        assert_eq!(media_url(&after_file), media_url(&file),
+                   "the attachment was re-keyed");
+        assert_eq!(media_url(&after_thumbnail), media_url(&thumbnail),
+                   "the thumbnail was re-keyed");
         assert_eq!(
             store_bytes(&client, &after_file).await.as_deref(),
             Some(&b"queued attachment bytes"[..]),
