@@ -125,6 +125,8 @@ CopyOutcome copyIntoFile(const AttachmentArtifactJob &job,
             if (chunk)
                 chunk(chunkBytes.size());
         }
+        if (cancelled && cancelled())
+            out.abandoned = true;
         if (!out.abandoned && out.category.isEmpty() && fileSource
             && !input->read(1).isEmpty()) {
             out.category = QStringLiteral("source-changed");
@@ -348,10 +350,17 @@ void AttachmentArtifactStore::enqueueJob(const QString &id, quint64 revision,
     job.expectedSize = expectedSize;
     job.generation = generation;
     m_liveTasks.insert(job.serial, id);
-    if (!m_permits) {
-        QMetaObject::invokeMethod(m_worker, [worker = m_worker, job] {
+    const auto dispatch = [this, job](lightning::WorkPermits::Permit permit) {
+        m_permitRequests.remove(job.serial);
+        auto held = permit
+            ? std::make_shared<lightning::WorkPermits::Permit>(std::move(permit))
+            : nullptr;
+        QMetaObject::invokeMethod(m_worker, [worker = m_worker, job, held] {
             worker->copy(job);
         });
+    };
+    if (!m_permits) {
+        dispatch({});
         return;
     }
     const quint64 requestId = m_permits->request(
@@ -369,13 +378,23 @@ void AttachmentArtifactStore::enqueueJob(const QString &id, quint64 revision,
             });
         });
     if (requestId != 0 && !m_jobPermits.contains(job.serial))
-        m_permitRequests.insert(job.serial, requestId);
+        m_permitRequests.insert(job.serial, {m_permits, requestId});
 }
 
 void AttachmentArtifactStore::setWorkPermits(
     std::shared_ptr<lightning::WorkPermits> permits)
 {
     m_permits = std::move(permits);
+}
+
+void AttachmentArtifactStore::prioritize(const QString &id)
+{
+    if (id.isEmpty())
+        return;
+    for (auto task = m_liveTasks.cbegin(); task != m_liveTasks.cend(); ++task) {
+        if (task.value() == id)
+            m_permitRequests.value(task.key()).promote();
+    }
 }
 
 QString AttachmentArtifactStore::destinationPath(const QString &id,
@@ -513,7 +532,7 @@ bool AttachmentArtifactStore::discardEntry(const QString &id)
         }
     }
     for (quint64 serial : queued) {
-        m_permits->cancel(m_permitRequests.take(serial));
+        m_permitRequests.take(serial).cancel();
         onJobRetired(serial);
     }
     it.value().released = true;
@@ -541,7 +560,7 @@ void AttachmentArtifactStore::clearAccount()
             m_control->cancelled.insert(task.key());
     }
     for (quint64 serial : queued) {
-        m_permits->cancel(m_permitRequests.take(serial));
+        m_permitRequests.take(serial).cancel();
         onJobRetired(serial);
     }
     m_entries.clear();
@@ -590,6 +609,7 @@ void AttachmentArtifactStore::onCopyFinished(
         if (!path.isEmpty())
             QFile::remove(path);
     };
+    m_permitRequests.remove(serial);
     const auto task = m_liveTasks.constFind(serial);
     if (task == m_liveTasks.cend() || task.value() != id) {
         removeOwned();

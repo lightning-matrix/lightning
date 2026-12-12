@@ -1484,6 +1484,7 @@ private:
     void navigateMatrixLink(const QString &request, const QString &roomId, bool isSpace);
     QStringList matrixLinkAccounts() const;
     friend class CrossAccountOpenTest;
+    friend class PaneManagerTest;
     void dispatchAccountAction(const ParkedOpen &action);
     void tryFireParkedOpen();
     void cancelParkedOpenFor(const QString &accountUserId);

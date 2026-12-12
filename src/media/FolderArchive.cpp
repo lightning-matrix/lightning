@@ -91,8 +91,24 @@ struct Scanner {
             review.omissions.append(relative);
             return;
         }
-        QByteArray bytes = file.read(size + 1);
-        if (bytes.size() != size || file.error() != QFileDevice::NoError) {
+        constexpr qint64 chunkSize = 64 * 1024;
+        QByteArray bytes;
+        bytes.reserve(size);
+        while (bytes.size() < size) {
+            if (cancelled.load())
+                return;
+            const qint64 want = std::min(chunkSize, size - bytes.size());
+            const QByteArray chunk = file.read(want);
+            if (chunk.size() != want) {
+                review.omissions.append(relative);
+                return;
+            }
+            bytes.append(chunk);
+        }
+        if (cancelled.load())
+            return;
+        char extra;
+        if (file.getChar(&extra) || file.error() != QFileDevice::NoError) {
             review.omissions.append(relative);
             return;
         }

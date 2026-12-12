@@ -78,6 +78,7 @@ public:
 
     void setWorkPermits(std::shared_ptr<lightning::WorkPermits> permits);
 
+    void prioritize(const QString &id);
     bool release(const QString &id);
     void cancel(const QString &id);
     void clearAccount();
@@ -136,8 +137,7 @@ private:
 
     QHash<QString, Entry> m_entries;
     QHash<quint64, QString> m_liveTasks;
-    QHash<quint64, quint64> m_permitRequests;
-    QHash<quint64, std::shared_ptr<lightning::WorkPermits::Permit>> m_jobPermits;
+    QHash<quint64, lightning::WorkPermits::QueuedRequest> m_permitRequests;
     std::shared_ptr<lightning::WorkPermits> m_permits;
     quint64 m_nextSerial = 1;
     quint64 m_generation = 0;

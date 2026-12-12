@@ -173,6 +173,7 @@ public:
     void setClient(MatrixClient *client);
     void setStagedImages(StagedImageStore *store) { m_stagedImages = store; }
     void setWorkPermits(std::shared_ptr<lightning::WorkPermits> permits);
+    void prioritizeSendPreparation(const Entry &entry);
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -306,7 +307,7 @@ Q_SIGNALS:
 private:
     void startPosterJob(int row);
     void startPosterJob(Entry &entry);
-    void startArtifactCapture(int row);
+    void startArtifactCapture(int row, bool background = false);
     void classifyFromArtifact(Entry &entry);
     void onArtifactReady(const QString &id, quint64 revision, qint64 byteLength,
                          const QByteArray &sha256);
@@ -377,9 +378,8 @@ private:
     bool m_buildingArchive = false;
     std::shared_ptr<std::atomic_bool> m_folderCancel;
     std::shared_ptr<lightning::WorkPermits> m_workPermits;
-    quint64 m_folderPermitRequest = 0;
-    quint64 m_archivePermitRequest = 0;
-    QHash<QString, quint64> m_stripPermitRequests;
-    QHash<QString, std::shared_ptr<lightning::WorkPermits::Permit>> m_stripPermits;
+    lightning::WorkPermits::QueuedRequest m_folderPermitRequest;
+    lightning::WorkPermits::QueuedRequest m_archivePermitRequest;
+    QHash<QString, lightning::WorkPermits::QueuedRequest> m_stripPermitRequests;
     int m_nextEditRequest = 1;
 };

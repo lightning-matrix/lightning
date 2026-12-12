@@ -5021,6 +5021,11 @@ void AppController::wireExtraPane(ConversationPane *pane)
     if (!pane)
         return;
     MessageComposer *composer = pane->composer();
+    if (m_resourcePolicy) {
+        const auto permits = m_resourcePolicy->workPermits();
+        composer->attachments()->setWorkPermits(permits);
+        pane->thread()->attachments()->setWorkPermits(permits);
+    }
     composer->attachments()->setStagedImages(&m_stagedImages);
     if (m_resourcePolicy) {
         const auto permits = m_resourcePolicy->workPermits();

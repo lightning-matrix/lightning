@@ -302,6 +302,14 @@ char *mx_rust_outbox_cancel(void *client, const char *room_id,
                             unsigned long long op_id);
 ```
 
+`AttachmentQueueTest` and `AttachmentOrderTest` compare the captured transmit
+bytes to the reviewed copy for a main-room file, a same-length rewrite, an
+in-place mutation, a symlink retarget, an unreadable source, a thread file, a
+spoiler file, a metadata-stripped image, a video mutated during poster
+preparation and a scheduled file. The inspected-photo, edited-image, clipboard
+and folder archive routes send owned bytes or an owned rendition. Portal
+revocation is exercised only as an unreadable source, where dispatch fails
+explicitly.
 Each returns `""` when dispatched or `"error: ..."` when there is no active
 session. The answer arrives on the existing event poll as one `outbox_update`
 object. Snapshot and both actions use the current account only; a

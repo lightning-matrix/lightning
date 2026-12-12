@@ -941,6 +941,44 @@ private Q_SLOTS:
         QCOMPARE(model.rowCount(), 0);
     }
 
+    void cancelFolderPreparationUsesTheOriginalPermitQueue_data()
+    {
+        QTest::addColumn<bool>("archive");
+        QTest::newRow("scan") << false;
+        QTest::newRow("archive") << true;
+    }
+
+    void cancelFolderPreparationUsesTheOriginalPermitQueue()
+    {
+        QFETCH(bool, archive);
+        QTemporaryDir directory;
+        QVERIFY(!writeFile(directory, QStringLiteral("notes.txt"), "notes").isEmpty());
+        auto original = std::make_shared<lightning::WorkPermits>();
+        auto replacement = std::make_shared<lightning::WorkPermits>();
+        replacement->setOptionalLimit(0);
+        replacement->request(false, [](lightning::WorkPermits::Permit) {});
+        replacement->request(false, [](lightning::WorkPermits::Permit) {});
+
+        AttachmentQueueModel model;
+        model.setWorkPermits(original);
+        const QUrl folder = QUrl::fromLocalFile(directory.path());
+        QSignalSpy reviewed(&model, &AttachmentQueueModel::folderReviewed);
+        if (archive) {
+            model.reviewFolder(folder);
+            QTRY_COMPARE(reviewed.size(), 1);
+        }
+        original->setOptionalLimit(0);
+        if (archive)
+            model.createFolderArchive({QStringLiteral("notes.txt")});
+        else
+            model.reviewFolder(folder);
+        QCOMPARE(original->optionalQueued(), 1);
+
+        model.setWorkPermits(replacement);
+        model.cancelFolderReview();
+        QCOMPARE(original->optionalQueued(), 0);
+        QCOMPARE(replacement->optionalQueued(), 2);
+    }
 
     void inspectedPhotoSendsTheReportedExifBytes_data()
     {
@@ -5521,6 +5559,46 @@ private Q_SLOTS:
         QCOMPARE(AttachmentQueueModel::clipboardImage(&mime).size(), QSize(5, 3));
         const QMimeData empty;
         QVERIFY(AttachmentQueueModel::clipboardImage(&empty).isNull());
+    }
+
+    void pressingSendPromotesOnlyTheRequestedArtifact_data()
+    {
+        QTest::addColumn<bool>("clearPolicy");
+        QTest::newRow("same-owner") << false;
+        QTest::newRow("owner-detached") << true;
+    }
+
+    void pressingSendPromotesOnlyTheRequestedArtifact()
+    {
+        QFETCH(bool, clearPolicy);
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        client.capturePathBytes = true;
+        auto permits = std::make_shared<lightning::WorkPermits>();
+        permits->setOptionalLimit(0);
+        composer.attachments()->setWorkPermits(permits);
+        bool optionalRan = false;
+        permits->request(false, [&](lightning::WorkPermits::Permit) {
+            optionalRan = true;
+        });
+
+        QTemporaryDir dir;
+        const QByteArray bytes(17 * 1024 * 1024, 'a');
+        const QString path = writeFile(dir, QStringLiteral("held.bin"), bytes);
+        QVERIFY(!path.isEmpty());
+        composer.addAttachment(QUrl::fromLocalFile(path));
+        QCOMPARE(permits->optionalQueued(), 2);
+        QCOMPARE(client.fileSends, 0);
+
+        if (clearPolicy)
+            composer.attachments()->setWorkPermits(nullptr);
+        composer.send();
+        QTRY_COMPARE_WITH_TIMEOUT(client.fileSends, 1, 10000);
+        QCOMPARE(client.payload(), bytes);
+        QCOMPARE(permits->optionalQueued(), 1);
+        QVERIFY(!optionalRan);
     }
 
     void schedulingWaitsForAPendingArtifact()

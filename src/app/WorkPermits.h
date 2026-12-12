@@ -34,7 +34,6 @@ public:
         Permit(Permit &&other) noexcept
             : m_state(std::move(other.m_state))
             , m_id(std::exchange(other.m_id, 0))
-            , m_interactive(other.m_interactive)
         {
         }
         Permit &operator=(Permit &&other) noexcept
@@ -43,7 +42,6 @@ public:
                 release();
                 m_state = std::move(other.m_state);
                 m_id = std::exchange(other.m_id, 0);
-                m_interactive = other.m_interactive;
             }
             return *this;
         }
@@ -56,21 +54,19 @@ public:
             if (!m_state || m_id == 0)
                 return;
             const quint64 id = std::exchange(m_id, 0);
-            WorkPermits::releaseState(std::move(m_state), id, m_interactive);
+            WorkPermits::releaseState(std::move(m_state), id);
         }
 
     private:
         friend class WorkPermits;
-        Permit(std::shared_ptr<State> state, quint64 id, bool interactive)
+        Permit(std::shared_ptr<State> state, quint64 id)
             : m_state(std::move(state))
             , m_id(id)
-            , m_interactive(interactive)
         {
         }
 
         std::shared_ptr<State> m_state;
         quint64 m_id = 0;
-        bool m_interactive = false;
     };
 
     using Dispatch = std::function<void(Permit)>;
@@ -87,10 +83,32 @@ public:
     int optionalQueued() const;
     int interactiveActive() const;
 
-    // A grant runs `dispatch` on this object's thread. An optional request is
-    // queued when the limit is full; an interactive one never waits.
+    // GUI-thread admission: a grant runs `dispatch` on the calling thread.
+    // Workers only return permits.
     quint64 request(bool interactive, Dispatch dispatch);
+    bool isQueued(quint64 id) const;
+    void promote(quint64 id);
     void cancel(quint64 id);
+
+    struct QueuedRequest
+    {
+        std::shared_ptr<WorkPermits> owner;
+        quint64 id = 0;
+
+        explicit operator bool() const { return bool(owner); }
+
+        void promote() const
+        {
+            if (owner)
+                owner->promote(id);
+        }
+
+        void cancel() const
+        {
+            if (owner)
+                owner->cancel(id);
+        }
+    };
 
 private:
     struct Waiter
@@ -106,14 +124,12 @@ private:
         int limit = 1;
         QSet<quint64> active;
         QSet<quint64> interactiveIds;
-        QSet<quint64> cancelled;
         QList<Waiter> queue;
         quint64 nextId = 1;
         std::atomic<bool> alive{true};
     };
 
-    static void releaseState(std::shared_ptr<State> state, quint64 id,
-                             bool interactive);
+    static void releaseState(std::shared_ptr<State> state, quint64 id);
     static void pump(const std::shared_ptr<State> &state);
     static void runOnOwner(const std::shared_ptr<State> &state,
                            std::function<void()> run);
@@ -190,8 +206,8 @@ inline quint64 WorkPermits::request(bool interactive, Dispatch dispatch)
         if (!m_state->alive.load())
             return 0;
         id = m_state->nextId++;
-        if (interactive
-            || optionalActiveLocked(*m_state) < m_state->limit) {
+        if (interactive || (m_state->queue.isEmpty()
+                            && optionalActiveLocked(*m_state) < m_state->limit)) {
             m_state->active.insert(id);
             if (interactive)
                 m_state->interactiveIds.insert(id);
@@ -201,46 +217,55 @@ inline quint64 WorkPermits::request(bool interactive, Dispatch dispatch)
         }
     }
     if (granted)
-        dispatch(Permit(m_state, id, interactive));
+        dispatch(Permit(m_state, id));
     return id;
 }
 
-inline void WorkPermits::cancel(quint64 id)
+inline bool WorkPermits::isQueued(quint64 id) const
 {
-    if (id == 0)
-        return;
-    bool freed = false;
-    {
-        QMutexLocker locker(&m_state->mutex);
-        m_state->cancelled.insert(id);
-        for (auto it = m_state->queue.begin(); it != m_state->queue.end(); ++it) {
-            if (it->id == id) {
-                m_state->queue.erase(it);
-                return;
-            }
-        }
-        if (m_state->active.remove(id)) {
-            m_state->interactiveIds.remove(id);
-            freed = true;
-        }
+    QMutexLocker locker(&m_state->mutex);
+    for (const Waiter &waiter : std::as_const(m_state->queue)) {
+        if (waiter.id == id)
+            return true;
     }
-    if (freed)
-        pump(m_state);
+    return false;
 }
 
-inline void WorkPermits::releaseState(std::shared_ptr<State> state, quint64 id,
-                                      bool interactive)
+inline void WorkPermits::promote(quint64 id)
 {
-    Q_UNUSED(interactive);
+    Dispatch dispatch;
+    {
+        QMutexLocker locker(&m_state->mutex);
+        for (auto it = m_state->queue.begin(); it != m_state->queue.end(); ++it) {
+            if (it->id == id) {
+                dispatch = std::move(it->dispatch);
+                m_state->queue.erase(it);
+                m_state->active.insert(id);
+                m_state->interactiveIds.insert(id);
+                break;
+            }
+        }
+    }
+    if (dispatch)
+        dispatch(Permit(m_state, id));
+}
+
+// A granted request is released by its Permit; cancel only drops a queued one.
+inline void WorkPermits::cancel(quint64 id)
+{
+    QMutexLocker locker(&m_state->mutex);
+    m_state->queue.removeIf([id](const Waiter &waiter) { return waiter.id == id; });
+}
+
+inline void WorkPermits::releaseState(std::shared_ptr<State> state, quint64 id)
+{
     bool freed = false;
     {
         QMutexLocker locker(&state->mutex);
         if (!state->alive.load())
             return;
-        if (state->active.remove(id)) {
-            state->interactiveIds.remove(id);
-            freed = true;
-        }
+        freed = state->active.remove(id);
+        state->interactiveIds.remove(id);
     }
     if (freed)
         pump(state);
@@ -248,40 +273,20 @@ inline void WorkPermits::releaseState(std::shared_ptr<State> state, quint64 id,
 
 inline void WorkPermits::pump(const std::shared_ptr<State> &state)
 {
-    QList<Waiter> ready;
-    {
-        QMutexLocker locker(&state->mutex);
-        if (!state->alive.load())
-            return;
-        while (!state->queue.isEmpty()
-               && optionalActiveLocked(*state) < state->limit) {
-            Waiter waiter = state->queue.takeFirst();
-            if (state->cancelled.contains(waiter.id))
-                continue;
-            state->active.insert(waiter.id);
-            ready.append(std::move(waiter));
-        }
-    }
-    for (Waiter &waiter : ready) {
-        const quint64 id = waiter.id;
-        runOnOwner(state, [state, id, waiter = std::move(waiter)]() mutable {
-            bool cancelled = false;
-            bool freed = false;
+    runOnOwner(state, [state] {
+        for (;;) {
+            Waiter waiter;
             {
                 QMutexLocker locker(&state->mutex);
-                cancelled = !state->alive.load() || state->cancelled.contains(id);
-                if (cancelled && state->active.remove(id)) {
-                    state->interactiveIds.remove(id);
-                    freed = true;
-                }
+                if (!state->alive.load() || state->queue.isEmpty()
+                    || optionalActiveLocked(*state) >= state->limit)
+                    return;
+                waiter = state->queue.takeFirst();
+                state->active.insert(waiter.id);
             }
-            if (freed)
-                WorkPermits::pump(state);
-            if (cancelled)
-                return;
-            waiter.dispatch(Permit(state, id, false));
-        });
-    }
+            waiter.dispatch(Permit(state, waiter.id));
+        }
+    });
 }
 
 inline void WorkPermits::runOnOwner(const std::shared_ptr<State> &state,
@@ -292,10 +297,8 @@ inline void WorkPermits::runOnOwner(const std::shared_ptr<State> &state,
         return;
     }
     QObject *app = QCoreApplication::instance();
-    if (!app) {
-        run();
+    if (!app)
         return;
-    }
     QMetaObject::invokeMethod(
         app,
         [state, run = std::move(run)] {
