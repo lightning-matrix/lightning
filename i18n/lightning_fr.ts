@@ -49620,7 +49620,7 @@ Audience proposée
 <context>
     <name>main</name>
     <message>
-        <location filename="../src/main.cpp" line="+2552"/>
+        <location filename="../src/main.cpp" line="+2655"/>
         <source>Native Qt/QML Matrix client. Backend: --backend={mock,http,rust}. Default: rust (http in builds without the Rust SDK).</source>
         <translation>Client Matrix natif Qt/QML. Backend : --backend={mock,http,rust}. Par défaut : rust (http dans les versions sans le Rust SDK).</translation>
     </message>
