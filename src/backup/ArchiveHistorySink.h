@@ -110,6 +110,8 @@ private:
     QSet<QString> m_emittedIds;
     qint64 m_emittedIdBytes = 0;
     bool m_emittedOverflow = false;
+    QSet<QString> m_redactedTombstones;
+    qint64 m_tombstoneBytes = 0;
     ArchiveCoverageTracker m_tracker;
     qint64 m_queuedBytes = 0;
     qint64 m_maxQueuedBytes = 0;

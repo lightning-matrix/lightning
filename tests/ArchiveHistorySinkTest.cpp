@@ -259,6 +259,63 @@ private Q_SLOTS:
         QCOMPARE(sink.tracker().room(0).messagesObserved, 1);
     }
 
+    void redactionBeforePageArrivalScrubsLateRow()
+    {
+        ArchiveHistorySink sink;
+        QList<QByteArray> written;
+        sink.configure(configFor(), [&written](const QByteArray &line) {
+            written.append(line);
+            return true;
+        });
+        QCOMPARE(sink.noteRedacted(QStringLiteral("$late")),
+                 ArchiveHistorySink::RedactionOutcome::Unknown);
+        QVERIFY(feedPage(sink,
+                         {row(QStringLiteral("$late"), 1, QStringLiteral("text"),
+                              QStringLiteral("secret body")),
+                          row(QStringLiteral("$ok"), 2)},
+                         true, QStringLiteral("history_end")));
+        QVERIFY(sink.finish());
+        QCOMPARE(written.size(), 2);
+        const QJsonObject late = QJsonDocument::fromJson(written.at(0)).object();
+        QCOMPARE(late.value(QStringLiteral("event_id")).toString(), QStringLiteral("$late"));
+        QCOMPARE(late.value(QStringLiteral("body")).toString(), QString());
+        QVERIFY(late.value(QStringLiteral("redacted")).toBool());
+        QVERIFY(!written.at(0).contains("secret body"));
+        QCOMPARE(sink.tracker().room(0).redacted, 1);
+        QCOMPARE(sink.tracker().room(0).messagesObserved, 1);
+
+        ArchiveHistorySink mediaSink;
+        QList<QByteArray> mediaWritten;
+        mediaSink.configure(configFor(7, 3, true), [&mediaWritten](const QByteArray &line) {
+            mediaWritten.append(line);
+            return true;
+        });
+        QCOMPARE(mediaSink.noteRedacted(QStringLiteral("$latepic")),
+                 ArchiveHistorySink::RedactionOutcome::Unknown);
+        QVERIFY(feedPage(mediaSink,
+                         {row(QStringLiteral("$latepic"), 1, QStringLiteral("image"),
+                              QStringLiteral("secret caption"),
+                              QStringLiteral("export:7:$latepic"),
+                              QStringLiteral("secret-name.jpg"),
+                              QStringLiteral("image/jpeg"), 4242)},
+                         true, QStringLiteral("history_end")));
+        QVERIFY(mediaSink.finish());
+        QCOMPARE(mediaSink.pendingMedia().size(), 0);
+        QCOMPARE(mediaSink.nextMediaOrdinal(), qint64(0));
+        QCOMPARE(mediaWritten.size(), 1);
+        const QJsonObject pic = QJsonDocument::fromJson(mediaWritten.first()).object();
+        QCOMPARE(pic.value(QStringLiteral("body")).toString(), QString());
+        QVERIFY(pic.value(QStringLiteral("redacted")).toBool());
+        QVERIFY(!pic.contains(QStringLiteral("filename")));
+        QVERIFY(!pic.contains(QStringLiteral("mimetype")));
+        QVERIFY(!pic.contains(QStringLiteral("size")));
+        QVERIFY(!pic.contains(QStringLiteral("media_ordinal")));
+        QVERIFY(!mediaWritten.first().contains("secret caption"));
+        QVERIFY(!mediaWritten.first().contains("secret-name.jpg"));
+        QCOMPARE(mediaSink.tracker().room(0).redacted, 1);
+        QCOMPARE(mediaSink.tracker().room(0).mediaOmitted, 0);
+    }
+
     void heldMediaBlocksOrderUntilResolved()
     {
         ArchiveHistorySink sink;

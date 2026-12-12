@@ -29,6 +29,8 @@ void ArchiveHistorySink::configure(const Config &config, RecordWriter writer)
     m_emittedIds.clear();
     m_emittedIdBytes = 0;
     m_emittedOverflow = false;
+    m_redactedTombstones.clear();
+    m_tombstoneBytes = 0;
     m_tracker = ArchiveCoverageTracker();
     if (m_config.ordinal >= 0) {
         m_tracker.beginRoom(m_config.ordinal, m_config.roomId, m_config.roomName,
@@ -101,20 +103,37 @@ ArchiveHistorySink::AcceptResult ArchiveHistorySink::acceptRow(const QVariantMap
     queued.mediaKey = row.value(QStringLiteral("mediaKey")).toString();
     queued.revisionAtAccept = m_revision;
 
+    const bool tombstoned = m_redactedTombstones.contains(queued.eventId);
     const bool attachment = isAttachmentRow(row);
-    const bool pending = attachment && m_config.includeMedia && !queued.mediaKey.isEmpty();
+    const bool pending =
+        !tombstoned && attachment && m_config.includeMedia && !queued.mediaKey.isEmpty();
     const qint64 mediaOrdinal = pending ? m_nextMediaOrdinal : -1;
     queued.pendingMedia = pending;
     queued.mediaOrdinal = mediaOrdinal;
     queued.record = recordFromWalkRow(row, m_config.roomId, mediaOrdinal);
+    if (tombstoned) {
+        queued.record.insert(QStringLiteral("body"), QString());
+        queued.record.insert(QStringLiteral("redacted"), true);
+        queued.record.remove(QStringLiteral("media_ordinal"));
+        queued.record.remove(QStringLiteral("filename"));
+        queued.record.remove(QStringLiteral("mimetype"));
+        queued.record.remove(QStringLiteral("size"));
+    }
     recomputeLine(queued);
     if (enqueue(std::move(queued)) != AcceptResult::Accepted)
         return m_aborted ? AcceptResult::Rejected : AcceptResult::Paused;
-    if (pending)
-        ++m_nextMediaOrdinal;
-    else if (attachment)
-        m_tracker.noteMedia(m_config.ordinal, MediaOutcome::Omitted);
-    m_tracker.observeRow(m_config.ordinal, row);
+    if (tombstoned) {
+        m_redactedTombstones.remove(row.value(QStringLiteral("eventId")).toString());
+        m_tombstoneBytes -=
+            row.value(QStringLiteral("eventId")).toString().toUtf8().size() + 16;
+        m_tracker.noteRedacted(m_config.ordinal);
+    } else {
+        if (pending)
+            ++m_nextMediaOrdinal;
+        else if (attachment)
+            m_tracker.noteMedia(m_config.ordinal, MediaOutcome::Omitted);
+        m_tracker.observeRow(m_config.ordinal, row);
+    }
     drain();
     return m_aborted ? AcceptResult::Rejected : AcceptResult::Accepted;
 }
@@ -272,6 +291,15 @@ ArchiveHistorySink::RedactionOutcome ArchiveHistorySink::noteRedacted(const QStr
         abortWith(QStringLiteral("redacted_after_emit"));
         return RedactionOutcome::AlreadyEmittedAbort;
     }
+    if (m_redactedTombstones.contains(eventId))
+        return RedactionOutcome::Unknown;
+    const qint64 charge = eventId.toUtf8().size() + 16;
+    if (m_tombstoneBytes + charge > m_config.maxQueuedBytes) {
+        abortWith(QStringLiteral("redacted_after_emit"));
+        return RedactionOutcome::AlreadyEmittedAbort;
+    }
+    m_redactedTombstones.insert(eventId);
+    m_tombstoneBytes += charge;
     return RedactionOutcome::Unknown;
 }
 
@@ -286,6 +314,8 @@ void ArchiveHistorySink::cancel()
     m_queue.clear();
     m_queueHead = 0;
     m_queuedBytes = 0;
+    m_redactedTombstones.clear();
+    m_tombstoneBytes = 0;
     ++m_revision;
     abortWith(QStringLiteral("cancelled"));
 }
