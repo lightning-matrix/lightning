@@ -47,9 +47,9 @@ specification.
 
 ## Totals
 
-- Exported declarations: **374** (346 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
-- Kinds: accepted 163, send 73, auth 35, sub 36, sync 38, control 15, job 14.
-- Asynchronous rows without a usable correlation key: **51** (recorded per row above).
+- Exported declarations: **386** (358 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
+- Kinds: accepted 175, send 68, auth 35, sub 36, sync 41, control 17, job 14.
+- Asynchronous rows without a usable correlation key: **122** (recorded per row above).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **56**
   (32 legacy-contract, 24 fire-and-forget).
 - Every row names `ffi-wrapper-contract` as its structural test; runtime behaviour belongs to
