@@ -47,9 +47,9 @@ specification.
 
 ## Totals
 
-- Exported declarations: **384** (356 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
-- Kinds: accepted 174, send 68, auth 35, sub 36, sync 40, control 17, job 14.
-- Asynchronous rows without a usable correlation key: **122** (recorded per row in the residual block below).
+- Exported declarations: **386** (358 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
+- Kinds: accepted 174, send 68, auth 35, sub 36, sync 41, control 18, job 14.
+- Asynchronous rows without a usable correlation key: **123** (recorded per row in the residual block below).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **56**
   (32 legacy-contract, 24 fire-and-forget).
 - Every row names `ffi-wrapper-contract` as its structural test; runtime behaviour belongs to
@@ -404,7 +404,6 @@ mx_rust_link_media_fetch	accepted	fetchLinkMedia	op_id	checked (error string)	me
 mx_rust_media_cancel	control	cancelMediaFetch	op_id	n/a (no terminal)	n/a (control)	none	none (no poll event)	ffi-wrapper-contract	Synchronous control; no terminal event by design.
 mx_rust_media_take	sync	handleMediaReady/handleRoomCommandEvent	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
 mx_rust_media_free	control	handleMediaReady/handleRoomCommandEvent	none	n/a (no terminal)	n/a (control)	none	none (no poll event)	ffi-wrapper-contract	Synchronous control; no terminal event by design.
-mx_rust_forget_event_media	sync	evictEventMedia	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Releases event-owned media lookup keys; SDK-cached bytes stay under retention.
 mx_rust_fetch_upload_limit	accepted	handleRustEvent	none (bridge-global; additive entry point required)	IGNORED (legacy contract: upload_limit)	upload_limit	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_shutdown_tasks	sync	logout/retireRustHandleAsync	none	n/a (synchronous)	n/a (synchronous)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
 mx_rust_final_session_tokens	sync	handleRustEvent/retireRustHandleAsync/retryRotatedTokenWrite	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
@@ -667,6 +666,7 @@ mx_rust_thread_view_close	sub	none	subscription
 mx_rust_set_store_protection	control	none	control
 mx_rust_set_store_key	control	none	control
 mx_rust_drain_room_actions	control	none	control
+mx_rust_set_search_store_key	control	none	control
 ```
 <!-- ffi-residuals:end -->
 
