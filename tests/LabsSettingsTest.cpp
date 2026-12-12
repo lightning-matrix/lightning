@@ -753,6 +753,9 @@ private Q_SLOTS:
         QCOMPARE(SettingsManager::computedStoreProtectionStatus(
                      QStringLiteral("fresh")),
                  QStringLiteral("unsupported"));
+        QCOMPARE(SettingsManager::computedStoreProtectionStatus(QStringLiteral(
+                     "protected_with_plaintext_copy")),
+                 QStringLiteral("protected_with_plaintext_copy"));
 
         s.setActiveAccountUserId(uidN(2));
         QCOMPARE(SettingsManager::computedStoreProtectionStatus(

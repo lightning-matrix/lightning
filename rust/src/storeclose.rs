@@ -280,6 +280,15 @@ pub(crate) fn snapshot_for(
     mine
 }
 
+/// Every registered probe for the path, dead ones included: a caller who
+/// passed no probes cannot tell "owners released" from "never opened".
+pub(crate) fn snapshot_registered(store_path: &Path) -> Vec<Arc<StoreProbe>> {
+    let Ok(map) = registry().lock() else {
+        return Vec::new();
+    };
+    map.get(store_path).cloned().unwrap_or_default()
+}
+
 pub(crate) fn any_held(store_path: &Path) -> bool {
     let Ok(mut map) = registry().lock() else {
         // Cannot tell: assume held, so nothing is moved under an open store.
@@ -666,5 +675,28 @@ mod tests {
         drop(mine);
         drop(theirs);
         assert!(snapshot(&path, 1).is_empty());
+    }
+
+    #[test]
+    fn a_timed_out_shutdown_with_live_probes_never_counts_as_closed() {
+        let store = Arc::new(());
+        let mut probe = StoreProbe::default();
+        probe.store("state", &store);
+        let probe = Arc::new(probe);
+        let released = wait_released(
+            &[Arc::clone(&probe)],
+            Duration::from_millis(20),
+            RuntimeShutdown::TimedOut,
+        );
+        assert!(!released.closed);
+        assert_eq!(released.still_open, vec!["state"]);
+        drop(store);
+        let released = wait_released(
+            &[probe],
+            Duration::from_millis(20),
+            RuntimeShutdown::TimedOut,
+        );
+        assert!(!released.closed, "dead probes do not redeem a timed-out shutdown");
+        assert!(released.still_open.is_empty());
     }
 }

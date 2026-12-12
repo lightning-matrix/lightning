@@ -568,13 +568,19 @@ packaged run. Protected-search availability remains blocked until the
 package gates are verified.
 
 
-## 7. Existing-store migration: connection-key hook proved, migration not shipped
+## 7. Existing-store migration: journal, copy, verification and activation implemented; live driver not wired
 
 The route is whole-database encryption with identical SDK rows and schema,
 using SQLCipher's documented plaintext-to-encrypted copy inside a schema-agnostic
 adapter. The pinned crate extension now proves that the required connection hook
-can be narrow, typed and tested. No migration transaction is shipped by this
-change; the steps below still govern the cards that implement it.
+can be narrow, typed and tested. The migration transaction now exists in
+`rust/src/storemigrate.rs` (journal, quiesce admission, adapter copy,
+offline verification, activation, inventoried cleanup) with the Privacy UI
+state machine in `StoreProtectionController`, but the production driver that
+would run it from the dialog is not wired yet: the dialog's backend reports
+`driver_unavailable` instead of moving a journal. Until that driver lands
+and is live-tested on packaged builds, no migrated account exists in the
+field and section 7.4 records only the deterministic rehearsal.
 
 ### 7.1 Connection-key hook
 
@@ -746,6 +752,22 @@ protection.
     state is `ProtectedWithPlaintextRollbackCopy`. Cleanup failure reports the
     remaining plaintext. No secure erase.
 
+### 7.4 Migration rehearsal evidence (PJ-EHM-25)
+
+Deterministic, no-network rehearsal (`custody` chain tests): a two-device
+encrypted fixture with a queued offline attachment is quiesced, copied
+through the adapter into `gen-2`, verified offline (identity, cross-signing,
+session fingerprints, queue transaction IDs and attachment digests all
+compared), activated, reopened through the normal store open path with the
+file keys delivered after the fact, and the inventoried legacy files are
+then removed with the journal reaching `Complete`. Reopening without the
+delivered keys, or with a wrong file key, refuses.
+
+Still **NOT TESTED** live: a packaged build migrating a real account on a
+real homeserver (OS-keyring and keyringless-vault routes), exactly-once
+delivery of the queued attachment after reconnect, and restart unlock on a
+real desktop session. No live row is claimed by the rehearsal above.
+
 ## 8. Persistent store inventory
 
 Every row comes from the storage chain's ownership inventory (rel-1
@@ -855,11 +877,11 @@ assumed from another platform's result.
 | Preservation prerequisite: rel-2/rel-3 (or an equivalent account-scoped mode) must stop destructive legacy/key-mismatch/layout cleanup before preflight | rel-2, rel-3, migration cards | BASELINE BEHAVIOUR IS DESTRUCTIVE; not in force at `83f82652` | every existing-store migration card |
 | Upstream-compatible connection hook and generic whole-database copy in the pinned SDK SQLite crate, with reviewed patch/licence/provenance and negative tests | PJ-EHM-09 | Hook, Linux copy adapter and the SDK preservation fixture (custom value, Olm session, cross-signing secrets, tracked user/device, Megolm, queued attachment upload/dependent link/cached bytes) proved in `rust/src/store_hook_spike.rs`; Opus review of the patch pending; Windows/macOS lanes unproved | dependent existing-store migration cards until this proof and review pass |
 | `age` release pin, source/lock hashes, licence and KDF bounds for the passphrase vault | PJ-EHM-12 | PINNED: `age 0.12.1`, see section 11; envelope module and tests landed | keyringless protected path (the pin itself does not unlock anything until the dependent cards wire it up) |
-| Keyring and keyringless existing-account migration on packaged builds | PJ-EHM-25 | NOT RUN | any live support claim |
-| Typed key custody (`StoreKeyKind`, six resolution states, confirmed write/read-back) | PJ-EHM-02 | NOT STARTED | fresh protected stores, vault keys |
-| Protection marker and open-plan state machine | PJ-EHM-03 | NOT STARTED | every computed state and refusal path |
-| Fresh-store native key wiring | PJ-EHM-04 | NOT STARTED | fresh protected accounts |
-| Migration journal, interruption tests, downgrade refusal, platform matrix | migration cards | NOT STARTED | claiming D8 migration complete |
+| Keyring and keyringless existing-account migration on packaged builds | PJ-EHM-25 | NOT RUN live; deterministic rehearsal only (section 7.4) and the production driver is not yet wired to the dialog backend | any live support claim |
+| Typed key custody (`StoreKeyKind`, six resolution states, confirmed write/read-back) | PJ-EHM-02 | Landed in the integrated base (`StoreKeyCustody`, mediastore suites); not re-measured by this chain | fresh protected stores, vault keys |
+| Protection marker and open-plan state machine | PJ-EHM-03 | Landed in the integrated base (`storecrypt`); journal-routed generations accepted only with an activating journal | every computed state and refusal path |
+| Fresh-store native key wiring | PJ-EHM-04 | Landed in the integrated base for fresh accounts; search remains separately gated | fresh protected accounts |
+| Migration journal, interruption tests, downgrade refusal, platform matrix | migration cards PJ-EHM-19..24 | Journal, quiesce, copy, offline verify, activation and cleanup implemented with Rust+C++ focused suites on this branch (section 7.4); live/platform rows remain NOT TESTED | claiming D8 migration complete |
 | Live GUI/live account evidence for every state and the keyringless restart | dependent feature cards | NOT RUN | calling any flow shipped |
 
 A failing or unproven gate leaves the existing account usable and the affected

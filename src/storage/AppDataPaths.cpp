@@ -319,6 +319,176 @@ QString rustSdkStorePath(const QString &userId)
     return account + QLatin1Char('/') + kRustStoreName;
 }
 
+bool isValidStoreGeneration(const QString &generation)
+{
+    if (generation.isEmpty() || generation.size() > 64 || generation == QLatin1String(".")
+        || generation == QLatin1String("..") || generation.endsWith(QLatin1Char('.')))
+        return false;
+    for (const QChar c : generation) {
+        const bool ascii = c.unicode() < 128;
+        if (!ascii || !(c.isLetterOrNumber() || c == QLatin1Char('-') || c == QLatin1Char('_')
+                       || c == QLatin1Char('.')))
+            return false;
+    }
+    const qsizetype dot = generation.indexOf(QLatin1Char('.'));
+    const QString stem = (dot >= 0 ? generation.left(dot) : generation).toUpper();
+    if (stem == QLatin1String("CON") || stem == QLatin1String("PRN")
+        || stem == QLatin1String("AUX") || stem == QLatin1String("NUL"))
+        return false;
+    if (stem.size() == 4
+        && (stem.startsWith(QLatin1String("COM")) || stem.startsWith(QLatin1String("LPT")))
+        && stem.at(3) >= QLatin1Char('1') && stem.at(3) <= QLatin1Char('9'))
+        return false;
+    return true;
+}
+
+QString generationStoreDir(const QString &storeRootDir, const QString &generation)
+{
+    if (storeRootDir.trimmed().isEmpty() || !isValidStoreGeneration(generation))
+        return {};
+    if (generation == QLatin1String("gen-1"))
+        return storeRootDir;
+    return storeRootDir + QLatin1String("/generations/") + generation;
+}
+
+QString migrationJournalFile(const QString &storeRootDir)
+{
+    if (storeRootDir.trimmed().isEmpty())
+        return {};
+    return storeRootDir + QLatin1String("/lightning-store-migration.json");
+}
+
+namespace {
+QJsonObject readJsonObject(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly) || file.size() > 64 * 1024)
+        return {};
+    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
+    return doc.isObject() ? doc.object() : QJsonObject{};
+}
+
+bool validAccountRecordId(const QString &id)
+{
+    if (id.isEmpty() || id.size() > 128)
+        return false;
+    for (const QChar c : id) {
+        const unsigned short u = c.unicode();
+        if (u < 0x20 || (u >= 0x7f && u <= 0x9f))
+            return false;
+    }
+    return true;
+}
+
+bool validOperationId(const QString &id)
+{
+    if (id.isEmpty() || id.size() > 64 || id == QLatin1String(".")
+        || id == QLatin1String(".."))
+        return false;
+    for (const QChar c : id) {
+        const bool ok = (c >= QLatin1Char('0') && c <= QLatin1Char('9'))
+            || (c >= QLatin1Char('a') && c <= QLatin1Char('z'))
+            || (c >= QLatin1Char('A') && c <= QLatin1Char('Z'))
+            || c == QLatin1Char('-') || c == QLatin1Char('_') || c == QLatin1Char('.');
+        if (!ok)
+            return false;
+    }
+    return true;
+}
+
+bool validKeyFingerprint(const QString &value)
+{
+    if (value.size() != 32)
+        return false;
+    for (const QChar c : value) {
+        const bool ok = (c >= QLatin1Char('0') && c <= QLatin1Char('9'))
+            || (c >= QLatin1Char('a') && c <= QLatin1Char('f'));
+        if (!ok)
+            return false;
+    }
+    return true;
+}
+
+bool hasOnlyKeys(const QJsonObject &object, const QStringList &allowed)
+{
+    for (const QString &key : object.keys()) {
+        if (!allowed.contains(key))
+            return false;
+    }
+    return true;
+}
+} // namespace
+
+QString resolveActiveGenerationDir(const QString &storeRootDir)
+{
+    if (storeRootDir.trimmed().isEmpty())
+        return {};
+    const QJsonObject marker = readJsonObject(
+        storeRootDir + QLatin1String("/lightning-store-protection.json"));
+    if (!hasOnlyKeys(marker,
+                     { QStringLiteral("account_record_id"),
+                       QStringLiteral("active_generation"), QStringLiteral("layout_version"),
+                       QStringLiteral("stores") }))
+        return {};
+    const QJsonValue layout = marker.value(QStringLiteral("layout_version"));
+    if (!layout.isDouble() || layout.toInt() != 1 || layout.toDouble() != 1.0)
+        return {};
+    const QJsonValue markerAccount = marker.value(QStringLiteral("account_record_id"));
+    if (!markerAccount.isString() || !validAccountRecordId(markerAccount.toString()))
+        return {};
+    const QString markerGeneration = marker.value(QStringLiteral("active_generation")).toString();
+    if (!marker.value(QStringLiteral("active_generation")).isString()
+        || !isValidStoreGeneration(markerGeneration))
+        return {};
+    const QString journalPath = migrationJournalFile(storeRootDir);
+    if (!QFileInfo::exists(journalPath))
+        return generationStoreDir(storeRootDir, markerGeneration);
+    const QJsonObject journal = readJsonObject(journalPath);
+    if (!hasOnlyKeys(journal,
+                     { QStringLiteral("version"), QStringLiteral("account_record_id"),
+                       QStringLiteral("operation_id"), QStringLiteral("from_generation"),
+                       QStringLiteral("to_generation"), QStringLiteral("phase"),
+                       QStringLiteral("key_record_fingerprint") }))
+        return {};
+    const QJsonValue version = journal.value(QStringLiteral("version"));
+    if (!version.isDouble() || version.toInt() != 1 || version.toDouble() != 1.0)
+        return {};
+    const QJsonValue journalAccount = journal.value(QStringLiteral("account_record_id"));
+    if (!journalAccount.isString() || !validAccountRecordId(journalAccount.toString())
+        || journalAccount.toString() != markerAccount.toString())
+        return {};
+    const QJsonValue operation = journal.value(QStringLiteral("operation_id"));
+    if (!operation.isString() || !validOperationId(operation.toString()))
+        return {};
+    const QString from = journal.value(QStringLiteral("from_generation")).toString();
+    const QString to = journal.value(QStringLiteral("to_generation")).toString();
+    const QString phase = journal.value(QStringLiteral("phase")).toString();
+    if (!journal.value(QStringLiteral("from_generation")).isString()
+        || !journal.value(QStringLiteral("to_generation")).isString()
+        || !journal.value(QStringLiteral("phase")).isString()
+        || !isValidStoreGeneration(from) || !isValidStoreGeneration(to) || from == to)
+        return {};
+    const bool activated = phase == QLatin1String("activated")
+        || phase == QLatin1String("cleanup_pending") || phase == QLatin1String("complete");
+    const bool known = activated || phase == QLatin1String("planned")
+        || phase == QLatin1String("copied") || phase == QLatin1String("verified");
+    if (!known)
+        return {};
+    const QJsonValue fingerprint = journal.value(QStringLiteral("key_record_fingerprint"));
+    if (activated) {
+        if (!fingerprint.isString() || !validKeyFingerprint(fingerprint.toString()))
+            return {};
+    } else if (journal.contains(QStringLiteral("key_record_fingerprint"))
+               && (!fingerprint.isString() || !validKeyFingerprint(fingerprint.toString()))) {
+        return {};
+    }
+    if (activated)
+        return (markerGeneration == from || markerGeneration == to)
+            ? generationStoreDir(storeRootDir, to)
+            : QString{};
+    return markerGeneration == from ? generationStoreDir(storeRootDir, from) : QString{};
+}
+
 QString starredGifsDir(const QString &accountRootDir)
 {
     if (accountRootDir.trimmed().isEmpty())
@@ -634,21 +804,7 @@ namespace {
 
 bool validGenerationName(const QString &name)
 {
-    if (name.isEmpty() || name.size() > 64 || name == QLatin1String(".")
-        || name == QLatin1String("..") || name.contains(QLatin1Char('/'))
-        || name.contains(QLatin1Char('\\'))) {
-        return false;
-    }
-    for (const QChar c : name) {
-        const bool ok = (c >= QLatin1Char('0') && c <= QLatin1Char('9'))
-            || (c >= QLatin1Char('a') && c <= QLatin1Char('z'))
-            || (c >= QLatin1Char('A') && c <= QLatin1Char('Z'))
-            || c == QLatin1Char('-') || c == QLatin1Char('_')
-            || c == QLatin1Char('.');
-        if (!ok)
-            return false;
-    }
-    return true;
+    return isValidStoreGeneration(name);
 }
 
 bool pathPresent(const QString &path)

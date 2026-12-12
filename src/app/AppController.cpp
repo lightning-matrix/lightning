@@ -1203,6 +1203,8 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     m_recoveryBundleExport->setAccountId(m_accounts->activeUserId());
     m_archiveExport->setAccountId(m_accounts->activeUserId());
     m_storeUnlock = std::make_unique<StoreUnlockController>(this);
+    m_storeMigration = std::make_unique<StoreProtectionController>(this);
+    m_storeMigration->setBackend(std::make_unique<UnavailableStoreMigrationBackend>());
     const auto bindStoreUnlock = [this] {
         if (!m_storeUnlock)
             return;
@@ -1229,6 +1231,14 @@ AppController::AppController(Backend backend, bool screenshotDemo,
                 std::move(store), createPassphraseVaultCodec());
         }
         m_storeUnlock->setBackend(std::move(backend));
+        if (m_storeMigration) {
+            if (!userId.isEmpty() && m_settings->resolveSavedIdentity(userId, &identity)
+                && !identity.rustStorePath.isEmpty())
+                m_storeMigration->setAccount(userId, accountLifecycleGeneration(),
+                                             identity.rustStorePath);
+            else
+                m_storeMigration->setAccount(QString(), 0, QString());
+        }
     };
     connect(m_accounts.get(), &AccountManager::activeUserIdChanged, this,
             [this] { dropStoreProtectionState(); });
@@ -1236,6 +1246,8 @@ AppController::AppController(Backend backend, bool screenshotDemo,
             bindStoreUnlock);
     bindStoreUnlock();
     connect(m_storeUnlock.get(), &StoreUnlockController::stateChanged, this,
+            [this] { refreshStoreProtectionState(); });
+    connect(m_storeMigration.get(), &StoreProtectionController::stateChanged, this,
             [this] { refreshStoreProtectionState(); });
     refreshStoreProtectionState();
     m_roomExport = std::make_unique<RoomExportController>(this);

@@ -1408,6 +1408,12 @@ public:
     // m.rtc.notification/decline). SDP strings are opaque inputs from the media
     // backend, never logged or echoed. Non-capable backends return 0.
     virtual bool supportsCallSignaling() const { return false; }
+    // Store-migration maintenance admission for this account only. Enabling
+    // refuses while a call is live; disabling restores ordinary admission
+    // without cancelling queued SDK payloads. False means unsupported/refused.
+    virtual bool setStoreMaintenance(bool on)
+    { Q_UNUSED(on); return false; }
+    virtual bool storeMaintenance() const { return false; }
     virtual bool networkRouteActive() const { return false; }
     virtual quint64 callInvite(const QString &roomId, const QString &callId,
                                const QString &partyId,

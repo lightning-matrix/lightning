@@ -81,6 +81,21 @@ char *mx_rust_destroy_and_report_owned(void *client, unsigned long long close_to
  * 0 = still held; -1 = no deferred record. Never derived from an export
  * terminal or any other operation result. */
 int mx_rust_store_release_state(unsigned long long close_token);
+/* Account store-migration maintenance admission, keyed by store path +
+ * owner serial + generation. kind: 0=send 1=upload 2=export 3=call.
+ * begin: 0 begun, 1 already, 2 live call refuses, -1 refused.
+ * admit: 0 admitted, 1 maintenance, -1 refused.
+ * settle: 1 settled once, 0 stale. active: 1/0.
+ * quiesce: 0 reserved, 2..7 refusals (see lib.rs), -1 refused. */
+int mx_rust_store_maintenance_begin(void *client, unsigned long long generation, int live_call);
+int mx_rust_store_maintenance_admit(void *client, unsigned long long generation, int kind, const char *token);
+int mx_rust_store_maintenance_settle(void *client, unsigned long long generation, int kind, const char *token);
+int mx_rust_store_maintenance_abort(void *client, unsigned long long generation);
+int mx_rust_store_maintenance_active(void *client, unsigned long long generation);
+int mx_rust_store_maintenance_quiesce(const char *store_path, unsigned long long serial,
+                                      unsigned long long generation, unsigned long long budget_ms);
+int mx_rust_store_maintenance_release(const char *store_path, unsigned long long serial,
+                                      unsigned long long generation);
 
 /*
  * Optional smoke-only MatrixSession sidecar. This lets
