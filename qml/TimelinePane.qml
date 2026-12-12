@@ -1021,16 +1021,23 @@ Rectangle {
         objectName: "receiptListPopover"
         property var readers: []
         property int totalOthers: 0
+        property string eventId: ""
+        property real lastCloseMs: 0
+        property string lastClosedEventId: ""
         readonly property int unnamed:
             Math.max(0, totalOthers - readers.length)
-        modal: true
+        modal: false
         dim: false
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         padding: AppTheme.spacing12
         preferAbove: true
         onOpened: timeline.claimTransientInteraction("readers")
-        onClosed: timeline.releaseTransientInteraction("readers")
+        onClosed: {
+            lastCloseMs = Date.now()
+            lastClosedEventId = eventId
+            timeline.releaseTransientInteraction("readers")
+        }
         width: Math.min(280, maxWidth)
         height: {
             var want = (contentItem ? contentItem.implicitHeight : 0)
@@ -1044,6 +1051,12 @@ Rectangle {
             border.color: AppTheme.stormBorder
             border.width: 2
             radius: AppTheme.menuRadius + 6
+            // Non-modal: keep right/middle presses inside from reaching the
+            // message row's context menu or autoscroll beneath.
+            TapHandler {
+                acceptedButtons: Qt.RightButton | Qt.MiddleButton
+                gesturePolicy: TapHandler.WithinBounds
+            }
         }
         function formatReadTime(tsMs) {
             if (!tsMs || tsMs <= 0)
@@ -4369,6 +4382,11 @@ Rectangle {
                     pane.pagination.highlightedEventId
                 property var openReceiptList: function(readers, totalOthers,
                                                        point, eventId) {
+                    if (eventId && receiptListPopover.visible
+                            && receiptListPopover.eventId === eventId) {
+                        receiptListPopover.close()
+                        return
+                    }
                     var list = readers || []
                     var total = totalOthers
                     if (eventId && timelineModel
@@ -4381,8 +4399,23 @@ Rectangle {
                     }
                     receiptListPopover.readers = list
                     receiptListPopover.totalOthers = total
+                    receiptListPopover.eventId = eventId || ""
                     receiptListPopover.anchorPoint = point
                     receiptListPopover.open()
+                }
+                property var receiptListOpenForEvent: function(eventId) {
+                    return !!eventId && receiptListPopover.visible
+                           && receiptListPopover.eventId === eventId
+                }
+                property var closeReceiptList: function() {
+                    receiptListPopover.close()
+                }
+                property var receiptListCloseInfo: function() {
+                    var info = { eventId: receiptListPopover.lastClosedEventId,
+                                 ms: receiptListPopover.lastCloseMs }
+                    receiptListPopover.lastCloseMs = 0
+                    receiptListPopover.lastClosedEventId = ""
+                    return info
                 }
 
                 property var beginReplyForEvent: function(eventId) {
@@ -6563,6 +6596,9 @@ Rectangle {
                 openReactionPicker: timeline.openReactionPicker
                 openSenderProfile: timeline.openSenderProfile
                 openReceiptList: timeline.openReceiptList
+                receiptListOpenForEvent: timeline.receiptListOpenForEvent
+                closeReceiptList: timeline.closeReceiptList
+                receiptListCloseInfo: timeline.receiptListCloseInfo
                 closeTransientRowSurfaces: timeline.closeTransientRowSurfaces
             }
         }
@@ -6867,6 +6903,10 @@ Rectangle {
             root.startDownload(mediaKey, filename, mime, ask, "thread",
                                msgtype)
         }
+        openReceiptList: timeline.openReceiptList
+        receiptListOpenForEvent: timeline.receiptListOpenForEvent
+        closeReceiptList: timeline.closeReceiptList
+        receiptListCloseInfo: timeline.receiptListCloseInfo
     }
 
     Item {

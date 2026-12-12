@@ -4250,6 +4250,32 @@ Item {
                         readReceiptStrip.totalOthers, Qt.point(p.x, p.y),
                         model.eventId || "")
                 }
+                // Press time lets toggleList tell a press-outside close from an older one.
+                property real pressMs: 0
+                function notePress() {
+                    pressMs = Date.now()
+                }
+                function toggleList(from) {
+                    var tv = root.timelineView
+                    var eid = model.eventId || ""
+                    if (tv && tv.receiptListOpenForEvent
+                            && tv.receiptListOpenForEvent(eid)) {
+                        if (tv.closeReceiptList)
+                            tv.closeReceiptList()
+                        pressMs = 0
+                        return
+                    }
+                    if (tv && tv.receiptListCloseInfo) {
+                        var ci = tv.receiptListCloseInfo()
+                        if (ci && ci.eventId === eid && pressMs > 0
+                                && ci.ms >= pressMs - 2) {
+                            pressMs = 0
+                            return
+                        }
+                    }
+                    pressMs = 0
+                    openList(from)
+                }
                 function openProfileFor(item, reader) {
                     if (!root.timelineView || !root.timelineView.openSenderProfile)
                         return
@@ -4332,7 +4358,9 @@ Item {
                                             var t = receiptRow.readTimeText(modelData.tsMs)
                                             var n = modelData.displayName
                                                     || modelData.userId
-                                            return t.length > 0 ? n + "\n" + t : n
+                                            var base = t.length > 0 ? n + "\n" + t : n
+                                            return base + "\n"
+                                                + qsTr("Right-click or middle-click to see everyone who read this message")
                                         }
                                         color: AppTheme.textPrimary
                                         font.pixelSize: AppTheme.fontCaption
@@ -4411,7 +4439,11 @@ Item {
                                 timeout: 0
                                 contentItem: Label {
                                     textFormat: Text.PlainText
-                                    text: receiptRow.overflowNames()
+                                    text: {
+                                        var names = receiptRow.overflowNames()
+                                        var hint = qsTr("Right-click or middle-click to see everyone who read this message")
+                                        return names.length > 0 ? names + "\n" + hint : hint
+                                    }
                                     color: AppTheme.textPrimary
                                     font.pixelSize: AppTheme.fontCaption
                                 }
@@ -4435,13 +4467,14 @@ Item {
                 TapHandler {
                     enabled: root.rowActionsEnabled && !readReceiptStrip.sentOnly
                     gesturePolicy: TapHandler.WithinBounds
+                    onPressedChanged: if (pressed) receiptRow.notePress()
                     onTapped: function(eventPoint) {
                         var slot = receiptRow.slotAt(eventPoint.position.x)
                         if (slot < 0)
                             return
                         if (slot === receiptRow.restChips) {
                             receiptRow.forceActiveFocus(Qt.MouseFocusReason)
-                            receiptRow.openList(overflowPill)
+                            receiptRow.toggleList(overflowPill)
                             return
                         }
                         var chip = chipRepeater.itemAt(slot)
@@ -4450,12 +4483,29 @@ Item {
                             receiptRow.openProfileFor(chip, reader)
                     }
                 }
+                TapHandler {
+                    enabled: root.rowActionsEnabled && !readReceiptStrip.sentOnly
+                    acceptedButtons: Qt.MiddleButton | Qt.RightButton
+                    gesturePolicy: TapHandler.WithinBounds
+                    onPressedChanged: if (pressed) receiptRow.notePress()
+                    onTapped: function(eventPoint) {
+                        var slot = receiptRow.slotAt(eventPoint.position.x)
+                        if (slot < 0)
+                            return
+                        receiptRow.forceActiveFocus(Qt.MouseFocusReason)
+                        var src = slot === receiptRow.restChips
+                                  ? overflowPill : chipRepeater.itemAt(slot)
+                        receiptRow.toggleList(src || receiptRow)
+                    }
+                }
                 ToolTip.text: readReceiptStrip.summary
                 ToolTip.visible: receiptHover.hovered && readReceiptStrip.sentOnly
                                  && readReceiptStrip.summary.length > 0
                 ToolTip.delay: 500
                 Accessible.role: Accessible.Button
                 Accessible.name: readReceiptStrip.summary
+                Accessible.description: readReceiptStrip.sentOnly ? ""
+                    : qsTr("Right-click or middle-click to see everyone who read this message")
                 Accessible.onPressAction: receiptRow.openList()
             }
         }
