@@ -2378,6 +2378,25 @@ if(BUILD_TESTING)
         set_tests_properties(ai-engine-registry PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+        qt_add_executable(ai-platform-test tests/AiPlatformTest.cpp)
+        target_include_directories(ai-platform-test PRIVATE src)
+        target_link_libraries(ai-platform-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-platform COMMAND ai-platform-test)
+        set_tests_properties(ai-platform PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-status-flag-test tests/AiStatusFlagTest.cpp)
+        target_include_directories(ai-status-flag-test PRIVATE src)
+        target_compile_definitions(ai-status-flag-test PRIVATE
+            LIGHTNING_BINARY="$<TARGET_FILE:lightning-matrix>"
+            AI_MOCK_RUNTIME="$<TARGET_FILE:lightning-ai-mock>")
+        add_dependencies(ai-status-flag-test lightning-matrix lightning-ai-mock)
+        target_link_libraries(ai-status-flag-test PRIVATE Qt6::Core Qt6::Test)
+        add_test(NAME ai-status-flag COMMAND ai-status-flag-test)
+        set_tests_properties(ai-status-flag PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 300)
+
         qt_add_executable(ai-translation-pairs-test
             tests/TranslationPairsTest.cpp)
         target_include_directories(ai-translation-pairs-test PRIVATE src)
@@ -11026,4 +11045,8 @@ if(BUILD_TESTING AND LIGHTNING_ENABLE_LOCAL_AI)
         COMMAND "${CMAKE_COMMAND}"
             "-DINSTALL_SCRIPT=${CMAKE_CURRENT_BINARY_DIR}/cmake_install.cmake"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/AiRuntimeInstallTest.cmake")
+    add_test(NAME ai-nix-package
+        COMMAND "${CMAKE_COMMAND}"
+            "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/AiNixPackageTest.cmake")
 endif()

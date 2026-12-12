@@ -44,7 +44,11 @@ public:
     int spawnCountForTest() const { return m_spawnCount; }
 
     void setSearchDirectoriesForTest(const QStringList &directories);
+    void setApplicationDirForTest(const QString &directory);
     void setHelloTimeoutForTest(int milliseconds);
+
+    static QStringList directoriesForApplicationDir(const QString &appDir,
+                                                    const QString &runtimeDir);
 
 signals:
     void enginesChanged();
@@ -87,6 +91,8 @@ private:
     quint64 m_helloSerial = 0;
     QStringList m_searchOverride;
     bool m_searchOverrideSet = false;
+    QString m_appDirOverride;
+    bool m_appDirOverrideSet = false;
     int m_spawnCount = 0;
     int m_helloTimeoutMs = 5000;
 };

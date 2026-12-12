@@ -61,6 +61,11 @@
 #include "text/SpellBackend.h"
 #include "storage/AppDataPaths.h"
 #include "storage/PortableMode.h"
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+#include "ai/AiEngineRegistry.h"
+#include "ai/AiRuntimeClient.h"
+#include "ai/AiTypes.h"
+#endif
 
 #ifdef ENABLE_RUST_SDK_BACKEND
 #include "smoke/RustSdkSmokeTest.h"
@@ -442,6 +447,7 @@ struct PreflightResult {
         RunSmokeTest,
         RunGifStatus,
         RunGifSelfTest,
+        RunAiStatus,
         RunCallMediaStatus,
         RunCallQueueSelfTest,
         RunCallSoundsStatus,
@@ -632,6 +638,12 @@ PreflightResult preflightParse(int argc, char *argv[])
                 "  --gif-selftest       As --gif-status plus a bounded live trending\n"
                 "                       request per configured provider. Exit 0 only if\n"
                 "                       every provider is configured and responds.\n"
+                "  --ai-status          Probe each installed Local AI runtime with\n"
+                "                       a hello exchange and print one line per known\n"
+                "                       engine plus whether Local AI is compiled in,\n"
+                "                       then exit. No accounts, models, settings or\n"
+                "                       network. Booleans, engine ids, versions and\n"
+                "                       capabilities only; no paths.\n"
                 "\n"
                 "See docs/build-and-test.md and docs/backend-contract.md for details.\n")
                 .arg(backendNameFor(lightning::defaultBackend()));
@@ -814,6 +826,10 @@ PreflightResult preflightParse(int argc, char *argv[])
         }
         if (a == QLatin1String("--gif-selftest")) {
             r.action = PreflightResult::RunGifSelfTest;
+            return r;
+        }
+        if (a == QLatin1String("--ai-status")) {
+            r.action = PreflightResult::RunAiStatus;
             return r;
         }
         if (a == QLatin1String("--reset-crypto-store")) {
@@ -1829,6 +1845,83 @@ static int printCallMediaStatus()
 }
 #endif
 
+namespace {
+
+const QStringList kAiStatusEngines = {
+    QStringLiteral("whisper"), QStringLiteral("tesseract"),
+    QStringLiteral("bergamot"), QStringLiteral("llama"),
+};
+
+QString aiStatusVersion(const QString &version)
+{
+    QString cleaned;
+    for (const QChar c : version) {
+        cleaned += (c.isLetterOrNumber() || c == QLatin1Char('.')
+                    || c == QLatin1Char('-') || c == QLatin1Char('_')
+                    || c == QLatin1Char('+') || c == QLatin1Char('~'))
+            ? c
+            : QLatin1Char('_');
+        if (cleaned.size() >= 64)
+            break;
+    }
+    return cleaned.isEmpty() ? QStringLiteral("unknown") : cleaned;
+}
+
+} // namespace
+
+int printAiStatus()
+{
+    DiagnosticStream out(stdout);
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+    using namespace lightning::ai;
+    ProcessRuntimeFactory factory;
+    AiEngineRegistry registry(&factory);
+    registry.refresh();
+
+    for (const QString &id : kAiStatusEngines) {
+        const bool pathFound = registry.engine(id).has_value();
+        EngineInfo answer;
+        if (pathFound) {
+            bool done = false;
+            registry.ensureHello(id,
+                                 [&answer, &done](const EngineInfo &info) {
+                                     answer = info;
+                                     done = true;
+                                 });
+            QElapsedTimer waited;
+            waited.start();
+            while (!done && waited.elapsed() < 20000) {
+                QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+            }
+            if (!done)
+                answer = EngineInfo{};
+        }
+        if (pathFound && answer.verified) {
+            QStringList caps;
+            for (const Capability capability : answer.capabilities)
+                caps << capabilityId(capability);
+            out << "engine=" << id
+                << " installed=yes path-found=yes version="
+                << aiStatusVersion(answer.version)
+                << " capabilities="
+                << (caps.isEmpty() ? QStringLiteral("none")
+                                   : caps.join(QLatin1Char(',')))
+                << "\n";
+        } else {
+            out << "engine=" << id << " installed=no path-found="
+                << (pathFound ? "yes" : "no") << "\n";
+        }
+    }
+    factory.shutdownAll();
+    out << "local-ai compiled-in: yes\n";
+#else
+    for (const QString &id : kAiStatusEngines)
+        out << "engine=" << id << " installed=no path-found=no\n";
+    out << "local-ai compiled-in: no\n";
+#endif
+    return 0;
+}
+
 int main(int argc, char *argv[])
 {
     lightning::applyAllocatorPolicy();
@@ -1855,7 +1948,8 @@ int main(int argc, char *argv[])
         const bool headless = platform.startsWith("offscreen")
                            || platform.startsWith("minimal")
                            || pf.action == PreflightResult::RunSmokeTest
-                           || pf.action == PreflightResult::RunGifSelfTest;
+                           || pf.action == PreflightResult::RunGifSelfTest
+                           || pf.action == PreflightResult::RunAiStatus;
         if (headless)
             qputenv("QT_FORCE_STDERR_LOGGING", "1");
     }
@@ -2278,6 +2372,12 @@ int main(int argc, char *argv[])
         QCoreApplication::setApplicationName(QStringLiteral("matrix-client"));
         QCoreApplication selftestApp(argc, argv);
         return gif::runProviderSelfTest();
+    }
+    if (pf.action == PreflightResult::RunAiStatus) {
+        QCoreApplication::setOrganizationName(QStringLiteral("MatrixClient"));
+        QCoreApplication::setApplicationName(QStringLiteral("matrix-client"));
+        QCoreApplication aiStatusApp(argc, argv);
+        return printAiStatus();
     }
 #ifdef ENABLE_RUST_SDK_BACKEND
     if (pf.action == PreflightResult::RunSmokeTest) {
