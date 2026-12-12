@@ -31,6 +31,7 @@ namespace lightning::ai {
 class AiJobManager;
 struct DeferredAiInput;
 class AiRuntimeFactory;
+class DictationController;
 class AiSettings;
 class ProcessRuntimeFactory;
 
@@ -77,10 +78,12 @@ class AiController : public QObject
     Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY settingsChanged)
     Q_PROPERTY(int revision READ revision NOTIFY revisionChanged)
     Q_PROPERTY(QObject *modelManager READ modelManager CONSTANT)
+    Q_PROPERTY(QObject *dictation READ dictationObject CONSTANT)
 
 public:
     explicit AiController(QObject *parent = nullptr,
-                          AiRuntimeFactory *runtimeFactory = nullptr);
+                          AiRuntimeFactory *runtimeFactory = nullptr,
+                          lightning::ResourcePolicy *policy = nullptr);
     ~AiController() override;
 
     bool enabled() const;
@@ -197,6 +200,8 @@ public:
     void invalidateRoom(const QString &roomId);
 
     AiEngineRegistry *engineRegistry() const { return m_registry; }
+    QObject *dictationObject();
+    DictationController *dictation();
     AiModelManager *modelManager() const { return m_models; }
     AiSettings *settings() const { return m_settings; }
     int revision() const { return m_revision; }
@@ -285,7 +290,6 @@ private:
 
     struct DirectJob
     {
-        WorkOrigin origin = WorkOrigin::DeferrableWork;
         Capability capability = Capability::Transcription;
         JobSource source;
         QString engineId;
@@ -308,7 +312,6 @@ private:
     void removeDirectResultsFor(Capability capability);
     void removeDirectJobsForSource(const QString &roomId, const QString &eventId);
     void removeDirectResultsForSource(const QString &roomId, const QString &eventId);
-    void finishDirectJob(const JobResult &result, WorkOrigin origin);
     void insertDirectResult(quint64 jobId, const JobResult &result);
     void eraseDirectResult(quint64 jobId);
     void trimDirectResults();
@@ -360,7 +363,7 @@ private:
     bool sourceStale(const SourceScope &scope) const;
 
     std::unique_ptr<ProcessRuntimeFactory> m_ownedRuntimes;
-    QString m_accountId;
+    std::unique_ptr<DictationController> m_dictation;
     AiRuntimeFactory *m_runtimes = nullptr;
     AiSettings *m_settings = nullptr;
     AiEngineRegistry *m_registry = nullptr;
@@ -380,6 +383,8 @@ private:
     QHash<quint64, JobResult> m_earlyResults;
     QHash<Capability, std::pair<EngineInfo, QString>> m_resolveOverride;
     QHash<QString, double> m_modelProgress;
+    QHash<QString, ModelAdmission> m_modelAdmissions;
+    QList<PrepareDescriptor> m_descriptors;
     SourceValidator m_sourceValidator;
     QHash<quint64, quint64> m_directUsed;
     qint64 m_directBytes = 0;

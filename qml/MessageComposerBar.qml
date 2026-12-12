@@ -3346,6 +3346,12 @@ Item {
                                 root.openEditMenuAtCaret(richInput)
                             }
                             Keys.onEscapePressed: (event) => {
+                                if (root.dictationActive
+                                        || root.dictationProcessing) {
+                                    root.stopDictation()
+                                    event.accepted = true
+                                    return
+                                }
                                 if (root._vimKey(event, richInput))
                                     return
                                 if (commandPopup.visible) {
@@ -3624,6 +3630,12 @@ Item {
                             root.openEditMenuAtCaret(input)
                         }
                         Keys.onEscapePressed: (event) => {
+                            if (root.dictationActive
+                                    || root.dictationProcessing) {
+                                root.stopDictation()
+                                event.accepted = true
+                                return
+                            }
                             if (root._vimKey(event, input))
                                 return
                             if (commandPopup.visible) {

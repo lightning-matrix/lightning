@@ -3,6 +3,7 @@
 #include "ai/AiEngineRegistry.h"
 #include "ai/AiRuntimeClient.h"
 #include "ai/AiTypes.h"
+#include "app/ResourcePolicy.h"
 
 #include <QHash>
 #include <QList>
@@ -33,6 +34,7 @@ public:
         std::function<std::optional<std::pair<EngineInfo, QString>>(Capability)>;
 
     AiJobManager(AiRuntimeFactory *runtimes, SelectionResolver resolver,
+                 lightning::ResourcePolicy *policy = nullptr,
                  QObject *parent = nullptr);
     ~AiJobManager() override;
 
@@ -45,6 +47,16 @@ public:
     static constexpr int kMaxQueuedPerCapability = 4;
     int queuedCount(Capability capability) const;
     bool isRunning(quint64 jobId) const;
+    bool isAdmitted(quint64 jobId) const;
+    lightning::AiAdmission admissionForJob(quint64 jobId) const;
+    qint64 queuedPreparedBytes() const;
+    void terminate(quint64 jobId);
+    void forgetLoadedModels();
+
+    // Re-evaluates holds and preemption deadlines; the production timer calls
+    // this, and tests advance an injected clock then call it directly.
+    void recheckAdmissions();
+    void setClockForTest(std::function<quint64()> clock);
 
 signals:
     void jobProgress(quint64 jobId, double fraction);
@@ -75,16 +87,20 @@ private:
     struct LoadState
     {
         quint64 jobId = 0;
+        quint64 requestId = 0;
+        quint64 generation = 0;
         Capability capability = Capability::Transcription;
         QStringList paths;
         QHash<quint64, QPair<bool, QString>> earlyReplies;
     };
 
 
-    void refuse(quint64 jobId, const JobRequest &request, ErrorCode error);
+    void refuse(quint64 jobId, const JobRequest &request, ErrorCode error,
+                const QString &admissionReason = QString());
     void startJob(quint64 jobId);
     void runJob(AiRuntime *runtime, quint64 jobId);
     void schedule();
+    void scheduleOnce();
     void connectRuntime(AiRuntime *runtime);
     void onRuntimeFinished(AiRuntime *runtime, const JobResult &result,
                            bool processExited = false);
@@ -106,11 +122,13 @@ private:
 
     AiRuntimeFactory *m_runtimes = nullptr;
     SelectionResolver m_resolver;
+    lightning::ResourcePolicy *m_policy = nullptr;
     QHash<quint64, Job> m_jobs;
     QList<quint64> m_queue;
     QHash<AiRuntime *, quint64> m_running;
     QHash<AiRuntime *, LoadState> m_loads;
     QHash<AiRuntime *, QPair<Capability, QStringList>> m_loaded;
+    QHash<AiRuntime *, quint64> m_processGeneration;
     QSet<AiRuntime *> m_connected;
     QSet<AiRuntime *> m_crashed;
     QSet<Capability> m_enabled;

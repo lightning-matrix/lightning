@@ -35,6 +35,7 @@
 #include "app/SettingsManager.h"
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
 #include "ai/AiController.h"
+#include "ai/DictationController.h"
 #include "ai/AiPreparers.h"
 #include "ai/TranscriptionPreparer.h"
 #include "summaries/SummaryController.h"
@@ -6084,7 +6085,8 @@ bool AppController::voiceRecordingBusy() const
 
 void AppController::endVoiceRecording()
 {
-    if (m_voiceOwner.isEmpty())
+    if (m_voiceOwner != QLatin1String("room")
+        && m_voiceOwner != QLatin1String("thread"))
         return;
     m_voiceOwner.clear();
     Q_EMIT voiceOwnerChanged();
@@ -6101,7 +6103,8 @@ bool AppController::discardPreparedVoice(const QString &localPath)
 
 void AppController::cancelVoiceRecording()
 {
-    if (m_voiceOwner.isEmpty())
+    if (m_voiceOwner != QLatin1String("room")
+        && m_voiceOwner != QLatin1String("thread"))
         return;
     if (m_voiceRecorder)
         m_voiceRecorder->cancel();
@@ -6485,6 +6488,7 @@ QObject *AppController::ai()
             return m_mediaVisibility && m_mediaVisibility->isHidden(key);
         };
         lightning::ai::registerAvailablePreparers(*m_ai, context);
+        configureDictation();
 
         m_ai->setSourceResolver(
             [this](const QString &paneId, const QString &viewRootId,
