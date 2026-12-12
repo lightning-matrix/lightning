@@ -106,7 +106,11 @@ public:
 
     void setWriteFailureForTest(bool fail) { m_writeFailureForTest = fail; }
     void setCommitFailureForTest(bool fail) { m_commitFailureForTest = fail; }
-    void setMaxJobsForTest(int max) { m_maxJobs = max; m_maxJobsForTest = max; }
+    void setMaxJobsForTest(int max)
+    {
+        m_maxJobs = max > 0 ? max : kMaxJobs;
+        m_maxJobsForTest = max;
+    }
     // Runs after the directory is validated and again checked before the
     // atomic replacement, so a race can be exercised deterministically.
     void setBeforeWriteForTest(std::function<void()> hook)

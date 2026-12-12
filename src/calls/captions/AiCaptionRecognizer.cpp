@@ -150,12 +150,18 @@ void AiCaptionRecognizer::submit(const Utterance &utterance)
         utterance.pcm, QCryptographicHash::Sha256);
     request.params = m_extraParams;
     request.params.insert(QStringLiteral("language"), m_language);
-    request.payload = utterance.pcm;
     request.payloadInfo.insert(QStringLiteral("kind"), QStringLiteral("pcm16"));
     request.payloadInfo.insert(QStringLiteral("sampleRate"), 16000);
 
     const CaptionStreamId stream = m_stream;
-    const quint64 jobId = m_ai->submit(request);
+    const QByteArray pcm = utterance.pcm;
+    const quint64 jobId = m_ai->submitCallCaptions(
+        request, pcm.size(),
+        [pcm](QByteArray &out) {
+            out = pcm;
+            return lightning::ai::ErrorCode::None;
+        },
+        [this, stream] { return m_active && m_stream == stream; });
     if (!m_active || m_stream != stream) {
         if (jobId != 0)
             m_ai->cancel(jobId);
