@@ -23,6 +23,27 @@ QVariantMap baseSnapshot()
     snapshot.insert(QStringLiteral("secret_storage_enabled"), false);
     return snapshot;
 }
+
+QVariantMap healthySnapshot()
+{
+    QVariantMap snapshot = baseSnapshot();
+    snapshot.insert(QStringLiteral("device_cross_signed"), true);
+    snapshot.insert(QStringLiteral("own_identity_verified"), true);
+    snapshot.insert(QStringLiteral("backup_exists_on_server"), true);
+    snapshot.insert(QStringLiteral("backup_state"), QStringLiteral("enabled"));
+    snapshot.insert(QStringLiteral("recovery_state"), QStringLiteral("enabled"));
+    return snapshot;
+}
+
+// Read through QObject::property so these cases also compile against the
+// pre-projection model and fail on its behaviour, not on a missing symbol.
+constexpr int kReconciliationUnknown = 0;
+constexpr int kKeyNotAcknowledged = 3;
+constexpr int kReconciled = 4;
+constexpr int kRecoveryPartlyApplied = 5;
+constexpr int kAckUnknown = 0;
+constexpr int kAckNo = 1;
+constexpr int kAckYes = 2;
 }
 
 class CryptoHealthModelTest : public QObject
@@ -313,6 +334,160 @@ private Q_SLOTS:
         confirmed.insert(QStringLiteral("device_cross_signed"), true);
         model.applySnapshot(confirmed, model.generation());
         QCOMPARE(model.crossSigningSetup(), QStringLiteral("complete"));
+    }
+
+    void reconciliationAndAcknowledgementAreExposedPerFact()
+    {
+        CryptoHealthModel model;
+        model.setSupported(true);
+        QVariantMap snapshot = healthySnapshot();
+        snapshot.insert(QStringLiteral("recovery_reconciliation"),
+                        QStringLiteral("reconciled"));
+        snapshot.insert(QStringLiteral("recovery_facts_known"), true);
+        snapshot.insert(QStringLiteral("recovery_key_known"), true);
+        snapshot.insert(QStringLiteral("recovery_backup_exists_known"), true);
+        snapshot.insert(QStringLiteral("recovery_backup_enabled_known"), true);
+        snapshot.insert(QStringLiteral("recovery_own_cross_signed_known"), true);
+        snapshot.insert(QStringLiteral("key_acknowledged"), true);
+        model.applySnapshot(snapshot, model.generation());
+
+        QCOMPARE(model.property("recoveryReconciliation").toInt(), kReconciled);
+        QCOMPARE(model.property("keyAcknowledged").toInt(), kAckYes);
+        QVERIFY(model.property("recoveryFactsKnown").toBool());
+        QVERIFY(model.property("recoveryKeyKnown").toBool());
+        QVERIFY(model.property("recoveryBackupExistsKnown").toBool());
+        QVERIFY(model.property("recoveryBackupEnabledKnown").toBool());
+        QVERIFY(model.property("recoveryOwnCrossSignedKnown").toBool());
+        QVERIFY(model.statusSummary().contains(QStringLiteral("key backup is active")));
+    }
+
+    void healthyButUnacknowledgedIsNotAnAggregateOk()
+    {
+        CryptoHealthModel model;
+        model.setSupported(true);
+        QVariantMap snapshot = healthySnapshot();
+        snapshot.insert(QStringLiteral("recovery_reconciliation"),
+                        QStringLiteral("key_not_acknowledged"));
+        snapshot.insert(QStringLiteral("recovery_facts_known"), true);
+        snapshot.insert(QStringLiteral("key_acknowledged"), false);
+        model.applySnapshot(snapshot, model.generation());
+
+        QCOMPARE(model.property("recoveryReconciliation").toInt(),
+                 kKeyNotAcknowledged);
+        QCOMPARE(model.property("keyAcknowledged").toInt(), kAckNo);
+        QVERIFY(!model.statusSummary().contains(
+            QStringLiteral("key backup is active")));
+    }
+
+    void unknownFactsStayUnknownAndAreNotOk()
+    {
+        CryptoHealthModel model;
+        model.setSupported(true);
+        QVariantMap snapshot = healthySnapshot();
+        snapshot.insert(QStringLiteral("recovery_reconciliation"),
+                        QStringLiteral("unknown"));
+        snapshot.insert(QStringLiteral("recovery_facts_known"), false);
+        snapshot.insert(QStringLiteral("recovery_key_known"), false);
+        snapshot.insert(QStringLiteral("key_acknowledged"), QVariant());
+        model.applySnapshot(snapshot, model.generation());
+
+        QCOMPARE(model.property("recoveryReconciliation").toInt(),
+                 kReconciliationUnknown);
+        QCOMPARE(model.property("keyAcknowledged").toInt(), kAckUnknown);
+        QVERIFY(!model.property("recoveryFactsKnown").toBool());
+        QVERIFY(!model.statusSummary().contains(
+            QStringLiteral("key backup is active")));
+    }
+
+    void partlyAppliedRecoveryIsNotAnAggregateOk()
+    {
+        CryptoHealthModel model;
+        model.setSupported(true);
+        QVariantMap snapshot = healthySnapshot();
+        snapshot.insert(QStringLiteral("recovery_reconciliation"),
+                        QStringLiteral("recovery_partly_applied"));
+        snapshot.insert(QStringLiteral("recovery_facts_known"), true);
+        snapshot.insert(QStringLiteral("key_acknowledged"), true);
+        model.applySnapshot(snapshot, model.generation());
+
+        QCOMPARE(model.property("recoveryReconciliation").toInt(),
+                 kRecoveryPartlyApplied);
+        QVERIFY(!model.statusSummary().contains(
+            QStringLiteral("key backup is active")));
+    }
+
+    void staleRecoveryPayloadStaysUnknown()
+    {
+        CryptoHealthModel model;
+        model.setSupported(true);
+        QVariantMap snapshot = healthySnapshot();
+        snapshot.insert(QStringLiteral("recovery_reconciliation"),
+                        QStringLiteral("reconciled"));
+        snapshot.insert(QStringLiteral("recovery_facts_known"), true);
+        snapshot.insert(QStringLiteral("key_acknowledged"), true);
+        const quint64 staleGeneration = model.generation();
+        model.applySnapshot(snapshot, staleGeneration);
+        QCOMPARE(model.property("recoveryReconciliation").toInt(), kReconciled);
+        QCOMPARE(model.property("keyAcknowledged").toInt(), kAckYes);
+
+        model.resetForNewGeneration();
+        model.applySnapshot(snapshot, staleGeneration);
+
+        QCOMPARE(model.property("recoveryReconciliation").toInt(),
+                 kReconciliationUnknown);
+        QCOMPARE(model.property("keyAcknowledged").toInt(), kAckUnknown);
+        QVERIFY(!model.property("recoveryFactsKnown").toBool());
+        QVERIFY(!model.statusSummary().contains(
+            QStringLiteral("key backup is active")));
+    }
+
+    void recoveryStateCannotHideUnsettledFacts()
+    {
+        CryptoHealthModel model;
+        model.setSupported(true);
+        const QString recoveryStates[] = {QStringLiteral("unknown"),
+                                          QStringLiteral("disabled")};
+        for (const QString &recoveryState : recoveryStates) {
+            QVariantMap snapshot = healthySnapshot();
+            snapshot.insert(QStringLiteral("recovery_state"), recoveryState);
+            snapshot.insert(QStringLiteral("recovery_reconciliation"),
+                            QStringLiteral("unknown"));
+            model.applySnapshot(snapshot, model.generation());
+            QVERIFY(!model.statusSummary().contains(
+                QStringLiteral("key backup is active")));
+
+            snapshot.insert(QStringLiteral("recovery_reconciliation"),
+                            QStringLiteral("key_not_acknowledged"));
+            snapshot.insert(QStringLiteral("key_acknowledged"), false);
+            model.applySnapshot(snapshot, model.generation());
+            QVERIFY(model.statusSummary().contains(
+                QStringLiteral("has not been confirmed saved")));
+
+            snapshot.insert(QStringLiteral("recovery_reconciliation"),
+                            QStringLiteral("recovery_partly_applied"));
+            model.applySnapshot(snapshot, model.generation());
+            QVERIFY(model.statusSummary().contains(
+                QStringLiteral("some changes may already have been applied")));
+        }
+    }
+
+    void generationResetClearsRecoveryProjection()
+    {
+        CryptoHealthModel model;
+        model.setSupported(true);
+        QVariantMap snapshot = healthySnapshot();
+        snapshot.insert(QStringLiteral("recovery_reconciliation"),
+                        QStringLiteral("reconciled"));
+        snapshot.insert(QStringLiteral("recovery_facts_known"), true);
+        snapshot.insert(QStringLiteral("key_acknowledged"), true);
+        model.applySnapshot(snapshot, model.generation());
+        QCOMPARE(model.property("recoveryReconciliation").toInt(), kReconciled);
+
+        model.resetForNewGeneration();
+        QCOMPARE(model.property("recoveryReconciliation").toInt(),
+                 kReconciliationUnknown);
+        QCOMPARE(model.property("keyAcknowledged").toInt(), kAckUnknown);
+        QVERIFY(!model.property("recoveryFactsKnown").toBool());
     }
 };
 
