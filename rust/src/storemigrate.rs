@@ -772,6 +772,7 @@ pub(crate) enum QuiesceRefuse {
     TimedOutNotClosed,
     ReserveRefused(u64),
     InvalidPath,
+    NoOwnersRegistered,
 }
 
 pub(crate) fn quiesce_and_reserve(
@@ -785,22 +786,166 @@ pub(crate) fn quiesce_and_reserve(
         return Err(QuiesceRefuse::NotMaintenance);
     }
     if !admission.unsettled().is_empty() {
-        return Err(QuiesceRefuse::Unsettled);
-    }
-    let released =
-        crate::storeclose::wait_released(probes, budget, crate::storeclose::RuntimeShutdown::Completed);
-    if !released.closed {
         admission.abort();
-        return Err(QuiesceRefuse::TimedOutNotClosed);
+        return Err(QuiesceRefuse::Unsettled);
     }
     let id = crate::storeclose::path_id(store_path).map_err(|_| {
         admission.abort();
         QuiesceRefuse::InvalidPath
     })?;
-    crate::storeclose::reserve(id, owner_serial).map_err(|holder| {
+    let registered = crate::storeclose::snapshot_registered(store_path);
+    if registered.is_empty() && probes.is_empty() {
+        admission.abort();
+        return Err(QuiesceRefuse::NoOwnersRegistered);
+    }
+    let reservation = crate::storeclose::reserve(id, owner_serial).map_err(|holder| {
         admission.abort();
         QuiesceRefuse::ReserveRefused(holder)
-    })
+    })?;
+    let mut everyone: Vec<Arc<crate::storeclose::StoreProbe>> = registered;
+    everyone.extend(probes.iter().cloned());
+    let released = crate::storeclose::wait_released(
+        &everyone,
+        budget,
+        crate::storeclose::RuntimeShutdown::Completed,
+    );
+    if !released.closed {
+        drop(reservation);
+        admission.abort();
+        return Err(QuiesceRefuse::TimedOutNotClosed);
+    }
+    Ok(reservation)
+}
+
+/// One admission registry for an account store: keyed by store path, owner
+/// serial and generation, so a stale generation's callbacks never settle
+/// another generation's work.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct AccountKey {
+    pub store_path: String,
+    pub serial: u64,
+    pub generation: u64,
+}
+
+#[derive(Default)]
+pub(crate) struct RegistryEntry {
+    pub admission: MaintenanceAdmission,
+    pub reservation: Option<crate::storeclose::Reservation>,
+}
+
+fn admission_registry()
+-> &'static std::sync::Mutex<std::collections::HashMap<AccountKey, RegistryEntry>> {
+    static REGISTRY: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<AccountKey, RegistryEntry>>,
+    > = std::sync::OnceLock::new();
+    REGISTRY.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+pub(crate) fn work_kind_from_code(code: i32) -> Option<WorkKind> {
+    match code {
+        0 => Some(WorkKind::Send),
+        1 => Some(WorkKind::Upload),
+        2 => Some(WorkKind::Export),
+        3 => Some(WorkKind::Call),
+        _ => None,
+    }
+}
+
+pub(crate) fn registry_begin(key: &AccountKey, live_call: bool) -> Result<(), RefuseWork> {
+    let mut map = admission_registry().lock().map_err(|_| RefuseWork::Maintenance)?;
+    let entry = map.entry(key.clone()).or_default();
+    if live_call || entry.admission.active_call() {
+        return Err(RefuseWork::LiveCall);
+    }
+    entry.admission.begin()
+}
+
+pub(crate) fn registry_admit(
+    key: &AccountKey,
+    kind: WorkKind,
+    token: &str,
+) -> Result<(), RefuseWork> {
+    let mut map = admission_registry().lock().map_err(|_| RefuseWork::Maintenance)?;
+    let entry = map.entry(key.clone()).or_default();
+    entry.admission.admit(kind, token)
+}
+
+pub(crate) fn registry_settle(key: &AccountKey, kind: WorkKind, token: &str) -> bool {
+    let Ok(mut map) = admission_registry().lock() else {
+        return false;
+    };
+    match map.get_mut(key) {
+        Some(entry) => entry.admission.settle(kind, token),
+        None => false,
+    }
+}
+
+pub(crate) fn registry_abort(key: &AccountKey) -> bool {
+    let Ok(mut map) = admission_registry().lock() else {
+        return false;
+    };
+    match map.get_mut(key) {
+        Some(entry) => {
+            entry.reservation = None;
+            entry.admission.abort()
+        }
+        None => false,
+    }
+}
+
+pub(crate) fn registry_maintenance(key: &AccountKey) -> bool {
+    let Ok(map) = admission_registry().lock() else {
+        return false;
+    };
+    map.get(key).is_some_and(|entry| entry.admission.maintenance())
+}
+
+pub(crate) fn registry_unsettled_count(key: &AccountKey) -> usize {
+    let Ok(map) = admission_registry().lock() else {
+        return 0;
+    };
+    map.get(key).map_or(0, |entry| entry.admission.unsettled().len())
+}
+
+/// Quiesce through the registry entry: the stored admission decides, the
+/// registered probes decide closure, and the reservation is kept on the
+/// entry until abort/release. Every refusal aborts admission.
+pub(crate) fn registry_quiesce_and_reserve(
+    key: &AccountKey,
+    store_path: &Path,
+    budget: Duration,
+) -> Result<(), QuiesceRefuse> {
+    let mut map = match admission_registry().lock() {
+        Ok(map) => map,
+        Err(_) => return Err(QuiesceRefuse::InvalidPath),
+    };
+    let Some(entry) = map.get_mut(key) else {
+        return Err(QuiesceRefuse::NotMaintenance);
+    };
+    let reservation = quiesce_and_reserve(
+        &mut entry.admission,
+        store_path,
+        key.serial,
+        &[],
+        budget,
+    )?;
+    entry.reservation = Some(reservation);
+    Ok(())
+}
+
+pub(crate) fn registry_release_reservation(key: &AccountKey) -> bool {
+    let Ok(mut map) = admission_registry().lock() else {
+        return false;
+    };
+    match map.get_mut(key) {
+        Some(entry) => {
+            let held = entry.reservation.is_some();
+            entry.reservation = None;
+            entry.admission.abort();
+            held
+        }
+        None => false,
+    }
 }
 
 const STATE_DB: &str = "matrix-sdk-state.sqlite3";
@@ -1991,14 +2136,26 @@ mod tests {
 
     #[test]
     fn a_live_call_blocks_maintenance_without_enabling_it() {
-        let mut admission = MaintenanceAdmission::new();
-        admission.admit(WorkKind::Call, "call-1").unwrap();
-        assert_eq!(admission.begin(), Err(RefuseWork::LiveCall));
-        assert!(!admission.maintenance());
-        assert!(admission.settle(WorkKind::Call, "call-1"));
-        admission.begin().unwrap();
-        assert_eq!(admission.admit(WorkKind::Send, "txn-1"), Err(RefuseWork::Maintenance));
-        assert_eq!(admission.begin(), Err(RefuseWork::AlreadyMaintenance));
+        let key = AccountKey {
+            store_path: format!("live-call-{}-{:?}", std::process::id(), std::thread::current().id()),
+            serial: 91,
+            generation: 7,
+        };
+        registry_admit(&key, WorkKind::Call, "call-1").unwrap();
+        assert_eq!(registry_unsettled_count(&key), 1);
+        assert_eq!(registry_begin(&key, false), Err(RefuseWork::LiveCall));
+        assert!(!registry_maintenance(&key), "a refused begin never enables maintenance");
+        assert_eq!(registry_begin(&key, true), Err(RefuseWork::LiveCall));
+        assert!(registry_settle(&key, WorkKind::Call, "call-1"));
+        assert_eq!(registry_begin(&key, true), Err(RefuseWork::LiveCall));
+        registry_begin(&key, false).unwrap();
+        assert!(registry_maintenance(&key));
+        assert_eq!(registry_admit(&key, WorkKind::Send, "txn-1"), Err(RefuseWork::Maintenance));
+        assert_eq!(registry_begin(&key, false), Err(RefuseWork::AlreadyMaintenance));
+        let stale = AccountKey { generation: 8, ..key.clone() };
+        assert!(!registry_settle(&stale, WorkKind::Call, "call-1"));
+        assert!(registry_abort(&key));
+        assert!(!registry_maintenance(&key));
     }
 
     #[test]
@@ -2016,8 +2173,7 @@ mod tests {
             quiesce_and_reserve(&mut admission, &dir, 51, &[], Duration::from_millis(10)).unwrap_err(),
             QuiesceRefuse::Unsettled
         );
-        assert!(admission.maintenance(), "an unsettled refusal keeps the wait explicit");
-        assert!(admission.abort());
+        assert!(!admission.maintenance(), "an unsettled refusal restores ordinary admission");
         admission.admit(WorkKind::Send, "txn-2").unwrap();
         assert_eq!(admission.unsettled().len(), 3, "queued work stays owned, never discarded");
         let _ = fs::remove_dir_all(&dir);
@@ -2110,6 +2266,33 @@ mod tests {
         );
         assert!(!admission.maintenance());
         drop(held_store);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_empty_probe_list_cannot_bypass_a_live_registered_owner() {
+        let _labs = crate::labs::LABS_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let dir = scratch("quiesce-empty-probes");
+        let id = crate::storeclose::path_id(&dir).unwrap();
+        let own = crate::storeclose::reserve(id.clone(), 93).unwrap();
+        let mut probe = crate::storeclose::StoreProbe::default();
+        probe.hold_reservation(own);
+        let held_store = Arc::new(());
+        probe.store("state", &held_store);
+        crate::storeclose::register(&dir, probe);
+        let mut admission = MaintenanceAdmission::new();
+        admission.begin().unwrap();
+        assert_eq!(
+            quiesce_and_reserve(&mut admission, &dir, 93, &[], Duration::from_millis(20)).unwrap_err(),
+            QuiesceRefuse::TimedOutNotClosed
+        );
+        assert!(!admission.maintenance(), "ordinary admission is restored");
+        admission.admit(WorkKind::Send, "txn-after").unwrap();
+        drop(held_store);
+        assert!(
+            crate::storeclose::reserve(id, 94).is_ok(),
+            "the refused quiesce holds no reservation"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 

@@ -7604,6 +7604,17 @@ if(BUILD_TESTING)
         set_tests_properties(e2ee-bridge PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+        # Store-migration maintenance admission: every send/upload/export/call
+        # path refuses while maintenance is on and re-admits after it clears.
+        qt_add_executable(store-maintenance-test
+            tests/StoreMaintenanceTest.cpp
+        )
+        lightning_configure_qml_test(store-maintenance-test)
+        target_include_directories(store-maintenance-test PRIVATE src)
+        add_test(NAME store-maintenance COMMAND store-maintenance-test)
+        set_tests_properties(store-maintenance PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
         # A refused room-key import is routed apart from the terminal of the
         # import that already owns the bridge.
         qt_add_executable(room-key-import-test

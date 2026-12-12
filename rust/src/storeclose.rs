@@ -280,6 +280,15 @@ pub(crate) fn snapshot_for(
     mine
 }
 
+/// Every registered probe for the path, dead ones included: a caller who
+/// passed no probes cannot tell "owners released" from "never opened".
+pub(crate) fn snapshot_registered(store_path: &Path) -> Vec<Arc<StoreProbe>> {
+    let Ok(map) = registry().lock() else {
+        return Vec::new();
+    };
+    map.get(store_path).cloned().unwrap_or_default()
+}
+
 pub(crate) fn any_held(store_path: &Path) -> bool {
     let Ok(mut map) = registry().lock() else {
         // Cannot tell: assume held, so nothing is moved under an open store.

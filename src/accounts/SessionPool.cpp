@@ -263,6 +263,7 @@ SessionPool::Eligibility SessionPool::eligibility(const QString &uid) const
 {
     if (uid.isEmpty() || uid == m_foreground || m_hosts.contains(uid) || m_reading.contains(uid)
         || m_stopping.contains(uid) || m_releasedForForeground.contains(uid)
+        || m_maintenance.contains(uid)
         || m_removing.contains(uid) || m_latches->isArmed(uid))
         return Eligibility::Skip;
     SettingsManager *settings = m_deps.settings;
@@ -1309,6 +1310,46 @@ void SessionPool::abandonRelease(const QString &uid)
     qCInfo(lcSessionPool) << "a release for the foreground was abandoned; the account may run "
                              "in the background again"
                           << "acct=" << slugOf(uid);
+    schedule();
+}
+
+quint64 SessionPool::quiesceForMaintenance(const QString &uid,
+                                            std::function<void(bool)> done)
+{
+    m_maintenance.insert(uid);
+    auto answered = std::make_shared<bool>(false);
+    auto finish = [this, uid, answered, done = std::move(done)](bool ok) {
+        if (*answered)
+            return;
+        *answered = true;
+        m_maintenanceTickets.remove(uid);
+        if (done)
+            done(ok);
+    };
+    if (!m_hosts.contains(uid) && !m_reading.contains(uid)
+        && !m_stopping.contains(uid)) {
+        QTimer::singleShot(0, this, [finish] { finish(true); });
+        return 0;
+    }
+    const quint64 ticket = releaseForForeground(
+        uid, [finish](ReleaseResult result) {
+            finish(result == ReleaseResult::Free);
+        });
+    m_maintenanceTickets.insert(uid, ticket);
+    return ticket;
+}
+
+void SessionPool::resumeAfterMaintenance(const QString &uid)
+{
+    if (!m_maintenance.remove(uid))
+        return;
+    const auto it = m_maintenanceTickets.find(uid);
+    if (it != m_maintenanceTickets.end()) {
+        const quint64 ticket = it.value();
+        m_maintenanceTickets.erase(it);
+        cancelRelease(ticket);
+    }
+    abandonRelease(uid);
     schedule();
 }
 

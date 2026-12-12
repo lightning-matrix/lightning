@@ -1891,6 +1891,164 @@ pub unsafe extern "C" fn mx_rust_store_release_state(close_token: u64) -> c_int 
     .unwrap_or(-1)
 }
 
+fn maintenance_key(
+    bridge: &RustClient,
+    generation: u64,
+) -> storemigrate::AccountKey {
+    storemigrate::AccountKey {
+        store_path: bridge.store_path.to_string_lossy().into_owned(),
+        serial: bridge.serial,
+        generation,
+    }
+}
+
+/// 0: begun; 1: already in maintenance; 2: a live call refuses; -1: refused.
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_store_maintenance_begin(
+    ptr: *mut c_void,
+    generation: u64,
+    live_call: c_int,
+) -> c_int {
+    catch_unwind(AssertUnwindSafe(|| {
+        let Ok(bridge) = (unsafe { bridge(ptr) }) else { return -1 };
+        let sfu_live = bridge.rtc_call.lock().map_or(false, |slot| slot.is_some());
+        let key = maintenance_key(bridge, generation);
+        match storemigrate::registry_begin(&key, live_call != 0 || sfu_live) {
+            Ok(()) => 0,
+            Err(storemigrate::RefuseWork::AlreadyMaintenance) => 1,
+            Err(storemigrate::RefuseWork::LiveCall) => 2,
+            Err(_) => -1,
+        }
+    }))
+    .unwrap_or(-1)
+}
+
+/// 0: admitted; 1: maintenance refuses new work; -1: refused.
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_store_maintenance_admit(
+    ptr: *mut c_void,
+    generation: u64,
+    kind: c_int,
+    token: *const c_char,
+) -> c_int {
+    catch_unwind(AssertUnwindSafe(|| {
+        let Ok(bridge) = (unsafe { bridge(ptr) }) else { return -1 };
+        let Ok(token) = (unsafe { cstr_arg(token) }) else { return -1 };
+        let Some(kind) = storemigrate::work_kind_from_code(kind) else { return -1 };
+        let key = maintenance_key(bridge, generation);
+        match storemigrate::registry_admit(&key, kind, &token) {
+            Ok(()) => 0,
+            Err(storemigrate::RefuseWork::Maintenance) => 1,
+            Err(_) => -1,
+        }
+    }))
+    .unwrap_or(-1)
+}
+
+/// 1: settled exactly once; 0: stale kind/token/generation.
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_store_maintenance_settle(
+    ptr: *mut c_void,
+    generation: u64,
+    kind: c_int,
+    token: *const c_char,
+) -> c_int {
+    catch_unwind(AssertUnwindSafe(|| {
+        let Ok(bridge) = (unsafe { bridge(ptr) }) else { return 0 };
+        let Ok(token) = (unsafe { cstr_arg(token) }) else { return 0 };
+        let Some(kind) = storemigrate::work_kind_from_code(kind) else { return 0 };
+        let key = maintenance_key(bridge, generation);
+        i32::from(storemigrate::registry_settle(&key, kind, &token))
+    }))
+    .unwrap_or(0)
+}
+
+/// Abort maintenance and drop any reservation; queued SDK payloads stay.
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_store_maintenance_abort(
+    ptr: *mut c_void,
+    generation: u64,
+) -> c_int {
+    catch_unwind(AssertUnwindSafe(|| {
+        let Ok(bridge) = (unsafe { bridge(ptr) }) else { return 0 };
+        let key = maintenance_key(bridge, generation);
+        i32::from(storemigrate::registry_abort(&key))
+    }))
+    .unwrap_or(0)
+}
+
+/// 1: this account+generation is in maintenance; 0: ordinary admission.
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_store_maintenance_active(
+    ptr: *mut c_void,
+    generation: u64,
+) -> c_int {
+    catch_unwind(AssertUnwindSafe(|| {
+        let Ok(bridge) = (unsafe { bridge(ptr) }) else { return 0 };
+        let key = maintenance_key(bridge, generation);
+        i32::from(storemigrate::registry_maintenance(&key))
+    }))
+    .unwrap_or(0)
+}
+
+/// 0: every registered owner released and the reservation is held;
+/// 2: not maintenance; 3: unsettled; 4: owners not closed; 5: held by another
+/// serial; 6: invalid path; 7: no owners registered; -1: refused. Every
+/// refusal aborts maintenance first.
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_store_maintenance_quiesce(
+    store_path: *const c_char,
+    serial: u64,
+    generation: u64,
+    budget_ms: u64,
+) -> c_int {
+    catch_unwind(AssertUnwindSafe(|| {
+        let Ok(path) = (unsafe { cstr_arg(store_path) }) else { return -1 };
+        if path.trim().is_empty() || serial == 0 {
+            return -1;
+        }
+        let key = storemigrate::AccountKey {
+            store_path: path.clone(),
+            serial,
+            generation,
+        };
+        let budget = std::time::Duration::from_millis(budget_ms);
+        match storemigrate::registry_quiesce_and_reserve(
+            &key,
+            std::path::Path::new(&path),
+            budget,
+        ) {
+            Ok(()) => 0,
+            Err(storemigrate::QuiesceRefuse::NotMaintenance) => 2,
+            Err(storemigrate::QuiesceRefuse::Unsettled) => 3,
+            Err(storemigrate::QuiesceRefuse::TimedOutNotClosed) => 4,
+            Err(storemigrate::QuiesceRefuse::ReserveRefused(_)) => 5,
+            Err(storemigrate::QuiesceRefuse::InvalidPath) => 6,
+            Err(storemigrate::QuiesceRefuse::NoOwnersRegistered) => 7,
+        }
+    }))
+    .unwrap_or(-1)
+}
+
+/// Drop the reservation held for this account+generation and abort.
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_store_maintenance_release(
+    store_path: *const c_char,
+    serial: u64,
+    generation: u64,
+) -> c_int {
+    catch_unwind(AssertUnwindSafe(|| {
+        let Ok(path) = (unsafe { cstr_arg(store_path) }) else { return 0 };
+        let key = storemigrate::AccountKey {
+            store_path: path,
+            serial,
+            generation,
+        };
+        i32::from(storemigrate::registry_release_reservation(&key))
+    }))
+    .unwrap_or(0)
+}
+
 fn retire_bridge(bridge: Box<RustClient>) -> storeclose::Released {
     retire_bridge_tagged(bridge, None)
 }
