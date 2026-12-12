@@ -3595,12 +3595,12 @@ EXIF 方向：%4</translation>
 <context>
     <name>BackupController</name>
     <message>
-        <location filename="../src/crypto/BackupController.cpp" line="+215"/>
+        <location filename="../src/crypto/BackupController.cpp" line="+203"/>
         <source>Lightning could not confirm the identity of this recovery key, so it cannot be marked as saved. Keep a safe copy of the key shown here, and check the recovery state before starting another setup.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+6"/>
         <source>The approval had already gone through before Cancel took effect, so the change was completed.</source>
         <translation>在“取消”生效前，审批已经通过，因此更改已完成。</translation>
     </message>
@@ -3615,7 +3615,7 @@ EXIF 方向：%4</translation>
         <translation>服务器要求进行 Lightning 在此无法完成的身份验证步骤。请使用你账号自己的管理页面进行此更改。</translation>
     </message>
     <message>
-        <location line="+101"/>
+        <location line="+65"/>
         <source>This account already has a cross-signing identity, but this session does not hold its keys and they could not be created again without replacing that identity. Lightning will not replace it automatically. Verify this session with another session, or enter your recovery key; resetting is the last resort.</source>
         <translation>此账号已有交叉签名身份，但此会话未持有其密钥；若不替换该身份，这些密钥无法重新创建。Lightning 不会自动替换它。请用其他会话验证此会话，或输入你的恢复密钥；重置是最后的手段。</translation>
     </message>
@@ -3690,8 +3690,8 @@ EXIF 方向：%4</translation>
         <translation>Lightning 无法确定秘密存储是否已设置。请稍候再试。</translation>
     </message>
     <message>
-        <location line="-214"/>
-        <location line="+263"/>
+        <location line="-173"/>
+        <location line="+218"/>
         <source>Save this recovery key now. Once you leave this screen Lightning cannot show it again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3751,12 +3751,7 @@ EXIF 方向：%4</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4"/>
-        <source>Lightning could not record the recovery setup on this device. The recovery key change was not started.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+62"/>
+        <location line="+58"/>
         <source>Lightning cannot yet tell whether the interrupted setup changed anything. Check the recovery state above and try again in a moment.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3863,12 +3858,7 @@ EXIF 方向：%4</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+16"/>
-        <source>Lightning could not record that your recovery key is saved. Keep your copy of the key and try again.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+29"/>
+        <location line="+20"/>
         <source>Lightning could not confirm which recovery key you saved, so it was not marked as saved. Keep a safe copy of the key shown here, and check the recovery state before starting another setup.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -23763,7 +23753,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>RecoveryCenterModel</name>
     <message>
-        <location filename="../src/crypto/RecoveryCenterModel.cpp" line="+480"/>
+        <location filename="../src/crypto/RecoveryCenterModel.cpp" line="+366"/>
         <source>Recovery is not available</source>
         <translation type="unfinished"></translation>
     </message>
@@ -23910,53 +23900,17 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-179"/>
+        <location line="+17"/>
         <source>Recovery setup is incomplete</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-55"/>
-        <source>Confirm that your recovery key is saved</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Save the recovery key shown in the recovery controls, then confirm that you have saved it.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <location line="+32"/>
-        <source>A recovery key may not have been saved</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-31"/>
-        <source>Lightning has not recorded that you saved the new recovery key. Check the recovery controls before changing the setup.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+20"/>
-        <source>Recovery setup state is not known yet</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>An earlier recovery setup did not finish, and Lightning has not yet read what it left on your account. Check again before changing anything.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+11"/>
-        <source>Recovery is set up on this account, but an earlier setup did not finish. Lightning cannot confirm whether you saved its recovery key. Check the recovery controls before changing the setup.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+14"/>
+        <location line="+2"/>
         <source>A previous recovery setup may have been partly applied. Lightning does not reset or reconcile it automatically; check the recovery controls.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+192"/>
+        <location line="+11"/>
         <source>Unlock the credential store</source>
         <translation type="unfinished"></translation>
     </message>
@@ -28792,7 +28746,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+196"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6352"/>
+        <location line="+6336"/>
         <location line="+69"/>
         <location line="+13"/>
         <location line="+48"/>
@@ -28802,15 +28756,15 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>未登录。</translation>
     </message>
     <message>
-        <location line="-6764"/>
+        <location line="-6748"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6571"/>
+        <location line="+6555"/>
         <source>Unknown room: %1</source>
         <translation>未知房间：%1</translation>
     </message>
     <message>
-        <location line="-6766"/>
+        <location line="-6750"/>
         <location line="+57"/>
         <location line="+142"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
@@ -28818,13 +28772,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+880"/>
-        <location line="+3988"/>
+        <location line="+3987"/>
         <location line="+97"/>
         <source>The sticker could not be sent.</source>
         <translation>无法发送贴纸。</translation>
     </message>
     <message>
-        <location line="-2363"/>
+        <location line="-2362"/>
         <source>Lightning cannot send that yet.</source>
         <translation>Lightning 目前无法发送该内容。</translation>
     </message>
@@ -28839,7 +28793,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>本地 Lightning 会话已重置。你可以重新登录。</translation>
     </message>
     <message>
-        <location line="+1108"/>
+        <location line="+1107"/>
         <source>%1 is already on this device, so this sign-in was not kept and the saved account was not changed. Switch to it from the account menu, or sign in with the full Matrix ID %1. The server now lists an unused session from this attempt; you can sign it out under Sessions.</source>
         <translation>此设备上已有 %1，因此本次登录未被保留，已保存的账号也未更改。请从账号菜单切换到该账号，或使用完整的 Matrix ID %1 登录。本次尝试在服务器上留下了一个未使用的会话；你可以在“会话”中将其退出登录。</translation>
     </message>
@@ -28916,7 +28870,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>无法完成投票操作。</translation>
     </message>
     <message>
-        <location line="-8248"/>
+        <location line="-8247"/>
         <source>This account&apos;s data is still in use by a background session. Wait a moment and try again.</source>
         <translation>此账号的数据仍被后台会话使用。请稍候再试。</translation>
     </message>
@@ -28946,7 +28900,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>请输入你的密码。</translation>
     </message>
     <message>
-        <location line="+7200"/>
+        <location line="+7199"/>
         <source>Message could not be sent. You can retry from the message&apos;s Retry action.</source>
         <translation>消息发送失败。你可以通过该消息的“重试”操作再次发送。</translation>
     </message>
@@ -28994,7 +28948,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Rust SDK 发送失败。</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+18"/>
         <source>Recovery key is empty.</source>
         <translation>恢复密钥为空。</translation>
     </message>
@@ -31512,12 +31466,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+1051"/>
         <location line="+940"/>
         <location line="+8309"/>
-        <location line="+542"/>
+        <location line="+521"/>
         <source>Sessions</source>
         <translation>会话</translation>
     </message>
     <message>
-        <location line="-10938"/>
+        <location line="-10917"/>
         <location line="+1838"/>
         <location line="+4811"/>
         <source>Automatically load previews in unencrypted rooms</source>
@@ -31617,12 +31571,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-5877"/>
-        <location line="+11424"/>
+        <location line="+11403"/>
         <source>Recovery key or passphrase</source>
         <translation>恢复密钥或密码短语</translation>
     </message>
     <message>
-        <location line="-11423"/>
+        <location line="-11402"/>
         <source>recovery key passphrase backup restore</source>
         <translation>恢复密钥 密码短语 备份 恢复 recovery passphrase key backup restore</translation>
     </message>
@@ -31637,23 +31591,23 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-11"/>
-        <location line="+11435"/>
+        <location line="+11414"/>
         <source>Import room keys</source>
         <translation>导入房间密钥</translation>
     </message>
     <message>
-        <location line="-11434"/>
+        <location line="-11413"/>
         <source>import room keys export</source>
         <translation>导入 房间密钥 导出 import keys room export</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+11767"/>
+        <location line="+11746"/>
         <source>Danger Zone</source>
         <translation>危险区域</translation>
     </message>
     <message>
-        <location line="-11766"/>
+        <location line="-11745"/>
         <source>reset danger local session</source>
         <translation>重置 危险 本地 会话 danger reset local session</translation>
     </message>
@@ -31664,12 +31618,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+3"/>
-        <location line="+11199"/>
+        <location line="+11178"/>
         <source>Current session</source>
         <translation>当前会话</translation>
     </message>
     <message>
-        <location line="-11198"/>
+        <location line="-11177"/>
         <source>device id session status</source>
         <translation>设备 ID 会话 状态 session device id status</translation>
     </message>
@@ -31687,12 +31641,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="+5"/>
         <location line="+9602"/>
-        <location line="+1642"/>
+        <location line="+1621"/>
         <source>Verify this session</source>
         <translation>验证此会话</translation>
     </message>
     <message>
-        <location line="-11243"/>
+        <location line="-11222"/>
         <source>verify verification sas cross-signing</source>
         <translation>验证 交叉签名 verification verify sas cross-signing</translation>
     </message>
@@ -31719,12 +31673,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+4"/>
         <location line="+990"/>
         <location line="+994"/>
-        <location line="+9797"/>
+        <location line="+9776"/>
         <source>Labs</source>
         <translation>实验室</translation>
     </message>
     <message>
-        <location line="-11789"/>
+        <location line="-11768"/>
         <source>Sync mode</source>
         <translation>同步模式</translation>
     </message>
@@ -31745,12 +31699,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+3"/>
-        <location line="+12044"/>
+        <location line="+12023"/>
         <source>Refresh current room</source>
         <translation>刷新当前房间</translation>
     </message>
     <message>
-        <location line="-12043"/>
+        <location line="-12022"/>
         <source>refresh reload timeline</source>
         <translation>刷新 重新加载 时间线 reload refresh timeline</translation>
     </message>
@@ -31760,12 +31714,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+970"/>
         <location line="+1032"/>
         <location line="+11"/>
-        <location line="+10053"/>
+        <location line="+10032"/>
         <source>About</source>
         <translation>关于</translation>
     </message>
     <message>
-        <location line="-12067"/>
+        <location line="-12046"/>
         <source>about version license</source>
         <translation>关于 版本 许可证 version about license</translation>
     </message>
@@ -31806,12 +31760,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+48"/>
         <location line="+7842"/>
         <location line="+183"/>
-        <location line="+1898"/>
+        <location line="+1877"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location line="-9661"/>
+        <location line="-9640"/>
         <source>Needs attention</source>
         <translation>需要注意</translation>
     </message>
@@ -31846,12 +31800,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+7217"/>
         <location line="+385"/>
         <location line="+902"/>
-        <location line="+1603"/>
+        <location line="+1582"/>
         <source>Clear</source>
         <translation>清除</translation>
     </message>
     <message>
-        <location line="-10097"/>
+        <location line="-10076"/>
         <source>Remove every provider GIF you&apos;ve saved on this device? GIFs you saved out of chats are unaffected. This cannot be undone.</source>
         <translation>从此设备删除你保存的所有服务商 GIF？从聊天中保存的 GIF 不受影响。此操作无法撤销。</translation>
     </message>
@@ -32345,7 +32299,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Lightning 无法确认此账号是否有密钥备份。尚未排除任何可能性。</translation>
     </message>
     <message>
-        <location line="+124"/>
+        <location line="+103"/>
         <source>Resetting creates a NEW recovery key and the old one stops working — anything currently recoverable only with the old key is gone. Press again to confirm.</source>
         <translation>重置会创建一个新的恢复密钥，旧密钥将失效——目前只能用旧密钥恢复的内容将永久丢失。再次按下即可确认。</translation>
     </message>
@@ -32413,7 +32367,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>重置只会删除此账号在 Lightning 本地的 Rust SDK 存储（也可以从终端执行：lightning-matrix --reset-crypto-store）。它不会影响服务器上的消息或 Element 的数据。之后你需要重新登录。</translation>
     </message>
     <message>
-        <location line="-9499"/>
+        <location line="-9478"/>
         <source>Moss Light</source>
         <translation>Moss Light</translation>
     </message>
@@ -32873,12 +32827,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="+150"/>
         <location line="+7840"/>
-        <location line="+4016"/>
+        <location line="+3995"/>
         <source>Microphone noise suppression</source>
         <translation>麦克风降噪</translation>
     </message>
     <message>
-        <location line="-11855"/>
+        <location line="-11834"/>
         <source>noise suppression cancellation microphone background webrtc rnnoise deepfilternet denoise</source>
         <translation>降噪 消除 麦克风 背景 webrtc rnnoise deepfilternet 去噪</translation>
     </message>
@@ -33425,7 +33379,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>只有在显示通知时才会播放提示音，因此静音房间和当前活跃房间保持安静。连续通知会合并为一次提醒。</translation>
     </message>
     <message>
-        <location line="+4437"/>
+        <location line="+4416"/>
         <source>Experimental features, and diagnostics.</source>
         <translation>实验性功能和诊断。</translation>
     </message>
@@ -33435,7 +33389,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>在通话中从你的麦克风中滤除背景噪声。同一时间只运行一种方法，更改会应用于正在进行的通话。</translation>
     </message>
     <message>
-        <location line="-12131"/>
+        <location line="-12110"/>
         <location line="+7772"/>
         <source>Ring for incoming voice calls</source>
         <translation>来电时响铃</translation>
@@ -34253,12 +34207,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+38"/>
-        <location line="+11873"/>
+        <location line="+11852"/>
         <source>Music activity</source>
         <translation>音乐动态</translation>
     </message>
     <message>
-        <location line="-11872"/>
+        <location line="-11851"/>
         <source>listening music spotify song status presence activity</source>
         <translation>正在听 音乐 spotify 歌曲 状态 在线状态 动态</translation>
     </message>
@@ -34421,12 +34375,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+2"/>
-        <location line="+10963"/>
+        <location line="+10942"/>
         <source>Recovery key</source>
         <translation>恢复密钥</translation>
     </message>
     <message>
-        <location line="-10418"/>
+        <location line="-10397"/>
         <source>Collapse %1</source>
         <translation>收起 %1</translation>
     </message>
@@ -34882,12 +34836,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+21"/>
-        <location line="+876"/>
+        <location line="+855"/>
         <source>Refresh</source>
         <translation>刷新</translation>
     </message>
     <message>
-        <location line="-814"/>
+        <location line="-793"/>
         <source>Request keys again</source>
         <translation>再次请求密钥</translation>
     </message>
@@ -34903,19 +34857,19 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+13"/>
-        <location line="+1185"/>
+        <location line="+1164"/>
         <source>Use recovery key instead</source>
         <translation>改用恢复密钥</translation>
     </message>
     <message>
-        <location line="-1174"/>
-        <location line="+696"/>
+        <location line="-1153"/>
+        <location line="+675"/>
         <location line="+505"/>
         <source>Use recovery key</source>
         <translation>使用恢复密钥</translation>
     </message>
     <message>
-        <location line="-1189"/>
+        <location line="-1168"/>
         <source>Yes</source>
         <translation>是</translation>
     </message>
@@ -35008,12 +34962,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+231"/>
-        <location line="+11867"/>
+        <location line="+11846"/>
         <source>Game activity</source>
         <translation>游戏动态</translation>
     </message>
     <message>
-        <location line="-11866"/>
+        <location line="-11845"/>
         <source>playing game status steam presence activity</source>
         <translation>正在玩 游戏 状态 steam 在线 动态 活动</translation>
     </message>
@@ -35697,13 +35651,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+50"/>
-        <location line="+11942"/>
+        <location line="+11921"/>
         <location line="+16"/>
         <source>Protect storage for new accounts</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-11957"/>
+        <location line="-11936"/>
         <source>protect encrypted local storage new accounts fresh stores passphrase vault experimental</source>
         <translation type="unfinished"></translation>
     </message>
@@ -35794,12 +35748,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="+2"/>
         <location line="+332"/>
-        <location line="+11224"/>
+        <location line="+11203"/>
         <source>Local storage passphrase</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-11555"/>
+        <location line="-11534"/>
         <source>storage passphrase vault unlock enroll keyringless encrypted local</source>
         <translation type="unfinished"></translation>
     </message>
@@ -36730,18 +36684,12 @@ Esc 以及 Lightning 自身使用的少数按键为保留键。另一个操作�
         <translation>上传：%1 · 备份：%2</translation>
     </message>
     <message>
-        <location line="+23"/>
-        <source>Lightning has not recorded that you saved the new recovery key. Only confirm if you have a copy of that key.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+33"/>
+        <location line="+35"/>
         <source>Your new recovery key. Write it down now: Lightning does not keep it, and it will not be shown again once you leave this card.</source>
         <translation>你的新恢复密钥。请立即记下：Lightning 不会保存它，离开此卡片后也不会再次显示。</translation>
     </message>
     <message>
-        <location line="-24"/>
-        <location line="+55"/>
+        <location line="+31"/>
         <source>I have saved it</source>
         <translation>我已保存</translation>
     </message>
@@ -36766,8 +36714,8 @@ Esc 以及 Lightning 自身使用的少数按键为保留键。另一个操作�
         <translation>设置交叉签名和恢复…</translation>
     </message>
     <message>
-        <location line="-979"/>
-        <location line="+980"/>
+        <location line="-958"/>
+        <location line="+959"/>
         <source>Set up recovery and backup</source>
         <translation>设置恢复和备份</translation>
     </message>
@@ -36852,17 +36800,17 @@ Esc 以及 Lightning 自身使用的少数按键为保留键。另一个操作�
         <translation>此会话</translation>
     </message>
     <message>
-        <location line="-10814"/>
+        <location line="-10793"/>
         <location line="+10"/>
-        <location line="+10710"/>
+        <location line="+10689"/>
         <location line="+100"/>
         <source>Verified</source>
         <translation>已验证</translation>
     </message>
     <message>
-        <location line="-10819"/>
+        <location line="-10798"/>
         <location line="+10"/>
-        <location line="+10811"/>
+        <location line="+10790"/>
         <source>Not verified</source>
         <translation>未验证</translation>
     </message>
@@ -37033,15 +36981,15 @@ Note: importing keys does not verify this session.</source>
         <translation>验证建立对此会话的信任。安全备份和房间密钥导入提供消息历史的解密密钥。它们是彼此独立的操作。</translation>
     </message>
     <message>
-        <location line="-12404"/>
-        <location line="+12548"/>
+        <location line="-12383"/>
+        <location line="+12527"/>
         <source>Hide</source>
         <translation>隐藏</translation>
     </message>
     <message>
-        <location line="-12550"/>
+        <location line="-12529"/>
         <location line="+7759"/>
-        <location line="+4791"/>
+        <location line="+4770"/>
         <source>Show</source>
         <translation>显示</translation>
     </message>
@@ -37141,7 +37089,7 @@ Note: importing keys does not verify this session.</source>
         <translation>许可证：GPL-3.0-or-later</translation>
     </message>
     <message>
-        <location line="-12722"/>
+        <location line="-12701"/>
         <location line="+4158"/>
         <source>Disable cursor blinking</source>
         <translation>停用光标闪烁</translation>
