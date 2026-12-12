@@ -173,6 +173,7 @@ fn create_room_spool(ordinal: u32) -> Result<RoomSpool, ArchiveWriteError> {
             std::process::id()
         ));
         let file = match std::fs::OpenOptions::new()
+            .read(true)
             .write(true)
             .create_new(true)
             .open(&path)
