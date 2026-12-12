@@ -15570,7 +15570,7 @@ Jedynym rozwiązaniem jest wylogowanie i ponowne zalogowanie.</translation>
     </message>
     <message>
         <location line="+135"/>
-        <location line="+539"/>
+        <location line="+540"/>
         <source>Download cancelled.</source>
         <translation>Anulowano pobieranie.</translation>
     </message>
@@ -28977,7 +28977,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         <location line="+196"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6428"/>
+        <location line="+6429"/>
         <location line="+69"/>
         <location line="+13"/>
         <location line="+48"/>
@@ -28987,15 +28987,15 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         <translation>Nie zalogowano.</translation>
     </message>
     <message>
-        <location line="-6840"/>
+        <location line="-6841"/>
         <location line="+57"/>
         <location line="+142"/>
-        <location line="+6647"/>
+        <location line="+6648"/>
         <source>Unknown room: %1</source>
         <translation>Nieznany pokój: %1</translation>
     </message>
     <message>
-        <location line="-6842"/>
+        <location line="-6843"/>
         <location line="+57"/>
         <location line="+142"/>
         <source>Cannot send to encrypted rooms yet: Rust SDK encrypted send is not verified.</source>
@@ -29137,7 +29137,7 @@ Te powiązania zostają w stanie pokoju. Jeśli chcesz kontynuować w następcy,
         <translation>Przepełnienie kolejki zdarzeń Rust SDK.</translation>
     </message>
     <message>
-        <location line="+1090"/>
+        <location line="+1091"/>
         <source>Rust SDK send failed.</source>
         <translation>Wysyłanie Rust SDK nie powiodło się.</translation>
     </message>
@@ -38221,54 +38221,22 @@ Uwaga: import kluczy nie weryfikuje tej sesji.</translation>
 <context>
     <name>SharedPlaybackBar</name>
     <message>
-        <location filename="../qml/SharedPlaybackBar.qml" line="+71"/>
-        <source>Last control from you</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Last control from %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+10"/>
-        <source>Shared playback controls</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+21"/>
-        <source>Follow</source>
-        <translation type="unfinished">Obserwuj</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <location line="+244"/>
+        <location filename="../qml/SharedPlaybackBar.qml" line="+54"/>
         <source>Follow playback</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-242"/>
-        <location line="+240"/>
+        <location line="+1"/>
         <source>Resume following</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-240"/>
+        <location line="+0"/>
         <source>Pause locally</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Pause shared playback</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Play shared playback</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+100"/>
+        <location line="+51"/>
         <source>Loading the source…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38308,7 +38276,7 @@ Uwaga: import kluczy nie weryfikuje tej sesji.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+30"/>
         <source>Watch together</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38318,22 +38286,27 @@ Uwaga: import kluczy nie weryfikuje tej sesji.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+30"/>
-        <source>Expand the shared video</source>
+        <location line="+35"/>
+        <source>Pause</source>
+        <translation type="unfinished">Wstrzymaj</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Play</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+16"/>
-        <source>Leave shared playback</source>
+        <location line="+33"/>
+        <source>Expand</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+22"/>
-        <source>Pause following on this device</source>
+        <location line="+10"/>
+        <source>Leave</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="-29"/>
         <source>Playback position</source>
         <translation type="unfinished">Pozycja odtwarzania</translation>
     </message>
@@ -38341,19 +38314,19 @@ Uwaga: import kluczy nie weryfikuje tej sesji.</translation>
 <context>
     <name>SharedPlaybackCard</name>
     <message>
-        <location filename="../qml/SharedPlaybackCard.qml" line="+32"/>
-        <location line="+62"/>
+        <location filename="../qml/SharedPlaybackCard.qml" line="+31"/>
+        <location line="+44"/>
         <source>Watch together</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-61"/>
-        <location line="+62"/>
+        <location line="-43"/>
+        <location line="+44"/>
         <source>Listen together</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-55"/>
+        <location line="-37"/>
         <source>Voice message</source>
         <translation type="unfinished">Wiadomość głosowa</translation>
     </message>
@@ -38368,12 +38341,7 @@ Uwaga: import kluczy nie weryfikuje tej sesji.</translation>
         <translation type="unfinished">Dźwięk</translation>
     </message>
     <message>
-        <location line="+36"/>
-        <source>Invited by %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+23"/>
+        <location line="+41"/>
         <location line="+27"/>
         <source>Shared playback is not available for this message.</source>
         <translation type="unfinished"></translation>
@@ -38400,12 +38368,12 @@ Uwaga: import kluczy nie weryfikuje tej sesji.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+114"/>
+        <location line="+87"/>
         <source>This source cannot be seeked, so it cannot be followed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-112"/>
+        <location line="-85"/>
         <source>Reveal the spoiler before starting shared playback.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38441,30 +38409,24 @@ Uwaga: import kluczy nie weryfikuje tej sesji.</translation>
     </message>
     <message>
         <location line="+14"/>
-        <location line="+43"/>
+        <location line="+41"/>
         <source>Leave the current shared session first.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+230"/>
-        <source>Leave shared playback</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-333"/>
-        <location line="+82"/>
-        <location line="+197"/>
+        <location line="-19"/>
+        <location line="+143"/>
         <source>This invitation has expired.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-195"/>
-        <location line="+20"/>
+        <location line="-141"/>
+        <location line="+18"/>
         <source>This invitation cannot be joined.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-18"/>
+        <location line="-16"/>
         <source>You have already joined this session.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38474,17 +38436,17 @@ Uwaga: import kluczy nie weryfikuje tej sesji.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+21"/>
         <source>The source could not be loaded.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+12"/>
         <source>Following is not available yet.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+31"/>
         <source>Loading the source…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38519,23 +38481,17 @@ Uwaga: import kluczy nie weryfikuje tej sesji.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+108"/>
+        <location line="+89"/>
         <source>Join</source>
         <translation type="unfinished">Dołącz</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <source>Join shared playback</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <location line="+3"/>
+        <location line="+9"/>
         <source>Follow playback</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Leave</source>
         <translation type="unfinished"></translation>
     </message>
