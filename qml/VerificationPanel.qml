@@ -83,12 +83,20 @@ ColumnLayout {
                         "Scan this code with your other device to " +
                         "verify this session.")
                 }
+                if (app.verificationState === "confirm_target")
+                    return qsTr(
+                        "Check the name and user ID before you start.")
                 if (app.verificationState === "starting")
                     return qsTr("Sending verification request…")
-                if (app.verificationState === "waiting_for_other_session")
+                if (app.verificationState === "waiting_for_other_session") {
+                    if (app.verificationRole === "other_user")
+                        return qsTr(
+                            "Verification request sent. Ask them to " +
+                            "accept it in their Matrix client.")
                     return qsTr(
                         "Verification request sent. Accept it in " +
                         "another session, such as Element.")
+                }
                 if (app.verificationState === "requested")
                 {
                     if (app.verificationOtherDevice !== "")
@@ -154,6 +162,57 @@ ColumnLayout {
                 }
                 return qsTr("Waiting…")
             }
+        }
+    }
+    ColumnLayout {
+        objectName: "verificationTargetContext"
+        Layout.fillWidth: true
+        spacing: 2
+        visible: app.verificationTargetUserId !== ""
+
+        Label {
+            Layout.fillWidth: true
+            lineHeight: AppTheme.lineHeightBody
+            lineHeightMode: Text.ProportionalHeight
+            wrapMode: Text.WordWrap
+            textFormat: Text.PlainText
+            font.weight: AppTheme.weightBold
+            color: AppTheme.stormText
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+            text: app.verificationTargetDisplayName !== ""
+                  ? app.verificationTargetDisplayName
+                  : app.verificationTargetUserId
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: app.verificationTargetDisplayName !== ""
+            lineHeight: AppTheme.lineHeightBody
+            lineHeightMode: Text.ProportionalHeight
+            wrapMode: Text.WordWrap
+            textFormat: Text.PlainText
+            font.family: AppTheme.monoFont
+            font.pixelSize: AppTheme.textMeta
+            color: AppTheme.stormTextMuted
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+            text: app.verificationTargetUserId
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: app.verificationState === "confirm_target"
+            lineHeight: AppTheme.lineHeightBody
+            lineHeightMode: Text.ProportionalHeight
+            wrapMode: Text.WordWrap
+            textFormat: Text.PlainText
+            font.pixelSize: AppTheme.textBody
+            color: AppTheme.stormTextMuted
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+            text: qsTr(
+                "Starting may open a private conversation with this " +
+                "person or send them an invitation. Only continue if " +
+                "this is the person you meant to verify.")
         }
     }
     // Show-QR panel. Lightning displays a code for the other device to scan and
@@ -306,6 +365,15 @@ ColumnLayout {
                     || app.verificationState === "waiting_for_peer"
             enabled: app.verificationState === "sas_ready"
             onClicked: app.mismatchVerification()
+        }
+        AppButton {
+            storm: true
+            id: startButton
+            objectName: "verificationStartButton"
+            text: qsTr("Start verification")
+            visible: app.verificationState === "confirm_target"
+            kind: "primary"
+            onClicked: app.startUserVerification()
         }
         AppButton {
             storm: true

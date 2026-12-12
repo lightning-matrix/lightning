@@ -318,6 +318,8 @@ class AppController : public QObject
     Q_PROPERTY(QString verificationFlowId READ verificationFlowId NOTIFY verificationStateChanged)
     Q_PROPERTY(QString verificationOtherUser READ verificationOtherUser NOTIFY verificationStateChanged)
     Q_PROPERTY(QString verificationOtherDevice READ verificationOtherDevice NOTIFY verificationStateChanged)
+    Q_PROPERTY(QString verificationTargetUserId READ verificationTargetUserId NOTIFY verificationStateChanged)
+    Q_PROPERTY(QString verificationTargetDisplayName READ verificationTargetDisplayName NOTIFY verificationStateChanged)
     Q_PROPERTY(bool verificationIsSelfVerification READ verificationIsSelfVerification NOTIFY verificationStateChanged)
     Q_PROPERTY(QString verificationState READ verificationState NOTIFY verificationStateChanged)
     // Wording only, never trust: which side the flow verifies, read when it
@@ -1180,6 +1182,11 @@ public:
     Q_INVOKABLE void confirmQrVerification();
 
     Q_INVOKABLE void startOwnVerification();
+    // Selects another account and shows the DM/invite disclosure; no request
+    // is sent until startUserVerification().
+    Q_INVOKABLE void beginUserVerification(const QString &userId,
+                                           const QString &displayName);
+    Q_INVOKABLE void startUserVerification();
 
     Q_INVOKABLE void requestEncryptionKeys();
 
@@ -1196,6 +1203,9 @@ public:
     QString verificationFlowId() const { return m_verificationFlowId; }
     QString verificationOtherUser() const { return m_verificationOtherUser; }
     QString verificationOtherDevice() const { return m_verificationOtherDevice; }
+    QString verificationTargetUserId() const { return m_verificationTargetUserId; }
+    QString verificationTargetDisplayName() const
+    { return m_verificationTargetDisplayName; }
     bool verificationIsSelfVerification() const { return m_verificationIsSelf; }
     QString verificationState() const { return m_verificationState; }
     QString verificationRole() const { return m_verificationRole; }
@@ -1222,6 +1232,8 @@ public:
     QRect restorableWindowGeometry() const { return m_restorableWindowGeometry; }
     bool verificationQrScanned() const { return m_verificationQrScanned; }
     bool verificationQrConfirming() const { return m_verificationQrConfirming; }
+    quint64 verificationOperationIdForTest() const
+    { return m_verificationOpId; }
 
     // Owned here so it outlives the QML engine that holds the provider.
     QrCodeStore *qrCodeStore() { return &m_qrCodeStore; }
@@ -1318,6 +1330,8 @@ Q_SIGNALS:
     void timelinesReloadedAfterIgnoreChange(bool room, bool thread);
 
     void verificationStateChanged();
+    // Carries no trust value: consumers must re-read the peer from the SDK.
+    void verificationPeerCompleted(const QString &userId);
     void sessionVerificationWarningChanged();
     void sessionDevicesChanged();
     void activeRoomAtLatestChanged();
@@ -1358,6 +1372,10 @@ private:
     QString verificationRoleAtStart(bool isSelf) const;
     bool verificationEventIsCurrent(const QString &flowId, quint64 attempt,
                                     int weStarted) const;
+    bool verificationEventIsCurrent(const QString &flowId) const;
+#ifdef ENABLE_RUST_SDK_BACKEND
+    bool hasCurrentUserVerificationStart();
+#endif
     void armStatusErrorExpiry(quint64 seq);
     void clearStatusError(bool keepCallNotice);
     bool statusErrorIsRunningCallNotice() const;
@@ -2008,6 +2026,21 @@ private:
 
     QString m_verificationFlowId;
     QString m_verificationOtherUser;
+    QString m_verificationTargetUserId;
+    QString m_verificationTargetDisplayName;
+    quint64 m_verificationOpId = 0;
+#ifdef ENABLE_RUST_SDK_BACKEND
+    struct PendingUserVerificationStart {
+        QPointer<MatrixClient> client;
+        QString accountId;
+        QString targetUserId;
+        quint64 generation = 0;
+        quint64 lifecycle = 0;
+        quint64 opId = 0;
+        bool cancelled = false;
+    };
+    std::optional<PendingUserVerificationStart> m_pendingUserVerificationStart;
+#endif
     QString m_verificationNoticeKey;
     QString m_verificationNotifiedFlow;
     QString m_verificationOtherDevice;
