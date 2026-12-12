@@ -3564,6 +3564,94 @@ verify another user explicitly and confirm the DM/invite side effect; confirm
 pin/withdraw and identity warnings once a UI consumes them; and confirm both
 directions of the key-request/forwarding routes after verification.
 
+### Identity warnings, pin and verification
+
+Room-scoped SDK identity warnings are a review aid, not a trust badge and not
+a trust audit.
+
+**Scope is the visible room.** `sync_identity_views` (`rust/src/lib.rs`) mirrors
+the timeline registry's currently open room views into
+`identities::Registry::sync_visible`; `start_identity_subscription` creates one
+`Room::subscribe_to_identity_status_changes` stream per room. Identical open
+views share the subscription; closing the last view cancels it; a reopen gets a
+fresh generation. No subscription is created for a joined room that is not
+open, and there is no background scan. A key change in a room that is not open
+therefore produces no banner until that room is opened again.
+
+**States.** `IdentityChangeModel` (`src/crypto/IdentityChangeModel.h`) exposes
+Idle, Loading, Ready and Failed per room. A subscription is Loading until the
+SDK's initial snapshot arrives; that snapshot may be empty. Ready-empty means
+"no warning in this snapshot", never "verified", and an update that arrives
+before the initial snapshot is discarded. Failed carries only the allow-listed
+category `room_unavailable` or `subscribe_failed`, never SDK text. Stale
+account lifecycles, view generations and revisions are ignored.
+
+**Only two states warn.** A `PinViolation` or `VerificationViolation` adds a
+warning entry. `Pinned`, `Verified` and membership removal remove that entry;
+they are not rendered as a trust value, and a member who leaves loses the
+banner without becoming verified or pinned. Display-name, avatar and other
+profile edits never become identity warnings
+(`ProfileActivityTest::profileChangesNeverBecomeIdentityWarnings`,
+`ProfileActivityTest::keyResetWarningSurvivesProfileChangesAndDeparture`).
+
+**Pin is acknowledgement, not verification.** `mx_rust_identity_pin` calls the
+SDK's `UserIdentity::pin()`, which records the identity presently shown as
+acceptable and clears its pin violation. It does not verify the peer, must
+never add a "verified" label, and is not a substitute for a verification flow.
+The action carries the reviewed public master-key fingerprint and the account
+lifecycle. The identity is fetched again before the write, and a changed
+fingerprint fails with `invalid` instead of acknowledging a different key. A
+missing identity is `not_found`, a failed lookup `network`, and a failed write
+`storage`; exactly one identity outcome is delivered, and a retired account
+receives none (`identities::tests::pin_acknowledges_only_the_reviewed_identity`,
+`identities::tests::a_changed_identity_is_refused_before_acting`,
+`identities::tests::a_missing_identity_is_reported_not_acknowledged`,
+`identities::tests::a_lookup_failure_is_one_network_outcome`).
+
+**Withdrawal is explicit and confirmed.** `mx_rust_identity_withdraw_verification`
+calls the SDK's `UserIdentity::withdraw_verification()` only after the user
+confirms it. It clears the SDK's local verification for that identity. It does
+not redact messages, re-encrypt history, unshare keys already sent, or assert
+that the peer's devices are compromised. The same fingerprint, lifecycle and
+single-outcome rules apply, and a successful action re-reads SDK facts instead
+of setting a verified flag optimistically
+(`identities::tests::withdraw_never_runs_a_verification`,
+`identities::tests::one_failure_outcome_and_no_second_event`,
+`identities::tests::a_retired_account_receives_no_identity_outcome`).
+
+**Profile facts stay separate.** The profile identity query returns `known`
+plus `verified`, `previously_verified` and `verification_violation` only when
+the SDK has an identity (`rust/src/aboutinfo.rs`;
+`E2eeBridgeTest::userClientTrustFactsSurviveTheBridge`). `known=false` or a
+failed query is Unknown, never "unverified"; these fields neither create nor
+suppress room warnings
+(`aboutinfo::tests::an_absent_identity_is_unknown_not_unverified`).
+
+**Verify is an explicit action.** When the other-user verification surface is
+present it uses the SDK's `request_verification_with_methods` and nothing else.
+The SDK may create a private DM or re-invite a peer who left one, then send the
+request there; the copy must say that before starting. Opening, focusing or
+merely displaying a profile or banner must not start verification, create a DM
+or invite anyone. A profile identity lookup may still query the homeserver,
+as described in `privacy.md`. A successful flow refreshes SDK facts; SAS/QR
+acceptance stays SDK-owned. In this tree the
+warning model and the pin/withdraw FFI exist, but the review banner, People
+badge, profile trust section and explicit other-user Verify action are not yet
+wired, so this paragraph binds that surface rather than claiming its copy is
+already on screen.
+
+Automated coverage: `identity-change-model` (states, stale revisions,
+generations and lifecycles, safe display fields,
+`tests/IdentityChangeModelTest.cpp`), `profile-activity` (profile edits and
+departure; `tests/ProfileActivityTest.cpp`), `e2ee-bridge` (profile identity
+facts; `tests/E2eeBridgeTest.cpp`), and the `identities::tests` Rust cases
+named above.
+
+Live validation: **NOT TESTED**. Still required: a real pin violation and
+verification violation with a peer client, a confirmed withdrawal, and an
+explicit other-user verification that creates or re-invites a DM. No live run
+was performed for this contract.
+
 ### Policy lists (Mjolnir-style moderation)
 
 `Room Information → Moderation rules…`. Reads a policy room's
