@@ -515,14 +515,6 @@ public:
     void setOwnAvatar(const QString &localPath, quint64 opId) override;
     void clearOwnAvatar(quint64 opId) override;
     quint64 fetchMutualRooms(const QString &userId) override;
-    quint64 pinUserIdentity(const QString &userId,
-                            const QString &expectedFingerprint,
-                            quint64 expectedLifecycle) override;
-    quint64 withdrawUserVerification(const QString &userId,
-                                     const QString &expectedFingerprint,
-                                     quint64 expectedLifecycle) override;
-    quint64 startUserVerification(const QString &userId) override;
-    void republishIdentityWarnings() override;
     quint64 fetchMemberJoinDate(const QString &roomId,
                                 const QString &userId) override;
     bool supportsUrlPreview() const override { return true; }
@@ -1298,8 +1290,7 @@ private:
     void startIdentityOperation(quint64 callerOpId, const QString &kind, bool ready,
                                 const std::function<QString(quint64)> &start);
     void emitIdentityOperationTerminal(const QString &kind, quint64 opId,
-                                       bool ok, const QString &error,
-                                       const QString &userId = {});
+                                       bool ok, const QString &error);
     bool beginOperation(quint64 opId, matrix::operations::Family family,
                         const matrix::operations::Context &context);
     void handleGenericOperationOutcome(const QJsonObject &event,

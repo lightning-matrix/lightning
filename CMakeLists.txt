@@ -1618,8 +1618,6 @@ set(APP_QML_FILES
     qml/VerificationPanel.qml
     qml/VerificationDialog.qml
     qml/IdentityReviewDialog.qml
-    qml/IdentityWarningBanner.qml
-    qml/IdentityWarningDialog.qml
     qml/UiaPromptDialog.qml
     qml/ChangePasswordSection.qml
     qml/EmailAddressesSection.qml
@@ -4096,17 +4094,6 @@ if(BUILD_TESTING)
         Qt6::Core Qt6::Test)
     add_test(NAME verification-dialog-contract
         COMMAND verification-dialog-contract-test)
-
-    # Identity-warning banner/dialog/profile wiring: pin, withdraw and
-    # verify stay separate, consent precedes any other-user start.
-    qt_add_executable(identity-warning-contract-test
-        tests/IdentityWarningContractTest.cpp)
-    target_compile_definitions(identity-warning-contract-test PRIVATE
-        QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
-    target_link_libraries(identity-warning-contract-test PRIVATE
-        Qt6::Core Qt6::Test)
-    add_test(NAME identity-warning-contract
-        COMMAND identity-warning-contract-test)
 
     # Context-menu contracts: grouping, accelerators, quick-react liveness,
     # radio flyouts, signal-only mutation, permalink/leave wiring.

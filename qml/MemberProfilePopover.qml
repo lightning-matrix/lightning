@@ -83,36 +83,6 @@ Popup {
     // MSC4278 invite_avatars off: a stranger's picture and banner stay unloaded.
     property bool withholdMedia: false
 
-    property int identityTick: 0
-    property bool verifyConsent: false
-    readonly property bool verificationLive:
-        app.verificationFlowId.length > 0
-        && app.verificationState !== "done"
-        && app.verificationState !== "cancelled"
-        && !app.verificationState.startsWith("failed")
-    readonly property string identityWarningKind: {
-        var _ = root.identityTick;
-        return !root.isOwn && root.userId.length > 0 && pane
-            && pane.roomId.length > 0
-            ? app.identityChanges.warningKind(pane.roomId, root.userId) : "";
-    }
-
-    Connections {
-        target: app.identityChanges
-        function onWarningsChanged(changedRoomId) {
-            root.identityTick = root.identityTick + 1;
-        }
-    }
-
-    Component {
-        id: profileIdentityDialogComponent
-        IdentityWarningDialog {
-            anchors.centerIn: parent
-            roomId: pane ? pane.roomId : ""
-        }
-    }
-    property var profileIdentityDialog: null
-
     property string modAction: ""
     property string modError: ""
     property bool inviteBackChecked: true
@@ -273,7 +243,6 @@ Popup {
         _fillFromServer()
         modAction = ""
         modError = ""
-        verifyConsent = false
         roleError = ""
         ignoreNotice = ""
         modReasonField.text = ""
@@ -1238,114 +1207,6 @@ Popup {
             }
             UserClientsInfo {
                 userId: root.userId
-            }
-
-            ColumnLayout {
-                objectName: "profileTrustSection"
-                visible: !root.isOwn && root.userId.length > 0
-                Layout.fillWidth: true
-                spacing: AppTheme.spacing6
-
-                Label {
-                    objectName: "profileTrustHeading"
-                    text: qsTr("Encryption identity")
-                    color: AppTheme.stormText
-                    font.pixelSize: AppTheme.textBody
-                    font.weight: AppTheme.weightBold
-                }
-
-                Label {
-                    objectName: "profileTrustStatus"
-                    Layout.fillWidth: true
-                    text: root.identityWarningKind === "pin_violation"
-                          ? qsTr("This person's identity key changed since "
-                                 + "it was pinned or verified.")
-                          : root.identityWarningKind === "verification_violation"
-                            ? qsTr("This person's verified identity changed. "
-                                   + "Review it before trusting messages "
-                                   + "from them.")
-                            : qsTr("Lightning has no identity warning for "
-                                   + "this person in this room.")
-                    color: root.identityWarningKind.length > 0
-                           ? AppTheme.stormDanger : AppTheme.stormTextMuted
-                    font.pixelSize: AppTheme.textMeta
-                    font.weight: root.identityWarningKind.length > 0
-                                 ? AppTheme.weightStrong : AppTheme.weightBody
-                    wrapMode: Text.WordWrap
-                    lineHeight: AppTheme.lineHeightBody
-                    lineHeightMode: Text.ProportionalHeight
-                }
-
-                Label {
-                    objectName: "profileTrustVerifyConsent"
-                    visible: root.verifyConsent
-                    Layout.fillWidth: true
-                    text: qsTr("Verifying may create a private conversation "
-                               + "with this person, or re-invite them to "
-                               + "your existing one, and sends them a "
-                               + "verification request.")
-                    color: AppTheme.stormText
-                    font.pixelSize: AppTheme.textMeta
-                    wrapMode: Text.WordWrap
-                    lineHeight: AppTheme.lineHeightBody
-                    lineHeightMode: Text.ProportionalHeight
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: AppTheme.spacing8
-
-                    AppButton {
-                        objectName: "profileVerifyButton"
-                        visible: !root.verifyConsent
-                        text: qsTr("Verify this person")
-                        size: "sm"
-                        storm: true
-                        kind: "primary"
-                        enabled: !root.verificationLive
-                                 && app.verificationState !== "starting"
-                        onClicked: root.verifyConsent = true
-                    }
-
-                    AppButton {
-                        objectName: "profileVerifyConfirmButton"
-                        visible: root.verifyConsent
-                        text: qsTr("Send verification request")
-                        size: "sm"
-                        storm: true
-                        kind: "primary"
-                        enabled: !root.verificationLive
-                                 && app.verificationState !== "starting"
-                        onClicked: {
-                            var target = root.userId;
-                            root.verifyConsent = false;
-                            if (app.startUserVerification(target))
-                                root.close();
-                        }
-                    }
-
-                    AppButton {
-                        objectName: "profileVerifyCancelButton"
-                        visible: root.verifyConsent
-                        text: qsTr("Cancel")
-                        size: "sm"
-                        storm: true
-                        onClicked: root.verifyConsent = false
-                    }
-
-                    AppButton {
-                        objectName: "profileIdentityReviewButton"
-                        visible: root.identityWarningKind.length > 0
-                        text: qsTr("Review identity warning")
-                        size: "sm"
-                        storm: true
-                        onClicked: {
-                            if (!root.profileIdentityDialog)
-                                root.profileIdentityDialog = profileIdentityDialogComponent.createObject(root.parent);
-                            root.profileIdentityDialog.open();
-                        }
-                    }
-                }
             }
 
             RowLayout {

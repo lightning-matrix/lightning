@@ -7544,35 +7544,6 @@ pub unsafe extern "C" fn mx_rust_identity_withdraw_verification(
     })
 }
 
-/// Refetch every currently warned user's identity and republish each
-/// subscribed room's warning state from fresh SDK facts. Fire-and-forget:
-/// results arrive only as `identity_warnings` events on the bridge queue.
-#[no_mangle]
-pub unsafe extern "C" fn mx_rust_republish_identity_warnings(
-    ptr: *mut c_void,
-) -> *mut c_char {
-    ffi_string(|| {
-        let bridge = unsafe { bridge(ptr)? };
-        let Some(client) = bridge.client.lock().ok().and_then(|guard| guard.clone()) else {
-            return Ok("error: Rust SDK session is not logged in.".to_owned());
-        };
-        let identities = Arc::clone(&bridge.identities);
-        let events = Arc::clone(&bridge.events);
-        bridge.runtime.spawn(async move {
-            identities::republish_warned_users(&client, &identities, &events).await;
-        });
-        Ok(String::new())
-    })
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn mx_rust_timeline_lifecycle(ptr: *mut c_void) -> *mut c_char {
-    ffi_string(|| {
-        let bridge = unsafe { bridge(ptr)? };
-        Ok(bridge.timelines.lifecycle().to_string())
-    })
-}
-
 #[no_mangle]
 pub unsafe extern "C" fn mx_rust_thread_view_open(
     ptr: *mut c_void,

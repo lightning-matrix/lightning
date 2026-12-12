@@ -56,14 +56,6 @@ Rectangle {
     signal saveMediaRequested(string mediaKey, string filename)
 
     property string section: "overview"
-    property int identityTick: 0
-
-    Connections {
-        target: app.identityChanges
-        function onWarningsChanged(changedRoomId) {
-            root.identityTick = root.identityTick + 1;
-        }
-    }
     readonly property int nameMaxLines: 3
     readonly property int topicFoldedLines: 6
     property bool topicExpanded: false

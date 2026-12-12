@@ -1,6 +1,5 @@
 
 #include "app/AppController.h"
-#include "matrix/MockMatrixClient.h"
 
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -680,106 +679,6 @@ private Q_SLOTS:
         QCOMPARE(app.verificationState(), QStringLiteral("sas_ready"));
         QCOMPARE(app.verificationFlowId(), QStringLiteral("flow-live"));
         QCOMPARE(app.verificationEmojis().size(), 1);
-#endif
-    }
-
-    void identityActionsRequireTheReviewedFingerprint()
-    {
-        AppController app(AppController::MockBackend);
-        auto *mock = app.findChild<MockMatrixClient *>();
-        QVERIFY(mock);
-        QVERIFY(app.identityChanges());
-        const QString room = QStringLiteral("!room:example.org");
-        const QString bob = QStringLiteral("@bob:example.org");
-        app.identityChanges()->roomViewOpened(room, 7, 3);
-
-        const auto deliver = [&mock](quint64 revision, const QString &kind,
-                                     const QString &fingerprint) {
-            QVariantMap entry;
-            entry.insert(QStringLiteral("user_id"),
-                         QStringLiteral("@bob:example.org"));
-            entry.insert(QStringLiteral("kind"), kind);
-            entry.insert(QStringLiteral("fingerprint"), fingerprint);
-            QVariantMap event;
-            event.insert(QStringLiteral("room_id"),
-                         QStringLiteral("!room:example.org"));
-            event.insert(QStringLiteral("view_generation"), 3);
-            event.insert(QStringLiteral("lifecycle"), 7);
-            event.insert(QStringLiteral("revision"), revision);
-            event.insert(QStringLiteral("state"),
-                         revision == 1 ? QStringLiteral("ready")
-                                       : QStringLiteral("update"));
-            event.insert(QStringLiteral("complete"), revision == 1);
-            event.insert(QStringLiteral("warnings"), QVariantList{entry});
-            event.insert(QStringLiteral("added"), QVariantList{});
-            event.insert(QStringLiteral("removed"), QStringList{});
-            Q_EMIT mock->identityWarningsChanged(event);
-        };
-        deliver(1, QStringLiteral("pin_violation"), QStringLiteral("FP-ONE"));
-        QCOMPARE(app.identityChanges()->warningFingerprint(room, bob),
-                 QStringLiteral("FP-ONE"));
-        QCOMPARE(app.identityChanges()->roomLifecycle(room), quint64(7));
-
-        QVERIFY(!app.pinIdentityWarning(room, bob, QStringLiteral("FP-OLD")));
-        QVERIFY(mock->identityActionUsers.isEmpty());
-        QCOMPARE(app.identityActionErrorCategory(),
-                 QStringLiteral("invalid"));
-
-        QSignalSpy settled(&app, &AppController::identityActionStateChanged);
-        QVERIFY(app.pinIdentityWarning(room, bob, QStringLiteral("FP-ONE")));
-        QCOMPARE(mock->identityActionUsers, QStringList{bob});
-        QCOMPARE(mock->identityActionFingerprints,
-                 QStringList{QStringLiteral("FP-ONE")});
-        QVERIFY(app.identityActionBusy());
-        QTRY_VERIFY(!app.identityActionBusy());
-        QVERIFY(app.identityActionErrorCategory().isEmpty());
-
-        deliver(2, QStringLiteral("pin_violation"), QStringLiteral("FP-TWO"));
-        QVERIFY(!app.pinIdentityWarning(room, bob, QStringLiteral("FP-ONE")));
-        QCOMPARE(mock->identityActionUsers.size(), 1);
-
-        deliver(3, QStringLiteral("verification_violation"),
-                QStringLiteral("FP-THREE"));
-        QVERIFY(!app.withdrawVerificationWarning(room, bob,
-                                                 QStringLiteral("FP-TWO")));
-        QCOMPARE(mock->identityActionUsers.size(), 1);
-        QVERIFY(app.withdrawVerificationWarning(room, bob,
-                                                QStringLiteral("FP-THREE")));
-        QTRY_VERIFY(!app.identityActionBusy());
-        QCOMPARE(mock->identityActionUsers.size(), 2);
-        QVERIFY(!app.identityActionBusy());
-
-        mock->mockIdentityActionFailCategory = QStringLiteral("network");
-        QVERIFY(app.pinIdentityWarning(room, bob, QStringLiteral("FP-THREE")));
-        QTRY_VERIFY(!app.identityActionBusy());
-        QCOMPARE(app.identityActionErrorCategory(),
-                 QStringLiteral("network"));
-    }
-
-    void republishAsksTheClientToRefreshWarnedIdentities()
-    {
-        AppController app(AppController::MockBackend);
-        auto *mock = app.findChild<MockMatrixClient *>();
-        QVERIFY(mock);
-        app.republishIdentityWarnings();
-        QCOMPARE(mock->identityRepublishCalls, 1);
-    }
-
-    void otherUserStartRefusesWhenItCannotStart()
-    {
-#ifndef ENABLE_RUST_SDK_BACKEND
-        QSKIP("Other-user verification exists on the Rust backend only.");
-#else
-        AppController app(AppController::RustBackend);
-        QVERIFY(rustClient(app));
-        QVERIFY(!app.startUserVerification(QStringLiteral("@bob:example.org")));
-        QVERIFY(app.verificationState().isEmpty()
-                || app.verificationState().startsWith(
-                       QStringLiteral("failed")));
-        QVERIFY(app.verificationFlowId().isEmpty());
-        AppController mockApp(AppController::MockBackend);
-        QVERIFY(!mockApp.startUserVerification(
-            QStringLiteral("@bob:example.org")));
 #endif
     }
 

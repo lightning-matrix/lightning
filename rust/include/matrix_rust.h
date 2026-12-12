@@ -786,13 +786,6 @@ char *mx_rust_identity_withdraw_verification(void *client,
                                              const char *expected_fingerprint,
                                              uint64_t expected_lifecycle,
                                              uint64_t op_id);
-/* Refetch every warned user's identity and republish warning state from
- * fresh SDK facts. Fire-and-forget; results arrive as identity_warnings
- * events. Empty string when accepted, an error string when refused. */
-char *mx_rust_republish_identity_warnings(void *client);
-/* Current timeline-registry lifecycle as a decimal string, for
- * mx_rust_start_user_verification's expected_lifecycle. */
-char *mx_rust_timeline_lifecycle(void *client);
 char *mx_rust_timeline_paginate_back(void *client,
                                      const char *room_id,
                                      unsigned short count);

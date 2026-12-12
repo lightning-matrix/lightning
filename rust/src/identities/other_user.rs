@@ -157,8 +157,6 @@ pub(crate) fn start(
     };
 
     let timelines = Arc::clone(&bridge.timelines);
-    let identities = Arc::clone(&bridge.identities);
-    let identity_epoch = identities.lifecycle();
     let events = Arc::clone(&bridge.events);
     let request_slot = Arc::clone(&bridge.active_request);
     let sas_slot = Arc::clone(&bridge.active_sas);
@@ -351,15 +349,6 @@ pub(crate) fn start(
             &shutdown,
         )
         .await;
-        if request.is_done()
-            && timelines.lifecycle_current(lifecycle)
-            && starts.attempt.load(Ordering::SeqCst) == attempt
-        {
-            crate::identities::republish_after_verification(
-                &client, &identities, &events, &target, identity_epoch,
-            )
-            .await;
-        }
     }));
     Ok(())
 }
@@ -484,19 +473,6 @@ mod tests {
         assert_eq!(terminals.len(), 1, "operation {op_id}: {events:?}");
         assert_eq!(terminals[0]["type"], "verification_failed");
         assert_eq!(terminals[0]["target_user_id"], "@missing:example.org");
-    }
-
-    #[test]
-    fn timeline_lifecycle_ffi_reports_the_registry_lifecycle() {
-        let bridge = RustClient::new(PathBuf::new()).unwrap();
-        let raw = unsafe {
-            crate::mx_rust_timeline_lifecycle(&bridge as *const RustClient as *mut c_void)
-        };
-        let text = unsafe { take(raw) };
-        assert_eq!(
-            text.parse::<u64>().unwrap(),
-            bridge.timelines.lifecycle()
-        );
     }
 
     #[test]
