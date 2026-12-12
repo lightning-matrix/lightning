@@ -112,7 +112,8 @@ Item {
         var data = item.data || []
         for (var i = 0; i < data.length; ++i) {
             var h = data[i]
-            if (h && h.enabled !== false && h.acceptedButtons !== undefined
+            if (h && !(h instanceof Item) && h.enabled !== false
+                    && h.acceptedButtons !== undefined
                     && (h.acceptedButtons & Qt.MiddleButton) !== 0)
                 return true
         }
