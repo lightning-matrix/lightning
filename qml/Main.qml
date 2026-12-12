@@ -1425,16 +1425,23 @@ ApplicationWindow {
         function onErrorReported(msg) { statusBar.lastError = msg }
     }
 
-    ArchiveViewer {
-        id: archiveViewer
+    property var archiveViewerWindow: null
+
+    Component {
+        id: archiveViewerComponent
+        ArchiveViewer {}
     }
 
     Connections {
         target: app
         function onArchiveViewerRequested() {
-            archiveViewer.show();
-            archiveViewer.raise();
-            archiveViewer.requestActivate();
+            if (!window.archiveViewerWindow)
+                window.archiveViewerWindow = archiveViewerComponent.createObject(null);
+            if (window.archiveViewerWindow) {
+                window.archiveViewerWindow.show();
+                window.archiveViewerWindow.raise();
+                window.archiveViewerWindow.requestActivate();
+            }
         }
     }
 }
