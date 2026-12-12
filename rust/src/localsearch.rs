@@ -4437,7 +4437,7 @@ mod search_key_tests {
             "the plaintext journal control does not expose its sentinel"
         );
 
-        let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x81))).unwrap();
+        let ix = SearchIndex::open_with(&dir, &SearchAccess::Keyed(key(0x81)), true).unwrap();
         add(&ix, "$new", "keyed body");
         drop(ix);
 
