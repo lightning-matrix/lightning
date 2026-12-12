@@ -1898,6 +1898,21 @@ mod tests {
         if !cfg!(feature = "sqlcipher") {
             return;
         }
+        if let Ok(inner) = std::env::var("LIGHTNING_STOREMIGRATE_DENIED_ROOT") {
+            let root = PathBuf::from(inner);
+            let generations = root.join(GENERATIONS_DIR);
+            assert!(fs::File::create(generations.join(".write-probe")).is_err());
+            let before = tree_digest(&root);
+            let mut keys = BTreeMap::new();
+            keys.insert(StoreKind::State, [0x51; 32]);
+            assert_eq!(
+                copy_generation(&root, "gen-2", &keys, &BTreeMap::new()),
+                Err(CopyRefuse::Io)
+            );
+            assert!(!generations.join("gen-2").exists());
+            assert_eq!(tree_digest(&root), before, "the source generation is untouched");
+            return;
+        }
         let root = scratch("copy-denied");
         make_db(&root.join(STATE_DB), b"sentinel");
         let generations = root.join(GENERATIONS_DIR);
@@ -1905,19 +1920,70 @@ mod tests {
         let before = tree_digest(&root);
         fs::set_permissions(&generations, fs::Permissions::from_mode(0o500)).unwrap();
         let probe = generations.join(".write-probe");
-        if let Ok(file) = fs::File::create(&probe) {
-            drop(file);
-            let _ = fs::remove_file(&probe);
-            fs::set_permissions(&generations, fs::Permissions::from_mode(0o700)).unwrap();
-            return;
+        match fs::File::create(&probe) {
+            Err(_) => {
+                let mut keys = BTreeMap::new();
+                keys.insert(StoreKind::State, [0x51; 32]);
+                let result = copy_generation(&root, "gen-2", &keys, &BTreeMap::new());
+                fs::set_permissions(&generations, fs::Permissions::from_mode(0o700)).unwrap();
+                assert_eq!(result, Err(CopyRefuse::Io));
+                assert!(!generations.join("gen-2").exists());
+                assert_eq!(tree_digest(&root), before, "the source generation is untouched");
+            }
+            Ok(file) => {
+                drop(file);
+                let _ = fs::remove_file(&probe);
+                use std::os::unix::process::CommandExt;
+                use std::process::Stdio;
+                let exact = format!(
+                    "{}::an_unwritable_destination_parent_fails_the_copy_without_touching_the_source",
+                    module_path!().split_once("::").expect("crate path").1
+                );
+                let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+                let log_path = std::env::temp_dir().join(format!(
+                    "lightning-storemigrate-denied-{}-{stamp}.log",
+                    std::process::id()
+                ));
+                let log = fs::File::create(&log_path).unwrap();
+                let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+                command
+                    .args(["--exact", exact.as_str(), "--test-threads=1"])
+                    .env("LIGHTNING_STOREMIGRATE_DENIED_ROOT", &root)
+                    .stdout(Stdio::from(log.try_clone().unwrap()))
+                    .stderr(Stdio::from(log));
+                unsafe {
+                    command.pre_exec(|| {
+                        extern "C" {
+                            fn setgroups(size: usize, groups: *const u32) -> i32;
+                            fn setgid(gid: u32) -> i32;
+                            fn setuid(uid: u32) -> i32;
+                            fn getuid() -> u32;
+                            fn getgid() -> u32;
+                        }
+                        let dropped = unsafe {
+                            setgroups(0, std::ptr::null())
+                                == 0
+                                && setgid(65534) == 0
+                                && setuid(65534) == 0
+                                && getuid() == 65534
+                                && getgid() == 65534
+                        };
+                        if dropped {
+                            Ok(())
+                        } else {
+                            Err(std::io::Error::last_os_error())
+                        }
+                    });
+                }
+                let status = command.status().unwrap();
+                let child_log = fs::read_to_string(&log_path).unwrap_or_default();
+                let _ = fs::remove_file(&log_path);
+                fs::set_permissions(&generations, fs::Permissions::from_mode(0o700)).unwrap();
+                assert!(status.success(), "unprivileged child failed: {child_log}");
+                assert!(!generations.join("gen-2").exists());
+                assert_eq!(tree_digest(&root), before, "the source generation is untouched");
+            }
         }
-        let mut keys = BTreeMap::new();
-        keys.insert(StoreKind::State, [0x51; 32]);
-        let result = copy_generation(&root, "gen-2", &keys, &BTreeMap::new());
-        fs::set_permissions(&generations, fs::Permissions::from_mode(0o700)).unwrap();
-        assert_eq!(result, Err(CopyRefuse::Io));
-        assert!(!generations.join("gen-2").exists());
-        assert_eq!(tree_digest(&root), before, "the source generation is untouched");
         let _ = fs::remove_dir_all(&root);
     }
 
