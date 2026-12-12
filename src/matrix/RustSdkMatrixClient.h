@@ -1536,6 +1536,7 @@ private:
     friend class BrowserSignInEdgeTest;
     friend class SessionCredentialTest;
     QHash<QString, RoomInfo> m_rooms;
+    QSet<QString> m_ignoredUsers;
     QStringList m_memberListRecency;
     QHash<QString, quint64> m_typingSerial;
     int m_typingExpiryMs = 120 * 1000;
