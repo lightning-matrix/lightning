@@ -503,15 +503,23 @@ bool AttachmentArtifactStore::discardEntry(const QString &id)
     {
         QMutexLocker locker(&m_control->mutex);
         for (auto task = m_liveTasks.begin(); task != m_liveTasks.end();) {
-            if (task.value() == id) {
-                m_control->cancelled.insert(task.key());
-                if (const quint64 request = m_permitRequests.take(task.key()))
-                    m_permits->cancel(request);
-                m_jobPermits.remove(task.key());
-                task = m_liveTasks.erase(task);
-            } else {
+            if (task.value() != id) {
                 ++task;
+                continue;
             }
+            m_control->cancelled.insert(task.key());
+            if (m_jobPermits.contains(task.key())) {
+                ++task;
+                continue;
+            }
+            if (const quint64 request = m_permitRequests.take(task.key())) {
+                if (m_permits)
+                    m_permits->cancel(request);
+                m_control->cancelled.remove(task.key());
+                task = m_liveTasks.erase(task);
+                continue;
+            }
+            ++task;
         }
     }
     it.value().released = true;
@@ -536,8 +544,11 @@ void AttachmentArtifactStore::clearAccount()
         QMutexLocker locker(&m_control->mutex);
         for (auto task = m_liveTasks.cbegin(); task != m_liveTasks.cend(); ++task) {
             m_control->cancelled.insert(task.key());
-            if (const quint64 request = m_permitRequests.value(task.key()))
-                m_permits->cancel(request);
+            if (const quint64 request = m_permitRequests.take(task.key())) {
+                if (m_permits)
+                    m_permits->cancel(request);
+                m_control->cancelled.remove(task.key());
+            }
         }
         m_liveTasks.clear();
         m_permitRequests.clear();
