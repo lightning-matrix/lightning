@@ -205,7 +205,7 @@ private Q_SLOTS:
         QDirIterator it(dir.path(), QDir::AllEntries | QDir::NoDotAndDotDot,
                         QDirIterator::Subdirectories);
         while (it.hasNext()) {
-            const QFileInfo info = it.next();
+            const QFileInfo info(it.next());
             if (!info.isFile())
                 continue;
             QFile file(info.filePath());
