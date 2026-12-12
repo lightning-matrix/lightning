@@ -47,8 +47,8 @@ specification.
 
 ## Totals
 
-- Exported declarations: **384** (356 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
-- Kinds: accepted 174, send 68, auth 35, sub 36, sync 40, control 17, job 14.
+- Exported declarations: **385** (357 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
+- Kinds: accepted 174, send 68, auth 35, sub 36, sync 41, control 17, job 14.
 - Asynchronous rows without a usable correlation key: **122** (recorded per row in the residual block below).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **56**
   (32 legacy-contract, 24 fire-and-forget).
@@ -306,6 +306,7 @@ mx_rust_search_index_deep	job	deepenSearchIndex	op_id	checked (error string)	sea
 mx_rust_room_search_coverage	accepted	requestRoomSearchCoverage	op_id	checked (error string)	room_search_coverage	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_cancel_room_search_index	control	cancelRoomSearchIndex	op_id	n/a (no terminal)	n/a (control)	none	none (no poll event)	ffi-wrapper-contract	Synchronous control; no terminal event by design.
 mx_rust_search_index_forget_event	control	forgetIndexedEvent	none (control; no terminal by design)	n/a (no terminal)	n/a (fire-and-forget)	lifecycle	none (no poll event)	ffi-wrapper-contract	Synchronous control; no terminal event by design.
+mx_rust_forget_event_media	sync	evictEventMedia	none	checked (failures count)	n/a (synchronous value)	lifecycle	none (no poll event)	ffi-wrapper-contract	Synchronous JSON counts; refused evictions are reported in the failures count, no poll event.
 mx_rust_search_index_forget_room	control	forgetIndexedRoom	room_id only (control; no terminal by design)	n/a (no terminal)	n/a (fire-and-forget index maintenance)	lifecycle	none (no poll event)	ffi-wrapper-contract	Synchronous control; no terminal event by design.
 mx_rust_search_index_clear	control	clearSearchIndex	none (control; no terminal by design)	n/a (no terminal)	n/a (fire-and-forget index maintenance)	lifecycle	none (no poll event)	ffi-wrapper-contract	Synchronous control; no terminal event by design.
 mx_rust_search_index_all_start	job	startIndexAll	op_id	checked (error string)	search_index_all	lifecycle	handleRoomCommandEvent	ffi-wrapper-contract	Long-running job with progress events.

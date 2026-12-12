@@ -1181,10 +1181,10 @@ QtObject {
             { QStringLiteral("MessageComposerBar.qml"),
               { QStringLiteral("running: root.voiceActive\n"
                                "                                             && !MotionPolicy.suspended") } },
-            { QStringLiteral("SettingsScreen.qml"),
+            { QStringLiteral("RoomKeyImportPanel.qml"),
               { QStringLiteral("running: keyImportProgress.indeterminate\n"
-                               "                                                         && keyImportProgress.visible\n"
-                               "                                                         && !MotionPolicy.suspended") } },
+                               "                             && keyImportProgress.visible\n"
+                               "                             && !MotionPolicy.suspended") } },
             { QStringLiteral("Skeleton.qml"),
               { QStringLiteral("readonly property bool animating: active && shimmer && visible\n"
                                "                                      && !MotionPolicy.suspended"),
