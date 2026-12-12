@@ -135,6 +135,8 @@ private:
     bool m_mediaEntryBegun = false;
     qint64 m_mediaBytesSize = 0;
     quint64 m_mediaCompletions = 0;
+    qint64 m_pendingMediaOrdinal = -1;
+    qint64 m_pendingMediaBytes = 0;
     int m_currentOrdinal = -1;
     quint64 m_walkOp = 0;
     quint64 m_fetchOp = 0;

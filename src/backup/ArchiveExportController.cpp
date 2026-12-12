@@ -10,25 +10,29 @@
 #include <QJsonDocument>
 #include <QUuid>
 
-#include <filesystem>
+#ifdef Q_OS_UNIX
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 std::atomic<bool> ArchiveExportController::s_processBusy{false};
 
 namespace {
 
-bool publishFile(const QString &tempPath, const QString &target, bool overwrite)
+bool verifyPrivateStagingFile(const QString &path)
 {
-    if (!overwrite) {
-        // Exclusive publish: a target created after the pre-checks wins.
-        if (!QFile::link(tempPath, target))
-            return false;
-        QFile::remove(tempPath);
-        return true;
-    }
-    std::error_code ec;
-    std::filesystem::rename(QFile::encodeName(tempPath).constData(),
-                            QFile::encodeName(target).constData(), ec);
-    return !ec;
+    const QFileInfo info(path);
+    if (info.isSymLink() || !info.isFile())
+        return false;
+#ifdef Q_OS_UNIX
+    struct stat st;
+    if (::lstat(QFile::encodeName(path).constData(), &st) != 0)
+        return false;
+    return S_ISREG(st.st_mode) && st.st_uid == ::geteuid() && (st.st_mode & 0777) == 0600;
+#else
+    return info.permissions()
+        == (QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+#endif
 }
 
 }
@@ -103,6 +107,22 @@ void ArchiveExportController::setClient(MatrixClient *client)
                 return;
             }
             if (outcome == archivebackup::ArchiveHistorySink::RedactionOutcome::QueuedScrubbed) {
+                const bool fetchingThis = m_fetchOp != 0 && m_mediaIndex >= 0
+                    && m_mediaIndex < m_pendingMedia.size()
+                    && m_pendingMedia.at(m_mediaIndex).eventId == eventId;
+                if (fetchingThis) {
+                    const quint64 fetchOp = m_fetchOp;
+                    m_fetchOp = 0;
+                    m_client->cancelMediaFetch(fetchOp);
+                    m_mediaSink.failMedia(eventId, QStringLiteral("redacted"));
+                    return;
+                }
+                for (int i = m_mediaIndex + 1; i < m_pendingMedia.size(); ++i) {
+                    if (m_pendingMedia.at(i).eventId == eventId) {
+                        m_pendingMedia.removeAt(i);
+                        break;
+                    }
+                }
                 m_sink.drain();
                 if (m_sink.aborted())
                     abortExport(m_sink.abortReason());
@@ -193,6 +213,8 @@ QString ArchiveExportController::startExport(const ExportRequest &request)
     m_mediaEntryBegun = false;
     m_mediaBytesSize = 0;
     m_mediaCompletions = 0;
+    m_pendingMediaOrdinal = -1;
+    m_pendingMediaBytes = 0;
     m_currentOrdinal = -1;
     m_walkOp = 0;
     m_fetchOp = 0;
@@ -203,20 +225,12 @@ QString ArchiveExportController::startExport(const ExportRequest &request)
     m_tempPath = tempPathFor(m_request.targetPath);
     {
         QFile temp(m_tempPath);
-        if (!temp.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
-            settle(false, tr("Could not create a private staging file."));
-            return m_resultMessage;
-        }
-        const bool staged = temp.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+        const bool created = temp.open(QIODevice::WriteOnly | QIODevice::NewOnly);
+        const bool permitted = created
+            && temp.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
         temp.close();
-        const QFileInfo stagedInfo(m_tempPath);
-        const auto perms = stagedInfo.permissions();
-        if (!staged || !stagedInfo.isFile()
-            || !(perms & QFileDevice::ReadOwner) || !(perms & QFileDevice::WriteOwner)
-            || (perms & (QFileDevice::ReadGroup | QFileDevice::WriteGroup
-                         | QFileDevice::ReadOther | QFileDevice::WriteOther))) {
-            QFile::remove(m_tempPath);
-            m_tempPath.clear();
+        if (!created || !permitted || !verifyPrivateStagingFile(m_tempPath)) {
+            cleanupTemp();
             settle(false, tr("Could not create a private staging file."));
             return m_resultMessage;
         }
@@ -235,10 +249,10 @@ QString ArchiveExportController::startExport(const ExportRequest &request)
                 // the writer entry begins only now, never for an omission.
                 if (!m_client || m_mediaIndex < 0
                     || m_mediaIndex >= m_pendingMedia.size()
-                    || !m_client->archiveWriterMediaBegin(
-                        m_writerHandle,
-                        int(m_pendingMedia.at(m_mediaIndex).ordinal),
-                        m_mediaBytesSize)) {
+                    || m_pendingMediaOrdinal < 0
+                    || !m_client->archiveWriterMediaBegin(m_writerHandle,
+                                                          int(m_pendingMediaOrdinal),
+                                                          m_pendingMediaBytes)) {
                     abortExport(QStringLiteral("writer_failed"));
                     return false;
                 }
@@ -428,6 +442,8 @@ void ArchiveExportController::advanceMedia()
             m_pendingMedia.at(m_mediaIndex);
         m_mediaEntryBegun = false;
         m_mediaBytesSize = 0;
+        m_pendingMediaOrdinal = -1;
+        m_pendingMediaBytes = 0;
         if (!m_mediaSink.beginMedia(pending.eventId, pending.ordinal,
                                     pending.declaredSize, m_sink.revision())) {
             continue; // completion fired synchronously and advanced the index
@@ -447,6 +463,9 @@ void ArchiveExportController::onMediaReady(quint64 opId, const QByteArray &bytes
     const archivebackup::ArchiveHistorySink::PendingMedia pending =
         m_pendingMedia.at(m_mediaIndex);
     m_mediaBytesSize = bytes.size();
+    m_pendingMediaOrdinal = pending.ordinal;
+    m_pendingMediaBytes = bytes.size();
+    m_mediaEntryBegun = false;
     const quint64 completionsBefore = m_mediaCompletions;
     if (!m_mediaSink.acceptMediaBytes(pending.eventId, bytes)
         && m_mediaCompletions == completionsBefore)
@@ -473,7 +492,8 @@ void ArchiveExportController::onMediaResult(
             // Zero-byte media pumps no chunk, so its entry begins here.
             if (!m_client || result.ordinal < 0
                 || !m_client->archiveWriterMediaBegin(m_writerHandle,
-                                                      int(result.ordinal), 0)) {
+                                                      int(result.ordinal),
+                                                      result.bytes)) {
                 abortExport(QStringLiteral("writer_failed"));
                 return;
             }
@@ -594,17 +614,22 @@ bool ArchiveExportController::finishAndPublish()
             return false;
         }
     }
-    bool published = false;
-    if (m_renameHook) {
-        // The hook may veto the commit or settle the export (cancel); only
-        // an unsettled true proceeds to the real publish.
-        if (m_renameHook(m_tempPath, target) && !m_settled)
-            published = publishFile(m_tempPath, target, m_request.overwriteConsent);
-    } else {
-        published = publishFile(m_tempPath, target, m_request.overwriteConsent);
-    }
-    if (!published) {
+    if (m_renameHook && !m_renameHook(m_tempPath, target)) {
         abortExport(QStringLiteral("publish_failed"));
+        return false;
+    }
+    if (m_settled)
+        return false;
+    QString publishError;
+    const bool published = backup::publishCompletedFile(
+        m_tempPath, target, m_request.expectedTarget, m_request.expectedTargetSet,
+        m_request.overwriteConsent, &publishError);
+    if (!published) {
+        abortExport(publishError == QLatin1String("target_exists")
+                        ? QStringLiteral("target_exists")
+                        : publishError == QLatin1String("target_changed")
+                              ? QStringLiteral("target_changed")
+                              : QStringLiteral("publish_failed"));
         return false;
     }
     m_tempPath.clear();

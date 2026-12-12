@@ -818,6 +818,82 @@ fn writer_json(ok: bool, handle: u64, error: &str) -> *mut std::os::raw::c_char 
         .unwrap_or_else(|_| std::ffi::CString::new("{}").unwrap().into_raw())
 }
 
+fn finish_and_sync<W: Write + Send + 'static>(
+    writer: ArchiveWriter<W>,
+    extra: Value,
+    sync: impl FnOnce(&W) -> io::Result<()>,
+) -> Result<W, ArchiveWriteError> {
+    let (out, _entries) = writer.finish(extra)?;
+    sync_or_io(|| sync(&out))?;
+    Ok(out)
+}
+
+#[cfg(unix)]
+extern "C" {
+    fn geteuid() -> u32;
+}
+
+#[cfg(unix)]
+fn current_uid() -> u32 {
+    // SAFETY: geteuid has no preconditions and only reads the caller's uid.
+    unsafe { geteuid() }
+}
+
+// The staging file is created privately by the caller; refuse anything that
+// is not that empty regular owner-only file before writing a byte to it.
+fn open_staging_file(path: &str) -> io::Result<std::fs::File> {
+    let listed = std::fs::symlink_metadata(path)?;
+    if !listed.file_type().is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "staging path is not a regular file",
+        ));
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        options.custom_flags(0o400000); // O_NOFOLLOW
+    }
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "tvos",
+        target_os = "watchos",
+        target_os = "visionos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    ))]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(0x0100); // O_NOFOLLOW
+    }
+    let file = options.open(path)?;
+    let meta = file.metadata()?;
+    if !meta.file_type().is_file() || meta.len() != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "staging file is not empty",
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        if meta.uid() != current_uid() || meta.permissions().mode() & 0o777 != 0o600 {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "staging file is not owner-only",
+            ));
+        }
+    }
+    Ok(file)
+}
+
 fn with_writer<R>(
     handle: u64,
     body: impl FnOnce(&mut ArchiveWriter<std::fs::File>) -> Result<R, ArchiveWriteError>,
@@ -852,50 +928,7 @@ pub unsafe extern "C" fn mx_rust_archive_writer_begin(
         Ok(binding) => binding,
         Err(_) => return writer_json(false, 0, "invalid-archive"),
     };
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        match std::fs::symlink_metadata(&path) {
-            Ok(meta) => {
-                if meta.file_type().is_symlink()
-                    || !meta.is_file()
-                    || meta.permissions().mode() & 0o777 != 0o600
-                {
-                    return writer_json(false, 0, "io");
-                }
-            }
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(_) => return writer_json(false, 0, "io"),
-        }
-    }
-    let mut open_options = std::fs::OpenOptions::new();
-    open_options.write(true).create(true).truncate(true);
-    #[cfg(any(target_os = "linux", target_os = "android"))]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        open_options.custom_flags(0o400000); // O_NOFOLLOW
-    }
-    #[cfg(any(
-        target_os = "macos",
-        target_os = "ios",
-        target_os = "tvos",
-        target_os = "watchos",
-        target_os = "visionos",
-        target_os = "freebsd",
-        target_os = "openbsd",
-        target_os = "netbsd",
-        target_os = "dragonfly"
-    ))]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        open_options.custom_flags(0x0100); // O_NOFOLLOW
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        open_options.mode(0o600);
-    }
-    let file = match open_options.open(&path) {
+    let file = match open_staging_file(&path) {
         Ok(file) => file,
         Err(_) => return writer_json(false, 0, "io"),
     };
@@ -1024,11 +1057,9 @@ pub unsafe extern "C" fn mx_rust_archive_writer_finish(
     let Some(writer) = writer else {
         return writer_json(false, handle, "invalid-archive");
     };
-    match writer.finish(extra) {
-        Ok((file, _entries)) => match sync_or_io(|| file.sync_all()) {
-            Ok(()) => writer_json(true, handle, ""),
-            Err(_) => writer_json(false, handle, "io"),
-        },
+    match finish_and_sync(writer, extra, |file: &std::fs::File| file.sync_all()) {
+        Ok(_file) => writer_json(true, handle, ""),
+        Err(ArchiveWriteError::Io(_)) => writer_json(false, handle, "io"),
         Err(_) => writer_json(false, handle, "invalid-archive"),
     }
 }
@@ -1718,6 +1749,22 @@ mod tests {
     }
 
     #[test]
+    fn finish_sync_failure_is_not_a_finished_archive() {
+        let mut writer = ArchiveWriter::begin(
+            SecretString::from(PASS.to_owned()),
+            &binding(),
+            &format_json(),
+            Vec::new(),
+        )
+        .unwrap();
+        writer.write_record(0, &record("hello archive")).unwrap();
+        let result = finish_and_sync(writer, json!({}), |_| {
+            Err(io::Error::new(io::ErrorKind::InvalidInput, "sync failed"))
+        });
+        assert!(result.is_err(), "a failed sync must not report a finished archive");
+    }
+
+    #[test]
     fn sync_failure_maps_to_io_error() {
         let failed = sync_or_io(|| Err(io::Error::new(io::ErrorKind::Other, "disk full")));
         assert!(matches!(failed, Err(ArchiveWriteError::Io(_))));
@@ -1755,6 +1802,7 @@ mod tests {
         unsafe { crate::mx_rust_free_cstring(raw) };
         let begun: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(begun["ok"], false, "symlink staging must be refused: {begun}");
+        assert_eq!(begun["handle"], 0);
         assert_eq!(std::fs::read(&sentinel).unwrap(), b"prior-bytes");
         let _ = std::fs::remove_dir_all(&dir);
     }
