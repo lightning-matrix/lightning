@@ -21,6 +21,12 @@ QtObject {
     signal accepted()
     signal rejected()
 
+    function discardSelection() {
+        requestId = -1
+        selectedFile = ""
+        selectedFiles = []
+    }
+
     function open() {
         if (dialog.busy || typeof app === "undefined" || !app || !app.files)
             return
