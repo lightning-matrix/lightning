@@ -1933,6 +1933,8 @@ mod tests {
             Ok(file) => {
                 drop(file);
                 let _ = fs::remove_file(&probe);
+                fs::set_permissions(&root, fs::Permissions::from_mode(0o755)).unwrap();
+                fs::set_permissions(root.join(STATE_DB), fs::Permissions::from_mode(0o644)).unwrap();
                 use std::os::unix::process::CommandExt;
                 use std::process::Stdio;
                 let exact = format!(
