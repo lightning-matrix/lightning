@@ -783,6 +783,57 @@ private Q_SLOTS:
 #endif
     }
 
+    void pendingOtherUserStartRetainsItsTargetAcrossCompletion()
+    {
+#ifndef ENABLE_RUST_SDK_BACKEND
+        QSKIP("SAS verification exists on the Rust backend only.");
+#else
+        AppController app(AppController::RustBackend);
+        auto *rust = rustClient(app);
+        QVERIFY(rust);
+        QSignalSpy peerCompleted(&app,
+                                 &AppController::verificationPeerCompleted);
+
+        reachOutgoingOther(app, rust, QStringLiteral("flow-alice"),
+                           QStringLiteral("@alice:example.org"));
+        QCOMPARE(app.verificationTargetUserId(),
+                 QStringLiteral("@alice:example.org"));
+        Q_EMIT rust->verificationDone(QStringLiteral("flow-alice"));
+        QCOMPARE(app.verificationState(), QStringLiteral("done"));
+        QCOMPARE(peerCompleted.count(), 1);
+        QCOMPARE(peerCompleted.first().at(0).toString(),
+                 QStringLiteral("@alice:example.org"));
+
+        app.seedPendingUserVerificationForTest(
+            77, QStringLiteral("@bob:example.org"),
+            rust->sessionGeneration());
+        Q_EMIT rust->verificationUserRequestStarted(
+            QStringLiteral("flow-bob"), QStringLiteral("@bob:example.org"),
+            1, 77, QStringLiteral("@bob:example.org"));
+        QCOMPARE(app.verificationState(),
+                 QStringLiteral("waiting_for_other_session"));
+        QCOMPARE(app.verificationTargetUserId(),
+                 QStringLiteral("@bob:example.org"));
+        Q_EMIT rust->verificationDone(QStringLiteral("flow-bob"));
+        QCOMPARE(app.verificationState(), QStringLiteral("done"));
+        QCOMPARE(peerCompleted.count(), 2);
+        QCOMPARE(peerCompleted.at(1).at(0).toString(),
+                 QStringLiteral("@bob:example.org"));
+
+        app.seedPendingUserVerificationForTest(
+            78, QStringLiteral("@carol:example.org"),
+            rust->sessionGeneration() + 1);
+        Q_EMIT rust->verificationUserRequestStartFailed(
+            QStringLiteral("@carol:example.org"), 78,
+            QStringLiteral("network"), 1);
+        QCOMPARE(app.verificationState(), QStringLiteral("starting"));
+        QCOMPARE(app.verificationTargetUserId(),
+                 QStringLiteral("@carol:example.org"));
+        QVERIFY(!app.startUserVerification(
+            QStringLiteral("@dave:example.org")));
+#endif
+    }
+
     void aTerminalFlowNeverBlocksTheNextAttempt()
     {
 #ifndef ENABLE_RUST_SDK_BACKEND

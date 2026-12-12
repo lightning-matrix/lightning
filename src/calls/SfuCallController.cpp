@@ -1877,6 +1877,7 @@ void SfuCallController::resetKeyLane()
     m_keySendOps.clear();
     m_keyResendBackoff.clear();
     m_keyResendsHeldBack = 0;
+    m_lastMediaKeyErrorCategory.clear();
 }
 
 void SfuCallController::noteKeyDeliveryFailed(const QString &device)
@@ -5258,6 +5259,7 @@ void SfuCallController::onMediaKeySent(quint64 op, bool ok,
                           << "thisCall=" << thisCall;
         if (!thisCall)
             return;
+        m_lastMediaKeyErrorCategory.clear();
         for (const QString &device : send.devices) {
             if (!currentInstance(device))
                 continue;
@@ -5294,6 +5296,8 @@ void SfuCallController::onMediaKeySent(quint64 op, bool ok,
                          << "category=" << category
                          << "delivered=" << delivered
                          << "thisCall=" << thisCall;
+    if (thisCall && !category.isEmpty())
+        m_lastMediaKeyErrorCategory = category;
     if (thisCall) {
         for (const QString &device : std::as_const(missed)) {
             if (send.devices.contains(device) && currentInstance(device))
@@ -8550,6 +8554,8 @@ SfuCallController::CallHealthInput callHealthInputFromMap(const QVariantMap &in)
         in.value(QStringLiteral("microphonePublished")).toBool();
     out.cameraOn = in.value(QStringLiteral("cameraOn")).toBool();
     out.screenSharing = in.value(QStringLiteral("screenSharing")).toBool();
+    out.mediaKeyErrorCategory =
+        in.value(QStringLiteral("mediaKeyErrorCategory")).toString();
     for (const QVariant &value : in.value(QStringLiteral("peers")).toList()) {
         const QVariantMap peer = value.toMap();
         SfuCallController::CallHealthPeer p;
@@ -8737,6 +8743,10 @@ QString SfuCallController::formatCallHealthReport(const CallHealthInput &in)
     out += QStringLiteral("camera: %1\n").arg(yesNo(in.cameraOn));
     out += QStringLiteral("screen_share: %1\n").arg(yesNo(in.screenSharing));
     out += QStringLiteral("outgoing: %1\n").arg(callHealthOutgoingState(in));
+    out += QStringLiteral("media_key_error: %1\n")
+               .arg(in.mediaKeyErrorCategory.isEmpty()
+                        ? QStringLiteral("none")
+                        : in.mediaKeyErrorCategory);
     for (int i = 0; i < in.peers.size(); ++i) {
         const CallHealthPeer &peer = in.peers.at(i);
         out += QStringLiteral(
@@ -8778,6 +8788,7 @@ SfuCallController::CallHealthInput SfuCallController::callHealthInput() const
         && m_publishedTrackSids.contains(m_audioCid);
     out.cameraOn = m_cameraOn;
     out.screenSharing = m_screenSharing;
+    out.mediaKeyErrorCategory = m_lastMediaKeyErrorCategory;
     if (!m_participantModel)
         return out;
     for (int i = 0; i < m_participantModel->rowCount(); ++i) {

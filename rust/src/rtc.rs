@@ -4822,6 +4822,34 @@ pub(crate) struct CallKeyDelivery {
     pub failed: Option<&'static str>,
 }
 
+/// A local encryption-policy refusal keeps its fixed category; anything else
+/// keeps the room-error classification. Never label a policy refusal
+/// "network": the remedy (verify/cross-sign) differs from a reconnect.
+pub(crate) fn media_key_send_failure_category(err: &matrix_sdk::Error) -> &'static str {
+    match crate::rooms::send_policy_refusal(err) {
+        Some(refusal) => refusal.category,
+        None => classify_room_error(&err.to_string()),
+    }
+}
+
+/// The delivery result of a failed to-device send. Only a policy refusal
+/// marks the resolved targets undelivered (their devices were reached but
+/// the key was withheld); a transport failure leaves them unlisted, exactly
+/// as `aWholeSendFailureHoldsNoDeviceBack` requires.
+pub(crate) fn media_key_delivery_on_error(
+    err: &matrix_sdk::Error,
+    resolved: Vec<(String, String)>,
+    unresolved: Vec<(String, String)>,
+) -> CallKeyDelivery {
+    let policy = crate::rooms::send_policy_refusal(err).is_some();
+    CallKeyDelivery {
+        sent: 0,
+        failures: if policy { resolved } else { Vec::new() },
+        unresolved,
+        failed: Some(media_key_send_failure_category(err)),
+    }
+}
+
 pub(crate) fn send_media_key(
     bridge: &RustClient,
     room_id: String,
@@ -4957,12 +4985,19 @@ pub(crate) fn send_media_key(
                             unresolved,
                             failed: None,
                         },
-                        Err(err) => CallKeyDelivery {
-                            sent: 0,
-                            failures: Vec::new(),
+                        Err(err) => media_key_delivery_on_error(
+                            &err,
+                            resolved
+                                .iter()
+                                .map(|device| {
+                                    (
+                                        device.user_id().to_string(),
+                                        device.device_id().to_string(),
+                                    )
+                                })
+                                .collect(),
                             unresolved,
-                            failed: Some(classify_room_error(&err.to_string())),
-                        },
+                        ),
                     }
                 }
                 None => CallKeyDelivery {
@@ -10431,6 +10466,54 @@ mod tests {
             authenticated,
             RoomEncryptionState::Plain
         ));
+    }
+
+    #[test]
+    fn policy_refusal_is_categorized_and_marks_resolved_targets_undelivered() {
+        use matrix_sdk_base::crypto::SessionRecipientCollectionError as Cause;
+        let policy_err = matrix_sdk::Error::OlmError(Box::new(
+            matrix_sdk_base::crypto::OlmError::SessionRecipientCollectionError(
+                Cause::CrossSigningNotSetup,
+            ),
+        ));
+        let resolved = vec![("@peer:x".to_owned(), "DEV1".to_owned())];
+        let delivery =
+            super::media_key_delivery_on_error(&policy_err, resolved, Vec::new());
+        assert_eq!(delivery.failed, Some("cross_signing_missing"));
+        let report = key_send_report(
+            delivery.sent,
+            &delivery.failures,
+            &delivery.unresolved,
+            delivery.failed,
+        );
+        assert!(!report.ok);
+        assert_eq!(report.category, "cross_signing_missing");
+        assert_eq!(report.delivered, 0);
+        assert_eq!(
+            report.undelivered,
+            vec![json!({ "user_id": "@peer:x", "device_id": "DEV1" })]
+        );
+    }
+
+    #[test]
+    fn a_transport_failure_keeps_the_fallback_category_and_no_failures() {
+        let err = matrix_sdk::Error::Timeout;
+        let resolved = vec![("@peer:x".to_owned(), "DEV1".to_owned())];
+        let delivery =
+            super::media_key_delivery_on_error(&err, resolved, Vec::new());
+        assert_eq!(
+            delivery.failed,
+            Some(crate::rooms::classify_room_error(&err.to_string()))
+        );
+        assert!(delivery.failures.is_empty());
+        let report = key_send_report(
+            delivery.sent,
+            &delivery.failures,
+            &delivery.unresolved,
+            delivery.failed,
+        );
+        assert!(!report.ok);
+        assert!(report.undelivered.is_empty());
     }
 
     #[test]

@@ -868,6 +868,20 @@ public:
                                QStringLiteral("partial"), delivered,
                                send.index, undelivered);
     }
+    void answerKeySendAllUndelivered(const KeySend &send,
+                                     const QString &category)
+    {
+        QVariantList undelivered;
+        for (const QString &device : send.devices) {
+            undelivered.append(QVariantMap{
+                { QStringLiteral("user_id"),
+                  QLatin1Char('@') + device.toLower()
+                      + QStringLiteral(":example.org") },
+                { QStringLiteral("device_id"), device } });
+        }
+        Q_EMIT rtcMediaKeySent(send.op, false, category, 0, send.index,
+                               undelivered);
+    }
     QList<KeySend> keySends;
     bool refuseSends = false;
 };
@@ -3912,6 +3926,73 @@ private Q_SLOTS:
                      "a transport failure backed every device off");
         }
         QCOMPARE(c.call.keyResendsHeldBackForTest(), 0);
+    }
+
+    void anAllResolvedSendFailureBacksOffInsteadOfRetryingEveryReconcile()
+    {
+        KeyLaneCall c({ QStringLiteral("ADEV"), QStringLiteral("BDEV") });
+        c.call.setKeyTimingForTest(100, 60000, 60000);
+        c.call.setKeyResendBackoffBaseMsForTest(10000);
+        c.sfuJoin(QStringLiteral("ADEV"), QStringLiteral("PA_A1"));
+        c.sfuJoin(QStringLiteral("BDEV"), QStringLiteral("PA_B1"));
+        c.call.startKeyLaneForTest();
+        c.client.answerKeySendAllUndelivered(c.lastSend(),
+                                              QStringLiteral("cross_signing_missing"));
+        QVERIFY(QMetaObject::invokeMethod(&c.call, "reconcileKeyLane"));
+        c.client.answerKeySendAllUndelivered(
+            c.lastSend(), QStringLiteral("cross_signing_missing"));
+        const qsizetype before = c.client.keySends.size();
+        QVERIFY(QMetaObject::invokeMethod(&c.call, "reconcileKeyLane"));
+        QVERIFY2(c.call.keyResendsHeldBackForTest() > 0,
+                 "every target resolved but the send was refused, yet no "
+                 "device was held back");
+        QCOMPARE(c.client.keySends.size(), before);
+    }
+
+    void callHealthReportNamesTheMediaKeyErrorCategory()
+    {
+        KeyLaneCall c({ QStringLiteral("ADEV") });
+        QVariantMap fields;
+        fields.insert(QStringLiteral("mediaKeyErrorCategory"),
+                      QStringLiteral("cross_signing_missing"));
+        const QString report = c.call.formatCallHealthReportForTest(fields);
+        QVERIFY2(report.contains(
+                     QStringLiteral("media_key_error: cross_signing_missing")),
+                 qPrintable(report));
+        const QString clear = c.call.formatCallHealthReportForTest({});
+        QVERIFY2(clear.contains(QStringLiteral("media_key_error: none")),
+                 qPrintable(clear));
+    }
+
+    void mediaKeyErrorCategoryClearsOnResetAndIgnoresStaleAnswers()
+    {
+        KeyLaneCall c({ QStringLiteral("ADEV"), QStringLiteral("BDEV") });
+        c.call.setKeyTimingForTest(100, 60000, 60000);
+        c.sfuJoin(QStringLiteral("ADEV"), QStringLiteral("PA_A1"));
+        c.sfuJoin(QStringLiteral("BDEV"), QStringLiteral("PA_B1"));
+        c.call.startKeyLaneForTest();
+        c.client.answerKeySendAllUndelivered(
+            c.lastSend(), QStringLiteral("cross_signing_missing"));
+        QVERIFY2(c.call.callHealthReport().contains(
+                     QStringLiteral("media_key_error: cross_signing_missing")),
+                 qPrintable(c.call.callHealthReport()));
+
+        Q_EMIT c.client.rtcMediaKeySent(9999, true, QString(), 1, 0, {});
+        QVERIFY2(c.call.callHealthReport().contains(
+                     QStringLiteral("media_key_error: cross_signing_missing")),
+                 qPrintable(c.call.callHealthReport()));
+
+        c.call.leave();
+        QVERIFY2(c.call.callHealthReport().contains(
+                     QStringLiteral("media_key_error: none")),
+                 qPrintable(c.call.callHealthReport()));
+
+        Q_EMIT c.client.rtcMediaKeySent(
+            9999, false, QStringLiteral("verified_identity_changed"), 0, 0,
+            {});
+        QVERIFY2(c.call.callHealthReport().contains(
+                     QStringLiteral("media_key_error: none")),
+                 qPrintable(c.call.callHealthReport()));
     }
 
     void aPartialAnswerThatMissedTheKeyInUseHoldersDoesNotStartTheSwitch()
