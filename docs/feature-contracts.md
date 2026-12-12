@@ -1029,8 +1029,7 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   absent events. The invitation's Join/Follow/Leave and the joined bar's
   Follow/Pause locally, Play/Pause, Seek, Expand and Leave are ordinary
   focusable Qt controls reachable by Tab and keyboard activation; status
-  changes and heartbeat updates do not move focus, Join hands focus to Follow
-  and Leave returns it to Join. Titles, sender names and status are plain text.
+  changes and heartbeat updates do not move focus. Titles, sender names and status are plain text.
 - **Tests:** `shared-playback`, `shared-playback-player`,
   `shared-playback-video-qml`, `shared-playback-qml`. A 25-cycle lifecycle
   loop (join, source replacement, follow, overlay attach/detach, row-sink

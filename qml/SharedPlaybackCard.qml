@@ -20,7 +20,6 @@ Rectangle {
     property real invitationAgeMs: -1
     property int maxDurationMs: 4 * 60 * 60 * 1000
     property string localError: ""
-    property bool pendingFollowFocus: false
 
     readonly property string kind: source && source.kind ? source.kind : ""
     readonly property bool video: kind === "video"
@@ -58,10 +57,6 @@ Rectangle {
         && controller.stateName !== "disconnected"
     readonly property bool unavailableVisible: expired
         || (!eligible && !canJoin && !joinedHere)
-    onFollowEnabledChanged: {
-        if (followEnabled)
-            maybeFocusFollow()
-    }
 
     implicitWidth: Math.min(360, AppTheme.scaled(320))
     implicitHeight: column.implicitHeight + AppTheme.spacing12 * 2
@@ -71,20 +66,6 @@ Rectangle {
     border.width: 1
     Accessible.role: Accessible.Grouping
     Accessible.name: root.actionLabel + ", " + root.sourceTitle
-    Accessible.description: {
-        const parts = []
-        if (root.inviterName.length > 0)
-            parts.push(qsTr("Invited by %1").arg(root.inviterName))
-        if (root.expired)
-            parts.push(qsTr("This invitation has expired."))
-        else if (!root.eligible)
-            parts.push(root.reasonFor(root.source))
-        if (root.localError.length > 0)
-            parts.push(root.localError)
-        else if (root.statusText.length > 0)
-            parts.push(root.statusText)
-        return parts.join(", ")
-    }
 
     function isVideoSource(sourceMap) {
         return !!sourceMap && sourceMap.kind === "video"
@@ -167,8 +148,6 @@ Rectangle {
     }
 
     function join() {
-        const restoreFocus = joinButton.visualFocus || joinButton.activeFocus
-        pendingFollowFocus = restoreFocus
         localError = ""
         if (!canJoin) {
             localError = joinBlockedReason()
@@ -183,38 +162,12 @@ Rectangle {
                 : qsTr("This invitation cannot be joined.")
             return false
         }
-        var loadFailed = false
         if (player) {
             const load = player.load(generation, source.mediaKey)
-            if (!load) {
-                loadFailed = true
+            if (!load)
                 localError = qsTr("The source could not be loaded.")
-            }
         }
-        if (loadFailed)
-            pendingFollowFocus = false
-        if (pendingFollowFocus)
-            Qt.callLater(root.focusFollow)
         return true
-    }
-
-    function focusFollow() {
-        maybeFocusFollow()
-    }
-
-    function maybeFocusFollow() {
-        if (!pendingFollowFocus)
-            return
-        if (!joinedHere || (controller
-                && (controller.stateName === "ended"
-                    || controller.stateName === "error"))) {
-            pendingFollowFocus = false
-            return
-        }
-        if (followButton.visible && followButton.enabled) {
-            pendingFollowFocus = false
-            followButton.forceActiveFocus(Qt.TabFocusReason)
-        }
     }
 
     function follow() {
@@ -231,20 +184,11 @@ Rectangle {
     }
 
     function leave() {
-        const restoreFocus = leaveButton.visualFocus || leaveButton.activeFocus
-        pendingFollowFocus = false
         localError = ""
         if (controller)
             controller.leave()
         if (player)
             player.unload()
-        if (restoreFocus)
-            Qt.callLater(root.focusJoin)
-    }
-
-    function focusJoin() {
-        if (joinButton.visible && joinButton.enabled)
-            joinButton.forceActiveFocus(Qt.TabFocusReason)
     }
 
     function recordSeekability() {
@@ -287,33 +231,9 @@ Rectangle {
     Connections {
         target: root.player
         enabled: root.player !== null
-        function onLoadedChanged() {
-            root.recordSeekability()
-            root.maybeFocusFollow()
-        }
-        function onSeekableChanged() {
-            root.recordSeekability()
-            root.maybeFocusFollow()
-        }
-        function onDurationChanged() {
-            root.recordSeekability()
-            root.maybeFocusFollow()
-        }
-    }
-
-    Connections {
-        target: root.controller
-        enabled: root.controller !== null
-        function onStateChanged() {
-            if (root.controller.stateName === "ended"
-                    || root.controller.stateName === "error")
-                root.pendingFollowFocus = false
-            root.maybeFocusFollow()
-        }
-        function onSessionChanged() {
-            if (!root.joinedHere)
-                root.pendingFollowFocus = false
-        }
+        function onLoadedChanged() { root.recordSeekability() }
+        function onSeekableChanged() { root.recordSeekability() }
+        function onDurationChanged() { root.recordSeekability() }
     }
 
     ColumnLayout {
@@ -386,37 +306,31 @@ Rectangle {
             Layout.fillWidth: true
             spacing: AppTheme.spacing6
             AppButton {
-                id: joinButton
                 objectName: "sharedPlaybackJoinButton"
                 size: "sm"
                 kind: "primary"
                 text: qsTr("Join")
                 enabled: root.canJoin
                 visible: !root.joinedHere
-                Accessible.name: qsTr("Join shared playback")
                 onClicked: root.join()
             }
             AppButton {
-                id: followButton
                 objectName: "sharedPlaybackFollowButton"
                 size: "sm"
                 kind: "secondary"
                 text: qsTr("Follow playback")
                 enabled: root.followEnabled
                 visible: root.joinedHere
-                Accessible.name: qsTr("Follow playback")
                 onClicked: root.follow()
             }
             Item { Layout.fillWidth: true }
             AppButton {
-                id: leaveButton
                 objectName: "sharedPlaybackLeaveButton"
                 size: "sm"
                 kind: "ghost"
                 text: qsTr("Leave")
                 enabled: root.joinedHere && !root.busy
                 visible: root.joinedHere
-                Accessible.name: qsTr("Leave shared playback")
                 onClicked: root.leave()
             }
         }
