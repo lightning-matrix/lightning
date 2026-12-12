@@ -269,7 +269,6 @@ Window {
                     Layout.fillWidth: true
                     textFormat: Text.PlainText
                     text: (displayName && displayName.length > 0 ? displayName : sender)
-                    textFormat: Text.PlainText
                     color: AppTheme.textSecondary
                     font.pixelSize: AppTheme.textBody
                     font.weight: AppTheme.weightStrong
