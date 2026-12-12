@@ -1425,13 +1425,17 @@ ApplicationWindow {
         function onErrorReported(msg) { statusBar.lastError = msg }
     }
 
-    ArchiveViewer {
-        id: archiveViewer
+    Component {
+        id: archiveViewerComponent
+        ArchiveViewer {}
     }
+    property var archiveViewer: null
 
     Connections {
         target: app
         function onArchiveViewerRequested() {
+            if (!archiveViewer)
+                archiveViewer = archiveViewerComponent.createObject(window);
             archiveViewer.show();
             archiveViewer.raise();
             archiveViewer.requestActivate();

@@ -106,7 +106,6 @@ Popup {
 
     IdentityWarningDialog {
         id: profileIdentityDialog
-        parent: root.parent
         anchors.centerIn: parent
         roomId: pane ? pane.roomId : ""
     }
