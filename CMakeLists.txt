@@ -4521,7 +4521,7 @@ if(BUILD_TESTING)
     foreach(_t removal-order:RemovalOrderTest revocation:RevocationTest
                quit-parallel:QuitParallelTest cross-account-open:CrossAccountOpenTest
                conversation-pane:ConversationPaneTest
-               pane-manager:PaneManagerTest
+               pane-manager:PaneManagerTest shared-playback-wiring:SharedPlaybackWiringTest
                flag-off-parity:FlagOffParityTest)
         string(REPLACE ":" ";" _p "${_t}")
         list(GET _p 0 _name)

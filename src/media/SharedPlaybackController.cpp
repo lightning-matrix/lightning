@@ -49,6 +49,11 @@ SharedPlaybackController::SharedPlaybackController(QObject *parent)
 
 SharedPlaybackController::~SharedPlaybackController() = default;
 
+bool SharedPlaybackController::timerActiveForTest() const
+{
+    return m_timer && m_timer->isActive();
+}
+
 QString SharedPlaybackController::stateName() const
 {
     switch (m_state) {
@@ -118,6 +123,8 @@ void SharedPlaybackController::refreshState()
     if (next == m_state)
         return;
     m_state = next;
+    if ((next == State::Ended || next == State::Error) && m_timer)
+        m_timer->stop();
     Q_EMIT stateChanged();
 }
 
@@ -225,9 +232,10 @@ quint64 SharedPlaybackController::join(const QString &roomId,
                                        const QString &sourceRevision,
                                        quint64 maxDurationMs)
 {
-    if (!roomId.startsWith(QLatin1Char('!')) || !isEventId(sessionId)
-        || !isEventId(sourceEventId) || !isLowerHex(sourceRevision, 64)
-        || maxDurationMs == 0 || maxDurationMs > quint64(kSessionMaxMs)) {
+    if (m_accountId.isEmpty() || !roomId.startsWith(QLatin1Char('!'))
+        || !isEventId(sessionId) || !isEventId(sourceEventId)
+        || !isLowerHex(sourceRevision, 64) || maxDurationMs == 0
+        || maxDurationMs > quint64(kSessionMaxMs)) {
         return 0;
     }
     if (!m_sessionId.isEmpty()
@@ -255,6 +263,7 @@ quint64 SharedPlaybackController::join(const QString &roomId,
     m_sourceRevision = sourceRevision;
     m_maxDurationMs = maxDurationMs;
     m_joinedAt = now();
+    m_sessionAccountGeneration = m_accountGeneration;
     m_loading = true;
     m_ended = false;
     m_error = false;
@@ -297,7 +306,7 @@ quint64 SharedPlaybackController::join(const QString &roomId,
 void SharedPlaybackController::sourceReady(quint64 joinGeneration)
 {
     if (joinGeneration == 0 || joinGeneration != m_sessionGeneration
-        || !m_loading) {
+        || m_accountGeneration != m_sessionAccountGeneration || !m_loading) {
         return;
     }
     m_loading = false;
@@ -309,6 +318,7 @@ void SharedPlaybackController::sourceFailed(quint64 joinGeneration,
                                             const QString &category)
 {
     if (joinGeneration == 0 || joinGeneration != m_sessionGeneration
+        || m_accountGeneration != m_sessionAccountGeneration
         || m_sessionId.isEmpty()) {
         return;
     }
@@ -511,6 +521,7 @@ void SharedPlaybackController::handleCallStarted()
     if (m_sessionId.isEmpty() || m_ended || m_error)
         return;
     revokeConsent();
+    m_localPaused = true;
     refreshState();
     updatePlayback();
 }
@@ -542,7 +553,20 @@ void SharedPlaybackController::handleMembershipLost()
 {
     if (m_sessionId.isEmpty())
         return;
+    m_loading = false;
     m_ended = true;
+    revokeConsent();
+    refreshState();
+    updatePlayback();
+}
+
+void SharedPlaybackController::handleSessionInvalidated()
+{
+    if (m_sessionId.isEmpty())
+        return;
+    m_loading = false;
+    m_ended = true;
+    m_lastError = QStringLiteral("session-redacted");
     revokeConsent();
     refreshState();
     updatePlayback();
@@ -1052,6 +1076,7 @@ void SharedPlaybackController::applyControl(const Stamp &stamp,
         m_positionMs = m_syncClock.clampPositionMs(after->positionMs);
         m_remotePlaying = after->playing;
         if (after->end) {
+            m_loading = false;
             m_ended = true;
             revokeConsent();
         }
@@ -1087,7 +1112,8 @@ void SharedPlaybackController::handlePlaybackEvent(
     if (viewGeneration != m_viewGeneration)
         return;
     if (m_sessionId.isEmpty() || roomId != m_roomId
-        || sessionId != m_sessionId) {
+        || sessionId != m_sessionId
+        || m_accountGeneration != m_sessionAccountGeneration) {
         return;
     }
     if (!isEventId(eventId) || !validUser(senderId))

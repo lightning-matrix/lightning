@@ -1398,6 +1398,8 @@ private:
     void handleEventRedacted(const QJsonObject &event, quint64 accountGeneration);
     bool emitRedactionSignal(quint64 accountGeneration, const QString &roomId,
                              const QString &eventId);
+    bool wasEventRedacted(const QString &roomId, const QString &eventId) const;
+    QJsonObject guardRedactedTimelineReplay(QJsonObject event) const;
     void clearRecentRedactions();
     void handleEventDecrypted(const QJsonObject &event,
                               quint64 accountGeneration);

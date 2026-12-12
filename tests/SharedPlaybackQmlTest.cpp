@@ -93,6 +93,7 @@ struct Harness {
     {
         controller.setMonotonicClockForTest([this] { return now; });
         controller.setAccount(ALICE, 1);
+        player.setAccount(ALICE, 1);
         player.setAudibility(&audibility);
         player.setSharedPlayback(&controller);
         player.setPlayableOpsForTest(

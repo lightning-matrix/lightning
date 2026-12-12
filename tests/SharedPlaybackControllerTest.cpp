@@ -633,6 +633,109 @@ private Q_SLOTS:
         QCOMPARE(h.starts.count(), 2);
     }
 
+    void callStartPausesLocalPlaybackUntilExplicitPlay()
+    {
+        Harness h;
+        h.joinReady();
+        QVERIFY(h.controller.publishPlay());
+        QCOMPARE(h.starts.count(), 1);
+
+        h.controller.handleCallStarted();
+        QCOMPARE(h.controller.state(),
+                 SharedPlaybackController::State::PausedLocally);
+        QCOMPARE(h.pauses.count(), 1);
+        QCOMPARE(h.starts.count(), 1);
+        h.controller.handleCallEnded();
+        QCOMPARE(h.starts.count(), 1);
+
+        QVERIFY(h.controller.publishPlay());
+        QCOMPARE(h.starts.count(), 2);
+    }
+
+    void callStartAfterLocalPauseDoesNotRestartPlayback()
+    {
+        Harness h;
+        h.joinReady();
+        QVERIFY(h.controller.publishPlay());
+        QCOMPARE(h.starts.count(), 1);
+        h.controller.pauseLocally();
+        QCOMPARE(h.pauses.count(), 1);
+
+        h.controller.handleCallStarted();
+        QCOMPARE(h.starts.count(), 1);
+        h.controller.handleCallEnded();
+        QCOMPARE(h.starts.count(), 1);
+    }
+
+    void callStartWhileLoadingWaitsForExplicitArmAfterTheCall()
+    {
+        Harness h;
+        const quint64 generation = h.controller.join(
+            ROOM, SESSION, SOURCE, REV, MAX_MS);
+        h.controller.setViewGeneration(VIEW);
+        QCOMPARE(h.controller.state(),
+                 SharedPlaybackController::State::Loading);
+        h.controller.handleCallStarted();
+        h.controller.sourceReady(generation);
+        QCOMPARE(h.controller.state(),
+                 SharedPlaybackController::State::JoinedPaused);
+        h.controller.handleCallEnded();
+        h.deliverControl(5, MID_ID, BOB, 1'000, true,
+                         QStringLiteral("$control:example.org"));
+        h.deliverSample(5, MID_ID, 1, BOB, 1'000, true, {},
+                        QStringLiteral("$sample:example.org"));
+        QCOMPARE(h.starts.count(), 0);
+        QVERIFY(!h.controller.followArmed());
+    }
+
+    void membershipLossWhileLoadingEndsAndStopsTheTimer()
+    {
+        Harness h;
+        h.controller.join(ROOM, SESSION, SOURCE, REV, MAX_MS);
+        h.controller.setViewGeneration(VIEW);
+        QCOMPARE(h.controller.state(),
+                 SharedPlaybackController::State::Loading);
+        h.controller.handleMembershipLost();
+        QCOMPARE(h.controller.state(),
+                 SharedPlaybackController::State::Ended);
+        QVERIFY(!h.controller.timerActiveForTest());
+        QCOMPARE(h.starts.count(), 0);
+    }
+
+    void remoteEndWhileLoadingEndsAndCancelsThePendingLoad()
+    {
+        Harness h;
+        const quint64 generation = h.controller.join(
+            ROOM, SESSION, SOURCE, REV, MAX_MS);
+        h.controller.setViewGeneration(VIEW);
+        h.deliverEnd(5, MID_ID, BOB, QStringLiteral("$end:example.org"));
+        QCOMPARE(h.controller.state(),
+                 SharedPlaybackController::State::Ended);
+        QVERIFY(!h.controller.timerActiveForTest());
+        h.controller.sourceReady(generation);
+        QCOMPARE(h.controller.state(),
+                 SharedPlaybackController::State::Ended);
+        QCOMPARE(h.starts.count(), 0);
+    }
+
+    void sessionInvalidationEndsWithoutGrantingConsentAgain()
+    {
+        Harness h;
+        h.joinReady();
+        h.deliverControl(5, MID_ID, BOB, 1'000, true,
+                         QStringLiteral("$control:example.org"));
+        QVERIFY(h.controller.armFollow());
+        h.controller.handleSessionInvalidated();
+        QCOMPARE(h.controller.state(),
+                 SharedPlaybackController::State::Ended);
+        QVERIFY(!h.controller.followArmed());
+        QVERIFY(!h.controller.timerActiveForTest());
+        QVERIFY(!h.controller.resumeFollowing());
+        h.deliverControl(6, HIGH_ID, BOB, 2'000, true,
+                         QStringLiteral("$late-control:example.org"));
+        QCOMPARE(h.starts.count(), 0);
+    }
+
     void switchingAccountDropsTheJoinedSession()
     {
         Harness h;
