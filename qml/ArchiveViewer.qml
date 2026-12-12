@@ -126,6 +126,7 @@ Window {
             objectName: "archiveCoverageBanner"
             Layout.fillWidth: true
             text: root.coverageText()
+            textFormat: Text.PlainText
             wrapMode: Text.Wrap
             color: AppTheme.textSecondary
             font.pixelSize: AppTheme.textBody
@@ -135,7 +136,7 @@ Window {
             Layout.fillWidth: true
             spacing: AppTheme.spacing12
 
-            ComboBox {
+            AppComboBox {
                 id: roomSelector
                 objectName: "archiveRoomSelector"
                 Layout.minimumWidth: 200
@@ -143,6 +144,17 @@ Window {
                 valueRole: "ordinal"
                 model: root.archiveModel ? root.archiveModel.rooms : []
                 enabled: root.archiveOpen && root.archiveOpen.opened
+                contentItem: Label {
+                    text: roomSelector.displayText
+                    textFormat: Text.PlainText
+                    font: roomSelector.font
+                    color: roomSelector.enabled ? AppTheme.textPrimary
+                                                : AppTheme.textDisabled
+                    verticalAlignment: Text.AlignVCenter
+                    elide: Label.ElideRight
+                    leftPadding: AppTheme.buttonPaddingH
+                    rightPadding: AppTheme.buttonPaddingH
+                }
                 onActivated: {
                     if (root.archiveModel)
                         root.archiveModel.selectRoom(currentValue);
@@ -253,9 +265,11 @@ Window {
                 property string mediaUrl: ""
 
                 Label {
+                    objectName: "archiveAuthor"
                     Layout.fillWidth: true
                     textFormat: Text.PlainText
                     text: (displayName && displayName.length > 0 ? displayName : sender)
+                    textFormat: Text.PlainText
                     color: AppTheme.textSecondary
                     font.pixelSize: AppTheme.textBody
                     font.weight: AppTheme.weightStrong

@@ -78,6 +78,7 @@ public:
     Q_INVOKABLE QByteArray mediaBytes(qint64 ordinal) const;
     Q_INVOKABLE QString mediaDataUri(qint64 ordinal) const;
     Q_INVOKABLE QVariantMap roomCoverage(qint64 ordinal) const;
+    QVariantList roomPage(qint64 ordinal, qint64 offset, qint64 limit) const;
     Q_INVOKABLE void fetchNextPage();
 
 Q_SIGNALS:
