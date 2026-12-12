@@ -168,7 +168,7 @@ Rectangle {
 
     function join() {
         const restoreFocus = joinButton.visualFocus || joinButton.activeFocus
-        pendingFollowFocus = false
+        pendingFollowFocus = restoreFocus
         localError = ""
         if (!canJoin) {
             localError = joinBlockedReason()
@@ -191,7 +191,8 @@ Rectangle {
                 localError = qsTr("The source could not be loaded.")
             }
         }
-        pendingFollowFocus = restoreFocus && !loadFailed
+        if (loadFailed)
+            pendingFollowFocus = false
         if (pendingFollowFocus)
             Qt.callLater(root.focusFollow)
         return true
