@@ -5336,7 +5336,7 @@ Item {
                     root.timelineModel.realRoomIdForEvent(root.menuEventId)
                 readonly property string threadRootId:
                     root.inThreadPanel
-                    ? (app.thread.rootEventId || "")
+                    ? (pane.thread.rootEventId || "")
                     : (root.timelineModel.messageDetails(
                            root.menuEventId).threadRootId || "")
                 readonly property bool eligible:

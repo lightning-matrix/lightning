@@ -1601,7 +1601,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+11299"/>
+        <location filename="../src/app/AppController.cpp" line="+11303"/>
         <source>Room invitation</source>
         <translation>Приглашение в комнату</translation>
     </message>
@@ -1725,7 +1725,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Входящий вызов</translation>
     </message>
     <message>
-        <location filename="../src/app/AppController.cpp" line="-8463"/>
+        <location filename="../src/app/AppController.cpp" line="-8466"/>
         <source>The sign-out was cancelled because the account changed. Nothing was reset.</source>
         <translation>Выход отменён, потому что учётная запись изменилась. Ничего не сброшено.</translation>
     </message>
@@ -1777,13 +1777,13 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     <message>
         <location line="+1"/>
         <location line="+44"/>
-        <location line="+6877"/>
+        <location line="+6880"/>
         <location line="+1228"/>
         <source>Not connected</source>
         <translation>Нет подключения</translation>
     </message>
     <message>
-        <location line="-8146"/>
+        <location line="-8149"/>
         <source>Connecting…</source>
         <translation>Подключение…</translation>
     </message>
@@ -1854,27 +1854,27 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+4"/>
-        <location line="+5411"/>
+        <location line="+5414"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation>Lightning не смог прочитать выбранный файл.</translation>
     </message>
     <message>
-        <location line="-5417"/>
+        <location line="-5420"/>
         <location line="+23"/>
-        <location line="+5409"/>
+        <location line="+5412"/>
         <source>A room-key import is already in progress.</source>
         <translation>Импорт ключей комнат уже выполняется.</translation>
     </message>
     <message>
-        <location line="-5429"/>
-        <location line="+5430"/>
+        <location line="-5432"/>
+        <location line="+5433"/>
         <location line="+1216"/>
         <source>Not signed in.</source>
         <translation>Вход не выполнен.</translation>
     </message>
     <message>
-        <location line="-6641"/>
+        <location line="-6644"/>
         <source>Room-key import failed.</source>
         <translation>Не удалось импортировать ключи комнат.</translation>
     </message>
@@ -1889,7 +1889,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2108"/>
+        <location line="+2111"/>
         <source>No answer.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1959,7 +1959,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Используйте реальные даты в формате YYYY-MM-DD; дата «С» не должна быть позже даты «По».</translation>
     </message>
     <message>
-        <location line="-7743"/>
+        <location line="-7746"/>
         <location line="+3427"/>
         <source>Lightning</source>
         <translation>Lightning</translation>
@@ -2013,7 +2013,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1604"/>
+        <location line="+1607"/>
         <source>Calls aren&apos;t available while this account uses a proxy.</source>
         <translation>Звонки недоступны, пока эта учётная запись использует прокси.</translation>
     </message>
@@ -2283,8 +2283,8 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Отображаемые имена ограничены %1 символами.</translation>
     </message>
     <message>
-        <location line="-6448"/>
-        <location line="+6610"/>
+        <location line="-6451"/>
+        <location line="+6613"/>
         <location line="+983"/>
         <location line="+568"/>
         <source>That account is not signed in on this device.</source>
@@ -2768,7 +2768,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AttachmentQueueModel</name>
     <message>
-        <location filename="../src/models/AttachmentQueueModel.cpp" line="+106"/>
+        <location filename="../src/models/AttachmentQueueModel.cpp" line="+117"/>
         <source>The file is larger than the server&apos;s upload limit (%1).</source>
         <translation>Файл превышает ограничение сервера на загрузку (%1).</translation>
     </message>
@@ -2803,7 +2803,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Этот файл уже прикреплён.</translation>
     </message>
     <message>
-        <location line="+589"/>
+        <location line="+618"/>
         <source>The converted picture couldn&apos;t be saved.</source>
         <translation>Не удалось сохранить преобразованное изображение.</translation>
     </message>
@@ -2818,8 +2818,8 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Изображение превышает ограничение сервера на загрузку (%1).</translation>
     </message>
     <message>
-        <location line="-446"/>
-        <location line="+734"/>
+        <location line="-475"/>
+        <location line="+763"/>
         <location line="+1007"/>
         <location line="+13"/>
         <location line="+129"/>
@@ -2827,17 +2827,17 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Вложение больше недоступно.</translation>
     </message>
     <message>
-        <location line="-2031"/>
+        <location line="-2060"/>
         <location line="+23"/>
         <location line="+24"/>
         <location line="+77"/>
-        <location line="+964"/>
+        <location line="+993"/>
         <location line="+615"/>
         <source>This attachment could not be prepared for sending. Retry or remove it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1551"/>
+        <location line="-1580"/>
         <source>The attachment is already being sent.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2862,7 +2862,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+332"/>
+        <location line="+361"/>
         <source>The converted picture couldn&apos;t be prepared for sending.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2954,12 +2954,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+435"/>
+        <location line="+471"/>
         <source>The folder review is no longer available. Choose the folder again.</source>
         <translation>Проверка папки больше недоступна. Выберите папку снова.</translation>
     </message>
     <message>
-        <location line="+93"/>
+        <location line="+113"/>
         <source>Inspection requires a readable photo of 16 MiB or less.</source>
         <translation>Для проверки нужно читаемое фото размером не более 16 MiB.</translation>
     </message>
@@ -2995,7 +2995,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation>Это вложение изменилось до завершения проверки.</translation>
     </message>
     <message>
-        <location line="-1728"/>
+        <location line="-1784"/>
         <location line="+150"/>
         <source>This image is too large to edit.</source>
         <translation>Это изображение слишком велико для редактирования.</translation>
@@ -14269,12 +14269,22 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+3"/>
+        <source>Waiting for resources</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Downloading</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+3"/>
+        <source>Paused · restart required</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Failed</source>
         <translation type="unfinished"></translation>
     </message>
@@ -14324,7 +14334,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+20"/>
         <source>Download</source>
         <translation type="unfinished">Скачать</translation>
     </message>
@@ -14388,6 +14398,24 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+14"/>
         <source> +%1</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>LocalAiDictationOptions</name>
+    <message>
+        <location filename="../qml/LocalAiDictationOptions.qml" line="+37"/>
+        <source>Automatic</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Spoken language</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Dictation language</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -14509,7 +14537,7 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+106"/>
+        <location line="+107"/>
         <source>Source language</source>
         <translation type="unfinished"></translation>
     </message>
@@ -15699,7 +15727,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MediaBridge</name>
     <message>
-        <location filename="../src/media/MediaBridge.cpp" line="+1602"/>
+        <location filename="../src/media/MediaBridge.cpp" line="+1611"/>
         <location line="+726"/>
         <source>The file could not be downloaded.</source>
         <translation>Не удалось скачать файл.</translation>
@@ -16789,7 +16817,7 @@ Signing out and signing in again is the only fix.</source>
 <context>
     <name>MessageComposer</name>
     <message>
-        <location filename="../src/models/MessageComposer.cpp" line="+386"/>
+        <location filename="../src/models/MessageComposer.cpp" line="+389"/>
         <location line="+13"/>
         <source>Attachments are not supported on this backend.</source>
         <translation>Вложения не поддерживаются этим бэкендом.</translation>
@@ -16828,17 +16856,17 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+17"/>
         <location line="+30"/>
-        <location line="+101"/>
+        <location line="+103"/>
         <source>The voice message could not be sent.</source>
         <translation>Не удалось отправить голосовое сообщение.</translation>
     </message>
     <message>
-        <location line="-124"/>
+        <location line="-126"/>
         <source>The voice message is larger than the server&apos;s upload limit (%1).</source>
         <translation>Голосовое сообщение превышает ограничение сервера на загрузку (%1).</translation>
     </message>
     <message>
-        <location line="+151"/>
+        <location line="+153"/>
         <location line="+92"/>
         <source>Upload failed. Retry or remove.</source>
         <translation>Не удалось загрузить. Повторите или удалите.</translation>
@@ -17245,19 +17273,19 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+30"/>
         <location line="+1"/>
-        <location line="+1266"/>
+        <location line="+1278"/>
         <source>Underline</source>
         <translation>Подчёркнутый</translation>
     </message>
     <message>
-        <location line="-1251"/>
+        <location line="-1263"/>
         <location line="+1"/>
-        <location line="+1259"/>
+        <location line="+1271"/>
         <source>Numbered list</source>
         <translation>Нумерованный список</translation>
     </message>
     <message>
-        <location line="-1244"/>
+        <location line="-1256"/>
         <source>Heading</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17273,18 +17301,18 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+1208"/>
+        <location line="+1220"/>
         <source>Switch to Markdown composing</source>
         <translation>Переключить на написание в Markdown</translation>
     </message>
     <message>
-        <location line="-1207"/>
-        <location line="+1208"/>
+        <location line="-1219"/>
+        <location line="+1220"/>
         <source>Switch to rich-text composing</source>
         <translation>Переключить на написание форматированного текста</translation>
     </message>
     <message>
-        <location line="-1163"/>
+        <location line="-1175"/>
         <source>Sending as %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17299,7 +17327,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Прикрепить</translation>
     </message>
     <message>
-        <location line="+874"/>
+        <location line="+886"/>
         <location line="+308"/>
         <source>Dictate (on this device)</source>
         <translation type="unfinished"></translation>
@@ -17326,7 +17354,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Развернуть окно сообщения</translation>
     </message>
     <message>
-        <location line="-1087"/>
+        <location line="-1099"/>
         <source>Aa</source>
         <comment>text-formatting button mark</comment>
         <translation>Aa</translation>
@@ -17338,18 +17366,18 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+1088"/>
+        <location line="+1100"/>
         <source>Hide formatting</source>
         <translation>Скрыть форматирование</translation>
     </message>
     <message>
-        <location line="-1087"/>
-        <location line="+1088"/>
+        <location line="-1099"/>
+        <location line="+1100"/>
         <source>Show formatting</source>
         <translation>Показать форматирование</translation>
     </message>
     <message>
-        <location line="-713"/>
+        <location line="-719"/>
         <source>Select a room to start typing</source>
         <translation>Выберите комнату, чтобы начать писать</translation>
     </message>
@@ -17369,7 +17397,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Сообщение %1</translation>
     </message>
     <message>
-        <location line="+198"/>
+        <location line="+204"/>
         <source>Add to dictionary</source>
         <translation>Добавить в словарь</translation>
     </message>
@@ -17427,7 +17455,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Записать голосовое сообщение</translation>
     </message>
     <message>
-        <location line="-4169"/>
+        <location line="-4181"/>
         <source>A recording is already in progress.</source>
         <translation>Запись уже идёт.</translation>
     </message>
@@ -17447,7 +17475,7 @@ Signing out and signing in again is the only fix.</source>
         <translation>Запись голоса недоступна.</translation>
     </message>
     <message>
-        <location line="+3864"/>
+        <location line="+3876"/>
         <location line="+1"/>
         <source>More</source>
         <translation>Ещё</translation>
@@ -18988,16 +19016,16 @@ Signing out and signing in again is the only fix.</source>
     <message>
         <location line="+17"/>
         <location line="+25"/>
-        <location line="+236"/>
+        <location line="+257"/>
         <location line="+39"/>
-        <location line="+25"/>
-        <location line="+112"/>
+        <location line="+26"/>
+        <location line="+117"/>
         <location line="+212"/>
         <source>The remove-later schedule could not be saved.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-477"/>
+        <location line="-504"/>
         <source>Some removals could not be cancelled and are still listed.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19007,12 +19035,12 @@ Signing out and signing in again is the only fix.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+114"/>
+        <location line="+135"/>
         <source>The removal request is already on its way; it cannot be undone when it was sent.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+127"/>
+        <location line="+133"/>
         <location line="+72"/>
         <source>The signed-in account changed; the remove-later schedule is paused.</source>
         <translation type="unfinished"></translation>
@@ -19370,7 +19398,7 @@ Signing out and signing in again is the only fix.</source>
         <location line="+33"/>
         <location line="+28"/>
         <location line="+46"/>
-        <location line="+1050"/>
+        <location line="+1056"/>
         <location line="+26"/>
         <source>Unknown room: %1</source>
         <translation>Неизвестная комната: %1</translation>
@@ -29036,13 +29064,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
 <context>
     <name>RustSdkMatrixClient</name>
     <message>
-        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+687"/>
+        <location filename="../src/matrix/RustSdkMatrixClient.cpp" line="+683"/>
         <source>Lightning could not create its local storage directory for this account. Check filesystem permissions and free space.</source>
         <translation>Lightning не смог создать локальный каталог хранения для этой учётной записи. Проверьте права доступа к файловой системе и свободное место.</translation>
     </message>
     <message>
         <location line="+42"/>
-        <location line="+1188"/>
+        <location line="+1135"/>
         <source>Failed to create Rust SDK backend handle.</source>
         <translation>Не удалось создать дескриптор бэкенда Rust SDK.</translation>
     </message>
@@ -29391,7 +29419,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Не удалось выполнить действие с опросом.</translation>
     </message>
     <message>
-        <location line="-8299"/>
+        <location line="-8246"/>
         <source>This account&apos;s data is still in use by a background session. Wait a moment and try again.</source>
         <translation>Данные этой учётной записи всё ещё используются фоновым сеансом. Подождите немного и повторите попытку.</translation>
     </message>
@@ -29401,12 +29429,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation>Данные этой учётной записи всё ещё используются. Подождите немного и повторите попытку.</translation>
     </message>
     <message>
-        <location line="+260"/>
+        <location line="+259"/>
         <source>This account&apos;s network route could not be applied, so Lightning will not connect it directly. Check the proxy in Settings.</source>
         <translation>Не удалось применить сетевой маршрут этой учётной записи, поэтому Lightning не будет подключать её напрямую. Проверьте прокси в настройках.</translation>
     </message>
     <message>
-        <location line="+813"/>
+        <location line="+761"/>
         <source>Enter your username.</source>
         <translation>Введите имя пользователя.</translation>
     </message>
@@ -45720,7 +45748,17 @@ Proposed audience
         <translation>Отменить ответ</translation>
     </message>
     <message>
-        <location line="+118"/>
+        <location line="+84"/>
+        <source>Processing…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Listening…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+64"/>
         <source>Failed</source>
         <translation>Не удалось</translation>
     </message>
@@ -45831,7 +45869,7 @@ Proposed audience
         <translation>Развернуть окно сообщения</translation>
     </message>
     <message>
-        <location line="+92"/>
+        <location line="+117"/>
         <source>Preparing the size choices…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -45896,7 +45934,7 @@ Proposed audience
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1138"/>
+        <location line="-1163"/>
         <location line="+209"/>
         <source>Press Enter again to send it as a message.</source>
         <translation>Нажмите Enter ещё раз, чтобы отправить как сообщение.</translation>
@@ -49040,7 +49078,7 @@ Proposed audience
 <context>
     <name>lightning::ai::AiController</name>
     <message>
-        <location filename="../src/ai/AiController.cpp" line="+598"/>
+        <location filename="../src/ai/AiController.cpp" line="+638"/>
         <source>Off. Turn on Local AI and this capability in Settings › Labs.</source>
         <translation type="unfinished"></translation>
     </message>

@@ -586,19 +586,6 @@ void AiJobManager::cancelRunning(AiRuntime *runtime, quint64 jobId)
         return;
     }
     runtime->cancel(jobId);
-    if (!m_policy && !job->resultSent) {
-        job->resultSent = true;
-        JobResult result;
-        result.jobId = jobId;
-        result.capability = job->request.capability;
-        result.error = ErrorCode::Cancelled;
-        result.source = job->request.source;
-        if (m_running.value(runtime) == jobId)
-            m_running.remove(runtime);
-        m_jobs.erase(job);
-        emit jobFinished(result);
-        schedule();
-    }
 }
 
 void AiJobManager::onRuntimeFinished(AiRuntime *runtime, const JobResult &result,

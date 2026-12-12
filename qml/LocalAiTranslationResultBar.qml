@@ -149,6 +149,7 @@ ColumnLayout {
         objectName: "translationLabel"
         Layout.fillWidth: true
         text: root.statusText
+        textFormat: Text.PlainText
         visible: text.length > 0
         color: AppTheme.stormTextMuted
         font.pixelSize: AppTheme.settingsHintSize

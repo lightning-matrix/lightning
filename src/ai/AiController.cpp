@@ -1777,7 +1777,7 @@ void AiController::submitRequest(const QString &key, JobRequest request,
             if (pendingIt == m_pending.end())
                 return;
             pendingIt->jobId = jobId;
-            pendingIt->state = m_jobs->isAdmitted(jobId)
+            pendingIt->state = (!m_policy || m_jobs->isAdmitted(jobId))
                 ? QStringLiteral("running") : QStringLiteral("queued");
             pendingIt->progress = 0;
             pendingIt->accountId = accountId;
