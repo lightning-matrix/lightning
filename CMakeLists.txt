@@ -3551,6 +3551,26 @@ if(BUILD_TESTING)
     add_test(NAME ai-admission-policy COMMAND ai-admission-policy-test)
     set_tests_properties(ai-admission-policy PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # Synthetic workload over the admission permits: a user save is never
+    # behind optional previews, holds resume without starvation, rapid focus
+    # changes stay consistent, and shutdown leaves no late completion.
+    qt_add_executable(resource-workload-test
+        tests/ResourceWorkloadTest.cpp
+        src/app/GuiStallTracer.h
+        src/app/GuiStallTracer.cpp
+        src/app/ResourcePolicy.h
+        src/app/ResourcePolicy.cpp
+        src/app/ResourceTrace.h
+        src/app/WorkPermits.h
+    )
+    target_include_directories(resource-workload-test PRIVATE src)
+    target_link_libraries(resource-workload-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME resource-workload
+        COMMAND dbus-run-session -- $<TARGET_FILE:resource-workload-test>)
+    set_tests_properties(resource-workload PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;LIGHTNING_RESOURCE_TRACE=1;LIGHTNING_GUI_STALL_TRACE=0"
+        TIMEOUT 30)
 
     qt_add_executable(log-color-test
         tests/LogColorTest.cpp

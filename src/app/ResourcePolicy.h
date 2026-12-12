@@ -92,6 +92,7 @@ public:
     static constexpr quint64 kAiStopGraceMs = 1500;
 
     explicit ResourcePolicy(QObject *parent = nullptr);
+    ~ResourcePolicy() override;
 
     void setWindowActive(bool active);
     void setWindowHidden(bool hidden);
