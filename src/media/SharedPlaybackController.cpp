@@ -543,10 +543,12 @@ void SharedPlaybackController::handleDisconnected()
 
 void SharedPlaybackController::handleReconnected()
 {
-    if (m_sessionId.isEmpty() || m_ended || m_error)
+    if (!m_disconnected || m_sessionId.isEmpty() || m_ended || m_error)
         return;
     m_disconnected = false;
+    m_localPaused = true;
     refreshState();
+    updatePlayback();
 }
 
 void SharedPlaybackController::handleMembershipLost()
@@ -947,7 +949,8 @@ bool SharedPlaybackController::acceptReply(const QString &requestId,
         Q_EMIT synchronizationChanged();
         return true;
     }
-    return !(requester == m_accountId);
+    // An earlier attempt from our account must not mask the current batch reply.
+    return true;
 }
 
 void SharedPlaybackController::applySample(const QString &eventId,

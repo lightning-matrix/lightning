@@ -1,6 +1,7 @@
 #include <QJsonDocument>
 #include <QSet>
 #include <QSignalSpy>
+#include <QStringList>
 #include <QtTest/QtTest>
 
 #include "media/SharedPlaybackController.h"
@@ -110,6 +111,8 @@ struct Harness {
                          &SharedPlaybackController::controlPublished };
     QSignalSpy samples{ &controller,
                         &SharedPlaybackController::samplePublished };
+    QSignalSpy releases{ &controller,
+                         &SharedPlaybackController::subscriptionReleased };
 
     Harness()
     {
@@ -1812,6 +1815,206 @@ private Q_SLOTS:
                         QStringLiteral("$history:example.org"), true, 1'500);
         QCOMPARE(h.controller.positionMs(), qint64(1'000));
         QCOMPARE(h.seeks.count(), 0);
+    }
+
+    void reconnectPausesTheLocalWinnerUntilExplicitPlay()
+    {
+        Harness h;
+        h.joinReady();
+        QVERIFY(h.controller.publishPlay());
+        QCOMPARE(h.starts.count(), 1);
+        QCOMPARE(h.controller.state(),
+                 SharedPlaybackController::State::Following);
+        QCOMPARE(h.controls.count(), 1);
+        const QString localControl = h.controller.localControlId();
+        const QString oldTransaction =
+            h.controls.last().at(8).toString();
+
+        h.controller.handleDisconnected();
+        QCOMPARE(h.controller.state(),
+                 SharedPlaybackController::State::Disconnected);
+        QCOMPARE(h.pauses.count(), 1);
+        QVERIFY(!h.controller.publishPlay());
+
+        h.controller.handleReconnected();
+        QCOMPARE(h.controller.state(),
+                 SharedPlaybackController::State::PausedLocally);
+        QCOMPARE(h.starts.count(), 1);
+        QCOMPARE(h.controls.count(), 1);
+
+        h.deliverControl(1, localControl, ALICE, 3'000, true,
+                         QStringLiteral("$echo:example.org"));
+        h.now += 1'000;
+        h.controller.tick(h.now);
+        QCOMPARE(h.starts.count(), 1);
+        QCOMPARE(h.controls.count(), 1);
+
+        QVERIFY(h.controller.publishPlay());
+        QCOMPARE(h.starts.count(), 2);
+        QCOMPARE(h.controls.count(), 2);
+        QVERIFY(h.controls.last().at(8).toString() != oldTransaction);
+        QCOMPARE(h.controls.last().at(0).toString(), ROOM);
+        QCOMPARE(h.controls.last().at(2).toString(), REV);
+    }
+
+    void aStaleReplyDoesNotMaskTheCurrentReplyInTheBatch()
+    {
+        Harness h;
+        h.joinReady();
+        h.deliverControl(5, MID_ID, BOB, 1'000, true,
+                         QStringLiteral("$control:example.org"));
+        QVERIFY(h.controller.armFollow());
+        const QString retired = h.controller.pendingNonce();
+        h.controller.resync();
+        const QString current = h.controller.pendingNonce();
+        QVERIFY(!current.isEmpty());
+        QVERIFY(retired != current);
+
+        QVariantList batch = reply(retired, ALICE);
+        batch.append(reply(current, ALICE).first());
+        h.deliverSample(5, MID_ID, 1, BOB, 4'000, true, batch,
+                        QStringLiteral("$batch:example.org"));
+        QCOMPARE(h.starts.count(), 1);
+        QVERIFY(h.controller.leaseLive());
+        QVERIFY(h.controller.pendingNonce().isEmpty());
+    }
+
+    void sourceFailureKeepsItsCategoryAndBlocksConsent()
+    {
+        const QStringList categories{
+            QStringLiteral("unsupported"),
+            QStringLiteral("unavailable"),
+            QStringLiteral("fetch"),
+        };
+        for (const QString &category : categories) {
+            Harness h;
+            const quint64 generation = h.controller.join(
+                ROOM, SESSION, SOURCE, REV, MAX_MS);
+            QVERIFY(generation != 0);
+            h.controller.setViewGeneration(VIEW);
+            h.deliverControl(5, MID_ID, BOB, 1'000, true,
+                             QStringLiteral("$control:example.org"));
+            h.controller.sourceFailed(generation, category);
+            QCOMPARE(h.controller.state(),
+                     SharedPlaybackController::State::Error);
+            QCOMPARE(h.controller.lastError(), category);
+            QVERIFY(!h.controller.followArmed());
+            QVERIFY(!h.controller.armFollow());
+            QVERIFY(!h.controller.publishPlay());
+            QCOMPARE(h.starts.count(), 0);
+
+            h.deliverSample(5, MID_ID, 1, BOB, 2'000, true,
+                            reply(MID_ID, ALICE),
+                            QStringLiteral("$late:example.org"));
+            QCOMPARE(h.starts.count(), 0);
+            QVERIFY(!h.controller.leaseLive());
+        }
+    }
+
+    void networkPermissionAndEndedSessionAreDistinct()
+    {
+        {
+            Harness h;
+            h.joinReady();
+            h.deliverControl(5, MID_ID, BOB, 1'000, true,
+                             QStringLiteral("$control:example.org"));
+            h.controller.handleDisconnected();
+            QCOMPARE(h.controller.state(),
+                     SharedPlaybackController::State::Disconnected);
+            QVERIFY(!h.controller.followArmed());
+            QVERIFY(!h.controller.publishPlay());
+            QCOMPARE(h.starts.count(), 0);
+
+            h.controller.handleReconnected();
+            QCOMPARE(h.controller.state(),
+                     SharedPlaybackController::State::JoinedPaused);
+        }
+        {
+            Harness h;
+            h.joinReady();
+            h.controller.handleMembershipLost();
+            QCOMPARE(h.controller.state(),
+                     SharedPlaybackController::State::Ended);
+            QVERIFY(!h.controller.followArmed());
+            QVERIFY(!h.controller.publishPlay());
+        }
+        {
+            Harness h;
+            h.joinReady();
+            h.controller.handleSessionInvalidated();
+            QCOMPARE(h.controller.state(),
+                     SharedPlaybackController::State::Ended);
+            QCOMPARE(h.controller.lastError(),
+                     QStringLiteral("session-redacted"));
+        }
+    }
+
+    void sourceFailureThenLateDecryptHistoryNeedsFreshConsentAndReply()
+    {
+        Harness h;
+        const quint64 generation = h.controller.join(
+            ROOM, SESSION, SOURCE, REV, MAX_MS);
+        QVERIFY(generation != 0);
+        h.controller.setViewGeneration(VIEW);
+        h.deliverControl(5, MID_ID, BOB, 1'000, true,
+                         QStringLiteral("$control:example.org"));
+        h.controller.sourceFailed(generation, QStringLiteral("unavailable"));
+        QCOMPARE(h.controller.state(),
+                 SharedPlaybackController::State::Error);
+
+        h.deliverSample(5, MID_ID, 1, BOB, 1'000, true,
+                        reply(MID_ID, ALICE),
+                        QStringLiteral("$late-decrypt:example.org"), true);
+        QCOMPARE(h.starts.count(), 0);
+        QVERIFY(!h.controller.leaseLive());
+
+        h.controller.leave();
+        h.joinReady();
+        h.deliverControl(5, MID_ID, BOB, 1'000, true,
+                         QStringLiteral("$control-2:example.org"));
+        QVERIFY(h.controller.armFollow());
+        const QString nonce = h.controller.pendingNonce();
+
+        h.deliverSample(5, MID_ID, 2, BOB, 1'000, true,
+                        reply(MID_ID, ALICE),
+                        QStringLiteral("$replayed:example.org"), true);
+        QCOMPARE(h.starts.count(), 0);
+        QVERIFY(!h.controller.leaseLive());
+        h.deliverSample(5, MID_ID, 3, BOB, 1'000, true,
+                        reply(nonce, ALICE),
+                        QStringLiteral("$fresh:example.org"));
+        QCOMPARE(h.starts.count(), 1);
+        QVERIFY(h.controller.leaseLive());
+    }
+
+    void fetchCancellationReleasesTheSubscriptionAndIgnoresLateReady()
+    {
+        Harness h;
+        const quint64 generation = h.controller.join(
+            ROOM, SESSION, SOURCE, REV, MAX_MS);
+        QVERIFY(generation != 0);
+        h.controller.setViewGeneration(VIEW);
+        QCOMPARE(h.releases.count(), 0);
+
+        h.controller.leave();
+        QCOMPARE(h.releases.count(), 1);
+        QCOMPARE(h.releases.last().at(0).toULongLong(), quint64(VIEW));
+        h.controller.sourceReady(generation);
+        QCOMPARE(h.controller.state(),
+                 SharedPlaybackController::State::Idle);
+        h.controller.sourceFailed(generation, QStringLiteral("unavailable"));
+        QCOMPARE(h.controller.state(),
+                 SharedPlaybackController::State::Idle);
+        QVERIFY(h.controller.lastError().isEmpty());
+
+        const quint64 next = h.controller.join(
+            ROOM, SESSION, SOURCE, REV, MAX_MS);
+        QVERIFY(next != 0);
+        h.controller.setViewGeneration(VIEW + 1);
+        QCOMPARE(h.releases.count(), 1);
+        h.controller.setAccount(BOB, 2);
+        QCOMPARE(h.releases.count(), 2);
+        QCOMPARE(h.releases.last().at(0).toULongLong(), quint64(VIEW + 1));
     }
 };
 
