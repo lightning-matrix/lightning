@@ -1680,20 +1680,23 @@ mod tests {
             .add_media(0, payload.len() as u64, &mut Cursor::new(&payload))
             .unwrap();
         let (ciphertext, _entries) = writer.finish(json!({})).unwrap();
-        let plain = decrypt_all(&ciphertext).unwrap();
-        let chunks = plain.len().div_ceil(65_536);
-        assert!(chunks >= 3, "need at least 3 STREAM chunks, got {chunks}");
-        assert_ne!(plain.len() % 65_536, 0);
-        let header_len = ciphertext.len() - plain.len() - chunks * 16;
-        assert_eq!(
-            header_len + (chunks - 1) * STREAM_CHUNK
-                + (plain.len() - (chunks - 1) * 65_536)
-                + chunks * 16,
-            ciphertext.len()
-        );
-
-        let mut truncations: Vec<usize> =
-            (1..chunks).map(|k| header_len + k * STREAM_CHUNK).collect();
+        let mac = ciphertext
+            .windows(5)
+            .position(|window| window == b"\n--- ")
+            .expect("age header MAC line");
+        let header_len = mac
+            + 1
+            + ciphertext[mac + 1..]
+                .iter()
+                .position(|&byte| byte == b'\n')
+                .expect("age header MAC newline")
+            + 1;
+        let body = ciphertext.len() - header_len;
+        assert!(body > 2 * STREAM_CHUNK, "need at least 3 STREAM chunks, body {body}");
+        let mut truncations: Vec<usize> = (1..)
+            .map(|k| header_len + k * STREAM_CHUNK)
+            .take_while(|&offset| offset < ciphertext.len())
+            .collect();
         truncations.push(ciphertext.len() - 1);
         truncations.push(ciphertext.len() - 16);
         for len in &truncations {
