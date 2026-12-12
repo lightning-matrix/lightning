@@ -579,6 +579,24 @@ fn classify_account(
         Ok(probe) => probe,
         Err(()) => return (Route::Refuse("its store layout cannot be inspected"), LayoutProbe::empty()),
     };
+    let journal = crate::storemigrate::load_journal(store_path).ok().flatten();
+    if let Some(journal) = &journal {
+        if journal.phase.activates() {
+            let refused = match &stored {
+                StoredMarker::Present(marker) => {
+                    marker.active_generation != journal.to_generation
+                }
+                StoredMarker::Absent => true,
+                StoredMarker::Refuse(_) => false,
+            };
+            if refused {
+                return (
+                    Route::Refuse("its generation has already been superseded"),
+                    probe,
+                );
+            }
+        }
+    }
     if matches!(stored, StoredMarker::Absent) && !protect_requested {
         if probe.ambiguous {
             return (Route::Refuse("its store layout is ambiguous"), probe);
@@ -799,10 +817,14 @@ fn plaintext_rollback_pending(store_path: &Path) -> bool {
         candidates.push(store_path.to_path_buf());
     }
     candidates.iter().any(|root| {
+        let cache = root.join(crate::cachelayout::CACHE_DIR);
         root.join(STATE_DATABASE_NAME).is_file()
             || root.join(CRYPTO_DATABASE_NAME).is_file()
             || root.join(crate::cachelayout::EVENT_CACHE_DB).is_file()
+            || cache.join(crate::cachelayout::EVENT_CACHE_DB).is_file()
             || root.join(MEDIA_DB).is_file()
+            || cache.join(MEDIA_DB).is_file()
+            || root.join(crate::localsearch::INDEX_FILE).is_file()
     })
 }
 
@@ -4122,6 +4144,211 @@ mod tests {
         fs::remove_file(dest.join(crate::storemigrate::JOURNAL_FILE)).unwrap();
         assert_eq!(protection_plan(&dest), PROTECTION_REFUSED);
         forget_store(761, &dest);
+    }
+
+    fn plain_marker(account: &str, generation: &str) -> ProtectionMarker {
+        let mut stores = BTreeMap::new();
+        for kind in StoreKind::ALL {
+            stores.insert(
+                kind.name().to_owned(),
+                StoreRecord { mode: StoreMode::Plain, key_id: None },
+            );
+        }
+        ProtectionMarker {
+            account_record_id: account.to_owned(),
+            active_generation: generation.to_owned(),
+            layout_version: MARKER_VERSION,
+            stores,
+        }
+    }
+
+    fn journal_at(phase: crate::storemigrate::Phase) -> crate::storemigrate::Journal {
+        crate::storemigrate::Journal {
+            version: crate::storemigrate::JOURNAL_VERSION,
+            account_record_id: "acct-protected".to_owned(),
+            operation_id: "op-1".to_owned(),
+            from_generation: "gen-1".to_owned(),
+            to_generation: "gen-2".to_owned(),
+            phase,
+            key_record_fingerprint: Some("00112233445566778899aabbccddeeff".to_owned()),
+        }
+    }
+
+    fn tree_snapshot(root: &Path) -> Vec<(String, Vec<u8>)> {
+        let mut out = Vec::new();
+        let mut stack = vec![root.to_path_buf()];
+        while let Some(dir) = stack.pop() {
+            for entry in fs::read_dir(&dir).unwrap() {
+                let entry = entry.unwrap();
+                let path = entry.path();
+                let kind = entry.file_type().unwrap();
+                if kind.is_dir() {
+                    stack.push(path);
+                } else if kind.is_file() {
+                    let rel = path.strip_prefix(root).unwrap().to_string_lossy().into_owned();
+                    out.push((rel, fs::read(&path).unwrap()));
+                }
+            }
+        }
+        out.sort();
+        out
+    }
+
+    async fn seed_existing_plaintext(store: &Path) {
+        let (config, probe) = open_in(store, None).await.expect("plain seed");
+        drop((config, probe));
+        plant_account(store, "@u:hs", "DEV").await;
+    }
+
+    #[tokio::test]
+    async fn an_activated_journal_refuses_a_gen1_plain_marker_and_touches_nothing() {
+        let store = Store::new("activated-gen1-marker");
+        seed_existing_plaintext(&store.0).await;
+        protect_store(781, &store.0);
+        write_marker_atomic(&store.0, &plain_marker("acct-protected", "gen-1")).unwrap();
+        crate::storemigrate::write_journal(
+            &store.0,
+            &journal_at(crate::storemigrate::Phase::Activated),
+        )
+        .unwrap();
+        let before = tree_snapshot(&store.0);
+        assert_eq!(protection_plan(&store.0), PROTECTION_REFUSED);
+        open_in(&store.0, None)
+            .await
+            .err()
+            .expect("an activated journal must refuse the stale gen-1 marker");
+        assert_eq!(tree_snapshot(&store.0), before);
+        forget_store(781, &store.0);
+    }
+
+    #[tokio::test]
+    async fn an_activated_journal_refuses_an_absent_marker_and_touches_nothing() {
+        let store = Store::new("activated-absent-marker");
+        seed_existing_plaintext(&store.0).await;
+        protect_store(782, &store.0);
+        crate::storemigrate::write_journal(
+            &store.0,
+            &journal_at(crate::storemigrate::Phase::Activated),
+        )
+        .unwrap();
+        let before = tree_snapshot(&store.0);
+        assert_eq!(protection_plan(&store.0), PROTECTION_REFUSED);
+        open_in(&store.0, None)
+            .await
+            .err()
+            .expect("an activated journal must refuse the stale plaintext store");
+        assert_eq!(tree_snapshot(&store.0), before);
+        forget_store(782, &store.0);
+    }
+
+    #[tokio::test]
+    async fn a_verified_journal_still_opens_the_old_generation() {
+        let store = Store::new("verified-journal-opens-old");
+        seed_existing_plaintext(&store.0).await;
+        protect_store(783, &store.0);
+        write_marker_atomic(&store.0, &plain_marker("acct-protected", "gen-1")).unwrap();
+        crate::storemigrate::write_journal(
+            &store.0,
+            &journal_at(crate::storemigrate::Phase::Verified),
+        )
+        .unwrap();
+        let marker_before = fs::read(marker_path(&store.0)).unwrap();
+        let journal_before = fs::read(store.0.join(crate::storemigrate::JOURNAL_FILE)).unwrap();
+        assert_eq!(protection_plan(&store.0), PROTECTION_EXISTING);
+        let (config, probe) = open_in(&store.0, None)
+            .await
+            .expect("a pre-activation journal opens the old generation");
+        drop((config, probe));
+        assert_eq!(fs::read(marker_path(&store.0)).unwrap(), marker_before);
+        assert_eq!(
+            fs::read(store.0.join(crate::storemigrate::JOURNAL_FILE)).unwrap(),
+            journal_before
+        );
+        forget_store(783, &store.0);
+    }
+
+    #[tokio::test]
+    async fn a_plaintext_copy_left_in_the_cache_placement_blocks_the_protected_label() {
+        if !cfg!(feature = "sqlcipher") {
+            return;
+        }
+        let root = Store::new("activated-cache-copy");
+        let dest = root.0.join(crate::storemigrate::GENERATIONS_DIR).join("gen-2");
+        fs::create_dir_all(&dest).unwrap();
+        let account = "acct-activated";
+        let file_key = [0x81u8; 32];
+        for db in [STATE_DATABASE_NAME, CRYPTO_DATABASE_NAME, crate::cachelayout::EVENT_CACHE_DB] {
+            let plain = root.0.join(format!("plain-{db}"));
+            {
+                let conn = rusqlite::Connection::open(&plain).unwrap();
+                conn.execute_batch("CREATE TABLE probe(v);").unwrap();
+            }
+            matrix_sdk_sqlite::copy_plain_database_to_encrypted(
+                &plain,
+                &dest.join(db),
+                &matrix_sdk_sqlite::ConnectionKey::new(&file_key),
+            )
+            .unwrap();
+            fs::remove_file(&plain).unwrap();
+        }
+        let mut stores = BTreeMap::new();
+        for kind in [StoreKind::State, StoreKind::EventCache, StoreKind::Crypto] {
+            stores.insert(
+                kind.name().to_owned(),
+                StoreRecord {
+                    mode: StoreMode::SqlcipherV4V1,
+                    key_id: Some(store_key_id(kind, &file_key)),
+                },
+            );
+        }
+        stores.insert(
+            StoreKind::Media.name().to_owned(),
+            StoreRecord {
+                mode: StoreMode::SdkValuesV1,
+                key_id: Some(key_id(&KEY_MEDIA)),
+            },
+        );
+        let marker = ProtectionMarker {
+            account_record_id: account.to_owned(),
+            active_generation: "gen-2".to_owned(),
+            layout_version: MARKER_VERSION,
+            stores,
+        };
+        write_marker_atomic(&dest, &marker).unwrap();
+        let journal = crate::storemigrate::Journal {
+            version: crate::storemigrate::JOURNAL_VERSION,
+            account_record_id: account.to_owned(),
+            operation_id: "op-1".to_owned(),
+            from_generation: "gen-1".to_owned(),
+            to_generation: "gen-2".to_owned(),
+            phase: crate::storemigrate::Phase::Activated,
+            key_record_fingerprint: Some("00112233445566778899aabbccddeeff".to_owned()),
+        };
+        crate::storemigrate::write_journal(&dest, &journal).unwrap();
+        let legacy_cache = root.0.join(crate::cachelayout::CACHE_DIR);
+        fs::create_dir_all(&legacy_cache).unwrap();
+        let stale = legacy_cache.join(crate::cachelayout::EVENT_CACHE_DB);
+        fs::write(&stale, b"stale-plaintext-copy").unwrap();
+
+        set_protection(784, &dest, true, account);
+        set_key(784, &dest, Some(KeyBytes(KEY_MEDIA)), false);
+        for kind in [StoreKind::State, StoreKind::EventCache, StoreKind::Crypto] {
+            set_store_connection_key(784, &dest, kind, Some(KeyBytes(file_key)));
+        }
+        assert_eq!(protection_plan(&dest), PROTECTION_PROTECTED);
+        let (config, probe) = open_in(&dest, None)
+            .await
+            .expect("the activated generation opens with its file keys");
+        drop((config, probe));
+        assert_eq!(protection_state(&dest), PROTECTION_WITH_PLAINTEXT_COPY);
+
+        fs::remove_file(&stale).unwrap();
+        let (config, probe) = open_in(&dest, None)
+            .await
+            .expect("the activated generation reopens");
+        drop((config, probe));
+        assert_eq!(protection_state(&dest), PROTECTION_PARTIAL);
+        forget_store(784, &dest);
     }
 
     #[tokio::test]
