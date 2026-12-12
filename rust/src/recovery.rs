@@ -892,7 +892,11 @@ pub(crate) fn interrupted_setup_to_report(store: &Path, bridge: u64, lifecycle: 
     if setup_in_flight(store) {
         return false;
     }
-    let attempt = marker_attempt(&read_marker(store));
+    let marker = read_marker(store);
+    if matches!(marker, MarkerState::Absent) {
+        return false;
+    }
+    let attempt = marker_attempt(&marker);
     let Ok(mut reported) = SETUP_REPORTED.lock() else {
         return true;
     };
@@ -1777,7 +1781,7 @@ mod tests {
 
         assert_eq!(
             record_key_acknowledgement(&store, &key, Some(&key), Some(attempt)),
-            AckOutcome::Recorded
+            AckOutcome::ReconciliationPending
         );
         assert_eq!(acknowledged_key(&store), Some(key.clone()), "the saved key is durable");
         assert_eq!(

@@ -309,7 +309,6 @@ void BackupController::resetSession(const QString &userId)
     ++m_sessionGeneration;
     m_accountUserId = userId;
     m_op = 0;
-    m_setupInterruptedPending = false;
     clearAuth();
     m_recoveryKey.clear();
     m_savedKeyAttempt = !userId.isEmpty() && clientContextCurrent()
