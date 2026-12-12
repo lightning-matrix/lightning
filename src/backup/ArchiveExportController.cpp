@@ -387,6 +387,30 @@ void ArchiveExportController::onWalkPage(quint64 opId, const QString &roomId,
         m_pausedStopReason = stopReason;
         m_pausedEdits = editsUnresolved;
         m_hasPausedPage = true;
+        if (done) {
+            m_sink.drain();
+            const auto retry = m_sink.acceptPage(m_request.accountId, opId, m_generation,
+                                                 m_pausedRoomId, m_pausedRows,
+                                                 m_pausedUndecryptable, m_pausedDone,
+                                                 m_pausedStopReason, m_pausedEdits);
+            if (retry == archivebackup::ArchiveHistorySink::AcceptResult::Paused) {
+                abortExport(QStringLiteral("queue_full"));
+                return;
+            }
+            m_hasPausedPage = false;
+            m_pausedRows.clear();
+            if (retry == archivebackup::ArchiveHistorySink::AcceptResult::Rejected) {
+                if (m_sink.aborted())
+                    abortExport(m_sink.abortReason());
+                return;
+            }
+            m_progressText = tr("Reading room history… %1 messages").arg(rowsTotal);
+            Q_EMIT stateChanged();
+            m_walkOp = 0;
+            m_stage = Stage::Media;
+            m_phase = QStringLiteral("media");
+            startPendingMedia();
+        }
         return;
     }
     if (result == archivebackup::ArchiveHistorySink::AcceptResult::Rejected) {

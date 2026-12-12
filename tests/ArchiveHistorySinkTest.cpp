@@ -238,6 +238,10 @@ private Q_SLOTS:
                                     QStringLiteral("image/jpeg"), 4242)}));
         QCOMPARE(sink.noteRedacted(QStringLiteral("$pic")),
                  ArchiveHistorySink::RedactionOutcome::QueuedScrubbed);
+        QCOMPARE(sink.noteRedacted(QStringLiteral("$pic")),
+                 ArchiveHistorySink::RedactionOutcome::QueuedScrubbed);
+        QCOMPARE(sink.tracker().room(0).redacted, 1);
+        QCOMPARE(sink.tracker().room(0).mediaOmitted, 1);
         acceptWrites = true;
         QVERIFY(sink.finish());
         QCOMPARE(written.size(), 1);

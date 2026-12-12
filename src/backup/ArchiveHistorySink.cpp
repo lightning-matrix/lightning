@@ -249,6 +249,8 @@ ArchiveHistorySink::RedactionOutcome ArchiveHistorySink::noteRedacted(const QStr
         QueuedRecord &record = m_queue[i];
         if (record.eventId != eventId)
             continue;
+        if (record.record.value(QStringLiteral("redacted")).toBool())
+            return RedactionOutcome::QueuedScrubbed;
         const bool wasPending = record.pendingMedia;
         m_queuedBytes -= record.line.size();
         record.record.insert(QStringLiteral("body"), QString());

@@ -600,6 +600,45 @@ private Q_SLOTS:
         QVERIFY(!record.contains(QStringLiteral("media_ordinal")));
     }
 
+    void pausedFinalPageBehindPendingMediaSettlesAsQueueFull()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString target = dir.filePath(QStringLiteral("archive.age"));
+        FakeClient client;
+        ArchiveExportController controller;
+        controller.setClient(&client);
+        QSignalSpy finished(&controller, &ArchiveExportController::finished);
+
+        auto request = requestFor(target, true);
+        request.rooms = request.rooms.mid(0, 1);
+        QVERIFY2(controller.startExport(request).isEmpty(), "export did not start");
+
+        const QString bigBody(1024 * 1024, QLatin1Char('x'));
+        QVariantList first;
+        first.append(row(QStringLiteral("$pic"), QStringLiteral("image"), 1,
+                         QString(), QStringLiteral("export:1:$pic")));
+        for (int i = 0; i < 8; ++i)
+            first.append(row(QStringLiteral("$a%1").arg(i), QStringLiteral("text"), 2 + i,
+                             bigBody));
+        client.emitPage(first, false);
+        QVERIFY(controller.busy());
+
+        QVariantList last;
+        for (int i = 0; i < 16; ++i)
+            last.append(row(QStringLiteral("$b%1").arg(i), QStringLiteral("text"), 100 + i,
+                            bigBody));
+        client.emitPage(last, true);
+
+        QCOMPARE(controller.busy(), false);
+        QVERIFY(!controller.resultOk());
+        QVERIFY(controller.resultMessage()
+                    .contains(QStringLiteral("could not keep up")));
+        QCOMPARE(finished.count(), 1);
+        QVERIFY(!finished.takeFirst().at(0).toBool());
+        QVERIFY(!QFileInfo::exists(target));
+    }
+
     void overwriteConsentRealRenameFailureLeavesPriorTargetIntact()
     {
         QTemporaryDir dir;
