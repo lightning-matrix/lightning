@@ -59,7 +59,8 @@ bool validAccountRecordId(const QString &id)
     if (id.isEmpty() || id.size() > 128)
         return false;
     for (const QChar c : id) {
-        if (c.isControl())
+        const unsigned short u = c.unicode();
+        if (u < 0x20 || (u >= 0x7f && u <= 0x9f))
             return false;
     }
     return true;
