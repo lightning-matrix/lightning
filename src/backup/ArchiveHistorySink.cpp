@@ -126,7 +126,11 @@ ArchiveHistorySink::AcceptResult ArchiveHistorySink::acceptRow(const QVariantMap
         m_redactedTombstones.remove(row.value(QStringLiteral("eventId")).toString());
         m_tombstoneBytes -=
             row.value(QStringLiteral("eventId")).toString().toUtf8().size() + 16;
-        m_tracker.noteRedacted(m_config.ordinal);
+        m_tracker.observeRow(m_config.ordinal, row);
+        if (attachment)
+            m_tracker.noteMedia(m_config.ordinal, MediaOutcome::Omitted);
+        if (row.value(QStringLiteral("kind")).toString() != QLatin1String("redacted"))
+            m_tracker.noteRedacted(m_config.ordinal);
     } else {
         if (pending)
             ++m_nextMediaOrdinal;
