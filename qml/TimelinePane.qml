@@ -1055,6 +1055,7 @@ Rectangle {
             // message row's context menu or autoscroll beneath.
             TapHandler {
                 acceptedButtons: Qt.RightButton | Qt.MiddleButton
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                 gesturePolicy: TapHandler.WithinBounds
             }
         }

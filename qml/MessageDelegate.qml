@@ -4486,6 +4486,7 @@ Item {
                 TapHandler {
                     enabled: root.rowActionsEnabled && !readReceiptStrip.sentOnly
                     acceptedButtons: Qt.MiddleButton | Qt.RightButton
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                     gesturePolicy: TapHandler.WithinBounds
                     onPressedChanged: if (pressed) receiptRow.notePress()
                     onTapped: function(eventPoint) {
