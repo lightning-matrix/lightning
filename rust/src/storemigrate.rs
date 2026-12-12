@@ -1918,7 +1918,7 @@ mod tests {
         let generations = root.join(GENERATIONS_DIR);
         fs::create_dir_all(&generations).unwrap();
         let before = tree_digest(&root);
-        fs::set_permissions(&generations, fs::Permissions::from_mode(0o500)).unwrap();
+        fs::set_permissions(&generations, fs::Permissions::from_mode(0o555)).unwrap();
         let probe = generations.join(".write-probe");
         match fs::File::create(&probe) {
             Err(_) => {
