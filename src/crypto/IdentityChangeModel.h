@@ -49,6 +49,7 @@ public:
                                            const QString &userId) const;
     Q_INVOKABLE quint64 warningLifecycle(const QString &roomId) const;
     Q_INVOKABLE quint64 warningRevision(const QString &roomId) const;
+    Q_INVOKABLE quint64 roomLifecycle(const QString &roomId) const;
     Q_INVOKABLE QString failureCategory(const QString &roomId) const;
     Q_INVOKABLE bool isActionPending(const QString &roomId,
                                      const QString &userId) const;
@@ -75,6 +76,11 @@ Q_SIGNALS:
                                 const QString &category);
 
 private:
+    struct Warning {
+        QString kind;
+        QString fingerprint;
+    };
+
     struct Room {
         quint64 lifecycle = 0;
         quint64 generation = 0;

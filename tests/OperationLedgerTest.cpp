@@ -899,6 +899,78 @@ private Q_SLOTS:
         QCOMPARE(changed.count(), 2);
     }
 
+    void identityPinSuccessAndWithdrawalFailureSettleOnce()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QSignalSpy finished(&client, &MatrixClient::identityActionFinished);
+        const QString bob = QStringLiteral("@bob:example.org");
+
+        QCOMPARE(client.admitOperationForTest(
+                     47, matrix::operations::Family::Identity,
+                     QStringLiteral("pin"), QString(), bob),
+                 47ull);
+        QJsonObject pinOk{
+            { QStringLiteral("type"), QStringLiteral("identity_action_result") },
+            { QStringLiteral("op_id"), 47 },
+            { QStringLiteral("action"), QStringLiteral("pin") },
+            { QStringLiteral("user_id"), bob },
+            { QStringLiteral("ok"), true },
+            { QStringLiteral("facts_known"), true },
+            { QStringLiteral("verified"), false },
+            { QStringLiteral("verification_violation"), true },
+        };
+        deliver(client, pinOk);
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(finished.at(0).at(0).toULongLong(), 47ull);
+        QCOMPARE(finished.at(0).at(1).toString(), QStringLiteral("pin"));
+        QCOMPARE(finished.at(0).at(2).toString(), bob);
+        QCOMPARE(finished.at(0).at(3).toBool(), true);
+        QCOMPARE(finished.at(0).at(5).toBool(), true);
+        QCOMPARE(finished.at(0).at(6).toBool(), false);
+        QCOMPARE(finished.at(0).at(7).toBool(), true);
+        deliver(client, pinOk);
+        QCOMPARE(finished.count(), 1);
+
+        QCOMPARE(client.admitOperationForTest(
+                     48, matrix::operations::Family::Identity,
+                     QStringLiteral("withdraw_verification"), QString(), bob),
+                 48ull);
+        deliver(client, genericOutcome(48, QStringLiteral("identity"),
+                                       QStringLiteral("failed"),
+                                       QStringLiteral("invalid")));
+        QCOMPARE(finished.count(), 2);
+        QCOMPARE(finished.at(1).at(1).toString(),
+                 QStringLiteral("withdraw_verification"));
+        QCOMPARE(finished.at(1).at(2).toString(), bob);
+        QCOMPARE(finished.at(1).at(3).toBool(), false);
+        QCOMPARE(finished.at(1).at(4).toString(), QStringLiteral("invalid"));
+        QCOMPARE(finished.at(1).at(5).toBool(), false);
+    }
+
+    void verificationFailureWithoutMessageCarriesItsCategory()
+    {
+        SettingsManager settings;
+        settings.setSecretStore(nullptr);
+        RustSdkMatrixClient client(&settings);
+        QSignalSpy failed(&client, &RustSdkMatrixClient::verificationFailed);
+        QJsonDocument doc(QJsonObject{
+            { QStringLiteral("type"), QStringLiteral("verification_failed") },
+            { QStringLiteral("flow_id"), QString() },
+            { QStringLiteral("category"),
+              QStringLiteral("user_identity_missing") },
+            { QStringLiteral("op_id"), 49 },
+            { QStringLiteral("target_user_id"),
+              QStringLiteral("@bob:example.org") },
+        });
+        client.drainEventsForTest({doc.toJson(QJsonDocument::Compact)});
+        QCOMPARE(failed.count(), 1);
+        QCOMPARE(failed.at(0).at(0).toString(), QString());
+        QCOMPARE(failed.at(0).at(1).toString(),
+                 QStringLiteral("user_identity_missing"));
+    }
+
     void aMediaPanicEndsTheConsumerAndSuppressesALateReady()
     {
         SettingsManager settings;

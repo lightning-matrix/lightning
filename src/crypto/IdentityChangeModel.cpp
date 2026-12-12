@@ -147,11 +147,18 @@ QVariantList IdentityChangeModel::warnings(const QString &roomId) const
 }
 
 QString IdentityChangeModel::warningKind(const QString &roomId,
-                                         const QString &userId) const
+                                          const QString &userId) const
 {
     const auto it = m_rooms.constFind(roomId);
-    return it == m_rooms.constEnd() ? QString()
-                                    : it->warnings.value(userId);
+    return it == m_rooms.constEnd()
+               ? QString()
+               : it->warnings.value(userId);
+}
+
+quint64 IdentityChangeModel::roomLifecycle(const QString &roomId) const
+{
+    const auto it = m_rooms.constFind(roomId);
+    return it == m_rooms.constEnd() ? 0 : it->lifecycle;
 }
 
 QString IdentityChangeModel::warningFingerprint(const QString &roomId,

@@ -18,7 +18,7 @@ use std::{
 
 use futures_util::{FutureExt, Stream, StreamExt};
 use matrix_sdk::Client;
-use matrix_sdk_base::crypto::{IdentityState, IdentityStatusChange};
+use matrix_sdk_base::crypto::{IdentityState, IdentityStatusChange, RoomIdentityState};
 use serde_json::{json, Value};
 
 use crate::{enqueue, timeline::TimelineRegistry, EventQueueRef, RustClient};
@@ -237,6 +237,67 @@ impl Registry {
         fingerprints: &BTreeMap<String, String>,
     ) -> bool {
         self.publish(events, room_id, generation, changes, fingerprints, false)
+    }
+
+    /// Rooms with a live subscription in the current epoch, with the
+    /// generation their events will be stamped with.
+    pub fn subscribed_rooms(&self) -> Vec<(String, u64)> {
+        let Ok(inner) = self.inner.lock() else {
+            return Vec::new();
+        };
+        let epoch = self.epoch.load(Ordering::SeqCst);
+        inner
+            .rooms
+            .iter()
+            .filter(|(_, sub)| sub.epoch == epoch)
+            .map(|(room, sub)| (room.clone(), sub.generation))
+            .collect()
+    }
+
+    /// Users with a live warning in any current-epoch subscription.
+    pub fn warned_users(&self) -> Vec<matrix_sdk::ruma::OwnedUserId> {
+        let Ok(inner) = self.inner.lock() else {
+            return Vec::new();
+        };
+        let epoch = self.epoch.load(Ordering::SeqCst);
+        let mut users: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        for sub in inner.rooms.values() {
+            if sub.epoch != epoch {
+                continue;
+            }
+            users.extend(sub.warnings.keys().cloned());
+        }
+        users
+            .into_iter()
+            .filter_map(|user| matrix_sdk::ruma::UserId::parse(user.as_str()).ok().map(|u| u.to_owned()))
+            .collect()
+    }
+
+    /// Republishes one user's SDK-computed state into one subscribed room.
+    /// Generation and epoch are rechecked by `publish`, so a stale caller
+    /// cannot stamp another view's snapshot.
+    pub fn publish_user_state(
+        &self,
+        events: &EventQueueRef,
+        room_id: &str,
+        generation: u64,
+        user_id: &matrix_sdk::ruma::UserId,
+        changed_to: IdentityState,
+        fingerprint: &str,
+    ) -> bool {
+        let change = IdentityStatusChange {
+            user_id: user_id.to_owned(),
+            changed_to,
+        };
+        let mut fingerprints = BTreeMap::new();
+        fingerprints.insert(user_id.to_string(), fingerprint.to_owned());
+        self.publish_update_with_fingerprints(
+            events,
+            room_id,
+            generation,
+            &[change],
+            &fingerprints,
+        )
     }
 
     /// Reports a subscription that could not start. Category labels only, so
@@ -528,6 +589,153 @@ pub async fn drive<S>(
         ) {
             break;
         }
+    }
+}
+
+/// Refetch and per-room state lookup for republication, behind a seam so
+/// the done-to-publish decision can be tested without a homeserver.
+#[matrix_sdk::async_trait]
+pub(crate) trait RepublishBackend: Send + Sync {
+    /// Refetch the identity from the server, then return its master-key
+    /// fingerprint from the local store. `None` when no identity is known.
+    async fn refetch_fingerprint(
+        &self,
+        user_id: &matrix_sdk::ruma::UserId,
+    ) -> Option<String>;
+    /// The SDK-computed state for this user in this room. `Unavailable`
+    /// (room cannot be resolved) must stay distinct from `Absent` (the
+    /// SDK's current room state does not name the user): only `Absent`
+    /// maps to `Pinned` by the caller.
+    async fn state_for_room(
+        &self,
+        room_id: &str,
+        user_id: &matrix_sdk::ruma::UserId,
+    ) -> RepublishRoomState;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum RepublishRoomState {
+    /// The room could not be resolved, so no state was computed.
+    Unavailable,
+    /// The room resolved and its current state does not name the user.
+    Absent,
+    /// The SDK's current room state for the user.
+    Present(IdentityState),
+}
+
+struct SdkRepublishBackend {
+    client: Client,
+}
+
+#[matrix_sdk::async_trait]
+impl RepublishBackend for SdkRepublishBackend {
+    async fn refetch_fingerprint(
+        &self,
+        user_id: &matrix_sdk::ruma::UserId,
+    ) -> Option<String> {
+        let _ = tokio::time::timeout(
+            IDENTITY_REFETCH_TIMEOUT,
+            self.client.encryption().request_user_identity(user_id),
+        )
+        .await;
+        match self.client.encryption().get_user_identity(user_id).await {
+            Ok(Some(identity)) => identity
+                .master_key()
+                .get_first_key()
+                .map(|key| key.to_base64()),
+            _ => None,
+        }
+    }
+
+    async fn state_for_room(
+        &self,
+        room_id: &str,
+        user_id: &matrix_sdk::ruma::UserId,
+    ) -> RepublishRoomState {
+        let Some(parsed) = matrix_sdk::ruma::OwnedRoomId::try_from(room_id).ok() else {
+            return RepublishRoomState::Unavailable;
+        };
+        let Some(room) = self.client.get_room(&parsed) else {
+            return RepublishRoomState::Unavailable;
+        };
+        match RoomIdentityState::new(room)
+            .await
+            .current_state()
+            .into_iter()
+            .find(|change| change.user_id.as_str() == user_id.as_str())
+        {
+            Some(change) => RepublishRoomState::Present(change.changed_to),
+            None => RepublishRoomState::Absent,
+        }
+    }
+}
+
+/// After an other-user verification completes, the identity the SDK signs
+/// during SAS is not necessarily the copy in the local store, and the room
+/// streams are not guaranteed to re-emit. Refetch the identity and republish
+/// each subscribed room's SDK-computed state for this user, scoped by the
+/// expected epoch: if the registry epoch advanced during the refetch
+/// (account change), nothing is published. Trust is never promoted here:
+/// the published state is whatever the SDK reports after the refetch.
+pub(crate) async fn republish_with<B: RepublishBackend + ?Sized>(
+    backend: &B,
+    registry: &Registry,
+    events: &EventQueueRef,
+    user_id: &matrix_sdk::ruma::UserId,
+    expected_epoch: u64,
+) {
+    if registry.lifecycle() != expected_epoch {
+        return;
+    }
+    let Some(fingerprint) = backend.refetch_fingerprint(user_id).await else {
+        return;
+    };
+    if registry.lifecycle() != expected_epoch {
+        return;
+    }
+    for (room_id, generation) in registry.subscribed_rooms() {
+        let changed_to = match backend.state_for_room(&room_id, user_id).await {
+            RepublishRoomState::Unavailable => continue,
+            RepublishRoomState::Absent => IdentityState::Pinned,
+            RepublishRoomState::Present(state) => state,
+        };
+        registry.publish_user_state(
+            events,
+            &room_id,
+            generation,
+            user_id,
+            changed_to,
+            &fingerprint,
+        );
+    }
+}
+
+pub(crate) async fn republish_after_verification(
+    client: &Client,
+    registry: &Registry,
+    events: &EventQueueRef,
+    user_id: &matrix_sdk::ruma::UserId,
+    expected_epoch: u64,
+) {
+    let backend = SdkRepublishBackend {
+        client: client.clone(),
+    };
+    republish_with(&backend, registry, events, user_id, expected_epoch).await;
+}
+
+/// Refetch and republish every currently warned user, for callers that
+/// cannot rely on the room streams having noticed a server-side change.
+pub(crate) async fn republish_warned_users(
+    client: &Client,
+    registry: &Registry,
+    events: &EventQueueRef,
+) {
+    let epoch = registry.lifecycle();
+    let backend = SdkRepublishBackend {
+        client: client.clone(),
+    };
+    for user_id in registry.warned_users() {
+        republish_with(&backend, registry, events, &user_id, epoch).await;
     }
 }
 
@@ -903,7 +1111,6 @@ mod tests {
 
     use futures_util::stream;
     use matrix_sdk::ruma::UserId;
-    use matrix_sdk_base::crypto::{IdentityState, IdentityStatusChange};
     use serde_json::Value;
 
     use super::*;
@@ -1037,6 +1244,263 @@ mod tests {
         assert_eq!(events[1]["complete"], false);
         assert_eq!(events[1]["revision"], 2);
         assert_eq!(events[1]["added"][0]["user_id"], "@bob:example.org");
+    }
+
+    #[test]
+    fn verified_republish_removes_the_warning_entry() {
+        let registry = Arc::new(Registry::new());
+        let events = queue();
+        let generation = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
+        let bob = UserId::parse("@bob:example.org").unwrap().to_owned();
+        let mut fingerprints = BTreeMap::new();
+        fingerprints.insert(bob.to_string(), "FP-ONE".to_owned());
+        assert!(registry.publish_snapshot_with_fingerprints(
+            &events,
+            "!room:example.org",
+            generation,
+            &[change("@bob:example.org", IdentityState::PinViolation)],
+            &fingerprints,
+        ));
+        let snapshot = take(&events);
+        assert_eq!(snapshot[0]["warnings"][0]["fingerprint"], "FP-ONE");
+
+        assert!(registry.publish_user_state(
+            &events,
+            "!room:example.org",
+            generation,
+            &bob,
+            IdentityState::Verified,
+            "FP-ONE",
+        ));
+        let update = take(&events);
+        assert_eq!(update.len(), 1, "verified republish emits one update: {update:?}");
+        assert_eq!(update[0]["state"], "update");
+        assert_eq!(update[0]["warnings"], serde_json::json!([]));
+        assert_eq!(update[0]["removed"], serde_json::json!(["@bob:example.org"]));
+
+        assert!(registry.publish_user_state(
+            &events,
+            "!room:example.org",
+            generation,
+            &bob,
+            IdentityState::PinViolation,
+            "FP-TWO",
+        ));
+        let update = take(&events);
+        assert_eq!(update[0]["warnings"][0]["fingerprint"], "FP-TWO");
+    }
+
+    #[test]
+    fn stale_generation_republish_is_scoped_out() {
+        let registry = Arc::new(Registry::new());
+        let events = queue();
+        let generation = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
+        let bob = UserId::parse("@bob:example.org").unwrap().to_owned();
+        assert!(!registry.publish_user_state(
+            &events,
+            "!room:example.org",
+            generation + 999,
+            &bob,
+            IdentityState::Verified,
+            "FP-ONE",
+        ));
+        assert!(take(&events).is_empty(), "stale republish must not emit");
+        assert_eq!(
+            registry.subscribed_rooms(),
+            vec![("!room:example.org".to_owned(), generation)]
+        );
+
+        registry.clear(&events);
+        let new_generation =
+            registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
+        assert_eq!(
+            registry.subscribed_rooms(),
+            vec![("!room:example.org".to_owned(), new_generation)],
+            "old epoch rooms are excluded after clear"
+        );
+        assert!(!registry.publish_user_state(
+            &events,
+            "!room:example.org",
+            generation,
+            &bob,
+            IdentityState::Verified,
+            "FP-ONE",
+        ));
+        assert!(
+            take(&events).is_empty(),
+            "stale-epoch republish must not emit"
+        );
+    }
+
+    struct FakeRepublish {
+        fingerprint: Option<String>,
+        states: BTreeMap<(String, String), IdentityState>,
+        unavailable: std::collections::BTreeSet<String>,
+        on_refetch: Mutex<Option<Box<dyn FnOnce() + Send + Sync>>>,
+        refetched: Arc<Mutex<bool>>,
+    }
+
+    #[matrix_sdk::async_trait]
+    impl RepublishBackend for FakeRepublish {
+        async fn refetch_fingerprint(
+            &self,
+            _user_id: &matrix_sdk::ruma::UserId,
+        ) -> Option<String> {
+            *self.refetched.lock().unwrap() = true;
+            if let Some(hook) = self.on_refetch.lock().unwrap().take() {
+                hook();
+            }
+            self.fingerprint.clone()
+        }
+
+        async fn state_for_room(
+            &self,
+            room_id: &str,
+            user_id: &matrix_sdk::ruma::UserId,
+        ) -> RepublishRoomState {
+            if self.unavailable.contains(room_id) {
+                return RepublishRoomState::Unavailable;
+            }
+            match self.states.get(&(room_id.to_owned(), user_id.to_string())) {
+                Some(state) => RepublishRoomState::Present(state.clone()),
+                None => RepublishRoomState::Absent,
+            }
+        }
+    }
+
+    fn seeded_warning() -> (Arc<Registry>, EventQueueRef, u64, matrix_sdk::ruma::OwnedUserId) {
+        let registry = Arc::new(Registry::new());
+        let events = queue();
+        let generation = registry.sync_visible(&events, &rooms(&["!room:example.org"]))[0].1;
+        let bob = UserId::parse("@bob:example.org").unwrap().to_owned();
+        let mut fingerprints = BTreeMap::new();
+        fingerprints.insert(bob.to_string(), "FP-ONE".to_owned());
+        assert!(registry.publish_snapshot_with_fingerprints(
+            &events,
+            "!room:example.org",
+            generation,
+            &[change("@bob:example.org", IdentityState::PinViolation)],
+            &fingerprints,
+        ));
+        let _ = take(&events);
+        (registry, events, generation, bob)
+    }
+
+    #[tokio::test]
+    async fn done_republish_clears_seeded_warning_through_backend() {
+        let (registry, events, _generation, bob) = seeded_warning();
+        let backend = FakeRepublish {
+            fingerprint: Some("FP-ONE".to_owned()),
+            states: BTreeMap::from([(
+                ("!room:example.org".to_owned(), bob.to_string()),
+                IdentityState::Verified,
+            )]),
+            unavailable: std::collections::BTreeSet::new(),
+            on_refetch: Mutex::new(None),
+            refetched: Arc::new(Mutex::new(false)),
+        };
+        republish_with(
+            &backend,
+            &registry,
+            &events,
+            &bob,
+            registry.lifecycle(),
+        )
+        .await;
+        let update = take(&events);
+        assert_eq!(update.len(), 1, "done republish emits one update: {update:?}");
+        assert_eq!(update[0]["warnings"], serde_json::json!([]));
+        assert_eq!(update[0]["removed"], serde_json::json!(["@bob:example.org"]));
+    }
+
+    #[tokio::test]
+    async fn done_republish_absent_user_defaults_to_pinned() {
+        let (registry, events, _generation, bob) = seeded_warning();
+        let backend = FakeRepublish {
+            fingerprint: Some("FP-ONE".to_owned()),
+            states: BTreeMap::new(),
+            unavailable: std::collections::BTreeSet::new(),
+            on_refetch: Mutex::new(None),
+            refetched: Arc::new(Mutex::new(false)),
+        };
+        republish_with(
+            &backend,
+            &registry,
+            &events,
+            &bob,
+            registry.lifecycle(),
+        )
+        .await;
+        let update = take(&events);
+        assert_eq!(update.len(), 1, "absent-user republish emits one update: {update:?}");
+        assert_eq!(update[0]["warnings"], serde_json::json!([]));
+        assert_eq!(update[0]["removed"], serde_json::json!(["@bob:example.org"]));
+    }
+
+    #[tokio::test]
+    async fn done_republish_room_unavailable_publishes_nothing() {
+        let (registry, events, _generation, bob) = seeded_warning();
+        let backend = FakeRepublish {
+            fingerprint: Some("FP-ONE".to_owned()),
+            states: BTreeMap::from([(
+                ("!room:example.org".to_owned(), bob.to_string()),
+                IdentityState::Verified,
+            )]),
+            unavailable: std::collections::BTreeSet::from(["!room:example.org".to_owned()]),
+            on_refetch: Mutex::new(None),
+            refetched: Arc::new(Mutex::new(false)),
+        };
+        republish_with(
+            &backend,
+            &registry,
+            &events,
+            &bob,
+            registry.lifecycle(),
+        )
+        .await;
+        assert!(
+            take(&events).is_empty(),
+            "an unavailable room must not publish over the seeded warning"
+        );
+    }
+
+    #[tokio::test]
+    async fn epoch_advance_during_refetch_publishes_nothing() {
+        let (registry, events, _generation, bob) = seeded_warning();
+        let epoch = registry.lifecycle();
+        let clear_registry = Arc::clone(&registry);
+        let clear_events = Arc::clone(&events);
+        let refetched = Arc::new(Mutex::new(false));
+        let backend = FakeRepublish {
+            fingerprint: Some("FP-ONE".to_owned()),
+            states: BTreeMap::from([(
+                ("!room:example.org".to_owned(), bob.to_string()),
+                IdentityState::Verified,
+            )]),
+            unavailable: std::collections::BTreeSet::new(),
+            on_refetch: Mutex::new(Some(Box::new(move || {
+                clear_registry.clear(&clear_events);
+                let new_generation =
+                    clear_registry.sync_visible(&clear_events, &rooms(&["!room:example.org"]))[0].1;
+                let mut fingerprints = BTreeMap::new();
+                fingerprints.insert("@bob:example.org".to_owned(), "FP-ONE".to_owned());
+                assert!(clear_registry.publish_snapshot_with_fingerprints(
+                    &clear_events,
+                    "!room:example.org",
+                    new_generation,
+                    &[change("@bob:example.org", IdentityState::PinViolation)],
+                    &fingerprints,
+                ));
+                let _ = take(&clear_events);
+            }))),
+            refetched: Arc::clone(&refetched),
+        };
+        republish_with(&backend, &registry, &events, &bob, epoch).await;
+        assert!(*refetched.lock().unwrap());
+        assert!(
+            take(&events).is_empty(),
+            "epoch advance during refetch must not emit for the old target"
+        );
     }
 
     #[tokio::test]

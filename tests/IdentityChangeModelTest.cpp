@@ -25,11 +25,14 @@ public:
     }
 };
 
-QVariantMap warning(const QString &userId, const QString &kind)
+QVariantMap warning(const QString &userId, const QString &kind,
+                    const QString &fingerprint = {})
 {
     QVariantMap entry;
     entry.insert(QStringLiteral("user_id"), userId);
     entry.insert(QStringLiteral("kind"), kind);
+    if (!fingerprint.isEmpty())
+        entry.insert(QStringLiteral("fingerprint"), fingerprint);
     return entry;
 }
 
@@ -73,6 +76,7 @@ private slots:
     void accountResetDropsOldWarningsUntilTheRoomReopens();
     void warningsCarryOnlySafeDisplayFieldsForThatRoom();
     void pendingActionClearsOnFailureOutcome();
+    void warningsCarryTheReviewedFingerprintAndLifecycle();
 
 private:
     static int state(const IdentityChangeModel &model, const QString &roomId)
@@ -450,6 +454,40 @@ void IdentityChangeModelTest::pendingActionClearsOnFailureOutcome()
     QCOMPARE(finished.count(), 1);
     QCOMPARE(finished.at(0).at(3).toBool(), false);
     QCOMPARE(finished.at(0).at(4).toString(), QStringLiteral("network"));
+}
+
+void IdentityChangeModelTest::warningsCarryTheReviewedFingerprintAndLifecycle()
+{
+    IdentityMock client;
+    IdentityChangeModel model;
+    model.setClient(&client);
+    model.roomViewOpened(kRoom, 7, 3);
+
+    client.deliver(change(kRoom, 3, 7, 1, QStringLiteral("ready"),
+                          {warning(QStringLiteral("@bob:mock.local"),
+                                   QStringLiteral("pin_violation"),
+                                   QStringLiteral("FP-ONE"))}));
+    QCOMPARE(model.roomLifecycle(kRoom), quint64(7));
+    QCOMPARE(model.warningFingerprint(kRoom, QStringLiteral("@bob:mock.local")),
+             QStringLiteral("FP-ONE"));
+    const QVariantList first = model.warnings(kRoom);
+    QCOMPARE(first.size(), 1);
+    QCOMPARE(first.first().toMap().value(QStringLiteral("fingerprint")).toString(),
+             QStringLiteral("FP-ONE"));
+
+    client.deliver(change(kRoom, 3, 7, 2, QStringLiteral("update"),
+                          {warning(QStringLiteral("@bob:mock.local"),
+                                   QStringLiteral("pin_violation"),
+                                   QStringLiteral("FP-TWO"))}));
+    QCOMPARE(model.warningFingerprint(kRoom, QStringLiteral("@bob:mock.local")),
+             QStringLiteral("FP-TWO"));
+    QCOMPARE(model.warningFingerprint(kRoom, QStringLiteral("@carol:mock.local")),
+             QString());
+
+    client.deliver(change(kRoom, 3, 7, 3, QStringLiteral("update"), {},
+                          {QStringLiteral("@bob:mock.local")}));
+    QCOMPARE(model.warningFingerprint(kRoom, QStringLiteral("@bob:mock.local")),
+             QString());
 }
 
 QTEST_MAIN(IdentityChangeModelTest)

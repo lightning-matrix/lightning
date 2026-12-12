@@ -2314,6 +2314,15 @@ Rectangle {
             roomId: pane.roomId
         }
 
+        IdentityWarningBanner {
+            objectName: "timelineIdentityWarningBanner"
+            Layout.fillWidth: true
+            Layout.leftMargin: AppTheme.spacing16
+            Layout.rightMargin: AppTheme.spacing16
+            Layout.topMargin: visible ? AppTheme.spacing8 : 0
+            roomId: pane.roomId
+        }
+
         Rectangle {
             id: callResultNotice
             objectName: "timelineCallResultNotice"
