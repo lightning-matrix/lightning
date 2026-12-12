@@ -549,7 +549,6 @@ mx_rust_store_protection_plan	sync	applyStoreProtection	none	n/a (synchronous)	n
 mx_rust_store_protection_state	sync	storeProtectionState	none	n/a (synchronous)	n/a (synchronous value)	lifecycle	none (no poll event)	ffi-wrapper-contract	Describes protection established by the last store open.
 mx_rust_rtc_check_media_key_envelope	sync	RtcBridgePayloadTest	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Validates the shared Rust and C++ media-key envelope fixtures.
 mx_rust_drain_room_actions	control	drainShutdownActions	none	n/a (synchronous report)	n/a (synchronous report)	lifecycle	none (no poll event)	ffi-wrapper-contract	Drains the tracked room actions before stopping the session.
-```
 mx_rust_archive_open	sync	ArchiveOpenController	none	checked (error string)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Opens an offline archive synchronously; the returned handle is used only after the reply parses as ok.
 mx_rust_archive_open_cancel	sync	ArchiveOpenController	none	n/a (void; synchronous)	n/a (synchronous)	none	none (no poll event)	ffi-wrapper-contract	Cancels an in-progress archive open by operation id; void and synchronous.
 mx_rust_archive_rooms	sync	ArchiveOpenController	none	checked (error string)	n/a (synchronous value)	handle	none (no poll event)	ffi-wrapper-contract	Reads the room list from an opened archive handle synchronously.
@@ -568,6 +567,7 @@ mx_rust_archive_writer_settings	sync	archiveWriterSettings	none	checked (return 
 mx_rust_archive_writer_finish	sync	archiveWriterFinish	none	checked (error string)	n/a (synchronous value)	handle	none (no poll event)	ffi-wrapper-contract	Finishes and syncs the archive writer synchronously; success is read from the returned JSON.
 mx_rust_archive_writer_abort	sync	archiveWriterAbort	none	n/a (void; synchronous)	n/a (synchronous)	handle	none (no poll event)	ffi-wrapper-contract	Aborts an archive writer without finishing it; void and synchronous.
 mx_rust_republish_identity_warnings	sync	republishIdentityWarnings	none	checked (error string)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous fire-and-forget request to refetch warned identities; results arrive only as later identity_warnings events, never as a terminal for this call.
+```
 <!-- ffi-inventory:end -->
 
 ## Ignored-return sites
