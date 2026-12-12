@@ -638,8 +638,12 @@ AppController::AppController(Backend backend, bool screenshotDemo,
             });
     // MSC4153 is applied at client build time, so a change affects the next
     // client only.
+    m_strictDeviceTrustEffective = m_settings->strictDeviceTrust();
     connect(m_settings.get(), &SettingsManager::strictDeviceTrustChanged, this,
-            [this] { applyStrictDeviceTrust(); });
+            [this] {
+                applyStrictDeviceTrust();
+                Q_EMIT strictDeviceTrustPolicyChanged();
+            });
     applyStrictDeviceTrust();
     connect(m_settings.get(), &SettingsManager::keepMediaOnDeviceChanged, this,
             [this] { applyKeepMediaOnDevice(); });
@@ -4859,6 +4863,18 @@ void AppController::applyStrictDeviceTrust()
 #ifdef ENABLE_RUST_SDK_BACKEND
     RustSdkMatrixClient::setStrictDeviceTrust(m_settings->strictDeviceTrust());
 #endif
+}
+
+bool AppController::strictDeviceTrustEffective() const
+{
+#ifdef ENABLE_RUST_SDK_BACKEND
+    if (m_backend == RustBackend && m_client) {
+        if (const auto *rust =
+                qobject_cast<const RustSdkMatrixClient *>(m_client.get()))
+            return rust->strictDeviceTrustEffective();
+    }
+#endif
+    return m_strictDeviceTrustEffective;
 }
 
 void AppController::applyKeepMediaOnDevice()
@@ -10777,6 +10793,19 @@ void AppController::onLoginSucceeded()
     if (lightning::switchtrace::active())
         armSwitchTraceFirstFrame();
     const QString uid = m_auth->currentUserId();
+    if (m_settings) {
+        bool effective = m_settings->strictDeviceTrust();
+#ifdef ENABLE_RUST_SDK_BACKEND
+        if (m_backend == RustBackend) {
+            if (const auto *rust =
+                    qobject_cast<const RustSdkMatrixClient *>(m_client.get()))
+                effective = rust->strictDeviceTrustEffective();
+        }
+#endif
+        m_strictDeviceTrustEffective = effective;
+        // Replacing a handle can change the getter even when the cache matches.
+        Q_EMIT strictDeviceTrustPolicyChanged();
+    }
     qCInfo(lcApp) << "login succeeded slug="
                   << matrix::app_data::safeUserSlug(uid)
                   << "switching=" << m_accountSwitching

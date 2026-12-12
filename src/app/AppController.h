@@ -276,6 +276,15 @@ class AppController : public QObject
     Q_PROPERTY(bool ownIdentityAvailable READ ownIdentityAvailable NOTIFY securityStateChanged)
     Q_PROPERTY(bool crossSigningAvailable READ crossSigningAvailable NOTIFY securityStateChanged)
 
+    // The strict-trust policy the running SDK handle was built with, which can
+    // differ from the saved setting until the account reconnects or Lightning
+    // restarts. Changing the setting never rebuilds the live client.
+    Q_PROPERTY(bool strictDeviceTrustEffective READ strictDeviceTrustEffective
+                   NOTIFY strictDeviceTrustPolicyChanged)
+    Q_PROPERTY(bool strictDeviceTrustPendingRestart
+                   READ strictDeviceTrustPendingRestart
+                   NOTIFY strictDeviceTrustPolicyChanged)
+
     // True only when the check answered that the curve25519 key published
     // on the server differs from the local Olm account's, so nothing sent to
     // this device can be decrypted. Never true when the check could not run
@@ -801,6 +810,7 @@ private:
     void reopenCurrentRoomTimeline();
     void applyReceiptThreading();
     void applyStrictDeviceTrust();
+    friend class PrivacySettingsQmlTest;
     void applyKeepMediaOnDevice();
     bool notificationActionIsForCurrentAccount(const QString &accountUserId);
     bool claimAccountBoundOpen(const QString &accountUserId,
@@ -1253,6 +1263,10 @@ public:
     { return m_recoveryInterruptedSessionVerified; }
     bool recoveryInterruptedBackupUsable() const
     { return m_recoveryInterruptedBackupUsable; }
+    bool strictDeviceTrustEffective() const;
+    bool strictDeviceTrustPendingRestart() const
+    { return m_settings
+             && m_settings->strictDeviceTrust() != strictDeviceTrustEffective(); }
     bool sessionVerificationNeeded() const;
     bool sessionVerificationWarning() const;
     // Dismiss the verification badges for the active account (persisted).
@@ -1354,6 +1368,7 @@ Q_SIGNALS:
     void roomNotificationModeSyncStateChanged(const QString &roomId);
 
     void securityStateChanged();
+    void strictDeviceTrustPolicyChanged();
     void encryptionIdentityBrokenChanged();
     void roomKeyImportStateChanged();
     void callGateRevisionChanged();
@@ -2068,6 +2083,7 @@ private:
     QTimer m_ownDeviceKeyTimer;
 
     QString m_sessionTrustState = QStringLiteral("Unknown");
+    bool    m_strictDeviceTrustEffective = false;
     QString m_ownVerificationState;
     QString m_sessionDeviceId;
     bool    m_ownIdentityAvailable = false;

@@ -322,6 +322,8 @@ public:
     /// when a client is built (matrix-sdk has no runtime setter), so it must be
     /// set before sign-in.
     static void setStrictDeviceTrust(bool enabled);
+    /// The strict-trust policy this handle captured when it was built.
+    bool strictDeviceTrustEffective() const;
     static void setKeepMediaOnDevice(bool enabled);
     void setRoomMarkedUnread(const QString &roomId, bool unread) override;
     bool supportsRoomFavourites() const override { return true; }
