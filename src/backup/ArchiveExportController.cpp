@@ -99,6 +99,12 @@ void ArchiveExportController::setClient(MatrixClient *client)
                 return;
             if (m_currentOrdinal < 0 || m_currentOrdinal >= m_request.rooms.size())
                 return;
+            for (int done = 0; done < m_currentOrdinal; ++done) {
+                if (roomId == m_request.rooms.at(done).roomId) {
+                    abortExport(QStringLiteral("redacted_after_emit"));
+                    return;
+                }
+            }
             if (roomId != m_request.rooms.at(m_currentOrdinal).roomId)
                 return;
             const auto outcome = m_sink.noteRedacted(eventId);

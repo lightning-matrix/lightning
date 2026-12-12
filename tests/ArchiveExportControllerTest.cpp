@@ -536,6 +536,34 @@ private Q_SLOTS:
         QCOMPARE(dirEntries(dir), QStringList{ QStringLiteral("archive.age") });
     }
 
+    void redactionInCompletedRoomAbortsExportAndPreservesTarget()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString target = dir.filePath(QStringLiteral("archive.age"));
+        QVERIFY(writeSentinel(target));
+        FakeClient client;
+        ArchiveExportController controller;
+        controller.setClient(&client);
+        QSignalSpy finished(&controller, &ArchiveExportController::finished);
+
+        auto request = requestFor(target, false);
+        request.overwriteConsent = true;
+        QVERIFY2(controller.startExport(request).isEmpty(), "export did not start");
+        QCOMPARE(client.walkedRoom, QStringLiteral("!a:x"));
+        client.emitPage({ row(QStringLiteral("$a1"), QStringLiteral("text"), 10) }, true);
+        QCOMPARE(client.walkedRoom, QStringLiteral("!b:x"));
+
+        client.emitRedacted(QStringLiteral("!a:x"), QStringLiteral("$a1"));
+        QCOMPARE(finished.count(), 1);
+        QVERIFY(!finished.takeFirst().at(0).toBool());
+        QVERIFY(client.writerAborted);
+        QVERIFY(controller.resultMessage().contains(QStringLiteral("redacted"),
+                                                     Qt::CaseInsensitive));
+        QCOMPARE(readAll(target), QStringLiteral("prior-archive-sentinel"));
+        QCOMPARE(dirEntries(dir), QStringList{ QStringLiteral("archive.age") });
+    }
+
     void redactionOfQueuedMediaRecordIsScrubbedAndExportSucceeds()
     {
         QTemporaryDir dir;
