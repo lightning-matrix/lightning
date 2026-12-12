@@ -250,6 +250,19 @@ QByteArray ArchiveModel::mediaBytes(qint64 ordinal) const
     return bytes;
 }
 
+QVariantList ArchiveModel::roomPage(qint64 ordinal, qint64 offset,
+                                    qint64 limit) const
+{
+    if (!m_backend || ordinal < 0 || offset < 0 || limit <= 0)
+        return {};
+    if (m_backend->generation() != m_generation)
+        return {};
+    QVariantList rows = m_backend->page(ordinal, offset, limit);
+    if (m_backend->generation() != m_generation)
+        return {};
+    return rows;
+}
+
 QVariantMap ArchiveModel::roomCoverage(qint64 ordinal) const
 {
     for (const QVariant &room : m_rooms) {
