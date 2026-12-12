@@ -47,9 +47,9 @@ specification.
 
 ## Totals
 
-- Exported declarations: **384** (356 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
-- Kinds: accepted 174, send 68, auth 35, sub 36, sync 40, control 17, job 14.
-- Asynchronous rows without a usable correlation key: **122** (recorded per row in the residual block below).
+- Exported declarations: **374** (346 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
+- Kinds: accepted 163, send 73, auth 35, sub 36, sync 38, control 15, job 14.
+- Asynchronous rows without a usable correlation key: **51** (recorded per row above).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **56**
   (32 legacy-contract, 24 fire-and-forget).
 - Every row names `ffi-wrapper-contract` as its structural test; runtime behaviour belongs to
@@ -124,6 +124,7 @@ mx_rust_mismatch_verification	accepted	mismatchVerification	flow_id	checked (err
 mx_rust_cancel_verification	accepted	cancelVerification	flow_id	n/a (synchronous)	verification_cancelled	none	handleRustEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_confirm_qr_verification	accepted	confirmQrVerification	flow_id	checked (error string)	verification_qr_confirmed / verification_failed	lifecycle	handleRustEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
 mx_rust_start_own_verification	accepted	startOwnVerification	flow_id (assigned by Rust)	checked (error string)	verification_request_started then verification_*	lifecycle	handleRustEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.
+mx_rust_start_own_verification_attempt	accepted	startOwnVerification	attempt (caller-owned start id; flow_id assigned by Rust)	checked (error string)	verification_failed (attempt) then verification_request_started then verification_*	lifecycle	handleRustEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event; the caller-owned attempt id correlates pre-flow failures so a superseded start cannot settle a newer one.
 mx_rust_start_user_verification	accepted	startUserVerification	op_id (target user_id and expected lifecycle are explicit arguments)	checked (error string)	verification_request_started / verification_failed	lifecycle	handleRustEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event; never reuses the own-device path.
 mx_rust_query_own_device_status	sync	refreshOwnDeviceStatus	none	IGNORED (synchronous query; no terminal)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous value; no operation identity or poll event.
 mx_rust_check_own_identity_key	accepted	checkOwnIdentityKey	none (bridge-global; additive entry point required)	checked (error string)	own_identity_key	lifecycle	handleRustEvent	ffi-wrapper-contract	One-shot accepted operation answered by its named poll event.

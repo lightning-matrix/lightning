@@ -777,6 +777,7 @@ pub unsafe extern "C" fn mx_rust_oauth_restore(
         let active_request = Arc::clone(&bridge.active_request);
         let active_sas = Arc::clone(&bridge.active_sas);
         let active_qr = Arc::clone(&bridge.active_qr);
+        let active_start = Arc::clone(&bridge.verification_start);
         let sync_notify = Arc::clone(&bridge.sync_notify);
         let shared_runtime = Arc::clone(&bridge.runtime);
         let custody = Arc::clone(&bridge.custody);
@@ -816,6 +817,7 @@ pub unsafe extern "C" fn mx_rust_oauth_restore(
                             Arc::clone(&active_request),
                             Arc::clone(&active_sas),
                             Arc::clone(&active_qr),
+                            Arc::clone(&active_start),
                             Arc::clone(&sync_notify),
                         );
                         if let Ok(mut guard) = token_task.lock() {

@@ -1189,7 +1189,10 @@ public:
     // straight to Rust and is never stored or logged.
     Q_INVOKABLE void importRoomKeys(const QUrl &fileUrl, const QString &passphrase);
 
-    bool verificationActive() const { return !m_verificationFlowId.isEmpty(); }
+    bool verificationActive() const
+    {
+        return m_verificationStartAttempt != 0 || !m_verificationFlowId.isEmpty();
+    }
     QString verificationFlowId() const { return m_verificationFlowId; }
     QString verificationOtherUser() const { return m_verificationOtherUser; }
     QString verificationOtherDevice() const { return m_verificationOtherDevice; }
@@ -1197,7 +1200,6 @@ public:
     QString verificationState() const { return m_verificationState; }
     QString verificationRole() const { return m_verificationRole; }
     QString verificationCancelReason() const { return m_verificationCancelReason; }
-    static QString verificationCancelReasonFor(const QString &message);
     static QString sessionTrustStateFor(const QString &sdkVerificationState,
                                         bool ownIdentityAvailable,
                                         bool deviceCrossSigned);
@@ -1354,6 +1356,8 @@ private:
                               const QString &threadRootId,
                               bool *known) const;
     QString verificationRoleAtStart(bool isSelf) const;
+    bool verificationEventIsCurrent(const QString &flowId, quint64 attempt,
+                                    int weStarted) const;
     void armStatusErrorExpiry(quint64 seq);
     void clearStatusError(bool keepCallNotice);
     bool statusErrorIsRunningCallNotice() const;
@@ -1473,6 +1477,7 @@ private:
     void navigateMatrixLink(const QString &request, const QString &roomId, bool isSpace);
     QStringList matrixLinkAccounts() const;
     friend class CrossAccountOpenTest;
+    friend class VerificationFlowTest;
     void dispatchAccountAction(const ParkedOpen &action);
     void tryFireParkedOpen();
     void cancelParkedOpenFor(const QString &accountUserId);
@@ -2008,6 +2013,10 @@ private:
     QString m_verificationOtherDevice;
     bool    m_verificationIsSelf = false;
     QString m_verificationRole;
+    QString m_verificationAccountId;
+    QString m_verificationDirection;
+    quint64 m_verificationStartSerial = 0;
+    quint64 m_verificationStartAttempt = 0;
     QString m_verificationCancelReason;
     QString m_verificationState;
     QVariantList m_verificationEmojis;

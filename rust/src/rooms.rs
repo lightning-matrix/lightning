@@ -10855,6 +10855,7 @@ mod product_event_send_tests {
             Default::default(),
             Default::default(),
             Default::default(),
+            Arc::new(crate::VerificationStartGate::default()),
             Arc::new(crate::syncnotify::SyncNotify::default()),
         );
         let me = client.user_id().unwrap().to_owned();
