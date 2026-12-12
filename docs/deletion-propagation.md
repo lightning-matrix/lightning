@@ -42,6 +42,7 @@ cleanup path or report a message gone before the server accepts the redaction.
 refused to remove. Any refused file makes the outcome `clean_failed`, so the
 Settings action reports a failed clear instead of a success and can be run
 again; the count of what was already removed is kept.
+
 ## Live verification (2026-12-01)
 
 Flatpak `lightning_0.10.7+git20261201.f0f392f_amd64`, source `f0f392f5`,
