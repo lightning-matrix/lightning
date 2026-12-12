@@ -138,6 +138,7 @@ private:
     QHash<QString, Entry> m_entries;
     QHash<quint64, QString> m_liveTasks;
     QHash<quint64, lightning::WorkPermits::QueuedRequest> m_permitRequests;
+    QHash<quint64, std::shared_ptr<lightning::WorkPermits::Permit>> m_jobPermits;
     std::shared_ptr<lightning::WorkPermits> m_permits;
     quint64 m_nextSerial = 1;
     quint64 m_generation = 0;
