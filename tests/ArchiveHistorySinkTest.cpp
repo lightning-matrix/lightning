@@ -282,7 +282,8 @@ private Q_SLOTS:
         QVERIFY(late.value(QStringLiteral("redacted")).toBool());
         QVERIFY(!written.at(0).contains("secret body"));
         QCOMPARE(sink.tracker().room(0).redacted, 1);
-        QCOMPARE(sink.tracker().room(0).messagesObserved, 1);
+        QCOMPARE(sink.tracker().room(0).messagesObserved, 2);
+        QCOMPARE(sink.tracker().room(0).firstEventId, QStringLiteral("$late"));
 
         ArchiveHistorySink mediaSink;
         QList<QByteArray> mediaWritten;
@@ -313,7 +314,8 @@ private Q_SLOTS:
         QVERIFY(!mediaWritten.first().contains("secret caption"));
         QVERIFY(!mediaWritten.first().contains("secret-name.jpg"));
         QCOMPARE(mediaSink.tracker().room(0).redacted, 1);
-        QCOMPARE(mediaSink.tracker().room(0).mediaOmitted, 0);
+        QCOMPARE(mediaSink.tracker().room(0).mediaOmitted, 1);
+        QCOMPARE(mediaSink.tracker().room(0).messagesObserved, 1);
     }
 
     void heldMediaBlocksOrderUntilResolved()
@@ -445,6 +447,38 @@ private Q_SLOTS:
         sink.noteEdited(QStringLiteral("$pic"));
         QVERIFY(!sink.revisionCurrent(QStringLiteral("$pic"), before));
         QVERIFY(sink.revision() > before);
+    }
+
+    void tombstoneBudgetChargesDuplicateOnceAndAbortsOnDistinctOverflow()
+    {
+        ArchiveHistorySink sink;
+        QList<QByteArray> written;
+        ArchiveHistorySink::Config config = configFor();
+        config.maxQueuedBytes = 256;
+        sink.configure(config, [&written](const QByteArray &line) {
+            written.append(line);
+            return true;
+        });
+        for (int i = 0; i < 50; ++i)
+            QCOMPARE(sink.noteRedacted(QStringLiteral("$dup")),
+                     ArchiveHistorySink::RedactionOutcome::Unknown);
+        QVERIFY(!sink.aborted());
+        QVERIFY(feedPage(sink, {row(QStringLiteral("$dup"), 1, QStringLiteral("text"),
+                                     QStringLiteral("secret body"))}));
+        QCOMPARE(sink.tracker().room(0).redacted, 1);
+        QCOMPARE(sink.tracker().room(0).messagesObserved, 1);
+        QVERIFY(!written.first().contains("secret body"));
+
+        ArchiveHistorySink overflow;
+        overflow.configure(config, [](const QByteArray &) { return true; });
+        ArchiveHistorySink::RedactionOutcome outcome =
+            ArchiveHistorySink::RedactionOutcome::Unknown;
+        for (int i = 0;
+             outcome == ArchiveHistorySink::RedactionOutcome::Unknown && i < 500; ++i)
+            outcome = overflow.noteRedacted(QStringLiteral("$unknown%1").arg(i));
+        QCOMPARE(outcome, ArchiveHistorySink::RedactionOutcome::AlreadyEmittedAbort);
+        QVERIFY(overflow.aborted());
+        QCOMPARE(overflow.abortReason(), QStringLiteral("redacted_after_emit"));
     }
 };
 
