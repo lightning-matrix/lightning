@@ -187,7 +187,6 @@ public:
         bool microphonePublished = false;
         bool cameraOn = false;
         bool screenSharing = false;
-        QString mediaKeyErrorCategory;
         QVector<CallHealthPeer> peers;
     };
     static QVariantList explainCallHealth(const CallHealthInput &input);
@@ -1157,7 +1156,6 @@ private:
     State m_state = State::Idle;
     QString m_roomId;
     QString m_lastError;
-    QString m_lastMediaKeyErrorCategory;
     bool m_failureAnnounced = false;
     QString m_focusUrl;
     QString m_membershipEventId;

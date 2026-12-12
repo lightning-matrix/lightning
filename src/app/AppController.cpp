@@ -4520,51 +4520,25 @@ true, ringSeconds, acceptOffered,
                                    quint64 lifecycle,
                                    quint64 opId,
                                    const QString &targetUserId) {
-            const bool pending = opId != 0
-                && opId == m_pendingUserVerificationOp
-                && !m_pendingUserVerificationTarget.isEmpty()
-                && targetUserId == m_pendingUserVerificationTarget
-                && otherUser == m_pendingUserVerificationTarget;
-            if (hasCurrentUserVerificationStart()) {
-                const auto &start = *m_pendingUserVerificationStart;
-                if (start.client.data() != rust || flowId.isEmpty()
-                    || start.generation == 0 || lifecycle == 0
-                    || opId != start.opId || lifecycle != start.lifecycle
-                    || targetUserId != start.targetUserId
-                    || otherUser != start.targetUserId)
-                    return;
-                const bool cancelled = start.cancelled;
-                m_pendingUserVerificationStart.reset();
-                if (cancelled) {
-                    rust->cancelVerification(flowId);
-                    return;
-                }
-            } else if (pending) {
-                if (m_client
-                    && m_client->sessionGeneration()
-                           != m_pendingUserVerificationGeneration)
-                    return;
-            } else {
-                if (flowId.isEmpty() || m_verificationTargetUserId.isEmpty())
-                    return;
-                if (opId == 0 || opId != m_verificationOpId)
-                    return;
-                if (targetUserId != m_verificationTargetUserId
-                    || otherUser != m_verificationTargetUserId)
-                    return;
-                if (m_client
-                    && m_client->currentUserId() != m_verificationAccountId)
-                    return;
+            if (!hasCurrentUserVerificationStart())
+                return;
+            const auto &start = *m_pendingUserVerificationStart;
+            if (start.client.data() != rust || flowId.isEmpty()
+                || start.generation == 0 || lifecycle == 0
+                || opId != start.opId || lifecycle != start.lifecycle
+                || targetUserId != start.targetUserId
+                || otherUser != start.targetUserId)
+                return;
+            const bool cancelled = start.cancelled;
+            m_pendingUserVerificationStart.reset();
+            if (cancelled) {
+                rust->cancelVerification(flowId);
+                return;
             }
             if (m_verificationState != QLatin1String("starting")
-                || (!pending && opId != m_verificationOpId)
-                || (!pending && targetUserId != m_verificationTargetUserId))
+                || opId != m_verificationOpId
+                || targetUserId != m_verificationTargetUserId)
                 return;
-            if (pending) {
-                m_pendingUserVerificationOp = 0;
-                m_pendingUserVerificationTarget.clear();
-                m_pendingUserVerificationGeneration = 0;
-            }
             m_verificationFlowId = flowId;
             m_verificationOtherUser = otherUser;
             m_verificationOtherDevice.clear();
@@ -4585,42 +4559,19 @@ true, ringSeconds, acceptOffered,
                                    quint64 opId,
                                    const QString &category,
                                    quint64 lifecycle) {
-            const bool pending = opId != 0
-                && opId == m_pendingUserVerificationOp
-                && targetUserId == m_pendingUserVerificationTarget;
-            if (hasCurrentUserVerificationStart()) {
-                const auto &start = *m_pendingUserVerificationStart;
-                if (start.client.data() != rust || opId != start.opId
-                    || lifecycle != start.lifecycle
-                    || targetUserId != start.targetUserId)
-                    return;
-                const bool cancelled = start.cancelled;
-                m_pendingUserVerificationStart.reset();
-                if (cancelled || m_verificationState != QLatin1String("starting")
-                    || opId != m_verificationOpId
-                    || targetUserId != m_verificationTargetUserId)
-                    return;
-            } else if (pending) {
-                if (m_client
-                    && m_client->sessionGeneration()
-                           != m_pendingUserVerificationGeneration)
-                    return;
-                if (m_verificationState != QLatin1String("starting"))
-                    return;
-            } else {
-                if (opId == 0 || opId != m_verificationOpId)
-                    return;
-                if (targetUserId != m_verificationTargetUserId)
-                    return;
-                if (m_client
-                    && m_client->currentUserId() != m_verificationAccountId)
-                    return;
-            }
-            if (pending) {
-                m_pendingUserVerificationOp = 0;
-                m_pendingUserVerificationTarget.clear();
-                m_pendingUserVerificationGeneration = 0;
-            }
+            if (!hasCurrentUserVerificationStart())
+                return;
+            const auto &start = *m_pendingUserVerificationStart;
+            if (start.client.data() != rust || opId != start.opId
+                || lifecycle != start.lifecycle
+                || targetUserId != start.targetUserId)
+                return;
+            const bool cancelled = start.cancelled;
+            m_pendingUserVerificationStart.reset();
+            if (cancelled || m_verificationState != QLatin1String("starting")
+                || opId != m_verificationOpId
+                || targetUserId != m_verificationTargetUserId)
+                return;
             m_verificationFlowId.clear();
             m_verificationOpId = 0;
             m_verificationCancelReason.clear();
@@ -10406,29 +10357,6 @@ bool AppController::startUserVerification(const QString &userId)
     Q_UNUSED(userId);
     return false;
 #endif
-}
-
-void AppController::seedPendingUserVerificationForTest(quint64 op,
-                                                       const QString &target,
-                                                       quint64 generation)
-{
-    m_pendingUserVerificationOp = op;
-    m_pendingUserVerificationTarget = target;
-    m_pendingUserVerificationGeneration = generation;
-    m_verificationFlowId.clear();
-    m_verificationTargetUserId = target;
-    m_verificationTargetDisplayName.clear();
-    m_verificationAccountId = m_client ? m_client->currentUserId() : QString();
-    m_verificationDirection = QStringLiteral("outgoing");
-    m_verificationOtherUser = target;
-    m_verificationOtherDevice.clear();
-    m_verificationIsSelf = false;
-    m_verificationRole = QStringLiteral("other_user");
-    m_verificationEmojis.clear();
-    m_verificationDecimals.clear();
-    clearVerificationQr();
-    m_verificationState = QStringLiteral("starting");
-    Q_EMIT verificationStateChanged();
 }
 
 void AppController::refreshSessionTrustState()
