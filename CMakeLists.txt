@@ -2484,8 +2484,6 @@ if(BUILD_TESTING)
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
         qt_add_executable(ai-utterance-segmenter-test
-            src/ai/DictationAudioInput.cpp
-            src/ai/DictationAudioInput.h
             tests/UtteranceSegmenterTest.cpp)
         target_include_directories(ai-utterance-segmenter-test PRIVATE src)
         target_link_libraries(ai-utterance-segmenter-test
