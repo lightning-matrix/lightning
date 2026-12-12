@@ -20,6 +20,8 @@
 #include "app/StoreUnlockController.h"
 #include "backup/PortableBackupController.h"
 #include "backup/RecoveryBundleExportController.h"
+#include "backup/ArchiveExportController.h"
+#include "backup/BackupFile.h"
 #include "models/MessageSearchController.h"
 #include "models/OfflinePackController.h"
 #include "models/RoomExport.h"
@@ -503,6 +505,7 @@ class AppController : public QObject
     Q_PROPERTY(PortableBackupController* portableBackup READ portableBackup CONSTANT)
     Q_PROPERTY(RecoveryBundleExportController* recoveryBundleExport
                    READ recoveryBundleExport CONSTANT)
+    Q_PROPERTY(ArchiveExportController* archiveExport READ archiveExport CONSTANT)
     Q_PROPERTY(RoomExportController* roomExport READ roomExport CONSTANT)
     Q_PROPERTY(OfflinePackController* offlinePacks READ offlinePacks CONSTANT)
     Q_PROPERTY(ModerationController* moderation READ moderation CONSTANT)
@@ -907,6 +910,10 @@ public:
     {
         return m_recoveryBundleExport.get();
     }
+    ArchiveExportController *archiveExport() const
+    {
+        return m_archiveExport.get();
+    }
     RoomExportController *roomExport() const { return m_roomExport.get(); }
     OfflinePackController *offlinePacks() const
     {
@@ -1104,6 +1111,15 @@ public Q_SLOTS:
                                         bool includeAttachments,
                                         int sizeLimitMb,
                                         bool includeEncryptedText);
+    Q_INVOKABLE QString startArchiveExport(const QUrl &fileUrl,
+                                           const QString &passphrase,
+                                           bool includeMedia,
+                                           int mediaBudgetMb,
+                                           bool overwriteConsent,
+                                           bool allRooms,
+                                           const QVariantList &selectedRoomIds,
+                                           int rangeMode,
+                                           int limit);
 private:
     roomexport::Options exportOptions() const;
 public:
@@ -1979,6 +1995,7 @@ private:
     std::unique_ptr<StoreUnlockController> m_storeUnlock;
     std::unique_ptr<PortableBackupController> m_portableBackup;
     std::unique_ptr<RecoveryBundleExportController> m_recoveryBundleExport;
+    std::unique_ptr<ArchiveExportController> m_archiveExport;
     std::unique_ptr<PortableBackupImportAdapter> m_portableKeyImporter;
     quint64 m_standaloneImportOp = 0;
     std::unique_ptr<RoomExportController> m_roomExport;

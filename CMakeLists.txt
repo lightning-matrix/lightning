@@ -1105,6 +1105,14 @@ set(APP_SOURCES
     src/backup/ArchiveModel.cpp
     src/backup/RecoveryBundleExportController.h
     src/backup/RecoveryBundleExportController.cpp
+    src/backup/ArchiveCoverage.h
+    src/backup/ArchiveCoverage.cpp
+    src/backup/ArchiveHistorySink.h
+    src/backup/ArchiveHistorySink.cpp
+    src/backup/ArchiveMediaSink.h
+    src/backup/ArchiveMediaSink.cpp
+    src/backup/ArchiveExportController.h
+    src/backup/ArchiveExportController.cpp
     src/crypto/SignOutKeyRisk.h
     src/crypto/SignOutKeyRisk.cpp
     src/privacy/AccountPrefs.h
@@ -1576,6 +1584,7 @@ set(APP_QML_FILES
     qml/SettingsRecoveryBundleCard.qml
     qml/RecoveryBundleDialog.qml
     qml/StoreUnlockDialog.qml
+    qml/ArchiveExportDialog.qml
     qml/MediaPreviewSettings.qml
     qml/LowBandwidthProfileCard.qml
     qml/StorageDashboardCard.qml
@@ -6895,6 +6904,18 @@ if(BUILD_TESTING)
     set_tests_properties(store-unlock-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    qt_add_executable(archive-export-qml-test
+        tests/ArchiveExportQmlTest.cpp
+        ${APP_LIB_SOURCES}
+    )
+    lightning_configure_qml_test(archive-export-qml-test)
+    target_compile_definitions(archive-export-qml-test PRIVATE
+        SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(archive-export-qml-test PRIVATE Qt6::Test)
+    add_test(NAME archive-export-qml COMMAND archive-export-qml-test)
+    set_tests_properties(archive-export-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # The low-bandwidth media profile switch and the storage dashboard cards:
     # the switch applies and restores the bundled media choices; the dashboard
     # offers Clean only where deletion is safe.
@@ -10435,6 +10456,104 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME backup-file COMMAND backup-file-test)
     set_tests_properties(backup-file PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # Offline archive record schema and per-room coverage accounting.
+    qt_add_executable(archive-coverage-test
+        tests/ArchiveCoverageTest.cpp
+        src/backup/ArchiveCoverage.h
+        src/backup/ArchiveCoverage.cpp
+    )
+    target_include_directories(archive-coverage-test PRIVATE src)
+    target_link_libraries(archive-coverage-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME archive-coverage COMMAND archive-coverage-test)
+    set_tests_properties(archive-coverage PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    qt_add_executable(archive-history-sink-test
+        tests/ArchiveHistorySinkTest.cpp
+        src/backup/ArchiveCoverage.h
+        src/backup/ArchiveCoverage.cpp
+        src/backup/ArchiveHistorySink.h
+        src/backup/ArchiveHistorySink.cpp
+    )
+    target_include_directories(archive-history-sink-test PRIVATE src)
+    target_link_libraries(archive-history-sink-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME archive-history-sink COMMAND archive-history-sink-test)
+    set_tests_properties(archive-history-sink PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    qt_add_executable(archive-media-sink-test
+        tests/ArchiveMediaSinkTest.cpp
+        src/backup/ArchiveCoverage.h
+        src/backup/ArchiveCoverage.cpp
+        src/backup/ArchiveMediaSink.h
+        src/backup/ArchiveMediaSink.cpp
+    )
+    target_include_directories(archive-media-sink-test PRIVATE src)
+    target_link_libraries(archive-media-sink-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME archive-media-sink COMMAND archive-media-sink-test)
+    set_tests_properties(archive-media-sink PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    qt_add_executable(archive-export-controller-test
+        tests/ArchiveExportControllerTest.cpp
+        src/backup/ArchiveCoverage.h
+        src/backup/ArchiveCoverage.cpp
+        src/backup/ArchiveHistorySink.h
+        src/backup/ArchiveHistorySink.cpp
+        src/backup/ArchiveMediaSink.h
+        src/backup/ArchiveMediaSink.cpp
+        src/backup/ArchiveExportController.h
+        src/backup/ArchiveExportController.cpp
+        src/backup/BackupFile.h
+        src/backup/BackupFile.cpp
+        src/backup/BackupManifest.h
+        src/backup/BackupManifest.cpp
+        src/settings/SettingsPortable.h
+        src/settings/SettingsPortable.cpp
+        src/app/SettingsManager.h
+        src/app/SettingsManager.cpp
+        src/storage/SecretStore.h
+        src/storage/AppDataPaths.cpp
+        src/storage/PortableMode.cpp
+        src/update/Version.h
+        src/update/Version.cpp
+        src/app/LogExport.h
+        src/app/LogExport.cpp
+        src/app/AsyncLogSink.h
+        src/app/AsyncLogSink.cpp
+        src/app/SessionDiagnostics.h
+        src/app/SessionDiagnostics.cpp
+        src/crypto/E2eeDiagnostics.h
+        src/crypto/E2eeDiagnostics.cpp
+        src/matrix/MatrixClient.h
+        src/matrix/MatrixClient.cpp
+        src/matrix/EventPreview.h
+        src/matrix/EventPreview.cpp
+    )
+    target_include_directories(archive-export-controller-test PRIVATE src)
+    target_compile_definitions(archive-export-controller-test PRIVATE LIGHTNING_BACKUP_TEST)
+    target_link_libraries(archive-export-controller-test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Test)
+    if(WIN32)
+        target_link_libraries(archive-export-controller-test PRIVATE advapi32)
+    endif()
+    add_test(NAME archive-export-controller COMMAND archive-export-controller-test)
+    set_tests_properties(archive-export-controller PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    qt_add_executable(archive-room-scope-test
+        tests/ArchiveRoomScopeTest.cpp
+        src/backup/ArchiveRoomScope.h
+    )
+    target_include_directories(archive-room-scope-test PRIVATE src)
+    target_link_libraries(archive-room-scope-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME archive-room-scope COMMAND archive-room-scope-test)
+    set_tests_properties(archive-room-scope PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Recovery-bundle restore: whole-envelope preview, separate SDK key import

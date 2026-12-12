@@ -56,8 +56,8 @@ case (`ffi-wrapper-contract`) unless a runtime suite already owns the row (`oper
 
 ## Totals
 
-- Exported declarations: **397** (366 string/buffer-returning `char*`/`unsigned char*`, 31 handle/status/void/number returns).
-- Kinds: accepted 175, send 68, auth 35, sub 36, sync 49, control 20, job 14.
+- Exported declarations: **405** (368 string/buffer-returning `char*`/`unsigned char*`, 37 handle/status/void/number returns).
+- Kinds: accepted 175, send 68, auth 35, sub 36, sync 56, control 21, job 14.
 - Asynchronous rows without a usable correlation key: **123** (recorded per row in the residual block below).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **56**
   (32 legacy-contract, 24 fire-and-forget).
@@ -557,6 +557,14 @@ mx_rust_archive_media	sync	ArchiveOpenController	handle+generation	checked (null
 mx_rust_archive_media_free	control	ArchiveOpenController	handle+generation	n/a (no terminal)	n/a (control)	none	none (no poll event)	ffi-wrapper-contract	Synchronous control; frees the buffer returned by mx_rust_archive_media, no terminal event by design.
 mx_rust_archive_has_media	sync	ArchiveOpenController	handle+generation	n/a (synchronous value)	n/a (synchronous value)	archive generation	none (no poll event)	ffi-wrapper-contract	Synchronous flag for validated media presence by archive ordinal.
 mx_rust_archive_close	sync	ArchiveOpenController	handle+generation	checked (error JSON)	n/a (synchronous value)	archive generation	none (no poll event)	ffi-wrapper-contract	Synchronous JSON result; releases the archive handle and invalidates its generation.
+mx_rust_archive_writer_begin	sync	archiveWriterBegin	none	checked (error JSON)	n/a (synchronous value)	lifecycle	none (no poll event)	ffi-wrapper-contract	Synchronous JSON handle result; a refused begin returns no handle.
+mx_rust_archive_writer_record	sync	archiveWriterRecord	handle	checked (1/0 result)	n/a (synchronous value)	lifecycle	none (no poll event)	ffi-wrapper-contract	Synchronous 1/0 result for one validated room record line.
+mx_rust_archive_writer_media_begin	sync	archiveWriterMediaBegin	handle	checked (1/0 result)	n/a (synchronous value)	lifecycle	none (no poll event)	ffi-wrapper-contract	Synchronous 1/0 result; opens one validated media entry.
+mx_rust_archive_writer_media_chunk	sync	archiveWriterMediaChunk	handle	checked (1/0 result)	n/a (synchronous value)	lifecycle	none (no poll event)	ffi-wrapper-contract	Synchronous 1/0 result for one media chunk of the open entry.
+mx_rust_archive_writer_media_finish	sync	archiveWriterMediaFinish	handle	checked (1/0 result)	n/a (synchronous value)	lifecycle	none (no poll event)	ffi-wrapper-contract	Synchronous 1/0 result; closes the open media entry.
+mx_rust_archive_writer_settings	sync	archiveWriterSettings	handle	checked (1/0 result)	n/a (synchronous value)	lifecycle	none (no poll event)	ffi-wrapper-contract	Synchronous 1/0 result for the settings entry bytes.
+mx_rust_archive_writer_finish	sync	archiveWriterFinish	handle	checked (error JSON)	n/a (synchronous value)	lifecycle	none (no poll event)	ffi-wrapper-contract	Synchronous JSON result; writes the final manifest and syncs the file.
+mx_rust_archive_writer_abort	control	archiveWriterAbort	handle+generation	n/a (no terminal)	n/a (control)	none	none (no poll event)	ffi-wrapper-contract	Synchronous control; drops the writer without finishing it, no terminal event by design.
 ```
 <!-- ffi-inventory:end -->
 
