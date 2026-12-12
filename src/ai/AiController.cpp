@@ -2042,7 +2042,7 @@ void AiController::cancel(quint64 jobId)
         if (direct != m_directJobs.end()) {
             if (direct->internalJobId != 0)
                 m_jobs->cancel(direct->internalJobId);
-            m_directJobs.erase(direct);
+            m_directJobs.erase(publicId);
         }
         return;
     }
@@ -2050,7 +2050,7 @@ void AiController::cancel(quint64 jobId)
     if (direct != m_directJobs.end()) {
         if (direct->internalJobId != 0)
             m_jobs->cancel(direct->internalJobId);
-        m_directJobs.erase(direct);
+        m_directJobs.erase(jobId);
         return;
     }
 
