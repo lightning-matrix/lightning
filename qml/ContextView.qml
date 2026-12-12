@@ -24,9 +24,6 @@ Rectangle {
     property var openReactionPicker: function(eventId, point, expanded) {}
     property var openSenderProfile: function(member, anchor) {}
     property var openReceiptList: function(readers, totalOthers, point, eventId) {}
-    property var receiptListOpenForEvent: function(eventId) { return false }
-    property var closeReceiptList: function() {}
-    property var receiptListCloseInfo: function() { return null }
     property var closeTransientRowSurfaces: function() {}
     property var currentRoom: ({})
 
@@ -513,9 +510,6 @@ Rectangle {
                 property var openReactionPicker: view.openReactionPicker
                 property var openSenderProfile: view.openSenderProfile
                 property var openReceiptList: view.openReceiptList
-                property var receiptListOpenForEvent: view.receiptListOpenForEvent
-                property var closeReceiptList: view.closeReceiptList
-                property var receiptListCloseInfo: view.receiptListCloseInfo
                 property var closeTransientRowSurfaces: view.closeTransientRowSurfaces
                 property string navigationHighlightEventId: view.highlightEventId
                 property var navigateToEvent: function(eventId, selectTarget) {

@@ -138,12 +138,7 @@ Popup {
     // A content-sized popup can grow after placement (placeAtPoint() runs
     // before a list's delegates exist), so clamp on its own size changes too.
     onWidthChanged: clampInsideWindow()
-    onHeightChanged: {
-        if (preferAbove && placedAbove && !anchorItem)
-            placeAtPoint()
-        else
-            clampInsideWindow()
-    }
+    onHeightChanged: clampInsideWindow()
 
     property bool _resizing: false
     property real _pinLeft: 0

@@ -106,18 +106,8 @@ Item {
             return true
         if (item.readOnly === false && item.cursorPosition !== undefined)
             return true
-        if (item.acceptedButtons !== undefined
-                && (item.acceptedButtons & Qt.MiddleButton) !== 0)
-            return true
-        var data = item.data || []
-        for (var i = 0; i < data.length; ++i) {
-            var h = data[i]
-            if (h && !(h instanceof Item) && h.enabled !== false
-                    && h.acceptedButtons !== undefined
-                    && (h.acceptedButtons & Qt.MiddleButton) !== 0)
-                return true
-        }
-        return false
+        return item.acceptedButtons !== undefined
+               && (item.acceptedButtons & Qt.MiddleButton) !== 0
     }
 
     function rangeMin() {

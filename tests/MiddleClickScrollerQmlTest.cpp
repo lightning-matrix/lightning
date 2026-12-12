@@ -39,8 +39,6 @@ Item {
     property int rowLeftClicks: 0
     property int rowRightClicks: 0
     property int ownerMiddleClicks: 0
-    property int tapOwnerClicks: 0
-    property int disabledTapClicks: 0
     Flickable {
         id: flick
         objectName: "flick"
@@ -67,25 +65,6 @@ Item {
                 x: 10; y: 1140; width: 300; height: 40
                 acceptedButtons: Qt.MiddleButton
                 onClicked: host.ownerMiddleClicks++
-            }
-            Item {
-                objectName: "tapOwner"
-                x: 10; y: 1560; width: 300; height: 40
-                TapHandler {
-                    acceptedButtons: Qt.MiddleButton
-                    gesturePolicy: TapHandler.WithinBounds
-                    onTapped: host.tapOwnerClicks++
-                }
-            }
-            Item {
-                objectName: "disabledTapOwner"
-                x: 10; y: 1520; width: 300; height: 20
-                TapHandler {
-                    enabled: false
-                    acceptedButtons: Qt.MiddleButton
-                    gesturePolicy: TapHandler.WithinBounds
-                    onTapped: host.disabledTapClicks++
-                }
             }
             MouseArea {
                 objectName: "row"
@@ -557,28 +536,6 @@ private Q_SLOTS:
         click(f, Qt::MiddleButton, centreOf(owner));
         QCOMPARE(hostInt(f, "ownerMiddleClicks"), 1);
         QVERIFY(!active(f));
-    }
-
-    void aMiddleButtonTapHandlerOwnerGetsItsClick()
-    {
-        Fixture f;
-        QVERIFY(load(f));
-        auto *owner = f.root->findChild<QQuickItem *>(QStringLiteral("tapOwner"));
-        QVERIFY(owner);
-        click(f, Qt::MiddleButton, centreOf(owner));
-        QCOMPARE(hostInt(f, "tapOwnerClicks"), 1);
-        QVERIFY(!active(f));
-    }
-
-    void aDisabledMiddleButtonTapHandlerDoesNotClaimTheClick()
-    {
-        Fixture f;
-        QVERIFY(load(f));
-        auto *owner = f.root->findChild<QQuickItem *>(QStringLiteral("disabledTapOwner"));
-        QVERIFY(owner);
-        click(f, Qt::MiddleButton, centreOf(owner));
-        QCOMPARE(hostInt(f, "disabledTapClicks"), 0);
-        QVERIFY2(active(f), "autoscroll did not start over a disabled TapHandler");
     }
 
     void nothingStartsWhenTheViewCannotScroll()
