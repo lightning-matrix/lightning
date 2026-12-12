@@ -7305,6 +7305,18 @@ if(BUILD_TESTING)
     set_tests_properties(message-rail-collision PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # A locally refused send names its policy cause and routes to session
+    # verification or identity review without resending the failed echo.
+    qt_add_executable(send-policy-failure-qml-test
+        tests/SendPolicyFailureQmlTest.cpp
+    )
+    lightning_configure_qml_test(send-policy-failure-qml-test)
+    target_include_directories(send-policy-failure-qml-test PRIVATE src)
+    add_test(NAME send-policy-failure-qml
+        COMMAND send-policy-failure-qml-test)
+    set_tests_properties(send-policy-failure-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # Avatars, reactions and read receipts in Show / On hover / Hide, and
     # large emoji: Hide builds nothing, On hover only changes opacity, and the
     # avatar gutter collapses alike in every layout.

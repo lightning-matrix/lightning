@@ -9944,6 +9944,24 @@ void AppController::startUserVerification()
 #endif
 }
 
+bool AppController::openSendPolicyRecovery(const QString &accountUserId,
+                                           const QString &category,
+                                           const QStringList &userIds)
+{
+    const QString active = m_accounts ? m_accounts->activeUserId() : QString{};
+    if (accountUserId.isEmpty() || accountUserId != active)
+        return false;
+    if (category == QLatin1String("cross_signing_missing")
+        || category == QLatin1String("own_session_unverified")
+        || category == QLatin1String("cross_verification_required")) {
+        startOwnVerification();
+        return true;
+    }
+    return (category == QLatin1String("verified_identity_changed")
+            || category == QLatin1String("verified_user_unsigned_device"))
+        && !userIds.isEmpty();
+}
+
 void AppController::refreshSessionTrustState()
 {
 #ifdef ENABLE_RUST_SDK_BACKEND
