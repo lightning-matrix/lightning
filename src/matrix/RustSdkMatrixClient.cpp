@@ -146,6 +146,16 @@ QByteArray takeRustBytes(char *raw)
     return out;
 }
 
+// A synchronous FFI refusal has no category of its own; never forward its
+// prose to the UI.
+QString verificationRefusalCategory(const QString &reason)
+{
+    return reason.contains(QLatin1String("not logged in"),
+                           Qt::CaseInsensitive)
+        ? QStringLiteral("own_identity_missing")
+        : QStringLiteral("unknown");
+}
+
 constexpr int kPollFailureReportEvery = 600;
 constexpr int kPaginationPollMs = 8;
 constexpr int kPaginationPollTicks = 250;
