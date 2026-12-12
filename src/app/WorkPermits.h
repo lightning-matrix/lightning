@@ -265,16 +265,20 @@ inline void WorkPermits::pump(const std::shared_ptr<State> &state)
     for (Waiter &waiter : ready) {
         const quint64 id = waiter.id;
         runOnOwner(state, [state, id, waiter = std::move(waiter)]() mutable {
+            bool cancelled = false;
+            bool freed = false;
             {
                 QMutexLocker locker(&state->mutex);
-                if (!state->alive.load() || state->cancelled.contains(id)) {
-                    if (state->active.remove(id)) {
-                        state->interactiveIds.remove(id);
-                        WorkPermits::pump(state);
-                    }
-                    return;
+                cancelled = !state->alive.load() || state->cancelled.contains(id);
+                if (cancelled && state->active.remove(id)) {
+                    state->interactiveIds.remove(id);
+                    freed = true;
                 }
             }
+            if (freed)
+                WorkPermits::pump(state);
+            if (cancelled)
+                return;
             waiter.dispatch(Permit(state, id, false));
         });
     }

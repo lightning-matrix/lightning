@@ -4965,6 +4965,11 @@ void AppController::wireExtraPane(ConversationPane *pane)
         return;
     MessageComposer *composer = pane->composer();
     composer->attachments()->setStagedImages(&m_stagedImages);
+    if (m_resourcePolicy) {
+        const auto permits = m_resourcePolicy->workPermits();
+        composer->attachments()->setWorkPermits(permits);
+        pane->thread()->attachments()->setWorkPermits(permits);
+    }
     composer->setDraftStore(m_draftStore.get());
     composer->setClient(m_client.get());
     composer->setTypingNotificationsEnabled(

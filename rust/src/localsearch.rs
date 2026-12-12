@@ -1948,6 +1948,9 @@ pub(crate) struct RoomBatch {
 #[path = "sweep_gap_tests.rs"]
 mod sweep_gap_tests;
 
+#[cfg(test)]
+mod search_resource_gate;
+
 pub(crate) async fn collect_from(
     room: &Room,
     room_cache: &matrix_sdk::event_cache::RoomEventCache,

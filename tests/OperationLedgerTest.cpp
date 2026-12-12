@@ -19,6 +19,9 @@
 #include "matrix/RustSdkMatrixClient.h"
 #include "matrix_rust.h"
 #include "models/MessageSearchController.h"
+#include "storage/AppDataPaths.h"
+#include "storage/InMemorySecretStore.h"
+#include "storage/StoreKeyCustody.h"
 #endif
 
 namespace {
@@ -330,6 +333,11 @@ QJsonObject rtcHandResultEvent(quint64 opId, bool ok, bool raised,
         { QStringLiteral("event_id"), eventId },
     };
 }
+class SecureMemorySecrets final : public InMemorySecretStore
+{
+public:
+    bool isSecure() const override { return true; }
+};
 
 } // namespace
 
@@ -1603,6 +1611,53 @@ private Q_SLOTS:
         QCOMPARE(model.indexRebuildState(), QStringLiteral("ready"));
         QCOMPARE(client.m_operations.pending(), 0);
         QCOMPARE(status.count(), 6);
+    }
+
+    void freshProtectedAccountCreatesSearchSecretAndKeyedIndex()
+    {
+        SettingsManager settings;
+        SecureMemorySecrets secrets;
+        settings.setSecretStore(&secrets);
+        RustSdkMatrixClient client(&settings);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString path = QDir(root.path()).filePath(
+            QStringLiteral("acct/matrix-rust-sdk-store"));
+        QVERIFY(createHandle(client, path));
+        const auto cleanup = qScopeGuard([&] {
+            client.releaseRustHandle();
+            QVERIFY(RustSdkMatrixClient::waitForRustRetirement(
+                RustSdkMatrixClient::kStoreCloseBudgetMs));
+        });
+        matrix::app_data::AccountIdentity identity;
+        QVERIFY(matrix::app_data::resolveAccountIdentity(
+            QStringLiteral("https://example.org"),
+            QStringLiteral("@rokas:example.org"), &identity));
+        const QString slug = identity.effectiveStoreSlug();
+        const QString owner = identity.userId;
+        client.m_openingIdentity = identity;
+        client.m_storeProtectionRequested = true;
+        client.applyStoreProtection(slug);
+        client.applySearchStoreKey(slug, path);
+        namespace stk = matrix::store_key;
+        const stk::AccountBinding binding{ slug, owner };
+        QVERIFY(stk::read(&secrets, binding, stk::StoreKeyKind::Search).state
+                == stk::ResolutionState::Present);
+        QSignalSpy stats(&client, &MatrixClient::searchIndexStatsReceived);
+        QVERIFY(client.searchIndexStats() != 0);
+        QElapsedTimer wait;
+        wait.start();
+        while (stats.count() == 0 && wait.elapsed() < 10000) {
+            client.pollRustEvents();
+            QTest::qWait(10);
+        }
+        QCOMPARE(stats.count(), 1);
+        QFile index(QDir(path).filePath(QStringLiteral("lightning-search.sqlite3")));
+        QVERIFY(index.exists());
+        QVERIFY(index.open(QIODevice::ReadOnly));
+        const QByteArray head = index.read(16);
+        QCOMPARE(head.size(), qint64(16));
+        QVERIFY(head != QByteArray("SQLite format 3\0", 16));
     }
 
     void refusedIndexControlsReturnZeroAfterTeardown()

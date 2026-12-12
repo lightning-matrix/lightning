@@ -357,7 +357,8 @@ void AttachmentArtifactStore::enqueueJob(const QString &id, quint64 revision,
     const quint64 requestId = m_permits->request(
         false, [this, job](lightning::WorkPermits::Permit permit) {
             m_permitRequests.remove(job.serial);
-            if (!m_worker)
+            if (!m_worker || !m_liveTasks.contains(job.serial)
+                || job.generation != m_generation)
                 return;
             m_jobPermits.insert(
                 job.serial,
