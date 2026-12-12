@@ -119,11 +119,11 @@ public:
                         {QStringLiteral("coverage"), QVariantMap{{QStringLiteral("complete"), true}}}},
             QVariantMap{{QStringLiteral("ordinal"), 1},
                         {QStringLiteral("room_id"), QStringLiteral("!b:x")},
-                        {QStringLiteral("name"), QStringLiteral(kHostileRoomName)},
+                        {QStringLiteral("name"), QString::fromLatin1(kHostileRoomName)},
                         {QStringLiteral("message_count"), 2},
                         {QStringLiteral("coverage"),
                          QVariantMap{{QStringLiteral("complete"), false},
-                                     {QStringLiteral("gap"), QStringLiteral(kHostileGap)}}}} ,
+                                     {QStringLiteral("gap"), QString::fromLatin1(kHostileGap)}}}} ,
         };
     }
     QVariantMap coverage() override { return {}; }
@@ -133,7 +133,7 @@ public:
         const QVariantList all = roomOrdinal == 0
             ? QVariantList{
                   row(0, QStringLiteral("<b>hostile</b> &amp; <img src=x onerror=alert(1)>"),
-                      -1, false, QStringLiteral(kHostileDisplayName)),
+                      -1, false, QString::fromLatin1(kHostileDisplayName)),
                   row(1, QStringLiteral("see https://example.org/page for details")),
                   row(2, QStringLiteral("picture attached"), 0),
                   row(3, QStringLiteral("vector attached"), 1),
@@ -287,7 +287,7 @@ private Q_SLOTS:
         QQuickItem *author = find(QStringLiteral("archiveAuthor"));
         QVERIFY(author);
         QCOMPARE(author->property("text").toString(),
-                 QStringLiteral(kHostileDisplayName));
+                 QString::fromLatin1(kHostileDisplayName));
         QCOMPARE(author->property("textFormat").toInt(), 0);
         QVERIFY(!anyNameContains(viewer->contentItem(), QStringLiteral("composer")));
         QVERIFY(!anyNameContains(viewer->contentItem(), QStringLiteral("send")));
@@ -349,7 +349,7 @@ private Q_SLOTS:
         QVERIFY(text.contains(QStringLiteral("partial")));
         QCOMPARE(text,
                  QStringLiteral("Coverage is partial for this room: ")
-                     + QStringLiteral(kHostileGap));
+                     + QString::fromLatin1(kHostileGap));
         QCOMPARE(banner->property("textFormat").toInt(), 0);
         QQuickItem *missing = find(QStringLiteral("archiveMediaMissing"));
         QVERIFY(missing);
@@ -445,7 +445,7 @@ private Q_SLOTS:
             selector->property("contentItem").value<QQuickItem *>();
         QVERIFY(selectorContent);
         QCOMPARE(selectorContent->property("text").toString(),
-                 QStringLiteral(kHostileRoomName));
+                 QString::fromLatin1(kHostileRoomName));
         QCOMPARE(selectorContent->property("textFormat").toInt(), 0);
         teardown();
     }
@@ -635,7 +635,7 @@ private Q_SLOTS:
         QVERIFY(invokeExport(QUrl::fromLocalFile(betaPath), true, &error));
         QCOMPARE(error, QString());
         const QString betaText = readFile(betaPath);
-        QVERIFY(betaText.contains(QStringLiteral(kHostileRoomName)));
+        QVERIFY(betaText.contains(QString::fromLatin1(kHostileRoomName)));
         QVERIFY(betaText.contains(QStringLiteral("beta one")));
         QVERIFY(!betaText.contains(
             QStringLiteral("reaches the start of the room's history")));
