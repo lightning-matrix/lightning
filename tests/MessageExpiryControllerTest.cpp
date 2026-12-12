@@ -24,15 +24,20 @@ QString storePath(const QTemporaryDir &dir)
     return dir.path() + QStringLiteral("/message-expiry.json");
 }
 
-TimelineEvent ownEvent(const QString &eventId)
+TimelineEvent eventFrom(const QString &sender, const QString &eventId)
 {
     TimelineEvent event;
     event.eventId = eventId;
     event.roomId = kRoom;
-    event.sender = kAccountA;
+    event.sender = sender;
     event.type = TimelineEvent::TextMessage;
     event.status = TimelineEvent::Sent;
     return event;
+}
+
+TimelineEvent ownEvent(const QString &eventId)
+{
+    return eventFrom(kAccountA, eventId);
 }
 
 TimelineEvent echoEvent(const QString &eventId)
@@ -569,6 +574,105 @@ private Q_SLOTS:
         QVERIFY(!controller.cancel(jobId));
         QVERIFY(!controller.lastError().isEmpty());
         QCOMPARE(client.requests.size(), 1);
+    }
+
+    void cancelAllPendingCancelsOnlyTheJobNotOnTheWire()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        ExpiryFakeClient client;
+        MessageExpiryController controller;
+        controller.setClient(&client);
+        controller.setNowForTest(kNow);
+        controller.setEnabled(true);
+        QVERIFY(controller.openFor(kAccountA, storePath(dir)));
+        client.setRowsForTest(kRoom, { ownEvent(kEvent1), ownEvent(kEvent2) });
+
+        controller.schedule(kRoom, { kEvent1, kEvent2 }, {}, kNow);
+        controller.runDueForTest();
+        QCOMPARE(client.requests.size(), 1);
+        QString inFlight;
+        QString waiting;
+        for (const QVariant &entry : controller.pending()) {
+            const QVariantMap job = entry.toMap();
+            const QString id = job.value(QStringLiteral("jobId")).toString();
+            if (job.value(QStringLiteral("state")).toString()
+                == QLatin1String("requesting")) {
+                inFlight = id;
+            } else {
+                waiting = id;
+            }
+        }
+        QVERIFY(!inFlight.isEmpty());
+        QVERIFY(!waiting.isEmpty());
+        QCOMPARE(controller.jobStateForTest(inFlight),
+                 ExpiryJob::State::Requesting);
+
+        QCOMPARE(controller.cancelAllPending(), 1);
+        QCOMPARE(controller.jobStateForTest(inFlight),
+                 ExpiryJob::State::Requesting);
+        QCOMPARE(controller.jobStateForTest(waiting),
+                 ExpiryJob::State::Cancelled);
+        QVERIFY(!controller.lastError().isEmpty());
+
+        client.deliver(1, true, QString());
+        QCOMPARE(controller.jobStateForTest(inFlight),
+                 ExpiryJob::State::Confirmed);
+        controller.runDueForTest();
+        QCOMPARE(client.requests.size(), 1);
+    }
+
+    void twoAccountsInTheSameRoomEachRedactOnlyTheirOwnMessage()
+    {
+        QTemporaryDir dirA;
+        QTemporaryDir dirB;
+        QVERIFY(dirA.isValid());
+        QVERIFY(dirB.isValid());
+        ExpiryFakeClient clientA;
+        clientA.setRowsForTest(kRoom, { ownEvent(kEvent1) });
+        ExpiryFakeClient clientB;
+        clientB.setUser(kAccountB);
+        clientB.setRowsForTest(kRoom, { eventFrom(kAccountB, kEvent2) });
+
+        MessageExpiryController accountA;
+        accountA.setClient(&clientA);
+        accountA.setNowForTest(kNow);
+        accountA.setEnabled(true);
+        QVERIFY(accountA.openFor(kAccountA, storePath(dirA)));
+        MessageExpiryController accountB;
+        accountB.setClient(&clientB);
+        accountB.setNowForTest(kNow);
+        accountB.setEnabled(true);
+        QVERIFY(accountB.openFor(kAccountB, storePath(dirB)));
+
+        QCOMPARE(accountA.schedule(kRoom, { kEvent1 }, {}, kNow)
+                     .value(QStringLiteral("status"))
+                     .toString(),
+                 QStringLiteral("ok"));
+        QCOMPARE(accountB.schedule(kRoom, { kEvent2 }, {}, kNow)
+                     .value(QStringLiteral("status"))
+                     .toString(),
+                 QStringLiteral("ok"));
+
+        accountA.runDueForTest();
+        accountB.runDueForTest();
+        QCOMPARE(clientA.requests.size(), 1);
+        QCOMPARE(clientA.requests.first().eventId, kEvent1);
+        QCOMPARE(clientB.requests.size(), 1);
+        QCOMPARE(clientB.requests.first().eventId, kEvent2);
+
+        const QString jobA = jobIdForEvent(accountA, kEvent1);
+        const QString jobB = jobIdForEvent(accountB, kEvent2);
+        clientA.deliver(1, true, QString());
+        QCOMPARE(accountA.jobStateForTest(jobA), ExpiryJob::State::Confirmed);
+        QCOMPARE(accountB.jobStateForTest(jobB), ExpiryJob::State::Requesting);
+        QCOMPARE(clientB.requests.size(), 1);
+
+        clientB.deliver(1, true, QString());
+        QCOMPARE(accountB.jobStateForTest(jobB), ExpiryJob::State::Confirmed);
+        QCOMPARE(accountA.jobStateForTest(jobA), ExpiryJob::State::Confirmed);
+        QCOMPARE(clientA.requests.size(), 1);
+        QCOMPARE(clientB.requests.size(), 1);
     }
 
     void featureOffKeepsJobsButStopsDispatch()

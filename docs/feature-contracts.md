@@ -2312,6 +2312,7 @@ advice) by `rust/src/profilefields.rs` and `ProfileFieldsManager`
 - People who already saw a message may keep copies. Downloaded files,
   notifications already shown, exports and server backups are outside the
   guarantee, and an unconfirmed server redaction is never shown as removed.
+  A "Save As" file is never deleted or rewritten by a scheduled removal.
 
 ### Media rows and the viewport band (2026-09-05)
 
