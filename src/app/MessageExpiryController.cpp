@@ -385,7 +385,28 @@ QVariantMap MessageExpiryController::schedule(const QString &roomId,
         eligible.append(job);
     }
 
-    const ScheduleBatchOutcome batch = m_store.scheduleBatch(eligible);
+    ScheduleBatchOutcome batch;
+    for (const ExpiryJob &job : eligible) {
+        switch (m_store.schedule(job)) {
+        case ScheduleResult::Ok:
+            ++batch.accepted;
+            break;
+        case ScheduleResult::Duplicate:
+            ++batch.duplicates;
+            break;
+        case ScheduleResult::Full:
+            ++batch.full;
+            break;
+        case ScheduleResult::Invalid:
+            ++batch.invalid;
+            break;
+        case ScheduleResult::PersistFailed:
+            batch.persistFailed = true;
+            break;
+        }
+        if (batch.persistFailed)
+            break;
+    }
     const int scheduled = batch.accepted;
     refused += batch.duplicates + batch.invalid + batch.full;
     result[QStringLiteral("scheduled")] = scheduled;
@@ -448,6 +469,7 @@ bool MessageExpiryController::retry(const QString &jobId)
     if (job.state != ExpiryJob::State::Failed
         && job.state != ExpiryJob::State::OutcomeUnknown)
         return false;
+    const quint64 settlingOp = job.requestOpId;
     job.state = ExpiryJob::State::Scheduled;
     job.attempts = 0;
     job.dueUtcMs = nowMs();
@@ -458,6 +480,11 @@ bool MessageExpiryController::retry(const QString &jobId)
         m_lastError = tr("The remove-later schedule could not be saved.");
         bump();
         return false;
+    }
+    if (m_settlingOp != 0 && m_settlingGeneration == m_generation
+        && settlingOp == m_settlingOp) {
+        m_settlingOp = 0;
+        m_settlingGeneration = 0;
     }
     m_dispatchBlocked = false;
     m_lastError.clear();

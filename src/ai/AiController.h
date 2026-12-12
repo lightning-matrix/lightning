@@ -290,6 +290,7 @@ private:
 
     struct DirectJob
     {
+        WorkOrigin origin = WorkOrigin::DeferrableWork;
         Capability capability = Capability::Transcription;
         JobSource source;
         QString engineId;
@@ -312,6 +313,7 @@ private:
     void removeDirectResultsFor(Capability capability);
     void removeDirectJobsForSource(const QString &roomId, const QString &eventId);
     void removeDirectResultsForSource(const QString &roomId, const QString &eventId);
+    void finishDirectJob(const JobResult &result, WorkOrigin origin);
     void insertDirectResult(quint64 jobId, const JobResult &result);
     void eraseDirectResult(quint64 jobId);
     void trimDirectResults();
