@@ -2120,19 +2120,6 @@ Rectangle {
                                     label: qsTr("Invited")
                                 }
                                 StatusChip {
-                                    objectName: "memberIdentityWarningChip"
-                                    visible: {
-                                        var _ = root.identityTick;
-                                        return app.roomInfo.roomId.length > 0
-                                            && app.identityChanges.warningKind(
-                                                   app.roomInfo.roomId,
-                                                   member.userId || "") !== "";
-                                    }
-                                    tone: "warning"
-                                    iconName: "warning"
-                                    label: qsTr("Identity warning")
-                                }
-                                StatusChip {
                                     visible: member.membership === "banned"
                                     tone: "danger"
                                     label: qsTr("Banned")

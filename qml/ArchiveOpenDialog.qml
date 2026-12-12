@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Dialogs
 import QtQuick.Layouts
 import MatrixClient
 
@@ -87,10 +86,13 @@ Dialog {
         }
     }
 
-    FileDialog {
+    NativeFileDialog {
         id: fileDialog
+        purpose: "archive"
+        currentFolder: typeof app !== "undefined" && app ? app.defaultFileDialogFolder() : ""
+        fileMode: "open"
         title: qsTr("Choose an encrypted archive")
-        fileMode: FileDialog.OpenFile
+        nameFilters: [ qsTr("Encrypted archive (*.age)"), qsTr("All files (*)") ]
         onAccepted: {
             const url = selectedFile.toString();
             pathField.text = url.indexOf("file://") === 0

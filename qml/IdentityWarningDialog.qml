@@ -268,6 +268,7 @@ Popup {
                         Layout.fillWidth: true
                         objectName: "identityWarningError"
                         visible: text.length > 0
+                        textFormat: Text.PlainText
                         text: root.errorTextFor(entry.userId)
                         color: AppTheme.stormDanger
                         font.pixelSize: AppTheme.textMeta

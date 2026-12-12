@@ -204,6 +204,7 @@ Window {
 
                 Label {
                     Layout.fillWidth: true
+                    textFormat: Text.PlainText
                     text: (displayName && displayName.length > 0 ? displayName : sender)
                     color: AppTheme.textSecondary
                     font.pixelSize: AppTheme.textBody
