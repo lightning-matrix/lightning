@@ -338,6 +338,8 @@ class AppController : public QObject
     // ended ("mismatch", "user", "timeout", or "").
     Q_PROPERTY(QString verificationRole READ verificationRole NOTIFY verificationStateChanged)
     Q_PROPERTY(QString verificationCancelReason READ verificationCancelReason NOTIFY verificationStateChanged)
+    Q_PROPERTY(QString verificationFailureCategory READ verificationFailureCategory NOTIFY verificationStateChanged)
+    Q_PROPERTY(QString verificationTerminalText READ verificationTerminalText NOTIFY verificationStateChanged)
     Q_PROPERTY(QVariantList verificationEmojis READ verificationEmojis NOTIFY verificationStateChanged)
     Q_PROPERTY(QVariantList verificationDecimals READ verificationDecimals NOTIFY verificationStateChanged)
 
@@ -1228,6 +1230,8 @@ public:
     QString verificationState() const { return m_verificationState; }
     QString verificationRole() const { return m_verificationRole; }
     QString verificationCancelReason() const { return m_verificationCancelReason; }
+    QString verificationFailureCategory() const { return m_verificationFailureCategory; }
+    QString verificationTerminalText() const;
     static QString sessionTrustStateFor(const QString &sdkVerificationState,
                                         bool ownIdentityAvailable,
                                         bool deviceCrossSigned);
@@ -2075,6 +2079,7 @@ private:
     quint64 m_verificationStartSerial = 0;
     quint64 m_verificationStartAttempt = 0;
     QString m_verificationCancelReason;
+    QString m_verificationFailureCategory;
     QString m_verificationState;
     QVariantList m_verificationEmojis;
     QVariantList m_verificationDecimals;
