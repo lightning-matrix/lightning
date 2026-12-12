@@ -806,6 +806,10 @@ static WRITERS: std::sync::Mutex<Option<std::collections::HashMap<u64, ArchiveWr
     std::sync::Mutex::new(None);
 static NEXT_WRITER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
+fn sync_or_io<S: FnOnce() -> io::Result<()>>(sync: S) -> Result<(), ArchiveWriteError> {
+    sync().map_err(ArchiveWriteError::Io)
+}
+
 fn writer_json(ok: bool, handle: u64, error: &str) -> *mut std::os::raw::c_char {
     let text = serde_json::json!({"ok": ok, "handle": handle, "error": error}).to_string();
     std::ffi::CString::new(text)
@@ -847,10 +851,61 @@ pub unsafe extern "C" fn mx_rust_archive_writer_begin(
         Ok(binding) => binding,
         Err(_) => return writer_json(false, 0, "invalid-archive"),
     };
-    let file = match std::fs::OpenOptions::new().write(true).create(true).truncate(true).open(&path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        match std::fs::symlink_metadata(&path) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink()
+                    || !meta.is_file()
+                    || meta.permissions().mode() & 0o777 != 0o600
+                {
+                    return writer_json(false, 0, "io");
+                }
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(_) => return writer_json(false, 0, "io"),
+        }
+    }
+    let mut open_options = std::fs::OpenOptions::new();
+    open_options.write(true).create(true).truncate(true);
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        open_options.custom_flags(0o400000); // O_NOFOLLOW
+    }
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "tvos",
+        target_os = "watchos",
+        target_os = "visionos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    ))]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        open_options.custom_flags(0x0100); // O_NOFOLLOW
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        open_options.mode(0o600);
+    }
+    let file = match open_options.open(&path) {
         Ok(file) => file,
         Err(_) => return writer_json(false, 0, "io"),
     };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        match file.metadata() {
+            Ok(meta) if meta.is_file() && meta.permissions().mode() & 0o777 == 0o600 => {}
+            _ => return writer_json(false, 0, "io"),
+        }
+    }
     let writer = ArchiveWriter::begin(
         SecretString::from(passphrase),
         &binding,
@@ -969,7 +1024,7 @@ pub unsafe extern "C" fn mx_rust_archive_writer_finish(
         return writer_json(false, handle, "invalid-archive");
     };
     match writer.finish(extra) {
-        Ok((file, _entries)) => match file.sync_all() {
+        Ok((file, _entries)) => match sync_or_io(|| file.sync_all()) {
             Ok(()) => writer_json(true, handle, ""),
             Err(_) => writer_json(false, handle, "io"),
         },
@@ -1656,5 +1711,87 @@ mod tests {
             assert_archive_open_fails(&tampered, "tamper");
         }
         assert!(decrypt_all(&ciphertext).is_ok());
+    }
+
+    #[test]
+    fn sync_failure_maps_to_io_error() {
+        let failed = sync_or_io(|| Err(io::Error::new(io::ErrorKind::Other, "disk full")));
+        assert!(matches!(failed, Err(ArchiveWriteError::Io(_))));
+        assert!(sync_or_io(|| Ok(())).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn writer_begin_refuses_symlink_staging_path() {
+        let n = OPEN_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "lightning-archive-symlink-{}-{n}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let sentinel = dir.join("sentinel.bin");
+        std::fs::write(&sentinel, b"prior-bytes").unwrap();
+        let staging = dir.join("staging.age");
+        std::os::unix::fs::symlink(&sentinel, &staging).unwrap();
+        let path_c = std::ffi::CString::new(staging.to_str().unwrap()).unwrap();
+        let pass_c = std::ffi::CString::new(PASS).unwrap();
+        let account_c = std::ffi::CString::new(ACCOUNT).unwrap();
+        let format_c = std::ffi::CString::new(String::from_utf8(format_json()).unwrap())
+            .unwrap();
+        let raw = unsafe {
+            mx_rust_archive_writer_begin(
+                path_c.as_ptr(),
+                pass_c.as_ptr(),
+                account_c.as_ptr(),
+                format_c.as_ptr(),
+            )
+        };
+        let text = unsafe { std::ffi::CStr::from_ptr(raw) }.to_string_lossy().into_owned();
+        unsafe { crate::mx_rust_free_cstring(raw) };
+        let begun: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(begun["ok"], false, "symlink staging must be refused: {begun}");
+        assert_eq!(std::fs::read(&sentinel).unwrap(), b"prior-bytes");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn writer_begin_accepts_private_staging_file() {
+        use std::os::unix::fs::OpenOptionsExt;
+        let n = OPEN_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "lightning-archive-private-{}-{n}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let staging = dir.join("staging.age");
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&staging)
+            .unwrap();
+        let path_c = std::ffi::CString::new(staging.to_str().unwrap()).unwrap();
+        let pass_c = std::ffi::CString::new(PASS).unwrap();
+        let account_c = std::ffi::CString::new(ACCOUNT).unwrap();
+        let format_c = std::ffi::CString::new(String::from_utf8(format_json()).unwrap())
+            .unwrap();
+        let raw = unsafe {
+            mx_rust_archive_writer_begin(
+                path_c.as_ptr(),
+                pass_c.as_ptr(),
+                account_c.as_ptr(),
+                format_c.as_ptr(),
+            )
+        };
+        let text = unsafe { std::ffi::CStr::from_ptr(raw) }.to_string_lossy().into_owned();
+        unsafe { crate::mx_rust_free_cstring(raw) };
+        let begun: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(begun["ok"], true, "private staging must be accepted: {begun}");
+        let handle = begun["handle"].as_u64().unwrap();
+        unsafe { mx_rust_archive_writer_abort(handle) };
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
