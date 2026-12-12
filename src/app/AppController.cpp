@@ -3228,8 +3228,10 @@ true, ringSeconds, acceptOffered,
             m_resourcePolicy->prefetchAllowed());
         const auto permits = m_resourcePolicy->workPermits();
         m_mediaBridge->setWorkPermits(permits);
-        m_composer->attachments()->setWorkPermits(permits);
-        m_thread->attachments()->setWorkPermits(permits);
+        for (ConversationPane *pane : m_panes->panes()) {
+            pane->composer()->attachments()->setWorkPermits(permits);
+            pane->thread()->attachments()->setWorkPermits(permits);
+        }
     };
     connect(m_resourcePolicy.get(), &lightning::ResourcePolicy::changed,
             this, applyResourcePolicy);
@@ -4866,6 +4868,11 @@ ConversationPane *AppController::createExtraPane(const QString &paneId)
 {
     auto *pane = new ConversationPane(this);
     pane->setPaneId(paneId);
+    if (m_resourcePolicy) {
+        const auto permits = m_resourcePolicy->workPermits();
+        pane->composer()->attachments()->setWorkPermits(permits);
+        pane->thread()->attachments()->setWorkPermits(permits);
+    }
     wireExtraPane(pane);
     wireAiPane(pane);
     return pane;
