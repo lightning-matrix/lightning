@@ -217,6 +217,8 @@ struct RustClient {
     /// A `std` mutex, not tokio's: every hold is a short synchronous query and
     /// must never span an `.await`.
     search_index: Arc<Mutex<Option<localsearch::SearchIndex>>>,
+    /// Delivered by `mx_rust_set_search_store_key` before the first search.
+    search_access: Mutex<localsearch::SearchAccess>,
     index_shutdown: Arc<AtomicBool>,
     index_all: Arc<indexall::Control>,
     /// Index-all job identity and the control requests that act on it.
@@ -357,6 +359,7 @@ impl RustClient {
             bridge_id: recovery::next_bridge_id(),
             recovery_operations: opoutcome::Ledger::new(opoutcome::DEFAULT_CAPACITY),
             search_index: Arc::new(Mutex::new(None)),
+            search_access: Mutex::new(localsearch::SearchAccess::default()),
             index_shutdown: Arc::new(AtomicBool::new(false)),
             index_all,
             index_jobs: Arc::new(Mutex::new(search::IndexJobs::new())),
@@ -11377,7 +11380,13 @@ fn ensure_search_index(bridge: &RustClient) -> Result<(), String> {
     }
     std::fs::create_dir_all(&bridge.store_path)
         .map_err(|e| format!("cannot create the store directory: {e}"))?;
-    let index = localsearch::SearchIndex::open_in(&bridge.store_path)?;
+    let index = {
+        let access = bridge
+            .search_access
+            .lock()
+            .map_err(|_| "search index access unavailable".to_owned())?;
+        localsearch::SearchIndex::open_with(&bridge.store_path, &access)?
+    };
     restrict_store_permissions(&bridge.store_path);
     if let Ok(mut guard) = bridge.search_index.lock() {
         *guard = Some(index);
@@ -11541,17 +11550,18 @@ pub unsafe extern "C" fn mx_rust_search_index_stats(
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
         ensure_search_index(bridge)?;
-        let stats = {
+        let (stats, protected, rebuilt) = {
             let guard = bridge.search_index.lock()
                 .map_err(|_| "search index unavailable".to_owned())?;
-            guard.as_ref()
-                .ok_or_else(|| "search index unavailable".to_owned())?
-                .stats()?
+            let index = guard.as_ref()
+                .ok_or_else(|| "search index unavailable".to_owned())?;
+            (index.stats()?, index.protected(), index.rebuilt())
         };
         let guard = admit_correlated_read(bridge, opoutcome::Family::Search, op_id)?;
         enqueue_terminal_routed(&bridge.command_events, None, None, json!({
             "type": "search_index_stats", "op_id": op_id,
             "messages": stats.messages, "rooms": stats.rooms,
+            "protected": protected, "rebuilt": rebuilt,
         }));
         drop(guard);
         Ok(String::new())
@@ -14590,6 +14600,51 @@ pub unsafe extern "C" fn mx_rust_set_store_key(
             Some(bytes)
         };
         mediastore::set_protection_key(ptr as usize, &bridge.store_path, kind, key);
+        Ok(String::new())
+    })
+}
+
+/// The search index's key and protection state for this handle, delivered
+/// before the first search. `state`: 0 unprotected (plaintext index), 1 keyed
+/// (`key_len` 32; anything else stays locked), 2 locked (a protected account
+/// whose key is unavailable). A locked or wrongly keyed index is never
+/// replaced with plaintext and no authoritative store is touched. SENSITIVE:
+/// the caller scrubs the key; this never logs it.
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_set_search_store_key(
+    ptr: *mut c_void,
+    key: *const u8,
+    key_len: u64,
+    state: c_int,
+) -> *mut c_char {
+    ffi_string(|| {
+        let bridge = unsafe { bridge(ptr)? };
+        if bridge
+            .search_index
+            .lock()
+            .map(|guard| guard.is_some())
+            .unwrap_or(true)
+        {
+            return Err("the search index is already open".to_owned());
+        }
+        let (access, invalid_key) = match state {
+            0 => (localsearch::SearchAccess::Plain, false),
+            1 if !key.is_null() && key_len == 32 => {
+                let mut bytes = [0u8; 32];
+                unsafe { std::ptr::copy_nonoverlapping(key, bytes.as_mut_ptr(), 32) };
+                (localsearch::SearchAccess::Keyed(localsearch::SearchKey(bytes)), false)
+            }
+            1 => (localsearch::SearchAccess::Locked, true),
+            2 => (localsearch::SearchAccess::Locked, false),
+            _ => return Err("unknown search key state".to_owned()),
+        };
+        *bridge
+            .search_access
+            .lock()
+            .map_err(|_| "search index access unavailable".to_owned())? = access;
+        if invalid_key {
+            return Err("the search key was not 32 bytes; search is locked".to_owned());
+        }
         Ok(String::new())
     })
 }

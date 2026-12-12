@@ -64,6 +64,10 @@
 #include <algorithm>
 #include <limits>
 
+void applySearchStoreKeyFor(void *handle, const QString &slug,
+                            SettingsManager *settings,
+                            const QString &storePathOverride);
+
 Q_LOGGING_CATEGORY(lcRust, "matrix.rust")
 Q_LOGGING_CATEGORY(lcRustSfu, "lightning.calls.group")
 Q_LOGGING_CATEGORY(lcTokenTrace, "lightning.auth.tokentrace")
@@ -756,6 +760,7 @@ bool RustSdkMatrixClient::ensureRustHandleForStorePath(const QString &storePath,
 
     applyStoreProtection(slug);
     applyMediaStoreKey(slug);
+    applySearchStoreKeyFor(m_rustHandle, slug, m_settings, m_storePathOverride);
     if (!applyNetworkRoute(slug)) {
         mx_rust_destroy(m_rustHandle);
         m_rustHandle = nullptr;
@@ -896,6 +901,57 @@ void RustSdkMatrixClient::applyStoreProtection(const QString &slug)
     qCInfo(lcRust) << "store protection" << "slug=" << slug << "plan=" << plan
                    << "requested=" << requested
                    << "keys=" << delivered.join(QLatin1Char(','));
+}
+
+void applySearchStoreKeyFor(void *handle, const QString &slug,
+                            SettingsManager *settings, const QString &storePathOverride)
+{
+    namespace stk = matrix::store_key;
+    if (!handle)
+        return;
+    const QString owner = (storePathOverride.isEmpty() && settings)
+        ? settings->accountOwningStoreSlug(slug)
+        : QString();
+    SecretStore *store = settings ? settings->secretStore() : nullptr;
+    const stk::AccountBinding account{ slug, owner };
+    stk::Resolution search;
+    unsigned int state = 0;
+    if (account.isBound())
+        search = stk::read(store, account, stk::StoreKeyKind::Search);
+    if (search.state == stk::ResolutionState::Present) {
+        state = 1;
+    } else if (search.state != stk::ResolutionState::AbsentConfirmed) {
+        // A failed or locked read is not proof that this account is
+        // unprotected. If another store key exists, search is protected too.
+        const stk::StoreKeyKind others[] = {
+            stk::StoreKeyKind::State,
+            stk::StoreKeyKind::EventCache,
+            stk::StoreKeyKind::Crypto,
+        };
+        for (const stk::StoreKeyKind kind : others) {
+            stk::Resolution other = stk::read(store, account, kind);
+            const bool present = other.state == stk::ResolutionState::Present;
+            other.key.fill('\0');
+            other.key.clear();
+            if (present) {
+                state = 2;
+                break;
+            }
+        }
+    }
+    const auto *bytes = search.key.isEmpty()
+        ? nullptr
+        : reinterpret_cast<const unsigned char *>(search.key.constData());
+    const QString result = takeRustString(mx_rust_set_search_store_key(
+        handle, bytes,
+        static_cast<unsigned long long>(search.key.size()), state));
+    search.key.fill('\0');
+    search.key.clear();
+    if (!result.isEmpty())
+        qCWarning(lcRust) << "search store key refused" << result;
+    else
+        qCInfo(lcRust) << "search store key" << "slug=" << slug
+                       << "state=" << state;
 }
 
 void RustSdkMatrixClient::applyMediaStoreKey(const QString &slug)
@@ -1403,6 +1459,7 @@ bool RustSdkMatrixClient::adoptLiveSession(
     m_handleGeneration = m_lifecycle.beginSession();
     retireOperationLifecycle(previousGeneration);
     applyMediaStoreKey(ticket.slug);
+    applySearchStoreKeyFor(m_rustHandle, ticket.slug, m_settings, m_storePathOverride);
     ensurePollTimer();
 
     const bool routed = m_settings && m_settings->networkRouteConfigured(ticket.userId);
