@@ -8470,21 +8470,13 @@ QString AppController::exportArchiveRoomText(const QUrl &fileUrl,
     if (!fileUrl.isValid() || !fileUrl.isLocalFile())
         return tr("Choose a file on this computer.");
 
-    const QString activeSearch = m_archiveModel->searchQuery();
-    m_archiveModel->clearSearch();
-    while (m_archiveModel->canFetchMore({})) {
-        const int before = m_archiveModel->rowCount();
-        m_archiveModel->fetchNextPage();
-        if (m_archiveModel->rowCount() == before)
-            break;
-    }
+    const qint64 roomOrdinal = m_archiveModel->currentRoom();
 
     QString roomName;
     QString roomId;
     for (const QVariant &room : m_archiveModel->rooms()) {
         const QVariantMap map = room.toMap();
-        if (map.value(QStringLiteral("ordinal")).toLongLong()
-            == m_archiveModel->currentRoom()) {
+        if (map.value(QStringLiteral("ordinal")).toLongLong() == roomOrdinal) {
             roomName = map.value(QStringLiteral("name")).toString();
             roomId = map.value(QStringLiteral("room_id")).toString();
             break;
@@ -8493,36 +8485,47 @@ QString AppController::exportArchiveRoomText(const QUrl &fileUrl,
 
     QList<TimelineEvent> events;
     int undecryptableCount = 0;
-    for (int i = 0; i < m_archiveModel->rowCount(); ++i) {
-        const QModelIndex index = m_archiveModel->index(i);
-        TimelineEvent event;
-        event.eventId =
-            m_archiveModel->data(index, ArchiveModel::EventIdRole).toString();
-        event.roomId = roomId;
-        event.sender =
-            m_archiveModel->data(index, ArchiveModel::SenderRole).toString();
-        event.senderDisplayName =
-            m_archiveModel->data(index, ArchiveModel::DisplayNameRole)
-                .toString();
-        const qint64 timestampMs =
-            m_archiveModel->data(index, ArchiveModel::TimestampRole)
-                .toLongLong();
-        if (timestampMs > 0)
-            event.timestamp =
-                QDateTime::fromMSecsSinceEpoch(timestampMs, Qt::UTC);
-        event.body =
-            m_archiveModel->data(index, ArchiveModel::BodyRole).toString();
-        event.redacted =
-            m_archiveModel->data(index, ArchiveModel::RedactedRole).toBool();
-        event.undecryptable =
-            m_archiveModel->data(index, ArchiveModel::UndecryptableRole)
-                .toBool();
-        if (event.undecryptable)
-            ++undecryptableCount;
-        events.append(event);
+    bool exhausted = false;
+    constexpr qint64 kExportPageSize = 200;
+    qint64 offset = 0;
+    while (true) {
+        const QVariantList rows =
+            m_archiveModel->roomPage(roomOrdinal, offset, kExportPageSize);
+        if (rows.isEmpty()) {
+            exhausted = true;
+            break;
+        }
+        for (const QVariant &value : rows) {
+            const QVariantMap row = value.toMap();
+            TimelineEvent event;
+            event.eventId = row.value(QStringLiteral("event_id")).toString();
+            event.roomId = roomId;
+            event.sender = row.value(QStringLiteral("sender")).toString();
+            event.senderDisplayName =
+                row.value(QStringLiteral("display_name")).toString();
+            const qint64 timestampMs =
+                row.value(QStringLiteral("timestamp")).toLongLong();
+            if (timestampMs > 0)
+                event.timestamp =
+                    QDateTime::fromMSecsSinceEpoch(timestampMs, Qt::UTC);
+            event.body = row.value(QStringLiteral("body")).toString();
+            event.redacted =
+                row.value(QStringLiteral("redacted")).toBool();
+            event.undecryptable =
+                row.value(QStringLiteral("undecryptable")).toBool();
+            if (event.undecryptable)
+                ++undecryptableCount;
+            events.append(event);
+        }
+        offset += rows.size();
+        if (rows.size() < kExportPageSize) {
+            exhausted = true;
+            break;
+        }
     }
-    if (!activeSearch.isEmpty())
-        m_archiveModel->search(activeSearch);
+    const QVariantMap coverage = m_archiveModel->roomCoverage(roomOrdinal);
+    const bool complete = exhausted
+        && coverage.value(QStringLiteral("complete")).toBool();
 
     roomexport::Options options;
     options.roomName = roomName;
@@ -8532,8 +8535,8 @@ QString AppController::exportArchiveRoomText(const QUrl &fileUrl,
     options.scope = QStringLiteral("archive-room");
     options.rangeDescription =
         QStringLiteral("all archived messages in this room");
-    options.termination = QStringLiteral("start");
-    options.reachesStartOfRoom = true;
+    options.termination = complete ? QStringLiteral("start") : QString();
+    options.reachesStartOfRoom = complete;
     options.undecryptableCount = undecryptableCount;
     const QString text = roomexport::renderPlainText(events, options);
 
@@ -8546,7 +8549,8 @@ QString AppController::exportArchiveRoomText(const QUrl &fileUrl,
         && !file.setPermissions(QFileDevice::ReadOwner
                                 | QFileDevice::WriteOwner))
         return tr("Could not write that file.");
-    if (file.write(text.toUtf8()) < 0 || !file.commit())
+    const QByteArray encoded = text.toUtf8();
+    if (file.write(encoded) != encoded.size() || !file.commit())
         return tr("Could not write that file.");
     return {};
 }

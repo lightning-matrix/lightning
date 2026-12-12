@@ -3,7 +3,9 @@
 #include <atomic>
 
 #include <QElapsedTimer>
+#include <QFile>
 #include <QMutex>
+#include <QTemporaryDir>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -78,12 +80,19 @@ void settle(int ms = 250)
         QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
 }
 
-QVariantMap row(qint64 seq, const QString &body, qint64 mediaOrdinal = -1, bool redacted = false)
+const char *const kHostileDisplayName =
+    "<a href=\"https://example.invalid\"><img src=\"https://example.invalid/x\">name</a>";
+const char *const kHostileGap = "server-expired <b>gap</b>";
+const char *const kHostileRoomName =
+    "<b>Beta</b> &amp; <img src=x onerror=alert(1)>";
+
+QVariantMap row(qint64 seq, const QString &body, qint64 mediaOrdinal = -1,
+                bool redacted = false, const QString &displayName = QStringLiteral("Ann"))
 {
     return {
         { QStringLiteral("event_id"), QStringLiteral("$ev%1").arg(seq) },
         { QStringLiteral("sender"), QStringLiteral("@ann:x") },
-        { QStringLiteral("display_name"), QStringLiteral("Ann") },
+        { QStringLiteral("display_name"), displayName },
         { QStringLiteral("timestamp"), seq },
         { QStringLiteral("body"), body },
         { QStringLiteral("media_ordinal"), mediaOrdinal },
@@ -110,11 +119,11 @@ public:
                         {QStringLiteral("coverage"), QVariantMap{{QStringLiteral("complete"), true}}}},
             QVariantMap{{QStringLiteral("ordinal"), 1},
                         {QStringLiteral("room_id"), QStringLiteral("!b:x")},
-                        {QStringLiteral("name"), QStringLiteral("Beta")},
+                        {QStringLiteral("name"), QString::fromLatin1(kHostileRoomName)},
                         {QStringLiteral("message_count"), 2},
                         {QStringLiteral("coverage"),
                          QVariantMap{{QStringLiteral("complete"), false},
-                                     {QStringLiteral("gap"), QStringLiteral("server-expired")}}}} ,
+                                     {QStringLiteral("gap"), QString::fromLatin1(kHostileGap)}}}} ,
         };
     }
     QVariantMap coverage() override { return {}; }
@@ -123,7 +132,8 @@ public:
         ++pageCalls;
         const QVariantList all = roomOrdinal == 0
             ? QVariantList{
-                  row(0, QStringLiteral("<b>hostile</b> &amp; <img src=x onerror=alert(1)>")),
+                  row(0, QStringLiteral("<b>hostile</b> &amp; <img src=x onerror=alert(1)>"),
+                      -1, false, QString::fromLatin1(kHostileDisplayName)),
                   row(1, QStringLiteral("see https://example.org/page for details")),
                   row(2, QStringLiteral("picture attached"), 0),
                   row(3, QStringLiteral("vector attached"), 1),
@@ -274,6 +284,11 @@ private Q_SLOTS:
         QCOMPARE(body->property("text").toString(),
                  QStringLiteral("<b>hostile</b> &amp; <img src=x onerror=alert(1)>"));
         QCOMPARE(body->property("textFormat").toInt(), 0);
+        QQuickItem *author = find(QStringLiteral("archiveAuthor"));
+        QVERIFY(author);
+        QCOMPARE(author->property("text").toString(),
+                 QString::fromLatin1(kHostileDisplayName));
+        QCOMPARE(author->property("textFormat").toInt(), 0);
         QVERIFY(!anyNameContains(viewer->contentItem(), QStringLiteral("composer")));
         QVERIFY(!anyNameContains(viewer->contentItem(), QStringLiteral("send")));
         QVERIFY(!anyNameContains(viewer->contentItem(), QStringLiteral("react")));
@@ -332,7 +347,10 @@ private Q_SLOTS:
         QVERIFY(banner);
         const QString text = banner->property("text").toString();
         QVERIFY(text.contains(QStringLiteral("partial")));
-        QVERIFY(text.contains(QStringLiteral("server-expired")));
+        QCOMPARE(text,
+                 QStringLiteral("Coverage is partial for this room: ")
+                     + QString::fromLatin1(kHostileGap));
+        QCOMPARE(banner->property("textFormat").toInt(), 0);
         QQuickItem *missing = find(QStringLiteral("archiveMediaMissing"));
         QVERIFY(missing);
         QCOMPARE(missing->property("visible").toBool(), true);
@@ -423,6 +441,12 @@ private Q_SLOTS:
         QVERIFY(banner->property("text")
                     .toString()
                     .contains(QStringLiteral("partial")));
+        QQuickItem *selectorContent =
+            selector->property("contentItem").value<QQuickItem *>();
+        QVERIFY(selectorContent);
+        QCOMPARE(selectorContent->property("text").toString(),
+                 QString::fromLatin1(kHostileRoomName));
+        QCOMPARE(selectorContent->property("textFormat").toInt(), 0);
         teardown();
     }
 
@@ -551,11 +575,76 @@ private Q_SLOTS:
         QTRY_VERIFY(app->archiveOpen()->opened());
         QTRY_VERIFY(lastOpenPath()
                     == QStringLiteral("/fixture/second.age"));
+        settle();
         QQuickItem *field = find(QStringLiteral("archiveFindField"));
         QVERIFY(field);
-        field->forceActiveFocus();
-        settle(50);
-        QVERIFY(field->hasActiveFocus());
+        QTRY_VERIFY(viewer->activeFocusItem() == field
+                    || viewer->property("active").toBool());
+        teardown();
+    }
+
+    void archiveExportRefusesAndSucceeds()
+    {
+        setup();
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto invokeExport = [&](const QUrl &url, bool allow,
+                                      QString *error) {
+            return QMetaObject::invokeMethod(
+                app.get(), "exportArchiveRoomText",
+                Q_RETURN_ARG(QString, *error), Q_ARG(QUrl, url),
+                Q_ARG(bool, allow));
+        };
+        const auto readFile = [&](const QString &path) {
+            QFile file(path);
+            if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+                return QString();
+            return QString::fromUtf8(file.readAll());
+        };
+        QString error;
+        const QString alphaPath = dir.path() + QStringLiteral("/alpha.txt");
+        QVERIFY(invokeExport(QUrl::fromLocalFile(alphaPath), false, &error));
+        QVERIFY(!error.isEmpty());
+        QVERIFY(!QFile::exists(alphaPath));
+        QVERIFY(invokeExport(QUrl(), true, &error));
+        QVERIFY(!error.isEmpty());
+        QVERIFY(invokeExport(QUrl(QStringLiteral("https://example.org/x.txt")),
+                             true, &error));
+        QVERIFY(!error.isEmpty());
+
+        app->archiveModel()->search(QStringLiteral("hostile"));
+        settle();
+        QCOMPARE(app->archiveModel()->rowCount(), 1);
+        QVERIFY(invokeExport(QUrl::fromLocalFile(alphaPath), true, &error));
+        QCOMPARE(error, QString());
+        QVERIFY(QFile::exists(alphaPath));
+        const QString alphaText = readFile(alphaPath);
+        QVERIFY(alphaText.contains(QStringLiteral("Alpha")));
+        QVERIFY(alphaText.contains(
+            QStringLiteral("<b>hostile</b> &amp; <img src=x onerror=alert(1)>")));
+        QVERIFY(alphaText.contains(QStringLiteral("[message deleted]")));
+        QVERIFY(alphaText.contains(
+            QStringLiteral("reaches the start of the room's history")));
+        QCOMPARE(app->archiveModel()->searchQuery(),
+                 QStringLiteral("hostile"));
+        QCOMPARE(app->archiveModel()->rowCount(), 1);
+
+        app->archiveModel()->selectRoom(1);
+        settle();
+        const QString betaPath = dir.path() + QStringLiteral("/beta.txt");
+        QVERIFY(invokeExport(QUrl::fromLocalFile(betaPath), true, &error));
+        QCOMPARE(error, QString());
+        const QString betaText = readFile(betaPath);
+        QVERIFY(betaText.contains(QString::fromLatin1(kHostileRoomName)));
+        QVERIFY(betaText.contains(QStringLiteral("beta one")));
+        QVERIFY(!betaText.contains(
+            QStringLiteral("reaches the start of the room's history")));
+
+        app->archiveOpen()->closeArchive();
+        const QString closedPath = dir.path() + QStringLiteral("/closed.txt");
+        QVERIFY(invokeExport(QUrl::fromLocalFile(closedPath), true, &error));
+        QVERIFY(!error.isEmpty());
+        QVERIFY(!QFile::exists(closedPath));
         teardown();
     }
 
