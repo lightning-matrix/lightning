@@ -3001,7 +3001,10 @@ mod tests {
                 let mut j = fingerprint_journal(Phase::Verified);
                 j.apply("op-1", Event::Activated).unwrap();
                 write_journal(&root, &j).unwrap();
-                let _ = switch_marker(&root, &j, &report, &BTreeMap::new(), Some(&[0x73; 32]));
+                assert_eq!(
+                    switch_marker(&root, &j, &report, &BTreeMap::new(), Some(&[0x73; 32])),
+                    Err(Refuse::MissingKeyRecord)
+                );
             }
             "copied-generation" => {
                 let mut keys = BTreeMap::new();
