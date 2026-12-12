@@ -3028,6 +3028,7 @@ mod tests {
         let mut keys = BTreeMap::new();
         keys.insert(StoreKind::State, [0x71; 32]);
         keys.insert(StoreKind::Crypto, [0x72; 32]);
+        keys.insert(StoreKind::EventCache, [0x74; 32]);
         let cases: &[(&str, Phase, bool)] = &[
             ("planned", Phase::Planned, false),
             ("copied", Phase::Copied, false),
