@@ -49,6 +49,7 @@ TestCase {
         signal playableMediaReady(string cacheKey)
         signal mediaFetchFailed(string cacheKey, string category)
         signal saveFinished(bool ok, string message, string mediaKey)
+        signal eventMediaInvalidated(string roomId, string eventId)
         property bool holdFetch: false
         property bool brokenSource: false
         function playableSource(key) {
@@ -429,6 +430,19 @@ TestCase {
         tryVerify(function() { return p2.position >= 4100 }, 5000,
                   "the new card started at " + p2.position
                   + " instead of resuming at 4.2 s")
+    }
+
+    function test_aRedactedEventResetsOnlyThatCardsPlayback() {
+        var card = loadedCard({ width: 480, height: 270, y: 300 })
+        var player = playerOf(card)
+        player.pause()
+        bridge.eventMediaInvalidated("!room", "$other")
+        verify(player.source.toString() !== "",
+               "another event's redaction stopped this card")
+        bridge.eventMediaInvalidated("!room", "$video")
+        tryVerify(function() { return player.source.toString() === "" },
+                  1000, "the redacted video kept its source")
+        compare(card.sourceKey, "")
     }
 
     function test_aReusedCardRemembersUnderTheVideoItPlayed() {

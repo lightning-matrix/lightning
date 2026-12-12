@@ -214,11 +214,14 @@ struct RustClient {
     /// The local message index (SQLite FTS5), opened lazily inside the
     /// account's store directory so it is deleted with the account.
     ///
-    /// A `std` mutex, not tokio's: every hold is a short synchronous query and
-    /// must never span an `.await`.
+    /// A `std` mutex, never held across an `.await`. The search-open gate
+    /// prevents GUI callers from waiting on the worker during conversion.
     search_index: Arc<Mutex<Option<localsearch::SearchIndex>>>,
     /// Delivered by `mx_rust_set_search_store_key` before the first search.
-    search_access: Mutex<localsearch::SearchAccess>,
+    search_access: Arc<Mutex<localsearch::SearchAccess>>,
+    search_open: Arc<Mutex<SearchOpenState>>,
+    #[cfg(test)]
+    search_rebuild_barrier: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
     index_shutdown: Arc<AtomicBool>,
     index_all: Arc<indexall::Control>,
     /// Index-all job identity and the control requests that act on it.
@@ -359,7 +362,10 @@ impl RustClient {
             bridge_id: recovery::next_bridge_id(),
             recovery_operations: opoutcome::Ledger::new(opoutcome::DEFAULT_CAPACITY),
             search_index: Arc::new(Mutex::new(None)),
-            search_access: Mutex::new(localsearch::SearchAccess::default()),
+            search_access: Arc::new(Mutex::new(localsearch::SearchAccess::default())),
+            search_open: Arc::new(Mutex::new(SearchOpenState::default())),
+            #[cfg(test)]
+            search_rebuild_barrier: Mutex::new(None),
             index_shutdown: Arc::new(AtomicBool::new(false)),
             index_all,
             index_jobs: Arc::new(Mutex::new(search::IndexJobs::new())),
@@ -610,6 +616,13 @@ impl RustClient {
             bg.set_aggregator(None);
         }
         self.index_shutdown.store(true, Ordering::Relaxed);
+        // A rebuild can own SQLite files outside the Tokio runtime. Join it
+        // before closing the index or allowing retirement to release the store.
+        let worker = self.search_open.lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()).job.take();
+        if let Some(worker) = worker {
+            let _ = worker.thread.join();
+        }
         if let Ok(mut guard) = self.search_index.lock() {
             *guard = None;
         }
@@ -2506,6 +2519,7 @@ pub unsafe extern "C" fn mx_rust_start_sync(ptr: *mut c_void) {
         let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
         let sync_client = client.clone();
         let sync_search_index = Arc::clone(&bridge.search_index);
+        let sync_search_open = Arc::clone(&bridge.search_open);
         let sync_index_all = Arc::clone(&bridge.index_all);
         let sync_index_shutdown = Arc::clone(&bridge.index_shutdown);
         let sync_notify = Arc::clone(&bridge.sync_notify);
@@ -2526,7 +2540,7 @@ pub unsafe extern "C" fn mx_rust_start_sync(ptr: *mut c_void) {
                 );
                 tokio::select! {
                     _ = switchtrace::sync_scope(switch_trace_started, run_authoritative_sync(
-                        sync_client, events, sync_search_index, sync_index_all,
+                        sync_client, events, sync_search_index, sync_search_open, sync_index_all,
                         sync_index_shutdown, sync_mode, room_list_slot,
                         entries_slot, active_subscription, sync_timelines,
                         sync_media_capable, sync_rtc_call, sync_verification_live,
@@ -11394,32 +11408,265 @@ pub unsafe extern "C" fn mx_rust_room_bridges(
     })
 }
 
+#[derive(Clone)]
+enum SearchOpenStatus {
+    Opening,
+    Rebuilding,
+    Complete(Result<(), String>),
+}
+
+struct SearchOpenJob {
+    lifecycle: u64,
+    status: tokio::sync::watch::Receiver<SearchOpenStatus>,
+    thread: std::thread::JoinHandle<()>,
+}
+
+#[derive(Default)]
+struct SearchOpenState {
+    job: Option<SearchOpenJob>,
+    forgets: Vec<SearchForget>,
+}
+
+impl SearchOpenState {
+    fn running(&self) -> bool {
+        self.job.as_ref().is_some_and(|job|
+            !matches!(&*job.status.borrow(), SearchOpenStatus::Complete(_)))
+    }
+}
+
+enum SearchForget {
+    Event(String),
+    Room(String),
+}
+
+impl SearchForget {
+    fn apply(&self, index: &localsearch::SearchIndex) -> Result<Vec<String>, String> {
+        match self {
+            Self::Event(id) => index.remove_event(id),
+            Self::Room(id) => index.remove_room(id).map(|_| Vec::new()),
+        }
+    }
+}
+
+fn open_search_index(
+    store_path: &Path, access: &localsearch::SearchAccess, source_available: bool,
+    rebuilding: Option<&dyn Fn()>, stopped: &dyn Fn() -> bool,
+) -> Result<localsearch::SearchIndex, String> {
+    if store_path.as_os_str().is_empty() {
+        return Err("no store path for this session".to_owned());
+    }
+    std::fs::create_dir_all(store_path)
+        .map_err(|e| format!("cannot create the store directory: {e}"))?;
+    if matches!(access, localsearch::SearchAccess::Plain) {
+        let marker = store_path.join(storecrypt::MARKER_FILE);
+        let recorded = match std::fs::symlink_metadata(marker) {
+            Ok(_) => true,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+            Err(_) => true,
+        };
+        let plan = mediastore::protection_plan(store_path);
+        if plan == "fresh" || (recorded && plan != "existing") {
+            return Err("the search index is locked: its key is unavailable".to_owned());
+        }
+    }
+    let opened = localsearch::SearchIndex::open_with_control(
+        store_path, access, source_available, rebuilding, stopped)?;
+    restrict_store_permissions(store_path);
+    Ok(opened)
+}
+
 fn ensure_search_index(bridge: &RustClient) -> Result<(), String> {
+    let state = bridge.search_open.lock()
+        .map_err(|_| "search index unavailable".to_owned())?;
     if bridge.index_shutdown.load(Ordering::Relaxed) {
         return Err("the local index is closed for this session".to_owned());
     }
-    if let Ok(guard) = bridge.search_index.lock() {
-        if guard.is_some() {
-            return Ok(());
-        }
+    if state.running() || !state.forgets.is_empty() {
+        return Err("the search index needs an encrypted rebuild".to_owned());
     }
-    if bridge.store_path.as_os_str().is_empty() {
-        return Err("no store path for this session".to_owned());
-    }
-    std::fs::create_dir_all(&bridge.store_path)
-        .map_err(|e| format!("cannot create the store directory: {e}"))?;
-    let index = {
-        let access = bridge
-            .search_access
-            .lock()
+    let source_available = bridge.client.lock().map(|client| client.is_some()).unwrap_or(false);
+    let mut index = bridge.search_index.lock()
+        .map_err(|_| "search index unavailable".to_owned())?;
+    if index.is_none() {
+        let access = bridge.search_access.lock()
             .map_err(|_| "search index access unavailable".to_owned())?;
-        localsearch::SearchIndex::open_with(&bridge.store_path, &access)?
-    };
-    restrict_store_permissions(&bridge.store_path);
-    if let Ok(mut guard) = bridge.search_index.lock() {
-        *guard = Some(index);
+        // Synchronous FFI callers must never start a plaintext conversion.
+        *index = Some(open_search_index(&bridge.store_path, &access, source_available,
+            None, &|| bridge.index_shutdown.load(Ordering::Relaxed))?);
     }
     Ok(())
+}
+
+fn request_search_open(bridge: &RustClient, lifecycle: u64)
+    -> Result<tokio::sync::watch::Receiver<SearchOpenStatus>, String> {
+    let mut state = bridge.search_open.lock()
+        .map_err(|_| "search index unavailable".to_owned())?;
+    if bridge.index_shutdown.load(Ordering::Relaxed) {
+        return Err("the local index is closed for this session".to_owned());
+    }
+    if !bridge.timelines.lifecycle_current(lifecycle) {
+        return Err("the local index is closed for this session".to_owned());
+    }
+    if state.running() {
+        let job = state.job.as_ref().expect("running job");
+        if job.lifecycle != lifecycle {
+            return Err("the previous search index lifecycle is retiring".to_owned());
+        }
+        return Ok(job.status.clone());
+    }
+    if let Some(job) = state.job.take() {
+        let _ = job.thread.join();
+    }
+    if bridge.search_index.lock().map_err(|_| "search index unavailable".to_owned())?.is_some() {
+        return Ok(tokio::sync::watch::channel(SearchOpenStatus::Complete(Ok(()))).1);
+    }
+    let client = Arc::clone(&bridge.client);
+    let path = bridge.store_path.clone();
+    let access = Arc::clone(&bridge.search_access);
+    let index = Arc::clone(&bridge.search_index);
+    let shared = Arc::clone(&bridge.search_open);
+    let stop = Arc::clone(&bridge.index_shutdown);
+    let timelines = Arc::clone(&bridge.timelines);
+    #[cfg(test)]
+    let barrier = bridge.search_rebuild_barrier.lock().ok().and_then(|mut barrier| barrier.take());
+    let (tx, status) = tokio::sync::watch::channel(SearchOpenStatus::Opening);
+    let thread = std::thread::Builder::new().name("search-open".to_owned()).spawn(move || {
+        let stopped = || stop.load(Ordering::Relaxed) || !timelines.lifecycle_current(lifecycle);
+        let rebuilding = || {
+            tx.send_replace(SearchOpenStatus::Rebuilding);
+            #[cfg(test)]
+            if let Some(barrier) = &barrier {
+                // A failed assertion in a test must not strand the worker.
+                let _ = barrier.recv_timeout(std::time::Duration::from_secs(20));
+            }
+        };
+        let result = catch_unwind(AssertUnwindSafe(|| -> Result<(), String> {
+            let mut slot = index.lock().map_err(|_| "search index unavailable".to_owned())?;
+            let access = access.lock().map_err(|_| "search index access unavailable".to_owned())?;
+            let source_available = client.lock().map(|client| client.is_some()).unwrap_or(false);
+            let opened = open_search_index(&path, &access, source_available, Some(&rebuilding), &stopped)?;
+            drop(access);
+            // The GUI can receive a redaction while the old projection is being
+            // copied. Apply deferred invalidations before exposing the new index.
+            loop {
+                let mut state = shared.lock().map_err(|_| "search index unavailable".to_owned())?;
+                if state.forgets.is_empty() {
+                    // Activation may have won the race with retirement. Drain
+                    // all already-accepted redactions before discarding that
+                    // connection, even if it can no longer be published.
+                    if stopped() {
+                        return Err("the local index is closed for this session".to_owned());
+                    }
+                    return timelines.with_lifecycle(lifecycle, || {
+                        if stop.load(Ordering::Relaxed) {
+                            return Err("the local index is closed for this session".to_owned());
+                        }
+                        *slot = Some(opened);
+                        drop(slot);
+                        tx.send_replace(SearchOpenStatus::Complete(Ok(())));
+                        Ok(())
+                    }).unwrap_or_else(|| Err("the local index is closed for this session".to_owned()));
+                }
+                let pending = std::mem::take(&mut state.forgets);
+                drop(state);
+                let mut pending = pending.into_iter();
+                while let Some(forget) = pending.next() {
+                    if let Err(error) = forget.apply(&opened) {
+                        if let Ok(mut state) = shared.lock() {
+                            state.forgets.splice(0..0, std::iter::once(forget).chain(pending));
+                        }
+                        return Err(error);
+                    }
+                }
+            }
+        })).unwrap_or_else(|_| Err("search index worker panicked".to_owned()));
+        if let Err(error) = result {
+            // Publish only after releasing the long-held index mutex.
+            let _state = shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            tx.send_replace(SearchOpenStatus::Complete(Err(error)));
+        }
+    }).map_err(|_| "cannot start search index worker".to_owned())?;
+    state.job = Some(SearchOpenJob { lifecycle, status: status.clone(), thread });
+    Ok(status)
+}
+
+async fn await_search_open(
+    request: Result<tokio::sync::watch::Receiver<SearchOpenStatus>, String>,
+    events: &EventQueueRef, timelines: &timeline::TimelineRegistry, lifecycle: u64, op_id: u64,
+    kind: &'static str,
+) -> Result<(), String> {
+    let mut status = request?;
+    loop {
+        let current = status.borrow_and_update().clone();
+        match current {
+            SearchOpenStatus::Opening => {},
+            SearchOpenStatus::Rebuilding => {
+                let _ = timelines.with_lifecycle(lifecycle, || {
+                    enqueue(events, json!({
+                        "type": "search_index_rebuild_progress", "op_id": op_id,
+                        "lifecycle": lifecycle, "rebuild": "rebuilding", "kind": kind,
+                    }));
+                });
+            }
+            SearchOpenStatus::Complete(result) => return result,
+        }
+        status.changed().await.map_err(|_| "search index worker stopped".to_owned())?;
+    }
+}
+
+// SDK redactions and explicit UI invalidations must use the same gate.
+// A deferred redacted edit is re-derived by the next cache sweep, not by
+// serving the old edit while the new projection is being activated.
+fn forget_search_index_parts(
+    open: &Mutex<SearchOpenState>,
+    index: &Mutex<Option<localsearch::SearchIndex>>,
+    stop: &AtomicBool,
+    forget: SearchForget,
+) -> Result<(u64, Vec<String>), String> {
+    let mut state = open.lock().map_err(|_| "search index unavailable".to_owned())?;
+    if stop.load(Ordering::Relaxed) {
+        return Ok((0, Vec::new()));
+    }
+    if state.running() || !state.forgets.is_empty() {
+        state.forgets.push(forget);
+    } else if let Some(index) = index.lock()
+        .map_err(|_| "search index unavailable".to_owned())?.as_ref() {
+        return Ok((index.generation(), forget.apply(index)?));
+    } else {
+        state.forgets.push(forget);
+    }
+    Ok((0, Vec::new()))
+}
+
+fn forget_search_index(bridge: &RustClient, forget: SearchForget) -> Result<(), String> {
+    forget_search_index_parts(&bridge.search_open, &bridge.search_index,
+        &bridge.index_shutdown, forget).map(|_| ())
+}
+
+fn search_failure_category(error: &str) -> &'static str {
+    if error.contains("index is locked")
+        || error.contains("encrypted and its key is unavailable")
+    {
+        "index_locked"
+    } else if error.contains("needs an encrypted rebuild")
+        || error.contains("source is not available")
+    {
+        "index_pending"
+    } else {
+        "index_unavailable"
+    }
+}
+
+fn failed_rebuild_state(category: &str, store_path: &Path) -> &'static str {
+    use localsearch::RebuildState;
+    match category {
+        "index_pending" => RebuildState::PendingSource.name(),
+        "index_locked" => match localsearch::read_rebuild_status(store_path) {
+            Some(RebuildState::Failed | RebuildState::Rebuilding) => RebuildState::Failed.name(),
+            _ => "locked",
+        },
+        _ => RebuildState::Failed.name(),
+    }
 }
 
 fn local_search_failure_event(op_id: u64, lifecycle: u64) -> serde_json::Value {
@@ -11577,21 +11824,43 @@ pub unsafe extern "C" fn mx_rust_search_index_stats(
 ) -> *mut c_char {
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
-        ensure_search_index(bridge)?;
-        let (stats, protected, rebuilt) = {
-            let guard = bridge.search_index.lock()
-                .map_err(|_| "search index unavailable".to_owned())?;
-            let index = guard.as_ref()
-                .ok_or_else(|| "search index unavailable".to_owned())?;
-            (index.stats()?, index.protected(), index.rebuilt())
-        };
-        let guard = admit_correlated_read(bridge, opoutcome::Family::Search, op_id)?;
-        enqueue_terminal_routed(&bridge.command_events, None, None, json!({
-            "type": "search_index_stats", "op_id": op_id,
-            "messages": stats.messages, "rooms": stats.rooms,
-            "protected": protected, "rebuilt": rebuilt,
+        // A missing session/store is a synchronous refusal, not an accepted read.
+        if bridge.index_shutdown.load(Ordering::Relaxed) || bridge.store_path.as_os_str().is_empty() {
+            return Err("no open store for this session".to_owned());
+        }
+        std::fs::create_dir_all(&bridge.store_path)
+            .map_err(|e| format!("cannot create the store directory: {e}"))?;
+        let action = bridge.admit_correlated_action(opoutcome::Family::Search, op_id)
+            .ok_or_else(|| "the operation queue is busy".to_owned())?;
+        let lifecycle = action.guard.as_ref().expect("admitted stats").key().lifecycle;
+        let request = request_search_open(bridge, lifecycle);
+        let index = Arc::clone(&bridge.search_index);
+        let events = Arc::clone(&bridge.events);
+        let timelines = Arc::clone(&bridge.timelines);
+        let path = bridge.store_path.clone();
+        let _ = bridge.try_spawn_room_action(action.run(async move {
+            let opened = await_search_open(request, &events, &timelines, lifecycle, op_id, "index_stats").await;
+            let stats = opened.and_then(|_| {
+                let index = index.lock().map_err(|_| "search index unavailable".to_owned())?;
+                let index = index.as_ref().ok_or_else(|| "search index unavailable".to_owned())?;
+                Ok((index.stats()?, index.protected(), index.rebuilt(), index.rebuild_state().name()))
+            });
+            match stats {
+                Ok((stats, protected, rebuilt, rebuild)) => json!({
+                    "type": "search_index_stats", "ok": true, "category": "",
+                    "messages": stats.messages, "rooms": stats.rooms,
+                    "protected": protected, "rebuilt": rebuilt, "rebuild": rebuild,
+                }),
+                Err(err) => {
+                    let category = search_failure_category(&err);
+                    json!({
+                        "type": "search_index_stats", "ok": false, "category": category,
+                        "messages": 0, "rooms": 0, "protected": false, "rebuilt": false,
+                        "rebuild": failed_rebuild_state(category, &path),
+                    })
+                }
+            }
         }));
-        drop(guard);
         Ok(String::new())
     })
 }
@@ -11604,29 +11873,47 @@ pub unsafe extern "C" fn mx_rust_search_index_sweep(
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
         let client = require_client_for_search(bridge)?;
-        ensure_search_index(bridge)?;
+        if bridge.index_shutdown.load(Ordering::Relaxed) || bridge.store_path.as_os_str().is_empty() {
+            return Err("no open store for this session".to_owned());
+        }
+        std::fs::create_dir_all(&bridge.store_path)
+            .map_err(|e| format!("cannot create the store directory: {e}"))?;
+        let action = bridge.admit_correlated_action(opoutcome::Family::Search, op_id)
+            .ok_or_else(|| "the operation queue is busy".to_owned())?;
+        let lifecycle = action.guard.as_ref().expect("admitted sweep").key().lifecycle;
+        let request = request_search_open(bridge, lifecycle);
         let index = Arc::clone(&bridge.search_index);
         let stop = Arc::clone(&bridge.index_shutdown);
-        let terminal = Arc::clone(&bridge.command_events);
-        if !bridge.spawn_correlated_action_emitting(
-            opoutcome::Family::Search,
-            op_id,
-            async move {
-                let started = std::time::Instant::now();
-                let (rooms, written, held) = localsearch::sweep(&client, &index, &stop).await;
-                let stats = index.lock().ok()
-                    .and_then(|g| g.as_ref().and_then(|ix| ix.stats().ok()))
-                    .unwrap_or_default();
-                enqueue_terminal_routed(&terminal, None, None, json!({
-                    "type": "search_index_swept", "op_id": op_id,
+        let events = Arc::clone(&bridge.events);
+        let timelines = Arc::clone(&bridge.timelines);
+        let path = bridge.store_path.clone();
+        let _ = bridge.try_spawn_room_action(action.run(async move {
+            if let Err(error) = await_search_open(request, &events, &timelines, lifecycle, op_id, "index_sweep").await {
+                let category = search_failure_category(&error);
+                return json!({
+                    "type": "search_index_swept", "ok": false, "category": category,
+                    "rebuild": failed_rebuild_state(category, &path),
+                    "rooms": 0, "written": 0, "messages": 0, "indexed_rooms": 0,
+                });
+            }
+            let started = std::time::Instant::now();
+            let (rooms, written, held) = localsearch::sweep(&client, &index, &stop).await;
+            let stats = index.lock().ok().and_then(|g| g.as_ref().and_then(|ix|
+                ix.stats().ok().map(|stats| (stats, ix.rebuild_state().name()))));
+            match stats {
+                Some((stats, rebuild)) => json!({
+                    "type": "search_index_swept", "ok": true, "category": "", "rebuild": rebuild,
                     "rooms": rooms, "written": written, "held": held,
                     "elapsed_ms": started.elapsed().as_millis() as u64,
                     "messages": stats.messages, "indexed_rooms": stats.rooms,
-                }));
-            },
-        ) {
-            return Err("the operation queue is busy".to_owned());
-        }
+                }),
+                None => json!({
+                    "type": "search_index_swept", "ok": false, "category": "index_unavailable",
+                    "rebuild": "failed", "rooms": 0, "written": 0,
+                    "messages": 0, "indexed_rooms": 0,
+                }),
+            }
+        }));
         Ok(String::new())
     })
 }
@@ -11758,11 +12045,7 @@ pub unsafe extern "C" fn mx_rust_search_index_forget_event(
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
         let event_id = unsafe { cstr_arg(event_id) }?;
-        if let Ok(guard) = bridge.search_index.lock() {
-            if let Some(index) = guard.as_ref() {
-                index.remove_event(&event_id)?;
-            }
-        }
+        forget_search_index(bridge, SearchForget::Event(event_id))?;
         Ok(String::new())
     })
 }
@@ -11775,11 +12058,7 @@ pub unsafe extern "C" fn mx_rust_search_index_forget_room(
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
         let room_id = unsafe { cstr_arg(room_id) }?;
-        if let Ok(guard) = bridge.search_index.lock() {
-            if let Some(index) = guard.as_ref() {
-                index.remove_room(&room_id)?;
-            }
-        }
+        forget_search_index(bridge, SearchForget::Room(room_id.clone()))?;
         if !bridge.index_shutdown.load(Ordering::Relaxed) {
             bridge.index_all.forget_room(&room_id);
         }
@@ -11834,7 +12113,7 @@ fn index_all_event(
         "finished_ms": status.finished_ms,
     });
     let stats = index.and_then(|index| {
-        index.lock().ok().and_then(|g| g.as_ref().and_then(|ix| ix.stats().ok()))
+        index.try_lock().ok().and_then(|g| g.as_ref().and_then(|ix| ix.stats().ok()))
     });
     if let Some(stats) = stats {
         event["messages"] = json!(stats.messages);
@@ -14087,10 +14366,10 @@ pub unsafe extern "C" fn mx_rust_media_take(
     result.unwrap_or(std::ptr::null_mut())
 }
 
-/// Releases the media keys an event owns and evicts their on-disk payloads
-/// through the SDK media store. A URI another media key still references is
-/// kept; local unsent attachments are never offered. Failed evictions are
-/// retried on the next release.
+/// Releases only the event-owned lookup keys, not SDK-cached payloads.
+/// `remove_media_content_for_uri` deletes every format of a URI regardless of
+/// its pin, and a projected timeline cannot prove exclusive event ownership,
+/// so no store entry is touched. Pinned and unsent payloads therefore survive.
 #[no_mangle]
 pub unsafe extern "C" fn mx_rust_forget_event_media(
     ptr: *mut c_void,
@@ -14101,43 +14380,8 @@ pub unsafe extern "C" fn mx_rust_forget_event_media(
         let bridge = unsafe { bridge(ptr)? };
         let _room_id = unsafe { cstr_arg(room_id) }?;
         let event_id = unsafe { cstr_arg(event_id) }?;
-        let (keys, uris) = bridge.timelines.take_event_media(&event_id);
-        if uris.is_empty() {
-            return Ok(json!({
-                "keys": keys, "removed": 0, "failed": 0,
-            })
-            .to_string());
-        }
-        let client = match rooms::require_client(bridge) {
-            Ok(client) => client,
-            Err(err) => {
-                bridge.timelines.retry_media_eviction(uris);
-                return Err(err);
-            }
-        };
-        let (removed, failed) = bridge.runtime.block_on(async {
-            let guard = match client.media_store().lock().await {
-                Ok(guard) => guard,
-                Err(_) => return (0usize, uris.clone()),
-            };
-            let mut removed = 0usize;
-            let mut failed: Vec<String> = Vec::new();
-            for uri in &uris {
-                let uri = matrix_sdk::ruma::OwnedMxcUri::from(uri.as_str());
-                match guard.remove_media_content_for_uri(&uri).await {
-                    Ok(()) => removed += 1,
-                    Err(_) => failed.push(uri.to_string()),
-                }
-            }
-            (removed, failed)
-        });
-        bridge.timelines.retry_media_eviction(failed.clone());
-        Ok(json!({
-            "keys": keys,
-            "removed": removed,
-            "failed": failed.len(),
-        })
-        .to_string())
+        let keys = bridge.timelines.release_event_media(&event_id)?;
+        Ok(json!({ "keys": keys, "queued": 0 }).to_string())
     })
 }
 
@@ -14647,13 +14891,15 @@ pub unsafe extern "C" fn mx_rust_set_search_store_key(
 ) -> *mut c_char {
     ffi_string(|| {
         let bridge = unsafe { bridge(ptr)? };
-        if bridge
-            .search_index
-            .lock()
-            .map(|guard| guard.is_some())
-            .unwrap_or(true)
-        {
-            return Err("the search index is already open".to_owned());
+        let open_state = bridge.search_open.lock()
+            .map_err(|_| "search index unavailable".to_owned())?;
+        if open_state.running() || bridge.index_shutdown.load(Ordering::Relaxed) {
+            return Err("the search index is already opening or closed".to_owned());
+        }
+        let index = bridge.search_index.lock()
+            .map_err(|_| "search index unavailable".to_owned())?;
+        if index.is_some() {
+            return Err("the search index is already open or closed".to_owned());
         }
         let (access, invalid_key) = match state {
             0 => (localsearch::SearchAccess::Plain, false),
@@ -14664,14 +14910,14 @@ pub unsafe extern "C" fn mx_rust_set_search_store_key(
             }
             1 => (localsearch::SearchAccess::Locked, true),
             2 => (localsearch::SearchAccess::Locked, false),
-            _ => return Err("unknown search key state".to_owned()),
+            _ => (localsearch::SearchAccess::Locked, true),
         };
         *bridge
             .search_access
             .lock()
             .map_err(|_| "search index access unavailable".to_owned())? = access;
         if invalid_key {
-            return Err("the search key was not 32 bytes; search is locked".to_owned());
+            return Err("unknown search key state or invalid search key; search is locked".to_owned());
         }
         Ok(String::new())
     })
@@ -16362,6 +16608,7 @@ async fn run_authoritative_sync(
     client: Client,
     events: Arc<Mutex<VecDeque<String>>>,
     search_index: Arc<Mutex<Option<localsearch::SearchIndex>>>,
+    search_open: Arc<Mutex<SearchOpenState>>,
     index_all: Arc<indexall::Control>,
     index_shutdown: Arc<AtomicBool>,
     sync_mode: Arc<Mutex<SyncMode>>,
@@ -16404,7 +16651,7 @@ async fn run_authoritative_sync(
     // a row flag, so this is handled here at the source; the sweep re-reads the
     // event cache, so the removal must hold on the Rust side.
     let _redaction_guard = localsearch::register_redaction_handler(
-        &client, &search_index);
+        &client, &search_index, &search_open, &index_shutdown);
     let _live_index_guard = localsearch::register_live_index_handler(
         &client, &search_index);
     // Aborted when this sync ends, which a sign-out or switch does first.
@@ -33289,6 +33536,7 @@ mod sync_probe_selection_tests {
                     client,
                     Arc::clone(&events),
                     Arc::new(Mutex::new(None)),
+                    Arc::new(Mutex::new(Default::default())),
                     Arc::new(indexall::Control::new(Path::new(""))),
                     Arc::new(AtomicBool::new(false)),
                     Arc::clone(&sync_mode),
@@ -38147,7 +38395,6 @@ mod verification_failure_categories {
 }
 
 #[cfg(test)]
-#[cfg(test)]
 mod room_mutation_outcome_tests {
     use std::ffi::{c_void, CStr, CString};
     use std::path::PathBuf;
@@ -39087,5 +39334,430 @@ mod room_mutation_outcome_tests {
         }
         drop(server);
         unsafe { finish(handle, dir) };
+    }
+}
+
+#[cfg(test)]
+mod search_key_ffi_tests {
+    use super::*;
+    use std::ffi::CString;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    unsafe fn take(ptr: *mut std::ffi::c_char) -> String {
+        if ptr.is_null() {
+            return String::new();
+        }
+        let text = unsafe { std::ffi::CStr::from_ptr(ptr) }
+            .to_string_lossy()
+            .into_owned();
+        unsafe { mx_rust_free_cstring(ptr) };
+        text
+    }
+
+    fn scratch(tag: &str) -> PathBuf {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "lightning-search-ffi-{tag}-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn drain(handle: *mut std::ffi::c_void) -> Vec<serde_json::Value> {
+        let mut out = Vec::new();
+        loop {
+            let raw = unsafe { take(mx_rust_poll_command_event(handle)) };
+            if raw.is_empty() {
+                break;
+            }
+            if let Ok(value) = serde_json::from_str(&raw) {
+                out.push(value);
+            }
+        }
+        out
+    }
+
+    fn wait_until(mut predicate: impl FnMut() -> bool) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !predicate() {
+            assert!(std::time::Instant::now() < deadline, "timed out waiting for search index");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
+    fn wait_terminals(handle: *mut c_void, ops: &[u64]) -> Vec<serde_json::Value> {
+        let bridge = unsafe { &*(handle as *const RustClient) };
+        let mut events = Vec::new();
+        wait_until(|| {
+            events.extend(drain(handle));
+            ops.iter().all(|op| events.iter().any(|event| event["op_id"] == *op))
+                && bridge.room_action_tasks.lock().unwrap().iter().all(|task| task.is_finished())
+        });
+        events.extend(drain(handle));
+        for op in ops {
+            assert_eq!(events.iter().filter(|event| event["op_id"] == *op).count(), 1,
+                "expected exactly one terminal for op {op}: {events:?}");
+        }
+        events
+    }
+
+    fn wait_progress(handle: *mut c_void, ops: &[u64], lifecycle: u64) {
+        let mut progress = Vec::new();
+        wait_until(|| {
+            loop {
+                let raw = unsafe { take(mx_rust_poll_event(handle)) };
+                if raw.is_empty() { break; }
+                let event: serde_json::Value = serde_json::from_str(&raw).unwrap();
+                if event["type"] == "search_index_rebuild_progress" {
+                    assert_eq!(event["lifecycle"], lifecycle);
+                    assert_eq!(event["rebuild"], "rebuilding");
+                    progress.push(event);
+                }
+            }
+            ops.iter().all(|op| progress.iter().any(|event| event["op_id"] == *op))
+        });
+        assert!(drain(handle).is_empty(), "terminal delivered before rebuild was released");
+    }
+
+    fn stats_event(events: &[serde_json::Value], op_id: u64) -> &serde_json::Value {
+        let mut matching = events.iter().filter(|event| {
+            event["type"] == "search_index_stats" && event["op_id"] == op_id
+        });
+        let event = matching.next()
+            .unwrap_or_else(|| panic!("no stats event for op {op_id}: {events:?}"));
+        assert!(matching.next().is_none(), "duplicate stats terminal for op {op_id}");
+        assert!(event["lifecycle"].is_u64(), "missing lifecycle: {event:?}");
+        event
+    }
+
+    fn create(dir: &Path) -> *mut std::ffi::c_void {
+        let path = CString::new(dir.to_string_lossy().as_ref()).unwrap();
+        let handle = unsafe { mx_rust_create(path.as_ptr()) };
+        assert!(!handle.is_null(), "bridge");
+        handle
+    }
+
+    fn set_key(handle: *mut std::ffi::c_void, key: Option<&[u8]>, state: i32) -> String {
+        let (ptr, len) = match key {
+            Some(bytes) => (bytes.as_ptr(), bytes.len() as u64),
+            None => (std::ptr::null(), 0),
+        };
+        unsafe { take(mx_rust_set_search_store_key(handle, ptr, len, state)) }
+    }
+
+    fn search_files(dir: &Path) -> Vec<Vec<u8>> {
+        ["", "-wal", "-shm"]
+            .into_iter()
+            .filter_map(|suffix| {
+                std::fs::read(dir.join(format!("{}{suffix}", localsearch::INDEX_FILE))).ok()
+            })
+            .collect()
+    }
+
+    fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+        haystack.windows(needle.len()).any(|window| window == needle)
+    }
+
+    #[test]
+    fn a_locked_search_key_reports_locked_and_writes_no_index() {
+        let dir = scratch("locked");
+        let handle = create(&dir);
+        assert!(set_key(handle, None, 2).is_empty());
+        let err = unsafe { take(mx_rust_search_index_stats(handle, 1)) };
+        assert!(err.is_empty(), "stats dispatch: {err}");
+        let events = wait_terminals(handle, &[1]);
+        let event = stats_event(&events, 1);
+        assert_eq!(event["ok"], false);
+        assert_eq!(event["category"], "index_locked");
+        assert_eq!(event["rebuild"], "locked");
+        assert!(
+            !dir.join(localsearch::INDEX_FILE).exists(),
+            "a locked search created a plaintext index"
+        );
+        unsafe { mx_rust_destroy(handle) };
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn invalid_search_key_state_never_falls_back_to_plaintext() {
+        let dir = scratch("invalid-state");
+        let handle = create(&dir);
+        assert!(!set_key(handle, None, 99).is_empty());
+        assert!(unsafe { take(mx_rust_search_index_stats(handle, 2)) }.is_empty());
+        let events = wait_terminals(handle, &[2]);
+        assert_eq!(stats_event(&events, 2)["category"], "index_locked");
+        assert!(!dir.join(localsearch::INDEX_FILE).exists());
+        unsafe { mx_rust_destroy(handle) };
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unreadable_protection_record_cannot_authorize_plaintext_search() {
+        let dir = scratch("unreadable-marker");
+        std::fs::write(dir.join(storecrypt::MARKER_FILE), b"{").unwrap();
+        let handle = create(&dir);
+        assert!(unsafe { take(mx_rust_search_index_stats(handle, 3)) }.is_empty());
+        let events = wait_terminals(handle, &[3]);
+        assert_eq!(stats_event(&events, 3)["category"], "index_locked");
+        assert!(!dir.join(localsearch::INDEX_FILE).exists());
+        unsafe { mx_rust_destroy(handle) };
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_pending_rebuild_reports_pending_and_preserves_the_plaintext_index() {
+        if !cfg!(feature = "sqlcipher") {
+            return;
+        }
+        let dir = scratch("ffi-pending");
+        let index_path = dir.join(localsearch::INDEX_FILE);
+        {
+            let index = localsearch::SearchIndex::open_in(&dir).unwrap();
+            index
+                .upsert("$old", "!r:x", "@a:x", "Ann", "pending source wording", "m.text", 1)
+                .unwrap();
+        }
+        let before = std::fs::read(&index_path).unwrap();
+        let handle = create(&dir);
+        assert!(set_key(handle, Some(&[0x55u8; 32]), 1).is_empty());
+        let err = unsafe { take(mx_rust_search_index_stats(handle, 17)) };
+        assert!(err.is_empty(), "stats dispatch: {err}");
+        let events = wait_terminals(handle, &[17]);
+        let event = stats_event(&events, 17);
+        assert_eq!(event["ok"], false);
+        assert_eq!(event["category"], "index_pending");
+        assert_eq!(event["rebuild"], "pending_source");
+        assert_eq!(event["messages"], 0);
+        assert_eq!(std::fs::read(&index_path).unwrap(), before,
+                   "a pending rebuild changed the plaintext index");
+        assert!(std::fs::read_to_string(
+                    dir.join(localsearch::REBUILD_STATUS_FILE)).unwrap_or_default()
+                .contains("pending_source"));
+        unsafe { mx_rust_destroy(handle) };
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_delivered_key_keeps_plaintext_out_of_the_db_and_wal() {
+        if !cfg!(feature = "sqlcipher") {
+            return;
+        }
+        let dir = scratch("keyed");
+        let durable = dir.join("matrix-sdk-state.sqlite3");
+        std::fs::write(&durable, b"authoritative store bytes").unwrap();
+        let sentinel = b"SEARCH-FFI-SENTINEL-9a";
+        let key = [0x42u8; 32];
+
+        let handle = create(&dir);
+        assert!(set_key(handle, Some(&key), 1).is_empty());
+        let err = unsafe { take(mx_rust_search_index_stats(handle, 1)) };
+        assert!(err.is_empty(), "keyed index: {err}");
+        let events = wait_terminals(handle, &[1]);
+        assert_eq!(stats_event(&events, 1)["ok"], true);
+        {
+            let bridge = unsafe { &*(handle as *const RustClient) };
+            let mut guard = bridge.search_index.lock().unwrap();
+            guard
+                .as_mut()
+                .unwrap()
+                .upsert(
+                    "$sentinel",
+                    "!r:x",
+                    "@a:x",
+                    "Ann",
+                    "SEARCH-FFI-SENTINEL-9a",
+                    "m.text",
+                    1,
+                )
+                .unwrap();
+        }
+        for file in search_files(&dir) {
+            assert!(!file.starts_with(b"SQLite format 3\0"), "keyed index is plaintext");
+            assert!(!contains(&file, sentinel), "plaintext body in the keyed DB or WAL");
+        }
+        assert_eq!(std::fs::read(&durable).unwrap(), b"authoritative store bytes");
+        unsafe { mx_rust_destroy(handle) };
+
+        let before = search_files(&dir);
+        let handle = create(&dir);
+        assert!(set_key(handle, Some(&[0x43u8; 32]), 1).is_empty());
+        let err = unsafe { take(mx_rust_search_index_stats(handle, 23)) };
+        assert!(err.is_empty(), "stats dispatch: {err}");
+        let events = wait_terminals(handle, &[23]);
+        let event = stats_event(&events, 23);
+        assert_eq!(event["ok"], false);
+        assert_eq!(event["category"], "index_unavailable");
+        assert_ne!(event["rebuild"], "ready");
+        assert_eq!(event["messages"], 0);
+        assert_eq!(event["rooms"], 0);
+        assert_eq!(search_files(&dir), before, "a wrong key rewrote the index");
+        unsafe { mx_rust_destroy(handle) };
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn legacy_index(dir: &Path) {
+        let ix = localsearch::SearchIndex::open_in(dir).unwrap();
+        ix.upsert("$keep", "!r:x", "@a:x", "Ann", "SEARCH-WORKER-SENTINEL-2e5 这是一个测试消息",
+            "m.text", 1).unwrap();
+        ix.upsert("$redact", "!r:x", "@a:x", "Ann", "remove during rebuild", "m.text", 2).unwrap();
+        ix.upsert("$gone", "!r:x", "@a:x", "Ann", "already redacted", "m.text", 3).unwrap();
+        ix.remove_event("$gone").unwrap();
+    }
+
+    fn attach_source(handle: *mut c_void) {
+        let bridge = unsafe { &*(handle as *const RustClient) };
+        let client = bridge.runtime.block_on(async {
+            matrix_sdk::Client::builder()
+                .homeserver_url("http://127.0.0.1:1")
+                .build().await.expect("test source client")
+        });
+        *bridge.client.lock().unwrap() = Some(client);
+    }
+
+    fn block_rebuild(handle: *mut c_void) -> std::sync::mpsc::Sender<()> {
+        let bridge = unsafe { &*(handle as *const RustClient) };
+        let (release, barrier) = std::sync::mpsc::channel();
+        *bridge.search_rebuild_barrier.lock().unwrap() = Some(barrier);
+        release
+    }
+
+    #[test]
+    fn search_key_worker_shares_live_rebuild_between_stats_and_startup_sweep() {
+        if !cfg!(feature = "sqlcipher") { return; }
+        for sweep_first in [true, false] {
+            let dir = scratch("worker-order");
+            legacy_index(&dir);
+            let handle = create(&dir);
+            let bridge = unsafe { &*(handle as *const RustClient) };
+            attach_source(handle);
+            assert!(set_key(handle, Some(&[0x76; 32]), 1).is_empty());
+            let release = block_rebuild(handle);
+            let lifecycle = bridge.timelines.lifecycle();
+            let (sweep, stats) = if sweep_first { (10, 11) } else { (11, 10) };
+            unsafe {
+                if sweep_first {
+                    assert!(take(mx_rust_search_index_sweep(handle, sweep)).is_empty());
+                    assert!(take(mx_rust_search_index_stats(handle, stats)).is_empty());
+                } else {
+                    assert!(take(mx_rust_search_index_stats(handle, stats)).is_empty());
+                    assert!(take(mx_rust_search_index_sweep(handle, sweep)).is_empty());
+                }
+                // A third request joins the same open, rather than doing the copy on the caller.
+                assert!(take(mx_rust_search_index_stats(handle, 12)).is_empty());
+            }
+            wait_progress(handle, &[sweep, stats, 12], lifecycle);
+            assert_eq!(localsearch::read_rebuild_status(&dir), Some(localsearch::RebuildState::Rebuilding));
+            assert!(bridge.search_index.try_lock().is_err());
+            let (generation, edited) = forget_search_index_parts(
+                &bridge.search_open, &bridge.search_index, &bridge.index_shutdown,
+                SearchForget::Event("$sdk-redaction".to_owned())).unwrap();
+            assert_eq!(generation, 0);
+            assert!(edited.is_empty());
+            let worker = bridge.search_open.lock().unwrap().job.as_ref().unwrap().thread.thread().id();
+            let id = CString::new("$redact").unwrap();
+            let query = CString::new("测试消息").unwrap();
+            let room = CString::new("").unwrap();
+            unsafe {
+                assert!(!take(mx_rust_local_search(handle, query.as_ptr(), room.as_ptr(), 10, 0, 13)).is_empty());
+                assert!(take(mx_rust_search_index_forget_event(handle, id.as_ptr())).is_empty());
+            }
+            assert_eq!(bridge.search_open.lock().unwrap().job.as_ref().unwrap().thread.thread().id(), worker);
+            assert!(drain(handle).is_empty());
+            release.send(()).unwrap();
+            let events = wait_terminals(handle, &[sweep, stats, 12]);
+            for op in [stats, 12] {
+                let terminal = stats_event(&events, op);
+                assert_eq!(terminal["lifecycle"], lifecycle);
+                assert_eq!(terminal["rebuild"], "ready");
+                assert_eq!(terminal["ok"], true);
+                assert_eq!(terminal["messages"], 1);
+            }
+            let swept = events.iter().find(|event| event["op_id"] == sweep).unwrap();
+            assert_eq!(swept["type"], "search_index_swept");
+            assert_eq!(swept["lifecycle"], lifecycle);
+            assert_eq!(swept["ok"], true);
+            {
+                let guard = bridge.search_index.lock().unwrap();
+                let index = guard.as_ref().unwrap();
+                assert_eq!(index.search("测试消息", "", 10, 0).unwrap().len(), 1);
+                assert!(index.search("remove during rebuild", "", 10, 0).unwrap().is_empty());
+                let redacted = index.redacted_among(&["$gone".to_owned(), "$redact".to_owned(),
+                    "$sdk-redaction".to_owned()]).unwrap();
+                assert!(redacted.contains("$gone"));
+                assert!(redacted.contains("$redact"));
+                assert!(redacted.contains("$sdk-redaction"));
+                index.upsert("$redact", "!r:x", "@a:x", "Ann", "late redacted update", "m.text", 4).unwrap();
+                assert!(index.search("late redacted update", "", 10, 0).unwrap().is_empty());
+            }
+            assert!(search_files(&dir).iter().all(|bytes| !contains(bytes, b"SEARCH-WORKER-SENTINEL-2e5")));
+            assert!(!dir.join(format!("{}.plaintext", localsearch::INDEX_FILE)).exists());
+            assert_eq!(bridge.completions.reserved(), 0);
+            unsafe { mx_rust_destroy(handle) };
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    #[test]
+    fn search_key_worker_failure_and_retry_deliver_one_terminal_each() {
+        if !cfg!(feature = "sqlcipher") { return; }
+        let dir = scratch("worker-failure");
+        legacy_index(&dir);
+        let before = std::fs::read(dir.join(localsearch::INDEX_FILE)).unwrap();
+        let handle = create(&dir);
+        let bridge = unsafe { &*(handle as *const RustClient) };
+        attach_source(handle);
+        assert!(set_key(handle, Some(&[0x77; 32]), 1).is_empty());
+        let release = block_rebuild(handle);
+        assert!(unsafe { take(mx_rust_search_index_stats(handle, 21)) }.is_empty());
+        wait_progress(handle, &[21], bridge.timelines.lifecycle());
+        let blocked = dir.join(format!("{}.rebuild", localsearch::INDEX_FILE));
+        std::fs::create_dir(&blocked).unwrap();
+        release.send(()).unwrap();
+        let events = wait_terminals(handle, &[21]);
+        let failed = stats_event(&events, 21);
+        assert_eq!(failed["ok"], false);
+        assert_eq!(failed["rebuild"], "failed");
+        assert_eq!(std::fs::read(dir.join(localsearch::INDEX_FILE)).unwrap(), before);
+        std::fs::remove_dir(&blocked).unwrap();
+        assert!(unsafe { take(mx_rust_search_index_stats(handle, 22)) }.is_empty());
+        let events = wait_terminals(handle, &[22]);
+        assert_eq!(stats_event(&events, 22)["ok"], true);
+        assert_eq!(stats_event(&events, 22)["messages"], 2);
+        unsafe { mx_rust_destroy(handle) };
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn search_key_worker_does_not_complete_into_a_new_lifecycle() {
+        if !cfg!(feature = "sqlcipher") { return; }
+        let dir = scratch("worker-retired");
+        legacy_index(&dir);
+        let before = std::fs::read(dir.join(localsearch::INDEX_FILE)).unwrap();
+        let handle = create(&dir);
+        let bridge = unsafe { &*(handle as *const RustClient) };
+        attach_source(handle);
+        assert!(set_key(handle, Some(&[0x78; 32]), 1).is_empty());
+        let release = block_rebuild(handle);
+        assert!(unsafe { take(mx_rust_search_index_stats(handle, 31)) }.is_empty());
+        wait_progress(handle, &[31], bridge.timelines.lifecycle());
+        bridge.timelines.advance_lifecycle();
+        release.send(()).unwrap();
+        wait_until(|| bridge.room_action_tasks.lock().unwrap().iter().all(|task| task.is_finished()));
+        assert!(drain(handle).is_empty(), "retired operation delivered a terminal");
+        assert_eq!(bridge.completions.reserved(), 0);
+        assert_eq!(std::fs::read(dir.join(localsearch::INDEX_FILE)).unwrap(), before);
+        assert!(bridge.search_index.lock().unwrap().is_none());
+        assert_eq!(localsearch::read_rebuild_status(&dir), Some(localsearch::RebuildState::Failed));
+        // A new lifecycle can open after the old one has left the store alone.
+        assert!(unsafe { take(mx_rust_search_index_stats(handle, 32)) }.is_empty());
+        let events = wait_terminals(handle, &[32]);
+        assert_eq!(stats_event(&events, 32)["lifecycle"], bridge.timelines.lifecycle());
+        assert_eq!(stats_event(&events, 32)["ok"], true);
+        unsafe { mx_rust_destroy(handle) };
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

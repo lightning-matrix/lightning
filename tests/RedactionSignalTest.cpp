@@ -1,6 +1,7 @@
 #include "matrix/RustSdkMatrixClient.h"
 
 #include "app/SettingsManager.h"
+#include "models/TimelineModel.h"
 #include "support/RedactionFixture.h"
 
 #include <QJsonObject>
@@ -163,6 +164,48 @@ private Q_SLOTS:
                                client.m_lifecycle.beginSession());
 
         QCOMPARE(redactions.count(), 2);
+    }
+
+    void aMissedSubscriberDiffCannotRestoreTheOpenProjection()
+    {
+        SettingsManager settings;
+        RustSdkMatrixClient client(&settings);
+        TimelineModel model;
+        const QString room = redaction_fixture::kRoom;
+        const QString id = redaction_fixture::kEvent;
+        model.setClient(&client);
+        model.setRoomId(room);
+        QSignalSpy redactions(&client, &MatrixClient::eventRedacted);
+
+        const auto row = redaction_fixture::item();
+        auto kept = redaction_fixture::item(
+            QStringLiteral("$kept"), QStringLiteral("unrelated body"));
+        kept.insert(QStringLiteral("reply_to_event_id"), id);
+        kept.insert(QStringLiteral("reply_to_preview"), QStringLiteral("fixture body"));
+        client.m_timelineTrackers[room].request(room);
+        client.handleRustEventForTest(redaction_fixture::timelineReset(
+            room, QJsonArray{row, kept}));
+        QCOMPARE(model.visibleTextForEvent(id), QStringLiteral("fixture body"));
+
+        client.handleRustEventForTest(redaction_fixture::redaction());
+        QCOMPARE(redactions.count(), 1);
+        QVERIFY(model.visibleTextForEvent(id).isEmpty());
+
+        client.handleRustEventForTest(redaction_fixture::timelineDiff(
+            room, 1, QStringLiteral("set"), 0, row));
+        QVERIFY(model.visibleTextForEvent(id).isEmpty());
+
+        client.m_timelineTrackers[room].request(room);
+        client.handleRustEventForTest(redaction_fixture::timelineReset(
+            room, QJsonArray{row, kept}, 2));
+        QVERIFY(model.visibleTextForEvent(id).isEmpty());
+        QVERIFY(model.messageDetails(id).value(QStringLiteral("redacted")).toBool());
+        QCOMPARE(model.visibleTextForEvent(QStringLiteral("$kept")),
+                 QStringLiteral("unrelated body"));
+        const auto rows = client.timeline(room);
+        QCOMPARE(rows.size(), 2);
+        QVERIFY(rows.at(1).replyToPreview.isEmpty());
+        QCOMPARE(redactions.count(), 1);
     }
 
     void aLateDecryptionOfAnAlreadyRedactedEventIsNotAnnounced()

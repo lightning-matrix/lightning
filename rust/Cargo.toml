@@ -117,9 +117,10 @@ flate2 = "=1.1.9"
 wiremock = "=0.6.5"
 
 [features]
-# `deepfilternet` is on by default; CMake passes --no-default-features when
-# configured with -DLIGHTNING_ENABLE_DEEPFILTERNET=OFF, and every mx_df_* entry
-# point then reports the backend as unavailable.
+# `deepfilternet` is on by default; CMake passes
+# `--no-default-features --features sqlcipher` when configured with
+# -DLIGHTNING_ENABLE_DEEPFILTERNET=OFF, and every mx_df_* entry point then
+# reports the backend as unavailable.
 default = ["deepfilternet", "sqlcipher"]
 deepfilternet = ["dep:deep_filter"]
 # SQLCipher 4.6.1 on SQLite 3.46.1 (libsqlite3-sys 0.35.0) with a vendored

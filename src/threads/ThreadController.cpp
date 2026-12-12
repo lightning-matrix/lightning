@@ -917,6 +917,7 @@ bool ThreadController::dispatchAttachments()
         if (entries[row].state != QLatin1String("queued"))
             continue;
         entries[row].sendRequested = true;
+        m_attachments->prioritizeSendPreparation(entries[row]);
         if (!m_replyToEventId.isEmpty())
             entries[row].replyToEventId = m_replyToEventId;
         any = true;
@@ -999,7 +1000,7 @@ void ThreadController::dispatchEntry(AttachmentQueueModel::Entry &entry,
             entry.posterHeight, entry.replyToEventId);
     } else if (entry.localPath.isEmpty() && !entry.caption.isEmpty()) {
         opId = m_client->sendCaptionedAttachmentBytes(
-            m_roomId, m_rootEventId, sendData, entry.fileName, entry.mime,
+            roomId, rootEventId, sendData, entry.fileName, entry.mime,
             entry.caption, entry.width, entry.height, entry.replyToEventId);
     } else if (entry.localPath.isEmpty()) {
         opId = m_client->sendThreadAttachmentBytes(

@@ -47,6 +47,11 @@ class MessageSearchController : public QAbstractListModel
     Q_PROPERTY(qint64 indexedMessages READ indexedMessages
                    NOTIFY indexStatsChanged)
     Q_PROPERTY(qint64 indexedRooms READ indexedRooms NOTIFY indexStatsChanged)
+    /// "unknown", "pending_source", "rebuilding", "failed", "ready" or
+    /// "locked": the backend's persisted state for this account's search
+    /// index, including a rebuild that did not complete.
+    Q_PROPERTY(QString indexRebuildState READ indexRebuildState
+                   NOTIFY indexRebuildStateChanged)
     Q_PROPERTY(QVariantMap roomCoverage READ roomCoverage NOTIFY roomCoverageChanged)
     Q_PROPERTY(QString indexingRoomId READ indexingRoomId NOTIFY indexingChanged)
     Q_PROPERTY(bool indexing READ indexing NOTIFY indexingChanged)
@@ -142,6 +147,7 @@ public:
     bool serverAvailable() const;
     qint64 indexedMessages() const { return m_indexedMessages; }
     qint64 indexedRooms() const { return m_indexedRooms; }
+    QString indexRebuildState() const { return m_indexRebuildState; }
     QVariantMap roomCoverage() const { return m_roomCoverage; }
     QString indexingRoomId() const { return m_deepRoom; }
     bool indexing() const { return m_deepOp != 0; }
@@ -217,6 +223,7 @@ Q_SIGNALS:
     void filtersChanged();
     void sourceChanged();
     void indexStatsChanged();
+    void indexRebuildStateChanged();
     void roomCoverageChanged();
     void indexingChanged();
     void indexAllChanged();
@@ -265,6 +272,7 @@ private:
     void requestPage(bool append);
     bool matchesFilters(const QVariantMap &row, bool local) const;
     void rebuildFilterSets();
+    void resetIndexStatus();
     void resetIndexAll();
     void trackIndexAllStart(quint64 op, bool mayResume);
     bool acceptsIndexAllEvent(quint64 opId) const;
@@ -299,14 +307,18 @@ private:
     int m_scanTarget = 0;
     QString m_source = QStringLiteral("local");
     bool m_scanLimited = false;
+    quint64 m_statsOp = 0;
+    quint64 m_indexStatusOp = 0;
     qint64 m_indexedMessages = 0;
     QString m_failedRoom;
     qint64 m_indexedRooms = 0;
+    QString m_indexRebuildState = QStringLiteral("unknown");
     QVariantMap m_roomCoverage;
     quint64 m_coverageOp = 0;
     QString m_deepRoom;
     quint64 m_deepOp = 0;
     quint64 m_sweepOp = 0;
+    bool m_sweepFailed = false;
     int m_minLocalChars = 0;
     SettingsManager *m_settings = nullptr;
     UserProfileResolver *m_profiles = nullptr;

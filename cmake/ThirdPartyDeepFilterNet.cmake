@@ -17,7 +17,7 @@
 #   LIGHTNING_ENABLE_DEEPFILTERNET   option, default ON; effective only with
 #                                    ENABLE_RUST_SDK_BACKEND=ON
 #   LIGHTNING_CARGO_FEATURE_ARGS     extra cargo arguments
-#                                    (--no-default-features when OFF)
+#                                    (--no-default-features --features sqlcipher when OFF)
 #   lightning_noise_deepfilternet    STATIC C++ library:
 #                                    calls::noise::DeepFilterSuppressor.
 #                                    Linking it defines HAVE_DEEPFILTERNET=1
@@ -33,8 +33,8 @@ set(_dfn_enabled OFF)
 if(ENABLE_RUST_SDK_BACKEND AND LIGHTNING_ENABLE_DEEPFILTERNET)
     set(_dfn_enabled ON)
 elseif(ENABLE_RUST_SDK_BACKEND)
-    # The crate's only default feature is `deepfilternet`.
-    set(LIGHTNING_CARGO_FEATURE_ARGS --no-default-features)
+    # DF off still needs the SQLCipher search index, so enable it explicitly.
+    set(LIGHTNING_CARGO_FEATURE_ARGS --no-default-features --features sqlcipher)
 endif()
 
 # Files cargo reads outside rust/src, so editing them re-runs cargo.

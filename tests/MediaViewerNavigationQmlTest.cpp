@@ -380,6 +380,28 @@ private Q_SLOTS:
         QTRY_VERIFY(!call("isOpen").toBool());
     }
 
+    void aRedactedEditClosesTheViewerForItsRootMedia()
+    {
+        const QString room = QStringLiteral("!general:mock.local");
+        const QString root = QStringLiteral("$editroot");
+        const QString edit = QStringLiteral("$editid");
+        const QString key = root + QStringLiteral("#edit:") + edit;
+        QVariantMap entry = historyEntry(key);
+        entry.insert(QStringLiteral("eventId"), root);
+        QVERIFY(QMetaObject::invokeMethod(
+            m_root, "openAt", Q_ARG(QVariant, QVariant(QVariantList{entry})),
+            Q_ARG(QVariant, QVariant(0))));
+        QVERIFY(call("isOpen").toBool());
+        QCOMPARE(call("currentKey").toString(), key);
+
+        auto *mock = m_controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        QVERIFY(QMetaObject::invokeMethod(
+            mock, "eventRedacted", Qt::DirectConnection,
+            Q_ARG(QString, room), Q_ARG(QString, edit)));
+        QTRY_VERIFY(!call("isOpen").toBool());
+    }
+
     void aMediaTabEntryRenamesItsSenderWhenTheMembersArrive()
     {
         const QString room = QStringLiteral("!general:mock.local");

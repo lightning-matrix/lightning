@@ -230,6 +230,7 @@ void MessageSearchController::setClient(MatrixClient *client)
     m_indexAllJobOp = 0;
     m_indexAllStartOp = 0;
     m_indexAllStatusOp = 0;
+    resetIndexStatus();
     Q_EMIT roomCoverageChanged();
     Q_EMIT indexingChanged();
     m_backgroundIndex.stop();
@@ -285,18 +286,65 @@ void MessageSearchController::setClient(MatrixClient *client)
         }
     });
     connect(m_client, &MatrixClient::searchIndexStatsReceived, this,
-            [this](quint64, qint64 messages, qint64 rooms) {
+            [this](quint64 opId, qint64 messages, qint64 rooms) {
+        if (opId == 0 || opId != m_statsOp || opId != m_indexStatusOp)
+            return;
         if (m_indexedMessages == messages && m_indexedRooms == rooms)
             return;
         m_indexedMessages = messages;
         m_indexedRooms = rooms;
         Q_EMIT indexStatsChanged();
     });
+    connect(m_client, &MatrixClient::searchIndexStatusReceived, this,
+            [this](quint64 opId, bool ok, qint64 messages, qint64 rooms,
+                   const QString &rebuild, const QString &category) {
+        if (opId == 0 || (opId != m_statsOp && opId != m_sweepOp))
+            return;
+        const bool rebuilding = rebuild == QLatin1String("rebuilding");
+        const bool stats = opId == m_statsOp;
+        if (!rebuilding) {
+            if (stats)
+                m_statsOp = 0;
+            if (opId == m_sweepOp)
+                m_sweepFailed = !ok;
+        }
+        if (opId != m_indexStatusOp)
+            return;
+        Q_UNUSED(category);
+        // A successful sweep updates counts in searchIndexSwept, where growth
+        // also triggers a refresh of an active local search.
+        if (!rebuilding && (stats || !ok)
+            && (m_indexedMessages != messages || m_indexedRooms != rooms)) {
+            m_indexedMessages = messages;
+            m_indexedRooms = rooms;
+            Q_EMIT indexStatsChanged();
+        }
+        const QString next =
+            !rebuild.isEmpty()
+                ? rebuild
+                : (ok ? QStringLiteral("ready") : QStringLiteral("failed"));
+        if (m_indexRebuildState != next) {
+            const bool wasUnavailable = m_state == QLatin1String("error")
+                || m_indexRebuildState == QLatin1String("rebuilding")
+                || m_indexRebuildState == QLatin1String("pending_source")
+                || m_indexRebuildState == QLatin1String("failed")
+                || m_indexRebuildState == QLatin1String("locked");
+            m_indexRebuildState = next;
+            Q_EMIT indexRebuildStateChanged();
+            if (ok && wasUnavailable && !m_query.trimmed().isEmpty()
+                && effectiveSource() == QLatin1String("local"))
+                dispatch(false);
+        }
+    });
     connect(m_client, &MatrixClient::searchIndexSwept, this,
             [this](quint64 op, int, int, qint64 messages, qint64 rooms) {
-        if (op != 0 && m_sweepOp != 0) {
+        if (op != 0 && op == m_sweepOp) {
             m_sweepOp = 0;
+            const bool failed = m_sweepFailed;
+            m_sweepFailed = false;
             Q_EMIT indexingChanged();
+            if (failed)
+                return;
         }
         const bool grew = messages > m_indexedMessages;
         m_indexedMessages = messages;
@@ -398,6 +446,7 @@ void MessageSearchController::setClient(MatrixClient *client)
         clearBacklinks();
         forgetRedacted();
         resetIndexAll();
+        resetIndexStatus();
         m_deepRoom.clear();
         m_roomCoverage.clear();
         m_coverageOp = 0;
@@ -462,10 +511,31 @@ void MessageSearchController::setSource(const QString &source)
         dispatch(false);
 }
 
+void MessageSearchController::resetIndexStatus()
+{
+    m_statsOp = 0;
+    m_indexStatusOp = 0;
+    m_sweepFailed = false;
+    if (m_indexedMessages != 0 || m_indexedRooms != 0) {
+        m_indexedMessages = 0;
+        m_indexedRooms = 0;
+        Q_EMIT indexStatsChanged();
+    }
+    if (m_indexRebuildState != QStringLiteral("unknown")) {
+        m_indexRebuildState = QStringLiteral("unknown");
+        Q_EMIT indexRebuildStateChanged();
+    }
+}
+
 void MessageSearchController::refreshIndexStats()
 {
-    if (m_client)
-        m_client->searchIndexStats();
+    if (m_client) {
+        const quint64 op = m_client->searchIndexStats();
+        if (op != 0) {
+            m_statsOp = op;
+            m_indexStatusOp = op;
+        }
+    }
 }
 
 void MessageSearchController::refreshRoomCoverage()
@@ -482,10 +552,13 @@ void MessageSearchController::cancelRoomIndex()
 
 void MessageSearchController::sweepIndex()
 {
-    if (!m_client)
+    if (!m_client || m_sweepOp != 0)
         return;
     const bool was = sweeping();
     m_sweepOp = m_client->sweepSearchIndex();
+    m_sweepFailed = false;
+    if (m_sweepOp != 0)
+        m_indexStatusOp = m_sweepOp;
     if (sweeping() != was)
         Q_EMIT indexingChanged();
 }

@@ -1,9 +1,9 @@
 #pragma once
 
 #include "ai/AiTypes.h"
-#include "app/WorkPermits.h"
 
 #include <QHash>
+#include "app/WorkPermits.h"
 #include <QObject>
 #include <QString>
 #include <QtGlobal>
@@ -91,6 +91,7 @@ public:
     static constexpr quint64 kAiStopGraceMs = 1500;
 
     explicit ResourcePolicy(QObject *parent = nullptr);
+    ~ResourcePolicy() override;
 
     void setWindowActive(bool active);
     void setWindowHidden(bool hidden);

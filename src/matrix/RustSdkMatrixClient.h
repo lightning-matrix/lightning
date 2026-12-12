@@ -1100,6 +1100,7 @@ private:
     bool ensureRustHandleForStorePath(const QString &storePath,
                                       const QString &slug);
     void applyStoreProtection(const QString &slug);
+    void applySearchStoreKey(const QString &slug, const QString &storePath);
     void applyMediaStoreKey(const QString &slug);
     bool applyNetworkRoute(const QString &slug);
     // Set only around a sign-in's handle creation: that handle takes the
@@ -1397,6 +1398,8 @@ private:
     void handleEventRedacted(const QJsonObject &event, quint64 accountGeneration);
     bool emitRedactionSignal(quint64 accountGeneration, const QString &roomId,
                              const QString &eventId);
+    bool wasEventRedacted(const QString &roomId, const QString &eventId) const;
+    QJsonObject guardRedactedTimelineReplay(QJsonObject event) const;
     void clearRecentRedactions();
     void handleEventDecrypted(const QJsonObject &event,
                               quint64 accountGeneration);

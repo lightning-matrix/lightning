@@ -170,6 +170,7 @@
 namespace lightning {
 class MouseNavigationFilter;
 class ResourcePolicy;
+class WorkPermits;
 }
 
 class CallCaptionController;
@@ -815,6 +816,7 @@ public:
     void armRestoreForTest(const QString &roomId) { armRestoreRoom(roomId); }
     NotificationManager *notificationsForTest() const
     { return m_notifications.get(); }
+    std::shared_ptr<lightning::WorkPermits> workPermitsForTest() const;
     lightning::accounts::SessionPool *sessionPoolForTest() const
     { return m_sessionPool.get(); }
     const lightning::accounts::RevocationProofs &revocationProofsForTest() const
@@ -1046,6 +1048,15 @@ public Q_SLOTS:
     quint64 sharedPlaybackStartOpIdForTest() const
     {
         return m_sharedPlaybackStartOpId;
+    }
+    void clearSharedPlaybackPending();
+    void setSharedPlaybackPendingForTest(quint64 opId,
+                                         const QVariantMap &source,
+                                         const QString &roomId,
+                                         const QString &eventId);
+    bool hasSharedPlaybackPendingForTest() const
+    {
+        return m_sharedPlaybackStartOpId != 0;
     }
 
     Q_INVOKABLE void setRoomNotificationMode(const QString &roomId, int mode);
@@ -1477,6 +1488,7 @@ private:
     void navigateMatrixLink(const QString &request, const QString &roomId, bool isSpace);
     QStringList matrixLinkAccounts() const;
     friend class CrossAccountOpenTest;
+    friend class PaneManagerTest;
     void dispatchAccountAction(const ParkedOpen &action);
     void tryFireParkedOpen();
     void cancelParkedOpenFor(const QString &accountUserId);

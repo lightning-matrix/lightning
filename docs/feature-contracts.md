@@ -1000,6 +1000,46 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   clears it; a click outside the view does not. Disabled while forwarding or
   bulk-deleting. Live GUI NOT TESTED.
 
+### Shared playback: watch and listen together
+
+- **Sources are Matrix media only.** A session is bound to one visible,
+  non-redacted `m.audio` (including a voice message), `m.video`, or a
+  recognized audio/video `m.file` the existing validated media path can play.
+  The source is resolved by event ID through the SDK timeline and MediaBridge
+  under the existing size/format caps; images, stickers, other files,
+  undecryptable sources, unrevealed spoilers and unknown events are refused
+  with a reason. No external URL, web player, YouTube/DRM or streaming service
+  is fetched.
+- **Consent is explicit.** Starting a session publishes only a paused
+  invitation. Join loads the source paused; nothing starts on creation, join,
+  history, scrolling or a heartbeat. Follow playback is a separate action;
+  sound starts only after a matching nonce-bound sample from the authenticated
+  winning controller and a live 20 s lease. A call, disconnect, account/room
+  change, source edit/redaction, session end or explicit Leave revokes the
+  arm; playback never resumes automatically and the user must Follow again.
+- **Synchronization is best effort.** Samples carry a logical control stamp and
+  a position; a known SDK event age may add at most a 2 s transport correction.
+  Drift inside 750 ms is left alone, correction happens at most once per 2 s
+  and following stops after three failed corrections. This is not
+  sample-accurate and promises no millisecond clock; it depends on the room's
+  transport, and no sender timestamp is trusted for security.
+- **Who issued the accepted control** is the SDK-authenticated sender of the
+  winning control, resolved through the room's member profile. It is not a
+  presence or roster claim, and the UI does not invent participants from
+  absent events. The invitation's Join/Follow/Leave and the joined bar's
+  Follow/Pause locally, Play/Pause, Seek, Expand and Leave are ordinary
+  focusable Qt controls reachable by Tab and keyboard activation; status
+  changes and heartbeat updates do not move focus. Titles, sender names and status are plain text.
+- **Tests:** `shared-playback`, `shared-playback-player`,
+  `shared-playback-video-qml`, `shared-playback-qml`. A 25-cycle lifecycle
+  loop (join, source replacement, follow, overlay attach/detach, row-sink
+  destruction, call interruption, leave) asserts exactly one outstanding pin
+  while joined and zero after leaving, no fetch cancels, the same single
+  player object throughout, an inactive timer and empty seen/candidate sets
+  after leaving, and under 16 MiB RSS growth after the first cycle. Real GUI
+  driving, real-codec decode and two-client live behaviour are NOT TESTED
+  here; the final verification gates own them.
+
 ### Threads
 
 - SDK `TimelineFocus::Thread` timelines and `ThreadListService`

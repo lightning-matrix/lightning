@@ -98,6 +98,7 @@ public:
     QString lastError() const { return m_lastError; }
     QString pendingNonce() const;
     quint64 viewGeneration() const { return m_viewGeneration; }
+    quint64 sessionGeneration() const { return m_sessionGeneration; }
     QString localControlId() const { return m_localControlId; }
     quint64 nextLocalClock() const;
     int pendingChallengeCount() const;
@@ -131,6 +132,7 @@ public:
     void handleDisconnected();
     void handleReconnected();
     void handleMembershipLost();
+    void handleSessionInvalidated();
     void setAccount(const QString &userId, quint64 generation);
     void setViewGeneration(quint64 generation);
     void handlePlaybackEvent(const QString &roomId, const QString &sessionId,
@@ -141,6 +143,7 @@ public:
 
     // Test seam: production uses steady_clock milliseconds.
     void setMonotonicClockForTest(std::function<qint64()> clock);
+    bool timerActiveForTest() const;
     void tick(qint64 nowMs);
 
 Q_SIGNALS:
@@ -207,6 +210,7 @@ private:
     };
 
     qint64 now() const;
+    bool isEnded() const;
     void startTimer();
     void refreshState();
     void updatePlayback();
@@ -249,6 +253,7 @@ private:
     QString m_sourceRevision;
     QString m_accountId;
     quint64 m_accountGeneration = 0;
+    quint64 m_sessionAccountGeneration = 0;
     quint64 m_viewGeneration = 0;
     quint64 m_sessionGeneration = 0;
     quint64 m_consentGeneration = 0;
@@ -256,6 +261,7 @@ private:
     qint64 m_joinedAt = 0;
     bool m_loading = false;
     bool m_ended = false;
+    bool m_terminalEnded = false;
     bool m_error = false;
     bool m_disconnected = false;
     bool m_localPaused = false;
