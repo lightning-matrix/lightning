@@ -298,7 +298,7 @@ pub(crate) fn load_journal(root: &Path) -> Result<Option<Journal>, Refuse> {
         Err(_) => return Err(Refuse::Io),
     };
     let mut bytes = Vec::new();
-    file.by_ref()
+    std::io::Read::by_ref(&mut file)
         .take((MAX_JOURNAL_BYTES + 1) as u64)
         .read_to_end(&mut bytes)
         .map_err(|_| Refuse::Io)?;
