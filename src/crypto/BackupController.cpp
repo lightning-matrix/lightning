@@ -170,12 +170,9 @@ void BackupController::setClient(MatrixClient *client)
         m_reconciliationInNotice = false;
         if (action == QLatin1String("ack_recovery_key")) {
             if (ok) {
-                setSetupInterrupted(
-                    category == QLatin1String("reconcile_required"));
+                setSetupInterrupted(false);
                 m_recoveryKey.clear();
                 m_recoveryKeyId.clear();
-                m_savedRecoveryKeyPending = false;
-                m_savedKeyAttempt = 0;
                 m_errorCategory.clear();
                 m_error.clear();
                 m_notice.clear();
@@ -196,6 +193,7 @@ void BackupController::setClient(MatrixClient *client)
             }
             return;
         }
+        setSetupInterrupted(false);
         if (ok) {
             m_errorCategory.clear();
             m_error.clear();

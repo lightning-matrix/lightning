@@ -1461,8 +1461,9 @@ impl RecoveryAckOwner {
             if self.completion.finish(terminal) == opoutcome::Settlement::Won {
                 let mut event = json!({"type":"backup_action_result", "op_id":key.op_id,
                     "lifecycle":key.lifecycle, "action":"ack_recovery_key", "ok":ok});
-                event["category"] =
-                    json!(outcome.map(|o| o.category()).unwrap_or("facts_unavailable"));
+                if !ok {
+                    event["category"] = json!(outcome.map(|o| o.category()).unwrap_or("facts_unavailable"));
+                }
                 enqueue(&self.events, event);
                 self.ledger.take_terminal(&key);
             }
@@ -21226,27 +21227,6 @@ mod tests {
         assert_eq!(terminals.len(), 1);
         assert_eq!(terminals[0]["type"], "backup_action_result");
         assert_eq!(terminals[0]["ok"], false);
-        assert_eq!(bridge.recovery_operations.reserved(), 0);
-    }
-
-    #[test]
-    fn recovery_ack_pending_reconciliation_is_reported_as_success() {
-        let bridge = test_bridge();
-        let lifecycle = bridge.timelines.lifecycle();
-        bridge.start_recovery_ack(lifecycle, 125, async {
-            Some(super::recovery::AckOutcome::ReconciliationPending)
-        }).unwrap();
-        let tasks = std::mem::take(&mut *bridge.room_action_tasks.lock().unwrap());
-        bridge.runtime.block_on(async {
-            for task in tasks { task.await.unwrap(); }
-        });
-        let events: Vec<serde_json::Value> = bridge.events.lock().unwrap().iter()
-            .filter_map(|raw| serde_json::from_str(raw).ok())
-            .filter(|event: &serde_json::Value| event["op_id"] == 125)
-            .collect();
-        assert_eq!(events.len(), 1);
-        assert_eq!(events[0]["ok"], true);
-        assert_eq!(events[0]["category"], "reconcile_required");
         assert_eq!(bridge.recovery_operations.reserved(), 0);
     }
 

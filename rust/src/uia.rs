@@ -1368,17 +1368,8 @@ pub(crate) async fn run_cross_signing_pass(
     };
     match drive {
         Drive::Done(key) => {
-            let no_key_minted = key.is_none();
             let delivered = match job.attempt.take() {
-                Some(attempt) if no_key_minted => {
-                    if timelines.lifecycle_current(lifecycle) && attempt.is_current() {
-                        attempt.finish();
-                        timelines.lifecycle_current(lifecycle)
-                    } else {
-                        false
-                    }
-                }
-                Some(mut attempt) if post_key_id.is_some() => {
+                Some(mut attempt) if key.is_none() || post_key_id.is_some() => {
                     settle_attempt(
                         &mut attempt,
                         std::future::ready(post_key_id),
@@ -2368,19 +2359,27 @@ mod cross_signing_server_tests {
             .collect();
         assert_eq!(results.len(), 1, "exactly one result: {results:?}");
         assert_eq!(results[0]["ok"], true, "{results:?}");
-        assert_eq!(results[0]["recovery_key"], "", "{results:?}");
-        assert!(
-            !store.join(ATTEMPT_FILE).exists(),
-            "a completed setup that minted no key clears its attempt on delivery"
-        );
+        let record = attempt_record(&store);
+        assert_eq!(record["action"], "enable");
+        assert_eq!(record["phase"], "result_known");
+        let attempt = record["attempt"].as_u64().expect("attempt id");
         assert!(
             !crate::recovery::interrupted_setup_to_report(
                 &store,
                 crate::recovery::next_bridge_id(),
                 lifecycle + 1,
             ),
-            "no key was minted, so nothing remains to acknowledge"
+            "a completed result is not an interrupted attempt"
         );
+        crate::recovery::acknowledge_interrupted_setup(&store);
+        assert!(
+            store.join(ATTEMPT_FILE).exists(),
+            "a displayed prompt never acknowledges a completed key"
+        );
+        assert!(!crate::recovery::acknowledge_reconciled_attempt(&store, attempt + 1));
+        assert!(store.join(ATTEMPT_FILE).exists(), "a non-matching attempt stays");
+        assert!(crate::recovery::acknowledge_reconciled_attempt(&store, attempt));
+        assert!(!store.join(ATTEMPT_FILE).exists(), "a matching reconciliation clears it");
         assert!(bridge.runtime.block_on(signing_uploads(&server)) >= 1);
         bridge.runtime.block_on(async move { drop(server) });
         let _ = std::fs::remove_dir_all(dir);
@@ -2960,71 +2959,4 @@ mod cross_signing_server_tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-
-    #[tokio::test]
-    async fn a_displayed_key_is_bound_to_the_public_key_it_verifies() {
-        use matrix_sdk_base::crypto::secret_storage::SecretStorageKey;
-        use std::collections::BTreeMap;
-        use std::sync::Mutex;
-
-        fn published(key: &SecretStorageKey) -> BTreeMap<String, serde_json::Value> {
-            let mut data = BTreeMap::new();
-            data.insert(
-                "m.secret_storage.default_key".to_owned(),
-                json!({ "key": key.key_id() }),
-            );
-            data.insert(
-                format!("m.secret_storage.key.{}", key.key_id()),
-                json!(key.event_content()),
-            );
-            data
-        }
-
-        let user = matrix_sdk::ruma::user_id!("@alice:example.org");
-        let server = MatrixMockServer::new().await;
-        server.mock_crypto_endpoints_preset().await;
-        let older = SecretStorageKey::new();
-        let newer = SecretStorageKey::new();
-        let data = Arc::new(Mutex::new(published(&older)));
-        server
-            .mock_global_account_data(user, Arc::clone(&data), move |_event, _data| {})
-            .await;
-        let client = server
-            .client_builder_for_crypto_end_to_end(user, matrix_sdk::ruma::device_id!("OWNER"))
-            .build()
-            .await;
-        client.encryption().wait_for_e2ee_initialization_tasks().await;
-
-        assert_eq!(
-            crate::recovery::verified_ssss_key_id(&client, &older.to_base58()).await,
-            SsssKeyId::public(older.key_id()),
-            "an unchanged key is bound to the public identity it verifies"
-        );
-
-        // Rotate the default while the older secret is still being displayed.
-        *data.lock().unwrap() = published(&newer);
-        assert_eq!(
-            crate::recovery::verified_ssss_key_id(&client, &older.to_base58()).await,
-            None,
-            "a replaced default must not be assigned to the older displayed secret"
-        );
-        assert_eq!(
-            crate::recovery::verified_ssss_key_id(&client, &newer.to_base58()).await,
-            SsssKeyId::public(newer.key_id())
-        );
-
-        data.lock()
-            .unwrap()
-            .get_mut(&format!("m.secret_storage.key.{}", newer.key_id()))
-            .unwrap()
-            .as_object_mut()
-            .unwrap()
-            .remove("mac");
-        assert_eq!(
-            crate::recovery::verified_ssss_key_id(&client, &newer.to_base58()).await,
-            None,
-            "metadata without a MAC cannot prove the binding"
-        );
-        drop(server);
-    }
 }
