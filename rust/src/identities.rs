@@ -583,13 +583,25 @@ pub(crate) trait RepublishBackend: Send + Sync {
         &self,
         user_id: &matrix_sdk::ruma::UserId,
     ) -> Option<String>;
-    /// The SDK-computed state for this user in this room, if the SDK's
-    /// current room state names one. `None` maps to `Pinned` by the caller.
+    /// The SDK-computed state for this user in this room. `Unavailable`
+    /// (room cannot be resolved) must stay distinct from `Absent` (the
+    /// SDK's current room state does not name the user): only `Absent`
+    /// maps to `Pinned` by the caller.
     async fn state_for_room(
         &self,
         room_id: &str,
         user_id: &matrix_sdk::ruma::UserId,
-    ) -> Option<IdentityState>;
+    ) -> RepublishRoomState;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RepublishRoomState {
+    /// The room could not be resolved, so no state was computed.
+    Unavailable,
+    /// The room resolved and its current state does not name the user.
+    Absent,
+    /// The SDK's current room state for the user.
+    Present(IdentityState),
 }
 
 struct SdkRepublishBackend {
@@ -620,15 +632,22 @@ impl RepublishBackend for SdkRepublishBackend {
         &self,
         room_id: &str,
         user_id: &matrix_sdk::ruma::UserId,
-    ) -> Option<IdentityState> {
-        let parsed = matrix_sdk::ruma::OwnedRoomId::try_from(room_id).ok()?;
-        let room = self.client.get_room(&parsed)?;
-        RoomIdentityState::new(room)
+    ) -> RepublishRoomState {
+        let Some(parsed) = matrix_sdk::ruma::OwnedRoomId::try_from(room_id).ok() else {
+            return RepublishRoomState::Unavailable;
+        };
+        let Some(room) = self.client.get_room(&parsed) else {
+            return RepublishRoomState::Unavailable;
+        };
+        match RoomIdentityState::new(room)
             .await
             .current_state()
             .into_iter()
             .find(|change| change.user_id.as_str() == user_id.as_str())
-            .map(|change| change.changed_to)
+        {
+            Some(change) => RepublishRoomState::Present(change.changed_to),
+            None => RepublishRoomState::Absent,
+        }
     }
 }
 
@@ -656,10 +675,11 @@ pub(crate) async fn republish_with<B: RepublishBackend + ?Sized>(
         return;
     }
     for (room_id, generation) in registry.subscribed_rooms() {
-        let changed_to = backend
-            .state_for_room(&room_id, user_id)
-            .await
-            .unwrap_or(IdentityState::Pinned);
+        let changed_to = match backend.state_for_room(&room_id, user_id).await {
+            RepublishRoomState::Unavailable => continue,
+            RepublishRoomState::Absent => IdentityState::Pinned,
+            RepublishRoomState::Present(state) => state,
+        };
         registry.publish_user_state(
             events,
             &room_id,
@@ -1296,6 +1316,7 @@ mod tests {
     struct FakeRepublish {
         fingerprint: Option<String>,
         states: BTreeMap<(String, String), IdentityState>,
+        unavailable: std::collections::BTreeSet<String>,
         on_refetch: Mutex<Option<Box<dyn FnOnce() + Send + Sync>>>,
         refetched: Arc<Mutex<bool>>,
     }
@@ -1317,10 +1338,14 @@ mod tests {
             &self,
             room_id: &str,
             user_id: &matrix_sdk::ruma::UserId,
-        ) -> Option<IdentityState> {
-            self.states
-                .get(&(room_id.to_owned(), user_id.to_string()))
-                .cloned()
+        ) -> RepublishRoomState {
+            if self.unavailable.contains(room_id) {
+                return RepublishRoomState::Unavailable;
+            }
+            match self.states.get(&(room_id.to_owned(), user_id.to_string())) {
+                Some(state) => RepublishRoomState::Present(state.clone()),
+                None => RepublishRoomState::Absent,
+            }
         }
     }
 
@@ -1351,6 +1376,7 @@ mod tests {
                 ("!room:example.org".to_owned(), bob.to_string()),
                 IdentityState::Verified,
             )]),
+            unavailable: std::collections::BTreeSet::new(),
             on_refetch: Mutex::new(None),
             refetched: Arc::new(Mutex::new(false)),
         };
@@ -1374,6 +1400,7 @@ mod tests {
         let backend = FakeRepublish {
             fingerprint: Some("FP-ONE".to_owned()),
             states: BTreeMap::new(),
+            unavailable: std::collections::BTreeSet::new(),
             on_refetch: Mutex::new(None),
             refetched: Arc::new(Mutex::new(false)),
         };
@@ -1392,6 +1419,33 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn done_republish_room_unavailable_publishes_nothing() {
+        let (registry, events, _generation, bob) = seeded_warning();
+        let backend = FakeRepublish {
+            fingerprint: Some("FP-ONE".to_owned()),
+            states: BTreeMap::from([(
+                ("!room:example.org".to_owned(), bob.to_string()),
+                IdentityState::Verified,
+            )]),
+            unavailable: std::collections::BTreeSet::from(["!room:example.org".to_owned()]),
+            on_refetch: Mutex::new(None),
+            refetched: Arc::new(Mutex::new(false)),
+        };
+        republish_with(
+            &backend,
+            &registry,
+            &events,
+            &bob,
+            registry.lifecycle(),
+        )
+        .await;
+        assert!(
+            take(&events).is_empty(),
+            "an unavailable room must not publish over the seeded warning"
+        );
+    }
+
+    #[tokio::test]
     async fn epoch_advance_during_refetch_publishes_nothing() {
         let (registry, events, _generation, bob) = seeded_warning();
         let epoch = registry.lifecycle();
@@ -1404,8 +1458,21 @@ mod tests {
                 ("!room:example.org".to_owned(), bob.to_string()),
                 IdentityState::Verified,
             )]),
+            unavailable: std::collections::BTreeSet::new(),
             on_refetch: Mutex::new(Some(Box::new(move || {
                 clear_registry.clear(&clear_events);
+                let new_generation =
+                    clear_registry.sync_visible(&clear_events, &rooms(&["!room:example.org"]))[0].1;
+                let mut fingerprints = BTreeMap::new();
+                fingerprints.insert("@bob:example.org".to_owned(), "FP-ONE".to_owned());
+                assert!(clear_registry.publish_snapshot_with_fingerprints(
+                    &clear_events,
+                    "!room:example.org",
+                    new_generation,
+                    &[change("@bob:example.org", IdentityState::PinViolation)],
+                    &fingerprints,
+                ));
+                let _ = take(&clear_events);
             }))),
             refetched: Arc::clone(&refetched),
         };
