@@ -1939,7 +1939,7 @@ void MediaBridge::onMediaReady(quint64 opId, const QString &mediaKey, int kind,
         // save may proceed, and a later cancel can still stop the writer.
         m_cancelRequestedSaves.remove(request.saveId);
         writeSaveFile(request.saveDestination, bytes, request.saveId,
-                      request.saveHints, filename, mimetype);
+                      request.mediaKey, request.saveHints, filename, mimetype);
         pump();
         return;
     }
@@ -2590,7 +2590,7 @@ void MediaBridge::startSave(quint64 saveId, const QString &mediaKey,
     Q_EMIT activeSavesChanged();
     const QByteArray cached = cachedBytes(request.cacheKey);
     if (!cached.isEmpty()) {
-        writeSaveFile(destination, cached, saveId, hints);
+        writeSaveFile(destination, cached, saveId, mediaKey, hints);
         return;
     }
     request.isMxc = mediaKey.startsWith(QLatin1String("mxc://"));
@@ -2907,7 +2907,8 @@ SaveWriteResult writeSaveFileBlocking(const QString &folder, const QString &leaf
 }
 
 void MediaBridge::writeSaveFile(const QUrl &destination, const QByteArray &bytes,
-                                quint64 saveId, const SaveHints &hints,
+                                quint64 saveId, const QString &mediaKey,
+                                const SaveHints &hints,
                                 const QString &hydratedName,
                                 const QString &hydratedMime)
 {
@@ -2939,7 +2940,7 @@ void MediaBridge::writeSaveFile(const QUrl &destination, const QByteArray &bytes
     const quint64 serial = m_nextSaveWrite++;
     auto cancelled = std::make_shared<std::atomic<bool>>(false);
     auto publishing = std::make_shared<std::atomic<bool>>(false);
-    m_saveWrites.insert(serial, {saveId, cancelled, publishing});
+    m_saveWrites.insert(serial, {mediaKey, saveId, cancelled, publishing});
     QPointer<MediaBridge> self(this);
     QThreadPool::globalInstance()->start(
         [self, folder, leaf, payload = bytes, cancelled, publishing, serial,

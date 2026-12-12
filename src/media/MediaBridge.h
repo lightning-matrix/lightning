@@ -342,7 +342,7 @@ public:
 private:
     static QString sanitizedFileName(const QString &name);
     void writeSaveFile(const QUrl &destination, const QByteArray &bytes,
-                       quint64 saveId,
+                       quint64 saveId, const QString &mediaKey,
                        const SaveHints &hints = MediaSaveHints{},
                        const QString &hydratedName = {},
                        const QString &hydratedMime = {});
@@ -502,6 +502,7 @@ private:
     };
     QList<ActiveSave> m_activeSaves;
     struct SaveWrite {
+        QString mediaKey;
         quint64 saveId = 0;
         std::shared_ptr<std::atomic<bool>> cancelled;
         std::shared_ptr<std::atomic<bool>> publishing;
