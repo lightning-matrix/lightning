@@ -91,11 +91,12 @@ Q_DECLARE_METATYPE(CallHandoffControl)
 Q_DECLARE_METATYPE(CallHandoffOutcome)
 
 // Outcome of releasing one event's media. `keys` counts the event's media
-// source entries dropped, including gallery items and edited-file keys; `blobs`
-// only counts payloads the backend's media store actually evicted.
+// source entries dropped, including gallery items and edited-file keys;
+// `queued` counts payloads handed to the backend's store; `failures` is an
+// immediate refusal the caller must report. Only scratch removals are retried.
 struct MediaEvictionReport {
     int keys = 0;
-    int blobs = 0;
+    int queued = 0;
     int failures = 0;
 };
 
@@ -1847,9 +1848,8 @@ public:
         return 0;
     }
     virtual void cancelMediaFetch(quint64 opId) { Q_UNUSED(opId); }
-    // Drops the media keys an event owns, then evicts their payloads from the
-    // backend's own store when no other key references them. Never removes
-    // unsent attachments.
+    // Releases event-owned media keys. Store eviction requires proven exclusive
+    // ownership and a pin-preserving storage operation.
     virtual MediaEvictionReport evictEventMedia(const QString &roomId,
                                                 const QString &eventId)
     {

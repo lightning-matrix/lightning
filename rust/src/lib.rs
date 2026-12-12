@@ -14338,10 +14338,10 @@ pub unsafe extern "C" fn mx_rust_media_take(
     result.unwrap_or(std::ptr::null_mut())
 }
 
-/// Releases the media keys an event owns and evicts their on-disk payloads
-/// through the SDK media store. A URI another media key still references is
-/// kept; local unsent attachments are never offered. Failed evictions are
-/// retried on the next release.
+/// Releases only the event-owned lookup keys, not SDK-cached payloads.
+/// `remove_media_content_for_uri` deletes every format of a URI regardless of
+/// its pin, and a projected timeline cannot prove exclusive event ownership,
+/// so no store entry is touched. Pinned and unsent payloads therefore survive.
 #[no_mangle]
 pub unsafe extern "C" fn mx_rust_forget_event_media(
     ptr: *mut c_void,
@@ -14352,43 +14352,8 @@ pub unsafe extern "C" fn mx_rust_forget_event_media(
         let bridge = unsafe { bridge(ptr)? };
         let _room_id = unsafe { cstr_arg(room_id) }?;
         let event_id = unsafe { cstr_arg(event_id) }?;
-        let (keys, uris) = bridge.timelines.take_event_media(&event_id);
-        if uris.is_empty() {
-            return Ok(json!({
-                "keys": keys, "removed": 0, "failed": 0,
-            })
-            .to_string());
-        }
-        let client = match rooms::require_client(bridge) {
-            Ok(client) => client,
-            Err(err) => {
-                bridge.timelines.retry_media_eviction(uris);
-                return Err(err);
-            }
-        };
-        let (removed, failed) = bridge.runtime.block_on(async {
-            let guard = match client.media_store().lock().await {
-                Ok(guard) => guard,
-                Err(_) => return (0usize, uris.clone()),
-            };
-            let mut removed = 0usize;
-            let mut failed: Vec<String> = Vec::new();
-            for uri in &uris {
-                let uri = matrix_sdk::ruma::OwnedMxcUri::from(uri.as_str());
-                match guard.remove_media_content_for_uri(&uri).await {
-                    Ok(()) => removed += 1,
-                    Err(_) => failed.push(uri.to_string()),
-                }
-            }
-            (removed, failed)
-        });
-        bridge.timelines.retry_media_eviction(failed.clone());
-        Ok(json!({
-            "keys": keys,
-            "removed": removed,
-            "failed": failed.len(),
-        })
-        .to_string())
+        let keys = bridge.timelines.release_event_media(&event_id)?;
+        Ok(json!({ "keys": keys, "queued": 0 }).to_string())
     })
 }
 

@@ -738,6 +738,7 @@ Popup {
                     || key === eventId
                     || (key.length > eventId.length
                         && key.indexOf(eventId + "#") === 0)
+                    || key.slice(-(6 + eventId.length)) === "#edit:" + eventId
                 if (owned) {
                     if (i < viewer.currentIndex)
                         ++removedBefore
