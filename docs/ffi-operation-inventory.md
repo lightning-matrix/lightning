@@ -1,9 +1,16 @@
 # FFI operation inventory and outcome contract
 
-Status: inventory/characterization prepared from the current source; no runtime behaviour is claimed.
-This document is the inventory required by PJ-FFI-01. It does not change any exported signature; the
-authoritative contract remains `rust/include/matrix_rust.h` (""" accepted, \"error: ...\" refused")
-plus the poll-event payloads defined by the Rust modules.
+Status: final inventory for the outcome contract. The guarantee itself — admission/refusal,
+normalized completion, indeterminate state, cancellation races, bounded delivery and lifecycle
+retirement, exactly as implemented — is stated in `docs/backend-contract.md`,
+[Operation outcome guarantee](backend-contract.md#operation-outcome-guarantee-rust-backend). This
+document is the per-function inventory behind that guarantee: every exported declaration has a row,
+every asynchronous row declares its correlation, refusal, terminal, generation check and consumer,
+and every row without a usable identity is named in the residual block instead of being silently
+covered. It does not change any exported signature; the ABI boundary (`""` accepted,
+`"error: ..."` refused, `char*` freed only via `mx_rust_free_cstring`) is unchanged, and the
+authoritative contract remains `rust/include/matrix_rust.h` plus the poll-event payloads defined
+by the Rust modules.
 
 ## Method
 
@@ -30,8 +37,9 @@ Kinds:
 
 `correlation` names the key carried by the completion event. Where the legacy signature has no
 operation identity (`room_id only`/`none`), section 4.1 of the domain specification requires a new
-**additive operation-aware entry point**; the legacy entry point stays as-is. Those rows are the
-input for the later migration cards, not a claim that the legacy call is safe.
+**additive operation-aware entry point**; the legacy entry point stays as-is. No such entry point
+has been added: those rows are the `blocking-follow-up` residuals below, not a claim that the
+legacy call is safe.
 
 `start_refusal` records whether the caller can see a synchronous refusal. `IGNORED` marks a wrapper
 that consumes the returned string without checking it; the named event is the only completion route,
@@ -41,9 +49,10 @@ with its replacement contract.
 `generation` names the lifecycle/room/flow identity that must be checked before a result enters a Qt
 model. `wrapper` is the method that invokes the FFI function; `consumer` is the poll handler that
 actually reads the resulting event (`handleRustEvent`, `handleRoomCommandEvent`, the auth/provider/
-revoke/whoami drain, or `ABSENT` when no C++ handler exists). `test` is the structural contract case
-registered by this card; runtime behaviour is owned by the later cards named in the domain
-specification.
+revoke/whoami drain, or `ABSENT` when no C++ handler exists). `test` names the structural contract
+case (`ffi-wrapper-contract`) unless a runtime suite already owns the row (`operation-ledger`,
+`rtc-bridge-payload`); runtime evidence per family is in
+[Guarantee scope and evidence](#guarantee-scope-and-evidence).
 
 ## Totals
 
@@ -52,8 +61,98 @@ specification.
 - Asynchronous rows without a usable correlation key: **122** (recorded per row in the residual block below).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **56**
   (32 legacy-contract, 24 fire-and-forget).
-- Every row names `ffi-wrapper-contract` as its structural test; runtime behaviour belongs to
-  the dependent cards.
+- Every row names `ffi-wrapper-contract` as its structural test. Runtime evidence per family is
+  listed in [Guarantee scope and evidence](#guarantee-scope-and-evidence) below; a row whose
+  `blocking-follow-up` disposition appears in the residual block has **no** runtime guarantee
+  yet, whatever its `test` column says.
+
+## Guarantee scope and evidence
+
+The guarantee in `backend-contract.md` does not apply per-family blanket-fashion: it applies per
+row by mechanism, audited against whether the Qt wrapper calls `OperationLedger::begin`
+(`src/matrix/RustSdkMatrixClient.cpp`) and whether Rust spawns through the correlated helpers.
+Three groups result. `Qt signal` is the failure-state evidence surface: the `operation-ledger`
+cases drive the real `RustSdkMatrixClient` signals QML and controllers consume (including their
+failure arguments), so a green case proves the GUI-visible failure state, not a live server or
+live GUI run. `ffi-wrapper-contract` checks only this file's machine-readable inventory block,
+totals and ignored-return list; it does **not** check the group assignments below.
+
+### (a) Dual-ledger rows (Rust guard + Qt `begin`/`accept`)
+
+Full admission, single-settle and panic-settle claims apply. Bounded delivery (reservation
+becomes a protected undelivered final) applies **only** to generic envelopes and typed terminals
+routed through `enqueue_terminal_routed` on the command lane; typed terminals a worker
+`enqueue`s on the session lane remain evictable on session-lane overflow (`queue_overflow`
+settles nothing) even though admission and panic-settle apply. Audited session-lane examples are
+annotated on the rows below; the full rule is in `backend-contract.md`, [Bounded
+delivery](backend-contract.md#bounded-delivery).
+
+| Family | Covered rows (examples) | Rust evidence (`cargo test`) | Qt / GUI-signal evidence (`operation-ledger`) |
+|---|---|---|---|
+| `identity` | `mx_rust_rename_device`, `mx_rust_backup_action` only — `mx_rust_cross_signing_action`, `mx_rust_set_display_name`, `mx_rust_set_own_avatar`/`clear_own_avatar` are Qt-only exceptions (group c below), not dual-ledger. Note: both covered rows' typed terminals (`device_renamed`, `backup_action_result`) are `enqueue`d on the **session lane** (`rust/src/lib.rs:5890,5983`) — evictable on session overflow; only their generic panic envelopes ride the protected command lane | `correlated_spawn_*` (`rust/src/lib.rs`); rename/backup correlated spawns | `deviceRenameTypedTerminalSettlesOnce`, `backupActionTypedTerminalSettlesOnce`; Qt-normalization evidence only for the group-(c) exceptions: `crossSigningCancellationSettlesOnce`, `profileDirectoryTypedTerminalsSettleOnce`, `profileDirectoryGenericFailureKeepsOnePublicSignal`, `synchronousRefusalIsQueuedAfterReturnAndLateTerminalIsDropped`, `lateSuccessAfterIndeterminateSettlesOnce` |
+| `rooms` | `mx_rust_create_room`, `mx_rust_create_dm`, `mx_rust_invite_users`, `mx_rust_leave_room`, `mx_rust_join_room`, `mx_rust_knock_room`/`cancel_knock`, `mx_rust_upgrade_room`, join-rule/history/guest/directory/alt-alias/canonical-alias edits, space-child writes only (`mx_rust_add_room_to_space`, order/suggested/remove — `mx_rust_space_children` itself rides a plain `spawn_room_action` in `discover.rs:639` and is uncovered), `mx_rust_get_user_profile`, `mx_rust_mutual_rooms`, `mx_rust_member_join_date`, `mx_rust_room_user_recent_events`, `mx_rust_room_members`/`room_member_check`/`room_own_permissions` (untracked-tolerant) | `*_is_one_correlated_terminal`, `room_policy_mutations_use_the_reserved_terminal_lane`, `space_child_*`, `a_full_completion_ledger_refuses_a_room_policy_mutation` (`rust/src/lib.rs`, `rust/src/aboutinfo.rs`) | `roomLeaveSuccessSettlesOnceAndDropsADuplicate`, `roomJoinSuccessSettlesOnceAndDropsADuplicate`, `roomKnockSuccessSettlesOnceAndDropsADuplicate`, `knockCancelSuccessSettlesOnceAndDropsADuplicate`, `genericKnockFailuresReachTheirFamilyConsumer`, `roomReadTypedTerminalsSettleOnce`, `roomMembersPartialSnapshotsDoNotSettleTheRead`, `roomPolicy*`, `spaceChild*`, `lateRoomJoinTerminalAfterRetirementIsDropped` |
+| `room_widgets` | `mx_rust_room_widgets` only — `mx_rust_room_widget_write` is a Qt-only exception (group c below), not dual-ledger | `room_widgets_empty_result_is_one_correlated_terminal`, `a_room_widgets_family_panic_settles_one_generic_terminal` (`rust/src/lib.rs`) | generic dispatch via `roomWidgetWritten` is Qt-normalization evidence only for the group-(c) exception; `roomWidgetsReceived` via generic dispatch; ledger cases above |
+| `search` | `mx_rust_search_users` | `user_search_*_is_one_correlated_terminal` (`aboutinfo.rs`) | `userSearchFinished` via generic dispatch; `duplicateTypedAndGenericEventsSettleOnce` |
+| `calls` | `mx_rust_calls_*` sends, `mx_rust_calls_turn_servers`, `mx_rust_calls_hangup`/`reject`, `mx_rust_rtc_session`, `mx_rust_rtc_transports`, `mx_rust_rtc_notify`, `mx_rust_rtc_send_call_reaction`, `mx_rust_rtc_set_hand`, `mx_rust_rtc_read_hands`, `mx_rust_rtc_publish_membership`, `mx_rust_rtc_restart_delayed_leave`, `mx_rust_rtc_retract_membership`, `mx_rust_rtc_send_media_key`. Note: `call_send_result` (`rust/src/calls.rs:290`) and `rtc_session` (`rust/src/rtc.rs:1433`) typed terminals are `enqueue`d on the **session lane** — evictable on session overflow; only their generic panic envelopes ride the protected command lane | `rtc_send_outcome_refuses_a_full_ledger_before_any_request` (`rust/src/lib.rs:27611`), correlated call/RTC cases in `rust/src/calls.rs`/`rtc.rs` | `callSendSuccessSettlesOneTypedCompletion`, `callSendFailureKeepsItsCategoryAndDropsALateGenericOutcome`, `callSendPanicOutcomeReachesTheCallControllerOnce`, `turnServer*`, `rtcWrappersRefuseWithoutPendingAndDropTheirLateTerminal`, `rtcSendAdmissionRefusesWhenTheLedgerIsFull`, `rtcMediaKey*`, `rtc*TerminalSettlesOnce*`, `lateCallSendResultAfterRetirementIsDropped` |
+
+### (b) Rust-guard-only rows (wrapper never calls `m_operations.begin`)
+
+The Rust side reserves and settles (including panic-settle and the 512-slot budget), but there is
+**no Qt settle and no duplicate tombstone**: a typed terminal is delivered as-is (the dual-owned
+room-edit/space-child branch accepts a Qt `Unknown` verdict), a duplicate typed terminal is not
+suppressed on the Qt side, and a generic panic envelope produces **no Qt signal** — it is logged
+and the consumer sees nothing. Consumers rely on the typed terminal alone.
+
+| Family | Rows | Rust evidence (`cargo test`) | Qt surface |
+|---|---|---|---|
+| `media` | `mx_rust_media_fetch`, `mx_rust_media_fetch_mxc`, `mx_rust_media_cache_clear` (correlated spawn `Family::Media`, `rust/src/lib.rs:11473`) | `media_fetch_success_is_one_reserved_typed_terminal`, `media_fetch_failure_is_one_reserved_typed_terminal`, `a_full_terminal_lane_refuses_a_media_read_before_it_starts`; cancel: `cancelling_an_admitted_media_fetch_settles_its_slot` (Rust ledger settled + discarded, lane drained empty — no `op_outcome`/`mediaFailed` reaches Qt; caller settles locally) — all cases in `rust/src/lib.rs` | typed `media_ready`/`media_failed`/`media_cache_cleared` only |
+| `link_media` | `mx_rust_link_media_fetch` | `link_media_failure_is_one_reserved_typed_terminal` (`rust/src/lib.rs:22445`) | typed `media_failed` only |
+| `gifs` | `mx_rust_gif_get`, `mx_rust_gif_download` | `gif_get_failure_is_one_reserved_typed_terminal` (`rust/src/lib.rs:22469`), `gif_download_failure_is_one_reserved_typed_terminal` (`rust/src/lib.rs:22492`) | typed `gif_response`/`gif_download_result` only |
+| `settings_sync` | `mx_rust_push_rules_snapshot`, `mx_rust_push_rules_write`, `mx_rust_push_rules_simulate` (correlated spawns in `pushrules.rs`) | `push_rules_snapshot_success_is_one_reserved_typed_terminal` (`rust/src/lib.rs:22892`), `push_rule_simulation_failure_is_one_reserved_typed_terminal`, `a_push_rule_write_plan_failure_is_one_reserved_typed_terminal` (`rust/src/lib.rs`) | typed push-rule signals via `handleRoomCommandEvent` only |
+| `identity` (ignore) | `mx_rust_set_user_ignored`, `mx_rust_list_ignored_users` (correlated spawns `Family::Identity`, `rust/src/ignore.rs:53,118`) | `ignored_users_list_success_is_one_reserved_typed_terminal` (`rust/src/lib.rs:22870`); `ignore_user_result` typed cases in `rust/src/lib.rs` | typed `ignore_user_result`/`ignored_users_list` only |
+| `rooms` (selected) | `mx_rust_set_room_name`/`set_room_topic`/`set_room_avatar`/`remove_room_avatar`, `mx_rust_set_member_power_level`, `mx_rust_set_room_power_level_key` (correlated spawn, `rust/src/rooms.rs:4038`), `mx_rust_moderate_user`, `mx_rust_get_url_preview` (correlated spawn, `rust/src/rooms.rs:895`), `mx_rust_report_message` (correlated spawn `Family::Rooms`, `rust/src/ignore.rs:169`), `mx_rust_event_cache_clear` (correlated spawn `Family::Rooms`, `rust/src/aboutinfo.rs:459`; wrapper checks the result but never `begin`s, `src/matrix/RustSdkMatrixClient.cpp:9597`) — wrappers return `opId`/`0` on the sync string but never `begin` | `room_metadata_*_is_one_correlated_terminal`, `member_power_level_*`, `room_power_level_key_*`, `room_moderation_*`, `url_preview_failure_is_one_reserved_typed_terminal` (`rust/src/lib.rs:22515`), `a_report_message_failure_is_one_reserved_typed_terminal` (`rust/src/lib.rs:23422`), `clearing_the_event_and_media_caches_reports_once_on_the_reserved_lane` (`rust/src/lib.rs:23454`) — all cases in `rust/src/lib.rs` | typed `room_edit_result`/`room_power_level_result`/`room_power_matrix_result`/`room_moderation_result`/`url_preview_result`/`report_message_result`/`event_cache_cleared` delivered on legacy (`Unknown`-tolerant) path only |
+
+No admission guarantee (IGNORED legacy wrapper — the FFI return string is discarded, so a refused
+start is invisible even though Rust reserves internally): `mx_rust_room_bridges` (Rust
+`Family::Rooms`, `rust/src/lib.rs:8811`; `room_bridges_empty_result_is_one_correlated_terminal`),
+`mx_rust_local_search` (`admit_correlated_read` on the Rust side;
+`local_search_empty_result_is_one_correlated_terminal`,
+`a_too_short_local_search_is_a_typed_correlated_failure`), and
+`mx_rust_media_history_page` (`media_history_*_is_one_correlated_terminal`),
+`mx_rust_event_at_timestamp` (correlated spawn, `rust/src/rooms.rs:4668`;
+`event_at_timestamp_backend_failure_is_one_correlated_terminal`, `rust/src/lib.rs:20410`), and
+`mx_rust_request_event_source` (correlated spawn, `rust/src/rooms.rs:4762`;
+`event_source_backend_failure_is_one_correlated_terminal`, `rust/src/lib.rs:20435`) — the last
+two wrappers discard the FFI return string and always return the op id, so even the `0`-means-refused
+convention never fires (`src/matrix/RustSdkMatrixClient.cpp:9989`). Treat silence from
+these five as *no answer*, never as refusal or failure.
+
+### (c) Qt-only rows (`auth`/`export` plus the named `identity`/`room_widgets` exceptions — no Rust guard, no reserved slot)
+
+The Qt wrapper begins/accepts and the Qt ledger alone provides single-settle. Rust workers run on
+plain `spawn_room_action` with the spawn result discarded and enqueue typed terminals on the
+*session* lane (`enqueue`, `rust/src/lib.rs:16379`): unreserved, evictable on session-lane
+overflow, and a worker panic produces **no terminal** — the Qt entry stays pending until
+retirement. The 512-slot delivery invariant and panic-settle claims do not apply.
+
+| Family | Rows | Rust evidence | Qt / GUI-signal evidence (`operation-ledger`) |
+|---|---|---|---|
+| `export` | `mx_rust_export_room_keys` only. Exception: `exportRoomKeys` returns its op id even on sync refusal and queues `roomKeyExportFinished(opId, false, 0, category)` (`RustSdkMatrixClient.cpp:11608`). `mx_rust_room_export_start` is in **neither** ledger (plain media spawn, typed pages only) and is not covered | `events_carry_counts_and_a_category_only` (`rust/src/keyexport.rs:685`: progress/result/failed events carry counts + category only) | `roomKeyExportTerminalSettlesOnce`, `exportRefusalKeepsItsCategoryAndIsRecordedOnce`, `lateAuthAndExportTerminalsAfterRetirementAreDropped` |
+| `auth` | `mx_rust_oauth_management_url`, `mx_rust_change_password`, `mx_rust_password_change_probe` | typed `password_change_result`/`oauth_management_url` terminals (`password.rs`, `oauth.rs`) | `oauthManagementUrlTerminalSettlesOnce`, `oauthManagementUrlFailureIsReportedOnce`, `passwordChangeTerminalSettlesOnceAndDropsALateGenericOutcome`, `passwordProbeAnswersSettleOnce`, `refusedAccountStartsAreNotLeftPending` |
+| `identity`/`room_widgets` exceptions | `mx_rust_cross_signing_action` (wrapper `begin`s, but Rust worker is `spawn_reported_action`, `rust/src/uia.rs:1050` — a worker panic there yields only an uncorrelated `error` event, no terminal), `mx_rust_set_display_name`, `mx_rust_set_own_avatar`/`clear_own_avatar` (plain `spawn_room_action`, `rust/src/profile.rs:59,321,364`), `mx_rust_room_widget_write` (plain `spawn_room_action`, `rust/src/widgets.rs:70`). Qt ledger single-settle only; no Rust ledger guard, no reserved slot, no panic-settle — a worker panic produces no terminal and the Qt entry stays pending until retirement | typed terminals only (no `*_is_one_*` correlated cases for these rows) | Qt-normalization evidence only: `crossSigningCancellationSettlesOnce`, `profileDirectoryTypedTerminalsSettleOnce`, `profileDirectoryGenericFailureKeepsOnePublicSignal`, `synchronousRefusalIsQueuedAfterReturnAndLateTerminalIsDropped`, `lateSuccessAfterIndeterminateSettlesOnce`, `queuedTerminalDeliversOneFamilyCompletion`, `duplicateTypedAndGenericEventsSettleOnce` |
+
+`background`, `session_tokens` and `generic` labels: no production correlated spawn uses them
+today (closed family lists + tests only); their rows keep their inventory dispositions
+(`lifecycle`/`sync`) and are not covered by the outcome guarantee.
+
+Shared evidence: `opoutcome` state-machine, admission, delivery-reservation, panic-settle and
+retirement tests in `rust/src/opoutcome.rs` (groups a/b only — group c has no Rust guard);
+reserved-lane tests (`delivery_reserved_terminals_survive_a_legacy_flood_and_consume_once`,
+`terminal_queue_overflow_frees_parked_bytes`) in `rust/src/lib.rs`; and the structural fence in
+`ffi-wrapper-contract` (machine-readable block/totals only — it does not check the group split
+above). Rows in the residual block (`blocking-follow-up`, `lifecycle`,
+`subscription`, `sdk-send`, `control`) are **not** in this table and carry no outcome guarantee
+beyond what their disposition states; `queue_overflow` or silence never completes such a row.
 
 ## Machine-readable inventory
 
@@ -709,13 +808,47 @@ calls that can cancel or supersede a nonterminal operation:
 Rows without a cancellation call are non-cancellable or have no SDK cancel handle. That does not
 establish completion for a `blocking-follow-up` row; those still need their documented adapters.
 
+Race and limit notes for consumer authors (full contract in `backend-contract.md`):
+
+- The ledger `CancelRequested` state is exercised by tests only; no production entry point calls
+  `request_cancel`. The routes above are the real cancels, and whichever terminal settles first
+  wins — a cancel that loses the race still reports the worker's actual result, never a second
+  `cancelled` completion.
+- `mx_rust_media_cancel` (media/link-media fetch) settles only on the Rust side: it aborts the
+  worker, drops the parked result, settles the ledger record `cancelled`, discards it internally
+  (`take_terminal`, `rust/src/lib.rs:10972`) and releases the reserved slot — **no `op_outcome`
+  envelope and no `mediaFailed` reaches Qt** (`cancelling_an_admitted_media_fetch_settles_its_slot`
+  asserts the drained lane is empty). The caller settles locally (e.g.
+  `MediaBridge::abortFetch`/`cancelSave`). Only a typed result that already won the Rust settle
+  race before the cancel is delivered, as its real outcome. `mx_rust_room_export_cancel` likewise
+  aborts the worker and emits nothing; the exporting controller settles locally. Timeline-send
+  cancel is SDK-owned, and an outbox cancel of an in-flight send answers `too_late` and is never
+  redacted.
+- Aborting a worker is not proof a server-side mutation was undone. For a sent or possibly-sent
+  mutation the outcome stays whatever the worker reached (`failed` with its category, or the SDK
+  result); consumers must not retry a non-idempotent operation on an unconfirmed failure — resend
+  only under the same `transactionId`, or reconcile against authoritative state. Reads may be
+  re-issued under a new op id; late terminals for the old id are dropped as duplicates.
+- No consumer deadline marks an operation indeterminate in production today (see
+  `backend-contract.md`): a never-answering operation stays pending, holding its slot, until
+  lifecycle retirement detaches it locally with no fabricated outcome.
+
 ## Decisions for review
 
 - The inventory is derived from the current header and Rust bodies, not from the audit snapshot; the
   totals above are the inspected counts on this branch.
-- Existing signatures stay unchanged. Of the 41 `blocking-follow-up` rows, 38 need additive
-  operation-aware entry points and 3 need outbox completion adapters using their existing ids.
-  The residual guard rejects omission of either kind; the other 73 rows retain their declared
-  lifecycle, subscription, SDK or control disposition. Inventory classification does not close
-  these implementation follow-ups.
+- Existing signatures stay unchanged, and the outcome guarantee is scoped exactly to the covered
+  rows by mechanism group (a) dual-ledger / (b) Rust-guard-only / (c) Qt-only `auth`+`export` in
+  [Guarantee scope and evidence](#guarantee-scope-and-evidence) — it is not a per-family blanket:
+  e.g. `rooms` rows appear in both (a) and (b), generic-envelope dispatch exists only for
+  `identity`, `room_widgets`, `search`, `rooms` and `calls`, and group (b)/(c) rows have no
+  cross-ledger single-settle. `mx_rust_room_bridges`, `mx_rust_local_search`,
+  `mx_rust_media_history_page`, `mx_rust_event_at_timestamp` and `mx_rust_request_event_source`
+  carry no admission guarantee (IGNORED legacy wrappers; the last two always return the op id).
+- Of the 39 `blocking-follow-up` rows, all need additive operation-aware entry points. The
+  residual guard rejects omission of any of them; the other 83 rows retain their declared
+  lifecycle, subscription, SDK or control disposition. Inventory classification does not
+  close these implementation follow-ups: until a
+  row leaves the residual block, its consumers get no admission/completion guarantee, and a
+  `queue_overflow` notice or an uncorrelated `error` event must never be read as its completion.
 - The guard fails closed on an unreadable inventory or header, so a missing file cannot pass.
