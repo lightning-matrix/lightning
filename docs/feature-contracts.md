@@ -2839,8 +2839,8 @@ Evidence is automated suites (`archive` Rust codec/index tests,
 `archive-viewer-qml`) measured on code tip
 `d4ce36e9e04534a63349172a87b44815b7906d13` (focused pipeline 3188309639:
 Rust-tree ctest 7/7 passed, zero `FAIL!` lines; cargo `archive` filter
-25 passed, 0 failed, 1 ignored; the focused runner does not run the
-non-Rust tree, and landing-tip re-runs are the authority there); the
+25 passed, 0 failed, 1 ignored); landing-tip re-runs are the authority
+for exact totals in both CTest trees and cargo; the
 Stage A fresh-device and Stage B live protocols in
 `docs/portable-backup.md` are NOT TESTED until run for real.
 

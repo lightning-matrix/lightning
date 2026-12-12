@@ -196,9 +196,8 @@ Threat-to-test mapping (each row is owned by the named card's suite):
 Automated suites above were measured on code tip
 `d4ce36e9e04534a63349172a87b44815b7906d13` (focused pipeline 3188309639:
 Rust-tree ctest 7/7 passed for the listed suites with zero `FAIL!` lines;
-cargo `archive` filter 25 passed, 0 failed, 1 ignored). The focused runner
-does not run the non-Rust tree; focused re-runs on the landing tip are the
-authority for exact totals there.
+cargo `archive` filter 25 passed, 0 failed, 1 ignored). Landing-tip
+re-runs are the authority for exact totals in both CTest trees and cargo.
 Every live/platform row in this document remains NOT TESTED until its
 protocol runs: Stage A fresh-device restore, Stage B offline open, GUI
 passes and per-package resource/codec checks. No platform (Linux, Windows,
