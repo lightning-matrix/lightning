@@ -1398,10 +1398,10 @@ delete: the shelf shows only what the saved reference still resolves to.
     every other request is refused (SDK `should_share_key`). Trust is never
     promoted: "verified" is the SDK's own `is_verified()` (local trust or
     cross-signing), and accepting a key verifies nothing.
-  - **Lightning's fallback** (`recover_keys_for_utds`, open room and thread):
-    after a 2 s grace for the two routes above, it fetches what is still
-    undecryptable per session on its 30 s .. 32 min backoff and logs why a
-    fetch failed. The manual Retry stays a bounded diagnostic control.
+  - **Lightning's fallback** (`recover_keys_for_utds`, room, open thread and
+    context view): after a 2 s grace for the two routes above, it fetches what
+    is still undecryptable per session on its 30 s .. 32 min backoff and logs
+    why a fetch failed. The manual Retry stays a bounded diagnostic control.
 - Request VOLUME of those routes. Every decryption attempt that fails for a
   session not yet handled costs up to two requests: one backup GET for that
   session (the SDK spawns these per event with no concurrency bound; it skips
@@ -1435,6 +1435,25 @@ delete: the shelf shows only what the saved reference still resolves to.
 
 These mechanisms cannot guarantee recovery of historical messages whose keys
 were never backed up or shared.
+
+#### Recovery and verification evidence
+
+Element interoperability requires a live run with an Element peer. The
+automated cases below use source inspection and synthetic fixtures.
+
+| Surface | Source | Automated cases (registered) | GUI | Real server / Element |
+|---|---|---|---|---|
+| Room timeline UTD fallback | `recover_keys_for_utds` (`RecoveryScope::Room`) and `download_backup_keys_for_room` in `rust/src/timeline.rs` | `utd_recovery_tests::an_undecryptable_event_fetches_its_key_from_the_backup`, `a_gap_fetched_encrypted_event_keeps_one_utd_row_for_activity`, `a_gap_fetched_utd_row_is_replaced_once_after_the_key_import`, `a_stale_gap_response_adds_no_utd_row`; `timeline::the_fallback_pass_skips_sessions_the_sdk_already_recovered`, `a_recovery_pass_marks_at_most_32_of_33_sessions` | NOT TESTED | PASS for the room hook on 2026-09-15 (`e72d97d`); Element interoperability NOT TESTED |
+| Backup recovery epoch and room retry marks | `apply_backup_recovery_outcome` and `reset_backup_attempts` (`rust/src/lib.rs`, `rust/src/timeline.rs`) | `utd_recovery_tests::a_usable_recovery_frees_every_exhausted_room_but_fetches_only_the_open_one`, `an_old_pass_cannot_poison_a_room_in_the_new_recovery_epoch`, `a_failed_or_keyless_recovery_keeps_every_counter_and_downloads_nothing`, `a_manual_retry_admitted_before_a_reset_fetches_nothing_in_the_new_epoch`, `an_automatic_pass_in_its_grace_cannot_fetch_after_a_recovery_reset`, `a_whole_room_pass_in_backoff_does_not_retry_after_a_reset`; `multiview_tests::backup_epoch_admits_only_the_focused_view_then_focus_admits_the_other_once` | NOT TESTED | NOT TESTED |
+| Open thread timeline | `RecoveryScope::Thread` on the initial snapshot and every diff. `retry_decryption_after_import` retries open thread views. | `retry_decryption_after_import_reaches_the_open_thread` (source structure), `thread_utd_tests::an_undecryptable_thread_reply_in_the_room_timeline_names_its_thread` (SDK timeline projection) | FAIL on `78a1ab00` | FAIL on `78a1ab00`: the open thread did not display the decrypted reply until restart |
+| Context (jump-to-event) view | `RecoveryScope::Context` on the first page and every diff | `timeline::the_context_recovery_gate_checks_the_context_generation`, `a_context_view_recovers_its_undecryptable_rows`, `a_context_view_waits_for_the_recovery_grace_before_fetching`, `closing_a_context_drops_its_pending_pass_and_the_next_one_runs`, `key_arrival_routes_its_sessions_to_the_context_views_room`, `both_decryption_retry_paths_reach_the_context_timeline` | NOT TESTED | NOT TESTED |
+| Verification categories and flow ownership | `rust/src/lib.rs` closed categories and generation/flow checks; `tests/VerificationFlowTest.cpp` | CTest `verification-flow`; `verification_failure_categories::start_errors_map_to_stable_categories`, `cancel_direction_and_code_map_to_stable_categories` | NOT TESTED | NOT TESTED with Element |
+
+The test definitions are in [the Rust bridge](../rust/src/lib.rs),
+[timeline recovery](../rust/src/timeline.rs),
+[multiview](../rust/src/multiview_tests.rs), and
+[`verification-flow`](../tests/VerificationFlowTest.cpp).
+The earlier room-only result is recorded in [live validation](live-validation.md).
 
 **Recovery center.** Settings → Privacy & security shows one section built
 from the separate dimensions the crypto health and bootstrap models already
