@@ -9824,6 +9824,7 @@ void RustSdkMatrixClient::emitDiffNotificationFacts(
             if (emitRedactionSignal(accountGeneration, roomId, eventId)) {
                 m_redactedEvents.insert(eventId, false);
                 Q_EMIT eventRedacted(roomId, eventId);
+            }
         } else if (outcome.becameDecrypted) {
             emitDecryptedOnce(roomId, forConsumers(outcome.items.first()));
         } else if (matrix::rust_timeline::shouldEmitEventEdited(outcome)) {
