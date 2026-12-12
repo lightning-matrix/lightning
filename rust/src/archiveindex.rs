@@ -5,9 +5,9 @@
 //! is exposed until the age stream authenticates through EOF, the final
 //! manifest digests match, and every entry fits the generated-name subset.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::{c_char, CString};
-use std::io::{self, BufRead, BufReader, Read};
+use std::io::{self, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -29,7 +29,9 @@ const MAX_JSONL_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 // tar-rs Builder::finish writes 1024 zero trailer bytes and the entries iterator consumes at most one block of them.
 const MAX_TAR_TAIL_BYTES: u64 = 1024;
 const INDEX_FILE: &str = "archive-index.db";
-const BINDING_PREFIX: &[u8] = b"lightning-secret-envelope/";
+const BINDING_PREFIX: &str = "lightning-secret-envelope/";
+const MAX_BINDING_LINE: usize = 200;
+const MAX_TAR_TAIL_BYTES: u64 = 1024 * 1024;
 
 #[derive(Debug)]
 pub(crate) enum ArchiveError {
@@ -87,7 +89,6 @@ struct EntryDigest {
 struct Index {
     conn: Option<Connection>,
     dir: PathBuf,
-    key: Vec<u8>,
     archive_id: String,
     generation: String,
     coverage: Value,
@@ -96,7 +97,6 @@ struct Index {
 impl Drop for Index {
     fn drop(&mut self) {
         self.conn = None;
-        wipe(&mut self.key);
         remove_index_files(&self.dir);
     }
 }
@@ -113,9 +113,13 @@ static CANCELS: Mutex<Option<HashMap<u64, Arc<AtomicBool>>>> = Mutex::new(None);
 static NEXT_HANDLE: AtomicU64 = AtomicU64::new(1);
 
 fn register_cancel(op_id: u64) -> Arc<AtomicBool> {
-    let flag = Arc::new(AtomicBool::new(false));
     let mut guard = CANCELS.lock().unwrap();
-    guard.get_or_insert_with(HashMap::new).insert(op_id, Arc::clone(&flag));
+    let map = guard.get_or_insert_with(HashMap::new);
+    if let Some(flag) = map.remove(&op_id) {
+        return flag;
+    }
+    let flag = Arc::new(AtomicBool::new(false));
+    map.insert(op_id, Arc::clone(&flag));
     flag
 }
 
@@ -129,9 +133,13 @@ fn drop_cancel(op_id: u64) {
 
 #[no_mangle]
 pub unsafe extern "C" fn mx_rust_archive_open_cancel(op_id: u64) {
-    if let Ok(guard) = CANCELS.lock() {
-        if let Some(flag) = guard.as_ref().and_then(|m| m.get(&op_id)) {
-            flag.store(true, Ordering::Relaxed);
+    if let Ok(mut guard) = CANCELS.lock() {
+        let map = guard.get_or_insert_with(HashMap::new);
+        match map.get(&op_id) {
+            Some(flag) => flag.store(true, Ordering::Relaxed),
+            None => {
+                map.insert(op_id, Arc::new(AtomicBool::new(true)));
+            }
         }
     }
 }
@@ -184,7 +192,7 @@ fn decode_key_hex(value: &str) -> Option<Vec<u8>> {
     Some(key)
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum EntryKind {
     Format,
     Manifest,
@@ -208,14 +216,13 @@ fn classify_entry(name: &str) -> Option<EntryKind> {
 }
 
 fn parse_ordinal(text: &str) -> Option<u32> {
-    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
+    if text.is_empty()
+        || !text.bytes().all(|b| b.is_ascii_digit())
+        || (text.len() > 1 && text.starts_with('0'))
+    {
         return None;
     }
-    let ordinal: u32 = text.parse().ok()?;
-    if ordinal.to_string() != text && !(text.len() > 1 && text.starts_with('0')) {
-        return None;
-    }
-    Some(ordinal)
+    text.parse().ok()
 }
 
 fn kind_cap(kind: EntryKind) -> u64 {
@@ -262,33 +269,33 @@ fn normalize_entry_name(name: &str) -> String {
 
 fn manifest_entries(manifest: &Value) -> Option<BTreeMap<String, EntryDigest>> {
     let mut out = BTreeMap::new();
-    let entries = manifest.get("entries")?;
-    let push = |out: &mut BTreeMap<String, EntryDigest>, name: &str, value: &Value| {
-        let digest = EntryDigest {
-            bytes: json_i64(value, &["bytes", "size", "length"]).unwrap_or(-1).max(0) as u64,
-            sha256: json_str(value, &["sha256", "digest", "hash"]).unwrap_or("").to_owned(),
-        };
-        out.insert(name.to_owned(), digest);
-    };
-    if let Some(array) = entries.as_array() {
-        for item in array {
-            let name = json_str(item, &["name", "path", "entry"])?;
-            if name.is_empty() {
-                return None;
-            }
-            push(&mut out, &normalize_entry_name(name), item);
+    let entries = manifest.get("entries")?.as_array()?;
+    for item in entries {
+        let object = item.as_object()?;
+        if object.len() != 3 {
+            return None;
         }
-    } else if let Some(map) = entries.as_object() {
-        for (name, value) in map {
-            // A bare digest string is also accepted.
-            if let Some(hex) = value.as_str() {
-                out.insert(normalize_entry_name(name), EntryDigest { bytes: u64::MAX, sha256: hex.to_owned() });
-            } else {
-                push(&mut out, &normalize_entry_name(name), value);
-            }
+        let name = object.get("name")?.as_str()?;
+        let bytes = object.get("bytes")?.as_u64()?;
+        let sha256 = object.get("sha256")?.as_str()?;
+        if name.is_empty()
+            || sha256.len() != 64
+            || !sha256
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        {
+            return None;
         }
-    } else {
-        return None;
+        let key = normalize_entry_name(name);
+        if key.is_empty() {
+            return None;
+        }
+        if out
+            .insert(key, EntryDigest { bytes, sha256: sha256.to_owned() })
+            .is_some()
+        {
+            return None;
+        }
     }
     Some(out)
 }
@@ -439,6 +446,59 @@ fn record_media(record: &Value) -> Option<i64> {
     None
 }
 
+fn read_binding_line<R: Read>(reader: &mut R) -> Result<Vec<u8>, ArchiveError> {
+    let mut line = Vec::new();
+    loop {
+        let mut byte = [0u8; 1];
+        match reader.read(&mut byte) {
+            Ok(0) => return Err(ArchiveError::Truncated),
+            Ok(_) => {
+                line.push(byte[0]);
+                if byte[0] == b'\n' {
+                    return Ok(line);
+                }
+                if line.len() >= MAX_BINDING_LINE {
+                    return Err(ArchiveError::Invalid);
+                }
+            }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => {
+                return Err(ArchiveError::Truncated)
+            }
+            Err(_) => return Err(ArchiveError::Tampered),
+        }
+    }
+}
+
+fn parse_binding_line(line: &[u8]) -> Result<(), ArchiveError> {
+    let text = std::str::from_utf8(line).map_err(|_| ArchiveError::Invalid)?;
+    let text = text.strip_suffix('\n').ok_or(ArchiveError::Invalid)?;
+    let rest = text.strip_prefix(BINDING_PREFIX).ok_or(ArchiveError::Invalid)?;
+    let mut parts = rest.split(' ');
+    let version: u32 = parts
+        .next()
+        .ok_or(ArchiveError::Invalid)?
+        .parse()
+        .map_err(|_| ArchiveError::Invalid)?;
+    if version != 1 {
+        return Err(ArchiveError::Unsupported);
+    }
+    if parts.next() != Some("archive") {
+        return Err(ArchiveError::Invalid);
+    }
+    let account = parts.next().ok_or(ArchiveError::Invalid)?;
+    if parts.next().is_some()
+        || account.is_empty()
+        || account.len() > 128
+        || !account.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b':' | b'@')
+        })
+    {
+        return Err(ArchiveError::Invalid);
+    }
+    Ok(())
+}
+
 pub(crate) fn open_index(
     archive_path: &Path,
     passphrase: &str,
@@ -471,6 +531,8 @@ fn open_index_keyed(
     }
     let conn = Connection::open(scratch_dir.join(INDEX_FILE)).map_err(|_| ArchiveError::Io)?;
     apply_key(&conn, key)?;
+    wipe(key);
+    key.clear();
     conn.execute_batch(
         "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
          CREATE TABLE rooms (ordinal INTEGER PRIMARY KEY, room_id TEXT NOT NULL,
@@ -497,20 +559,14 @@ fn open_index_keyed(
         .decrypt(std::iter::once(&identity as &dyn age::Identity))
         .map_err(map_age_error)?;
     let mut plain = BufReader::new(stream);
-    // A writer may prefix the binding line; the tar payload follows it.
-    let has_binding = {
-        let head = plain.fill_buf().map_err(|_| ArchiveError::Tampered)?;
-        head.starts_with(BINDING_PREFIX)
-    };
-    if has_binding {
-        let mut line = Vec::new();
-        plain.read_until(b'\n', &mut line).map_err(|_| ArchiveError::Tampered)?;
-    }
+    let binding_line = read_binding_line(&mut plain)?;
+    parse_binding_line(&binding_line)?;
 
     let mut format: Option<Value> = None;
     let mut manifest: Option<Value> = None;
     let mut digests: BTreeMap<String, EntryDigest> = BTreeMap::new();
-    let mut seen: Vec<String> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut seen_kinds: HashSet<EntryKind> = HashSet::new();
     let mut total_media: u64 = 0;
     let archive = tar::Archive::new(plain);
     let mut archive = archive;
@@ -543,7 +599,7 @@ fn open_index_keyed(
                     parse_ordinal(digits).map(EntryKind::Media)
                 })
                 .ok_or(ArchiveError::Invalid)?;
-            if seen.iter().any(|seen| seen == &name) {
+            if seen.contains(&name) || seen_kinds.contains(&kind) {
                 return Err(ArchiveError::Invalid);
             }
             if manifest.is_some() {
@@ -557,7 +613,8 @@ fn open_index_keyed(
             if declared > kind_cap(kind) {
                 return Err(ArchiveError::Invalid);
             }
-            seen.push(name.clone());
+            seen.insert(name.clone());
+            seen_kinds.insert(kind);
             let mut hashed = HashedReader { inner: &mut entry, hasher: Sha256::new(), total: 0 };
             match kind {
                 EntryKind::Format | EntryKind::Manifest | EntryKind::Settings => {
@@ -619,16 +676,18 @@ fn open_index_keyed(
 
     let format = format.ok_or(ArchiveError::Invalid)?;
     let manifest = manifest.ok_or(ArchiveError::Invalid)?;
+    if format.get("version").and_then(Value::as_u64) != Some(1)
+        || manifest.get("version").and_then(Value::as_u64) != Some(1)
+    {
+        return Err(ArchiveError::Unsupported);
+    }
     let expected = manifest_entries(&manifest).ok_or(ArchiveError::Invalid)?;
     for (name, want) in &expected {
         if name == "manifest.json" {
             continue;
         }
         let got = digests.get(name).ok_or(ArchiveError::Invalid)?;
-        if !want.sha256.is_empty() && want.sha256 != got.sha256 {
-            return Err(ArchiveError::Tampered);
-        }
-        if want.bytes != u64::MAX && want.bytes != got.bytes {
+        if want.sha256 != got.sha256 || want.bytes != got.bytes {
             return Err(ArchiveError::Tampered);
         }
     }
@@ -669,11 +728,9 @@ fn open_index_keyed(
 
     let handle_id = NEXT_HANDLE.fetch_add(1, Ordering::Relaxed);
     let generation = format!("{archive_id}#{handle_id}");
-    let taken_key = std::mem::take(key);
     Ok((handle_id, Arc::new(Mutex::new(Index {
         conn: Some(conn),
         dir: scratch_dir.to_owned(),
-        key: taken_key,
         archive_id,
         generation,
         coverage,
@@ -810,6 +867,10 @@ pub unsafe extern "C" fn mx_rust_archive_open(
     let cancelled = register_cancel(op_id);
     let result = open_index(Path::new(&path), &passphrase, &key_hex, Path::new(&scratch), &cancelled);
     drop_cancel(op_id);
+    let mut passphrase_bytes = passphrase.into_bytes();
+    wipe(&mut passphrase_bytes);
+    let mut key_bytes = key_hex.into_bytes();
+    wipe(&mut key_bytes);
     match result {
         Ok((handle_id, index)) => {
             let (archive_id, generation, coverage) = {
@@ -984,6 +1045,26 @@ pub unsafe extern "C" fn mx_rust_archive_has_media(handle: u64, ordinal: i64) ->
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn mx_rust_archive_media_size(handle: u64, ordinal: i64) -> i64 {
+    let arc = {
+        let guard = HANDLES.lock().unwrap();
+        guard.as_ref().and_then(|map| map.get(&handle)).cloned()
+    };
+    let Some(arc) = arc else { return -1 };
+    let guard = arc.lock().unwrap();
+    let Some(conn) = guard.conn.as_ref() else { return -1 };
+    conn.query_row(
+        "SELECT length(bytes) FROM media WHERE ordinal = ?1",
+        params![ordinal],
+        |r| r.get::<_, i64>(0),
+    )
+    .optional()
+    .ok()
+    .flatten()
+    .unwrap_or(-1)
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn mx_rust_archive_close(handle: u64) -> *mut c_char {
     let removed = {
         let mut guard = HANDLES.lock().unwrap();
@@ -1017,7 +1098,13 @@ mod tests {
 
     fn tar_bytes(entries: &[(String, Vec<u8>)]) -> Vec<u8> {
         let mut builder = tar::Builder::new(Vec::new());
+        let mut patches: Vec<(String, String)> = Vec::new();
         for (name, bytes) in entries {
+            // The tar builder refuses `..` paths; build with a placeholder and patch the header below.
+            let stored = name.replace("..", "aa");
+            if stored != *name {
+                patches.push((stored.clone(), name.clone()));
+            }
             let mut header = tar::Header::new_gnu();
             header.set_size(bytes.len() as u64);
             header.set_mode(0o644);
@@ -1035,17 +1122,77 @@ mod tests {
             builder.append(&header, Cursor::new(bytes)).unwrap();
         }
         builder.finish().unwrap();
-        builder.into_inner().unwrap()
+        let mut out = builder.into_inner().unwrap();
+        for (stored, hostile) in patches {
+            assert_eq!(stored.len(), hostile.len());
+            for chunk in out.chunks_mut(512) {
+                if chunk.len() == 512 && &chunk[..stored.len()] == stored.as_bytes() {
+                    chunk[..hostile.len()].copy_from_slice(hostile.as_bytes());
+                    for byte in &mut chunk[148..156] {
+                        *byte = b' ';
+                    }
+                    let sum: u32 = chunk.iter().map(|&b| u32::from(b)).sum();
+                    chunk[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+                    break;
+                }
+            }
+        }
+        out
     }
 
     fn encrypt_archive(tar: &[u8], passphrase: &str) -> Vec<u8> {
-        let binding = crate::secretenvelope::EnvelopeBinding::new(
-            crate::secretenvelope::EnvelopePurpose::Archive, "test-account").unwrap();
+        encrypt_archive_purpose(tar, passphrase, crate::secretenvelope::EnvelopePurpose::Archive)
+    }
+
+    fn encrypt_archive_purpose(
+        tar: &[u8],
+        passphrase: &str,
+        purpose: crate::secretenvelope::EnvelopePurpose,
+    ) -> Vec<u8> {
+        let binding = crate::secretenvelope::EnvelopeBinding::new(purpose, "test-account").unwrap();
         let mut out = Vec::new();
         crate::secretenvelope::encrypt(
             age::secrecy::SecretString::from(passphrase.to_owned()), &binding,
             Cursor::new(tar), &mut out).unwrap();
         out
+    }
+
+    fn encrypt_plain(plain: &[u8], passphrase: &str) -> Vec<u8> {
+        use std::io::Write as _;
+        let mut recipient = age::scrypt::Recipient::new(age::secrecy::SecretString::from(
+            passphrase.to_owned(),
+        ));
+        recipient.set_work_factor(17);
+        let encryptor = age::Encryptor::with_recipients(std::iter::once(
+            &recipient as &dyn age::Recipient,
+        ))
+        .unwrap();
+        let mut writer = encryptor.wrap_output(Vec::new()).unwrap();
+        writer.write_all(plain).unwrap();
+        writer.finish().unwrap()
+    }
+
+    fn assert_no_plaintext_in_scratch(dir: &Path) {
+        if !dir.exists() {
+            return;
+        }
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if !path.is_file() {
+                continue;
+            }
+            let bytes = std::fs::read(&path).unwrap();
+            assert!(
+                !bytes.starts_with(b"SQLite format 3"),
+                "plaintext SQLite header in {}",
+                path.display()
+            );
+            assert!(
+                !bytes.windows(b"ARCHIVE-SENTINEL-9173".len()).any(|window| window == b"ARCHIVE-SENTINEL-9173"),
+                "sentinel plaintext in {}",
+                path.display()
+            );
+        }
     }
 
     fn manifest_for(entries: &[(String, Vec<u8>)]) -> Vec<u8> {
@@ -1193,6 +1340,8 @@ mod tests {
         let media = unsafe { mx_rust_archive_media(handle, 0, &mut len) };
         assert!(!media.is_null() && len > 8);
         unsafe { mx_rust_archive_media_free(media, len) };
+        assert_eq!(unsafe { mx_rust_archive_media_size(handle, 0) }, len as i64);
+        assert_eq!(unsafe { mx_rust_archive_media_size(handle, 99) }, -1);
         assert!(unsafe { mx_rust_archive_media(handle, 99, &mut len) }.is_null());
         let raw = unsafe { mx_rust_archive_close(handle) };
         let text = unsafe { std::ffi::CStr::from_ptr(raw) }.to_string_lossy().into_owned();
@@ -1318,5 +1467,216 @@ mod tests {
         let (_h, scratch, err) = open_bytes(&encrypt_archive(&tar_bytes(&entries), PASS), "dupformat");
         assert!(matches!(err, Err(ArchiveError::Invalid)));
         assert_scratch_has_no_sentinel(&scratch);
+    }
+
+    #[test]
+    fn binding_is_required_and_must_be_archive() {
+        if !cfg!(feature = "sqlcipher") { return; }
+        let tar = tar_bytes(&standard_entries());
+
+        let (_h, scratch, err) = open_bytes(&encrypt_plain(&tar, PASS), "nobinding");
+        assert!(matches!(err, Err(ArchiveError::Invalid)));
+        assert!(!scratch.join(INDEX_FILE).exists());
+
+        let vault = encrypt_archive_purpose(&tar, PASS, crate::secretenvelope::EnvelopePurpose::Vault);
+        let (_h, scratch, err) = open_bytes(&vault, "vaultbinding");
+        assert!(matches!(err, Err(ArchiveError::Invalid)));
+        assert!(!scratch.join(INDEX_FILE).exists());
+    }
+
+    #[test]
+    fn oversized_binding_line_rejected() {
+        if !cfg!(feature = "sqlcipher") { return; }
+        let mut plain = b"lightning-secret-envelope/1 archive ".to_vec();
+        plain.resize(plain.len() + 300, b'a');
+        plain.push(b'\n');
+        plain.extend_from_slice(&tar_bytes(&standard_entries()));
+        let (_h, scratch, err) = open_bytes(&encrypt_plain(&plain, PASS), "bigbinding");
+        assert!(matches!(err, Err(ArchiveError::Invalid)));
+        assert!(!scratch.join(INDEX_FILE).exists());
+    }
+
+    #[test]
+    fn format_and_manifest_versions_are_required() {
+        if !cfg!(feature = "sqlcipher") { return; }
+        let mut entries = standard_entries();
+        entries[0].1 = serde_json::to_vec(&json!({"version":999,"archive_id":"test-archive-1","scope":"all_rooms"})).unwrap();
+        let manifest = manifest_for(&entries[..5]);
+        entries[5].1 = manifest;
+        let (_h, _s, err) = open_bytes(&encrypt_archive(&tar_bytes(&entries), PASS), "format999");
+        assert!(matches!(err, Err(ArchiveError::Unsupported)));
+
+        let mut entries = standard_entries();
+        let mut manifest: Value = serde_json::from_slice(&entries[5].1).unwrap();
+        manifest["version"] = json!(999);
+        entries[5].1 = serde_json::to_vec(&manifest).unwrap();
+        let (_h, _s, err) = open_bytes(&encrypt_archive(&tar_bytes(&entries), PASS), "manifest999");
+        assert!(matches!(err, Err(ArchiveError::Unsupported)));
+    }
+
+    #[test]
+    fn manifest_entry_without_sha256_rejected() {
+        if !cfg!(feature = "sqlcipher") { return; }
+        let mut entries = standard_entries();
+        let mut manifest: Value = serde_json::from_slice(&entries[5].1).unwrap();
+        for item in manifest["entries"].as_array_mut().unwrap() {
+            item.as_object_mut().unwrap().remove("sha256");
+        }
+        entries[5].1 = serde_json::to_vec(&manifest).unwrap();
+        let (_h, _s, err) = open_bytes(&encrypt_archive(&tar_bytes(&entries), PASS), "nosha");
+        assert!(matches!(err, Err(ArchiveError::Invalid)));
+    }
+
+    #[test]
+    fn same_length_body_mutation_is_tampered() {
+        if !cfg!(feature = "sqlcipher") { return; }
+        let mut entries = standard_entries();
+        let mut mutated = entries[1].1.clone();
+        let at = mutated.windows(8).position(|w| w == b"SENTINEL").unwrap();
+        mutated[at + 7] = b'4';
+        assert_eq!(mutated.len(), entries[1].1.len());
+        entries[1].1 = mutated;
+        let (_h, scratch, err) = open_bytes(&encrypt_archive(&tar_bytes(&entries), PASS), "samelen");
+        assert!(matches!(err, Err(ArchiveError::Tampered)));
+        assert!(!scratch.join(INDEX_FILE).exists());
+    }
+
+    #[test]
+    fn oversized_zero_tail_after_manifest_rejected() {
+        if !cfg!(feature = "sqlcipher") { return; }
+        let mut tar = tar_bytes(&standard_entries());
+        tar.resize(tar.len() + 2 * 1024 * 1024, 0);
+        let (_h, scratch, err) = open_bytes(&encrypt_archive(&tar, PASS), "bigtail");
+        assert!(matches!(err, Err(ArchiveError::Invalid)));
+        assert!(!scratch.join(INDEX_FILE).exists());
+    }
+
+    #[test]
+    fn leading_zero_room_ordinals_rejected() {
+        if !cfg!(feature = "sqlcipher") { return; }
+        let mut entries = standard_entries();
+        entries[1].0 = "rooms/007.jsonl".into();
+        let manifest = manifest_for(&entries[..5]);
+        entries[5].1 = manifest;
+        let (_h, _s, err) = open_bytes(&encrypt_archive(&tar_bytes(&entries), PASS), "zero7");
+        assert!(matches!(err, Err(ArchiveError::Invalid)));
+
+        let mut entries = standard_entries();
+        entries[1].0 = "rooms/7.jsonl".into();
+        entries.insert(2, ("rooms/007.jsonl".into(), room_lines()));
+        let manifest = manifest_for(&entries[..entries.len() - 1]);
+        let last = entries.len() - 1;
+        entries[last].1 = manifest;
+        let (_h, _s, err) = open_bytes(&encrypt_archive(&tar_bytes(&entries), PASS), "zero7pair");
+        assert!(matches!(err, Err(ArchiveError::Invalid)));
+    }
+
+    #[test]
+    fn excessive_work_factor_and_byte_flips_fail_closed() {
+        if !cfg!(feature = "sqlcipher") { return; }
+        let good = standard_ciphertext();
+
+        let mut excessive = good.clone();
+        let marker = b" 17\n";
+        let position = excessive
+            .windows(marker.len())
+            .position(|window| window == marker)
+            .expect("written work factor in header");
+        excessive[position + 1..position + 3].copy_from_slice(b"19");
+        let (_h, scratch, err) = open_bytes(&excessive, "work19");
+        assert!(err.is_err());
+        assert!(!scratch.join(INDEX_FILE).exists());
+
+        for (tag, offset) in [("earlyflip", good.len() / 20), ("midflip", good.len() / 2)] {
+            let mut flipped = good.clone();
+            flipped[offset] ^= 0xff;
+            let (_h, scratch, err) = open_bytes(&flipped, tag);
+            assert!(err.is_err(), "{tag} flip at {offset} opened");
+            assert!(!scratch.join(INDEX_FILE).exists(), "{tag} left an index");
+        }
+    }
+
+    #[test]
+    fn cancel_during_index_build_removes_scratch() {
+        if !cfg!(feature = "sqlcipher") { return; }
+        let mut lines = Vec::new();
+        for i in 0..60_000 {
+            lines.push(
+                json!({"room_id":"!a:x","event_id":format!("${i}"),"sender":"@ann:x","display_name":"Ann","timestamp":i,"body":format!("message {i} with some filler text to index")})
+                    .to_string(),
+            );
+        }
+        let mut entries: Vec<(String, Vec<u8>)> = vec![
+            ("format.json".into(), serde_json::to_vec(&json!({"version":1,"archive_id":"big-archive","scope":"all_rooms"})).unwrap()),
+            ("rooms/0.jsonl".into(), lines.join("\n").into_bytes()),
+        ];
+        let manifest = manifest_for(&entries);
+        entries.push(("manifest.json".into(), manifest));
+
+        let holder = scratch_dir("midcancel");
+        let archive = write_archive(&holder, "a.age", &encrypt_archive(&tar_bytes(&entries), PASS));
+        let scratch = holder.join("scratch");
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let worker_cancelled = Arc::clone(&cancelled);
+        let worker_archive = archive.clone();
+        let worker_scratch = scratch.clone();
+        let worker = std::thread::spawn(move || {
+            open_index(&worker_archive, PASS, KEY_HEX, &worker_scratch, &worker_cancelled)
+        });
+        while !scratch.join(INDEX_FILE).exists() {
+            assert!(!worker.is_finished(), "open finished before the scratch DB appeared");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        cancelled.store(true, Ordering::Relaxed);
+        let result = worker.join().unwrap();
+        assert!(matches!(result, Err(ArchiveError::Cancelled)));
+        let leftovers: Vec<_> = std::fs::read_dir(&scratch)
+            .map(|entries| entries.filter_map(|entry| entry.ok()).map(|entry| entry.path()).collect())
+            .unwrap_or_default();
+        assert!(leftovers.is_empty(), "scratch leftovers after cancel: {leftovers:?}");
+    }
+
+    #[test]
+    fn scratch_scan_finds_no_plaintext_after_success_or_failure() {
+        if !cfg!(feature = "sqlcipher") { return; }
+        let (_h, scratch, result) = open_bytes(&standard_ciphertext(), "scanok");
+        let (_handle, index) = result.unwrap();
+        assert_no_plaintext_in_scratch(&scratch);
+        drop(index);
+
+        let mut tampered = standard_ciphertext();
+        let last = tampered.len() - 1;
+        tampered[last] ^= 0xff;
+        let (_h, scratch, err) = open_bytes(&tampered, "scanfail");
+        assert!(err.is_err());
+        assert_no_plaintext_in_scratch(&scratch);
+        assert!(!scratch.join(INDEX_FILE).exists());
+    }
+
+    #[test]
+    fn ffi_cancel_before_open_is_honoured() {
+        if !cfg!(feature = "sqlcipher") { return; }
+        let holder = scratch_dir("precancel");
+        let archive = write_archive(&holder, "a.age", &standard_ciphertext());
+        let scratch = holder.join("scratch");
+        let op_id = 910_017u64;
+        unsafe { mx_rust_archive_open_cancel(op_id) };
+        let c = |s: &str| CString::new(s).unwrap();
+        let archive_c = c(archive.to_str().unwrap());
+        let pass_c = c(PASS);
+        let key_c = c(KEY_HEX);
+        let scratch_c = c(scratch.to_str().unwrap());
+        let raw = unsafe {
+            mx_rust_archive_open(archive_c.as_ptr(), pass_c.as_ptr(), key_c.as_ptr(), scratch_c.as_ptr(), op_id)
+        };
+        let text = unsafe { std::ffi::CStr::from_ptr(raw) }.to_string_lossy().into_owned();
+        unsafe { crate::mx_rust_free_cstring(raw) };
+        let opened: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(opened["ok"], false, "{opened}");
+        assert_eq!(opened["error"], "cancelled", "{opened}");
+        assert!(!scratch.join(INDEX_FILE).exists());
+        if scratch.exists() {
+            assert_eq!(std::fs::read_dir(&scratch).unwrap().count(), 0);
+        }
     }
 }

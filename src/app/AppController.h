@@ -684,6 +684,8 @@ public:
     ArchiveOpenController *archiveOpen() const { return m_archiveOpen.get(); }
     ArchiveModel *archiveModel() const { return m_archiveModel.get(); }
     Q_INVOKABLE void openArchiveViewer();
+    Q_INVOKABLE QString exportArchiveRoomText(const QUrl &fileUrl,
+                                              bool allowPlaintext);
     ShortcutRegistry *shortcuts() const;
     GlobalShortcutsPortal *globalShortcuts() const { return m_globalShortcuts.get(); }
     LocalizationManager *localization() const;

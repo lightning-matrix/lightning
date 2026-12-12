@@ -3,6 +3,7 @@
 #include <QAbstractListModel>
 #include <QByteArray>
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
@@ -23,6 +24,7 @@ public:
     virtual QVariantList page(qint64 roomOrdinal, qint64 offset, qint64 limit) = 0;
     virtual QVariantList search(const QString &query, qint64 offset, qint64 limit) = 0;
     virtual QByteArray media(qint64 ordinal) = 0;
+    virtual qint64 mediaSize(qint64 ordinal) { Q_UNUSED(ordinal); return -1; }
     virtual bool hasMedia(qint64 ordinal) { return !media(ordinal).isEmpty(); }
 };
 
@@ -91,7 +93,7 @@ private:
     void fetchIntoModel();
 
     std::unique_ptr<ArchiveIndexBackend> m_backend;
-    ArchiveOpenController *m_controller = nullptr;
+    QPointer<ArchiveOpenController> m_controller;
     QString m_generation;
     QVariantList m_rooms;
     QVariantMap m_coverage;

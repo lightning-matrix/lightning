@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Dialogs
 import QtQuick.Layouts
 import MatrixClient
 
@@ -9,7 +8,7 @@ Dialog {
     objectName: "archiveOpenDialog"
     title: qsTr("Open offline archive")
     modal: true
-    standardButtons: Dialog.Ok | Dialog.Cancel
+    standardButtons: Dialog.NoButton
     anchors.centerIn: parent
     width: Math.min(520, (parent ? parent.width : 520) - AppTheme.spacing24 * 2)
     padding: AppTheme.spacing16
@@ -22,6 +21,41 @@ Dialog {
         passphraseField.text = "";
     }
 
+    function decodePath(raw) {
+        if (raw.indexOf("file://") !== 0)
+            return raw;
+        const local = raw.substring(7);
+        try {
+            return decodeURIComponent(local);
+        } catch (e) {
+            return local;
+        }
+    }
+
+    function submit() {
+        if (pathField.text.trim() !== "")
+            root.accept();
+    }
+
+    footer: RowLayout {
+        spacing: AppTheme.spacing8
+
+        Item { Layout.fillWidth: true }
+
+        Button {
+            objectName: "archiveOpenCancelButton"
+            text: qsTr("Cancel")
+            onClicked: root.reject()
+        }
+
+        Button {
+            objectName: "archiveOpenConfirmButton"
+            text: qsTr("Open")
+            enabled: pathField.text.trim() !== ""
+            onClicked: root.submit()
+        }
+    }
+
     onOpened: {
         pathField.text = "";
         clearPassphrase();
@@ -29,8 +63,7 @@ Dialog {
     }
     onClosed: clearPassphrase()
     onAccepted: {
-        const raw = pathField.text.trim();
-        const local = raw.indexOf("file://") === 0 ? decodeURIComponent(raw.substring(7)) : raw;
+        const local = decodePath(pathField.text.trim());
         const passphrase = passphraseField.text;
         clearPassphrase();
         if (local.length > 0)
@@ -57,6 +90,8 @@ Dialog {
                 Layout.fillWidth: true
                 placeholderText: qsTr("Archive file path")
                 selectByMouse: true
+                Keys.onReturnPressed: root.submit()
+                Keys.onEnterPressed: root.submit()
             }
 
             Button {
@@ -73,8 +108,8 @@ Dialog {
             placeholderText: qsTr("Archive passphrase")
             echoMode: TextInput.Password
             selectByMouse: true
-                Keys.onReturnPressed: root.accept()
-                Keys.onEnterPressed: root.accept()
+                Keys.onReturnPressed: root.submit()
+                Keys.onEnterPressed: root.submit()
         }
 
         Label {
@@ -87,14 +122,13 @@ Dialog {
         }
     }
 
-    FileDialog {
+    NativeFileDialog {
         id: fileDialog
+        objectName: "archiveFileDialog"
+        fileMode: "open"
         title: qsTr("Choose an encrypted archive")
-        fileMode: FileDialog.OpenFile
-        onAccepted: {
-            const url = selectedFile.toString();
-            pathField.text = url.indexOf("file://") === 0
-                ? decodeURIComponent(url.substring(7)) : url;
-        }
+        currentFolder: (typeof app !== "undefined" && app)
+                       ? app.defaultFileDialogFolder() : ""
+        onAccepted: pathField.text = root.decodePath(selectedFile.toString())
     }
 }

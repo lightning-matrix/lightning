@@ -1,10 +1,12 @@
 #include <QtTest/QtTest>
 
+#include <atomic>
+
 #include <QElapsedTimer>
+#include <QMutex>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
-#include <QQmlExpression>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
@@ -41,6 +43,18 @@ QQuickItem *findVisible(QQuickItem *parent, const QString &name)
             return hit;
     }
     return nullptr;
+}
+
+void collectVisual(QQuickItem *parent, const QString &name,
+                   QList<QQuickItem *> *out)
+{
+    if (!parent)
+        return;
+    for (QQuickItem *child : parent->childItems()) {
+        if (child->objectName() == name)
+            out->append(child);
+        collectVisual(child, name, out);
+    }
 }
 
 bool anyNameContains(QQuickItem *parent, const QString &needle)
@@ -92,7 +106,7 @@ public:
             QVariantMap{{QStringLiteral("ordinal"), 0},
                         {QStringLiteral("room_id"), QStringLiteral("!a:x")},
                         {QStringLiteral("name"), QStringLiteral("Alpha")},
-                        {QStringLiteral("message_count"), 5},
+                        {QStringLiteral("message_count"), 7},
                         {QStringLiteral("coverage"), QVariantMap{{QStringLiteral("complete"), true}}}},
             QVariantMap{{QStringLiteral("ordinal"), 1},
                         {QStringLiteral("room_id"), QStringLiteral("!b:x")},
@@ -112,8 +126,10 @@ public:
                   row(0, QStringLiteral("<b>hostile</b> &amp; <img src=x onerror=alert(1)>")),
                   row(1, QStringLiteral("see https://example.org/page for details")),
                   row(2, QStringLiteral("picture attached"), 0),
-                  row(3, QStringLiteral("gone media"), 9),
-                  row(4, QString(), -1, true),
+                  row(3, QStringLiteral("vector attached"), 1),
+                  row(4, QStringLiteral("broken picture"), 2),
+                  row(5, QStringLiteral("gone media"), 9),
+                  row(6, QString(), -1, true),
               }
             : QVariantList{
                   row(10, QStringLiteral("beta one"), 9),
@@ -134,9 +150,19 @@ public:
     QByteArray media(qint64 ordinal) override
     {
         ++mediaCalls;
-        return ordinal == 0 ? QByteArray("\x89PNG\r\n\x1a\nbytes", 14) : QByteArray{};
+        if (ordinal == 0)
+            return QByteArray::fromBase64(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==");
+        if (ordinal == 1)
+            return QByteArrayLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"></svg>");
+        if (ordinal == 2)
+            return QByteArrayLiteral("\x89PNG\r\n\x1a\n") + QByteArrayLiteral("garbage-garbage-garbage");
+        return {};
     }
-    bool hasMedia(qint64 ordinal) override { return ordinal == 0; }
+    bool hasMedia(qint64 ordinal) override
+    {
+        return ordinal == 0 || ordinal == 1 || ordinal == 2;
+    }
 
 private:
     QVariantList pageRoomsForSearch()
@@ -158,26 +184,51 @@ class ArchiveViewerQmlTest : public QObject
     QQuickWindow *window = nullptr;
     QQuickWindow *viewer = nullptr;
     FakeBackend *backend = nullptr;
-
-    QVariant eval(const QString &js)
-    {
-        QQmlExpression ex(qmlContext(viewer->contentItem()), viewer, js);
-        const QVariant v = ex.evaluate();
-        if (ex.hasError())
-            qWarning("%s", qPrintable(ex.error().toString()));
-        return v;
-    }
+    QMutex m_openMutex;
+    QString m_lastOpenPath;
+    std::atomic<int> m_openHookCalls{0};
 
     QQuickItem *find(const QString &name)
     {
         return findVisual(viewer->contentItem(), name);
     }
 
+    QQuickItem *findAny(const QString &name)
+    {
+        if (QQuickItem *hit = findVisual(viewer->contentItem(), name))
+            return hit;
+        return viewer->findChild<QQuickItem *>(name);
+    }
+
+    QList<QQuickItem *> findAllVisible(const QString &name)
+    {
+        QList<QQuickItem *> all;
+        collectVisual(viewer->contentItem(), name, &all);
+        QList<QQuickItem *> visible;
+        for (QQuickItem *item : all) {
+            if (item->isVisible())
+                visible.append(item);
+        }
+        return visible;
+    }
+
+    QString lastOpenPath()
+    {
+        QMutexLocker lock(&m_openMutex);
+        return m_lastOpenPath;
+    }
+
     void setup()
     {
         app = std::make_unique<AppController>(AppController::MockBackend);
         app->archiveOpen()->setOpenHookForTest(
-            [](const QString &, const QString &, const std::shared_ptr<std::atomic_bool> &) {
+            [this](const QString &path, const QString &,
+                   const std::shared_ptr<std::atomic_bool> &) {
+                {
+                    QMutexLocker lock(&m_openMutex);
+                    m_lastOpenPath = path;
+                }
+                ++m_openHookCalls;
                 return true;
             });
         QSignalSpy opened(app->archiveOpen(), &ArchiveOpenController::archiveOpened);
@@ -195,7 +246,7 @@ class ArchiveViewerQmlTest : public QObject
                      "import MatrixClient\n"
                      "ApplicationWindow { width: 900; height: 640; visible: true;"
                      " property alias viewer: v;"
-                     " ArchiveViewer { id: v; visible: true } }",
+                     " ArchiveViewer { id: v; visible: true; width: 900; height: 1400 } }",
                      QUrl());
         windowObj.reset(comp.create());
         QVERIFY2(windowObj, qPrintable(comp.errorString()));
@@ -217,6 +268,7 @@ private Q_SLOTS:
     void hostileBodyIsPlainTextAndNoLiveControlsExist()
     {
         setup();
+        QCOMPARE(backend->mediaCalls, 0);
         QQuickItem *body = find(QStringLiteral("archiveBody"));
         QVERIFY(body);
         QCOMPARE(body->property("text").toString(),
@@ -237,34 +289,36 @@ private Q_SLOTS:
     void findFiltersAndLinkNeedsConfirmation()
     {
         setup();
+        QCOMPARE(backend->mediaCalls, 0);
         QQuickItem *field = find(QStringLiteral("archiveFindField"));
         QVERIFY(field);
         field->forceActiveFocus();
         settle(50);
         QVERIFY(field->hasActiveFocus());
-        for (QChar ch : QStringLiteral("hostile"))
-            QTest::keyClick(viewer, static_cast<Qt::Key>(ch.toUpper().unicode()));
+        for (const auto key : {Qt::Key_H, Qt::Key_O, Qt::Key_S, Qt::Key_T, Qt::Key_I, Qt::Key_L, Qt::Key_E})
+            QTest::keyClick(viewer, key);
         settle();
+        QCOMPARE(field->property("text").toString(), QStringLiteral("hostile"));
         QCOMPARE(app->archiveModel()->rowCount(), 1);
 
         QTest::keyClick(viewer, Qt::Key_A, Qt::ControlModifier);
         QTest::keyClick(viewer, Qt::Key_Backspace);
         settle();
-        QCOMPARE(app->archiveModel()->rowCount(), 5);
+        QCOMPARE(app->archiveModel()->rowCount(), 7);
 
         QQuickItem *linkButton = findVisible(viewer->contentItem(), QStringLiteral("archiveLinkButton"));
         QVERIFY(linkButton);
         const int mediaBefore = backend->mediaCalls;
         testsupport::clickWhenSettled(viewer, linkButton);
         settle();
-        QObject *confirm = viewer->findChild<QObject *>(
-            QStringLiteral("archiveLinkConfirm"));
-        QVERIFY(confirm);
-        QCOMPARE(confirm->property("opened").toBool(), true);
+        QObject *linkConfirm = viewer->findChild<QObject *>(QStringLiteral("archiveLinkConfirm"));
+        QVERIFY(linkConfirm);
+        QCOMPARE(linkConfirm->property("opened").toBool(), true);
         QCOMPARE(viewer->property("pendingLink").toString(),
                  QStringLiteral("https://example.org/page"));
         QCOMPARE(backend->mediaCalls, mediaBefore);
-        QVERIFY(QMetaObject::invokeMethod(confirm, "reject"));
+        QVERIFY(QMetaObject::invokeMethod(linkConfirm, "reject")
+                || QMetaObject::invokeMethod(linkConfirm, "close"));
         settle();
         teardown();
     }
@@ -290,6 +344,218 @@ private Q_SLOTS:
         QVERIFY(empty);
         QCOMPARE(empty->property("visible").toBool(), true);
         QVERIFY(empty->property("text").toString().contains(QStringLiteral("No archived messages match")));
+        teardown();
+    }
+
+    void includedPngShowsOnlyAfterMediaButtonClick()
+    {
+        setup();
+        QCOMPARE(backend->mediaCalls, 0);
+        QVERIFY(!findVisible(viewer->contentItem(),
+                             QStringLiteral("archiveMediaImage")));
+        const QList<QQuickItem *> buttons =
+            findAllVisible(QStringLiteral("archiveMediaButton"));
+        QVERIFY(buttons.size() >= 3);
+        testsupport::clickWhenSettled(viewer, buttons.at(0));
+        QTRY_VERIFY(findVisible(viewer->contentItem(),
+                                QStringLiteral("archiveMediaImage")));
+        QQuickItem *image = findVisible(viewer->contentItem(),
+                                        QStringLiteral("archiveMediaImage"));
+        QVERIFY(image);
+        QVERIFY(image->property("source")
+                    .toString()
+                    .startsWith(QStringLiteral("data:image/png;base64,")));
+        QVERIFY(backend->mediaCalls >= 1);
+        QVERIFY(!findVisible(viewer->contentItem(),
+                             QStringLiteral("archiveMediaUnsupported")));
+        teardown();
+    }
+
+    void includedNonImageShowsUnsupportedAndNoImage()
+    {
+        setup();
+        QCOMPARE(backend->mediaCalls, 0);
+        const QList<QQuickItem *> buttons =
+            findAllVisible(QStringLiteral("archiveMediaButton"));
+        QVERIFY(buttons.size() >= 3);
+        testsupport::clickWhenSettled(viewer, buttons.at(1));
+        QTRY_VERIFY(findVisible(viewer->contentItem(),
+                                QStringLiteral("archiveMediaUnsupported")));
+        QVERIFY(!findVisible(viewer->contentItem(),
+                             QStringLiteral("archiveMediaImage")));
+        teardown();
+    }
+
+    void corruptIncludedImageShowsUnsupported()
+    {
+        setup();
+        QCOMPARE(backend->mediaCalls, 0);
+        const QList<QQuickItem *> buttons =
+            findAllVisible(QStringLiteral("archiveMediaButton"));
+        QVERIFY(buttons.size() >= 3);
+        testsupport::clickWhenSettled(viewer, buttons.at(2));
+        QTRY_VERIFY(findVisible(viewer->contentItem(),
+                                QStringLiteral("archiveMediaUnsupported")));
+        QVERIFY(!findVisible(viewer->contentItem(),
+                             QStringLiteral("archiveMediaImage")));
+        teardown();
+    }
+
+    void roomSelectorChangesRoomAndCoverage()
+    {
+        setup();
+        QQuickItem *selector = find(QStringLiteral("archiveRoomSelector"));
+        QVERIFY(selector);
+        QCOMPARE(app->archiveModel()->currentRoom(), qint64(0));
+        selector->forceActiveFocus();
+        settle(50);
+        QVERIFY(selector->hasActiveFocus());
+        selector->setProperty("currentIndex", 0);
+        QTest::keyClick(viewer, Qt::Key_Return);
+        settle();
+        QTest::keyClick(viewer, Qt::Key_Down);
+        QTest::keyClick(viewer, Qt::Key_Return);
+        QTRY_VERIFY(app->archiveModel()->currentRoom() == 1);
+        QCOMPARE(selector->property("currentIndex").toInt(), 1);
+        settle();
+        QQuickItem *banner = find(QStringLiteral("archiveCoverageBanner"));
+        QVERIFY(banner);
+        QVERIFY(banner->property("text")
+                    .toString()
+                    .contains(QStringLiteral("partial")));
+        teardown();
+    }
+
+    void openDialogAcceptsTypedPathAndClearsPassphrase()
+    {
+        setup();
+        QObject *dialog =
+            viewer->findChild<QObject *>(QStringLiteral("archiveOpenDialog"));
+        QVERIFY(dialog);
+        QQuickItem *openButton =
+            findVisible(viewer->contentItem(),
+                        QStringLiteral("archiveOpenButton"));
+        QVERIFY(openButton);
+        testsupport::clickWhenSettled(viewer, openButton);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QQuickItem *pathField = findAny(QStringLiteral("archivePathField"));
+        QQuickItem *passField =
+            findAny(QStringLiteral("archivePassphraseField"));
+        QQuickItem *confirm =
+            findAny(QStringLiteral("archiveOpenConfirmButton"));
+        QVERIFY(pathField && passField && confirm);
+        pathField->setProperty("text",
+                               QStringLiteral("/fixture/typed.age"));
+        passField->setProperty("text", QStringLiteral("typed-secret"));
+        QVERIFY(confirm->property("enabled").toBool());
+        const int callsBefore = m_openHookCalls.load();
+        testsupport::clickWhenSettled(viewer, confirm);
+        QTRY_VERIFY(!dialog->property("opened").toBool());
+        QCOMPARE(passField->property("text").toString(), QString());
+        QTRY_COMPARE(m_openHookCalls.load(), callsBefore + 1);
+        QTRY_VERIFY(lastOpenPath() == QStringLiteral("/fixture/typed.age"));
+        QTRY_VERIFY(app->archiveOpen()->opened());
+        teardown();
+    }
+
+    void openDialogRejectsEmptyPathAndToleratesBarePercent()
+    {
+        setup();
+        QObject *dialog =
+            viewer->findChild<QObject *>(QStringLiteral("archiveOpenDialog"));
+        QVERIFY(dialog);
+        QQuickItem *openButton =
+            findVisible(viewer->contentItem(),
+                        QStringLiteral("archiveOpenButton"));
+        QVERIFY(openButton);
+        testsupport::clickWhenSettled(viewer, openButton);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QQuickItem *pathField = findAny(QStringLiteral("archivePathField"));
+        QQuickItem *passField =
+            findAny(QStringLiteral("archivePassphraseField"));
+        QQuickItem *confirm =
+            findAny(QStringLiteral("archiveOpenConfirmButton"));
+        QVERIFY(pathField && passField && confirm);
+        QVERIFY(!confirm->property("enabled").toBool());
+        const int callsBefore = m_openHookCalls.load();
+        testsupport::clickWhenSettled(viewer, confirm);
+        settle();
+        QVERIFY(dialog->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "submit"));
+        settle();
+        QVERIFY(dialog->property("opened").toBool());
+        QCOMPARE(m_openHookCalls.load(), callsBefore);
+        pathField->setProperty(
+            "text", QStringLiteral("file:///tmp/100%/archive.age"));
+        passField->setProperty("text", QStringLiteral("pw123"));
+        QVERIFY(confirm->property("enabled").toBool());
+        testsupport::clickWhenSettled(viewer, confirm);
+        QTRY_VERIFY(!dialog->property("opened").toBool());
+        QCOMPARE(passField->property("text").toString(), QString());
+        QTRY_VERIFY(lastOpenPath()
+                    == QStringLiteral("/tmp/100%/archive.age"));
+        teardown();
+    }
+
+    void saveAsButtonOnlyWhenArchiveOpen()
+    {
+        setup();
+        QQuickItem *button = find(QStringLiteral("archiveSaveAsButton"));
+        QVERIFY(button);
+        QCOMPARE(button->property("visible").toBool(), true);
+        QVERIFY(viewer->findChild<QObject *>(
+            QStringLiteral("archiveSaveConfirm")));
+        QVERIFY(viewer->findChild<QObject *>(
+            QStringLiteral("archiveSaveDialog")));
+        app->archiveOpen()->closeArchive();
+        settle();
+        QCOMPARE(button->property("visible").toBool(), false);
+        teardown();
+    }
+
+    void closeButtonClosesAndReopenWorks()
+    {
+        setup();
+        QVERIFY(app->archiveOpen()->opened());
+        QQuickItem *closeButton =
+            findVisible(viewer->contentItem(),
+                        QStringLiteral("archiveCloseButton"));
+        QVERIFY(closeButton);
+        testsupport::clickWhenSettled(viewer, closeButton);
+        settle();
+        QVERIFY(!app->archiveOpen()->opened());
+        QCOMPARE(viewer->property("visible").toBool(), false);
+        viewer->show();
+        viewer->raise();
+        settle();
+        QCOMPARE(viewer->property("visible").toBool(), true);
+        QObject *dialog =
+            viewer->findChild<QObject *>(QStringLiteral("archiveOpenDialog"));
+        QVERIFY(dialog);
+        QQuickItem *openButton =
+            findVisible(viewer->contentItem(),
+                        QStringLiteral("archiveOpenButton"));
+        QVERIFY(openButton);
+        testsupport::clickWhenSettled(viewer, openButton);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QQuickItem *pathField = findAny(QStringLiteral("archivePathField"));
+        QQuickItem *passField =
+            findAny(QStringLiteral("archivePassphraseField"));
+        QQuickItem *confirm =
+            findAny(QStringLiteral("archiveOpenConfirmButton"));
+        QVERIFY(pathField && passField && confirm);
+        pathField->setProperty("text",
+                               QStringLiteral("/fixture/second.age"));
+        passField->setProperty("text", QStringLiteral("second-secret"));
+        testsupport::clickWhenSettled(viewer, confirm);
+        QTRY_VERIFY(app->archiveOpen()->opened());
+        QTRY_VERIFY(lastOpenPath()
+                    == QStringLiteral("/fixture/second.age"));
+        QQuickItem *field = find(QStringLiteral("archiveFindField"));
+        QVERIFY(field);
+        field->forceActiveFocus();
+        settle(50);
+        QVERIFY(field->hasActiveFocus());
         teardown();
     }
 

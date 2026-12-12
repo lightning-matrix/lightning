@@ -12,6 +12,8 @@
 #include <QTemporaryDir>
 #include <QThreadPool>
 
+#include <array>
+
 #ifdef ENABLE_RUST_SDK_BACKEND
 #include "matrix_rust.h"
 #endif
@@ -46,6 +48,14 @@ void scrub(QByteArray &bytes)
 } // namespace
 
 ArchiveOpenController::ArchiveOpenController(QObject *parent) : QObject(parent) {}
+
+QByteArray ArchiveOpenController::keyHexForWords(quint64 w0, quint64 w1, quint64 w2, quint64 w3)
+{
+    QByteArray hex;
+    for (const quint64 word : {w0, w1, w2, w3})
+        hex += QByteArray::number(word, 16).rightJustified(16, '0');
+    return hex;
+}
 
 ArchiveOpenController::~ArchiveOpenController()
 {
@@ -88,8 +98,10 @@ void ArchiveOpenController::openArchive(const QString &path, const QString &pass
                           QFileDevice::ReadOwner | QFileDevice::WriteOwner
                               | QFileDevice::ExeOwner);
 
+    static std::atomic<quint64> nextOp{1};
     auto job = std::make_shared<ArchiveOpenJob>();
-    job->opId = m_nextOp++;
+    job->opId = nextOp.fetch_add(1, std::memory_order_relaxed);
+    job->hookGeneration = m_nextHookGeneration++;
     job->cancelled = std::make_shared<std::atomic_bool>(false);
     job->done = std::make_shared<QSemaphore>(0);
     job->scratchPath = m_scratch->path();
@@ -104,13 +116,10 @@ void ArchiveOpenController::openArchive(const QString &path, const QString &pass
     QByteArray pass = passphrase.toUtf8();
     QThreadPool::globalInstance()->start([self, job, path, pass = std::move(pass), hook]() mutable {
         // The key is generated here and never written next to the database.
-        QByteArray keyHex = QByteArray::number(
-                                qint64(QRandomGenerator::system()->generate64()), 16)
-                                .rightJustified(16, '0');
-        for (int i = 1; i < 4; ++i) {
-            keyHex += QByteArray::number(qint64(QRandomGenerator::system()->generate64()), 16)
-                          .rightJustified(16, '0');
-        }
+        std::array<quint64, 4> words{};
+        for (auto &word : words)
+            word = QRandomGenerator::system()->generate64();
+        QByteArray keyHex = keyHexForWords(words[0], words[1], words[2], words[3]);
         quint64 handle = 0;
         QVariantMap info;
         QString code;
@@ -122,7 +131,7 @@ void ArchiveOpenController::openArchive(const QString &path, const QString &pass
             else {
                 handle = 1;
                 info.insert(QStringLiteral("generation"),
-                            QStringLiteral("test-%1").arg(job->opId));
+                            QStringLiteral("test-%1").arg(job->hookGeneration));
                 info.insert(QStringLiteral("archive_id"), QStringLiteral("test-archive"));
             }
         } else if (job->cancelled->load()) {
@@ -148,7 +157,6 @@ void ArchiveOpenController::openArchive(const QString &path, const QString &pass
         }
         scrub(pass);
         scrub(keyHex);
-        job->done->release();
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
             [self, job, handle, info, code]() {
@@ -157,6 +165,7 @@ void ArchiveOpenController::openArchive(const QString &path, const QString &pass
                 self->finishOpen(job, handle, info, code);
             },
             Qt::QueuedConnection);
+        job->done->release();
     });
 }
 
@@ -227,6 +236,19 @@ void ArchiveOpenController::cancelOpen()
 
 void ArchiveOpenController::closeArchive()
 {
+    if (m_job) {
+        // The worker owns the scratch dir until finishOpen runs on it.
+        m_job->cancelled->store(true);
+#ifdef ENABLE_RUST_SDK_BACKEND
+        mx_rust_archive_open_cancel(m_job->opId);
+#endif
+        m_generation.clear();
+        m_archiveId.clear();
+        m_rooms.clear();
+        m_coverage.clear();
+        Q_EMIT changed();
+        return;
+    }
     if (m_handle != 0) {
 #ifdef ENABLE_RUST_SDK_BACKEND
         if (!m_openHook)
@@ -290,6 +312,18 @@ QByteArray ArchiveOpenController::media(qint64 ordinal)
 #else
     Q_UNUSED(ordinal);
     return {};
+#endif
+}
+
+qint64 ArchiveOpenController::mediaSize(qint64 ordinal)
+{
+#ifdef ENABLE_RUST_SDK_BACKEND
+    if (m_handle == 0 || m_openHook)
+        return -1;
+    return static_cast<qint64>(mx_rust_archive_media_size(m_handle, ordinal));
+#else
+    Q_UNUSED(ordinal);
+    return -1;
 #endif
 }
 

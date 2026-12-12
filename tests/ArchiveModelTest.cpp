@@ -1,6 +1,7 @@
 #include "backup/ArchiveModel.h"
 #include "backup/ArchiveOpenController.h"
 
+#include <QFileInfo>
 #include <QSignalSpy>
 #include <QTest>
 #include <QThread>
@@ -33,6 +34,8 @@ public:
     QVariantList roomList;
     QHash<qint64, QVariantList> messagesByRoom;
     QHash<qint64, QByteArray> mediaByOrdinal;
+    QHash<qint64, qint64> forcedMediaSizes;
+    int mediaCallCount = 0;
     bool staleOnce = false;
     QVariantList staleRows;
 
@@ -65,7 +68,17 @@ public:
         return hits.mid(static_cast<int>(offset), static_cast<int>(limit));
     }
 
-    QByteArray media(qint64 ordinal) override { return mediaByOrdinal.value(ordinal); }
+    QByteArray media(qint64 ordinal) override
+    {
+        ++mediaCallCount;
+        return mediaByOrdinal.value(ordinal);
+    }
+    qint64 mediaSize(qint64 ordinal) override
+    {
+        if (forcedMediaSizes.contains(ordinal))
+            return forcedMediaSizes.value(ordinal);
+        return mediaByOrdinal.contains(ordinal) ? mediaByOrdinal.value(ordinal).size() : -1;
+    }
     bool hasMedia(qint64 ordinal) override { return mediaByOrdinal.contains(ordinal); }
 };
 
@@ -222,6 +235,98 @@ private Q_SLOTS:
         QVERIFY(controller.scratchPath().isEmpty());
     }
 
+    void indexKeyHexHandlesWordsWithTheHighBitSet()
+    {
+        const QByteArray hex = ArchiveOpenController::keyHexForWords(
+            quint64(0xFFFFFFFFFFFFFFFFull), quint64(0x8000000000000000ull), quint64(0), quint64(1));
+        const QByteArray expected = QByteArray(16, 'f')
+            + QByteArray("8000000000000000") + QByteArray(16, '0') + QByteArray(15, '0')
+            + QByteArray("1");
+        QCOMPARE(hex.size(), 64);
+        QCOMPARE(hex, expected);
+    }
+
+    void controllerCloseDuringHookOpenLeavesNoHandle()
+    {
+        ArchiveOpenController controller;
+        auto entered = std::make_shared<std::atomic_bool>(false);
+        auto release = std::make_shared<std::atomic_bool>(false);
+        controller.setOpenHookForTest(
+            [entered, release](const QString &, const QString &,
+                               const std::shared_ptr<std::atomic_bool> &) {
+                entered->store(true);
+                while (!release->load())
+                    QThread::msleep(5);
+                return true;
+            });
+        QSignalSpy opened(&controller, &ArchiveOpenController::archiveOpened);
+        QSignalSpy cancelled(&controller, &ArchiveOpenController::openCancelled);
+        controller.openArchive(QStringLiteral("/anywhere.age"), QStringLiteral("pw"));
+        while (!entered->load())
+            QThread::msleep(5);
+        controller.closeArchive();
+        release->store(true);
+        QVERIFY(cancelled.wait(10000));
+        QCOMPARE(opened.count(), 0);
+        QVERIFY(!controller.opened());
+        QVERIFY(!controller.busy());
+        QVERIFY(controller.scratchPath().isEmpty());
+    }
+
+    void controllerDestructorDuringHookOpenRemovesScratch()
+    {
+        auto entered = std::make_shared<std::atomic_bool>(false);
+        auto controller = std::make_unique<ArchiveOpenController>();
+        controller->setOpenHookForTest(
+            [entered](const QString &, const QString &,
+                      const std::shared_ptr<std::atomic_bool> &cancelFlag) {
+                entered->store(true);
+                while (!cancelFlag->load())
+                    QThread::msleep(5);
+                return false;
+            });
+        controller->openArchive(QStringLiteral("/anywhere.age"), QStringLiteral("pw"));
+        while (!entered->load())
+            QThread::msleep(5);
+        const QString scratch = controller->scratchPath();
+        QVERIFY(!scratch.isEmpty());
+        controller.reset();
+        QVERIFY(!QFileInfo::exists(scratch));
+    }
+
+    void controllerOpensRealArchiveFixture()
+    {
+#ifndef ENABLE_RUST_SDK_BACKEND
+        QSKIP("The real archive open needs the Rust backend.");
+#else
+        ArchiveOpenController controller;
+        QSignalSpy opened(&controller, &ArchiveOpenController::archiveOpened);
+        QSignalSpy failed(&controller, &ArchiveOpenController::failed);
+        controller.openArchive(
+            QStringLiteral(LIGHTNING_SOURCE_DIR "/tests/fixtures/archive-viewer/test-archive.age"),
+            QStringLiteral("archive-fixture-passphrase"));
+        QVERIFY2(opened.wait(60000), qPrintable(controller.error()));
+        QCOMPARE(failed.count(), 0);
+        QVERIFY(controller.opened());
+        QVERIFY(!controller.busy());
+        QCOMPARE(controller.archiveId(), QStringLiteral("test-archive-1"));
+        QCOMPARE(controller.rooms().size(), 2);
+        QCOMPARE(controller.rooms().first().toMap().value(QStringLiteral("name")).toString(),
+                 QStringLiteral("Alpha"));
+        const QVariantList messages = controller.page(0, 0, 10);
+        QCOMPARE(messages.size(), 3);
+        QCOMPARE(messages.first().toMap().value(QStringLiteral("body")).toString(),
+                 QStringLiteral("ARCHIVE-SENTINEL-9173 hello"));
+        QVERIFY(controller.hasMedia(0));
+        const QString scratch = controller.scratchPath();
+        QVERIFY(!scratch.isEmpty());
+        controller.closeArchive();
+        QVERIFY(!controller.opened());
+        QVERIFY(controller.scratchPath().isEmpty());
+        QVERIFY(!QFileInfo::exists(scratch));
+#endif
+    }
+
     void twoModelsAreIndependent()
     {
         ArchiveModel one;
@@ -236,6 +341,96 @@ private Q_SLOTS:
         QVERIFY(!two.searching());
         QCOMPARE(two.rowCount(), 7);
         QCOMPARE(two.generation(), QStringLiteral("other-gen"));
+    }
+
+    void replacingBackendClearsSearch()
+    {
+        ArchiveModel model;
+        model.setBackend(makeBackend(10));
+        model.search(QStringLiteral("needle"));
+        QVERIFY(model.searching());
+        QSignalSpy searchSpy(&model, &ArchiveModel::searchQueryChanged);
+        auto second = makeBackend(4);
+        second->gen = QStringLiteral("g-second");
+        model.setBackend(std::move(second));
+        QVERIFY(!model.searching());
+        QVERIFY(model.searchQuery().isEmpty());
+        QCOMPARE(searchSpy.count(), 1);
+        QCOMPARE(model.generation(), QStringLiteral("g-second"));
+        QCOMPARE(model.rowCount(), 4);
+        QCOMPARE(model.data(model.index(0), ArchiveModel::BodyRole).toString(), QStringLiteral("message 0"));
+        model.setBackend(makeBackend(2));
+        QCOMPARE(searchSpy.count(), 1);
+    }
+
+    void overCapMediaIsNotLoaded()
+    {
+        auto backend = makeBackend(5);
+        FakeBackend *raw = backend.get();
+        raw->forcedMediaSizes.insert(0, 16 * 1024 * 1024 + 1);
+        ArchiveModel model;
+        model.setBackend(std::move(backend));
+        QVERIFY(model.mediaBytes(0).isEmpty());
+        QCOMPARE(raw->mediaCallCount, 0);
+        raw->forcedMediaSizes.insert(0, 14);
+        QVERIFY(!model.mediaBytes(0).isEmpty());
+        QCOMPARE(raw->mediaCallCount, 1);
+    }
+
+    void missingMediaRowHasNoMedia()
+    {
+        auto backend = makeBackend(5);
+        FakeBackend *raw = backend.get();
+        raw->messagesByRoom[0].replace(4, messageRow(4, QStringLiteral("no media"), 7));
+        ArchiveModel model;
+        model.setBackend(std::move(backend));
+        QCOMPARE(model.data(model.index(3), ArchiveModel::HasMediaRole).toBool(), true);
+        QCOMPARE(model.data(model.index(4), ArchiveModel::MediaOrdinalRole).toLongLong(), 7);
+        QCOMPARE(model.data(model.index(4), ArchiveModel::HasMediaRole).toBool(), false);
+        QVERIFY(model.mediaBytes(7).isEmpty());
+    }
+
+    void controllerDestroyedBeforeModelIsSafe()
+    {
+        ArchiveModel model;
+        auto *controller = new ArchiveOpenController;
+        controller->setOpenHookForTest(
+            [](const QString &, const QString &, const std::shared_ptr<std::atomic_bool> &) {
+                return true;
+            });
+        QSignalSpy opened(controller, &ArchiveOpenController::archiveOpened);
+        controller->openArchive(QStringLiteral("/anywhere.age"), QStringLiteral("pw"));
+        QVERIFY(opened.wait(10000));
+        model.setController(controller);
+        QCOMPARE(model.generation(), QStringLiteral("test-1"));
+        delete controller;
+        model.selectRoom(0);
+        QVERIFY(model.generation().isEmpty());
+        QCOMPARE(model.rowCount(), 0);
+        QVERIFY(model.mediaBytes(0).isEmpty());
+        model.search(QStringLiteral("needle"));
+        QCOMPARE(model.rowCount(), 0);
+    }
+
+    void controllerOpenAndCloseSyncModel()
+    {
+        ArchiveOpenController controller;
+        controller.setOpenHookForTest(
+            [](const QString &, const QString &, const std::shared_ptr<std::atomic_bool> &) {
+                return true;
+            });
+        ArchiveModel model;
+        model.setController(&controller);
+        QSignalSpy opened(&controller, &ArchiveOpenController::archiveOpened);
+        controller.openArchive(QStringLiteral("/anywhere.age"), QStringLiteral("pw"));
+        QVERIFY(opened.wait(10000));
+        QCOMPARE(model.generation(), QStringLiteral("test-1"));
+        model.search(QStringLiteral("needle"));
+        QVERIFY(model.searching());
+        controller.closeArchive();
+        QVERIFY(model.generation().isEmpty());
+        QCOMPARE(model.rowCount(), 0);
+        QVERIFY(!model.searching());
     }
 };
 

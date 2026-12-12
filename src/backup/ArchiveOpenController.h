@@ -16,6 +16,7 @@ class QTemporaryDir;
 struct ArchiveOpenJob
 {
     quint64 opId = 0;
+    quint64 hookGeneration = 0;
     std::shared_ptr<std::atomic_bool> cancelled;
     std::shared_ptr<QSemaphore> done;
     QString scratchPath;
@@ -55,7 +56,11 @@ public:
     QVariantList page(qint64 roomOrdinal, qint64 offset, qint64 limit);
     QVariantList search(const QString &query, qint64 offset, qint64 limit);
     QByteArray media(qint64 ordinal);
+    qint64 mediaSize(qint64 ordinal);
     bool hasMedia(qint64 ordinal);
+
+    // Test seam: deterministic index-key hex from the worker's random words.
+    static QByteArray keyHexForWords(quint64 w0, quint64 w1, quint64 w2, quint64 w3);
 
     // Test seam: runs instead of the Rust open when set (worker thread).
     void setOpenHookForTest(
@@ -77,7 +82,7 @@ private:
     void removeScratch();
 
     quint64 m_handle = 0;
-    quint64 m_nextOp = 1;
+    quint64 m_nextHookGeneration = 1;
     bool m_busy = false;
     QString m_error;
     QString m_generation;
