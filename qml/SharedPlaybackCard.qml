@@ -290,8 +290,14 @@ Rectangle {
             root.recordSeekability()
             root.maybeFocusFollow()
         }
-        function onSeekableChanged() { root.recordSeekability() }
-        function onDurationChanged() { root.recordSeekability() }
+        function onSeekableChanged() {
+            root.recordSeekability()
+            root.maybeFocusFollow()
+        }
+        function onDurationChanged() {
+            root.recordSeekability()
+            root.maybeFocusFollow()
+        }
     }
 
     Connections {
