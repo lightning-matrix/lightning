@@ -56,8 +56,8 @@ case (`ffi-wrapper-contract`) unless a runtime suite already owns the row (`oper
 
 ## Totals
 
-- Exported declarations: **407** (370 string/buffer-returning `char*`/`unsigned char*`, 37 handle/status/void/number returns).
-- Kinds: accepted 175, send 68, auth 35, sub 36, sync 61, control 18, job 14.
+- Exported declarations: **405** (368 string/buffer-returning `char*`/`unsigned char*`, 37 handle/status/void/number returns).
+- Kinds: accepted 175, send 68, auth 35, sub 36, sync 59, control 18, job 14.
 - Asynchronous rows without a usable correlation key: **123** (recorded per row in the residual block below).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **56**
   (32 legacy-contract, 24 fire-and-forget).
@@ -565,7 +565,6 @@ mx_rust_archive_writer_media_finish	sync	archiveWriterMediaFinish	none	checked (
 mx_rust_archive_writer_settings	sync	archiveWriterSettings	none	checked (return value)	n/a (synchronous value)	handle	none (no poll event)	ffi-wrapper-contract	Writes archive settings synchronously; a zero return refuses the write.
 mx_rust_archive_writer_finish	sync	archiveWriterFinish	none	checked (error string)	n/a (synchronous value)	handle	none (no poll event)	ffi-wrapper-contract	Finishes and syncs the archive writer synchronously; success is read from the returned JSON.
 mx_rust_archive_writer_abort	sync	archiveWriterAbort	none	n/a (void; synchronous)	n/a (synchronous)	handle	none (no poll event)	ffi-wrapper-contract	Aborts an archive writer without finishing it; void and synchronous.
-mx_rust_republish_identity_warnings	sync	republishIdentityWarnings	none	checked (error string)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous fire-and-forget request to refetch warned identities; results arrive only as later identity_warnings events, never as a terminal for this call.
 ```
 <!-- ffi-inventory:end -->
 
