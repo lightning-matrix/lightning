@@ -26,8 +26,8 @@ const MAX_SETTINGS_BYTES: u64 = 512 * 1024;
 const MAX_MEDIA_BYTES: u64 = 512 * 1024 * 1024;
 const MAX_TOTAL_MEDIA_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_JSONL_BYTES: u64 = 2 * 1024 * 1024 * 1024;
-// tar-rs Builder::finish writes 1024 zero trailer bytes and the entries iterator consumes at most one block of them.
-const MAX_TAR_TAIL_BYTES: u64 = 1024;
+// Tar writers pad the zero trailer to a record boundary, well above the 1024 trailer bytes tar-rs writes.
+const MAX_TAR_TAIL_BYTES: u64 = 64 * 1024;
 const INDEX_FILE: &str = "archive-index.db";
 const BINDING_PREFIX: &str = "lightning-secret-envelope/";
 const MAX_BINDING_LINE: usize = 200;
