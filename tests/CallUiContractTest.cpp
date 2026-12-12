@@ -15,6 +15,7 @@
 #include <QSignalSpy>
 #include <QSize>
 #include <QStringList>
+#include <QTemporaryDir>
 #include <QWindow>
 #include <QtTest>
 
@@ -40,6 +41,11 @@
 #include "storage/InMemorySecretStore.h"
 #include "support/FakeCaptionRecognizer.h"
 #include "support/SettledClick.h"
+
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+#include "ai/AiController.h"
+#include "ai/AiEngineRegistry.h"
+#endif
 
 #ifdef HAVE_LIGHTNING_WEBRTC
 #include <QVideoSink>
@@ -9296,6 +9302,28 @@ Item {
                  "a missing recognizer must not look enabled");
         QCOMPARE(captions->state(), QStringLiteral("unavailable"));
         QVERIFY(!captions->active());
+
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+        auto *ai = qobject_cast<lightning::ai::AiController *>(app.ai());
+        QVERIFY(ai);
+        QTemporaryDir emptyRuntime;
+        QVERIFY(emptyRuntime.isValid());
+        const bool originalEnabled = ai->enabled();
+        const QString capability = QStringLiteral("transcription");
+        const bool originalCapability = ai->capabilityEnabled(capability);
+        const auto restoreAi = qScopeGuard([&] {
+            ai->setCapabilityEnabled(capability, originalCapability);
+            ai->setEnabled(originalEnabled);
+        });
+        ai->engineRegistry()->setSearchDirectoriesForTest({emptyRuntime.path()});
+        ai->setEnabled(true);
+        ai->setCapabilityEnabled(capability, true);
+        QTRY_VERIFY(explanation->property("text").toString().contains(
+            QStringLiteral("Not installed in this build")));
+        QCOMPARE(captions->state(), QStringLiteral("unavailable"));
+        QVERIFY(!captions->active());
+        QCOMPARE(ai->spawnCountForTest(), 0);
+#endif
 
         auto *settings = menu->findChild<QObject *>(
             QStringLiteral("callMenuCaptionsSettings"));

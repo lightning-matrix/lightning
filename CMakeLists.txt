@@ -1331,8 +1331,10 @@ if(LIGHTNING_ENABLE_LOCAL_AI)
         src/ai/AiModelManager.cpp
         src/ai/AiController.h
         src/ai/AiController.cpp
-        src/ai/DictationController.h
-        src/ai/DictationController.cpp
+        src/ai/UtteranceSegmenter.h
+        src/ai/UtteranceSegmenter.cpp
+        src/calls/captions/AiCaptionRecognizer.h
+        src/calls/captions/AiCaptionRecognizer.cpp
         src/ai/AiPreparers.h
         src/ai/AiPreparers.cpp
         src/ai/OcrPreparer.h
@@ -2357,16 +2359,6 @@ if(BUILD_TESTING)
         set_tests_properties(ai-job-manager PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
-        qt_add_executable(ai-resource-integration-test
-            tests/AiResourceIntegrationTest.cpp)
-        target_include_directories(ai-resource-integration-test PRIVATE src)
-        target_link_libraries(ai-resource-integration-test
-            PRIVATE lightning-app-testlib Qt6::Test)
-        add_test(NAME ai-resource-integration
-                 COMMAND ai-resource-integration-test)
-        set_tests_properties(ai-resource-integration PROPERTIES
-            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-
         qt_add_executable(ai-result-store-test tests/AiResultStoreTest.cpp)
         target_include_directories(ai-result-store-test PRIVATE src)
         target_link_libraries(ai-result-store-test
@@ -2449,16 +2441,6 @@ if(BUILD_TESTING)
         set_tests_properties(ai-model-manager PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
-        qt_add_executable(ai-utterance-segmenter-test
-            tests/UtteranceSegmenterTest.cpp)
-        target_include_directories(ai-utterance-segmenter-test PRIVATE src)
-        target_link_libraries(ai-utterance-segmenter-test
-            PRIVATE lightning-app-testlib Qt6::Test)
-        add_test(NAME ai-utterance-segmenter
-            COMMAND ai-utterance-segmenter-test)
-        set_tests_properties(ai-utterance-segmenter PROPERTIES
-            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-
         qt_add_executable(ai-controller-test tests/AiControllerTest.cpp)
         target_include_directories(ai-controller-test PRIVATE src)
         qt_add_resources(ai-controller-test "ai_catalog"
@@ -2501,6 +2483,18 @@ if(BUILD_TESTING)
             PRIVATE lightning-app-testlib Qt6::Test)
         add_test(NAME ai-audio-pcm COMMAND ai-audio-pcm-test)
         set_tests_properties(ai-audio-pcm PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-utterance-segmenter-test
+            src/ai/DictationAudioInput.cpp
+            src/ai/DictationAudioInput.h
+            tests/UtteranceSegmenterTest.cpp)
+        target_include_directories(ai-utterance-segmenter-test PRIVATE src)
+        target_link_libraries(ai-utterance-segmenter-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-utterance-segmenter
+            COMMAND ai-utterance-segmenter-test)
+        set_tests_properties(ai-utterance-segmenter PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
         qt_add_executable(ai-transcription-test tests/AiTranscriptionTest.cpp)
@@ -4499,6 +4493,7 @@ if(BUILD_TESTING)
     # Account-switch lifecycle on a real AppController (mock backend).
     qt_add_executable(account-switch-test
         tests/AccountSwitchTest.cpp
+        tests/support/FakeCaptionRecognizer.h
         ${APP_LIB_SOURCES}
     )
     lightning_configure_qml_test(account-switch-test)

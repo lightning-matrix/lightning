@@ -2,58 +2,14 @@
 
 #include <QJsonArray>
 #include <QJsonValue>
-#include <QTimer>
-
-#include <algorithm>
-#include <chrono>
 
 namespace lightning::ai {
 
-namespace {
-
-int originRank(WorkOrigin origin)
-{
-    switch (origin) {
-    case WorkOrigin::CallCaptions:
-        return 0;
-    case WorkOrigin::Dictation:
-        return 1;
-    case WorkOrigin::UserMessage:
-        return 2;
-    case WorkOrigin::DeferrableWork:
-        return 3;
-    case WorkOrigin::ModelDownload:
-        return 4;
-    }
-    return 5;
-}
-
-ErrorCode refusalFor(lightning::AiAdmissionReason reason)
-{
-    switch (reason) {
-    case lightning::AiAdmissionReason::FeatureDisabled:
-        return ErrorCode::FeatureDisabled;
-    case lightning::AiAdmissionReason::CallActive:
-        return ErrorCode::CallActive;
-    case lightning::AiAdmissionReason::InvalidSource:
-        return ErrorCode::SourceUnavailable;
-    case lightning::AiAdmissionReason::InvalidOrigin:
-    case lightning::AiAdmissionReason::InvalidRequest:
-        return ErrorCode::EngineFailed;
-    default:
-        return ErrorCode::Busy;
-    }
-}
-
-} // namespace
-
 AiJobManager::AiJobManager(AiRuntimeFactory *runtimes, SelectionResolver resolver,
-                           lightning::ResourcePolicy *policy, QObject *parent)
+                           QObject *parent)
     : QObject(parent)
     , m_runtimes(runtimes)
     , m_resolver(std::move(resolver))
-    , m_policy(policy)
-    , m_admissionTimer(new QTimer(this))
 {
     m_admissionTimer->setSingleShot(true);
     m_admissionTimer->setTimerType(Qt::PreciseTimer);
@@ -161,18 +117,13 @@ quint64 AiJobManager::submit(JobRequest request,
     return id;
 }
 
-void AiJobManager::refuse(quint64 jobId, const JobRequest &request, ErrorCode error,
-                          const QString &admissionReason)
+void AiJobManager::refuse(quint64 jobId, const JobRequest &request, ErrorCode error)
 {
     JobResult result;
     result.jobId = jobId;
     result.capability = request.capability;
     result.error = error;
     result.source = request.source;
-    if (!admissionReason.isEmpty()) {
-        result.extra.insert(QStringLiteral("admissionReason"), admissionReason);
-        result.extra.insert(QStringLiteral("requiresRetry"), true);
-    }
     emit jobFinished(result);
 }
 
@@ -371,7 +322,7 @@ void AiJobManager::runJob(AiRuntime *runtime, quint64 jobId)
 void AiJobManager::onLoadFinished(AiRuntime *runtime, quint64 requestId,
                                   bool ok, const QString &errorId)
 {
-    auto loadIt = m_loads.find(runtime);
+    const auto loadIt = m_loads.find(runtime);
     if (loadIt == m_loads.end())
         return;
     LoadState load = loadIt.value();
@@ -420,8 +371,6 @@ void AiJobManager::onLoadFinished(AiRuntime *runtime, quint64 requestId,
         result.error = errorFromId(errorId).value_or(ErrorCode::EngineFailed);
         result.source = job.request.source;
         result.extra.insert(QStringLiteral("loadError"), errorId);
-        m_jobs.erase(it);
-        m_running.remove(runtime);
         emit jobFinished(result);
         schedule();
         return;
@@ -704,14 +653,14 @@ void AiJobManager::dropQueued(quint64 jobId)
     auto it = m_jobs.find(jobId);
     if (it == m_jobs.end())
         return;
-    Job &job = it.value();
-    release(job);
+    const Job job = it.value();
+    m_jobs.erase(it);
+
     JobResult result;
     result.jobId = job.id;
     result.capability = job.request.capability;
     result.error = ErrorCode::Cancelled;
     result.source = job.request.source;
-    m_jobs.erase(it);
     emit jobFinished(result);
 }
 

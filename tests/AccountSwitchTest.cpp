@@ -13,6 +13,9 @@
 #include "auth/AccountManager.h"
 #include "auth/AuthManager.h"
 #include "calls/SfuCallController.h"
+#include "support/FakeCaptionRecognizer.h"
+#include "calls/captions/CallCaptionModel.h"
+#include "calls/captions/CallCaptionController.h"
 #include "matrix/MockMatrixClient.h"
 #include "media/MediaBridge.h"
 #include "media/MediaPlaybackController.h"
@@ -33,6 +36,7 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QVector>
 #include <QtTest>
 
 #include <functional>
@@ -303,6 +307,60 @@ private Q_SLOTS:
         QVERIFY(app.settings()->hasSavedAccount(kBob));
         QCOMPARE(app.settings()->accessTokenFor(kBob),
                  QStringLiteral("bob-token-fixture"));
+    }
+
+    void switchingAccountsStopsAndClearsLiveCaptions()
+    {
+        AppController app(AppController::MockBackend);
+        FakeSecretStore secrets;
+        app.settings()->setSecretStore(&secrets);
+        app.settings()->saveSession(kHsOne, kAlice,
+                                    QStringLiteral("ALICEDEV"),
+                                    QStringLiteral("alice-token-fixture"));
+        app.settings()->saveSession(kHsTwo, kBob,
+                                    QStringLiteral("BOBDEV"),
+                                    QStringLiteral("bob-token-fixture"));
+        app.switchToAccount(kAlice);
+        QTRY_VERIFY(!app.accountSwitching());
+
+        auto *captions =
+            qobject_cast<CallCaptionController *>(app.callCaptions());
+        QVERIFY(captions);
+        FakeCaptionRecognizer fake;
+        captions->setRecognizer(&fake);
+
+        SfuCallController *call = app.groupCall();
+        call->setCallStateForTest(SfuCallController::State::Connected);
+        Q_EMIT call->stateChanged();
+        captions->setEnabledForCall(true);
+        QCOMPARE(captions->state(), QStringLiteral("loading"));
+        QVERIFY(captions->wantsAudio());
+        const CaptionStreamId id = fake.startedId();
+        auto *model = qobject_cast<CallCaptionModel *>(captions->segments());
+        QVERIFY(model);
+        CaptionSegment segment;
+        segment.id = id;
+        segment.sequence = 1;
+        segment.text = QStringLiteral("account-private caption");
+        segment.final = true;
+        fake.emitSegment(segment);
+        QCOMPARE(model->rowCount(), 1);
+        const QVector<qint16> frame(320, qint16(1200));
+        captions->mixer()->push(id, QStringLiteral("peer"), 1,
+                                frame.constData(), frame.size(), 0);
+        QVERIFY(captions->mixer()->pendingUs() > 0);
+
+        app.switchToAccount(kBob);
+        QTRY_VERIFY(!app.accountSwitching());
+        QCOMPARE(fake.stopCount, 1);
+        QVERIFY(!captions->wantsAudio());
+        QVERIFY(!captions->active());
+        QCOMPARE(captions->state(), QStringLiteral("ready"));
+        QCOMPARE(captions->mixer()->pendingUs(), quint64(0));
+        QCOMPARE(model->rowCount(), 0);
+        segment.sequence = 2;
+        fake.emitSegment(segment);
+        QCOMPARE(model->rowCount(), 0);
     }
 
     void aDeferredSignOutIsDroppedWhenTheSessionChangedMeanwhile()

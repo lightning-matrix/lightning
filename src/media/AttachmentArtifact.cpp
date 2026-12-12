@@ -348,33 +348,9 @@ void AttachmentArtifactStore::enqueueJob(const QString &id, quint64 revision,
     job.expectedSize = expectedSize;
     job.generation = generation;
     m_liveTasks.insert(job.serial, id);
-    if (!m_permits) {
-        QMetaObject::invokeMethod(m_worker, [worker = m_worker, job] {
-            worker->copy(job);
-        });
-        return;
-    }
-    const quint64 requestId = m_permits->request(
-        false, [this, job](lightning::WorkPermits::Permit permit) {
-            m_permitRequests.remove(job.serial);
-            if (!m_worker)
-                return;
-            m_jobPermits.insert(
-                job.serial,
-                std::make_shared<lightning::WorkPermits::Permit>(
-                    std::move(permit)));
-            QMetaObject::invokeMethod(m_worker, [worker = m_worker, job] {
-                worker->copy(job);
-            });
-        });
-    if (requestId != 0 && !m_jobPermits.contains(job.serial))
-        m_permitRequests.insert(job.serial, requestId);
-}
-
-void AttachmentArtifactStore::setWorkPermits(
-    std::shared_ptr<lightning::WorkPermits> permits)
-{
-    m_permits = std::move(permits);
+    QMetaObject::invokeMethod(m_worker, [worker = m_worker, job] {
+        worker->copy(job);
+    });
 }
 
 QString AttachmentArtifactStore::destinationPath(const QString &id,

@@ -74,6 +74,11 @@ QString CallCaptionController::stateText() const
     return tr("Captions are off.");
 }
 
+QString CallCaptionController::availabilityDetail() const
+{
+    return m_recognizer ? m_recognizer->availabilityText() : QString();
+}
+
 bool CallCaptionController::wantsAudio() const
 {
     return m_state == QStringLiteral("loading")
@@ -107,6 +112,7 @@ void CallCaptionController::setRecognizer(CaptionRecognizer *recognizer)
                 &CallCaptionController::onFailed);
     }
     updateIdleState();
+    Q_EMIT availabilityDetailChanged();
 }
 
 void CallCaptionController::setCallContext(quint64 accountEpoch,
@@ -209,7 +215,7 @@ void CallCaptionController::drain()
     if (!m_recognizer || !wantsAudio())
         return;
 
-    if (m_mixer.takeTainted()) {
+    if (m_mixer->takeTainted()) {
         const bool wasStarted = m_streamStarted;
         m_streamStarted = false;
         if (wasStarted)
@@ -220,9 +226,9 @@ void CallCaptionController::drain()
         return;
     }
 
-    const bool gapBefore = m_mixer.gap();
-    const QList<CaptionPcmChunk> chunks = m_mixer.take(streamId(), kDrainUs);
-    bool sawGap = gapBefore || m_mixer.gap();
+    const bool gapBefore = m_mixer->gap();
+    const QList<CaptionPcmChunk> chunks = m_mixer->take(streamId(), kDrainUs);
+    bool sawGap = gapBefore || m_mixer->gap();
     for (const CaptionPcmChunk &chunk : chunks) {
         if (!m_recognizer || !m_streamStarted || chunk.id != streamId())
             break;
@@ -241,7 +247,7 @@ void CallCaptionController::startStream()
 {
     ++m_requestSerial;
     Q_EMIT announcementStreamReset();
-    m_mixer.beginStream(streamId());
+    m_mixer->beginStream(streamId());
     m_streamStarted = true;
     m_timer.start();
     setState(QStringLiteral("loading"));
@@ -275,7 +281,7 @@ void CallCaptionController::stopStream()
     if (wasStarted && m_recognizer)
         m_recognizer->stop();
     ++m_requestSerial;
-    m_mixer.endStream();
+    m_mixer->endStream();
     m_model.clear();
     setGap(false);
 }
@@ -302,6 +308,7 @@ CaptionStreamId CallCaptionController::streamId() const
 
 void CallCaptionController::onAvailabilityChanged()
 {
+    Q_EMIT availabilityDetailChanged();
     if (!m_recognizer)
         return;
     if (m_recognizer->availability() != QStringLiteral("ready")) {
@@ -319,7 +326,7 @@ void CallCaptionController::onAvailabilityChanged()
 void CallCaptionController::onLoading(const CaptionStreamId &id)
 {
     if (id != streamId() || !m_streamStarted || !m_userEnabled
-        || !m_callActive || m_mixer.tainted())
+        || !m_callActive || m_mixer->tainted())
         return;
     setState(QStringLiteral("loading"));
 }
@@ -327,7 +334,7 @@ void CallCaptionController::onLoading(const CaptionStreamId &id)
 void CallCaptionController::onRunning(const CaptionStreamId &id)
 {
     if (id != streamId() || !m_streamStarted || !m_userEnabled
-        || !m_callActive || m_mixer.tainted())
+        || !m_callActive || m_mixer->tainted())
         return;
     setState(QStringLiteral("running"));
 }
@@ -335,13 +342,11 @@ void CallCaptionController::onRunning(const CaptionStreamId &id)
 void CallCaptionController::onSegment(const CaptionSegment &segment)
 {
     if (segment.id != streamId() || !m_streamStarted
-        || m_mixer.tainted())
+        || m_mixer->tainted())
         return;
     CaptionSegment clean = segment;
     clean.text = sanitize(segment.text);
     if (clean.text.isEmpty()) {
-        // A finished utterance with nothing to show still completes its
-        // provisional row; an empty non-final adds nothing.
         if (clean.final)
             m_model.removeProvisional(clean.id, clean.sequence);
         return;
@@ -359,7 +364,7 @@ void CallCaptionController::onSegment(const CaptionSegment &segment)
 
 void CallCaptionController::onLagging(const CaptionStreamId &id, bool lagging)
 {
-    if (id != streamId() || !m_streamStarted || m_mixer.tainted())
+    if (id != streamId() || !m_streamStarted || m_mixer->tainted())
         return;
     if (lagging) {
         setGap(true);
@@ -372,14 +377,14 @@ void CallCaptionController::onLagging(const CaptionStreamId &id, bool lagging)
 void CallCaptionController::onFailed(const CaptionStreamId &id,
                                      const QString &category)
 {
-    if (id != streamId() || !m_streamStarted || m_mixer.tainted())
+    if (id != streamId() || !m_streamStarted || m_mixer->tainted())
         return;
     m_streamStarted = false;
     m_userEnabled = false;
     m_timer.stop();
     if (m_recognizer)
         m_recognizer->stop();
-    m_mixer.endStream();
+    m_mixer->endStream();
     const QString bounded = boundedFailureCategory(category);
     qCInfo(lcCallCaptions) << "recognition failed" << bounded;
     setState(bounded == QStringLiteral("unsupported_language")
@@ -394,10 +399,11 @@ void CallCaptionController::onRecognizerDestroyed()
     m_streamStarted = false;
     m_timer.stop();
     ++m_requestSerial;
-    m_mixer.endStream();
+    m_mixer->endStream();
     m_model.clear();
     setGap(false);
     setState(QStringLiteral("unavailable"));
+    Q_EMIT availabilityDetailChanged();
 }
 
 QString CallCaptionController::sanitize(const QString &text)

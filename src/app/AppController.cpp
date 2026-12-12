@@ -35,7 +35,6 @@
 #include "app/SettingsManager.h"
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
 #include "ai/AiController.h"
-#include "ai/DictationController.h"
 #include "ai/AiPreparers.h"
 #include "ai/TranscriptionPreparer.h"
 #include "summaries/SummaryController.h"
@@ -4663,6 +4662,8 @@ void AppController::refreshAnimationsSuspended()
 
 AppController::~AppController()
 {
+    if (m_callCaptions)
+        m_callCaptions->setEnabledForCall(false);
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
     if (m_ai)
         m_ai->clearAll();
@@ -5186,6 +5187,12 @@ void AppController::prepareForShutdown()
     if (m_shuttingDown)
         return;
     m_shuttingDown = true;
+    if (m_callCaptions)
+        m_callCaptions->setEnabledForCall(false);
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+    if (m_ai)
+        m_ai->clearAll();
+#endif
     m_bridgeSaveTimer.stop();
     m_bridgeLabels.flush();
     if (m_workspaces)
@@ -6077,8 +6084,7 @@ bool AppController::voiceRecordingBusy() const
 
 void AppController::endVoiceRecording()
 {
-    if (m_voiceOwner != QLatin1String("room")
-        && m_voiceOwner != QLatin1String("thread"))
+    if (m_voiceOwner.isEmpty())
         return;
     m_voiceOwner.clear();
     Q_EMIT voiceOwnerChanged();
@@ -6095,8 +6101,7 @@ bool AppController::discardPreparedVoice(const QString &localPath)
 
 void AppController::cancelVoiceRecording()
 {
-    if (m_voiceOwner != QLatin1String("room")
-        && m_voiceOwner != QLatin1String("thread"))
+    if (m_voiceOwner.isEmpty())
         return;
     if (m_voiceRecorder)
         m_voiceRecorder->cancel();
@@ -6480,7 +6485,6 @@ QObject *AppController::ai()
             return m_mediaVisibility && m_mediaVisibility->isHidden(key);
         };
         lightning::ai::registerAvailablePreparers(*m_ai, context);
-        configureDictation();
 
         m_ai->setSourceResolver(
             [this](const QString &paneId, const QString &viewRootId,
@@ -7146,15 +7150,21 @@ QObject *AppController::callCaptions()
     if (!m_callCaptions) {
         m_callCaptions = std::make_unique<CallCaptionController>(this);
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
-        if (auto *ai = qobject_cast<lightning::ai::AiController *>(this->ai())) {
-            auto *recognizer = new AiCaptionRecognizer(
-                ai, [this] {
-                    return m_groupCall ? m_groupCall->roomId() : QString();
-                },
-                this);
-            m_callCaptions->setRecognizer(recognizer);
-        }
+        auto *recognizer = new AiCaptionRecognizer(
+            qobject_cast<lightning::ai::AiController *>(ai()),
+            [this] { return m_groupCall ? m_groupCall->roomId() : QString(); },
+            m_callCaptions.get());
+        m_callCaptions->setRecognizer(recognizer);
 #endif
+        const auto updateTap = [this] {
+            m_groupCall->setCaptionTap(
+                m_callCaptions->wantsAudio() ? m_callCaptions->sharedMixer() : nullptr,
+                m_callCaptions->streamId());
+        };
+        connect(m_callCaptions.get(), &CallCaptionController::stateChanged,
+                m_groupCall.get(), updateTap);
+        connect(m_callCaptions.get(), &CallCaptionController::announcementStreamReset,
+                m_groupCall.get(), updateTap);
         updateCallCaptionContext();
     }
     return m_callCaptions.get();
@@ -10489,13 +10499,13 @@ void AppController::onLoginSucceeded()
         !m_lastSessionUserId.isEmpty() && m_lastSessionUserId != uid;
     m_sessionAccountRoot.clear();
     m_lastSessionUserId = uid;
-    m_sessionAccountRoot = accountRootFor(uid);
-    adoptLegacyAccountFiles(uid, m_sessionAccountRoot);
-    refreshTrayAccountLabel();
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
     if (m_ai)
         m_ai->setAccount(m_appLock && m_appLock->locked() ? QString{} : uid);
 #endif
+    m_sessionAccountRoot = accountRootFor(uid);
+    adoptLegacyAccountFiles(uid, m_sessionAccountRoot);
+    refreshTrayAccountLabel();
     if (accountChanged) {
         clearCrossAccountCaches();
         ++m_callCaptionAccountEpoch;

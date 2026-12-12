@@ -2428,12 +2428,8 @@ Q_SIGNALS:
     void spaceChildSuggestedFinished(quint64 opId, const QString &spaceId,
                                      const QString &roomId, bool suggested,
                                      bool ok);
-    // `accepted` is the SDK send queue taking ownership of the payload, not
-    // delivery; `transactionId` identifies that queued job.
     void attachmentQueueFinished(quint64 opId, const QString &roomId,
-                                 bool ok, const QString &category,
-                                 bool accepted = false,
-                                 const QString &transactionId = QString());
+                                 bool ok, const QString &category);
     void mediaReady(quint64 opId, const QString &mediaKey, int kind,
                     const QByteArray &bytes, const QString &mimetype,
                     const QString &filename);

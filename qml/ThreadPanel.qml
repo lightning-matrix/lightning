@@ -2549,36 +2549,6 @@ Rectangle {
                 anchors.bottomMargin: AppTheme.spacing12
                 spacing: AppTheme.spacingXS
 
-                RowLayout {
-                    objectName: "threadDictationStatus"
-                    visible: panel.dictationActive || panel.dictationProcessing
-                    Layout.fillWidth: true
-                    spacing: AppTheme.spacing6
-
-                    Rectangle {
-                        objectName: "threadDictationDot"
-                        Layout.alignment: Qt.AlignVCenter
-                        width: 8; height: 8; radius: 4
-                        color: AppTheme.dangerFill
-                    }
-                    Label {
-                        objectName: "threadDictationStatusLabel"
-                        Layout.alignment: Qt.AlignVCenter
-                        text: panel.dictationProcessing
-                              ? qsTr("Processing…") : qsTr("Listening…")
-                        color: AppTheme.textPrimary
-                        font.pixelSize: AppTheme.textMeta
-                    }
-                    AudioLevelBar {
-                        objectName: "threadDictationLevel"
-                        Layout.alignment: Qt.AlignVCenter
-                        Layout.preferredWidth: 100
-                        implicitHeight: 8
-                        level: panel.dictation ? panel.dictation.level : 0
-                        active: panel.dictationActive
-                    }
-                }
-
                 Label {
                     visible: panel.attachmentNotice.length > 0
                     Layout.fillWidth: true
@@ -3735,31 +3705,6 @@ Rectangle {
         id: threadNoticeTimer
         interval: 6000
         onTriggered: panel.attachmentNotice = ""
-    }
-    Shortcut {
-        sequence: "Escape"
-        enabled: panel.dictationActive || panel.dictationProcessing
-        onActivated: panel.stopThreadDictation()
-    }
-    Connections {
-        target: panel.dictation
-        function onStateChanged() {
-            if (panel.dictationStartedHere && panel.dictation
-                    && !panel.dictation.active && !panel.dictation.processing)
-                panel.dictationStartedHere = false
-        }
-        function onStopped(reasonId) {
-            panel.dictationStartedHere = false
-        }
-        function onUtteranceReady(owner, text) {
-            panel.insertThreadDictation(owner, text)
-        }
-        function onErrorChanged() {
-            if (!panel.dictation || panel.dictation.errorText.length === 0)
-                return
-            panel.attachmentNotice = panel.dictation.errorText
-            threadNoticeTimer.restart()
-        }
     }
     Connections {
         target: pane.thread

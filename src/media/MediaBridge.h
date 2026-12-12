@@ -54,7 +54,6 @@ public:
     ~MediaBridge() override;
 
     void setClient(MatrixClient *client);
-    void setWorkPermits(std::shared_ptr<lightning::WorkPermits> permits);
     bool supported() const;
 
     using LinkMediaResolver = std::function<QVariantMap(const QString &)>;
@@ -474,7 +473,6 @@ private:
     QString requestVideoPoster(const QString &key, double size, double cap);
     bool hasPosterOwner(const QString &key) const;
     VideoPosterExtractor *m_posterExtractor = nullptr;
-    std::shared_ptr<lightning::WorkPermits> m_workPermits;
     bool m_multimediaWarmed = false;
     QHash<QString, int> m_pinnedPlayables;
     QString m_playableNameSalt;

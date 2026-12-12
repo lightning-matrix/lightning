@@ -504,6 +504,11 @@ public:
         QMutexLocker lock(&m_captionMutex);
         return m_captionPublications.value(trackKey).generation;
     }
+    CaptionStreamId captionStreamIdForTest() const
+    {
+        QMutexLocker lock(&m_captionMutex);
+        return m_captionStreamId;
+    }
     bool captionPublicationRetiredForTest(const QString &trackKey) const
     {
         QMutexLocker lock(&m_captionMutex);

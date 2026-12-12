@@ -78,7 +78,8 @@ Rectangle {
         case "model_missing":
             return qsTr("Captions need a speech model. Open Local AI settings to download one.")
         case "unavailable":
-            return qsTr("Live captions need Local AI transcription. Turn it on in Settings › Labs › Local AI.")
+            return (root.captions && root.captions.availabilityDetail)
+                || qsTr("Live captions need Local AI transcription. Turn it on in Settings › Labs › Local AI.")
         case "unsupported_language":
             return qsTr("The installed speech model doesn't support this language.")
         case "no_speech":

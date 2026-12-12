@@ -332,8 +332,7 @@ public:
 
 private Q_SLOTS:
     void onAttachmentQueueFinished(quint64 opId, const QString &roomId,
-                                   bool ok, const QString &category,
-                                   bool accepted, const QString &transactionId);
+                                   bool ok, const QString &category);
 
 private:
     friend class AttachmentQueueTest;

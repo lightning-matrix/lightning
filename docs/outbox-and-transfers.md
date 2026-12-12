@@ -110,13 +110,13 @@ time) or reopens a user path later.
 
 | Route | What reaches the backend | Identity | FFI |
 |---|---|---|---|
-| Composer file, main room | `Entry::artifactPath`; a metadata strip may replace it with a temp copy made at dispatch | owns the reviewed copy | `mx_rust_timeline_send_attachment` → `timeline::send_attachment`, `AttachmentSource::File` on the artifact |
-| Composer file, thread | `Entry::artifactPath` | owns the reviewed copy | `mx_rust_thread_send_attachment` → `rooms::send_thread_attachment_path`, `AttachmentSource::File` on the artifact |
-| Composer file, spoiler | `Entry::artifactPath`, or in-memory data for an in-memory entry | owns the reviewed copy | `mx_rust_send_spoiler_media` → `spoiler::prepare_spoiler` (path or `Data`), then the room's send path |
-| Video, main room and thread | `Entry::artifactPath`; the poster was captured from that copy | owns the reviewed copy | `mx_rust_timeline_send_video` or `mx_rust_thread_send_video`, `AttachmentSource::File` on the artifact |
+| Composer file, main room | `Entry::localPath`; a metadata strip may replace it with a temp copy made at dispatch | reopens the source | `mx_rust_timeline_send_attachment` → `timeline::send_attachment`, `AttachmentSource::File` |
+| Composer file, thread | `Entry::localPath` | reopens the source | `mx_rust_thread_send_attachment` → `rooms::send_thread_attachment_path`, `AttachmentSource::File` |
+| Composer file, spoiler | path, or in-memory data for an in-memory entry | reopens the source | `mx_rust_send_spoiler_media` → `spoiler::prepare_spoiler` (path or `Data`), then the room's send path |
+| Video, main room and thread | path; the poster bytes were captured before dispatch | reopens the video | `mx_rust_timeline_send_video` or `mx_rust_thread_send_video`, `AttachmentSource::File` |
 | Voice message | path to the recorder's 0600 temp file | reopens the file; the thread route reads it into a `Vec` in Rust | timeline/thread voice FFI |
 | Clipboard / pasted image | `Entry::data` (also registered in `StagedImageStore`) | owns bytes; strip transforms the owned buffer | `mx_rust_timeline_send_attachment_bytes`, `mx_rust_thread_send_attachment_bytes` or the captioned byte entry, `AttachmentSource::Data` |
-| Drag-and-drop or document-portal file | resolved URL is copied to `Entry::artifactPath` | same as a composer file | same as a composer file |
+| Drag-and-drop or document-portal file | resolved URL becomes `Entry::localPath` | same as a composer file | same as a composer file |
 | Folder archive | zip built in memory from the reviewed `folderarchive::Review` snapshot | owns bytes | byte FFI, `AttachmentSource::Data` |
 | Edited image (crop, rotate, strokes) | the app-owned edit rendition (`editPreviewPath`/`reviewedPath`) | owns the rendition; the original is never reopened | path FFI, `AttachmentSource::File` on the rendition |
 | Inspected photo | prepared copy under the media scratch root (`reviewedPath`) | owns the reviewed copy | path FFI, `AttachmentSource::File` on the copy |
@@ -154,12 +154,13 @@ instead of reopening the original path. A `File` source is read by the SDK
 before it queues the event, so a replacement written after review is never the
 payload.
 
-`AttachmentQueueTest` and `AttachmentOrderTest` compare the captured transmit
-bytes to the reviewed copy for a main-room file, a same-length rewrite, an
-in-place mutation, a symlink retarget, an unreadable source, a thread file, a
-spoiler file, a metadata-stripped image, a video mutated during poster
-preparation and a scheduled file. The inspected-photo, edited-image, clipboard
-and folder archive routes send owned bytes or an owned rendition. Portal
+The routes above marked "reopens" can send a replacement written after review.
+`AttachmentQueueTest` and `AttachmentOrderTest` reproduce that for a main-room
+file, a same-length rewrite, a thread file, a spoiler file, a metadata-stripped
+image, a video mutated during poster preparation and a scheduled file, with
+`QEXPECT_FAIL`; those markers are removed when the reviewed artifact becomes
+the send source. The inspected-photo, edited-image, clipboard and folder
+archive routes already send owned bytes or an owned rendition. Portal
 revocation is exercised only as an unreadable source, where dispatch fails
 explicitly.
 

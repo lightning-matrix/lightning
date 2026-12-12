@@ -432,14 +432,48 @@ void SfuCallController::setRtcController(RtcController *rtc)
             });
 }
 
+void SfuCallController::setCaptionTap(std::shared_ptr<CaptionAudioMixer> mixer,
+                                      const CaptionStreamId &stream)
+{
+#ifdef HAVE_LIGHTNING_WEBRTC
+    m_captionMixer = std::move(mixer);
+    m_captionStream = stream;
+    applyCaptionTap(m_engine);
+    for (const auto &engine : std::as_const(m_subscriberEngines))
+        applyCaptionTap(engine);
+#else
+    Q_UNUSED(mixer);
+    Q_UNUSED(stream);
+#endif
+}
+
+#ifdef HAVE_LIGHTNING_WEBRTC
+void SfuCallController::applyCaptionTap(SfuMediaEngine *engine) const
+{
+    if (!engine)
+        return;
+    if (!m_captionMixer)
+        engine->setCaptionTapEnabled(false);
+    engine->setCaptionStreamId(m_captionStream);
+    engine->setCaptionMixer(m_captionMixer);
+    if (m_captionMixer)
+        engine->setCaptionTapEnabled(true);
+}
+#endif
+
 void SfuCallController::setMediaEngine(SfuMediaEngine *engine)
 {
 #ifdef HAVE_LIGHTNING_WEBRTC
     // The assignment is inside the guard: assigning a QPointer<T> needs T
     // complete, and without WebRTC SfuMediaEngine is only forward-declared.
+    if (m_engine && m_engine != engine) {
+        m_engine->setCaptionTapEnabled(false);
+        m_engine->setCaptionMixer(nullptr);
+    }
     m_engine = engine;
     if (!m_engine)
         return;
+    applyCaptionTap(m_engine);
     m_engine->setVideoRouter(m_videoRouter);
     connect(m_engine, &SfuMediaEngine::localDescription, this,
             &SfuCallController::onEngineLocalDescription);
@@ -2285,6 +2319,7 @@ quint64 SfuCallController::connectFocusPlan()
         m_subscriberEngines.insert(id, engine);
         engine->setVideoRouter(m_videoRouter);
         engine->setReceiveNamespace(QStringLiteral("c%1:").arg(id));
+        applyCaptionTap(engine);
         engine->setEncryptionRequired(m_roomEncrypted);
         if (!m_engine.isNull()) {
             engine->setPreferredDevices(m_engine->cameraChoice(),
@@ -4023,6 +4058,7 @@ void SfuCallController::attachSubscriberEngineForTest(int connectionId,
 #ifdef HAVE_LIGHTNING_WEBRTC
     m_subscriberEngines.insert(connectionId, engine);
     engine->setReceiveNamespace(QStringLiteral("c%1:").arg(connectionId));
+    applyCaptionTap(engine);
     replayInboundKeys(engine);
 #else
     Q_UNUSED(connectionId);

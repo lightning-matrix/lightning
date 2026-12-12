@@ -26,10 +26,7 @@
 #include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QLoggingCategory>
 #include <QMimeData>
-
-Q_LOGGING_CATEGORY(lcComposer, "matrix.composer")
 
 namespace {
 // The SDK advertises a four-second typing timeout and suppresses redundant
@@ -1066,9 +1063,7 @@ QString MessageComposer::sendThreadRootId() const
 void MessageComposer::onAttachmentQueueFinished(quint64 opId,
                                                 const QString &roomId,
                                                 bool ok,
-                                                const QString &category,
-                                                bool accepted,
-                                                const QString &transactionId)
+                                                const QString &category)
 {
     Q_UNUSED(category);
     if (!m_client || opId == 0)

@@ -1,6 +1,8 @@
 #pragma once
 
+#include "calls/captions/CaptionTypes.h"
 #include <functional>
+#include <memory>
 #include <optional>
 
 #include <QElapsedTimer>
@@ -32,6 +34,7 @@ class RtcController;
 struct RoomInfo;
 struct CallSignal;
 class CameraPortal;
+class CaptionAudioMixer;
 class ScreenCastPortal;
 class SettingsManager;
 class SfuVideoRouter;
@@ -143,6 +146,8 @@ public:
     void setClient(MatrixClient *client);
     void setRtcController(RtcController *rtc);
     void setMediaEngine(SfuMediaEngine *engine);
+    void setCaptionTap(std::shared_ptr<CaptionAudioMixer> mixer,
+                       const CaptionStreamId &stream);
     /// The device controller owns the user-facing switch state; the lane
     /// reports each outcome through these hooks (empty in tests without it).
     struct CameraSwitchReporter {
@@ -972,6 +977,11 @@ private:
     QVariantList m_callHealth;
     QPointer<SfuMediaEngine> m_engine;
     QHash<int, QPointer<SfuMediaEngine>> m_subscriberEngines;
+#ifdef HAVE_LIGHTNING_WEBRTC
+    void applyCaptionTap(SfuMediaEngine *engine) const;
+    std::shared_ptr<CaptionAudioMixer> m_captionMixer;
+    CaptionStreamId m_captionStream;
+#endif
     QHash<int, QHash<QString, QVariantMap>> m_subscriberParticipants;
     QHash<QString, QVariantMap> m_publisherParticipants;
     QHash<int, QString> m_connectionOwnIdentity;
