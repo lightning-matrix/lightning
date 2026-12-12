@@ -14,6 +14,7 @@
 
 using lightning::ai::AiJobManager;
 using lightning::ai::AiRuntime;
+using lightning::ai::AiRuntimeClient;
 using lightning::ai::AiRuntimeFactory;
 using lightning::ai::Capability;
 using lightning::ai::EngineInfo;
@@ -68,6 +69,7 @@ public:
     }
     void shutdown() override {}
     QString loadedModel() const override { return m_loadedModel; }
+    bool isRunning() const override { return running; }
 
     void finish(quint64 jobId, ErrorCode error = ErrorCode::None)
     {
@@ -112,6 +114,7 @@ public:
     bool loadOk = true;
     QString loadError;
     bool emitOnCancel = false;
+    bool running = false;
 
 private:
     QString m_loadedModel;
@@ -159,6 +162,21 @@ public:
     }
 
     QList<AiFakeRuntime *> sequence;
+    int calls = 0;
+};
+
+class AiClientFactory : public AiRuntimeFactory
+{
+public:
+    explicit AiClientFactory(AiRuntime *runtime) : m_runtime(runtime) {}
+
+    AiRuntime *runtimeFor(const QString &, const QString &) override
+    {
+        ++calls;
+        return m_runtime;
+    }
+
+    AiRuntime *m_runtime = nullptr;
     int calls = 0;
 };
 
@@ -228,6 +246,8 @@ private Q_SLOTS:
     void loadTimeoutClearsLoadingAndRetries();
     void reloadsAfterTheProcessExits();
     void reloadsWhenTheRuntimeNoLongerHasTheModel();
+    void exitedWhileStoppingClearsTheLoadedModel();
+    void reloadsAfterShutdownBeforeTheProcessExits();
     void switchingModelReloads();
     void lateSuccessAfterInvalidationIsFenced();
     void latePartialAndSuccessAfterCancelAreFenced();
@@ -235,6 +255,7 @@ private Q_SLOTS:
     void queuedWorkSurvivesAFactoryReplacement();
     void lateTerminalFromAReplacedRuntimeIsDropped();
     void destroyedRuntimeFailsItsJobs();
+    void cancelledJobHoldsRuntimeUntilTerminal();
 };
 
 void AiJobManagerTest::initTestCase()
@@ -315,6 +336,28 @@ void AiJobManagerTest::oneInFlightPerRuntimeAndQueueLimit()
     QVERIFY(takeResult(finished).error == ErrorCode::Busy);
     QVERIFY(manager.isRunning(ids.at(0)));
     QVERIFY(!manager.isRunning(ids.at(1)));
+}
+
+void AiJobManagerTest::cancelledJobHoldsRuntimeUntilTerminal()
+{
+    AiFakeFactory factory;
+    AiJobManager manager(&factory, resolved);
+    manager.setCapabilityEnabled(Capability::Transcription, true);
+    QSignalSpy finished(&manager, &AiJobManager::jobFinished);
+    const quint64 first = manager.submit(makeRequest(Capability::Transcription));
+    QVERIFY(manager.isAdmitted(first));
+    manager.cancel(first);
+    const quint64 second = manager.submit(makeRequest(Capability::Transcription));
+    QCOMPARE(factory.runtime.runs.size(), 1);
+    QVERIFY(!manager.isAdmitted(first));
+    QVERIFY(!manager.isRunning(second));
+    factory.runtime.finish(first);
+    QCOMPARE(finished.count(), 1);
+    const JobResult cancelled = takeResult(finished);
+    QCOMPARE(cancelled.error, ErrorCode::Cancelled);
+    QVERIFY(cancelled.text.isEmpty());
+    QCOMPARE(factory.runtime.runs.size(), 2);
+    QVERIFY(manager.isAdmitted(second));
 }
 
 void AiJobManagerTest::dictationJumpsTheQueue()
@@ -542,6 +585,83 @@ void AiJobManagerTest::reloadsAfterTheProcessExits()
     manager.submit(makeRequest(Capability::Transcription));
     QCOMPARE(factory.runtime.loadCalls, 2);
     QCOMPARE(factory.runtime.runs.size(), 2);
+}
+
+void AiJobManagerTest::exitedWhileStoppingClearsTheLoadedModel()
+{
+    AiFakeFactory factory;
+    AiJobManager manager(&factory, resolved);
+    manager.setCapabilityEnabled(Capability::Transcription, true);
+    QSignalSpy finished(&manager, &AiJobManager::jobFinished);
+
+    const quint64 first = manager.submit(makeRequest(Capability::Transcription));
+    QCOMPARE(factory.runtime.runs.size(), 1);
+    factory.runtime.finish(first);
+    QCOMPARE(finished.count(), 1);
+    factory.runtime.autoLoad = false;
+
+    factory.runtime.running = true;
+    factory.runtime.simulateExit();
+    const int loadsBeforeReplacement = factory.runtime.loadCalls;
+    const int runsBeforeReplacement = factory.runtime.runs.size();
+    const quint64 second = manager.submit(makeRequest(Capability::Transcription));
+    QCOMPARE(factory.runtime.loadCalls, loadsBeforeReplacement + 1);
+    QCOMPARE(factory.runtime.runs.size(), runsBeforeReplacement);
+    factory.runtime.completeLastLoad();
+    QCOMPARE(factory.runtime.runs.size(), runsBeforeReplacement + 1);
+    QCOMPARE(factory.runtime.runs.last().first, second);
+
+    factory.runtime.running = false;
+    factory.runtime.simulateExit();
+    const int loadsBeforeRespawn = factory.runtime.loadCalls;
+    const quint64 third = manager.submit(makeRequest(Capability::Transcription));
+    QCOMPARE(factory.runtime.loadCalls, loadsBeforeRespawn + 1);
+    factory.runtime.completeLastLoad();
+    QCOMPARE(factory.runtime.runs.last().first, third);
+}
+
+void AiJobManagerTest::reloadsAfterShutdownBeforeTheProcessExits()
+{
+    const QString runtimePath = mockRuntimePath();
+    const QFileInfo runtimeFile(runtimePath);
+    QVERIFY2(runtimeFile.isExecutable(), qPrintable(runtimePath));
+
+    AiRuntimeClient client(runtimePath);
+    AiClientFactory factory(&client);
+    AiJobManager manager(&factory, [runtimePath](Capability capability) {
+        EngineInfo info;
+        info.id = QStringLiteral("mock");
+        info.path = runtimePath;
+        info.installed = true;
+        info.capabilities = { capability };
+        return std::make_optional(
+            std::make_pair(info, QStringLiteral("/models/a")));
+    });
+    manager.setCapabilityEnabled(Capability::Transcription, true);
+    QSignalSpy finished(&manager, &AiJobManager::jobFinished);
+    QSignalSpy loaded(&client, &AiRuntime::loadFinished);
+
+    const quint64 first = manager.submit(makeRequest(Capability::Transcription));
+    QVERIFY(finished.wait(20000));
+    QCOMPARE(takeResult(finished).jobId, first);
+    const int loadsAfterFirst = loaded.count();
+
+    client.shutdown();
+    const quint64 second = manager.submit(makeRequest(Capability::Transcription));
+    QVERIFY(finished.wait(30000));
+    const JobResult secondResult = takeResult(finished);
+    QCOMPARE(secondResult.jobId, second);
+    QVERIFY(secondResult.error == ErrorCode::None);
+    QVERIFY(loaded.count() > loadsAfterFirst);
+
+    client.shutdown();
+    const int loadsAfterSecond = loaded.count();
+    const quint64 third = manager.submit(makeRequest(Capability::Transcription));
+    QVERIFY(finished.wait(30000));
+    const JobResult thirdResult = takeResult(finished);
+    QCOMPARE(thirdResult.jobId, third);
+    QVERIFY(thirdResult.error == ErrorCode::None);
+    QVERIFY(loaded.count() > loadsAfterSecond);
 }
 
 void AiJobManagerTest::reloadsWhenTheRuntimeNoLongerHasTheModel()

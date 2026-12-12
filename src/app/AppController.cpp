@@ -714,6 +714,11 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     m_tray.setLocked(m_appLock->locked());
     connect(m_appLock.get(), &AppLockController::lockedChanged, this, [this] {
         const bool locked = m_appLock->locked();
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+        if (m_ai)
+            m_ai->setAccount(!locked && loggedIn()
+                                 ? m_settings->activeAccountUserId() : QString{});
+#endif
         m_notifications->setAppLocked(locked);
         m_tray.setLocked(locked);
         if (m_mpris)
@@ -3236,8 +3241,10 @@ true, ringSeconds, acceptOffered,
             m_resourcePolicy->prefetchAllowed());
         const auto permits = m_resourcePolicy->workPermits();
         m_mediaBridge->setWorkPermits(permits);
-        m_composer->attachments()->setWorkPermits(permits);
-        m_thread->attachments()->setWorkPermits(permits);
+        for (ConversationPane *pane : m_panes->panes()) {
+            pane->composer()->attachments()->setWorkPermits(permits);
+            pane->thread()->attachments()->setWorkPermits(permits);
+        }
     };
     connect(m_resourcePolicy.get(), &lightning::ResourcePolicy::changed,
             this, applyResourcePolicy);
@@ -3532,7 +3539,7 @@ true, ringSeconds, acceptOffered,
         if (m_accountSwitching) {
             m_aiSourceContent.clear();
             if (m_ai)
-                m_ai->clearAll();
+                m_ai->setAccount({});
         }
     });
 #endif
@@ -4962,6 +4969,11 @@ void AppController::wireExtraPane(ConversationPane *pane)
     if (!pane)
         return;
     MessageComposer *composer = pane->composer();
+    if (m_resourcePolicy) {
+        const auto permits = m_resourcePolicy->workPermits();
+        composer->attachments()->setWorkPermits(permits);
+        pane->thread()->attachments()->setWorkPermits(permits);
+    }
     composer->attachments()->setStagedImages(&m_stagedImages);
     composer->setDraftStore(m_draftStore.get());
     composer->setClient(m_client.get());
@@ -6232,8 +6244,18 @@ bool modelContainsEvent(TimelineModel *model, const QString &eventId)
 void AppController::updateAiAdmission()
 {
     if (m_ai) {
-        m_ai->setAdmissionBlocked(m_accountSwitching
-            || (m_appLock && m_appLock->locked()) || !m_client || !m_client->isLoggedIn());
+        const bool blocked = m_accountSwitching
+            || (m_appLock && m_appLock->locked()) || !m_client
+            || !m_client->isLoggedIn();
+        m_ai->setAdmissionBlocked(blocked);
+        if (!blocked && m_ai->accountId().isEmpty()) {
+            QString account = m_settings ? m_settings->activeAccountUserId()
+                                         : QString();
+            if (account.isEmpty())
+                account = m_client->currentUserId();
+            if (!account.isEmpty())
+                m_ai->setAccount(account);
+        }
     }
 }
 
@@ -6418,7 +6440,16 @@ QObject *AppController::ai()
 {
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
     if (!m_ai) {
-        m_ai = std::make_unique<lightning::ai::AiController>(this);
+        m_ai = std::make_unique<lightning::ai::AiController>(
+            this, nullptr, m_resourcePolicy.get());
+        if (loggedIn() && (!m_appLock || !m_appLock->locked())) {
+            QString account = m_settings ? m_settings->activeAccountUserId()
+                                         : QString();
+            if (account.isEmpty() && m_client)
+                account = m_client->currentUserId();
+            if (!account.isEmpty())
+                m_ai->setAccount(account);
+        }
         updateAiAdmission();
 
         lightning::ai::PreparerContext context;
@@ -6535,6 +6566,7 @@ QObject *AppController::ai()
                 m_aiSourceContent.clear();
                 if (m_ai) {
                     m_ai->setAdmissionBlocked(true);
+                    m_ai->setAccount({});
                     m_ai->clearAll();
                 }
             });
@@ -10447,6 +10479,10 @@ void AppController::onLoginSucceeded()
     m_sessionAccountRoot = accountRootFor(uid);
     adoptLegacyAccountFiles(uid, m_sessionAccountRoot);
     refreshTrayAccountLabel();
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+    if (m_ai)
+        m_ai->setAccount(m_appLock && m_appLock->locked() ? QString{} : uid);
+#endif
     if (accountChanged) {
         clearCrossAccountCaches();
         ++m_callCaptionAccountEpoch;

@@ -194,6 +194,9 @@ private Q_SLOTS:
     void replacedExecutableDropsItsPublishedAnswer();
     void timedOutHelloIgnoresTheStaleChildReply();
     void replacedExecutableDropsCapabilitiesUntilAValidHello();
+    void replacementRequiresAFreshProcessAnswer();
+    void helloTimeoutSettlesUnverified();
+    void destroyedRuntimeSettlesPendingHello();
 };
 
 void AiEngineRegistryTest::cleanup()
@@ -928,6 +931,85 @@ void AiEngineRegistryTest::replacedExecutableDropsCapabilitiesUntilAValidHello()
     QCOMPARE(replacementVersion, QStringLiteral("2.0"));
     QCOMPARE(registry.engines(Capability::Transcription).size(), 1);
     QCOMPARE(registry.engine(QStringLiteral("foo"))->version, QStringLiteral("2.0"));
+}
+
+void AiEngineRegistryTest::replacementRequiresAFreshProcessAnswer()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("lightning-ai-foo"));
+    QVERIFY(writeFile(path, QByteArrayLiteral("first-executable")));
+
+    AiRegistryFakeFactory factory;
+    AiEngineRegistry registry(&factory);
+    registry.setSearchDirectoriesForTest({directory.path()});
+    registry.refresh();
+
+    EngineInfo first;
+    registry.ensureHello(QStringLiteral("foo"),
+                         [&](const EngineInfo &info) { first = info; });
+    QCOMPARE(first.version, QStringLiteral("1.0.0"));
+    QCOMPARE(factory.runtime.helloCalls, 1);
+
+    const int restartsBeforeReplacement = factory.runtime.restarts;
+    factory.runtime.version = QStringLiteral("2.0.0");
+    QVERIFY(writeFile(path, QByteArrayLiteral("a-brand-new-executable")));
+    EngineInfo second;
+    registry.ensureHello(QStringLiteral("foo"),
+                         [&](const EngineInfo &info) { second = info; });
+    QCOMPARE(second.version, QStringLiteral("2.0.0"));
+    QCOMPARE(factory.runtime.helloCalls, 2);
+    QCOMPARE(factory.runtime.restarts, restartsBeforeReplacement + 1);
+}
+
+void AiEngineRegistryTest::helloTimeoutSettlesUnverified()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(writeFile(directory.filePath(QStringLiteral("lightning-ai-foo"))));
+
+    AiRegistryFakeFactory factory;
+    AiEngineRegistry registry(&factory);
+    registry.setSearchDirectoriesForTest({directory.path()});
+    registry.setHelloTimeoutForTest(10);
+    factory.runtime.autoHello = false;
+    registry.refresh();
+
+    int callbacks = 0;
+    EngineInfo answer;
+    registry.ensureHello(QStringLiteral("foo"), [&](const EngineInfo &info) {
+        ++callbacks;
+        answer = info;
+    });
+    QTRY_COMPARE(callbacks, 1);
+    QVERIFY(!answer.verified);
+}
+
+void AiEngineRegistryTest::destroyedRuntimeSettlesPendingHello()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(writeFile(directory.filePath(QStringLiteral("lightning-ai-foo"))));
+
+    auto *owned = new AiRegistryFakeRuntime;
+    owned->autoHello = false;
+    AiRegistryFakeFactory factory;
+    factory.sequence = {owned};
+    AiEngineRegistry registry(&factory);
+    registry.setSearchDirectoriesForTest({directory.path()});
+    registry.setHelloTimeoutForTest(60'000);
+    registry.refresh();
+
+    int callbacks = 0;
+    EngineInfo answer;
+    registry.ensureHello(QStringLiteral("foo"), [&](const EngineInfo &info) {
+        ++callbacks;
+        answer = info;
+    });
+    delete owned;
+    factory.sequence.clear();
+    QTRY_COMPARE(callbacks, 1);
+    QVERIFY(!answer.verified);
 }
 
 QTEST_GUILESS_MAIN(AiEngineRegistryTest)

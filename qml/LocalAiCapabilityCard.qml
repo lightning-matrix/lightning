@@ -124,6 +124,7 @@ Rectangle {
             model: root.modelList
             delegate: ColumnLayout {
                 id: modelRow
+                required property var modelData
                 Layout.fillWidth: true
                 spacing: AppTheme.spacing4
                 objectName: "localAiModelRow_" + modelData.id
@@ -142,9 +143,13 @@ Rectangle {
                         text: modelData.state === "installed"
                               ? qsTr("Installed")
                               : modelData.state === "downloading"
-                                ? qsTr("Downloading")
+                                ? (modelData.downloadState === "held"
+                                   ? qsTr("Waiting for resources")
+                                   : qsTr("Downloading"))
                                 : modelData.state === "failed"
-                                  ? qsTr("Failed")
+                                  ? (modelData.downloadState === "paused"
+                                     ? qsTr("Paused · restart required")
+                                     : qsTr("Failed"))
                                   : qsTr("Not downloaded")
                         color: AppTheme.stormTextMuted
                         font.pixelSize: AppTheme.settingsHintSize
@@ -206,6 +211,7 @@ Rectangle {
                 AppProgressBar {
                     Layout.fillWidth: true
                     visible: modelData.state === "downloading"
+                             && modelData.downloadState !== "held"
                     value: root.ai ? root.ai.modelProgress(modelData.id) : 0
                 }
 

@@ -502,18 +502,19 @@ bool AttachmentArtifactStore::discardEntry(const QString &id)
 
     {
         QMutexLocker locker(&m_control->mutex);
-        for (auto task = m_liveTasks.begin(); task != m_liveTasks.end();) {
-            if (task.value() == id) {
+        for (auto task = m_liveTasks.cbegin(); task != m_liveTasks.cend(); ++task) {
+            if (task.value() == id)
                 m_control->cancelled.insert(task.key());
-                if (m_permits) {
-                    if (const quint64 request = m_permitRequests.take(task.key()))
-                        m_permits->cancel(request);
-                }
-                m_jobPermits.remove(task.key());
-                task = m_liveTasks.erase(task);
-            } else {
-                ++task;
-            }
+        }
+    }
+    const auto tasks = m_liveTasks;
+    for (auto task = tasks.cbegin(); task != tasks.cend(); ++task) {
+        if (task.value() != id)
+            continue;
+        if (const quint64 request = m_permitRequests.take(task.key())) {
+            if (m_permits)
+                m_permits->cancel(request);
+            onJobRetired(task.key());
         }
     }
     it.value().released = true;
@@ -536,16 +537,15 @@ void AttachmentArtifactStore::clearAccount()
     ++m_generation;
     {
         QMutexLocker locker(&m_control->mutex);
-        for (auto task = m_liveTasks.cbegin(); task != m_liveTasks.cend(); ++task) {
+        for (auto task = m_liveTasks.cbegin(); task != m_liveTasks.cend(); ++task)
             m_control->cancelled.insert(task.key());
-            if (m_permits) {
-                if (const quint64 request = m_permitRequests.value(task.key()))
-                    m_permits->cancel(request);
-            }
-        }
-        m_liveTasks.clear();
-        m_permitRequests.clear();
-        m_jobPermits.clear();
+    }
+    const auto queued = m_permitRequests;
+    m_permitRequests.clear();
+    for (auto it = queued.cbegin(); it != queued.cend(); ++it) {
+        if (m_permits)
+            m_permits->cancel(it.value());
+        onJobRetired(it.key());
     }
     m_entries.clear();
 }
@@ -629,6 +629,8 @@ void AttachmentArtifactStore::onJobRetired(quint64 serial)
         m_control->cancelled.remove(serial);
     }
     m_liveTasks.remove(serial);
+    m_permitRequests.remove(serial);
+    m_jobPermits.remove(serial);
 }
 
 AttachmentArtifactWorker::AttachmentArtifactWorker(

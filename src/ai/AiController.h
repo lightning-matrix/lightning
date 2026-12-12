@@ -14,14 +14,22 @@
 #include <QSet>
 
 #include <functional>
-#include <utility>
+#include <chrono>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <utility>
 
+class QTimer;
+
+namespace lightning {
+class ResourcePolicy;
+}
+
 namespace lightning::ai {
 
 class AiJobManager;
+struct DeferredAiInput;
 class AiRuntimeFactory;
 class DictationController;
 class AiSettings;
@@ -44,6 +52,9 @@ public:
     virtual void prepare(const QString &roomId, const QString &eventId,
                          const QVariantMap &params,
                          std::function<void(std::optional<JobRequest>, ErrorCode)> done) = 0;
+    // Upper bound on the payload prepare() can produce; the controller reserves
+    // it before dispatch and rejects a larger result.
+    virtual qint64 preparedReservationBytes(const QVariantMap &params) const;
     // Re-reads the source before a successful result is retained.
     virtual bool sourceCurrent(const JobSource &source) const
     {
@@ -71,11 +82,14 @@ class AiController : public QObject
 
 public:
     explicit AiController(QObject *parent = nullptr,
-                          AiRuntimeFactory *runtimeFactory = nullptr);
+                          AiRuntimeFactory *runtimeFactory = nullptr,
+                          lightning::ResourcePolicy *policy = nullptr);
     ~AiController() override;
 
     bool enabled() const;
     void setEnabled(bool enabled);
+    void setAccount(const QString &accountId);
+    QString accountId() const { return m_accountId; }
 
     Q_INVOKABLE bool capabilityEnabled(const QString &capability) const;
     Q_INVOKABLE void setCapabilityEnabled(const QString &capability, bool enabled);
@@ -99,6 +113,9 @@ public:
     Q_INVOKABLE quint64 runForEvent(const QString &capability, const QString &roomId,
                                     const QString &eventId,
                                     const QVariantMap &params = {});
+    // Live caption producers call this typed C++ path; it is not exposed to QML.
+    quint64 runForCallCaptions(const QString &roomId, const QString &eventId,
+                               const QVariantMap &params = {});
     Q_INVOKABLE quint64 runForEventInPane(
         const QString &paneId, const QString &capability, const QString &roomId,
         const QString &eventId, const QVariantMap &params = {});
@@ -142,12 +159,23 @@ public:
     Q_INVOKABLE QVariantMap translationRoutes() const;
     Q_INVOKABLE QString translationTarget() const;
     Q_INVOKABLE void setTranslationTarget(const QString &language);
+    Q_INVOKABLE QString modelAdmissionState(const QString &modelId) const;
 
     quint64 submit(JobRequest request);
+    // The generation predicate and bounded PCM producer must not reenter AI or
+    // process events, and must capture source identity, not prepared PCM.
+    // current checks the captured call/request generation. Cancel the returned
+    // id on retirement; query isSubmissionAdmitted after submit returns.
+    quint64 submitCallCaptions(JobRequest metadata, qint64 maxBytes,
+                              std::function<ErrorCode(QByteArray &)> fill,
+                              std::function<bool()> current);
+    bool isSubmissionAdmitted(quint64 publicId) const;
     using SourceValidator = std::function<bool(const JobSource &)>;
     void setSourceValidator(SourceValidator validator);
     bool validateSource(const JobSource &source, Capability capability) const;
     void setDirectResultLimitsForTest(int maxEntries, qint64 maxTextBytes);
+    qint64 preparedBytesHeldForTest() const { return preparedHeldBytes(); }
+    int pendingPreparationCountForTest() const { return int(m_descriptors.size()); }
     std::optional<JobResult> submitResult(quint64 jobId) const;
     Q_INVOKABLE QVariantMap submittedResult(quint64 jobId) const;
     void registerPreparer(Capability capability,
@@ -193,6 +221,7 @@ signals:
                             const QString &roomId, const QString &eventId);
     void revisionChanged();
     void resultReady(quint64 jobId);
+    void submissionAdmitted(quint64 publicId);
 
 private:
     struct PendingResult
@@ -209,6 +238,7 @@ private:
         QVariantMap translationLanguages;
         QString capability;
         quint64 attempt = 0;
+        WorkOrigin origin = WorkOrigin::UserMessage;
         SourceScope scope;
         QString revision;
     };
@@ -220,6 +250,42 @@ private:
         quint64 generation = 0;
     };
 
+    struct ModelAdmission
+    {
+        quint64 jobId = 0;
+        quint64 generation = 0;
+        QString accountId;
+        QString state;
+        QString reason;
+        bool requiresRetry = false;
+        bool granted = false;
+    };
+
+    struct PreparedCharge
+    {
+        qint64 bytes = 0;
+        quint64 generation = 0;
+    };
+
+    struct PrepareDescriptor
+    {
+        QString key;
+        QString accountId;
+        QString capability;
+        QString roomId;
+        QString eventId;
+        QVariantMap params;
+        quint64 attempt = 0;
+        quint64 generation = 0;
+        WorkOrigin origin = WorkOrigin::UserMessage;
+        SourceScope scope;
+        QString revision;
+        quint64 admissionId = 0;
+        qint64 reservedBytes = 0;
+        bool granted = false;
+        bool canceled = false;
+    };
+
     struct DirectJob
     {
         Capability capability = Capability::Transcription;
@@ -228,6 +294,7 @@ private:
         QStringList modelIds;
         quint64 generation = 0;
         quint64 internalJobId = 0;
+        std::function<bool()> current;
     };
 
     static QString resultKey(const QString &eventId, const QString &capability,
@@ -257,12 +324,32 @@ private:
                        ErrorCode *error) const;
     bool modelsCompatible(const QStringList &ids, Capability capability,
                           const QString &engineId, ErrorCode *error) const;
+    quint64 runForEventInternal(const QString &capability, const QString &roomId,
+                                const QString &eventId, const QVariantMap &params,
+                                WorkOrigin origin, const QString &paneId = {},
+                                const QString &viewRootId = {});
+    quint64 submitInternal(JobRequest request, std::shared_ptr<DeferredAiInput> deferred);
     void submitRequest(const QString &key, JobRequest request, quint64 attempt,
-                       quint64 generation);
+                       quint64 generation, quint64 chargeId);
     quint64 startForEvent(const QString &paneId, const QString &viewRootId,
                           const QString &capability, const QString &roomId,
                           const QString &eventId, const QVariantMap &params,
-                          const SourceScope *preset = nullptr);
+                          const SourceScope *preset = nullptr,
+                          WorkOrigin origin = WorkOrigin::UserMessage);
+    void startPreparation(const PrepareDescriptor &descriptor);
+    void drainDescriptors();
+    void releaseDescriptorReservation(const PrepareDescriptor &descriptor);
+    bool descriptorCurrent(const PrepareDescriptor &descriptor) const;
+    quint64 retainPreparedCharge(qint64 bytes, quint64 generation);
+    void resizePreparedCharge(quint64 chargeId, qint64 bytes);
+    void releasePreparedCharge(quint64 chargeId);
+    qint64 preparedHeldBytes() const;
+    bool preparedBudgetBlocked(qint64 reservationBytes) const;
+    void drainModelAdmissions();
+    void pauseModelDownload(const QString &modelId);
+    void releaseModelAdmission(const QString &modelId);
+    void requestModelDownload(const QString &modelId);
+    quint64 nowMs() const;
     bool pendingMatches(const QString &key, quint64 attempt) const;
     bool pendingQueued(const QString &key, quint64 attempt) const;
     void onJobFinished(const JobResult &result);
@@ -294,19 +381,30 @@ private:
     QHash<quint64, JobResult> m_earlyResults;
     QHash<Capability, std::pair<EngineInfo, QString>> m_resolveOverride;
     QHash<QString, double> m_modelProgress;
+    QHash<QString, ModelAdmission> m_modelAdmissions;
+    QList<PrepareDescriptor> m_descriptors;
     SourceValidator m_sourceValidator;
     QHash<quint64, quint64> m_directUsed;
     qint64 m_directBytes = 0;
     quint64 m_directClock = 0;
     int m_maxDirectEntries = 200;
     qint64 m_maxDirectBytes = 4 * 1024 * 1024;
-    quint64 m_generation = 0;
+    lightning::ResourcePolicy *m_policy = nullptr;
+    QString m_accountId;
+    QTimer *m_descriptorTimer = nullptr;
+    quint64 m_generation = 1;
     quint64 m_nextAttempt = 0;
     quint64 m_nextDirectId = 1ULL << 63;
+    quint64 m_nextDescriptorId = 1ULL << 62;
+    quint64 m_nextModelJobId = 1ULL << 61;
+    quint64 m_preparingAdmissionId = 0;
+    QHash<quint64, PreparedCharge> m_preparedCharges;
+    quint64 m_nextPreparedChargeId = 0;
     int m_revision = 0;
     bool m_labsVisible = false;
     mutable bool m_registryScanned = false;
     bool m_jobRequested = false;
+    bool m_retiring = false;
 };
 
 } // namespace lightning::ai
