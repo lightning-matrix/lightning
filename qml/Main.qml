@@ -1425,16 +1425,25 @@ ApplicationWindow {
         function onErrorReported(msg) { statusBar.lastError = msg }
     }
 
-    ArchiveViewer {
-        id: archiveViewer
+    // Created on demand: an eager second Window steals activation from the main window.
+    Loader {
+        id: archiveViewerLoader
+        active: false
+        sourceComponent: Component {
+            ArchiveViewer {}
+        }
     }
 
     Connections {
         target: app
         function onArchiveViewerRequested() {
-            archiveViewer.show();
-            archiveViewer.raise();
-            archiveViewer.requestActivate();
+            archiveViewerLoader.active = true;
+            const viewer = archiveViewerLoader.item;
+            if (viewer) {
+                viewer.show();
+                viewer.raise();
+                viewer.requestActivate();
+            }
         }
     }
 }
