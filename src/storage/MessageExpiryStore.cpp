@@ -712,6 +712,11 @@ bool MessageExpiryStore::write()
     if (current.isSymLink()
         || (current.exists() && !current.isFile()))
         return false;
+    if (m_writeFailureAfterForTest >= 0) {
+        if (m_writeFailureAfterForTest == 0)
+            return false;
+        --m_writeFailureAfterForTest;
+    }
 
     QJsonArray records;
     for (const ExpiryJob &job : std::as_const(m_jobs)) {

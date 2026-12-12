@@ -106,7 +106,7 @@ public:
 
     void setWriteFailureForTest(bool fail) { m_writeFailureForTest = fail; }
     void setCommitFailureForTest(bool fail) { m_commitFailureForTest = fail; }
-    void setMaxJobsForTest(int max) { m_maxJobs = max; }
+    void setMaxJobsForTest(int max) { m_maxJobs = max; m_maxJobsForTest = max; }
     // Runs after the directory is validated and again checked before the
     // atomic replacement, so a race can be exercised deterministically.
     void setBeforeWriteForTest(std::function<void()> hook)
@@ -125,6 +125,8 @@ public:
     }
     // Static removal has no store instance; the test sets and clears this.
     static void setBeforeRemovalForTest(std::function<void()> hook);
+    void setWriteFailureAfterForTest(int writes)
+    { m_writeFailureAfterForTest = writes; }
 
 private:
     bool pathAllowed(const QString &cleanPath) const;
@@ -142,6 +144,8 @@ private:
     bool m_enforceAccountRoot = false;
     bool m_writeFailureForTest = false;
     bool m_commitFailureForTest = false;
+    int m_maxJobsForTest = 0;
+    int m_writeFailureAfterForTest = -1;
     ExpiryOpenStatus m_openStatus = ExpiryOpenStatus::NotOpened;
     int m_droppedRecords = 0;
     int m_maxJobs = kMaxJobs;

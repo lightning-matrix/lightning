@@ -1675,6 +1675,8 @@ set(APP_QML_FILES
     qml/LocalAiResultLoaders.qml
     qml/LocalAiTranslationResultBar.qml
     qml/SummaryCard.qml
+    qml/LabsMessageExpiryCard.qml
+    qml/MessageExpiryDialog.qml
     qml/TrustCard.qml
     qml/RecoveryKeyEntry.qml
     qml/RecoveryCenterSection.qml
@@ -7539,6 +7541,19 @@ if(BUILD_TESTING)
     set_tests_properties(report-dialog-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+    # Remove later (Labs): the own-message menu and bulk-bar entry points, the
+    # schedule dialog, the pending list states and the keep/cancel-on-off
+    # question.
+    qt_add_executable(message-expiry-qml-test
+        tests/MessageExpiryQmlTest.cpp
+    )
+    lightning_configure_qml_test(message-expiry-qml-test)
+    target_include_directories(message-expiry-qml-test PRIVATE src)
+    target_compile_definitions(message-expiry-qml-test PRIVATE
+        QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
+    add_test(NAME message-expiry-qml COMMAND message-expiry-qml-test)
+    set_tests_properties(message-expiry-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Thread style: inline (Nheko-like) interleaving, tags, thread filters and
     # the narrowed composer; thread panel shortcode completion, double-click

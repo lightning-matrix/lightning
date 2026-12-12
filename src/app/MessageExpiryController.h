@@ -10,6 +10,7 @@
 #include <QVariantMap>
 
 class MatrixClient;
+struct TimelineEvent;
 
 // "Remove later" for this account's own already-sent events. One request in
 // flight; every state transition is persisted before the next dispatch.
@@ -18,8 +19,11 @@ class MessageExpiryController : public QObject
     Q_OBJECT
     Q_PROPERTY(int revision READ revision NOTIFY changed)
     Q_PROPERTY(QVariantList pending READ pending NOTIFY changed)
+    Q_PROPERTY(QVariantList removals READ removals NOTIFY changed)
     Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY enabledChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY changed)
+    Q_PROPERTY(QString accountUserId READ accountUserId NOTIFY changed)
+    Q_PROPERTY(QString limitationText READ limitationText CONSTANT)
 public:
     explicit MessageExpiryController(QObject *parent = nullptr);
     ~MessageExpiryController() override;
@@ -35,12 +39,17 @@ public:
     void setEnabled(bool on);
     int revision() const { return m_revision; }
     QVariantList pending() const;
+    QVariantList removals() const;
     QString lastError() const { return m_lastError; }
+    QString limitationText() const;
 
     Q_INVOKABLE QVariantMap schedule(const QString &roomId,
                                      const QStringList &eventIds,
                                      const QString &threadRootId,
                                      qint64 dueUtcMs);
+    Q_INVOKABLE bool canSchedule(const QString &roomId, const QString &eventId,
+                                 const QString &threadRootId = QString()) const;
+    Q_INVOKABLE int cancelAllPending();
     Q_INVOKABLE bool cancel(const QString &jobId);
     Q_INVOKABLE bool retry(const QString &jobId);
     // Re-checks wall-clock work after a resume or an external wake.
@@ -60,6 +69,9 @@ public:
     void setCommitFailureForTest(bool fail)
     { m_store.setCommitFailureForTest(fail); }
     void setMaxJobsForTest(int max) { m_store.setMaxJobsForTest(max); }
+    void setStoreMaxJobsForTest(int max) { m_store.setMaxJobsForTest(max); }
+    void setWriteFailureAfterForTest(int writes)
+    { m_store.setWriteFailureAfterForTest(writes); }
     ExpiryJob::State jobStateForTest(const QString &jobId) const;
     qint64 nextRetryForTest(const QString &jobId) const;
     lightning::accounts::SessionScheduler *wakeSchedulerForTest()
@@ -83,6 +95,8 @@ private:
     void finishJob(ExpiryJob job, ExpiryJob::State state,
                    const QString &category, qint64 nextRetryUtcMs);
     bool findJob(const QString &jobId, ExpiryJob *job) const;
+    bool eventRow(const QString &roomId, const QString &eventId,
+                  const QString &threadRootId, TimelineEvent *row) const;
     bool persist(const ExpiryJob &job);
     void setError(const QString &message);
     void syncWakeProbe();
