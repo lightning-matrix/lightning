@@ -293,6 +293,10 @@ true) }));
                  "the Flow does not fill the pane's width, so it wraps "
                  "against its own implicit width instead of the space "
                  "available");
+        QVERIFY2(flowHeader.contains(QStringLiteral("Layout.minimumWidth: 0")),
+                 "the Flow's one-row implicit width is its minimum, so the "
+                 "column is laid out that wide and the last button on a row "
+                 "is clipped at the window edge instead of wrapping");
         QVERIFY2(!row.contains(QStringLiteral("Item { Layout.fillWidth: true }")),
                  "a fillWidth spacer survived the move into the Flow");
     }
