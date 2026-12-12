@@ -6995,8 +6995,18 @@ bool RustSdkMatrixClient::routeTypedOperationTerminal(const QString &type,
             quint64(opId), eventGeneration, matrix::operations::Family::Identity,
             matrix::operations::Outcome::Succeeded, { action, QString(), userId });
         if (settled.verdict != matrix::operations::Settlement::Won) {
-            qCInfo(lcRust) << "rejected identity action result"
-                           << "verdict=" << static_cast<int>(settled.verdict);
+            if (m_pendingIdentityActions.remove(quint64(opId))) {
+                Q_EMIT identityActionFinished(
+                    quint64(opId), action, userId,
+                    event.value(QStringLiteral("ok")).toBool(),
+                    event.value(QStringLiteral("category")).toString(),
+                    event.value(QStringLiteral("facts_known")).toBool(false),
+                    event.value(QStringLiteral("verified")).toBool(false),
+                    event.value(QStringLiteral("verification_violation")).toBool(false));
+            } else {
+                qCInfo(lcRust) << "rejected identity action result"
+                               << "verdict=" << static_cast<int>(settled.verdict);
+            }
             return true;
         }
         const bool factsKnown = event.value(QStringLiteral("facts_known")).toBool(false);
@@ -8751,8 +8761,8 @@ void RustSdkMatrixClient::handleRustEvent(const QJsonObject &event,
             return;
         m_pendingIdentityActions.remove(opId);
         Q_EMIT identityActionFinished(
-            opId, event.value(QStringLiteral("user_id")).toString(),
-            event.value(QStringLiteral("action")).toString(),
+            opId, event.value(QStringLiteral("action")).toString(),
+            event.value(QStringLiteral("user_id")).toString(),
             event.value(QStringLiteral("ok")).toBool(),
             event.value(QStringLiteral("category")).toString(),
             event.value(QStringLiteral("facts_known")).toBool(),

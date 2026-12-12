@@ -2078,10 +2078,6 @@ Q_SIGNALS:
     void identityWarningsChanged(const QVariantMap &event);
     // One correlated answer per accepted pin/withdraw. A refused start does not
     // emit; the caller sees pinIdentity()/withdraw...() return false.
-    void identityActionFinished(quint64 opId, const QString &userId,
-                                const QString &action, bool ok,
-                                const QString &category, bool factsKnown,
-                                bool verified, bool verificationViolation);
 
     void roomNotificationModeChanged(const QString &roomId, int mode,
                                      bool userDefined);

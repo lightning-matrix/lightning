@@ -1092,7 +1092,7 @@ bool MockMatrixClient::pinIdentity(const QString &userId,
     m_lastIdentityFingerprint = fingerprint;
     m_lastIdentityOpId = opId;
     if (m_identityActionsComplete) {
-        Q_EMIT identityActionFinished(opId, userId, m_lastIdentityAction, true,
+        Q_EMIT identityActionFinished(opId, m_lastIdentityAction, userId, true,
                                       QString(), true, false, false);
     }
     return true;
@@ -1109,7 +1109,7 @@ bool MockMatrixClient::withdrawIdentityVerification(
     m_lastIdentityFingerprint = fingerprint;
     m_lastIdentityOpId = opId;
     if (m_identityActionsComplete) {
-        Q_EMIT identityActionFinished(opId, userId, m_lastIdentityAction, true,
+        Q_EMIT identityActionFinished(opId, m_lastIdentityAction, userId, true,
                                       QString(), true, false, false);
     }
     return true;
@@ -1120,8 +1120,8 @@ void MockMatrixClient::completeIdentityActionForTest(bool ok,
 {
     if (m_lastIdentityOpId == 0)
         return;
-    Q_EMIT identityActionFinished(m_lastIdentityOpId, m_lastIdentityUserId,
-                                  m_lastIdentityAction, ok, category, ok,
+    Q_EMIT identityActionFinished(m_lastIdentityOpId, m_lastIdentityAction,
+                                  m_lastIdentityUserId, ok, category, ok,
                                   false, false);
 }
 
