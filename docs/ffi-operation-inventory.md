@@ -56,8 +56,8 @@ case (`ffi-wrapper-contract`) unless a runtime suite already owns the row (`oper
 
 ## Totals
 
-- Exported declarations: **388** (360 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
-- Kinds: accepted 175, send 68, auth 35, sub 36, sync 42, control 18, job 14.
+- Exported declarations: **407** (370 string/buffer-returning `char*`/`unsigned char*`, 37 handle/status/void/number returns).
+- Kinds: accepted 175, send 68, auth 35, sub 36, sync 61, control 18, job 14.
 - Asynchronous rows without a usable correlation key: **123** (recorded per row in the residual block below).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **56**
   (32 legacy-contract, 24 fire-and-forget).
@@ -550,6 +550,24 @@ mx_rust_store_protection_state	sync	storeProtectionState	none	n/a (synchronous)	
 mx_rust_rtc_check_media_key_envelope	sync	RtcBridgePayloadTest	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Validates the shared Rust and C++ media-key envelope fixtures.
 mx_rust_drain_room_actions	control	drainShutdownActions	none	n/a (synchronous report)	n/a (synchronous report)	lifecycle	none (no poll event)	ffi-wrapper-contract	Drains the tracked room actions before stopping the session.
 ```
+mx_rust_archive_open	sync	ArchiveOpenController	none	checked (error string)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Opens an offline archive synchronously; the returned handle is used only after the reply parses as ok.
+mx_rust_archive_open_cancel	sync	ArchiveOpenController	none	n/a (void; synchronous)	n/a (synchronous)	none	none (no poll event)	ffi-wrapper-contract	Cancels an in-progress archive open by operation id; void and synchronous.
+mx_rust_archive_rooms	sync	ArchiveOpenController	none	checked (error string)	n/a (synchronous value)	handle	none (no poll event)	ffi-wrapper-contract	Reads the room list from an opened archive handle synchronously.
+mx_rust_archive_page	sync	ArchiveOpenController	none	checked (error string)	n/a (synchronous value)	handle	none (no poll event)	ffi-wrapper-contract	Reads one page of archived messages synchronously; no poll event.
+mx_rust_archive_search	sync	ArchiveOpenController	none	checked (error string)	n/a (synchronous value)	handle	none (no poll event)	ffi-wrapper-contract	Searches an opened archive synchronously; no poll event.
+mx_rust_archive_media	sync	ArchiveOpenController	none	checked (return value)	n/a (synchronous value)	handle	none (no poll event)	ffi-wrapper-contract	Returns archived media bytes synchronously; null means unavailable.
+mx_rust_archive_media_free	sync	ArchiveOpenController	none	n/a (void; synchronous)	n/a (synchronous)	none	none (no poll event)	ffi-wrapper-contract	Frees media bytes from mx_rust_archive_media; void and synchronous.
+mx_rust_archive_has_media	sync	ArchiveOpenController	none	checked (return value)	n/a (synchronous value)	handle	none (no poll event)	ffi-wrapper-contract	Reports archived media presence synchronously as a 0/1 char.
+mx_rust_archive_close	sync	ArchiveOpenController	none	checked (error string)	n/a (synchronous value)	handle	none (no poll event)	ffi-wrapper-contract	Closes an archive handle synchronously; the error string is consumed and discarded only after the handle is dropped.
+mx_rust_archive_writer_begin	sync	archiveWriterBegin	none	checked (error string)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Begins an offline archive writer synchronously; the returned handle is used only after the reply parses as ok.
+mx_rust_archive_writer_record	sync	archiveWriterRecord	none	checked (return value)	n/a (synchronous value)	handle	none (no poll event)	ffi-wrapper-contract	Appends one archived record synchronously; a zero return refuses the write.
+mx_rust_archive_writer_media_begin	sync	archiveWriterMediaBegin	none	checked (return value)	n/a (synchronous value)	handle	none (no poll event)	ffi-wrapper-contract	Begins one archived media object synchronously; a zero return refuses the write.
+mx_rust_archive_writer_media_chunk	sync	archiveWriterMediaChunk	none	checked (return value)	n/a (synchronous value)	handle	none (no poll event)	ffi-wrapper-contract	Appends one media chunk synchronously; a zero return refuses the write.
+mx_rust_archive_writer_media_finish	sync	archiveWriterMediaFinish	none	checked (return value)	n/a (synchronous value)	handle	none (no poll event)	ffi-wrapper-contract	Finishes one archived media object synchronously; a zero return refuses the write.
+mx_rust_archive_writer_settings	sync	archiveWriterSettings	none	checked (return value)	n/a (synchronous value)	handle	none (no poll event)	ffi-wrapper-contract	Writes archive settings synchronously; a zero return refuses the write.
+mx_rust_archive_writer_finish	sync	archiveWriterFinish	none	checked (error string)	n/a (synchronous value)	handle	none (no poll event)	ffi-wrapper-contract	Finishes and syncs the archive writer synchronously; success is read from the returned JSON.
+mx_rust_archive_writer_abort	sync	archiveWriterAbort	none	n/a (void; synchronous)	n/a (synchronous)	handle	none (no poll event)	ffi-wrapper-contract	Aborts an archive writer without finishing it; void and synchronous.
+mx_rust_republish_identity_warnings	sync	republishIdentityWarnings	none	checked (error string)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Synchronous fire-and-forget request to refetch warned identities; results arrive only as later identity_warnings events, never as a terminal for this call.
 <!-- ffi-inventory:end -->
 
 ## Ignored-return sites
