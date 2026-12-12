@@ -193,11 +193,11 @@ pub(crate) fn parse_marker(bytes: &[u8]) -> Result<ProtectionMarker, Refuse> {
     })
 }
 
-fn valid_account_id(id: &str) -> bool {
+pub(crate) fn valid_account_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= MAX_ACCOUNT_ID_BYTES && !id.chars().any(char::is_control)
 }
 
-fn valid_generation(name: &str) -> bool {
+pub(crate) fn valid_generation(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= MAX_GENERATION_BYTES
         && name != "."
@@ -209,7 +209,7 @@ fn valid_generation(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }
 
-fn valid_key_id(key_id: &str) -> bool {
+pub(crate) fn valid_key_id(key_id: &str) -> bool {
     key_id.len() == KEY_ID_HEX_LEN
         && key_id
             .bytes()

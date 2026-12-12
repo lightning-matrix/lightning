@@ -61,6 +61,17 @@ QString accountRoot(const QString &userId);
 
 QString rustSdkStorePath(const QString &userId);
 
+// One store generation under the recorded Rust store root: the legacy
+// generation is the root itself, later ones live in generations/<name>.
+// Empty when the name is not a safe relative generation identifier.
+bool isValidStoreGeneration(const QString &generation);
+QString generationStoreDir(const QString &storeRootDir, const QString &generation);
+QString migrationJournalFile(const QString &storeRootDir);
+// The single authoritative generation directory from the protection marker
+// and migration journal in the store root, resolved once per startup.
+// Empty on missing/inconsistent records; never a guessed fallback.
+QString resolveActiveGenerationDir(const QString &storeRootDir);
+
 // includeCanonical: false when the canonical root is another account's store.
 RemovalSummary removePersonalBackgrounds(const AccountIdentity &identity,
                                          bool includeCanonical);

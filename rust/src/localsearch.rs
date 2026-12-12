@@ -4407,7 +4407,7 @@ mod search_key_tests {
             std::fs::write(dir.join(format!("{INDEX_FILE}{suffix}")), b"plaintext sidecar")
                 .unwrap();
         }
-        remove_index_files(&path).expect("the disposable index cleanup runs");
+        remove_db_files(&path).expect("the disposable index cleanup runs");
         for suffix in ["", "-wal", "-shm", "-journal"] {
             assert!(
                 !dir.join(format!("{INDEX_FILE}{suffix}")).exists(),

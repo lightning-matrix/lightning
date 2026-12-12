@@ -3645,6 +3645,8 @@ TimelineEvent RustSdkMatrixClient::buildOwnEcho(const QString &roomId,
 
 void RustSdkMatrixClient::sendTextMessage(const QString &roomId, const QString &body)
 {
+    if (refuseIfStoreMaintenance())
+        return;
     if (!m_loggedIn || !m_rustHandle) {
         Q_EMIT errorOccurred(tr("Not signed in."));
         return;
@@ -3698,6 +3700,8 @@ void RustSdkMatrixClient::sendTextMessage(const QString &roomId,
                                           const QString &body,
                                           const QStringList &mentionUserIds)
 {
+    if (refuseIfStoreMaintenance())
+        return;
     if (mentionUserIds.isEmpty()) {
         sendTextMessage(roomId, body);
         return;
@@ -3737,6 +3741,8 @@ void RustSdkMatrixClient::sendReply(const QString &roomId,
                                     const QString &replyToEventId,
                                     const QString &body)
 {
+    if (refuseIfStoreMaintenance())
+        return;
     if (!timelineActiveFor(roomId)) {
         refuseUntilTimelineReady("sendReply");
         return;
@@ -3759,6 +3765,8 @@ void RustSdkMatrixClient::sendReply(const QString &roomId,
                                     const QString &body,
                                     const QStringList &mentionUserIds)
 {
+    if (refuseIfStoreMaintenance())
+        return;
     if (mentionUserIds.isEmpty() || !timelineActiveFor(roomId)) {
         sendReply(roomId, replyToEventId, body);
         return;
@@ -3782,6 +3790,8 @@ void RustSdkMatrixClient::editMessage(const QString &roomId,
                                       const QString &targetEventId,
                                       const QString &newBody)
 {
+    if (refuseIfStoreMaintenance())
+        return;
     if (!timelineActiveFor(roomId)) {
         refuseUntilTimelineReady("editMessage");
         return;
@@ -3840,6 +3850,8 @@ void RustSdkMatrixClient::sendTextMessage(const QString &roomId,
                                           const QStringList &mentionUserIds,
                                           const QVariantMap &bodySpec)
 {
+    if (refuseIfStoreMaintenance())
+        return;
     if (bodySpec.isEmpty()) {
         sendTextMessage(roomId, body, mentionUserIds);
         return;
@@ -3885,6 +3897,8 @@ void RustSdkMatrixClient::sendReply(const QString &roomId,
                                     const QStringList &mentionUserIds,
                                     const QVariantMap &bodySpec)
 {
+    if (refuseIfStoreMaintenance())
+        return;
     if (bodySpec.isEmpty()) {
         sendReply(roomId, replyToEventId, body, mentionUserIds);
         return;
@@ -4728,6 +4742,8 @@ void RustSdkMatrixClient::sendSticker(const QString &roomId,
                                       quint64 height, quint64 size,
                                       const QString &replyToEventId)
 {
+    if (refuseIfStoreMaintenance())
+        return;
     if (!m_loggedIn || !m_rustHandle || roomId.isEmpty() || url.isEmpty())
         return;
     const QByteArray room = roomId.toUtf8();
@@ -5775,6 +5791,8 @@ void RustSdkMatrixClient::sendThreadReplyTo(const QString &roomId,
                                             const QString &inReplyToEventId,
                                             const QString &body)
 {
+    if (refuseIfStoreMaintenance())
+        return;
     sendThreadReplyTo(roomId, threadRootEventId, inReplyToEventId, body,
                       QStringList());
 }
@@ -6465,6 +6483,15 @@ void RustSdkMatrixClient::refuseSend(const char *op)
     qCWarning(lcRust) << "send refused: not implemented" << op;
     Q_EMIT errorOccurred(
         tr("Lightning cannot send that yet."));
+}
+
+bool RustSdkMatrixClient::refuseIfStoreMaintenance()
+{
+    if (!m_storeMaintenance)
+        return false;
+    Q_EMIT errorOccurred(
+        tr("Storage maintenance is in progress. Please wait and try again."));
+    return true;
 }
 
 void RustSdkMatrixClient::refuseUntilTimelineReady(const char *op)
@@ -14164,6 +14191,8 @@ quint64 RustSdkMatrixClient::startRoomKeyExport(const QString &filePath,
                                                 const QByteArray *roomIdsJson,
                                                 const QString &stagingDir)
 {
+    if (refuseIfStoreMaintenance())
+        return 0;
     const bool strict = !stagingDir.isEmpty();
     const QByteArray stagingBytes = stagingDir.toUtf8();
     if (!m_loggedIn || !m_rustHandle || filePath.isEmpty()

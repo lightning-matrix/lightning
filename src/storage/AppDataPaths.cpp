@@ -319,6 +319,78 @@ QString rustSdkStorePath(const QString &userId)
     return account + QLatin1Char('/') + kRustStoreName;
 }
 
+bool isValidStoreGeneration(const QString &generation)
+{
+    if (generation.isEmpty() || generation.size() > 64 || generation == QLatin1String(".")
+        || generation == QLatin1String(".."))
+        return false;
+    for (const QChar c : generation) {
+        const bool ascii = c.unicode() < 128;
+        if (!ascii || !(c.isLetterOrNumber() || c == QLatin1Char('-') || c == QLatin1Char('_')
+                       || c == QLatin1Char('.')))
+            return false;
+    }
+    return true;
+}
+
+QString generationStoreDir(const QString &storeRootDir, const QString &generation)
+{
+    if (storeRootDir.trimmed().isEmpty() || !isValidStoreGeneration(generation))
+        return {};
+    if (generation == QLatin1String("gen-1"))
+        return storeRootDir;
+    return storeRootDir + QLatin1String("/generations/") + generation;
+}
+
+QString migrationJournalFile(const QString &storeRootDir)
+{
+    if (storeRootDir.trimmed().isEmpty())
+        return {};
+    return storeRootDir + QLatin1String("/lightning-store-migration.json");
+}
+
+namespace {
+QJsonObject readJsonObject(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly) || file.size() > 64 * 1024)
+        return {};
+    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
+    return doc.isObject() ? doc.object() : QJsonObject{};
+}
+} // namespace
+
+QString resolveActiveGenerationDir(const QString &storeRootDir)
+{
+    if (storeRootDir.trimmed().isEmpty())
+        return {};
+    const QJsonObject marker = readJsonObject(
+        storeRootDir + QLatin1String("/lightning-store-protection.json"));
+    const QString markerGeneration = marker.value(QStringLiteral("active_generation")).toString();
+    if (!isValidStoreGeneration(markerGeneration))
+        return {};
+    const QString journalPath = migrationJournalFile(storeRootDir);
+    if (!QFileInfo::exists(journalPath))
+        return generationStoreDir(storeRootDir, markerGeneration);
+    const QJsonObject journal = readJsonObject(journalPath);
+    const QString from = journal.value(QStringLiteral("from_generation")).toString();
+    const QString to = journal.value(QStringLiteral("to_generation")).toString();
+    const QString phase = journal.value(QStringLiteral("phase")).toString();
+    if (!isValidStoreGeneration(from) || !isValidStoreGeneration(to) || from == to)
+        return {};
+    const bool activated = phase == QLatin1String("activated")
+        || phase == QLatin1String("cleanup_pending") || phase == QLatin1String("complete");
+    const bool known = activated || phase == QLatin1String("planned")
+        || phase == QLatin1String("copied") || phase == QLatin1String("verified");
+    if (!known)
+        return {};
+    if (activated)
+        return (markerGeneration == from || markerGeneration == to)
+            ? generationStoreDir(storeRootDir, to)
+            : QString{};
+    return markerGeneration == from ? generationStoreDir(storeRootDir, from) : QString{};
+}
+
 QString starredGifsDir(const QString &accountRootDir)
 {
     if (accountRootDir.trimmed().isEmpty())

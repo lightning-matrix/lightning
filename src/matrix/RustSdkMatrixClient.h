@@ -219,6 +219,8 @@ public:
     void beginSsoLogin(const QString &homeserver, const QString &idpId) override;
     void cancelSsoLogin() override;
     bool isLoggedIn() const override { return m_loggedIn; }
+    void setStoreMaintenance(bool on) { m_storeMaintenance = on; }
+    bool storeMaintenance() const { return m_storeMaintenance; }
     QString currentUserId() const override { return m_userId; }
     quint64 sessionGeneration() const override { return m_handleGeneration; }
     QString homeserverUrl() const override { return m_homeserver; }
@@ -1120,6 +1122,7 @@ private:
 
     void refuseSend(const char *op);
     void refuseUntilTimelineReady(const char *op);
+    bool refuseIfStoreMaintenance();
     void setState(ConnectionState state);
     void setInitialSyncDone(bool done);
     void clearLocalState();
@@ -1552,6 +1555,7 @@ private:
     bool m_restoredOffline = false;
     QString m_mediaKeyOutcome;
     bool m_storeProtectionRequested = false;
+    bool m_storeMaintenance = false;
     bool m_networkRouteActive = false;
     QString m_mediaKeepState;
     bool m_ownIdentityKeyMismatchLogged = false;

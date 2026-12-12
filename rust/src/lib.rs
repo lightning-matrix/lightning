@@ -111,6 +111,7 @@ mod missingtrace;
 mod cachelayout;
 mod storelocking;
 mod storecrypt;
+mod storemigrate;
 mod sendrecovery;
 mod outbox;
 #[cfg_attr(not(test), allow(dead_code))]
@@ -14990,21 +14991,24 @@ pub unsafe extern "C" fn mx_rust_set_search_store_key(
         if index.is_some() {
             return Err("the search index is already open or closed".to_owned());
         }
-        let (access, invalid_key) = match state {
-            0 => (localsearch::SearchAccess::Plain, false),
+        let (access, invalid_key, unknown_state) = match state {
+            0 => (localsearch::SearchAccess::Plain, false, false),
             1 if !key.is_null() && key_len == 32 => {
                 let mut bytes = [0u8; 32];
                 unsafe { std::ptr::copy_nonoverlapping(key, bytes.as_mut_ptr(), 32) };
-                (localsearch::SearchAccess::Keyed(localsearch::SearchKey(bytes)), false)
+                (localsearch::SearchAccess::Keyed(localsearch::SearchKey(bytes)), false, false)
             }
-            1 => (localsearch::SearchAccess::Locked, true),
-            2 => (localsearch::SearchAccess::Locked, false),
-            _ => (localsearch::SearchAccess::Locked, true),
+            1 => (localsearch::SearchAccess::Locked, true, false),
+            2 => (localsearch::SearchAccess::Locked, false, false),
+            _ => (localsearch::SearchAccess::Locked, false, true),
         };
         *bridge
             .search_access
             .lock()
             .map_err(|_| "search index access unavailable".to_owned())? = access;
+        if unknown_state {
+            return Err("unknown search key state; search is locked".to_owned());
+        }
         if invalid_key {
             return Err("unknown search key state or invalid search key; search is locked".to_owned());
         }
