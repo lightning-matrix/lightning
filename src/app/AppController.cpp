@@ -4957,6 +4957,11 @@ ConversationPane *AppController::createExtraPane(const QString &paneId)
 {
     auto *pane = new ConversationPane(this);
     pane->setPaneId(paneId);
+    if (m_resourcePolicy) {
+        const auto permits = m_resourcePolicy->workPermits();
+        pane->composer()->attachments()->setWorkPermits(permits);
+        pane->thread()->attachments()->setWorkPermits(permits);
+    }
     wireExtraPane(pane);
     wireAiPane(pane);
     return pane;

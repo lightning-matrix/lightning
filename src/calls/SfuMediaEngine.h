@@ -843,7 +843,7 @@ Q_SIGNALS:
 
     void remoteMediaBlocked(const QString &streamId, const QString &reason,
                             quint64 generation, const QString &trackId,
-                            quint64 probeId);
+                            quint64 probeId, bool authenticatedFrame);
 
     void localAudioSilent(bool silent, double peakDb);
     void localAudioLevel(double peakDb);

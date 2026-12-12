@@ -651,8 +651,8 @@ impl RoomSendQueue {
     /// A task that must be spawned in the async runtime, running in the
     /// background for each room that has a send queue.
     ///
-    /// It only progresses forward: nothing can be cancelled at any point, which
-    /// makes the implementation not overly complicated to follow.
+    /// It progresses one request at a time; the in-flight request can be
+    /// aborted through its cancel trigger, which drops its future.
     #[allow(clippy::too_many_arguments)]
     #[instrument(skip_all, fields(room_id = %room.room_id()))]
     async fn sending_task(
@@ -695,7 +695,7 @@ impl RoomSendQueue {
                 continue;
             }
 
-            let (queued_request, cancel_upload_rx) = match queue.peek_next_to_send().await {
+            let (queued_request, cancel_rx) = match queue.peek_next_to_send().await {
                 Ok(Some(request)) => request,
 
                 Ok(None) => {
@@ -769,8 +769,9 @@ impl RoomSendQueue {
                     Default::default()
                 };
 
-            match Self::handle_request(&room, queued_request, cancel_upload_rx, http_progress).await
-            {
+            let is_event_request = matches!(queued_request.kind, QueuedRequestKind::Event { .. });
+
+            match Self::handle_request(&room, queued_request, cancel_rx, http_progress).await {
                 Ok((Some(parent_key), encryption_info)) => match queue
                     .mark_as_sent(&txn_id, parent_key.clone())
                     .await
@@ -986,6 +987,19 @@ impl RoomSendQueue {
 
                 Ok((None, _)) => {
                     debug!("Request has been aborted while running, continuing.");
+
+                    if is_event_request {
+                        // The abort fired without an update; only now is the
+                        // request future known to be dropped.
+                        send_update(
+                            &global_update_sender,
+                            &update_sender,
+                            room_id,
+                            RoomSendQueueUpdate::CancelledLocalEvent {
+                                transaction_id: txn_id.clone(),
+                            },
+                        );
+                    }
                 }
 
                 Err(err) => {
@@ -1065,29 +1079,48 @@ impl RoomSendQueue {
     async fn handle_request(
         room: &Room,
         request: QueuedRequest,
-        cancel_upload_rx: Option<oneshot::Receiver<()>>,
+        cancel_rx: Option<oneshot::Receiver<()>>,
         progress: Option<SharedObservable<TransmissionProgress>>,
     ) -> Result<(Option<SentRequestKey>, Option<EncryptionInfo>), crate::Error> {
         match request.kind {
             QueuedRequestKind::Event { content } => {
                 let (event, event_type) = content.into_raw();
+                let txn_id = request.transaction_id.clone();
 
-                let result = room
-                    .send_raw(&event_type, &event)
-                    .with_transaction_id(&request.transaction_id)
-                    .with_request_config(RequestConfig::short_retry())
-                    .await?;
+                let fut = async move {
+                    let result = room
+                        .send_raw(&event_type, &event)
+                        .with_transaction_id(&txn_id)
+                        .with_request_config(RequestConfig::short_retry())
+                        .await?;
 
-                trace!(txn_id = %request.transaction_id, event_id = %result.response.event_id, "event successfully sent");
+                    trace!(txn_id = %txn_id, event_id = %result.response.event_id, "event successfully sent");
 
-                Ok((
-                    Some(SentRequestKey::Event {
-                        event_id: result.response.event_id,
-                        event,
-                        event_type,
-                    }),
-                    result.encryption_info,
-                ))
+                    Ok((
+                        Some(SentRequestKey::Event {
+                            event_id: result.response.event_id,
+                            event,
+                            event_type,
+                        }),
+                        result.encryption_info,
+                    ))
+                };
+
+                let wait_for_cancel = async move {
+                    if let Some(rx) = cancel_rx {
+                        rx.await
+                    } else {
+                        std::future::pending().await
+                    }
+                };
+
+                // biased: a response that already arrived wins over a simultaneous cancel.
+                tokio::select! {
+                    biased;
+
+                    res = fut => res,
+                    _ = wait_for_cancel => Ok((None, None)),
+                }
             }
 
             QueuedRequestKind::MediaUpload {
@@ -1179,7 +1212,7 @@ impl RoomSendQueue {
                 };
 
                 let wait_for_cancel = async move {
-                    if let Some(rx) = cancel_upload_rx {
+                    if let Some(rx) = cancel_rx {
                         rx.await
                     } else {
                         std::future::pending().await
@@ -1324,24 +1357,53 @@ struct BeingSentInfo {
     /// Transaction id of the thing being sent.
     transaction_id: OwnedTransactionId,
 
-    /// For an upload request, a trigger to cancel the upload before it
+    /// For an event or upload request, a trigger to cancel it before it
     /// completes.
-    cancel_upload: Option<oneshot::Sender<()>>,
+    cancel: Option<oneshot::Sender<()>>,
 }
 
 impl BeingSentInfo {
-    /// Aborts the upload, if a trigger is available.
+    /// Aborts the request, if a trigger is available.
     ///
     /// Consumes the object because the sender is a oneshot and will be consumed
     /// upon sending.
-    fn cancel_upload(self) -> bool {
-        if let Some(cancel_upload) = self.cancel_upload {
-            let _ = cancel_upload.send(());
+    fn cancel(self) -> bool {
+        if let Some(cancel) = self.cancel {
+            let _ = cancel.send(());
             true
         } else {
             false
         }
     }
+}
+
+/// Outcome of [`QueueStorage::cancel_event`].
+enum CancelEventOutcome {
+    /// The request was queued, not in flight, and has been removed.
+    Removed,
+    /// The request is in flight; a dependent redaction was scheduled for
+    /// when it lands.
+    RedactScheduled,
+    /// The request is in flight; its cancel trigger fired and it was removed
+    /// from the store. The sending task reports the outcome: a
+    /// `CancelledLocalEvent` once its future is dropped, or a `SentEvent`
+    /// if the response had already arrived.
+    AbortedInFlight,
+    /// No such request (already sent, or unrelated to this queue).
+    NotFound,
+}
+
+/// Outcome of [`SendHandle::abort_if_unsent`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SendAbortOutcome {
+    /// The request was removed without being sent: it was still queued, or
+    /// it was an upload removed together with its dependent event.
+    RemovedQueued,
+    /// An in-flight event request was aborted and removed from the store;
+    /// the sending task reports whether a response arrived anyway.
+    AbortedInFlight,
+    /// No such request (already sent, or unrelated to this queue).
+    NotFound,
 }
 
 /// A specialized lock that guards both against the state store and the
@@ -1466,17 +1528,19 @@ impl QueueStorage {
             guard.client()?.state_store().load_send_queue_requests(&self.room_id).await?;
 
         if let Some(request) = queued_requests.iter().find(|queued| !queued.is_wedged()) {
-            let (cancel_upload_tx, cancel_upload_rx) =
-                if matches!(request.kind, QueuedRequestKind::MediaUpload { .. }) {
-                    let (tx, rx) = oneshot::channel();
-                    (Some(tx), Some(rx))
-                } else {
-                    Default::default()
-                };
+            let (cancel_tx, cancel_rx) = if matches!(
+                request.kind,
+                QueuedRequestKind::Event { .. } | QueuedRequestKind::MediaUpload { .. }
+            ) {
+                let (tx, rx) = oneshot::channel();
+                (Some(tx), Some(rx))
+            } else {
+                Default::default()
+            };
 
             let prev = guard.being_sent.replace(BeingSentInfo {
                 transaction_id: request.transaction_id.clone(),
-                cancel_upload: cancel_upload_tx,
+                cancel: cancel_tx,
             });
 
             if let Some(prev) = prev {
@@ -1486,7 +1550,7 @@ impl QueueStorage {
                 );
             }
 
-            Ok(Some((request.clone(), cancel_upload_rx)))
+            Ok(Some((request.clone(), cancel_rx)))
         } else {
             Ok(None)
         }
@@ -1559,7 +1623,9 @@ impl QueueStorage {
         let was_being_sent = guard.being_sent.take();
 
         let prev_txn = was_being_sent.as_ref().map(|info| info.transaction_id.as_ref());
-        if prev_txn != Some(transaction_id) {
+        // An in-flight abort already took being_sent and removed the row.
+        let being_sent_gone = prev_txn.is_none();
+        if prev_txn.is_some() && prev_txn != Some(transaction_id) {
             error!(
                 ?prev_txn,
                 "previous active request didn't match that we expect (after successful send)",
@@ -1577,7 +1643,11 @@ impl QueueStorage {
         let removed = store.remove_send_queue_request(&self.room_id, transaction_id).await?;
 
         if !removed {
-            warn!(txn_id = %transaction_id, "request marked as sent was missing from storage");
+            if being_sent_gone {
+                debug!(txn_id = %transaction_id, "request marked as sent was already removed by an in-flight abort");
+            } else {
+                warn!(txn_id = %transaction_id, "request marked as sent was missing from storage");
+            }
         }
 
         self.thumbnail_file_sizes.lock().remove(transaction_id);
@@ -1595,29 +1665,47 @@ impl QueueStorage {
         &self,
         transaction_id: &TransactionId,
         redact_if_in_flight: bool,
-    ) -> Result<bool, RoomSendQueueStorageError> {
-        let guard = self.store.lock().await;
+    ) -> Result<CancelEventOutcome, RoomSendQueueStorageError> {
+        let mut guard = self.store.lock().await;
 
-        if guard.being_sent.as_ref().map(|info| info.transaction_id.as_ref())
-            == Some(transaction_id)
-        {
-            if !redact_if_in_flight {
-                return Ok(false);
+        let in_flight = guard.being_sent.as_ref().map(|info| info.transaction_id.as_ref())
+            == Some(transaction_id);
+
+        if in_flight {
+            if redact_if_in_flight {
+                // Save the intent to redact the event.
+                guard
+                    .client()?
+                    .state_store()
+                    .save_dependent_queued_request(
+                        &self.room_id,
+                        transaction_id,
+                        ChildTransactionId::new(),
+                        MilliSecondsSinceUnixEpoch::now(),
+                        DependentQueuedRequestKind::RedactEvent,
+                    )
+                    .await?;
+
+                return Ok(CancelEventOutcome::RedactScheduled);
             }
-            // Save the intent to redact the event.
-            guard
+
+            // Abort the in-flight request itself: drop its future in the
+            // sending task and remove it so it is never resent.
+            let removed = guard
                 .client()?
                 .state_store()
-                .save_dependent_queued_request(
-                    &self.room_id,
-                    transaction_id,
-                    ChildTransactionId::new(),
-                    MilliSecondsSinceUnixEpoch::now(),
-                    DependentQueuedRequestKind::RedactEvent,
-                )
+                .remove_send_queue_request(&self.room_id, transaction_id)
                 .await?;
 
-            return Ok(true);
+            self.thumbnail_file_sizes.lock().remove(transaction_id);
+
+            if removed {
+                let info = guard.being_sent.take().expect("request is in flight");
+                info.cancel();
+                return Ok(CancelEventOutcome::AbortedInFlight);
+            }
+
+            return Ok(CancelEventOutcome::NotFound);
         }
 
         let removed = guard
@@ -1628,7 +1716,7 @@ impl QueueStorage {
 
         self.thumbnail_file_sizes.lock().remove(transaction_id);
 
-        Ok(removed)
+        Ok(if removed { CancelEventOutcome::Removed } else { CancelEventOutcome::NotFound })
     }
 
     /// Replace an event that has been sent with [`Self::push`] with the given
@@ -2745,15 +2833,25 @@ impl SendHandle {
     /// event had already been sent).
     #[instrument(skip(self), fields(room_id = %self.room.inner.room.room_id(), txn_id = %self.transaction_id))]
     pub async fn abort(&self) -> Result<bool, RoomSendQueueStorageError> {
-        self.abort_inner(true).await
+        Ok(!matches!(self.abort_inner(true).await?, CancelEventOutcome::NotFound))
     }
 
     /// Cancel a queued request or upload without scheduling an event redaction.
-    pub async fn abort_if_unsent(&self) -> Result<bool, RoomSendQueueStorageError> {
-        self.abort_inner(false).await
+    pub async fn abort_if_unsent(&self) -> Result<SendAbortOutcome, RoomSendQueueStorageError> {
+        // RedactScheduled cannot occur with redact_if_in_flight = false.
+        Ok(match self.abort_inner(false).await? {
+            CancelEventOutcome::Removed => SendAbortOutcome::RemovedQueued,
+            CancelEventOutcome::AbortedInFlight => SendAbortOutcome::AbortedInFlight,
+            CancelEventOutcome::NotFound | CancelEventOutcome::RedactScheduled => {
+                SendAbortOutcome::NotFound
+            }
+        })
     }
 
-    async fn abort_inner(&self, redact_if_in_flight: bool) -> Result<bool, RoomSendQueueStorageError> {
+    async fn abort_inner(
+        &self,
+        redact_if_in_flight: bool,
+    ) -> Result<CancelEventOutcome, RoomSendQueueStorageError> {
         trace!("received an abort request");
 
         let queue = &self.room.inner.queue;
@@ -2765,7 +2863,9 @@ impl SendHandle {
                     transaction_id: self.transaction_id.clone(),
                 });
 
-                return Ok(true);
+                // The dependent event was removed with the upload, so the
+                // event itself cannot be sent anymore.
+                return Ok(CancelEventOutcome::Removed);
             }
 
             // If it failed, it means the sending of the event is not a
@@ -2773,19 +2873,24 @@ impl SendHandle {
             // code path below, that handles aborting sending of an event.
         }
 
-        if queue.cancel_event(&self.transaction_id, redact_if_in_flight).await? {
-            trace!("successful abort");
+        let outcome = queue.cancel_event(&self.transaction_id, redact_if_in_flight).await?;
+        match outcome {
+            CancelEventOutcome::Removed | CancelEventOutcome::RedactScheduled => {
+                trace!("successful abort");
 
-            // Propagate a cancelled update too.
-            self.room.send_update(RoomSendQueueUpdate::CancelledLocalEvent {
-                transaction_id: self.transaction_id.clone(),
-            });
-
-            Ok(true)
-        } else {
-            debug!("local echo didn't exist anymore, can't abort");
-            Ok(false)
+                // Propagate a cancelled update too.
+                self.room.send_update(RoomSendQueueUpdate::CancelledLocalEvent {
+                    transaction_id: self.transaction_id.clone(),
+                });
+            }
+            // The sending task emits the cancelled or sent update once the
+            // aborted future settles.
+            CancelEventOutcome::AbortedInFlight => {}
+            CancelEventOutcome::NotFound => {
+                debug!("local echo didn't exist anymore, can't abort");
+            }
         }
+        Ok(outcome)
     }
 
     /// Edits the content of a local echo with a raw event content.
@@ -3034,18 +3139,23 @@ impl SendRedactionHandle {
 
         let queue = &self.room.inner.queue;
 
-        if queue.cancel_event(&self.transaction_id, true).await? {
-            trace!("successful redaction abort");
+        match queue.cancel_event(&self.transaction_id, true).await? {
+            CancelEventOutcome::Removed
+            | CancelEventOutcome::RedactScheduled
+            | CancelEventOutcome::AbortedInFlight => {
+                trace!("successful redaction abort");
 
-            // Propagate a cancelled update too.
-            self.room.send_update(RoomSendQueueUpdate::CancelledLocalEvent {
-                transaction_id: self.transaction_id.clone(),
-            });
+                // Propagate a cancelled update too.
+                self.room.send_update(RoomSendQueueUpdate::CancelledLocalEvent {
+                    transaction_id: self.transaction_id.clone(),
+                });
 
-            Ok(true)
-        } else {
-            debug!("local echo of redaction didn't exist anymore, can't abort");
-            Ok(false)
+                Ok(true)
+            }
+            CancelEventOutcome::NotFound => {
+                debug!("local echo of redaction didn't exist anymore, can't abort");
+                Ok(false)
+            }
         }
     }
 }

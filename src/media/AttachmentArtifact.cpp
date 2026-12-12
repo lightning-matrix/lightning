@@ -616,6 +616,7 @@ void AttachmentArtifactStore::onCopyFinished(
         removeOwned();
         return;
     }
+    m_liveTasks.erase(task);
     if (generation != m_generation) {
         removeOwned();
         return;

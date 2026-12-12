@@ -109,6 +109,7 @@ public:
     /// trailing slashes remain distinct. Never rewrite the advertised URL.
     static bool sameFocusUrl(const QString &left, const QString &right);
     bool usesLegacyFocusFor(const QString &roomId) const;
+    bool legacyFocusAllowsFreshMembership(const QString &roomId) const;
 
     Q_INVOKABLE JoinBlock joinBlock(const QString &roomId) const;
 

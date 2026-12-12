@@ -782,6 +782,8 @@ bool PortableBackupController::confirm(const QString &passphrase, bool importKey
         m_keyState = QStringLiteral("failed");
         m_keyMessage = m_importer ? tr("Room-key import is not available here.")
                                   : tr("Restoring room keys needs the Matrix SDK backend.");
+        if (applySettings)
+            skipRequestedSettings();
         m_state = QStringLiteral("failed");
         m_message = m_keyMessage;
         Q_EMIT changed();
@@ -815,8 +817,12 @@ bool PortableBackupController::confirm(const QString &passphrase, bool importKey
             m_keySettled = true;
             m_keyState = QStringLiteral("failed");
             m_keyMessage = tr("A room-key import is already in progress.");
-            if (m_settingsState == QLatin1String("none"))
+            if (m_settingsState == QLatin1String("none")) {
                 m_settingsState = QStringLiteral("skipped");
+                m_settingsMessage =
+                    tr("The key import failed, so portable settings were not "
+                       "changed.");
+            }
             m_state = QStringLiteral("failed");
             m_message = m_keyMessage;
             Q_EMIT changed();
@@ -853,8 +859,7 @@ void PortableBackupController::cancel()
         m_timeout.stop();
         m_keyDetached = true;
         m_keyState = QStringLiteral("indeterminate");
-        if (m_settingsState == QLatin1String("none"))
-            m_settingsState = QStringLiteral("skipped");
+        skipRequestedSettings();
         m_state = QStringLiteral("canceled");
         m_message = tr("Restoring was canceled. The room-key import may still "
                        "finish; it will not be retried and portable settings "
@@ -865,7 +870,7 @@ void PortableBackupController::cancel()
     if (m_settingsState == QLatin1String("authenticating")) {
         m_timeout.stop();
         m_settingsDetached = true;
-        m_settingsState = QStringLiteral("skipped");
+        skipRequestedSettings();
         m_state = QStringLiteral("canceled");
         m_message = tr("Restoring was canceled. Authentication may still "
                        "finish; portable settings were not changed.");
@@ -1078,8 +1083,13 @@ void PortableBackupController::onImportFailed(quint64 opId,
         return;
     }
 
-    if (m_settingsState == QLatin1String("none"))
+    if (m_settingsState == QLatin1String("none")) {
         m_settingsState = QStringLiteral("skipped");
+        m_settingsMessage = category == QLatin1String("bad_passphrase")
+            ? tr("The passphrase is incorrect, so portable settings were not "
+                 "changed.")
+            : tr("The key import failed, so portable settings were not changed.");
+    }
     m_state = QStringLiteral("failed");
     m_message = m_keyMessage;
     Q_EMIT changed();
@@ -1128,7 +1138,7 @@ void PortableBackupController::onTimeout()
 {
     if (m_settingsState == QLatin1String("authenticating")) {
         m_settingsDetached = true;
-        m_settingsState = QStringLiteral("skipped");
+        skipRequestedSettings();
         m_state = QStringLiteral("timed_out");
         m_message = tr("Authentication did not finish in time. Its outcome is "
                        "unknown until it completes; it will not be retried and "
@@ -1140,13 +1150,21 @@ void PortableBackupController::onTimeout()
         return;
     m_keyDetached = true;
     m_keyState = QStringLiteral("indeterminate");
-    if (m_settingsState == QLatin1String("none"))
-        m_settingsState = QStringLiteral("skipped");
+    skipRequestedSettings();
     m_state = QStringLiteral("timed_out");
     m_message = tr("The room-key import did not finish in time. Its outcome is "
                    "unknown until it completes; it will not be retried and "
                    "portable settings were not changed.");
     Q_EMIT changed();
+}
+
+void PortableBackupController::skipRequestedSettings()
+{
+    if (m_settingsState != QLatin1String("none")
+        && m_settingsState != QLatin1String("authenticating"))
+        return;
+    m_settingsState = QStringLiteral("skipped");
+    m_settingsMessage = tr("Portable settings were not changed.");
 }
 
 void PortableBackupController::resetState()

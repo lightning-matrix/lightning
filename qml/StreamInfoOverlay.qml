@@ -49,11 +49,13 @@ Rectangle {
         helper.destroy()
     }
 
-    function runHealthAction(action) {
+    function runHealthAction(action, identity) {
         if (!root.controller || !action)
             return
         if (action === "unmute") {
             root.controller.setMicrophoneMuted(false)
+        } else if (action === "repair_call_audio") {
+            root.controller.requestCallKeyRepair(identity || "")
         } else if (action === "copy_diagnostics") {
             if (typeof root.controller.callHealthReport === "function")
                 copyText(root.controller.callHealthReport())
@@ -115,7 +117,7 @@ Rectangle {
                         text: modelData.actionLabel || ""
                         kind: "secondary"
                         size: "sm"
-                        onClicked: root.runHealthAction(modelData.action)
+                        onClicked: root.runHealthAction(modelData.action, modelData.identity || "")
                     }
                 }
             }
