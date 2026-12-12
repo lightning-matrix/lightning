@@ -1880,6 +1880,7 @@ Item {
             objectName: "stateActivityGroup"
             groupId: model.stateGroupId || ""
             entries: root.stateActivityEntries
+            timelineModel: root.timelineModel
             expanded: root.timelineView
                       ? root.timelineView.stateGroupExpanded(groupId, entries)
                       : false
@@ -1887,6 +1888,7 @@ Item {
                 if (root.timelineView)
                     root.timelineView.toggleStateGroup(groupId, entries)
             }
+            onViewSourceRequested: (eventId) => root.openEventSource(eventId)
         }
     }
 
@@ -1999,12 +2001,22 @@ Item {
     }
     TapHandler {
         objectName: "rowContextTap"
-        enabled: layout.visible
+        enabled: root.isStateActivity ? root.stateActivityEntries.length > 0
+                                      : layout.visible
         acceptedButtons: Qt.RightButton
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-        onTapped: (eventPoint, button) =>
+        onTapped: (eventPoint, button) => {
+            if (root.isStateActivity) {
+                if (stateActivity.item && stateActivity.item.openMenuAt) {
+                    var p = stateActivity.item.mapFromItem(
+                                root, eventPoint.position.x, eventPoint.position.y)
+                    stateActivity.item.openMenuAt(p.x, p.y)
+                }
+                return
+            }
             root.openContextMenuFrom(eventPoint.position.x, eventPoint.position.y,
                                      false, true)
+        }
     }
 
     ColumnLayout {
@@ -4444,6 +4456,7 @@ Item {
                             receiptRow.openProfileFor(chip, reader)
                     }
                 }
+
                 ToolTip.text: readReceiptStrip.summary
                 ToolTip.visible: receiptHover.hovered && readReceiptStrip.sentOnly
                                  && readReceiptStrip.summary.length > 0

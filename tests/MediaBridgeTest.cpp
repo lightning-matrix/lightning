@@ -2001,13 +2001,15 @@ private Q_SLOTS:
         QCOMPARE(bridge.pendingPlayableWritesForTest(), 0);
         QTest::qWait(50);
         QCOMPARE(ready.count(), 1);
-        bool sawRejected = false;
+        bool sawFormat = false;
         for (const auto &args : failed) {
             if (args.at(0).toString() == QStringLiteral("full:$bad")
-                && args.at(1).toString() == QStringLiteral("rejected"))
-                sawRejected = true;
+                && args.at(1).toString() == QStringLiteral("format"))
+                sawFormat = true;
         }
-        QVERIFY(sawRejected);
+        QVERIFY(sawFormat);
+        QCOMPARE(bridge.failureCategory(QStringLiteral("full:$bad")),
+                 QStringLiteral("format"));
 
         bridge.clear();
         QVERIFY(!QFileInfo::exists(path));
@@ -2375,13 +2377,13 @@ private Q_SLOTS:
         QCOMPARE(bridge.pendingPlayableWritesForTest(), 0);
         QTest::qWait(50);
         QCOMPARE(ready.count(), 0);
-        bool sawRejected = false;
+        bool sawTooLarge = false;
         for (const auto &args : failed) {
             if (args.at(0).toString() == QStringLiteral("full:$vid")
-                && args.at(1).toString() == QStringLiteral("rejected"))
-                sawRejected = true;
+                && args.at(1).toString() == QStringLiteral("too_large"))
+                sawTooLarge = true;
         }
-        QVERIFY(sawRejected);
+        QVERIFY(sawTooLarge);
     }
 
     void dispatchCarriesTimeoutClasses()

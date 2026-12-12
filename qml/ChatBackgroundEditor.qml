@@ -30,10 +30,66 @@ ColumnLayout {
         var _dep = app.backdrops.revision
         return app.backdrops.canSetShared(editor.scopeId)
     }
+    readonly property bool personalPicture: {
+        if (!editor.available || scopeKind !== "room")
+            return false
+        var _dep = app.backdrops.revision
+        var own = app.backdrops.personalFor(editor.scopeId)
+        return !!(own && own.imageUrl)
+    }
+    readonly property var sharedResolved: {
+        if (!editor.available || !editor.sharedPossible)
+            return ({})
+        var _dep = app.backdrops.revision
+        return app.backdrops.sharedResolvedFor(editor.scopeId)
+    }
+    // The editor keeps this account's own shared record available even when
+    // the timeline hides shared backgrounds.
+    readonly property bool sharedRecordOwn: {
+        if (!editor.available || !editor.sharedPossible || editor.scopeId === "")
+            return false
+        var _dep = app.backdrops.revision
+        return app.backdrops.sharedMine(editor.scopeId)
+    }
+    readonly property var ownShared: {
+        if (!editor.available || !editor.sharedPossible
+                || !editor.sharedRecordOwn)
+            return ({})
+        var _dep = app.backdrops.revision
+        if (app.backdrops.sharedUnsupported(editor.scopeId))
+            return ({})
+        var raw = app.backdrops.sharedFor(editor.scopeId)
+        return raw && raw.url ? raw : ({})
+    }
+    readonly property var sharedRecord: {
+        if (editor.ownShared && editor.ownShared.url)
+            return editor.ownShared
+        return editor.sharedResolved ? editor.sharedResolved.record : ({})
+    }
+    readonly property bool sharedPicture: {
+        if (!editor.available || !editor.sharedPossible)
+            return false
+        var record = editor.sharedRecord
+        return !!(record && record.url)
+    }
+    // Without the right to set a shared picture, the preview still shows the
+    // room's picture that this account sees, not an empty personal slot.
     readonly property string effectiveAudience:
         scopeKind === "space" ? "shared"
         : (scopeKind === "default" || !sharedPossible ? "personal"
-           : (audience !== "" ? audience : (canShare ? "shared" : "personal")))
+           : (audience !== "" ? audience
+              : (personalPicture ? "personal"
+                 : (canShare || sharedPicture ? "shared" : "personal"))))
+    readonly property bool readOnlyShared: {
+        if (!editor.available || editor.effectiveAudience !== "shared"
+                || editor.hasPrepared)
+            return false
+        var _dep = app.backdrops.revision
+        if (editor.scopeId !== "" && app.backdrops.sharedUnsupported(editor.scopeId))
+            return true
+        return !!(editor.sharedResolved
+                  && editor.sharedResolved.source === "space")
+    }
     readonly property string personalKey: scopeKind === "default" ? "" : scopeId
 
     readonly property var current: {
@@ -41,8 +97,8 @@ ColumnLayout {
             return ({})
         var _dep = app.backdrops.revision
         if (editor.effectiveAudience === "shared")
-            return editor.scopeId !== "" ? app.backdrops.sharedFor(editor.scopeId)
-                                         : ({})
+            return editor.scopeId !== "" && editor.sharedPicture
+                   ? editor.sharedRecord : ({})
         return app.backdrops.personalFor(editor.personalKey)
     }
     readonly property bool hasCurrent: {
@@ -89,23 +145,25 @@ ColumnLayout {
     // dialog, Settings' editor showed the same red line though nobody had
     // touched it (mock, 2026-10-07).
     property bool actedHere: false
+    function requestScopes() {
+        if (!editor.sharedPossible)
+            return
+        // requestRoom() also walks the Space chain; refreshScope() is
+        // one scope and cannot see a parent Space's picture.
+        app.backdrops.requestRoom(editor.scopeId)
+    }
     onScopeIdChanged: {
         editor.actedHere = false
         editor.audience = ""
         editor.discardPicked()
         editor.loadFromCurrent()
-        if (editor.sharedPossible)
-            app.backdrops.refreshScope(editor.scopeId)
+        editor.requestScopes()
     }
     Component.onCompleted: {
         editor.loadFromCurrent()
-        if (editor.sharedPossible)
-            app.backdrops.refreshScope(editor.scopeId)
+        editor.requestScopes()
     }
-    onSharedPossibleChanged: {
-        if (editor.sharedPossible)
-            app.backdrops.refreshScope(editor.scopeId)
-    }
+    onSharedPossibleChanged: editor.requestScopes()
 
     function presentation() {
         return { dim: editor.pDim, blur: editor.pBlur, tint: editor.pTint,
@@ -478,6 +536,19 @@ ColumnLayout {
         text: qsTr("A newer version of Lightning set this background, so it "
                    + "is not shown here.")
     }
+    Label {
+        objectName: "chatBackgroundInheritedHint"
+        Layout.fillWidth: true
+        visible: editor.readOnlyShared && !editor.hasPrepared
+                 && editor.sharedResolved
+                 && editor.sharedResolved.source === "space"
+        wrapMode: Text.WordWrap
+        textFormat: Text.PlainText
+        color: editor.mutedInk
+        font.pixelSize: AppTheme.textMeta
+        text: qsTr("This picture comes from a parent Space. Choose a new "
+                   + "picture to set one here.")
+    }
     ColumnLayout {
         objectName: "chatBackgroundOwnOverride"
         Layout.fillWidth: true
@@ -554,7 +625,7 @@ ColumnLayout {
             storm: editor.storm
             size: "sm"
             visible: editor.pending
-            enabled: editor.editable
+            enabled: editor.editable && !editor.readOnlyShared
             onClicked: {
                 editor.actedHere = true
                 if (editor.effectiveAudience === "shared")
@@ -595,7 +666,7 @@ ColumnLayout {
             storm: editor.storm
             size: "sm"
             visible: editor.hasCurrent && !editor.hasPrepared && !editor.dirty
-            enabled: editor.editable
+            enabled: editor.editable && !editor.readOnlyShared
             onClicked: {
                 editor.actedHere = true
                 if (editor.effectiveAudience === "shared")
@@ -609,7 +680,7 @@ ColumnLayout {
     ColumnLayout {
         Layout.fillWidth: true
         visible: editor.hasPrepared || editor.hasCurrent
-        enabled: editor.editable
+        enabled: editor.editable && !editor.readOnlyShared
         spacing: 2
 
         ToneRow {
@@ -725,12 +796,28 @@ ColumnLayout {
         }
         Label {
             id: hideLabel
+            objectName: "chatBackgroundHideLabel"
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
             color: editor.secondaryInk
             font.pixelSize: AppTheme.textMeta
-            text: qsTr("Hide backgrounds others set for this room")
+            // Without a sender we cannot say the hidden picture is somebody
+            // else's, so the neutral wording does not claim it.
+            readonly property bool namesOthers: {
+                if (!editor.available)
+                    return true
+                var _dep = app.backdrops.revision
+                var resolved = editor.sharedResolved
+                var scope = resolved && resolved.scopeId
+                            ? resolved.scopeId : editor.scopeId
+                var raw = scope !== "" ? app.backdrops.sharedFor(scope) : ({})
+                return !(raw && raw.url)
+                       || app.backdrops.sharedSenderKnown(scope)
+            }
+            text: namesOthers
+                  ? qsTr("Hide backgrounds others set for this room")
+                  : qsTr("Hide shared backgrounds for this room")
         }
     }
 

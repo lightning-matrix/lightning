@@ -5931,6 +5931,22 @@ private slots:
         QCOMPARE(anchors, QStringList{QStringLiteral("showRoomActivityCheck")});
     }
 
+    void spaceBarFindsOnlyTheSpacesRailDepth()
+    {
+        auto *screen = item("settingsScreenRoot");
+        auto *search = item("settingsSearchField");
+        QVERIFY(screen && search);
+        search->setProperty("text", QStringLiteral("space bar"));
+        QCoreApplication::processEvents();
+        QStringList anchors;
+        const QVariantList hits = screen->property("matchedSearchResults").toList();
+        for (const QVariant &hit : hits)
+            anchors << hit.toMap().value(QStringLiteral("anchor")).toString();
+        search->setProperty("text", QString());
+        QCoreApplication::processEvents();
+        QCOMPARE(anchors, QStringList{QStringLiteral("spacesRailDepthControl")});
+    }
+
     void inlineThreadTargetShortcutsAreFindable()
     {
         openSection(QStringLiteral("shortcuts"));

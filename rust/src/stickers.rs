@@ -144,6 +144,18 @@ fn one_line(text: &str, max_chars: usize) -> String {
     trimmed.chars().take(max_chars).collect()
 }
 
+/// The bounded display name a room pack state event carries. Only the name is
+/// read; the rest of the content never reaches a timeline sentence.
+pub(crate) fn pack_state_name(content: &Value) -> String {
+    content
+        .get("pack")
+        .and_then(Value::as_object)
+        .and_then(|pack| pack.get("display_name"))
+        .and_then(Value::as_str)
+        .map(|name| one_line(name, MAX_PACK_NAME_CHARS))
+        .unwrap_or_default()
+}
+
 pub(crate) fn is_valid_shortcode(key: &str) -> bool {
     !key.is_empty()
         && key.len() <= MAX_SHORTCODE_BYTES
@@ -4990,5 +5002,20 @@ mod tests {
         assert!(absent_answers().is_absent(account, USER_EMOTES, std::time::Instant::now()));
         absent_answers().forget(account, USER_EMOTES);
         assert!(!absent_answers().is_absent(account, USER_EMOTES, std::time::Instant::now()));
+    }
+
+    #[test]
+    fn a_pack_state_name_is_one_bounded_line() {
+        assert_eq!(
+            pack_state_name(&json!({"pack": {"display_name": "Cat\nLovers\u{0007}"}})),
+            "Cat Lovers"
+        );
+        let long = "x".repeat(MAX_PACK_NAME_CHARS + 20);
+        assert_eq!(
+            pack_state_name(&json!({"pack": {"display_name": long}})).chars().count(),
+            MAX_PACK_NAME_CHARS
+        );
+        assert_eq!(pack_state_name(&json!({"pack": {"display_name": 7}})), "");
+        assert_eq!(pack_state_name(&json!({"images": {}})), "");
     }
 }

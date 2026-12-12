@@ -81,7 +81,10 @@ public:
     Q_INVOKABLE QStringList depthStops(const QColor &base, bool darkTheme) const;
 
     Q_INVOKABLE QVariantMap sharedFor(const QString &scopeId) const;
+    Q_INVOKABLE QVariantMap sharedResolvedFor(const QString &roomId) const;
     Q_INVOKABLE bool canSetShared(const QString &scopeId) const;
+    Q_INVOKABLE bool sharedMine(const QString &scopeId) const;
+    Q_INVOKABLE bool sharedSenderKnown(const QString &scopeId) const;
     Q_INVOKABLE bool sharedUnsupported(const QString &scopeId) const;
     Q_INVOKABLE bool roomEncrypted(const QString &roomId) const;
     Q_INVOKABLE bool roomEncryptionKnown(const QString &roomId) const;
@@ -166,6 +169,13 @@ private:
         bool canSet = false;
         bool unsupported = false;
         bool known = false;
+        // A successful read found no state event; `known` alone cannot say
+        // whether that was an empty scope or a failed read.
+        bool confirmedAbsent = false;
+        bool mine = false;
+        // The read carried a sender; without one, hide-as-others would hide
+        // this account's own picture by mistake.
+        bool senderKnown = false;
     };
     struct Prepared {
         QByteArray bytes;
@@ -183,6 +193,7 @@ private:
     void handleReceived(quint64 opId, const QString &roomId,
                         const QVariantMap &content, bool canSet,
                         bool unsupportedVersion);
+    void handleAbsent(quint64 opId, const QString &roomId, bool canSet);
     void handleSet(quint64 opId, const QString &roomId, bool ok,
                    const QVariantMap &content, const QString &category);
     void handleChanged(const QString &scopeId);

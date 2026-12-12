@@ -8,7 +8,48 @@ Item {
     property string groupId: ""
     property var entries: []
     property bool expanded: false
+    property var timelineModel: null
+    property string menuEventId: ""
     signal toggleRequested()
+    signal viewSourceRequested(string eventId)
+
+    function copyToClipboard(value) {
+        if (!value || value.length === 0)
+            return
+        var helper = Qt.createQmlObject(
+                    "import QtQuick; TextEdit { visible: false }", root)
+        helper.text = value
+        helper.selectAll()
+        helper.copy()
+        if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function")
+            app.noteClipboardCopy()
+        helper.destroy()
+    }
+    function openEntryMenu(anchor, entry, x, y) {
+        var eventId = entry && entry.eventId ? entry.eventId : ""
+        if (eventId === "")
+            return
+        root.menuEventId = eventId
+        var target = Overlay.overlay || root.Window.window.contentItem
+        var p = anchor.mapToItem(target, x, y)
+        entryMenu.popup(target, p.x, p.y)
+    }
+    function openMenuAt(x, y) {
+        for (var i = 0; i < activityRepeater.count; ++i) {
+            var block = activityRepeater.itemAt(i)
+            if (!block)
+                continue
+            var p = block.mapFromItem(root, x, y)
+            if (p.x >= 0 && p.x <= block.width && p.y >= 0 && p.y <= block.height) {
+                root.openEntryMenu(block, block.modelData, p.x, p.y)
+                return
+            }
+        }
+    }
+    readonly property string menuPermalink:
+        root.menuEventId !== "" && root.timelineModel
+        && typeof root.timelineModel.messagePermalink === "function"
+        ? root.timelineModel.messagePermalink(root.menuEventId) : ""
 
     function entryIsCall(entry) {
         if (!entry)
@@ -160,6 +201,21 @@ Item {
                     root.toggleRequested()
                 }
             }
+            TapHandler {
+                objectName: "stateActivitySummaryContextTap"
+                enabled: root.canExpand
+                acceptedButtons: Qt.RightButton
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                onTapped: (eventPoint, button) => {
+                    if (root.expanded || root.entryCount !== 1)
+                        return
+                    // A collapsed single update has no entry block to hit.
+                    var p = root.mapFromItem(summaryRow, eventPoint.position.x,
+                                             eventPoint.position.y)
+                    root.openEntryMenu(root, root.entriesWithoutCalls[0],
+                                       p.x, p.y)
+                }
+            }
             Keys.onPressed: (event) => {
                 if (root.canExpand
                     && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
@@ -284,6 +340,34 @@ Item {
                     }
                 }
             }
+        }
+    }
+
+    AppMenu {
+        id: entryMenu
+        objectName: "stateEventContextMenu"
+        menuWidth: AppTheme.menuWidthMessage
+        contextLabel: qsTr("Room update")
+        AppMenuItem {
+            objectName: "stateRowViewSourceMenuItem"
+            iconName: "code"
+            text: qsTr("View source")
+            enabled: root.menuEventId !== ""
+            onTriggered: root.viewSourceRequested(root.menuEventId)
+        }
+        AppMenuItem {
+            objectName: "stateRowCopyLinkMenuItem"
+            iconName: "link"
+            text: qsTr("Copy link to event")
+            enabled: root.menuPermalink.length > 0
+            onTriggered: root.copyToClipboard(root.menuPermalink)
+        }
+        AppMenuItem {
+            objectName: "stateRowCopyEventIdMenuItem"
+            iconName: "content_copy"
+            text: qsTr("Copy event ID")
+            enabled: root.menuEventId !== ""
+            onTriggered: root.copyToClipboard(root.menuEventId)
         }
     }
 }

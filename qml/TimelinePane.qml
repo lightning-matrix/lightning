@@ -1044,6 +1044,7 @@ Rectangle {
             border.color: AppTheme.stormBorder
             border.width: 2
             radius: AppTheme.menuRadius + 6
+
         }
         function formatReadTime(tsMs) {
             if (!tsMs || tsMs <= 0)
