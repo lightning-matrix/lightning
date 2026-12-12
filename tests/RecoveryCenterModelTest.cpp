@@ -39,6 +39,38 @@ class FakeBackupClient : public MockMatrixClient
 public:
     using MockMatrixClient::MockMatrixClient;
 
+    bool isLoggedIn() const override { return !userId.isEmpty(); }
+    QString currentUserId() const override { return userId; }
+    quint64 pendingSavedRecoveryKey() const override
+    { return pendingKeys.value(userId); }
+    bool acknowledgeSavedRecoveryKey(quint64 attempt) override
+    {
+        ++savedKeyAcknowledgements;
+        if (!acceptAcknowledgement || attempt == 0 || attempt != pendingSavedRecoveryKey())
+            return false;
+        pendingKeys.remove(userId);
+        return true;
+    }
+
+    void finishKeySetup(const QString &key)
+    {
+        pendingKeys.insert(userId, lastOp);
+        Q_EMIT backupActionFinished(lastOp, QStringLiteral("enable"), true,
+                                     key, QString(), QString(), lastOp);
+    }
+
+    void retireSession()
+    {
+        userId.clear();
+        Q_EMIT loggedOut();
+    }
+
+    void enterSession(const QString &account)
+    {
+        userId = account;
+        Q_EMIT loginSucceeded(userId);
+    }
+
     quint64 backupAction(const QString &action) override
     {
         backupActionNames.append(action);
@@ -72,6 +104,10 @@ public:
     int progressRequests = 0;
     int acknowledged = 0;
     QStringList backupActionNames;
+    int savedKeyAcknowledgements = 0;
+    bool acceptAcknowledgement = true;
+    QString userId = QStringLiteral("alice:example.org");
+    QHash<QString, quint64> pendingKeys;
     quint64 op = 0;
     quint64 lastOp = 0;
     quint64 lastProgressId = 0;
@@ -89,6 +125,7 @@ struct Fixture {
         backup.setClient(&client);
         health.setSupported(true);
         model.setSources(&health, &bootstrap, &backup);
+        model.setAccountUserId(client.currentUserId());
         model.setRefreshTimeoutMsForTest(10);
     }
 
@@ -565,27 +602,346 @@ private Q_SLOTS:
         QVERIFY(!issueIds(f.model).contains(QStringLiteral("backupUsable")));
     }
 
-    void interruptedSetupShowsItsGuidanceWithEnabledRecovery()
+    void interruptedSetupWithRecoveryEnabledIsKeyNotAcknowledged()
     {
         Fixture f;
         f.apply(readySnapshot());
-        QVERIFY(!issueIds(f.model).contains(QStringLiteral("setupIncomplete")));
+        QVERIFY(!issueIds(f.model).contains(
+            QStringLiteral("keyNotAcknowledged")));
 
         Q_EMIT f.client.backupActionFinished(
             0, QStringLiteral("enable"), false, QString(),
             QStringLiteral("setup_interrupted"));
 
-        QVERIFY(issueIds(f.model).contains(QStringLiteral("setupIncomplete")));
+        const QVariantMap row =
+            rowFor(f.model, QStringLiteral("keyNotAcknowledged"));
+        QCOMPARE(row.value(QString::fromLatin1(kKnowledge)).toString(),
+                 QStringLiteral("known"));
+        QCOMPARE(row.value(QString::fromLatin1(kSeverity)).toString(),
+                 QStringLiteral("warning"));
+        QCOMPARE(row.value(QString::fromLatin1(kActionId)).toString(),
+                 QStringLiteral("openBackupSetup"));
+        QVERIFY(!issueIds(f.model).contains(QStringLiteral("setupIncomplete")));
+        QVERIFY(row.value(QString::fromLatin1(kLabel)).toString()
+                    .contains(QStringLiteral("saved")));
+        QVERIFY(row.value(QString::fromLatin1(kExplanation)).toString()
+                    .contains(QStringLiteral("cannot confirm")));
+    }
+
+    void interruptedSetupWithRecoveryNotSetUpIsIncomplete()
+    {
+        Fixture f;
+        QVariantMap snapshot = readySnapshot();
+        snapshot.insert(QStringLiteral("recovery_state"),
+                        QStringLiteral("disabled"));
+        f.apply(snapshot);
+
+        Q_EMIT f.client.backupActionFinished(
+            0, QStringLiteral("enable"), false, QString(),
+            QStringLiteral("setup_interrupted"));
+
         const QVariantMap row =
             rowFor(f.model, QStringLiteral("setupIncomplete"));
+        QCOMPARE(row.value(QString::fromLatin1(kKnowledge)).toString(),
+                 QStringLiteral("known"));
         QCOMPARE(row.value(QString::fromLatin1(kActionId)).toString(),
                  QStringLiteral("openBackupSetup"));
         QVERIFY(row.value(QString::fromLatin1(kExplanation)).toString()
                     .contains(QStringLiteral("interrupted")));
+        QVERIFY(!issueIds(f.model).contains(
+            QStringLiteral("keyNotAcknowledged")));
+    }
+
+    void interruptedSetupWithUnknownRecoveryStateStaysUnknown()
+    {
+        Fixture f;
+        QVariantMap snapshot = readySnapshot();
+        snapshot.insert(QStringLiteral("recovery_state"),
+                        QStringLiteral("unknown"));
+        f.apply(snapshot);
+
+        Q_EMIT f.client.backupActionFinished(
+            0, QStringLiteral("enable"), false, QString(),
+            QStringLiteral("setup_interrupted"));
+
+        const QVariantMap row =
+            rowFor(f.model, QStringLiteral("setupStateUnknown"));
+        QCOMPARE(row.value(QString::fromLatin1(kKnowledge)).toString(),
+                 QStringLiteral("unknown"));
+        QCOMPARE(row.value(QString::fromLatin1(kActionId)).toString(),
+                 QStringLiteral("refresh"));
+        QVERIFY(!issueIds(f.model).contains(QStringLiteral("setupIncomplete")));
+        QVERIFY(!issueIds(f.model).contains(
+            QStringLiteral("keyNotAcknowledged")));
+    }
+
+    void interruptedSetupWithUnreadableHealthStaysUnknown()
+    {
+        Fixture f;
+        f.health.setError(true);
+
+        Q_EMIT f.client.backupActionFinished(
+            0, QStringLiteral("enable"), false, QString(),
+            QStringLiteral("setup_interrupted"));
+
+        const QVariantMap row =
+            rowFor(f.model, QStringLiteral("setupStateUnknown"));
+        QCOMPARE(row.value(QString::fromLatin1(kKnowledge)).toString(),
+                 QStringLiteral("unknown"));
+        QCOMPARE(row.value(QString::fromLatin1(kSeverity)).toString(),
+                 QStringLiteral("warning"));
+        QCOMPARE(row.value(QString::fromLatin1(kActionId)).toString(),
+                 QStringLiteral("refresh"));
+        QVERIFY(issueIds(f.model).contains(QStringLiteral("checkFailed")));
+        QVERIFY(!issueIds(f.model).contains(QStringLiteral("setupIncomplete")));
+        QVERIFY(!issueIds(f.model).contains(
+            QStringLiteral("keyNotAcknowledged")));
+    }
+
+    void successfulSetupKeepsTheWarningUntilTheKeyIsSaved()
+    {
+        Fixture f;
+        f.apply(readySnapshot());
+        Q_EMIT f.client.backupActionFinished(
+            0, QStringLiteral("enable"), false, QString(),
+            QStringLiteral("setup_interrupted"));
+        QVERIFY(issueIds(f.model).contains(
+            QStringLiteral("keyNotAcknowledged")));
+
+        f.backup.runAction(QStringLiteral("enable"));
+        f.client.finishKeySetup(QStringLiteral("NEW-RECOVERY-KEY"));
+        QVERIFY(issueIds(f.model).contains(QStringLiteral("keyNotAcknowledged")));
+        f.model.refresh();
+        f.deliverProgress(QStringLiteral("enabled"), QStringLiteral("done"),
+                          10, 10);
+        QCOMPARE(f.backup.recoveryKey(), QStringLiteral("NEW-RECOVERY-KEY"));
+        QVERIFY(issueIds(f.model).contains(
+            QStringLiteral("keyNotAcknowledged")));
+
+        f.backup.acknowledgeSavedRecoveryKey();
+        QVERIFY(f.backup.recoveryKey().isEmpty());
+        QCOMPARE(f.client.savedKeyAcknowledgements, 1);
+        QVERIFY(!issueIds(f.model).contains(QStringLiteral("keyNotAcknowledged")));
+        f.model.refresh();
+        f.deliverProgress(QStringLiteral("enabled"), QStringLiteral("done"),
+                          10, 10);
+
+        QVERIFY(!issueIds(f.model).contains(QStringLiteral("setupIncomplete")));
+        QVERIFY(!issueIds(f.model).contains(
+            QStringLiteral("keyNotAcknowledged")));
+        QVERIFY(!issueIds(f.model).contains(
+            QStringLiteral("setupStateUnknown")));
+        QVERIFY(issueIds(f.model).contains(QStringLiteral("backupUsable")));
+    }
+
+    void aFreshlyDisplayedKeyAppearsImmediatelyAndWhenRefreshed()
+    {
+        Fixture f;
+        f.apply(readySnapshot());
+        QVERIFY(!issueIds(f.model).contains(
+            QStringLiteral("keyNotAcknowledged")));
+
+        f.backup.runAction(QStringLiteral("enable"));
+        f.client.finishKeySetup(QStringLiteral("NEW-RECOVERY-KEY"));
+        QVERIFY(issueIds(f.model).contains(QStringLiteral("keyNotAcknowledged")));
+        f.model.refresh();
+
+        const QVariantMap row =
+            rowFor(f.model, QStringLiteral("keyNotAcknowledged"));
+        QCOMPARE(row.value(QString::fromLatin1(kKnowledge)).toString(),
+                 QStringLiteral("known"));
+        QCOMPARE(row.value(QString::fromLatin1(kActionId)).toString(),
+                 QStringLiteral("openBackupSetup"));
+        QVERIFY(row.value(QString::fromLatin1(kExplanation)).toString()
+                    .contains(QStringLiteral("confirm")));
+        QVERIFY(!row.value(QString::fromLatin1(kExplanation)).toString()
+                     .contains(QStringLiteral("NEW-RECOVERY-KEY")));
+        QCOMPARE(f.client.acknowledged, 0);
+    }
+
+    void dismissedKeyRemainsPendingWhenTheCenterIsReopened()
+    {
+        Fixture f;
+        f.apply(readySnapshot());
+        f.backup.runAction(QStringLiteral("enable"));
+        f.client.finishKeySetup(QStringLiteral("TEST-RECOVERY-KEY"));
+        f.backup.dismissRecoveryKey();
+        QVERIFY(f.backup.recoveryKey().isEmpty());
+        QCOMPARE(f.client.savedKeyAcknowledgements, 0);
+        QVERIFY(issueIds(f.model).contains(QStringLiteral("keyNotAcknowledged")));
+        QVERIFY(!issueIds(f.model).contains(QStringLiteral("setupIncomplete")));
+        QVERIFY(!issueIds(f.model).contains(QStringLiteral("setupStateUnknown")));
+
+        const int progressRequests = f.client.progressRequests;
+        RecoveryCenterModel reopened;
+        reopened.setSources(&f.health, &f.bootstrap, &f.backup);
+        reopened.setAccountUserId(f.client.currentUserId());
+        QCOMPARE(f.client.progressRequests, progressRequests);
+        QCOMPARE(f.client.backupActions, 1);
+        QCOMPARE(f.client.crossSigningActions, 0);
+        reopened.refresh();
+        const QVariantMap pending = rowFor(reopened, QStringLiteral("keyNotAcknowledged"));
+        QCOMPARE(pending.value(QString::fromLatin1(kActionId)).toString(),
+                 QStringLiteral("openBackupSetup"));
+        QCOMPARE(pending.value(QString::fromLatin1(kSeverity)).toString(),
+                 QStringLiteral("warning"));
+        QVERIFY(pending.value(QString::fromLatin1(kExplanation)).toString()
+                    .contains(QStringLiteral("not recorded")));
+        for (auto it = pending.cbegin(); it != pending.cend(); ++it)
+            QVERIFY(!it.value().toString().contains(QStringLiteral("TEST-RECOVERY-KEY")));
+        QCOMPARE(f.client.savedKeyAcknowledgements, 0);
+
+        f.client.acceptAcknowledgement = false;
+        f.backup.acknowledgeSavedRecoveryKey();
+        QCOMPARE(f.client.savedKeyAcknowledgements, 1);
+        QVERIFY(f.backup.recoveryKey().isEmpty());
+        QVERIFY(issueIds(f.model).contains(QStringLiteral("keyNotAcknowledged")));
+        QVERIFY(issueIds(reopened).contains(QStringLiteral("keyNotAcknowledged")));
+        f.apply(readySnapshot());
+        QVERIFY(issueIds(reopened).contains(QStringLiteral("keyNotAcknowledged")));
+
+        f.client.acceptAcknowledgement = true;
+        f.backup.acknowledgeSavedRecoveryKey();
+        QCOMPARE(f.client.savedKeyAcknowledgements, 2);
+        QVERIFY(!issueIds(f.model).contains(QStringLiteral("keyNotAcknowledged")));
+        QVERIFY(!issueIds(reopened).contains(QStringLiteral("keyNotAcknowledged")));
+        QCOMPARE(f.client.pendingSavedRecoveryKey(), quint64(0));
+    }
+
+    void pendingKeyIsReadAgainOnlyForTheNewAccountGeneration()
+    {
+        Fixture f;
+        f.apply(readySnapshot());
+        f.backup.runAction(QStringLiteral("enable"));
+        f.client.finishKeySetup(QStringLiteral("TEST-RECOVERY-KEY"));
+        f.backup.dismissRecoveryKey();
+        const quint64 retiredGeneration = f.health.generation();
+        const quint64 retiredOp = f.client.lastOp;
+        QVERIFY(issueIds(f.model).contains(QStringLiteral("keyNotAcknowledged")));
+
+        f.health.resetForNewGeneration();
+        f.health.applySnapshot(readySnapshot(), retiredGeneration);
+        Q_EMIT f.backup.stateChanged();
+        QCOMPARE(f.model.rowCount(), 0);
+        f.apply(readySnapshot());
+        QCOMPARE(f.model.rowCount(), 0);
+
+        f.client.retireSession();
+        QVERIFY(!f.backup.savedRecoveryKeyPending());
+        f.client.enterSession(QStringLiteral("alice:example.org"));
+        f.apply(readySnapshot());
+        QVERIFY(f.backup.recoveryKey().isEmpty());
+        QVERIFY(issueIds(f.model).contains(QStringLiteral("keyNotAcknowledged")));
+        Q_EMIT f.client.backupActionFinished(retiredOp, QStringLiteral("enable"),
+                                             true, QStringLiteral("STALE-KEY"), QString(),
+                                             QString(), retiredOp);
+        QVERIFY(f.backup.recoveryKey().isEmpty());
+        QVERIFY(issueIds(f.model).contains(QStringLiteral("keyNotAcknowledged")));
+
+        f.backup.acknowledgeSavedRecoveryKey();
+        QCOMPARE(f.client.savedKeyAcknowledgements, 1);
+        QVERIFY(!issueIds(f.model).contains(QStringLiteral("keyNotAcknowledged")));
+    }
+
+    void oldBackupStateCannotRestoreRowsAfterAnAccountSwitch()
+    {
+        Fixture f;
+        f.model.setAccountUserId(QStringLiteral("alice:example.org"));
+        f.apply(readySnapshot());
+        f.backup.runAction(QStringLiteral("enable"));
+        f.client.finishKeySetup(QStringLiteral("ALICE-RECOVERY-KEY"));
+        f.model.refresh();
+        f.deliverProgress(QStringLiteral("enabled"), QStringLiteral("done"),
+                          10, 10);
+        QVERIFY(issueIds(f.model).contains(
+            QStringLiteral("keyNotAcknowledged")));
+
+        f.model.setAccountUserId(QStringLiteral("bob:example.org"));
+        QCOMPARE(f.model.rowCount(), 0);
+        Q_EMIT f.backup.stateChanged();
+        QCOMPARE(f.model.rowCount(), 0);
+        f.model.refresh();
+        f.apply(readySnapshot());
+        QCOMPARE(f.model.rowCount(), 0);
+
+        f.backup.dismissRecoveryKey();
+        Q_EMIT f.backup.stateChanged();
+        QCOMPARE(f.model.rowCount(), 0);
+        f.client.retireSession();
+        f.client.enterSession(QStringLiteral("bob:example.org"));
+        QCOMPARE(f.model.rowCount(), 0);
+        f.health.resetForNewGeneration();
+        f.model.resetForAccount(QStringLiteral("bob:example.org"));
+        f.apply(readySnapshot());
+        f.model.refresh();
+        f.deliverProgress(QStringLiteral("enabled"), QStringLiteral("done"),
+                          10, 10);
+        QCOMPARE(f.model.accountUserId(), QStringLiteral("bob:example.org"));
+        QVERIFY(issueIds(f.model).contains(QStringLiteral("backupUsable")));
+        QVERIFY(!issueIds(f.model).contains(
+            QStringLiteral("keyNotAcknowledged")));
+        f.backup.runAction(QStringLiteral("enable"));
+        f.client.finishKeySetup(QStringLiteral("BOB-RECOVERY-KEY"));
+        QVERIFY(issueIds(f.model).contains(QStringLiteral("keyNotAcknowledged")));
+        f.backup.acknowledgeSavedRecoveryKey();
+        QVERIFY(!issueIds(f.model).contains(QStringLiteral("keyNotAcknowledged")));
+        QVERIFY(f.client.pendingKeys.contains(QStringLiteral("alice:example.org")));
+        QVERIFY(!f.client.pendingKeys.contains(QStringLiteral("bob:example.org")));
+    }
+
+    void switchingAccountsDropsTheSetupFact()
+    {
+        Fixture f;
+        f.model.setAccountUserId(QStringLiteral("alice:example.org"));
+        f.apply(readySnapshot());
+        Q_EMIT f.client.backupActionFinished(
+            0, QStringLiteral("enable"), false, QString(),
+            QStringLiteral("setup_interrupted"));
+        QVERIFY(issueIds(f.model).contains(
+            QStringLiteral("keyNotAcknowledged")));
+
+        f.model.setAccountUserId(QStringLiteral("bob:example.org"));
+        QCOMPARE(f.model.rowCount(), 0);
+        QCOMPARE(f.model.accountUserId(), QStringLiteral("bob:example.org"));
+    }
+
+    void constructingAndReadingTheViewMutatesNothing()
+    {
+        Fixture f;
+        f.model.setAccountUserId(QStringLiteral("alice:example.org"));
+        f.apply(readySnapshot());
+        const QString account = f.model.accountUserId();
+        const quint64 generation = f.model.generation();
+
+        for (int i = 0; i < f.model.rowCount(); ++i) {
+            const QModelIndex idx = f.model.index(i, 0);
+            for (int role = RecoveryCenterModel::IssueIdRole;
+                 role <= RecoveryCenterModel::ObservedAtRole; ++role) {
+                f.model.data(idx, role);
+            }
+        }
+
+        QCOMPARE(f.client.backupActions, 0);
+        QCOMPARE(f.client.crossSigningActions, 0);
+        QCOMPARE(f.client.acknowledged, 0);
+        QCOMPARE(f.client.savedKeyAcknowledgements, 0);
+        QCOMPARE(f.client.progressRequests, 0);
+        QCOMPARE(f.model.accountUserId(), account);
+        QCOMPARE(f.model.generation(), generation);
     }
 
     void everyActionIdComesFromTheFixedAllowlist()
     {
+        const QStringList allowed = {
+            QStringLiteral("openVerification"),
+            QStringLiteral("openRecoveryKeyEntry"),
+            QStringLiteral("openBackupSetup"),
+            QStringLiteral("openBackupProgress"),
+            QStringLiteral("openCredentialHelp"),
+            QStringLiteral("refresh"),
+            QString(),
+        };
+
         Fixture f;
         QVariantMap snapshot = readySnapshot();
         snapshot.insert(QStringLiteral("device_cross_signed"), false);
@@ -597,17 +953,20 @@ private Q_SLOTS:
         f.apply(snapshot);
         f.model.setCredentialsUnavailable(true);
         f.health.setError(false);
-
-        const QStringList allowed = {
-            QStringLiteral("openVerification"),
-            QStringLiteral("openRecoveryKeyEntry"),
-            QStringLiteral("openBackupSetup"),
-            QStringLiteral("openBackupProgress"),
-            QStringLiteral("openCredentialHelp"),
-            QStringLiteral("refresh"),
-            QString(),
-        };
+        Q_EMIT f.client.backupActionFinished(
+            0, QStringLiteral("enable"), false, QString(),
+            QStringLiteral("setup_interrupted"));
         for (const QString &action : actionIds(f.model))
+            QVERIFY2(allowed.contains(action), qPrintable(action));
+
+        Fixture interrupted;
+        interrupted.apply(readySnapshot());
+        Q_EMIT interrupted.client.backupActionFinished(
+            0, QStringLiteral("enable"), false, QString(),
+            QStringLiteral("setup_interrupted"));
+        QVERIFY(issueIds(interrupted.model).contains(
+            QStringLiteral("keyNotAcknowledged")));
+        for (const QString &action : actionIds(interrupted.model))
             QVERIFY2(allowed.contains(action), qPrintable(action));
     }
 
@@ -639,9 +998,7 @@ private Q_SLOTS:
         Fixture f;
         f.backup.runAction(QStringLiteral("enable"));
         QCOMPARE(f.client.backupActions, 1);
-        Q_EMIT f.client.backupActionFinished(f.client.lastOp,
-                                             QStringLiteral("enable"), true,
-                                             secret, QString());
+        f.client.finishKeySetup(secret);
         QCOMPARE(f.backup.recoveryKey(), secret);
         f.apply(readySnapshot());
         f.model.refresh();

@@ -5292,6 +5292,30 @@ fn verification_cancelled_event(
     })
 }
 
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_pending_saved_recovery_key(ptr: *mut c_void) -> u64 {
+    catch_unwind(AssertUnwindSafe(|| {
+        let Ok(bridge) = (unsafe { bridge(ptr) }) else { return 0 };
+        if rooms::require_client(bridge).is_err() {
+            return 0;
+        }
+        recovery::pending_saved_recovery_key(&bridge.store_path)
+    })).unwrap_or(0)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mx_rust_acknowledge_saved_recovery_key(
+    ptr: *mut c_void, attempt: u64,
+) -> c_int {
+    catch_unwind(AssertUnwindSafe(|| {
+        let Ok(bridge) = (unsafe { bridge(ptr) }) else { return 0 };
+        if rooms::require_client(bridge).is_err() {
+            return 0;
+        }
+        recovery::acknowledge_saved_recovery_key(&bridge.store_path, attempt) as c_int
+    })).unwrap_or(0)
+}
+
 fn verification_sas_confirmed_event(flow_id: &str, lifecycle: u64) -> serde_json::Value {
     json!({
         "type": "verification_sas_confirmed",
@@ -7855,11 +7879,16 @@ pub unsafe extern "C" fn mx_rust_backup_action(
                 if !timelines.lifecycle_current(lifecycle) {
                     return;
                 }
+                let mut saved_key_attempt = 0u64;
                 if let Some(mut marker) = marker {
-                    if matches!(&result, Ok(Some(_)))
+                    let key_returned = matches!(&result, Ok(Some(_)));
+                    if key_returned
                         && marker.result_known(post_key_id.clone()).is_err()
                     {
                         post_key_id = None;
+                    }
+                    if key_returned && post_key_id.is_some() {
+                        saved_key_attempt = marker.attempt();
                     }
                     marker.finish_on(before_change);
                 }
@@ -7870,6 +7899,7 @@ pub unsafe extern "C" fn mx_rust_backup_action(
                             "type": "backup_action_result", "op_id": op_id,
                             "lifecycle": lifecycle, "action": action, "ok": true,
                             "recovery_key": key.unwrap_or_default(), "key_id": post_key_id,
+                            "saved_key_attempt": saved_key_attempt,
                         }),
                     ),
                     Err(message) => enqueue(

@@ -50,6 +50,21 @@ public:
     int ackCalls = 0;
     QString ackedKeyId;
     bool acceptAck = true;
+    quint64 pendingSavedRecoveryKey() const override { return pendingAttempt; }
+    bool acknowledgeSavedRecoveryKey(quint64 attempt) override
+    {
+        ++savedAcknowledgements;
+        if (!acceptSavedAcknowledgement || attempt == 0 || attempt != pendingAttempt)
+            return false;
+        pendingAttempt = 0;
+        return true;
+    }
+    bool isLoggedIn() const override { return !userId.isEmpty(); }
+    QString currentUserId() const override { return userId; }
+    QString userId;
+    quint64 pendingAttempt = 0;
+    int savedAcknowledgements = 0;
+    bool acceptSavedAcknowledgement = true;
     int acknowledged = 0;
     quint64 requestBackupProgress() override { return nextProgressId; }
     quint64 nextProgressId = 0;
@@ -525,6 +540,76 @@ private Q_SLOTS:
                      .value("otherVerifiedDevices").toInt(), 0);
         QCOMPARE(c.signOutKeyRisk(QStringLiteral("disabled"), 1, sessions(true))
                      .value("otherVerifiedDevices").toInt(), 1);
+    }
+
+    void savedKeyAcknowledgementRequiresTheCanonicalSuccess()
+    {
+        FakeBackupClient client;
+        client.userId = QStringLiteral("@alice:example.org");
+        BackupController c;
+        c.setClient(&client);
+        c.runAction(QStringLiteral("enable"));
+        client.pendingAttempt = client.lastOp;
+        Q_EMIT client.backupActionFinished(client.lastOp, QStringLiteral("enable"),
+                                           true, QStringLiteral("TEST-KEY"), QString(),
+                                           QString(), client.pendingAttempt);
+        QVERIFY(c.savedRecoveryKeyPending());
+        client.acceptSavedAcknowledgement = false;
+        c.acknowledgeSavedRecoveryKey();
+        QCOMPARE(client.savedAcknowledgements, 1);
+        QVERIFY(c.savedRecoveryKeyPending());
+        QVERIFY(!c.recoveryKey().isEmpty());
+        QCOMPARE(c.errorCategory(), QStringLiteral("saved_key_acknowledgement_failed"));
+
+        c.dismissRecoveryKey();
+        QVERIFY(c.recoveryKey().isEmpty());
+        QVERIFY(c.savedRecoveryKeyPending());
+        QCOMPARE(client.savedAcknowledgements, 1);
+        client.acceptSavedAcknowledgement = true;
+        c.acknowledgeSavedRecoveryKey();
+        QCOMPARE(client.savedAcknowledgements, 2);
+        QVERIFY(!c.savedRecoveryKeyPending());
+        QVERIFY(c.error().isEmpty());
+        QCOMPARE(client.pendingAttempt, quint64(0));
+        c.acknowledgeSavedRecoveryKey();
+        QCOMPARE(client.savedAcknowledgements, 2);
+    }
+
+    void savedKeyFactIsReloadedWithoutTheSecretAndRetiredOnLogout()
+    {
+        FakeBackupClient client;
+        client.userId = QStringLiteral("@alice:example.org");
+        {
+            BackupController original;
+            original.setClient(&client);
+            original.runCrossSigning(QStringLiteral("setup_cross_signing"), QString(), false);
+            client.pendingAttempt = client.lastOp;
+            Q_EMIT client.backupActionFinished(client.lastOp,
+                QStringLiteral("setup_cross_signing"), true,
+                QStringLiteral("TEST-KEY"), QString(), QString(), client.pendingAttempt);
+            original.dismissRecoveryKey();
+            QVERIFY(original.savedRecoveryKeyPending());
+        }
+        BackupController reopened;
+        reopened.setClient(&client);
+        QCOMPARE(reopened.accountUserId(), client.userId);
+        QVERIFY(reopened.savedRecoveryKeyPending());
+        QVERIFY(reopened.recoveryKey().isEmpty());
+        const quint64 generation = reopened.sessionGeneration();
+        client.userId.clear();
+        Q_EMIT client.loggedOut();
+        QVERIFY(reopened.sessionGeneration() != generation);
+        QVERIFY(!reopened.savedRecoveryKeyPending());
+        QVERIFY(reopened.accountUserId().isEmpty());
+        reopened.acknowledgeSavedRecoveryKey();
+        QCOMPARE(client.savedAcknowledgements, 0);
+        client.userId = QStringLiteral("@alice:example.org");
+        Q_EMIT client.loginSucceeded(client.userId);
+        QVERIFY(reopened.savedRecoveryKeyPending());
+        QVERIFY(reopened.recoveryKey().isEmpty());
+        reopened.acknowledgeSavedRecoveryKey();
+        QCOMPARE(client.savedAcknowledgements, 1);
+        QVERIFY(!reopened.savedRecoveryKeyPending());
     }
 
     void anInterruptedSetupFromAnEarlierSessionIsReported()

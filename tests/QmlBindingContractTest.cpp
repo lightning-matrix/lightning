@@ -142,6 +142,18 @@ class QmlBindingContractTest : public QObject
     }
 
 private Q_SLOTS:
+    void recoveryKeySaveButtonsDoNotDismissTheKey()
+    {
+        const QString settings = read(QStringLiteral("SettingsScreen.qml"));
+        const QString card = read(QStringLiteral("CrossSigningSetupCard.qml"));
+        QVERIFY(settings.contains(QStringLiteral("app.backup.dismissRecoveryKey()")));
+        QVERIFY(!settings.contains(QStringLiteral("onClicked: app.backup.dismissRecoveryKey()")));
+        QVERIFY(!card.contains(QStringLiteral("onClicked: app.backup.dismissRecoveryKey()")));
+        QCOMPARE(settings.count(QStringLiteral("onClicked: app.backup.acknowledgeSavedRecoveryKey()")), 2);
+        QCOMPARE(card.count(QStringLiteral("onClicked: app.backup.acknowledgeSavedRecoveryKey()")), 1);
+        QVERIFY(settings.contains(QStringLiteral("app.backup.savedRecoveryKeyPending")));
+    }
+
     void savedMessageLandingAndActionsRemainDistinct()
     {
         const QString main = read(QStringLiteral("Main.qml"));
@@ -1039,8 +1051,32 @@ private Q_SLOTS:
         QVERIFY(bridge.open(QIODevice::ReadOnly));
         const QString bridgeSrc = QString::fromUtf8(bridge.readAll());
         QVERIFY(bridgeSrc.contains(QStringLiteral("bootstrap_cross_signing(")));
-        QVERIFY(bridgeSrc.contains(QStringLiteral("StoragePlan::EnableRecovery) => recovery")));
-        QVERIFY(bridgeSrc.contains(QStringLiteral(".enable()")));
+        const QString bridgeCode = withoutComments(bridgeSrc);
+        const int storageAt = bridgeCode.indexOf(QStringLiteral("async fn storage_step("));
+        QVERIFY(storageAt >= 0);
+        const QString storage = bracedBody(bridgeCode, storageAt);
+        const int enableAt = storage.indexOf(QRegularExpression(QStringLiteral(
+            "Some\\s*\\(\\s*StoragePlan::EnableRecovery\\s*\\)\\s*=>\\s*\\{")));
+        QVERIFY(enableAt >= 0);
+        const QString enable = bracedBody(storage, enableAt);
+        const int markerAt = enable.indexOf(QRegularExpression(QStringLiteral(
+            "let\\s+marker\\s*=\\s*crate::recovery::SetupMarker::begin_key_minting"
+            "\\s*\\(\\s*&job\\.store_path\\s*,\\s*crate::recovery::SetupAction::Enable\\s*,?\\s*\\)"
+            "\\s*\\.map_err\\s*\\(\\s*\\|_\\|\\s*\"setup_marker_unavailable\"\\s*\\)\\s*\\?\\s*;")));
+        QVERIFY2(markerAt >= 0, "record the account's recovery attempt before changing recovery");
+        const int sdkAt = enable.indexOf(QRegularExpression(QStringLiteral(
+            "match\\s+recovery\\s*\\.\\s*enable\\s*\\(\\s*\\)\\s*\\.\\s*await\\s*\\{")));
+        QVERIFY2(sdkAt > markerAt, "the EnableRecovery arm must call the SDK after recording the attempt");
+        const QString result = bracedBody(enable, sdkAt);
+        const int successAt = result.indexOf(QRegularExpression(QStringLiteral(
+            "Ok\\s*\\(\\s*key\\s*\\)\\s*=>\\s*\\{")));
+        QVERIFY(successAt >= 0);
+        const QString success = bracedBody(result, successAt);
+        const int returnedAt = success.indexOf(QRegularExpression(QStringLiteral(
+            "job\\.saved_key_attempt\\s*=\\s*marker\\.key_returned\\s*\\(\\s*\\)\\s*;")));
+        QVERIFY(returnedAt >= 0);
+        QVERIFY(success.indexOf(QRegularExpression(QStringLiteral(
+            "Ok\\s*\\(\\s*Some\\s*\\(\\s*key\\s*\\)\\s*\\)"))) > returnedAt);
     }
 
     void unreadNavigationUsesSdkMarkerAndBottomThreshold()

@@ -22,6 +22,8 @@ class BackupController : public QObject
     // One-time: the new recovery key after "enable" / "reset_key" or a
     // cross-signing action that minted one. Shown, then dismissed.
     Q_PROPERTY(QString recoveryKey READ recoveryKey NOTIFY stateChanged)
+    Q_PROPERTY(bool savedRecoveryKeyPending READ savedRecoveryKeyPending
+                   NOTIFY stateChanged)
     Q_PROPERTY(QString backupState READ backupState NOTIFY progressChanged)
     Q_PROPERTY(QString uploadState READ uploadState NOTIFY progressChanged)
     Q_PROPERTY(qint64 backedUp READ backedUp NOTIFY progressChanged)
@@ -46,6 +48,10 @@ public:
     bool cancelling() const { return m_cancelling; }
     QString notice() const;
     QString recoveryKey() const { return m_recoveryKey; }
+    bool hasDisplayedRecoveryKey() const { return !m_recoveryKey.isEmpty(); }
+    bool savedRecoveryKeyPending() const { return m_savedRecoveryKeyPending; }
+    QString accountUserId() const { return m_accountUserId; }
+    quint64 sessionGeneration() const { return m_sessionGeneration; }
     QString backupState() const { return m_backupState; }
     QString uploadState() const { return m_uploadState; }
     qint64 backedUp() const { return m_backedUp; }
@@ -84,6 +90,8 @@ Q_SIGNALS:
     void setupInterruptedChanged();
 
 private:
+    void resetSession(const QString &userId);
+    bool clientContextCurrent() const;
     void clearAuth();
     void setSetupInterrupted(bool interrupted);
     void requestCancel(const QString &reason);
@@ -91,6 +99,8 @@ private:
     QString reconciliationText(const QString &category) const;
     void showReconciliation(const QString &category);
     MatrixClient *m_client = nullptr;
+    QString m_accountUserId;
+    quint64 m_sessionGeneration = 0;
     quint64 m_op = 0;
     QString m_lastAction;
     QString m_error;
@@ -102,6 +112,8 @@ private:
     QString m_cancelReason;
     QString m_notice;
     QString m_recoveryKey;
+    bool m_savedRecoveryKeyPending = false;
+    quint64 m_savedKeyAttempt = 0;
     bool m_setupInterrupted = false;
     QString m_recoveryKeyId;
     QString m_reconciliation;
