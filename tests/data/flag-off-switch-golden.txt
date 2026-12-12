@@ -2,7 +2,6 @@
 app:accountSwitchingChanged()
 app:currentRoomIdChanged()
 app:callGateRevisionChanged()
-app:identityActionStateChanged()
 client:loggedOut()
 app:storeProtectionStateChanged()
 app:sessionVerificationWarningChanged()
