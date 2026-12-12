@@ -1901,6 +1901,11 @@ mod tests {
         if let Ok(inner) = std::env::var("LIGHTNING_STOREMIGRATE_DENIED_ROOT") {
             let root = PathBuf::from(inner);
             let generations = root.join(GENERATIONS_DIR);
+            assert!(
+                fs::read_dir(&root).is_ok(),
+                "inner cannot list {}",
+                root.display()
+            );
             assert!(fs::File::create(generations.join(".write-probe")).is_err());
             let before = tree_digest(&root);
             let mut keys = BTreeMap::new();
@@ -1913,7 +1918,10 @@ mod tests {
             assert_eq!(tree_digest(&root), before, "the source generation is untouched");
             return;
         }
-        let root = scratch("copy-denied");
+        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let root = Path::new("/tmp")
+            .join(format!("lightning-storemigrate-copy-denied-{}-{stamp}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
         make_db(&root.join(STATE_DB), b"sentinel");
         let generations = root.join(GENERATIONS_DIR);
         fs::create_dir_all(&generations).unwrap();
