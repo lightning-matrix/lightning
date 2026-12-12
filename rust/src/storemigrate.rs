@@ -167,7 +167,13 @@ impl Journal {
                 if self.phase.activates() || !storecrypt::valid_key_id(&fingerprint) {
                     return Err(Refuse::MalformedTransition);
                 }
-                self.key_record_fingerprint = Some(fingerprint);
+                if let Some(existing) = &self.key_record_fingerprint {
+                    if *existing != fingerprint {
+                        return Err(Refuse::MalformedTransition);
+                    }
+                } else {
+                    self.key_record_fingerprint = Some(fingerprint);
+                }
             }
             Event::Copied if self.phase == Phase::Planned => self.phase = Phase::Copied,
             Event::Verified if self.phase == Phase::Copied => self.phase = Phase::Verified,
@@ -284,24 +290,70 @@ pub(crate) fn restart_action(
 }
 
 pub(crate) fn load_journal(root: &Path) -> Result<Option<Journal>, Refuse> {
+    use std::io::Read;
     let path = root.join(JOURNAL_FILE);
-    match fs::read(&path) {
-        Ok(bytes) => Ok(Some(parse_journal(&bytes)?)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(_) => Err(Refuse::Io),
+    let mut file = match fs::File::open(&path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(Refuse::Io),
+    };
+    let mut bytes = Vec::new();
+    file.by_ref()
+        .take((MAX_JOURNAL_BYTES + 1) as u64)
+        .read_to_end(&mut bytes)
+        .map_err(|_| Refuse::Io)?;
+    if bytes.len() > MAX_JOURNAL_BYTES {
+        return Err(Refuse::MalformedJournal);
     }
+    Ok(Some(parse_journal(&bytes)?))
+}
+
+fn sync_parent_dir(dir: &Path) -> Result<(), Refuse> {
+    #[cfg(unix)]
+    {
+        if dir.as_os_str().is_empty() {
+            return Ok(());
+        }
+        let parent = fs::File::open(dir).map_err(|_| Refuse::Io)?;
+        parent.sync_all().map_err(|_| Refuse::Io)?;
+    }
+    #[cfg(not(unix))]
+    let _ = dir;
+    Ok(())
 }
 
 fn atomic_write(root: &Path, name: &str, bytes: &[u8]) -> Result<(), Refuse> {
-    let tmp = root.join(format!("{name}.tmp"));
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+    let suffix = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let tmp_name = format!("{name}.tmp-{}-{suffix}", std::process::id());
+    let tmp = root.join(&tmp_name);
+    let _ = fs::remove_file(&tmp);
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
     {
-        let mut file = fs::File::create(&tmp).map_err(|_| Refuse::Io)?;
-        file.write_all(bytes).map_err(|_| Refuse::Io)?;
-        file.sync_all().map_err(|_| Refuse::Io)?;
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
     }
-    fs::rename(&tmp, root.join(name)).map_err(|_| Refuse::Io)?;
-    let parent = fs::File::open(root).map_err(|_| Refuse::Io)?;
-    parent.sync_all().map_err(|_| Refuse::Io)
+    let mut file = match options.open(&tmp) {
+        Ok(file) => file,
+        Err(_) => {
+            let _ = fs::remove_file(&tmp);
+            return Err(Refuse::Io);
+        }
+    };
+    if file.write_all(bytes).and_then(|_| file.sync_all()).is_err() {
+        drop(file);
+        let _ = fs::remove_file(&tmp);
+        return Err(Refuse::Io);
+    }
+    drop(file);
+    if fs::rename(&tmp, root.join(name)).is_err() {
+        let _ = fs::remove_file(&tmp);
+        return Err(Refuse::Io);
+    }
+    sync_parent_dir(root)
 }
 
 pub(crate) fn write_journal(root: &Path, journal: &Journal) -> Result<(), Refuse> {
@@ -1134,6 +1186,81 @@ mod tests {
     }
 
     #[test]
+    fn a_different_fingerprint_cannot_replace_the_recorded_one() {
+        const OTHER: &str = "ffeeddccbbaa99887766554433221100";
+        let mut j = Journal::begin("acct-1", "op-1", "gen-1", "gen-2").unwrap();
+        assert_eq!(
+            j.apply("op-1", Event::RecordKeyFingerprint(FINGERPRINT.to_owned())),
+            Ok(Phase::Planned)
+        );
+        assert_eq!(j.apply("op-1", Event::Copied), Ok(Phase::Copied));
+        assert_eq!(
+            j.apply("op-1", Event::RecordKeyFingerprint(FINGERPRINT.to_owned())),
+            Ok(Phase::Copied)
+        );
+        assert_eq!(j.apply("op-1", Event::Verified), Ok(Phase::Verified));
+        assert_eq!(
+            j.apply("op-1", Event::RecordKeyFingerprint(OTHER.to_owned())),
+            Err(Refuse::MalformedTransition)
+        );
+        assert_eq!(j.key_record_fingerprint.as_deref(), Some(FINGERPRINT));
+        assert_eq!(j.phase, Phase::Verified);
+        assert_eq!(j.apply("op-1", Event::Activated), Ok(Phase::Activated));
+    }
+
+    #[test]
+    fn every_phase_accepts_only_its_next_event() {
+        const OTHER: &str = "ffeeddccbbaa99887766554433221100";
+        let phases = [
+            Phase::Planned,
+            Phase::Copied,
+            Phase::Verified,
+            Phase::Activated,
+            Phase::CleanupPending,
+            Phase::Complete,
+        ];
+        let events = [
+            Event::Copied,
+            Event::Verified,
+            Event::Activated,
+            Event::CleanupPending,
+            Event::Complete,
+            Event::RecordKeyFingerprint(FINGERPRINT.to_owned()),
+        ];
+        for phase in phases {
+            for event in &events {
+                let base = journal(phase, Some(FINGERPRINT));
+                let mut candidate = base.clone();
+                let expected = match (phase, event) {
+                    (Phase::Planned, Event::Copied) => Ok(Phase::Copied),
+                    (Phase::Copied, Event::Verified) => Ok(Phase::Verified),
+                    (Phase::Verified, Event::Activated) => Ok(Phase::Activated),
+                    (Phase::Activated, Event::CleanupPending) => {
+                        Ok(Phase::CleanupPending)
+                    }
+                    (Phase::CleanupPending, Event::Complete) => Ok(Phase::Complete),
+                    (_, Event::RecordKeyFingerprint(_)) if phase < Phase::Activated => {
+                        Ok(phase)
+                    }
+                    _ => Err(Refuse::MalformedTransition),
+                };
+                assert_eq!(candidate.apply("op-1", event.clone()), expected, "{phase:?} {event:?}");
+                if expected.is_err() {
+                    assert_eq!(candidate, base, "{phase:?} {event:?} refusal mutated");
+                }
+            }
+        }
+        let mut verified = journal(Phase::Verified, Some(FINGERPRINT));
+        assert_eq!(verified.apply("op-2", Event::Activated), Err(Refuse::StaleOperation));
+        assert_eq!(verified.phase, Phase::Verified);
+        let mut planned = journal(Phase::Planned, Some(FINGERPRINT));
+        assert_eq!(
+            planned.apply("op-2", Event::RecordKeyFingerprint(OTHER.to_owned())),
+            Err(Refuse::StaleOperation)
+        );
+    }
+
+    #[test]
     fn restart_routing_is_deterministic_around_the_pointer_switch() {
         for phase in [Phase::Planned, Phase::Copied, Phase::Verified] {
             let j = journal(phase, Some(FINGERPRINT));
@@ -1164,6 +1291,13 @@ mod tests {
             })
         );
         assert_eq!(
+            restart_action(Some(&j), "gen-2"),
+            Ok(Restart::CleanupPending {
+                generation: "gen-2".to_owned(),
+                retired: "gen-1".to_owned()
+            })
+        );
+        assert_eq!(
             restart_action(None, "gen-1"),
             Ok(Restart::Authoritative { generation: "gen-1".to_owned() })
         );
@@ -1178,7 +1312,22 @@ mod tests {
             generation_dir(root, "gen-2"),
             Ok(root.join("generations").join("gen-2"))
         );
-        for hostile in ["../escape", "..", ".", "/abs", "gen/2", "gen\\2", "", "gen 2"] {
+        for hostile in [
+            "../escape",
+            "..",
+            ".",
+            "/abs",
+            "gen/2",
+            "gen\\2",
+            "",
+            "gen 2",
+            "CON",
+            "nul",
+            "com1",
+            "gen-2.",
+            "...",
+            "con.txt",
+        ] {
             assert_eq!(generation_dir(root, hostile), Err(Refuse::InvalidGeneration), "{hostile:?}");
         }
     }
@@ -1213,6 +1362,63 @@ mod tests {
         write_journal(&dir, &j).unwrap();
         assert_eq!(load_journal(&dir), Ok(Some(j)));
         assert_eq!(load_journal(&dir).unwrap().unwrap().phase, Phase::Verified);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_oversize_journal_is_refused_without_touching_its_bytes() {
+        let dir = scratch("oversize");
+        let oversize = vec![b'{'; MAX_JOURNAL_BYTES + 1];
+        fs::write(dir.join(JOURNAL_FILE), &oversize).unwrap();
+        assert_eq!(load_journal(&dir), Err(Refuse::MalformedJournal));
+        assert_eq!(fs::read(dir.join(JOURNAL_FILE)).unwrap(), oversize);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn write_journal_to_a_regular_file_fails_and_creates_nothing() {
+        let dir = scratch("root-is-file");
+        let root_file = dir.join("not-a-directory");
+        fs::write(&root_file, b"keep").unwrap();
+        let j = journal(Phase::Planned, Some(FINGERPRINT));
+        assert_eq!(write_journal(&root_file, &j), Err(Refuse::Io));
+        assert_eq!(fs::read(&root_file).unwrap(), b"keep");
+        let mut names: Vec<String> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names, vec!["not-a-directory".to_owned()]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_refused_apply_and_write_leave_the_journal_byte_identical() {
+        let dir = scratch("refused-write");
+        let mut j = Journal::begin("acct-1", "op-1", "gen-1", "gen-2").unwrap();
+        j.apply("op-1", Event::RecordKeyFingerprint(FINGERPRINT.to_owned())).unwrap();
+        write_journal(&dir, &j).unwrap();
+        let before = fs::read(dir.join(JOURNAL_FILE)).unwrap();
+        let mut refused = j.clone();
+        assert_eq!(refused.apply("op-1", Event::Verified), Err(Refuse::MalformedTransition));
+        assert_eq!(
+            refused.apply(
+                "op-1",
+                Event::RecordKeyFingerprint("ffeeddccbbaa99887766554433221100".to_owned())
+            ),
+            Err(Refuse::MalformedTransition)
+        );
+        assert_eq!(
+            write_journal(&dir, &journal(Phase::Activated, None)),
+            Err(Refuse::MissingKeyRecord)
+        );
+        assert_eq!(fs::read(dir.join(JOURNAL_FILE)).unwrap(), before);
+        assert_eq!(load_journal(&dir), Ok(Some(j)));
+        let names: Vec<String> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, vec![JOURNAL_FILE.to_owned()]);
         let _ = fs::remove_dir_all(&dir);
     }
 
