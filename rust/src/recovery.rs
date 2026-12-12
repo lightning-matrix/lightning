@@ -845,7 +845,6 @@ impl SetupMarker {
         Ok(())
     }
 
-    #[cfg(test)]
     pub(crate) fn finish(self) {
         let Some(path) = marker_path(&self.store) else {
             return;
