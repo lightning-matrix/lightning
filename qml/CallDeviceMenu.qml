@@ -509,7 +509,8 @@ AppMenu {
         sourceComponent: AppMenuItem {
             objectName: "callMenuCaptionsExplanation"
             enabled: false
-            text: qsTr("Live captions need Local AI transcription. Turn it on in Settings › Labs › Local AI.")
+            text: (root.captions && root.captions.availabilityDetail)
+                || qsTr("Live captions need Local AI transcription. Turn it on in Settings › Labs › Local AI.")
         }
     }
 

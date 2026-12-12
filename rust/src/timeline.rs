@@ -567,6 +567,27 @@ pub(crate) enum MediaPrivacy {
     Unknown,
 }
 
+fn stored_media_uris(media: &StoredMedia) -> Vec<String> {
+    let mut out = Vec::new();
+    for source in [Some(&media.source), media.thumbnail.as_ref()].into_iter().flatten() {
+        let uri = match source {
+            MediaSource::Plain(uri) => uri,
+            MediaSource::Encrypted(file) => &file.url,
+        };
+        if !uri.as_str().is_empty() {
+            let text = uri.to_string();
+            if !out.contains(&text) {
+                out.push(text);
+            }
+        }
+    }
+    out
+}
+
+fn is_local_media_uri(uri: &str) -> bool {
+    uri.starts_with("mxc://send-queue.localhost/")
+}
+
 struct MediaRegistry {
     entries: HashMap<String, (StoredMedia, u64)>,
     order: VecDeque<(u64, String)>,
@@ -818,6 +839,9 @@ pub struct TimelineRegistry {
     lifecycle_commit: Mutex<()>,
     media_sources: Mutex<MediaRegistry>,
     encrypted_room_media: Mutex<EncryptedRoomMedia>,
+    // URIs whose media key was released but whose store deletion failed; the
+    // next release retries them.
+    pending_media_evictions: Mutex<Vec<String>>,
     export_media: Mutex<HashMap<String, (StoredMedia, bool)>>,
     reaction_inflight: Mutex<std::collections::HashSet<String>>,
     send_lanes: Mutex<HashMap<String, SendLane>>,
@@ -893,6 +917,7 @@ impl TimelineRegistry {
             lifecycle_commit: Mutex::new(()),
             media_sources: Mutex::new(MediaRegistry::with_cap(MEDIA_SOURCE_CAP)),
             encrypted_room_media: Mutex::new(EncryptedRoomMedia::default()),
+            pending_media_evictions: Mutex::new(Vec::new()),
             export_media: Mutex::new(HashMap::new()),
             reaction_inflight: Mutex::new(std::collections::HashSet::new()),
             send_lanes: Mutex::new(HashMap::new()),
@@ -1299,6 +1324,82 @@ impl TimelineRegistry {
         }
     }
 
+    /// Drops every media key an event owns: its own key, gallery items and
+    /// edited-file keys all start with the event id. Returns the unreferenced
+    /// on-disk URIs the SDK store may evict; a URI another key still points at
+    /// (for example a second event sharing one MXC) is kept.
+    pub(crate) fn take_event_media(&self, event_id: &str) -> (usize, Vec<String>) {
+        if event_id.is_empty() {
+            return (0, Vec::new());
+        }
+        let owned = |key: &str| {
+            key == event_id
+                || key.strip_prefix(event_id).is_some_and(|rest| rest.starts_with('#'))
+        };
+        let mut retry = self
+            .pending_media_evictions
+            .lock()
+            .map(|mut pending| std::mem::take(&mut *pending))
+            .unwrap_or_default();
+        let keys;
+        {
+            let Ok(mut sources) = self.media_sources.lock() else {
+                return (0, retry);
+            };
+            let removed_keys: Vec<String> = sources
+                .entries
+                .keys()
+                .filter(|key| owned(key))
+                .cloned()
+                .collect();
+            let mut removed = Vec::with_capacity(removed_keys.len());
+            for key in removed_keys {
+                if let Some((media, _)) = sources.entries.remove(&key) {
+                    removed.push(media);
+                }
+            }
+            keys = removed.len();
+            for media in &removed {
+                for uri in stored_media_uris(media) {
+                    if retry.contains(&uri) || is_local_media_uri(&uri) {
+                        continue;
+                    }
+                    let shared = sources
+                        .entries
+                        .values()
+                        .any(|(media, _)| stored_media_uris(media).contains(&uri));
+                    if !shared && !retry.contains(&uri) {
+                        retry.push(uri);
+                    }
+                }
+            }
+        }
+        if let Ok(mut marks) = self.encrypted_room_media.lock() {
+            marks.pending.retain(|key, _| !owned(key));
+            marks.private.retain(|key| !owned(key));
+            marks.public.retain(|key| !owned(key));
+        }
+        (keys, retry)
+    }
+
+    /// Puts failed store deletions back for the next release to retry.
+    pub(crate) fn retry_media_eviction(&self, uris: Vec<String>) {
+        if uris.is_empty() {
+            return;
+        }
+        if let Ok(mut pending) = self.pending_media_evictions.lock() {
+            for uri in uris {
+                if !pending.contains(&uri) {
+                    pending.push(uri);
+                }
+            }
+            if pending.len() > MEDIA_SOURCE_CAP {
+                let drop = pending.len() - MEDIA_SOURCE_CAP;
+                pending.drain(..drop);
+            }
+        }
+    }
+
     pub fn media_source(
         &self,
         key: &str,
@@ -1364,6 +1465,9 @@ impl TimelineRegistry {
         }
         if let Ok(mut guard) = self.encrypted_room_media.lock() {
             *guard = EncryptedRoomMedia::default();
+        }
+        if let Ok(mut guard) = self.pending_media_evictions.lock() {
+            guard.clear();
         }
     }
 
@@ -11813,6 +11917,64 @@ mod gallery_tests {
             assert!(registry.order.len() <= 4 * 4 + 1, "{}", registry.order.len());
         }
         assert!(registry.contains("k0") && registry.contains("k3"));
+    }
+
+    fn media_at(mxc: &str) -> StoredMedia {
+        StoredMedia {
+            source: MediaSource::Plain(mxc.into()),
+            thumbnail: None,
+            filename: "x".to_owned(),
+            mimetype: None,
+            declared_size: None,
+        }
+    }
+
+    #[test]
+    fn releasing_an_event_keeps_a_uri_another_event_still_uses() {
+        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+        registry.remember_media("!media:localhost", "$a".to_owned(), media_at("mxc://sable.example/shared"));
+        registry.remember_media("!media:localhost", "$b".to_owned(), media_at("mxc://sable.example/shared"));
+        let (keys, uris) = registry.take_event_media("$a");
+        assert_eq!(keys, 1);
+        assert!(uris.is_empty(), "a URI another event points at must stay: {uris:?}");
+        assert!(registry.media_source("$a", false).is_none());
+        assert!(registry.media_source("$b", false).is_some());
+    }
+
+    #[test]
+    fn releasing_an_event_offers_an_unreferenced_uri_once() {
+        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+        registry.remember_media("!media:localhost", "$a".to_owned(), media_at("mxc://sable.example/one"));
+        registry.remember_media("!media:localhost", "$a#item1".to_owned(), media_at("mxc://sable.example/one"));
+        registry.remember_media("!media:localhost", "$a#item2".to_owned(), media_at("mxc://sable.example/two"));
+        let (keys, uris) = registry.take_event_media("$a");
+        assert_eq!(keys, 3);
+        assert_eq!(uris.len(), 2, "{uris:?}");
+        assert!(!registry.media_source("$a#item1", false).is_some());
+    }
+
+    #[test]
+    fn releasing_an_event_never_offers_an_unsent_local_uri() {
+        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+        registry.remember_media(
+            "!media:localhost", "$a".to_owned(),
+            media_at("mxc://send-queue.localhost/txn1"),
+        );
+        let (keys, uris) = registry.take_event_media("$a");
+        assert_eq!(keys, 1);
+        assert!(uris.is_empty(), "an unsent attachment must not be evicted");
+    }
+
+    #[test]
+    fn a_failed_eviction_is_retried_on_the_next_release() {
+        let registry = TimelineRegistry::new(Arc::new(Mutex::new(VecDeque::new())));
+        registry.remember_media("!media:localhost", "$a".to_owned(), media_at("mxc://sable.example/one"));
+        let (_, uris) = registry.take_event_media("$a");
+        assert_eq!(uris, vec!["mxc://sable.example/one".to_owned()]);
+        registry.retry_media_eviction(uris);
+        let (keys, retried) = registry.take_event_media("$unrelated");
+        assert_eq!(keys, 0);
+        assert_eq!(retried, vec!["mxc://sable.example/one".to_owned()]);
     }
 
     #[test]

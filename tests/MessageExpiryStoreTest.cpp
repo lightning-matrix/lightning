@@ -10,6 +10,7 @@
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
 
+#include <algorithm>
 #include <type_traits>
 #include <utility>
 
@@ -1297,6 +1298,165 @@ private Q_SLOTS:
         QVERIFY(store.open(path));
         QCOMPARE(store.jobs().size(), 1);
         QCOMPARE(store.jobs().first().state, ExpiryJob::State::Confirmed);
+    }
+
+    void aBatchCommitFailureAddsNothing()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString root = dir.filePath(QStringLiteral("account"));
+        const QString path = matrix::app_data::messageExpiryFile(root);
+        MessageExpiryStore store;
+        store.setAccountUserId(kAccount);
+        store.setAccountRoot(root);
+        QVERIFY(store.open(path));
+        QCOMPARE(store.schedule(makeJob(1)), ScheduleResult::Ok);
+        const QByteArray oldBytes = readFile(path);
+
+        store.setCommitFailureForTest(true);
+        const ScheduleBatchOutcome outcome =
+            store.scheduleBatch({ makeJob(2), makeJob(3) });
+        QVERIFY(outcome.persistFailed);
+        QCOMPARE(outcome.accepted, 0);
+        QCOMPARE(store.jobs().size(), 1);
+        QCOMPARE(readFile(path), oldBytes);
+
+        MessageExpiryStore reopened;
+        reopened.setAccountUserId(kAccount);
+        reopened.setAccountRoot(root);
+        QVERIFY(reopened.open(path));
+        QCOMPARE(reopened.jobs().size(), 1);
+        QCOMPARE(reopened.jobs().first().jobId, QStringLiteral("job-1"));
+    }
+
+    void aBatchReportsDuplicatesAndInvalidJobsSeparately()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString root = dir.filePath(QStringLiteral("account"));
+        const QString path = matrix::app_data::messageExpiryFile(root);
+        MessageExpiryStore store;
+        store.setAccountUserId(kAccount);
+        store.setAccountRoot(root);
+        QVERIFY(store.open(path));
+        QCOMPARE(store.schedule(makeJob(1)), ScheduleResult::Ok);
+
+        ExpiryJob invalid = makeJob(9);
+        invalid.eventId = QStringLiteral("not-an-event");
+        const ScheduleBatchOutcome outcome =
+            store.scheduleBatch({ makeJob(1), makeJob(2), invalid });
+        QCOMPARE(outcome.accepted, 1);
+        QCOMPARE(outcome.duplicates, 1);
+        QCOMPARE(outcome.invalid, 1);
+        QCOMPARE(store.jobs().size(), 2);
+    }
+
+    void aBatchReclaimsConfirmedCapacity()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString root = dir.filePath(QStringLiteral("account"));
+        const QString path = matrix::app_data::messageExpiryFile(root);
+        MessageExpiryStore store;
+        store.setAccountUserId(kAccount);
+        store.setAccountRoot(root);
+        store.setMaxJobsForTest(2);
+        QVERIFY(store.open(path));
+        QCOMPARE(store.schedule(makeJob(1)), ScheduleResult::Ok);
+        QCOMPARE(store.schedule(makeJob(2)), ScheduleResult::Ok);
+        QCOMPARE(store.schedule(makeJob(3)), ScheduleResult::Full);
+
+        ExpiryJob done = store.jobs().first();
+        done.state = ExpiryJob::State::Confirmed;
+        QVERIFY(store.update(done));
+        const ScheduleBatchOutcome outcome = store.scheduleBatch({ makeJob(4) });
+        QCOMPARE(outcome.accepted, 1);
+        // History is kept, but the confirmed row no longer blocks capacity.
+        QCOMPARE(store.jobs().size(), 3);
+        QCOMPARE(store.jobs().first().state, ExpiryJob::State::Confirmed);
+    }
+
+    void aCancelledRowDoesNotHideItsReplacementAfterRestart()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString root = dir.filePath(QStringLiteral("account"));
+        const QString path = matrix::app_data::messageExpiryFile(root);
+        MessageExpiryStore store;
+        store.setAccountUserId(kAccount);
+        store.setAccountRoot(root);
+        QVERIFY(store.open(path));
+        QCOMPARE(store.schedule(makeJob(1)), ScheduleResult::Ok);
+
+        ExpiryJob cancelled = store.jobs().first();
+        cancelled.state = ExpiryJob::State::Cancelled;
+        QVERIFY(store.update(cancelled));
+        ExpiryJob replacement = makeJob(1);
+        replacement.jobId = QStringLiteral("replacement");
+        QCOMPARE(store.schedule(replacement), ScheduleResult::Ok);
+        QCOMPARE(store.jobs().size(), 2);
+        store.close();
+
+        QVERIFY(store.open(path));
+        QCOMPARE(store.jobs().size(), 2);
+        bool sawReplacement = false;
+        bool sawCancelled = false;
+        for (const ExpiryJob &job : store.jobs()) {
+            if (job.jobId == QStringLiteral("replacement")) {
+                sawReplacement = true;
+                QCOMPARE(job.state, ExpiryJob::State::Scheduled);
+            } else if (job.jobId == QStringLiteral("job-1")) {
+                sawCancelled = true;
+                QCOMPARE(job.state, ExpiryJob::State::Cancelled);
+            }
+        }
+        QVERIFY(sawReplacement);
+        QVERIFY(sawCancelled);
+    }
+
+    void activeRowsSurviveATerminalHeavyFileAtTheCapacityBoundary()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString root = dir.filePath(QStringLiteral("account"));
+        const QString path = matrix::app_data::messageExpiryFile(root);
+        QJsonArray records;
+        records.append(jobJson(makeJob(0)));
+        records.append(jobJson(makeJob(1)));
+        for (int i = 0;
+             i < MessageExpiryStore::kMaxTerminalHistory + 5; ++i) {
+            ExpiryJob terminal = makeJob(100 + i);
+            terminal.state = ExpiryJob::State::Confirmed;
+            records.append(jobJson(terminal));
+        }
+        const QJsonObject document{
+            { QStringLiteral("version"), MessageExpiryStore::kSchemaVersion },
+            { QStringLiteral("jobs"), records },
+        };
+        QVERIFY(writeFile(path,
+                          QJsonDocument(document).toJson(QJsonDocument::Compact)));
+
+        MessageExpiryStore store;
+        store.setAccountUserId(kAccount);
+        store.setAccountRoot(root);
+        store.setMaxJobsForTest(2);
+        QVERIFY(store.open(path));
+        QCOMPARE(store.jobs().size(),
+                 2 + MessageExpiryStore::kMaxTerminalHistory);
+        QCOMPARE(store.droppedRecords(), 5);
+        int active = 0;
+        bool sawZero = false;
+        bool sawOne = false;
+        for (const ExpiryJob &job : store.jobs()) {
+            if (job.state == ExpiryJob::State::Confirmed)
+                continue;
+            ++active;
+            sawZero = sawZero || job.jobId == QStringLiteral("job-0");
+            sawOne = sawOne || job.jobId == QStringLiteral("job-1");
+        }
+        QCOMPARE(active, 2);
+        QVERIFY(sawZero);
+        QVERIFY(sawOne);
     }
 };
 

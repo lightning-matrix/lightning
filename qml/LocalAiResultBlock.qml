@@ -13,6 +13,8 @@ Rectangle {
     property string viewRootId: ""
     property string paneId: ""
     property bool hidden: false
+    readonly property bool translationHidden:
+        translationLoader.item ? !translationLoader.item.showTranslation : false
 
     readonly property var ai: (typeof app !== "undefined" && app && app.ai)
                               ? app.ai : null
@@ -27,6 +29,8 @@ Rectangle {
         ? qsTr("Transcript:") : capability === "ocr" ? qsTr("Text in image:")
         : capability === "translation" ? qsTr("Translation:") : qsTr("Result:")
     readonly property string resultText: state.text || ""
+    readonly property bool targetRightToLeft:
+        translationLoader.item ? translationLoader.item.targetRightToLeft : false
     readonly property var segments: state.segments || []
 
     visible: !hidden
@@ -43,7 +47,7 @@ Rectangle {
         function onRevisionChanged() { root.revisionTick++ }
     }
 
-    Accessible.name: titlePrefix + " " + resultText
+    Accessible.name: translationHidden ? titlePrefix : titlePrefix + " " + resultText
 
     ColumnLayout {
         id: blockLayout
@@ -87,13 +91,16 @@ Rectangle {
         }
 
         Loader {
+            id: translationLoader
             Layout.fillWidth: true
             active: root.capability === "translation"
             visible: active
             source: "LocalAiTranslationResultBar.qml"
             onLoaded: if (item) {
-                item.roomId = root.roomId
-                item.eventId = root.eventId
+                item.roomId = Qt.binding(function() { return root.roomId })
+                item.eventId = Qt.binding(function() { return root.eventId })
+                item.paneId = Qt.binding(function() { return root.paneId })
+                item.viewRootId = Qt.binding(function() { return root.viewRootId })
             }
         }
 
@@ -101,7 +108,7 @@ Rectangle {
             id: bodyText
             objectName: "localAiResultText"
             Layout.fillWidth: true
-            visible: root.resultText.length > 0
+            visible: root.resultText.length > 0 && !root.translationHidden
             text: root.resultText
             textFormat: Text.PlainText
             readOnly: true
@@ -111,6 +118,7 @@ Rectangle {
             color: AppTheme.stormText
             font.pixelSize: AppTheme.settingsOptionSize
             horizontalAlignment: textDirection.rightToLeft
+                                 || root.targetRightToLeft
                                  ? Text.AlignRight : Text.AlignLeft
             Accessible.name: root.resultText
 

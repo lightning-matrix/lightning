@@ -665,6 +665,8 @@ set(APP_SOURCES
     src/app/RemindersController.cpp
     src/app/MessageExpiryPolicy.h
     src/app/MessageExpiryPolicy.cpp
+    src/app/MessageExpiryController.h
+    src/app/MessageExpiryController.cpp
     src/app/FollowUpController.h
     src/app/FollowUpController.cpp
     src/app/DocumentController.h
@@ -1349,6 +1351,8 @@ if(LIGHTNING_ENABLE_LOCAL_AI)
         src/ai/TranslationPreparer.cpp
         src/summaries/SummaryController.h
         src/summaries/SummaryController.cpp
+        src/calls/captions/AiCaptionRecognizer.h
+        src/calls/captions/AiCaptionRecognizer.cpp
     )
 endif()
 
@@ -1673,6 +1677,8 @@ set(APP_QML_FILES
     qml/LocalAiResultLoaders.qml
     qml/LocalAiTranslationResultBar.qml
     qml/SummaryCard.qml
+    qml/LabsMessageExpiryCard.qml
+    qml/MessageExpiryDialog.qml
     qml/TrustCard.qml
     qml/RecoveryKeyEntry.qml
     qml/RecoveryCenterSection.qml
@@ -2433,16 +2439,6 @@ if(BUILD_TESTING)
         set_tests_properties(ai-model-manager PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
-        qt_add_executable(ai-utterance-segmenter-test
-            tests/UtteranceSegmenterTest.cpp)
-        target_include_directories(ai-utterance-segmenter-test PRIVATE src)
-        target_link_libraries(ai-utterance-segmenter-test
-            PRIVATE lightning-app-testlib Qt6::Test)
-        add_test(NAME ai-utterance-segmenter
-            COMMAND ai-utterance-segmenter-test)
-        set_tests_properties(ai-utterance-segmenter PROPERTIES
-            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-
         qt_add_executable(ai-controller-test tests/AiControllerTest.cpp)
         target_include_directories(ai-controller-test PRIVATE src)
         qt_add_resources(ai-controller-test "ai_catalog"
@@ -2485,6 +2481,16 @@ if(BUILD_TESTING)
             PRIVATE lightning-app-testlib Qt6::Test)
         add_test(NAME ai-audio-pcm COMMAND ai-audio-pcm-test)
         set_tests_properties(ai-audio-pcm PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-utterance-segmenter-test
+            tests/UtteranceSegmenterTest.cpp)
+        target_include_directories(ai-utterance-segmenter-test PRIVATE src)
+        target_link_libraries(ai-utterance-segmenter-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-utterance-segmenter
+            COMMAND ai-utterance-segmenter-test)
+        set_tests_properties(ai-utterance-segmenter PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
         qt_add_executable(ai-transcription-test tests/AiTranscriptionTest.cpp)
@@ -2587,6 +2593,19 @@ if(BUILD_TESTING)
         set_tests_properties(reporting-summaries-privacy PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+        qt_add_executable(call-caption-ai-test
+            tests/CallCaptionAiTest.cpp
+            tests/support/FakeCaptionRecognizer.h)
+        target_include_directories(call-caption-ai-test PRIVATE src)
+        target_compile_definitions(call-caption-ai-test PRIVATE
+            AI_MOCK_RUNTIME="$<TARGET_FILE:lightning-ai-mock>")
+        target_link_libraries(call-caption-ai-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_dependencies(call-caption-ai-test lightning-ai-mock)
+        add_test(NAME call-caption-ai COMMAND call-caption-ai-test)
+        set_tests_properties(call-caption-ai PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
         qt_add_executable(local-ai-settings-qml-test
             tests/LocalAiSettingsQmlTest.cpp)
         lightning_configure_qml_test(local-ai-settings-qml-test)
@@ -2663,6 +2682,20 @@ if(BUILD_TESTING)
         add_dependencies(local-ai-ocr-qml-test lightning-ai-mock)
         add_test(NAME local-ai-ocr-qml COMMAND local-ai-ocr-qml-test)
         set_tests_properties(local-ai-ocr-qml PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(local-ai-translation-qml-test
+            tests/LocalAiTranslationQmlTest.cpp)
+        lightning_configure_qml_test(local-ai-translation-qml-test)
+        target_include_directories(local-ai-translation-qml-test PRIVATE src)
+        target_compile_definitions(local-ai-translation-qml-test PRIVATE
+            QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
+            AI_MOCK_RUNTIME="$<TARGET_FILE:lightning-ai-mock>")
+        target_link_libraries(local-ai-translation-qml-test PRIVATE Qt6::Test)
+        add_dependencies(local-ai-translation-qml-test lightning-ai-mock)
+        add_test(NAME local-ai-translation-qml
+            COMMAND local-ai-translation-qml-test)
+        set_tests_properties(local-ai-translation-qml PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
         if(TARGET lightning-ai-tesseract-backend)
@@ -4456,6 +4489,7 @@ if(BUILD_TESTING)
     # Account-switch lifecycle on a real AppController (mock backend).
     qt_add_executable(account-switch-test
         tests/AccountSwitchTest.cpp
+        tests/support/FakeCaptionRecognizer.h
         ${APP_LIB_SOURCES}
     )
     lightning_configure_qml_test(account-switch-test)
@@ -5272,6 +5306,43 @@ if(BUILD_TESTING)
     target_link_libraries(message-expiry-store-test PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME message-expiry-store COMMAND message-expiry-store-test)
     set_tests_properties(message-expiry-store PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # Remove later: bounded execution with an injected clock and fake backend.
+    qt_add_executable(message-expiry-controller-test
+        tests/MessageExpiryControllerTest.cpp
+        src/app/MessageExpiryController.h
+        src/app/MessageExpiryController.cpp
+        src/app/MessageExpiryPolicy.h
+        src/app/MessageExpiryPolicy.cpp
+        src/storage/MessageExpiryStore.h
+        src/storage/MessageExpiryStore.cpp
+        src/storage/AppDataPaths.h
+        src/storage/AppDataPaths.cpp
+        src/storage/PortableMode.h
+        src/storage/PortableMode.cpp
+        src/matrix/MatrixClient.h
+        src/matrix/MatrixClient.cpp
+        src/accounts/SessionScheduler.h
+        src/accounts/SessionScheduler.cpp
+    )
+    target_include_directories(message-expiry-controller-test PRIVATE src)
+    target_link_libraries(message-expiry-controller-test PRIVATE
+        Qt6::Core Qt6::Test)
+    add_test(NAME message-expiry-controller COMMAND message-expiry-controller-test)
+    set_tests_properties(message-expiry-controller PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # Remove later: a confirmed scheduled removal reaching the projections it
+    # shares with interactive redaction.
+    qt_add_executable(message-expiry-propagation-test
+        tests/MessageExpiryPropagationTest.cpp
+    )
+    lightning_configure_qml_test(message-expiry-propagation-test)
+    target_include_directories(message-expiry-propagation-test PRIVATE src tests)
+    add_test(NAME message-expiry-propagation
+        COMMAND message-expiry-propagation-test)
+    set_tests_properties(message-expiry-propagation PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     qt_add_executable(room-knowledge-controller-test
@@ -7498,6 +7569,19 @@ if(BUILD_TESTING)
     set_tests_properties(report-dialog-qml PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+    # Remove later (Labs): the own-message menu and bulk-bar entry points, the
+    # schedule dialog, the pending list states and the keep/cancel-on-off
+    # question.
+    qt_add_executable(message-expiry-qml-test
+        tests/MessageExpiryQmlTest.cpp
+    )
+    lightning_configure_qml_test(message-expiry-qml-test)
+    target_include_directories(message-expiry-qml-test PRIVATE src)
+    target_compile_definitions(message-expiry-qml-test PRIVATE
+        QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
+    add_test(NAME message-expiry-qml COMMAND message-expiry-qml-test)
+    set_tests_properties(message-expiry-qml PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Thread style: inline (Nheko-like) interleaving, tags, thread filters and
     # the narrowed composer; thread panel shortcode completion, double-click
@@ -7657,6 +7741,18 @@ if(BUILD_TESTING)
         target_include_directories(message-search-ffi-test PRIVATE src)
         add_test(NAME message-search-ffi COMMAND message-search-ffi-test)
         set_tests_properties(message-search-ffi PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        # At-rest protection from the C++ side: a requested preference is not
+        # proof, typed keys are delivered on the handle, and the account-store
+        # inventory covers the SDK store and its siblings.
+        qt_add_executable(store-protection-test
+            tests/StoreProtectionTest.cpp
+        )
+        lightning_configure_qml_test(store-protection-test)
+        target_include_directories(store-protection-test PRIVATE src)
+        add_test(NAME store-protection COMMAND store-protection-test)
+        set_tests_properties(store-protection PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
         # Media messages from live sync must produce notifications and Activity

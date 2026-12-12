@@ -361,6 +361,7 @@ private:
     QString m_loadedModel;
     quint64 m_held = 0;
     quint64 m_nextLoad = 0;
+    quint64 m_nextRequest = 0;
 };
 
 class HeldRuntimeFactory final : public AiRuntimeFactory

@@ -10,6 +10,8 @@ ExpiryEligibility expiryEligibility(const ExpiryCandidate &candidate)
     if (candidate.eventId.size() <= 1
         || !candidate.eventId.startsWith(QLatin1Char('$')))
         return ExpiryEligibility::NoEventId;
+    if (candidate.isLocalEcho)
+        return ExpiryEligibility::NotConfirmed;
     if (candidate.isStateEvent)
         return ExpiryEligibility::StateEvent;
     if (candidate.isRedacted)

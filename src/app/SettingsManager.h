@@ -84,6 +84,9 @@ class SettingsManager : public QObject
     Q_PROPERTY(bool labsProtectFreshStores READ labsProtectFreshStores
                    WRITE setLabsProtectFreshStores
                    NOTIFY labsProtectFreshStoresChanged)
+    Q_PROPERTY(bool labsMessageExpiry READ labsMessageExpiry
+                   WRITE setLabsMessageExpiry
+                   NOTIFY labsMessageExpiryChanged)
     // Keep media the user OPENS between sessions: the SDK media store
     // (encrypted with the account's key, rust/src/mediastore.rs), plus plain
     // kept files for what it refuses by size, never from an encrypted room.
@@ -567,6 +570,8 @@ public:
     static bool storeProtectionCapabilityAvailable(bool rustBackend,
                                                    bool secureBackend,
                                                    bool passphrasePathAvailable);
+    bool labsMessageExpiry() const;
+    void setLabsMessageExpiry(bool on);
     bool keepMediaOnDevice() const;
     bool developerTools() const;
     void setDeveloperTools(bool v);
@@ -1295,6 +1300,7 @@ Q_SIGNALS:
     void labsConcurrentAccountsChanged();
     void labsConcurrentAccountsWarmSlotChanged();
     void labsProtectFreshStoresChanged();
+    void labsMessageExpiryChanged();
     void keepMediaOnDeviceChanged();
     void developerToolsChanged();
     void alwaysAskWhereToSaveChanged();

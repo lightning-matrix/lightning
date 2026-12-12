@@ -640,22 +640,28 @@ Item {
             return
         var component = Qt.createComponent(
             Qt.resolvedUrl("LocalAiResultLoaders.qml"))
+        root.localAiBlockComponent = component
         if (component.status === Component.Loading) {
             component.statusChanged.connect(function() {
+                if (root.localAiBlockComponent !== component)
+                    return
                 if (component.status === Component.Ready) {
-                    root.localAiBlockComponent = component
-                    root.createLocalAiBlock()
+                    if (app.ai && app.ai.enabled)
+                        root.createLocalAiBlock()
+                    else
+                        root.syncLocalAiBlocks()
                 } else if (component.status === Component.Error) {
+                    root.localAiBlockComponent = null
                     component.destroy()
                 }
             })
             return
         }
         if (component.status !== Component.Ready) {
+            root.localAiBlockComponent = null
             component.destroy()
             return
         }
-        root.localAiBlockComponent = component
         root.createLocalAiBlock()
     }
     Connections {
@@ -4527,6 +4533,20 @@ Item {
                 mediaSpoiler: model.mediaSpoiler === true
             })
     }
+    property var expiryDialogItem: null
+    function openExpiryDialog(ids, threadRootId) {
+        if (!ids || ids.length === 0)
+            return
+        if (!expiryDialogItem)
+            expiryDialogItem = expiryDialogComponent.createObject(root)
+        const account = app.accounts && app.accounts.activeUserId
+                        ? app.accounts.activeUserId
+                        : (app.messageExpiry ? app.messageExpiry.accountUserId
+                                             : "")
+        expiryDialogItem.openFor(
+            root.timelineModel.realRoomIdForEvent(ids[0]), ids,
+            threadRootId || "", account)
+    }
     function deleteThisMessage() {
         var id = root.menuEventId
         if (id === "" || !root.timelineModel.canRedactEvent(
@@ -5309,6 +5329,31 @@ Item {
                                                           root.menuEventId)
             }
             AppMenuItem {
+                id: removeLaterMenuItem
+                objectName: "removeLaterMenuItem"
+                iconName: "schedule"
+                readonly property string targetRoom:
+                    root.timelineModel.realRoomIdForEvent(root.menuEventId)
+                readonly property string threadRootId:
+                    root.inThreadPanel
+                    ? (pane.thread.rootEventId || "")
+                    : (root.timelineModel.messageDetails(
+                           root.menuEventId).threadRootId || "")
+                readonly property bool eligible:
+                    !!app.messageExpiry && !!app.settings
+                    && app.settings.labsMessageExpiry === true
+                    && app.messageExpiry.revision >= 0
+                    && root.menuEventId.length > 0
+                    && app.messageExpiry.canSchedule(targetRoom,
+                                                     root.menuEventId,
+                                                     threadRootId)
+                text: qsTr("Remove later…")
+                visible: eligible
+                enabled: visible
+                onTriggered: root.openExpiryDialog([root.menuEventId],
+                                                  threadRootId)
+            }
+            AppMenuItem {
                 id: needsReplyMenuItem
                 objectName: "needsReplyMenuItem"
                 iconName: "flag"
@@ -5792,6 +5837,10 @@ Item {
         id: handoffDialogComponent
         HandoffDialog {}
     }
+    Component {
+        id: expiryDialogComponent
+        MessageExpiryDialog {}
+    }
     property var detailsDialogItem: null
     Component {
         id: detailsDialogComponent
@@ -5828,6 +5877,7 @@ Item {
         function onTargetChanged() {
             if (root.moreMenuItem) root.moreMenuItem.close()
             if (root.detailsDialogItem) root.detailsDialogItem.close()
+            if (root.expiryDialogItem) root.expiryDialogItem.close()
             root.menuEventId = ""
         }
     }

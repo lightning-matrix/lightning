@@ -38,6 +38,14 @@ struct ExpiryJob {
 
 enum class ScheduleResult { Ok, Duplicate, Full, Invalid, PersistFailed };
 
+struct ScheduleBatchOutcome {
+    int accepted = 0;
+    int duplicates = 0;
+    int invalid = 0;
+    int full = 0;
+    bool persistFailed = false;
+};
+
 enum class StoreRemoval { Deleted, Absent, Refused, Failed };
 
 enum class ExpiryOpenStatus {
@@ -54,6 +62,8 @@ class MessageExpiryStore
 {
 public:
     static constexpr int kMaxJobs = 1000;
+    // Confirmed/cancelled history is bounded so the file cannot grow forever.
+    static constexpr int kMaxTerminalHistory = 200;
     static constexpr int kSchemaVersion = 1;
     static constexpr qint64 kMaxDueUtcMs = 253402300799999;
     static constexpr qint64 kMaxStoreBytes = 4 * 1024 * 1024;
@@ -68,6 +78,8 @@ public:
     QVector<ExpiryJob> jobs() const { return m_jobs; }
 
     ScheduleResult schedule(const ExpiryJob &job);
+    // One atomic write for the accepted subset; a failure adds nothing.
+    ScheduleBatchOutcome scheduleBatch(const QVector<ExpiryJob> &jobs);
     bool update(const ExpiryJob &job);
     bool remove(const QString &jobId);
     // Deletes only this account root's expiry file; Absent and Deleted are
@@ -94,6 +106,11 @@ public:
 
     void setWriteFailureForTest(bool fail) { m_writeFailureForTest = fail; }
     void setCommitFailureForTest(bool fail) { m_commitFailureForTest = fail; }
+    void setMaxJobsForTest(int max)
+    {
+        m_maxJobs = max > 0 ? max : kMaxJobs;
+        m_maxJobsForTest = max;
+    }
     // Runs after the directory is validated and again checked before the
     // atomic replacement, so a race can be exercised deterministically.
     void setBeforeWriteForTest(std::function<void()> hook)
@@ -112,6 +129,8 @@ public:
     }
     // Static removal has no store instance; the test sets and clears this.
     static void setBeforeRemovalForTest(std::function<void()> hook);
+    void setWriteFailureAfterForTest(int writes)
+    { m_writeFailureAfterForTest = writes; }
 
 private:
     bool pathAllowed(const QString &cleanPath) const;
@@ -129,8 +148,11 @@ private:
     bool m_enforceAccountRoot = false;
     bool m_writeFailureForTest = false;
     bool m_commitFailureForTest = false;
+    int m_maxJobsForTest = 0;
+    int m_writeFailureAfterForTest = -1;
     ExpiryOpenStatus m_openStatus = ExpiryOpenStatus::NotOpened;
     int m_droppedRecords = 0;
+    int m_maxJobs = kMaxJobs;
     int m_dirFd = -1;
     quint64 m_tempCounter = 0;
     std::function<void()> m_beforeWriteForTest;

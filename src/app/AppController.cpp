@@ -99,6 +99,9 @@ void connectSummaryResults(lightning::ai::AiController *ai,
 #endif
 #include "calls/CallController.h"
 #include "calls/captions/CallCaptionController.h"
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+#include "calls/captions/AiCaptionRecognizer.h"
+#endif
 #include "calls/OneToOneDm.h"
 #include "calls/CallSoundPlayer.h"
 #include "calls/SoundRegistry.h"
@@ -714,6 +717,11 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     m_tray.setLocked(m_appLock->locked());
     connect(m_appLock.get(), &AppLockController::lockedChanged, this, [this] {
         const bool locked = m_appLock->locked();
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+        if (m_ai)
+            m_ai->setAccount(!locked && loggedIn()
+                                 ? m_settings->activeAccountUserId() : QString{});
+#endif
         m_notifications->setAppLocked(locked);
         m_tray.setLocked(locked);
         if (m_mpris)
@@ -1405,6 +1413,12 @@ AppController::AppController(Backend backend, bool screenshotDemo,
         return !m_callSounds || m_callSounds->policy().allowsNotificationSound();
     });
     m_reminders = std::make_unique<RemindersController>(this);
+    m_messageExpiry = std::make_unique<MessageExpiryController>(this);
+    m_messageExpiry->setEnabled(m_settings->labsMessageExpiry());
+    connect(m_settings.get(), &SettingsManager::labsMessageExpiryChanged, this,
+            [this] {
+                m_messageExpiry->setEnabled(m_settings->labsMessageExpiry());
+            });
     m_roomCards->setReminders(m_reminders.get());
     m_followUps = std::make_unique<FollowUpController>(this);
     m_roomKnowledge = std::make_unique<RoomKnowledgeController>(this);
@@ -2217,6 +2231,7 @@ AppController::AppController(Backend backend, bool screenshotDemo,
                 // (onLoggedOut() and removeAccount()).
                 m_gif->closeStarredStore();
                 m_reminders->close();
+                m_messageExpiry->close();
                 m_followUps->close();
                 m_messageSearch->closeSavedSearches();
                 m_savedMessages->closeMetaStore();
@@ -2968,6 +2983,7 @@ true, ringSeconds, acceptOffered,
     primaryPane()->pinned()->setClient(m_client.get());
     m_savedMessages->setClient(m_client.get());
     m_reminders->setClient(m_client.get());
+    m_messageExpiry->setClient(m_client.get());
     m_notificationTroubleshooter->setClient(m_client.get());
     m_roomUpgrade->setClient(m_client.get());
     primaryPane()->openRoomPermissions()->setClient(m_client.get());
@@ -3226,6 +3242,12 @@ true, ringSeconds, acceptOffered,
             m_resourcePolicy->mediaMaxConcurrent(),
             m_resourcePolicy->mediaMaxHeavyConcurrent(),
             m_resourcePolicy->prefetchAllowed());
+        const auto permits = m_resourcePolicy->workPermits();
+        m_mediaBridge->setWorkPermits(permits);
+        for (ConversationPane *pane : m_panes->panes()) {
+            pane->composer()->attachments()->setWorkPermits(permits);
+            pane->thread()->attachments()->setWorkPermits(permits);
+        }
     };
     connect(m_resourcePolicy.get(), &lightning::ResourcePolicy::changed,
             this, applyResourcePolicy);
@@ -3271,6 +3293,10 @@ true, ringSeconds, acceptOffered,
     // was open, and a clip whose event was already redacted when its room is
     // reopened. A redaction in a room that is open in neither timeline is
     // caught when that room is next opened.
+    // Only this event's media keys are released; another event sharing the
+    // same MXC keeps its own.
+    connect(m_client.get(), &MatrixClient::eventRedacted,
+            m_mediaBridge.get(), &MediaBridge::invalidateEvent);
     connect(m_client.get(), &MatrixClient::eventRedacted, this,
             [this](const QString &roomId, const QString &eventId) {
         m_voicePlayback->handleRedaction(roomId, eventId);
@@ -3516,7 +3542,7 @@ true, ringSeconds, acceptOffered,
         if (m_accountSwitching) {
             m_aiSourceContent.clear();
             if (m_ai)
-                m_ai->clearAll();
+                m_ai->setAccount({});
         }
     });
 #endif
@@ -3645,8 +3671,11 @@ true, ringSeconds, acceptOffered,
                 [this](Qt::ApplicationState state) {
                     refreshMainWindowState();
                     refreshAnimationsSuspended();
-                    if (state == Qt::ApplicationActive)
+                    if (state == Qt::ApplicationActive) {
                         refreshOwnProfile(kOwnProfileActivationRefreshMs);
+                        if (m_messageExpiry)
+                            m_messageExpiry->recheck();
+                    }
                 });
         connect(guiApp, &QGuiApplication::focusWindowChanged, this,
                 [this](QWindow *) { refreshMainWindowState(); });
@@ -4634,6 +4663,8 @@ void AppController::refreshAnimationsSuspended()
 
 AppController::~AppController()
 {
+    if (m_callCaptions)
+        m_callCaptions->setEnabledForCall(false);
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
     if (m_ai)
         m_ai->clearAll();
@@ -4943,6 +4974,11 @@ void AppController::wireExtraPane(ConversationPane *pane)
     if (!pane)
         return;
     MessageComposer *composer = pane->composer();
+    if (m_resourcePolicy) {
+        const auto permits = m_resourcePolicy->workPermits();
+        composer->attachments()->setWorkPermits(permits);
+        pane->thread()->attachments()->setWorkPermits(permits);
+    }
     composer->attachments()->setStagedImages(&m_stagedImages);
     composer->setDraftStore(m_draftStore.get());
     composer->setClient(m_client.get());
@@ -5152,6 +5188,12 @@ void AppController::prepareForShutdown()
     if (m_shuttingDown)
         return;
     m_shuttingDown = true;
+    if (m_callCaptions)
+        m_callCaptions->setEnabledForCall(false);
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+    if (m_ai)
+        m_ai->clearAll();
+#endif
     m_bridgeSaveTimer.stop();
     m_bridgeLabels.flush();
     if (m_workspaces)
@@ -6213,8 +6255,18 @@ bool modelContainsEvent(TimelineModel *model, const QString &eventId)
 void AppController::updateAiAdmission()
 {
     if (m_ai) {
-        m_ai->setAdmissionBlocked(m_accountSwitching
-            || (m_appLock && m_appLock->locked()) || !m_client || !m_client->isLoggedIn());
+        const bool blocked = m_accountSwitching
+            || (m_appLock && m_appLock->locked()) || !m_client
+            || !m_client->isLoggedIn();
+        m_ai->setAdmissionBlocked(blocked);
+        if (!blocked && m_ai->accountId().isEmpty()) {
+            QString account = m_settings ? m_settings->activeAccountUserId()
+                                         : QString();
+            if (account.isEmpty())
+                account = m_client->currentUserId();
+            if (!account.isEmpty())
+                m_ai->setAccount(account);
+        }
     }
 }
 
@@ -6399,7 +6451,16 @@ QObject *AppController::ai()
 {
 #ifdef LIGHTNING_ENABLE_LOCAL_AI
     if (!m_ai) {
-        m_ai = std::make_unique<lightning::ai::AiController>(this);
+        m_ai = std::make_unique<lightning::ai::AiController>(
+            this, nullptr, m_resourcePolicy.get());
+        if (loggedIn() && (!m_appLock || !m_appLock->locked())) {
+            QString account = m_settings ? m_settings->activeAccountUserId()
+                                         : QString();
+            if (account.isEmpty() && m_client)
+                account = m_client->currentUserId();
+            if (!account.isEmpty())
+                m_ai->setAccount(account);
+        }
         updateAiAdmission();
 
         lightning::ai::PreparerContext context;
@@ -6516,6 +6577,7 @@ QObject *AppController::ai()
                 m_aiSourceContent.clear();
                 if (m_ai) {
                     m_ai->setAdmissionBlocked(true);
+                    m_ai->setAccount({});
                     m_ai->clearAll();
                 }
             });
@@ -7091,6 +7153,22 @@ QObject *AppController::callCaptions()
 {
     if (!m_callCaptions) {
         m_callCaptions = std::make_unique<CallCaptionController>(this);
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+        auto *recognizer = new AiCaptionRecognizer(
+            qobject_cast<lightning::ai::AiController *>(ai()),
+            [this] { return m_groupCall ? m_groupCall->roomId() : QString(); },
+            m_callCaptions.get());
+        m_callCaptions->setRecognizer(recognizer);
+#endif
+        const auto updateTap = [this] {
+            m_groupCall->setCaptionTap(
+                m_callCaptions->wantsAudio() ? m_callCaptions->sharedMixer() : nullptr,
+                m_callCaptions->streamId());
+        };
+        connect(m_callCaptions.get(), &CallCaptionController::stateChanged,
+                m_groupCall.get(), updateTap);
+        connect(m_callCaptions.get(), &CallCaptionController::announcementStreamReset,
+                m_groupCall.get(), updateTap);
         updateCallCaptionContext();
     }
     return m_callCaptions.get();
@@ -10425,6 +10503,10 @@ void AppController::onLoginSucceeded()
         !m_lastSessionUserId.isEmpty() && m_lastSessionUserId != uid;
     m_sessionAccountRoot.clear();
     m_lastSessionUserId = uid;
+#ifdef LIGHTNING_ENABLE_LOCAL_AI
+    if (m_ai)
+        m_ai->setAccount(m_appLock && m_appLock->locked() ? QString{} : uid);
+#endif
     m_sessionAccountRoot = accountRootFor(uid);
     adoptLegacyAccountFiles(uid, m_sessionAccountRoot);
     refreshTrayAccountLabel();
@@ -10479,6 +10561,8 @@ void AppController::onLoginSucceeded()
     m_bridgeLabels.openFor(
         matrix::app_data::bridgeLabelsFile(m_sessionAccountRoot));
     m_reminders->openFor(matrix::app_data::remindersFile(m_sessionAccountRoot));
+    m_messageExpiry->openFor(
+        uid, matrix::app_data::messageExpiryFile(m_sessionAccountRoot));
     m_followUps->openFor(matrix::app_data::followUpsFile(m_sessionAccountRoot));
     m_messageSearch->openSavedSearches(
         matrix::app_data::savedSearchesFile(m_sessionAccountRoot));
@@ -11532,6 +11616,7 @@ constexpr AccountFileFn kAccountFiles[] = {
     &matrix::app_data::scrollPositionsFile,
     &matrix::app_data::personalBackgroundsDir,
     &matrix::app_data::remindersFile,
+    &matrix::app_data::messageExpiryFile,
     &matrix::app_data::followUpsFile,
     &matrix::app_data::savedSearchesFile,
     &matrix::app_data::savedMessageMetaFile,
@@ -11564,6 +11649,7 @@ void AppController::removeSignedOutAccountFiles(const QString &userId)
 {
     m_gif->closeStarredStore(); // never delete a directory still "open"
     m_reminders->close();
+    m_messageExpiry->close();
     m_followUps->close();
     m_messageSearch->closeSavedSearches();
     m_savedMessages->closeMetaStore();
@@ -11584,14 +11670,28 @@ void AppController::removeSignedOutAccountFiles(const QString &userId)
             const QFileInfo info(target);
             const bool existed = info.exists() || info.isSymLink();
             bool removed = true;
-            if (path == &matrix::app_data::bridgeLabelsFile)
+            if (path == &matrix::app_data::bridgeLabelsFile) {
                 removed = BridgeLabelStore::removeStore(target);
-            else if (!existed)
+            } else if (path == &matrix::app_data::messageExpiryFile) {
+                // A scoped removal never recurses into this path.
+                switch (MessageExpiryStore::removeStore(root, target)) {
+                case StoreRemoval::Deleted:
+                    ++deleted;
+                    continue;
+                case StoreRemoval::Absent:
+                    continue;
+                case StoreRemoval::Refused:
+                case StoreRemoval::Failed:
+                    ++failed;
+                    continue;
+                }
+            } else if (!existed) {
                 continue;
-            else if (info.isDir() && !info.isSymLink())
+            } else if (info.isDir() && !info.isSymLink()) {
                 removed = QDir(target).removeRecursively();
-            else
+            } else {
                 removed = QFile::remove(target);
+            }
             if (!removed)
                 ++failed;
             else if (existed)
@@ -11666,6 +11766,24 @@ bool AppController::removeAccountLocalStateFiles(
     // so a failure from here on still names the store and keyring to finish.
     if (m_settings)
         m_settings->recordPendingSignOut(identity, keyringBackend, true);
+    const QString expiryFile =
+        matrix::app_data::messageExpiryFile(identity.accountRoot);
+    if (m_messageExpiry && m_messageExpiry->filePath() == expiryFile)
+        m_messageExpiry->close();
+    const StoreRemoval expiryOutcome =
+        MessageExpiryStore::removeStore(identity.accountRoot, expiryFile);
+    if (expiryOutcome == StoreRemoval::Refused
+        || expiryOutcome == StoreRemoval::Failed) {
+        qCWarning(lcApp) << "removing account remove-later store FAILED"
+                         << "slug=" << identity.slug
+                         << "outcome="
+                         << (expiryOutcome == StoreRemoval::Refused
+                                 ? "refused"
+                                 : "failed");
+        if (refused)
+            *refused = true;
+        return false;
+    }
     const auto removed = matrix::app_data::removeAccountRustState(identity);
     if (m_accountAvatars)
         m_accountAvatars->forget(identity.userId);

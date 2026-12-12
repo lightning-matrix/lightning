@@ -2301,6 +2301,19 @@ advice) by `rust/src/profilefields.rs` and `ProfileFieldsManager`
 - The room-list preview never shows a removed message: matrix-sdk's latest
   event skips them and the preview backfill does too.
 
+### Remove later (Labs)
+
+- Off by default. Enables a "Remove later…" action on this account's own sent
+  messages, and a "Scheduled removals" list in Settings › Labs.
+- Lightning asks the server to redact the selected events when this account is
+  signed in and online at the chosen time. If it is offline, the request waits
+  for the next connection; a scheduled job is cancelled before dispatch or
+  retried after a permanent failure.
+- People who already saw a message may keep copies. Downloaded files,
+  notifications already shown, exports and server backups are outside the
+  guarantee, and an unconfirmed server redaction is never shown as removed.
+  A "Save As" file is never deleted or rewritten by a scheduled removal.
+
 ### Media rows and the viewport band (2026-09-05)
 
 - An image row asks the media bridge for its picture only while it lies inside
@@ -4576,6 +4589,26 @@ passcode or preserving the local encryption identity.
   A source without a media key cannot start or redirect playback.
 - The UI contract does not establish engine accuracy, inference time or peak
   memory; those require the real-engine evidence on the authorized test host.
+
+### Local AI translation
+
+- Translation is manual and local. The result bar names the resolved source
+  and target languages, the device and the inaccuracy caveat only for a
+  completed result; it never reports a translation from an empty catalog or
+  a missing engine.
+- Source and target pickers offer only installed language pairs (direct, or
+  pivoting through English when both halves are installed) and rerun the job
+  in the same pane and thread view, so the originating pane keeps its source.
+  Changing the pair keeps the picker instance and its focus.
+- "Show original only" hides the translation text alone; the original
+  message, its media and its edit state are never changed or hidden. An
+  Arabic-script target (`ar`, `he`, `fa`, `ur`) lays the result out
+  right-to-left even when the translated text itself is Latin script.
+- Editing or replacing the source fails the result with `source_changed`
+  and withdraws that claim; redacting it removes the result. The default
+  target setting (`localAi/translation/target`) is device-local: the Labs
+  choice is "Interface language" or an installed target language, and with
+  no model installed the card says so instead of offering a choice.
 ### Reporting
 
 A report goes only to the administrators of the reporter's own homeserver

@@ -5793,6 +5793,73 @@ true,2147483,
         receiver.stop();
     }
 
+    void twentyCaptionTogglesLeaveTheBranchBaseline()
+    {
+        auto mixer = std::make_shared<CaptionAudioMixer>();
+        SfuMediaEngine sender;
+        SfuMediaEngine receiver;
+        sender.setTestSourceMode(true);
+        receiver.setTestSourceMode(true);
+        receiver.setCaptionMixer(mixer);
+        admitCaptionStream(receiver, *mixer);
+        QString failure;
+        wireLoopback(sender, receiver, this, &failure);
+        sender.start();
+        receiver.start();
+        sender.publishAudio(QStringLiteral("first"));
+        QTRY_VERIFY2_WITH_TIMEOUT(
+            receiver.receiveBinForTest(QStringLiteral("first")) != nullptr,
+            qPrintable(QStringLiteral("no track arrived; failure=%1")
+                           .arg(failure)),
+            45000);
+        QCOMPARE(captionBranchElements(
+                     receiver.receiveBinForTest(QStringLiteral("first"))),
+                 0);
+
+        for (int i = 0; i < 20; ++i) {
+            receiver.setCaptionTapEnabled(true);
+            QTest::qWait(10);
+            receiver.setCaptionTapEnabled(false);
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(
+            captionBranchElements(
+                receiver.receiveBinForTest(QStringLiteral("first"))),
+            0, 15000);
+        QTest::qWait(300);
+        QCOMPARE(captionBranchElements(
+                     receiver.receiveBinForTest(QStringLiteral("first"))),
+                 0);
+        QCOMPARE(mixer->trackCount(), 0);
+        QCOMPARE(mixer->pendingUs(), quint64(0));
+        const quint64 quiet = receiver.captionSamplesForTest();
+
+        GstElement *bin = receiver.receiveBinForTest(QStringLiteral("first"));
+        QVERIFY(bin);
+        GstElement *volume = elementWithPrefix(bin, "outvol_");
+        QVERIFY(volume);
+        GstPad *heard = gst_element_get_static_pad(volume, "src");
+        gst_object_unref(volume);
+        QVERIFY(heard);
+        static std::atomic<int> buffers{0};
+        buffers.store(0);
+        countBuffersAtPad(heard, &buffers);
+        gst_object_unref(heard);
+        QTest::qWait(200);
+        QVERIFY2(buffers.load() > 0, "playback stopped after the toggles");
+        QCOMPARE(receiver.captionSamplesForTest(), quiet);
+
+        receiver.setCaptionTapEnabled(true);
+        QTRY_COMPARE_WITH_TIMEOUT(
+            captionBranchElements(
+                receiver.receiveBinForTest(QStringLiteral("first"))),
+            3, 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(receiver.captionSamplesForTest() > quiet,
+                                 10000);
+        QVERIFY2(failure.isEmpty(), qPrintable(failure));
+        sender.stop();
+        receiver.stop();
+    }
+
     void captionConsentIsPerCallAndQueuedPcmIsRetired()
     {
         auto mixer = std::make_shared<CaptionAudioMixer>();
@@ -5928,6 +5995,8 @@ true,2147483,
 
         receiver.suspend();
         QVERIFY(receiver.captionTapEnabled());
+        QVERIFY2(receiver.captionStreamIdForTest() == kCaptionTestStream,
+                 "reconnect changed the recognition stream id");
         QCOMPARE(mixer->trackCount(), 0);
         QCOMPARE(mixer->pendingUs(), quint64(0));
 

@@ -967,6 +967,8 @@ public:
                        int timeoutClass = 0) override;
     quint64 fetchMxcThumbnail(const QString &mxc, int width, int height) override;
     void cancelMediaFetch(quint64 opId) override;
+    MediaEvictionReport evictEventMedia(const QString &roomId,
+                                        const QString &eventId) override;
     qint64 maxUploadSize() const override { return m_maxUploadSize; }
 
 Q_SIGNALS:
@@ -1396,7 +1398,8 @@ private:
     bool emitRedactionSignal(quint64 accountGeneration, const QString &roomId,
                              const QString &eventId);
     void clearRecentRedactions();
-    void handleEventDecrypted(const QJsonObject &event);
+    void handleEventDecrypted(const QJsonObject &event,
+                              quint64 accountGeneration);
     void emitDiffNotificationFacts(quint64 accountGeneration,
                                    const QString &roomId,
                                    const QString &threadRootId,
@@ -1555,6 +1558,7 @@ private:
     matrix::notification_producer::BoundedIdMap m_forwardedEditIds{512};
     matrix::notification_producer::BoundedIdMap m_undecryptableSeen{4096};
     matrix::notification_producer::BoundedIdMap m_fetchedUtds{4096};
+    matrix::notification_producer::BoundedIdMap m_redactedEvents{4096};
     matrix::notification_producer::BoundedIdMap m_highlightsNotified{1024};
     matrix::notification_producer::HighlightGapTracker m_highlightGaps;
     QTimer m_highlightGapTimer;

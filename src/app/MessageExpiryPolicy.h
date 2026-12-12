@@ -10,6 +10,7 @@ enum class ExpiryEligibility {
     AlreadyRedacted,
     UnsupportedBackend,
     UnknownPermission,
+    NotConfirmed,
 };
 
 // Own redactions normally need no power level; only an explicit refusal counts.
@@ -21,6 +22,7 @@ struct ExpiryCandidate {
     QString eventId;
     bool isStateEvent = false;
     bool isRedacted = false;
+    bool isLocalEcho = false;
     bool backendSupportsScheduledRedaction = false;
     OwnRedactionPermission canRedactOwn = OwnRedactionPermission::Unknown;
 };

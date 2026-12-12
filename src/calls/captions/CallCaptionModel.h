@@ -37,6 +37,7 @@ public:
 
     void append(const CaptionSegment &segment);
     void dropProvisional();
+    void removeProvisional(const CaptionStreamId &id, quint64 sequence);
     void clear();
     void expire();
 

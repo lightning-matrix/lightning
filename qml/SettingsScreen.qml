@@ -963,6 +963,11 @@ Item {
           keywords: QT_TR_NOOP("summarize summary messages local ai"),
           section: "labs", breadcrumb: qsTr("Labs · Local AI"),
           anchor: "localAiMasterSwitch" },
+        { title: qsTr("Remove messages later"),
+          keywords: QT_TR_NOOP("delete remove later expiry disappear schedule "
+                         + "own messages removal"),
+          section: "labs", breadcrumb: qsTr("Labs"),
+          anchor: "labsMessageExpirySwitch" },
         { title: qsTr("Game activity"),
           keywords: QT_TR_NOOP("playing game status steam presence activity"),
           section: "labs", breadcrumb: qsTr("Labs"),
@@ -12965,6 +12970,7 @@ Item {
                             Accessible.role: Accessible.StaticText
                             Accessible.name: text
                         }
+                        LabsMessageExpiryCard {}
                         SettingsCard {
                             ColumnLayout {
                                 width: parent.width

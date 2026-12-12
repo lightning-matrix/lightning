@@ -1687,6 +1687,7 @@ mod tests {
     const KEY_EVENT: [u8; 32] = [0x22; 32];
     const KEY_CRYPTO: [u8; 32] = [0x33; 32];
     const KEY_MEDIA: [u8; 32] = [0x44; 32];
+    const KEY_SEARCH: [u8; 32] = [0x55; 32];
     const MARKER: &[u8] = b"LIGHTNING-PLAINTEXT-MARKER-4f1c";
     const URI: &str = "mxc://example.org/MarkerMediaId";
 
