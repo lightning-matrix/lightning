@@ -117,6 +117,54 @@ Item {
                     + "dropped.").arg(root._label)
     }
 
+    property int repairRevision: 0
+
+    readonly property bool _repairOffered:
+        !root.local && root.identity.length > 0
+        && typeof app !== "undefined" && app && app.groupCall
+        && typeof app.groupCall.callKeyRepairState === "function"
+
+    readonly property string _repairState: {
+        var revision = root.repairRevision
+        if (!root._repairOffered)
+            return ""
+        return app.groupCall.callKeyRepairState(root.identity)
+    }
+    readonly property string _repairBlockReason: {
+        var revision = root.repairRevision
+        if (!root._repairOffered || root.mediaBlockReason !== "missing_key"
+                || typeof app.groupCall.callKeyRepairBlockReason !== "function")
+            return ""
+        return app.groupCall.callKeyRepairBlockReason(root.identity)
+    }
+    readonly property bool _repairCanRequest: {
+        var revision = root.repairRevision
+        if (!root._repairOffered || root.mediaBlockReason !== "missing_key")
+            return false
+        return app.groupCall.callKeyRepairCanRequest(root.identity)
+    }
+    readonly property string _repairStatusText: {
+        if (root._repairBlockReason === "focus")
+            return qsTr("Leave and rejoin the call to fix %1's audio").arg(root._label)
+        if (root._repairBlockReason === "limit")
+            return qsTr("No more call-audio repair attempts in this call")
+        if (root._repairState === "requested")
+            return qsTr("Requested a fresh call membership for %1; waiting "
+                        + "for their media to resume").arg(root._label)
+        if (root._repairState === "recovered")
+            return qsTr("%1's call audio recovered").arg(root._label)
+        if (root._repairState === "indeterminate")
+            return qsTr("The fresh membership request for %1 may not have "
+                        + "reached the server").arg(root._label)
+        if (root._repairState === "failed")
+            return qsTr("Couldn't request a fresh call key for %1").arg(root._label)
+        if (root.mediaBlockReason === "missing_key") {
+            if (root._repairBlockReason === "cooldown")
+                return qsTr("Wait a minute before trying to fix %1's audio again").arg(root._label)
+        }
+        return ""
+    }
+
     readonly property bool _volumeOffered:
         !root.local && root.identity.length > 0
         && typeof app !== "undefined" && app && app.groupCall
@@ -161,6 +209,8 @@ Item {
             parts.push(qsTr("Poor connection"))
         if (root.mediaBlockReason.length > 0)
             parts.push(root._mediaBlockWarning)
+        if (root._repairStatusText.length > 0)
+            parts.push(root._repairStatusText)
         return parts.join(", ")
     }
     Accessible.focusable: true
@@ -337,6 +387,48 @@ Item {
                 elide: Text.ElideRight
                 maximumLineCount: 1
                 horizontalAlignment: Text.AlignHCenter
+            }
+        }
+
+        Item {
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.rightMargin: root.compact ? 6 : 8
+            anchors.bottomMargin: root.compact ? 6 : 8
+            width: repairColumn.implicitWidth
+            height: repairColumn.implicitHeight
+            visible: (root.mediaBlockReason === "missing_key"
+                      && root._repairOffered)
+                     || root._repairState === "recovered"
+            ColumnLayout {
+                id: repairColumn
+                anchors.right: parent.right
+                spacing: 4
+
+                Label {
+                    objectName: "callTileRepairStatus"
+                    visible: root._repairStatusText.length > 0
+                    Layout.alignment: Qt.AlignRight
+                    Layout.maximumWidth: Math.max(60, root.width - 16)
+                    textFormat: Text.PlainText
+                    text: root._repairStatusText
+                    color: root._repairState === "recovered"
+                           ? AppTheme.success : AppTheme.stormText
+                    font.pixelSize: AppTheme.scaled(root.compact ? 10 : 11)
+                    wrapMode: Text.Wrap
+                    horizontalAlignment: Text.AlignRight
+                    maximumLineCount: 2
+                }
+                AppButton {
+                    objectName: "callTileRepairButton"
+                    visible: root.mediaBlockReason === "missing_key"
+                    Layout.alignment: Qt.AlignRight
+                    text: qsTr("Fix call audio")
+                    kind: "secondary"
+                    size: "sm"
+                    enabled: root._repairCanRequest
+                    onClicked: app.groupCall.requestCallKeyRepair(root.identity)
+                }
             }
         }
 
@@ -525,6 +617,13 @@ Item {
     }
 
     property bool _focusWithin: false
+    Connections {
+        target: root._repairOffered ? app.groupCall : null
+        enabled: root._repairOffered
+        function onCallKeyRepairChanged() {
+            root.repairRevision = root.repairRevision + 1
+        }
+    }
     Connections {
         target: root.Window.window
         enabled: root._volumeOffered

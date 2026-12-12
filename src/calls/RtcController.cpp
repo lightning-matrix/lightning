@@ -1141,6 +1141,24 @@ bool RtcController::usesLegacyFocusFor(const QString &roomId) const
     return false;
 }
 
+bool RtcController::legacyFocusAllowsFreshMembership(const QString &roomId) const
+{
+    if (!usesLegacyFocusFor(roomId))
+        return true;
+    const auto session = m_sessions.constFind(roomId);
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const auto &members = session->participants;
+    const auto isLive = [now](const RtcParticipant &member) {
+        return member.expiresAtMs == 0 || member.expiresAtMs > now;
+    };
+    const auto oldest = std::find_if(members.cbegin(), members.cend(), isLive);
+    return oldest != members.cend() && !oldest->ownDevice
+        && std::any_of(std::next(oldest), members.cend(),
+                       [&](const RtcParticipant &member) {
+                           return member.ownDevice && isLive(member);
+                       });
+}
+
 QStringList RtcController::subscriberFocusUrlsFor(const QString &roomId) const
 {
     QStringList urls;

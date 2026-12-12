@@ -119,11 +119,41 @@ public:
     { return m_codec; }
     Q_INVOKABLE QString unsupportedVideoReason(const QString &) const
     { return m_reason; }
+    Q_INVOKABLE QString callKeyRepairState(const QString &identity) const
+    { return repairStates.value(identity); }
+    Q_INVOKABLE QString callKeyRepairBlockReason(const QString &identity) const
+    { return repairBlocks.value(identity); }
+    Q_INVOKABLE bool callKeyRepairCanRequest(const QString &identity) const
+    { return repairCans.value(identity, false); }
+    Q_INVOKABLE bool requestCallKeyRepair(const QString &identity)
+    {
+        repairRequests.append(identity);
+        repairStates.insert(identity, QStringLiteral("requested"));
+        repairCans.insert(identity, false);
+        repairBlocks.insert(identity, QStringLiteral("pending"));
+        Q_EMIT callKeyRepairChanged();
+        return true;
+    }
+    QHash<QString, QString> repairStates;
+    QHash<QString, QString> repairBlocks;
+    QHash<QString, bool> repairCans;
+    QStringList repairRequests;
+    void setKeyRepair(const QString &identity, const QString &state,
+                      bool can, const QString &block)
+    {
+        repairStates.insert(identity, state);
+        repairCans.insert(identity, can);
+        repairBlocks.insert(identity, block);
+        ++m_revision;
+        Q_EMIT participantsRevisionChanged();
+        Q_EMIT callKeyRepairChanged();
+    }
 
 Q_SIGNALS:
     void activeChanged();
     void roomIdChanged();
     void participantsRevisionChanged();
+    void callKeyRepairChanged();
 
 private:
     bool m_active = false;
@@ -3144,7 +3174,7 @@ Item {
             Q_ARG(QString, QStringLiteral("PA_unknown")),
             Q_ARG(QString, QStringLiteral("no_key")),
             Q_ARG(quint64, 1), Q_ARG(QString, QString()),
-            Q_ARG(quint64, 1)));
+            Q_ARG(quint64, 1), Q_ARG(bool, false)));
         QVERIFY(!call->mediaEncrypted());
         int unidentified = -1;
         QVERIFY(QMetaObject::invokeMethod(
@@ -7388,6 +7418,136 @@ Item {
         QVERIFY2(trustBadge->property("tooltip").toString().contains(
                      QStringLiteral("isn't trusted")),
                  qPrintable(trustBadge->property("tooltip").toString()));
+    }
+
+    void onlyTheAffectedTileOffersCallAudioRepair()
+    {
+        StubApp stub;
+        stub.callStub()->setKeyRepair(QStringLiteral("alice-id"),
+                                      QStringLiteral(""), true, QString());
+        stub.callStub()->setKeyRepair(QStringLiteral("dave-id"),
+                                      QStringLiteral(""), false,
+                                      QStringLiteral("cooldown"));
+
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("app", &stub);
+        QQuickWindow window;
+        window.resize(640, 260);
+        QQmlComponent component(&engine);
+        component.setData(QByteArrayLiteral(R"(
+import QtQuick
+import MatrixClient
+Item {
+    width: 640
+    height: 260
+    CallParticipantTile {
+        objectName: "aliceTile"
+        width: 200; height: 140
+        identity: "alice-id"
+        displayName: "Alice"
+        mediaBlockReason: "missing_key"
+    }
+    CallParticipantTile {
+        objectName: "bobTile"
+        x: 210; width: 200; height: 140
+        identity: "bob-id"
+        displayName: "Bob"
+    }
+    CallParticipantTile {
+        objectName: "carolTile"
+        y: 150; width: 200; height: 140
+        identity: "carol-id"
+        displayName: "Carol"
+        mediaBlockReason: "device_trust_refused"
+    }
+    CallParticipantTile {
+        objectName: "daveTile"
+        x: 210; y: 150; width: 200; height: 140
+        identity: "dave-id"
+        displayName: "Dave"
+        mediaBlockReason: "missing_key"
+    }
+}
+)"), QUrl(QStringLiteral("qrc:/callkeyrepairtest.qml")));
+        QVERIFY2(component.errors().isEmpty(),
+                 qPrintable(component.errorString()));
+        std::unique_ptr<QObject> owner(component.create());
+        auto *outer = qobject_cast<QQuickItem *>(owner.get());
+        QVERIFY2(outer != nullptr, "the fixture must instantiate");
+        outer->setParentItem(window.contentItem());
+        window.show();
+        settle();
+
+        const auto tile = [&](const char *name) {
+            return outer->findChild<QQuickItem *>(QLatin1String(name));
+        };
+        const auto button = [&](QQuickItem *tileItem) {
+            return tileItem->findChild<QQuickItem *>(
+                QStringLiteral("callTileRepairButton"));
+        };
+        const auto status = [&](QQuickItem *tileItem) {
+            auto *label = tileItem->findChild<QQuickItem *>(
+                QStringLiteral("callTileRepairStatus"));
+            return label ? label->property("text").toString() : QString();
+        };
+        auto *aliceTile = tile("aliceTile");
+        auto *bobTile = tile("bobTile");
+        auto *carolTile = tile("carolTile");
+        auto *daveTile = tile("daveTile");
+        QVERIFY(aliceTile && bobTile && carolTile && daveTile);
+
+        auto *aliceButton = button(aliceTile);
+        QVERIFY2(aliceButton != nullptr,
+                 "the missing-key tile has no repair action");
+        QVERIFY(aliceButton->isVisible());
+        QVERIFY(aliceButton->property("enabled").toBool());
+        auto *bobButton = button(bobTile);
+        QVERIFY(bobButton == nullptr || !bobButton->property("visible").toBool());
+        auto *carolButton = button(carolTile);
+        QVERIFY2(carolButton == nullptr
+                     || !carolButton->property("visible").toBool(),
+                 "a trust-blocked tile offered call-audio repair instead of "
+                 "verification guidance");
+        auto *daveButton = button(daveTile);
+        QVERIFY(daveButton != nullptr && daveButton->isVisible());
+        QVERIFY2(!daveButton->property("enabled").toBool(),
+                 "the repair action ignored the controller's pacing");
+        QVERIFY2(status(daveTile).contains(QStringLiteral("minute")),
+                 qPrintable(status(daveTile)));
+
+        stub.callStub()->repairCans.insert(QStringLiteral("bob-id"), true);
+        bobTile->setProperty("mediaBlockReason", QStringLiteral("missing_key"));
+        QTRY_VERIFY(button(bobTile) && button(bobTile)->isVisible());
+        QVERIFY(button(bobTile)->isEnabled());
+
+        QVERIFY(QMetaObject::invokeMethod(aliceButton, "clicked"));
+        settle();
+        QCOMPARE(stub.callStub()->repairRequests,
+                 QStringList{QStringLiteral("alice-id")});
+        QVERIFY2(!aliceButton->property("enabled").toBool(),
+                 "the repair action stayed enabled while a repair is pending");
+        QVERIFY2(status(aliceTile).contains(
+                     QStringLiteral("fresh call membership")),
+                 qPrintable(status(aliceTile)));
+
+        stub.callStub()->setKeyRepair(QStringLiteral("alice-id"),
+                                      QStringLiteral("recovered"), false,
+                                      QStringLiteral("pending"));
+        aliceTile->setProperty("mediaBlockReason", QStringLiteral(""));
+        settle();
+        QVERIFY2(status(aliceTile).contains(QStringLiteral("recovered")),
+                 qPrintable(status(aliceTile)));
+        QVERIFY(!aliceButton->property("visible").toBool());
+
+        stub.callStub()->setKeyRepair(QStringLiteral("alice-id"),
+                                      QStringLiteral("requested"), false,
+                                      QStringLiteral("limit"));
+        aliceTile->setProperty("mediaBlockReason",
+                               QStringLiteral("missing_key"));
+        settle();
+        QVERIFY2(status(aliceTile).contains(
+                     QStringLiteral("No more call-audio repair attempts")),
+                 qPrintable(status(aliceTile)));
     }
 
     void theSdkTrustRefusalReachesOnlyTheAffectedTile()

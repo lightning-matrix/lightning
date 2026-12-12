@@ -160,6 +160,8 @@ public:
 
     struct CallHealthPeer {
         QString displayName;
+        QString identity;
+        bool repairCanRequest = false;
         QString connectionQuality;
         bool micKnown = false;
         bool micMuted = false;
@@ -315,6 +317,13 @@ public:
     /// One of missing_key, authentication_failure, device_trust_refused or
     /// unknown; empty when the participant's current stream is not blocked.
     Q_INVOKABLE QString mediaBlockReasonFor(const QString &identity) const;
+    /// Explicit fresh-membership repair for one peer's missing call key.
+    Q_INVOKABLE bool requestCallKeyRepair(const QString &identity);
+    /// "", requested, recovered, failed or indeterminate for this peer.
+    Q_INVOKABLE QString callKeyRepairState(const QString &identity) const;
+    Q_INVOKABLE bool callKeyRepairCanRequest(const QString &identity) const;
+    /// "", pending, cooldown, limit, focus or unavailable.
+    Q_INVOKABLE QString callKeyRepairBlockReason(const QString &identity) const;
     /// Blocked streams that could not be attributed to a current participant.
     Q_INVOKABLE int unidentifiedMediaBlockCount() const;
     Q_INVOKABLE QString unidentifiedMediaBlockReason() const;
@@ -511,6 +520,10 @@ public:
     }
     void setCallStateForTest(State state);
     void setMembershipForTest(const QString &roomId, const QString &delayId);
+    int keyRepairAttemptsForTest() const { return m_keyRepairAttempts; }
+    bool keyRepairPendingForTest() const { return m_keyRepair.opId != 0; }
+    void advanceKeyRepairClockForTest(qint64 ms)
+    { m_keyRepairClockOffsetForTest += ms; }
     void setRetractionOwedForMsForTest(qint64 ms) { m_retractOwedForMs = ms; }
     void setRetractionAnswerTimeoutMsForTest(int ms)
     {
@@ -720,6 +733,7 @@ Q_SIGNALS:
     void screenShareSourcesAvailable();
     void sourceQuiesced();
     void callFailed(const QString &message);
+    void callKeyRepairChanged();
 
 private Q_SLOTS:
     void onHandResult(quint64 opId, bool ok, bool raised,
@@ -739,6 +753,10 @@ private Q_SLOTS:
     void onMembershipPublished(quint64 opId, bool ok, const QString &category,
                                const QString &eventId, const QString &delayId,
                                const QString &delayedCategory);
+    void onMembershipPublishOutcome(quint64 opId, quint64 lifecycle, bool ok,
+                                    bool indeterminate,
+                                    const QString &category);
+    void onKeyRepairTimeout();
     void onSfuState(const QString &state, const QString &category);
     void onSfuConnectionEvent(const QVariantMap &event);
     void updateSubscriberParticipants(int id, const QVariantList &rows,
@@ -756,7 +774,8 @@ private Q_SLOTS:
                                          const QString &reason,
                                          quint64 generation,
                                          const QString &trackId,
-                                         quint64 probeId);
+                                         quint64 probeId,
+                                         bool authenticatedFrame);
     void setMediaBlockGenerationForTest(quint64 generation);
     void setSfuGenerationForTest(quint64 generation);
     void setMediaProbeSequenceForTest(quint64 sequence);
@@ -875,6 +894,23 @@ private:
     void clearOwedRetraction();
     void supersedeOwedRetractionFor(const QString &roomId);
     void republishMembership();
+    enum class KeyRepairStatus { None, Requested, Recovered, Failed, Indeterminate };
+    struct KeyRepair {
+        QString identity;
+        quint64 generation = 0;
+        quint64 opId = 0;
+        KeyRepairStatus state = KeyRepairStatus::None;
+        bool indeterminate = false;
+    };
+    static constexpr qint64 kKeyRepairCooldownMs = 60000;
+    static constexpr int kKeyRepairMaxAttempts = 3;
+    static constexpr int kKeyRepairTimeoutMs = 30000;
+    qint64 keyRepairNowMs() const;
+    bool keyRepairWouldMoveFocus() const;
+    void consumeKeyRepairAttempt();
+    void noteKeyRepairMediaResumed(const QString &identity);
+    void dropKeyRepairForIdentity(const QString &identity);
+    void resetKeyRepair();
     void publishTracks();
     void applyAudioState();
     QString streamIdForIdentity(const QString &identity) const;
@@ -1164,7 +1200,7 @@ private:
     QHash<QString, QString> m_streamOwners;
     void applyRemoteMediaBlock(const QString &streamId, const QString &trackId,
                                const QString &reason, quint64 generation,
-                               quint64 probeId);
+                               quint64 probeId, bool authenticatedFrame);
     bool mediaBlockGenerationIsCurrent(quint64 generation) const;
     void reconcileBlockedMediaStreams();
     void noteParticipantStreamOwners();
@@ -1230,6 +1266,14 @@ private:
     qint64 m_membershipAcceptedMs = 0;
     bool m_membershipLongExpiryUnguarded = false;
     qint64 m_lastPublishMs = 0;
+    KeyRepair m_keyRepair;
+    quint64 m_keyRepairStaleOp = 0;
+    int m_keyRepairAttempts = 0;
+    qint64 m_keyRepairLastAttemptMs = -1;
+    QElapsedTimer m_keyRepairClock;
+    QTimer m_keyRepairTimeoutTimer;
+    QTimer m_keyRepairCooldownTimer;
+    qint64 m_keyRepairClockOffsetForTest = 0;
 
     QVariantList m_participants;
     QHash<QString, bool> m_speaking;
