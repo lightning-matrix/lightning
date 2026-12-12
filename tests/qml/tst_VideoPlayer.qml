@@ -798,6 +798,21 @@ TestCase {
         verify(!findChild(card, "videoFailedDownloadButton").visible,
                "a policy refusal offered the refused bytes as a download")
     }
+    function test_aBridgeFormatFailureReadsAsFormatAndOffersDownload() {
+        bridge.holdFetch = true
+        var card = createTemporaryObject(cardComponent, test,
+                                         { width: 480, height: 270, y: 300,
+                                           canSave: true })
+        bridge.mediaFetchFailed("full:$video", "format")
+        compare(card.fetchState, "failed")
+        compare(card.failureReason, "format")
+        verify(failureText(card).indexOf("format") >= 0, failureText(card))
+        verify(failureText(card).indexOf("decoded") >= 0, failureText(card))
+        verify(!findChild(card, "videoRetryButton").visible,
+               "an undecodable container offered a Retry that cannot help")
+        verify(findChild(card, "videoFailedDownloadButton").visible,
+               "an undecodable container offered no Download")
+    }
     function test_aLocalResourceErrorSaysWhyAndKeepsRetry() {
         bridge.holdFetch = true
         var card = createTemporaryObject(cardComponent, test,
@@ -818,6 +833,7 @@ TestCase {
                                            canSave: true })
         playerOf(card).errorOccurred(MediaPlayer.FormatError, "bad container")
         compare(card.fetchState, "failed")
+        compare(card.failureReason, "format")
         verify(failureText(card).indexOf("decoded") >= 0, failureText(card))
         verify(failureText(card).indexOf("format") >= 0, failureText(card))
         verify(!findChild(card, "videoRetryButton").visible,

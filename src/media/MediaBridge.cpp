@@ -1909,9 +1909,17 @@ void MediaBridge::onMediaReady(quint64 opId, const QString &mediaKey, int kind,
             m_playableWanted.remove(request.cacheKey);
             m_prefetchWanted.remove(request.cacheKey);
             m_posterWanted.remove(request.cacheKey);
-            if (playableWanted)
-                Q_EMIT mediaFetchFailed(request.cacheKey,
-                                        QStringLiteral("rejected"));
+            if (playableWanted) {
+                const QString category =
+                    playableExtensionFor(bytes, mimetype).isEmpty()
+                        ? QStringLiteral("format")
+                    : bytes.size() > m_playableMaxBytes
+                        ? QStringLiteral("too_large")
+                        : QStringLiteral("rejected");
+                if (category != QLatin1String("rejected"))
+                    markFailed(request, category);
+                Q_EMIT mediaFetchFailed(request.cacheKey, category);
+            }
         }
     }
     Q_EMIT mediaCached(request.cacheKey);
