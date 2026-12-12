@@ -1375,8 +1375,9 @@ impl TimelineRegistry {
             }
         }
         if let Ok(mut marks) = self.encrypted_room_media.lock() {
-            marks.keys.retain(|key| !owned(key));
-            marks.unpinned.retain(|key| !owned(key));
+            marks.pending.retain(|key, _| !owned(key));
+            marks.private.retain(|key| !owned(key));
+            marks.public.retain(|key| !owned(key));
         }
         (keys, retry)
     }
