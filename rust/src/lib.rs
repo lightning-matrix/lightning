@@ -2715,6 +2715,20 @@ fn recovery_state_name(
     }
 }
 
+fn recovery_reconciliation_name(
+    state: recovery::RecoveryReconciliation,
+) -> &'static str {
+    use recovery::RecoveryReconciliation;
+    match state {
+        RecoveryReconciliation::Unknown => "unknown",
+        RecoveryReconciliation::NoChange => "no_change",
+        RecoveryReconciliation::ReconcileRequired => "reconcile_required",
+        RecoveryReconciliation::KeyNotAcknowledged => "key_not_acknowledged",
+        RecoveryReconciliation::Reconciled => "reconciled",
+        RecoveryReconciliation::RecoveryPartlyApplied => "recovery_partly_applied",
+    }
+}
+
 fn backup_state_name(state: matrix_sdk::encryption::backups::BackupState) -> &'static str {
     use matrix_sdk::encryption::backups::BackupState;
     match state {
@@ -6693,6 +6707,8 @@ pub unsafe extern "C" fn mx_rust_query_crypto_health(ptr: *mut c_void) -> *mut c
         };
         let events = Arc::clone(&bridge.events);
         let lifecycle = bridge.timelines.lifecycle();
+        let timelines = Arc::clone(&bridge.timelines);
+        let store_path = bridge.store_path.clone();
         let uia_slot = Arc::clone(&bridge.uia_pending);
         bridge.spawn_room_action(async move {
             use matrix_sdk::encryption::{backups::BackupState, recovery::RecoveryState};
@@ -6797,6 +6813,10 @@ pub unsafe extern "C" fn mx_rust_query_crypto_health(ptr: *mut c_void) -> *mut c
                 .is_enabled()
                 .await
                 .unwrap_or(false);
+            let health = recovery::recovery_health(&store_path, &client, lifecycle).await;
+            if !timelines.lifecycle_current(lifecycle) {
+                return;
+            }
 
             enqueue(&events, json!({
                 "type": "crypto_health",
@@ -6812,6 +6832,14 @@ pub unsafe extern "C" fn mx_rust_query_crypto_health(ptr: *mut c_void) -> *mut c
                 "backup_state": backup_state,
                 "recovery_state": recovery_state,
                 "secret_storage_enabled": secret_storage_enabled,
+                "recovery_reconciliation":
+                    recovery_reconciliation_name(health.reconciliation),
+                "recovery_facts_known": health.facts_known,
+                "recovery_key_known": health.key_known,
+                "recovery_backup_exists_known": health.backup_exists_known,
+                "recovery_backup_enabled_known": health.backup_enabled_known,
+                "recovery_own_cross_signed_known": health.own_cross_signed_known,
+                "key_acknowledged": health.key_acknowledged,
             }));
         });
         Ok(String::new())
@@ -18182,6 +18210,13 @@ async fn carry_previews_across_ignore_change(
                 let decision = previewbackfill::across_ignore_change(
                     changed, snapshot.as_ref(), kept.as_ref(), linked,
                 );
+                let decision = if !changed.is_empty()
+                    && previewbackfill::unproven_preview(&decision, snapshot.as_ref())
+                {
+                    AcrossIgnore::Refresh
+                } else {
+                    decision
+                };
                 let place = previewbackfill::place_only(snapshot.as_ref(), kept.as_ref());
                 (room.room_id().to_owned(), decision, place)
             }
@@ -36186,8 +36221,10 @@ mod sync_payload_tests {
 
 #[cfg(test)]
 mod ignore_preview_wiring_tests {
-    use super::{room_payload, spawn_preview_looks};
-    use crate::previewbackfill::{remembered, set_ignored, Backfill, Remembered, RunGuard};
+    use super::{carry_previews_across_ignore_change, room_payload, spawn_preview_looks};
+    use crate::previewbackfill::{
+        remembered, set_ignored, Backfill, IgnoreTouched, Remembered, RunGuard,
+    };
     use matrix_sdk::ruma::{owned_device_id, room_id, OwnedRoomId, OwnedUserId};
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
 
@@ -36253,6 +36290,76 @@ mod ignore_preview_wiring_tests {
         assert_eq!(tasks.len(), 2, "the scan adds the blank room");
         assert!(!backfill.is_eligible(&blank, backfill.now_ms()));
         tasks.abort_all();
+        drop(run);
+    }
+
+    #[tokio::test]
+    async fn an_ignore_change_refreshes_a_blank_room_with_no_proven_preview() {
+        let server = MatrixMockServer::new().await;
+        let client = client_as(&server, "@carry-blank:localhost").await;
+        let room = server.sync_joined_room(&client, room_id!("!carry-blank:localhost")).await;
+        let run = RunGuard::new(client.user_id().unwrap().to_owned());
+
+        let carried = carry_previews_across_ignore_change(
+            &client,
+            &run,
+            &mut Backfill::default(),
+            &mut IgnoreTouched::default(),
+            &["@bob:localhost".to_string()],
+        )
+        .await;
+        assert!(
+            carried.1.iter().any(|id| id == room.room_id().as_str()),
+            "a room nothing proves must be refreshed: {carried:?}"
+        );
+        drop(run);
+    }
+
+    #[tokio::test]
+    async fn an_ignore_change_refreshes_a_room_with_only_a_remembered_message() {
+        let server = MatrixMockServer::new().await;
+        let client = client_as(&server, "@carry-remembered:localhost").await;
+        let room =
+            server.sync_joined_room(&client, room_id!("!carry-remembered:localhost")).await;
+        let own = client.user_id().unwrap().to_owned();
+        let run = RunGuard::new(own.clone());
+        let carol: OwnedUserId = "@carol:localhost".try_into().unwrap();
+        run.remember(
+            room.room_id(),
+            Remembered::Message("carol's text".into(), 50, Some(carol)),
+        );
+
+        let carried = carry_previews_across_ignore_change(
+            &client,
+            &run,
+            &mut Backfill::default(),
+            &mut IgnoreTouched::default(),
+            &["@bob:localhost".to_string()],
+        )
+        .await;
+        assert!(
+            carried.1.iter().any(|id| id == room.room_id().as_str()),
+            "a remembered author does not prove the shown line: {carried:?}"
+        );
+        drop(run);
+    }
+
+    #[tokio::test]
+    async fn an_empty_ignore_delta_refreshes_nothing() {
+        let server = MatrixMockServer::new().await;
+        let client = client_as(&server, "@carry-empty:localhost").await;
+        let _room = server.sync_joined_room(&client, room_id!("!carry-empty:localhost")).await;
+        let run = RunGuard::new(client.user_id().unwrap().to_owned());
+
+        let carried = carry_previews_across_ignore_change(
+            &client,
+            &run,
+            &mut Backfill::default(),
+            &mut IgnoreTouched::default(),
+            &[],
+        )
+        .await;
+        assert!(carried.1.is_empty(), "no change, no refresh: {carried:?}");
         drop(run);
     }
 }

@@ -410,6 +410,205 @@ private slots:
 #endif
     }
 
+    void aPreviewOnlyEventFromAnIgnoredSenderDoesNotRefillThePreview()
+    {
+#ifndef ENABLE_RUST_SDK_BACKEND
+        QSKIP("needs the Rust backend");
+#else
+        Appended sink;
+        SettingsManager settings;
+        RustSdkMatrixClient client(&settings);
+        watch(client, sink);
+        const QString room = QStringLiteral("!r:example.org");
+        QJsonObject listed;
+        listed.insert(QStringLiteral("id"), room);
+        listed.insert(QStringLiteral("name"), QStringLiteral("r"));
+        listed.insert(QStringLiteral("last_message_preview"), QStringLiteral("from bob"));
+        listed.insert(QStringLiteral("last_activity_ms"), 1700000000000.0);
+        QJsonObject snapshot;
+        snapshot.insert(QStringLiteral("type"), QStringLiteral("room_snapshot"));
+        snapshot.insert(QStringLiteral("rooms"), QJsonArray{ listed });
+        client.handleRustEventForTest(snapshot);
+
+        QJsonObject changed;
+        changed.insert(QStringLiteral("type"), QStringLiteral("ignored_users_changed"));
+        changed.insert(QStringLiteral("users"), QJsonArray{ QStringLiteral("@bob:example.org") });
+        changed.insert(QStringLiteral("previews_refreshed_rooms"), QJsonArray{ room });
+        client.handleRustEventForTest(changed);
+        QVERIFY(client.roomInfo(room).lastMessagePreview.isEmpty());
+
+        client.m_timelineTrackers[room].request(room);
+        QJsonObject fromBob = syncedMessage(QStringLiteral("text"),
+                                            QStringLiteral("bob again"), QString(),
+                                            QStringLiteral("$bob-ignored"));
+        QJsonObject bobEvent = fromBob.value(QStringLiteral("event")).toObject();
+        bobEvent.insert(QStringLiteral("sender"), QStringLiteral("@bob:example.org"));
+        fromBob.insert(QStringLiteral("event"), bobEvent);
+        client.handleRustEventForTest(fromBob);
+        QVERIFY2(sink.rows.isEmpty(), "the event took the mirror path, not PreviewOnly");
+        QVERIFY2(client.roomInfo(room).lastMessagePreview.isEmpty(),
+                 "an ignored sender refilled the preview on the PreviewOnly path");
+
+        client.handleRustEventForTest(syncedMessage(QStringLiteral("text"),
+                                                    QStringLiteral("from alice"), QString(),
+                                                    QStringLiteral("$alice-preview")));
+        QVERIFY(sink.rows.isEmpty());
+        QCOMPARE(client.roomInfo(room).lastMessagePreview, QStringLiteral("from alice"));
+#endif
+    }
+
+    void aMirrorEventFromAnIgnoredSenderDoesNotRefillThePreview()
+    {
+#ifndef ENABLE_RUST_SDK_BACKEND
+        QSKIP("needs the Rust backend");
+#else
+        Appended sink;
+        SettingsManager settings;
+        RustSdkMatrixClient client(&settings);
+        watch(client, sink);
+        const QString room = QStringLiteral("!r:example.org");
+        QJsonObject listed;
+        listed.insert(QStringLiteral("id"), room);
+        listed.insert(QStringLiteral("name"), QStringLiteral("r"));
+        listed.insert(QStringLiteral("last_message_preview"), QStringLiteral("from bob"));
+        listed.insert(QStringLiteral("last_activity_ms"), 1700000000000.0);
+        QJsonObject snapshot;
+        snapshot.insert(QStringLiteral("type"), QStringLiteral("room_snapshot"));
+        snapshot.insert(QStringLiteral("rooms"), QJsonArray{ listed });
+        client.handleRustEventForTest(snapshot);
+
+        QJsonObject changed;
+        changed.insert(QStringLiteral("type"), QStringLiteral("ignored_users_changed"));
+        changed.insert(QStringLiteral("users"), QJsonArray{ QStringLiteral("@bob:example.org") });
+        changed.insert(QStringLiteral("previews_refreshed_rooms"), QJsonArray{ room });
+        client.handleRustEventForTest(changed);
+        QVERIFY(client.roomInfo(room).lastMessagePreview.isEmpty());
+
+        QJsonObject fromBob = syncedMessage(QStringLiteral("text"),
+                                            QStringLiteral("bob again"), QString(),
+                                            QStringLiteral("$bob-mirror"));
+        QJsonObject bobEvent = fromBob.value(QStringLiteral("event")).toObject();
+        bobEvent.insert(QStringLiteral("sender"), QStringLiteral("@bob:example.org"));
+        fromBob.insert(QStringLiteral("event"), bobEvent);
+        client.handleRustEventForTest(fromBob);
+        QCOMPARE(sink.rows.size(), 1);
+        QVERIFY2(client.roomInfo(room).lastMessagePreview.isEmpty(),
+                 "an ignored sender refilled the preview on the mirror path");
+
+        client.handleRustEventForTest(syncedMessage(QStringLiteral("text"),
+                                                    QStringLiteral("from alice"), QString(),
+                                                    QStringLiteral("$alice-mirror")));
+        QCOMPARE(client.roomInfo(room).lastMessagePreview, QStringLiteral("from alice"));
+#endif
+    }
+
+    void aFetchedEventFromAnIgnoredSenderDoesNotRefillThePreview()
+    {
+#ifndef ENABLE_RUST_SDK_BACKEND
+        QSKIP("needs the Rust backend");
+#else
+        Appended sink;
+        SettingsManager settings;
+        RustSdkMatrixClient client(&settings);
+        watch(client, sink);
+        const QString room = QStringLiteral("!r:example.org");
+        QJsonObject listed;
+        listed.insert(QStringLiteral("id"), room);
+        listed.insert(QStringLiteral("name"), QStringLiteral("r"));
+        listed.insert(QStringLiteral("last_message_preview"), QStringLiteral("from bob"));
+        listed.insert(QStringLiteral("last_activity_ms"), 1700000000000.0);
+        QJsonObject snapshot;
+        snapshot.insert(QStringLiteral("type"), QStringLiteral("room_snapshot"));
+        snapshot.insert(QStringLiteral("rooms"), QJsonArray{ listed });
+        client.handleRustEventForTest(snapshot);
+
+        QJsonObject changed;
+        changed.insert(QStringLiteral("type"), QStringLiteral("ignored_users_changed"));
+        changed.insert(QStringLiteral("users"), QJsonArray{ QStringLiteral("@bob:example.org") });
+        changed.insert(QStringLiteral("previews_refreshed_rooms"), QJsonArray{ room });
+        client.handleRustEventForTest(changed);
+        QVERIFY(client.roomInfo(room).lastMessagePreview.isEmpty());
+
+        const auto fetchedFrom = [&client](const QString &sender, const QString &body,
+                                           const QString &eventId, double timestampMs) {
+            QJsonObject out = syncedMessage(QStringLiteral("text"), body, QString(), eventId);
+            QJsonObject event = out.value(QStringLiteral("event")).toObject();
+            event.insert(QStringLiteral("sender"), sender);
+            event.insert(QStringLiteral("fetched"), true);
+            event.insert(QStringLiteral("timestamp_ms"), timestampMs);
+            out.insert(QStringLiteral("event"), event);
+            client.handleRustEventForTest(out);
+        };
+        fetchedFrom(QStringLiteral("@bob:example.org"), QStringLiteral("bob fetched"),
+                    QStringLiteral("$bob-fetched"), 1700000060000.0);
+        QVERIFY2(client.roomInfo(room).lastMessagePreview.isEmpty(),
+                 "an ignored sender refilled the preview on the fetched path");
+        QCOMPARE(client.roomInfo(room).lastActivity,
+                 QDateTime::fromMSecsSinceEpoch(1700000060000, QTimeZone::UTC));
+
+        fetchedFrom(QStringLiteral("@a:example.org"), QStringLiteral("alice fetched"),
+                    QStringLiteral("$alice-fetched"), 1700000120000.0);
+        QCOMPARE(client.roomInfo(room).lastMessagePreview, QStringLiteral("alice fetched"));
+#endif
+    }
+
+    void anIgnoredUsersListSeedsThePreviewGuard()
+    {
+#ifndef ENABLE_RUST_SDK_BACKEND
+        QSKIP("needs the Rust backend");
+#else
+        Appended sink;
+        SettingsManager settings;
+        RustSdkMatrixClient client(&settings);
+        watch(client, sink);
+        const QString room = QStringLiteral("!r:example.org");
+        QJsonObject listed;
+        listed.insert(QStringLiteral("id"), room);
+        listed.insert(QStringLiteral("name"), QStringLiteral("r"));
+        listed.insert(QStringLiteral("last_activity_ms"), 1700000000000.0);
+        QJsonObject snapshot;
+        snapshot.insert(QStringLiteral("type"), QStringLiteral("room_snapshot"));
+        snapshot.insert(QStringLiteral("rooms"), QJsonArray{ listed });
+        client.handleRustEventForTest(snapshot);
+        QVERIFY(client.roomInfo(room).lastMessagePreview.isEmpty());
+
+        const auto listEvent = [&client](bool ok, const QJsonArray &users) {
+            QJsonObject listedUsers;
+            listedUsers.insert(QStringLiteral("type"), QStringLiteral("ignored_users_list"));
+            listedUsers.insert(QStringLiteral("ok"), ok);
+            listedUsers.insert(QStringLiteral("users"), users);
+            client.handleRustEventForTest(listedUsers);
+        };
+        listEvent(true, QJsonArray{ QStringLiteral("@bob:example.org") });
+
+        client.m_timelineTrackers[room].request(room);
+        const auto previewOnlyFrom = [&client](const QString &sender,
+                                               const QString &body,
+                                               const QString &eventId) {
+            QJsonObject out = syncedMessage(QStringLiteral("text"), body, QString(), eventId);
+            QJsonObject event = out.value(QStringLiteral("event")).toObject();
+            event.insert(QStringLiteral("sender"), sender);
+            out.insert(QStringLiteral("event"), event);
+            client.handleRustEventForTest(out);
+        };
+        previewOnlyFrom(QStringLiteral("@bob:example.org"), QStringLiteral("bob again"),
+                        QStringLiteral("$bob-listed"));
+        QVERIFY2(client.roomInfo(room).lastMessagePreview.isEmpty(),
+                 "a list-seeded ignored sender refilled the preview");
+
+        previewOnlyFrom(QStringLiteral("@a:example.org"), QStringLiteral("from alice"),
+                        QStringLiteral("$alice-listed"));
+        QCOMPARE(client.roomInfo(room).lastMessagePreview, QStringLiteral("from alice"));
+
+        listEvent(false, QJsonArray());
+        previewOnlyFrom(QStringLiteral("@bob:example.org"), QStringLiteral("bob again"),
+                        QStringLiteral("$bob-after-failed-list"));
+        QVERIFY2(client.roomInfo(room).lastMessagePreview
+                     == QStringLiteral("from alice"),
+                 "a failed list answer changed the ignored-sender guard");
+#endif
+    }
+
     void aRedeliveredEditIsForwardedOnce()
     {
 #ifndef ENABLE_RUST_SDK_BACKEND

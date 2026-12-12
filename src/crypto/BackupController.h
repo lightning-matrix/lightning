@@ -44,7 +44,7 @@ public:
     bool wrongPassword() const { return m_wrongPassword; }
     QString approvalUrl() const { return m_approvalUrl; }
     bool cancelling() const { return m_cancelling; }
-    QString notice() const { return m_notice; }
+    QString notice() const;
     QString recoveryKey() const { return m_recoveryKey; }
     QString backupState() const { return m_backupState; }
     QString uploadState() const { return m_uploadState; }
@@ -88,6 +88,8 @@ private:
     void setSetupInterrupted(bool interrupted);
     void requestCancel(const QString &reason);
     QString failureText(const QString &category) const;
+    QString reconciliationText(const QString &category) const;
+    void showReconciliation(const QString &category);
     MatrixClient *m_client = nullptr;
     quint64 m_op = 0;
     QString m_lastAction;
@@ -102,8 +104,9 @@ private:
     QString m_recoveryKey;
     bool m_setupInterrupted = false;
     QString m_recoveryKeyId;
-    bool m_setupInterruptedPending = false;
-    void showSetupInterrupted();
+    QString m_reconciliation;
+    QString m_pendingReconciliation;
+    bool m_reconciliationInNotice = false;
     QString m_backupState;
     QString m_uploadState;
     qint64 m_backedUp = 0;

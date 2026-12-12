@@ -124,6 +124,40 @@ private:
         }
     };
 
+    struct PreviewShown {
+        SettingsManager settings;
+        RustSdkMatrixClient client{ &settings };
+        SpaceManager spaces;
+        RoomListModel model;
+
+        PreviewShown(const QStringList &previews)
+        {
+            QJsonArray list;
+            for (int i = 0; i < previews.size(); ++i) {
+                QJsonObject room = activeRoom(i, kNewestMs - i * 60000LL);
+                room.insert(QStringLiteral("last_message_preview"), previews.at(i));
+                list.append(room);
+            }
+            client.drainEventsForTest(
+                { wire({ { QStringLiteral("type"), QStringLiteral("room_list_reset") },
+                         { QStringLiteral("rooms"), list } }) });
+            spaces.setClient(&client);
+            model.setSpaceManager(&spaces);
+            model.setClient(&client);
+        }
+
+        QString previewOf(int i) const
+        {
+            for (int row = 0; row < model.rowCount(); ++row) {
+                if (model.data(model.index(row), RoomListModel::RoomIdRole).toString()
+                    == roomId(i))
+                    return model.data(model.index(row),
+                                      RoomListModel::LastMessagePreviewRole).toString();
+            }
+            return QStringLiteral("<absent>");
+        }
+    };
+
     // The SDK's sorter reports a room that moved to the top as these two diffs.
     static QList<QByteArray> newMessage(int rooms, int at, bool burst)
     {
@@ -372,6 +406,49 @@ private Q_SLOTS:
 
         client.drainEventsForTest({ set(0, QStringLiteral("quiet")) });
         QVERIFY(!client.m_backlogPollPending);
+    }
+
+    void anIgnoredSendersGroupPreviewIsBlankWithNoFallback()
+    {
+        PreviewShown shown({ QStringLiteral("from bob"), QStringLiteral("from carol") });
+
+        QCOMPARE(shown.previewOf(0), QStringLiteral("from bob"));
+        QCOMPARE(shown.previewOf(1), QStringLiteral("from carol"));
+
+        shown.client.drainEventsForTest(
+            { wire({ { QStringLiteral("type"), QStringLiteral("ignored_users_changed") },
+                     { QStringLiteral("users"), QJsonArray{ QStringLiteral("@bob:example.org") } },
+                     { QStringLiteral("previews_refreshed_rooms"), QJsonArray{ roomId(0) } } }) });
+        QTRY_COMPARE_WITH_TIMEOUT(shown.previewOf(0), QString(), 2000);
+        QCOMPARE(shown.previewOf(1), QStringLiteral("from carol"));
+    }
+
+    void anUnignoreRestoresTheGroupPreviewTheBackfillRefills()
+    {
+        PreviewShown shown({ QStringLiteral("from bob") });
+
+        const auto ignoreChange = [&shown](const QString &user, const QString &preview)
+        {
+            QJsonObject backfill;
+            backfill.insert(QStringLiteral("type"), QStringLiteral("room_preview_backfill"));
+            backfill.insert(QStringLiteral("room_id"), roomId(0));
+            backfill.insert(QStringLiteral("preview"), preview);
+            backfill.insert(QStringLiteral("last_activity_ms"), double(kNewestMs));
+            shown.client.drainEventsForTest({
+                wire({ { QStringLiteral("type"), QStringLiteral("ignored_users_changed") },
+                       { QStringLiteral("users"),
+                         user.isEmpty() ? QJsonArray() : QJsonArray{ user } },
+                       { QStringLiteral("previews_refreshed_rooms"), QJsonArray{ roomId(0) } } }),
+                wire(backfill),
+            });
+        };
+
+        QCOMPARE(shown.previewOf(0), QStringLiteral("from bob"));
+        ignoreChange(QStringLiteral("@bob:example.org"), QStringLiteral("from alice"));
+        QTRY_COMPARE_WITH_TIMEOUT(shown.previewOf(0), QStringLiteral("from alice"), 2000);
+
+        ignoreChange(QString(), QStringLiteral("from bob"));
+        QTRY_COMPARE_WITH_TIMEOUT(shown.previewOf(0), QStringLiteral("from bob"), 2000);
     }
 #else
     void skippedWithoutTheRustBackend() { QSKIP("needs ENABLE_RUST_SDK_BACKEND"); }

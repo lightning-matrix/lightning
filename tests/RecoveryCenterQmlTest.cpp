@@ -1256,7 +1256,7 @@ private slots:
                  QStringLiteral("setup_interrupted"));
         QVERIFY2(harness.backup.error().contains(QStringLiteral("interrupted")),
                  qPrintable(harness.backup.error()));
-        QCOMPARE(harness.client.acknowledged, 1);
+        QCOMPARE(harness.client.acknowledged, 0);
         QCOMPARE(harness.client.backupActions, 0);
         QCOMPARE(harness.client.crossSigningActions, 0);
 
@@ -1271,7 +1271,7 @@ private slots:
             QStringLiteral("recoveryCenterRow_setupIncomplete"));
         QVERIFY(afterNavigation);
         QVERIFY(afterNavigation->isVisible());
-        QCOMPARE(harness.client.acknowledged, 1);
+        QCOMPARE(harness.client.acknowledged, 0);
 
         harness.click(QStringLiteral("recoveryCenterRefresh"));
         QCoreApplication::processEvents();
@@ -1279,7 +1279,7 @@ private slots:
             QStringLiteral("recoveryCenterRow_setupIncomplete"));
         QVERIFY(afterRefresh);
         QVERIFY(afterRefresh->isVisible());
-        QCOMPARE(harness.client.acknowledged, 1);
+        QCOMPARE(harness.client.acknowledged, 0);
         QCOMPARE(harness.client.backupActions, 0);
         QCOMPARE(harness.client.crossSigningActions, 0);
 
@@ -1291,7 +1291,7 @@ private slots:
             QStringLiteral("recoveryCenterRow_setupIncomplete"));
         QVERIFY(afterClear);
         QVERIFY(afterClear->isVisible());
-        QCOMPARE(harness.client.acknowledged, 1);
+        QCOMPARE(harness.client.acknowledged, 0);
         QCOMPARE(harness.client.backupActions, 0);
         QCOMPARE(harness.client.crossSigningActions, 0);
     }

@@ -572,6 +572,7 @@ void RustSdkMatrixClient::clearLocalState()
     m_userId.clear();
     m_deviceId.clear();
     m_rooms.clear();
+    m_ignoredUsers.clear();
     m_memberListRecency.clear();
     m_roomOrder.clear();
     resetRoomListDrainState();
@@ -9366,7 +9367,8 @@ void RustSdkMatrixClient::handleTimelineEvent(const QJsonObject &event)
             && timelineEvent.type != TimelineEvent::StateChange
             && (!roomIt->lastActivity.isValid()
                 || timelineEvent.timestamp > roomIt->lastActivity)) {
-            if (roomrecency::replacesPreview(timelineEvent))
+            if (roomrecency::replacesPreview(timelineEvent)
+                && !m_ignoredUsers.contains(timelineEvent.sender))
                 setPreviewFrom(*roomIt, timelineEvent);
             roomIt->raiseActivity(timelineEvent.timestamp);
             Q_EMIT roomUpdated(roomId);
@@ -9396,7 +9398,7 @@ void RustSdkMatrixClient::handleTimelineEvent(const QJsonObject &event)
         if (roomIt != m_rooms.end() && !isEdit) {
             const QString body =
                 matrix::preview::normalizePreviewText(timelineEvent.body);
-            if (!body.isEmpty())
+            if (!body.isEmpty() && !m_ignoredUsers.contains(timelineEvent.sender))
                 roomIt->setPreviewText(body);
             roomIt->raiseActivity(timestampFromMs(static_cast<qint64>(
                 obj.value(QStringLiteral("timestamp_ms")).toDouble(0))));
@@ -9467,7 +9469,8 @@ void RustSdkMatrixClient::handleTimelineEvent(const QJsonObject &event)
             && !isEdit
             && timelineEvent.type != TimelineEvent::StateChange;
         if (countsAsActivity) {
-            if (roomrecency::replacesPreview(timelineEvent))
+            if (roomrecency::replacesPreview(timelineEvent)
+                && !m_ignoredUsers.contains(timelineEvent.sender))
                 setPreviewFrom(*roomIt, timelineEvent);
             roomIt->raiseActivity(timelineEvent.timestamp);
             Q_EMIT roomUpdated(roomId);
@@ -9687,6 +9690,11 @@ void RustSdkMatrixClient::updateRoomPreviewFrom(
             roomIt->raiseActivity(event.timestamp);
             Q_EMIT roomUpdated(roomId);
             return;
+        }
+        if (m_ignoredUsers.contains(event.sender)) {
+            roomIt->raiseActivity(event.timestamp);
+            Q_EMIT roomUpdated(roomId);
+            continue;
         }
         setPreviewFrom(*roomIt, event);
         roomIt->raiseActivity(event.timestamp);
@@ -17586,8 +17594,10 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
             if (!id.isEmpty())
                 users.append(id);
         }
-        Q_EMIT ignoredUsersReceived(
-            opId(), event.value(QStringLiteral("ok")).toBool(), users);
+        const bool ok = event.value(QStringLiteral("ok")).toBool();
+        if (ok)
+            m_ignoredUsers = QSet<QString>(users.cbegin(), users.cend());
+        Q_EMIT ignoredUsersReceived(opId(), ok, users);
         return true;
     }
 
@@ -17623,6 +17633,7 @@ bool RustSdkMatrixClient::handleRoomCommandEvent(const QString &type,
             if (!id.isEmpty())
                 users.append(id);
         }
+        m_ignoredUsers = QSet<QString>(users.cbegin(), users.cend());
         qCInfo(lcRust) << "ignore-list change: room previews kept="
                        << event.value(QStringLiteral("previews_kept")).toInt()
                        << "refreshed="
