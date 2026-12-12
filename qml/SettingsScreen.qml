@@ -12578,6 +12578,8 @@ Item {
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
                                     textFormat: Text.PlainText
+                                    lineHeight: AppTheme.lineHeightBody
+                                    lineHeightMode: Text.ProportionalHeight
                                     color: AppTheme.stormTextMuted
                                     font.pixelSize: AppTheme.textMeta
                                     text: qsTr("One encrypted file holding the "
