@@ -1943,11 +1943,11 @@ void MediaBridge::onMediaReady(quint64 opId, const QString &mediaKey, int kind,
         pump();
         return;
     }
-    pump();
     if (request.starRequest) {
         Q_EMIT mediaBytesForStar(request.mediaKey, true, bytes, QString());
         return;
     }
+    pump();
     // Markup is refused on every class (CLAUDE.md §6): image rows fall back to
     // "full" when the sender omits a thumbnail, the viewer always asks for
     // "full", and banners are fetched as kind 0. Nothing legitimate here starts
