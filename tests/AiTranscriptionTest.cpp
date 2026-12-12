@@ -163,7 +163,6 @@ class FakeRuntime final : public lightning::ai::AiRuntime
 public:
     quint64 hello() override
     {
-        const quint64 id = ++m_nextRequest;
         QJsonArray capabilities;
         for (const char *id : { "transcription", "ocr", "translation",
                                 "dictation", "summarization" })
@@ -200,8 +199,7 @@ public:
         requests.insert(jobId, request);
     }
     void cancel(quint64 jobId) override { pending.removeAll(jobId); }
-    void shutdown() override { m_loadedModel.clear(); }
-    QString loadedModel() const override { return m_loadedModel; }
+    void shutdown() override {}
 
     void finishNext()
     {

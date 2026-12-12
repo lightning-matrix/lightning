@@ -1331,10 +1331,8 @@ if(LIGHTNING_ENABLE_LOCAL_AI)
         src/ai/AiModelManager.cpp
         src/ai/AiController.h
         src/ai/AiController.cpp
-        src/ai/UtteranceSegmenter.h
-        src/ai/UtteranceSegmenter.cpp
-        src/calls/captions/AiCaptionRecognizer.h
-        src/calls/captions/AiCaptionRecognizer.cpp
+        src/ai/DictationController.h
+        src/ai/DictationController.cpp
         src/ai/AiPreparers.h
         src/ai/AiPreparers.cpp
         src/ai/OcrPreparer.h

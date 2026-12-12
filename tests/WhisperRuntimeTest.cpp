@@ -361,7 +361,7 @@ private:
     QString m_loadedModel;
     quint64 m_held = 0;
     quint64 m_nextLoad = 0;
-    quint64 m_nextHelloRequest = 0;
+    quint64 m_nextRequest = 0;
 };
 
 class HeldRuntimeFactory final : public AiRuntimeFactory
@@ -883,26 +883,17 @@ void WhisperRuntimeTest::runtimeCancelsOnlyTheNamedJob()
     QVERIFY2(QFileInfo::exists(kMockRuntime), qPrintable(kMockRuntime));
     AiRuntimeClient client(kMockRuntime);
     QSignalSpy loadFinished(&client, &AiRuntime::loadFinished);
-    FixedRuntimeFactory factory(&client);
-    AiJobManager manager(&factory, [](Capability capability) {
-        EngineInfo info;
-        info.id = QStringLiteral("mock");
-        info.path = kMockRuntime;
-        info.installed = true;
-        info.capabilities = {capability};
-        return std::optional{std::pair{info, QStringLiteral("/models/a")}};
-    });
-    manager.setCapabilityEnabled(Capability::Transcription, true);
-    QSignalSpy progress(&manager, &AiJobManager::jobProgress);
-    QSignalSpy finished(&manager, &AiJobManager::jobFinished);
+    client.load(QStringLiteral("/models/a"), Capability::Transcription, 0);
+    QVERIFY(loadFinished.wait(20000));
+    QVERIFY(loadFinished.takeFirst().at(1).toBool());
+
+    QSignalSpy progress(&client, &AiRuntime::jobProgress);
+    QSignalSpy finished(&client, &AiRuntime::jobFinished);
 
     JobRequest first = transcriptionRequest();
     first.params.insert(QStringLiteral("mock"), QStringLiteral("slow"));
-    const quint64 firstId = manager.submit(first);
-    QVERIFY(loadFinished.wait(20000));
-    QVERIFY(loadFinished.takeFirst().at(1).toBool());
-    QTRY_VERIFY_WITH_TIMEOUT(!progress.isEmpty(), 10000);
-    QVERIFY(manager.isRunning(firstId));
+    client.run(11, first);
+    QVERIFY(progress.wait(10000));
 
     client.cancel(99);
     QTRY_VERIFY_WITH_TIMEOUT(finished.count() >= 1, 20000);
@@ -1405,7 +1396,6 @@ void WhisperRuntimeTest::realRuntimeHelloProbeAndStdoutAreFramed()
     QCOMPARE(frames.size(), 3);
 
     const QJsonObject hello = frames.at(0).header;
-    QCOMPARE(hello.value(QStringLiteral("re")).toInt(), 1);
     QCOMPARE(hello.value(QStringLiteral("protocol")).toInt(), 1);
     QStringList capabilities;
     for (const QJsonValue &value :
@@ -1415,7 +1405,6 @@ void WhisperRuntimeTest::realRuntimeHelloProbeAndStdoutAreFramed()
     QVERIFY(capabilities.contains(QStringLiteral("dictation")));
 
     const QJsonObject probe = frames.at(1).header;
-    QCOMPARE(probe.value(QStringLiteral("re")).toInt(), 2);
     QVERIFY(!probe.value(QStringLiteral("ok")).toBool());
     QVERIFY(frames.at(2).header.value(QStringLiteral("ok")).toBool());
 

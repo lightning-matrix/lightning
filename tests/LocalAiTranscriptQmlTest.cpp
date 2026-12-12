@@ -114,8 +114,8 @@ public:
         Q_EMIT revisionChanged();
     }
 
-    Q_INVOKABLE QVariantMap resultForPane(const QString &, const QString &eventId,
-                                           const QString &capability, const QString &) const
+    Q_INVOKABLE QVariantMap result(const QString &eventId,
+                                   const QString &capability) const
     {
         QVariantMap map;
         map.insert(QStringLiteral("state"), QStringLiteral("none"));
