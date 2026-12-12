@@ -49,7 +49,7 @@ specification.
 
 - Exported declarations: **384** (356 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
 - Kinds: accepted 174, send 68, auth 35, sub 36, sync 40, control 17, job 14.
-- Asynchronous rows without a usable correlation key: **120** (recorded per row in the residual block below).
+- Asynchronous rows without a usable correlation key: **122** (recorded per row in the residual block below).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **56**
   (32 legacy-contract, 24 fire-and-forget).
 - Every row names `ffi-wrapper-contract` as its structural test; runtime behaviour belongs to
@@ -627,6 +627,8 @@ mx_rust_set_keep_media	auth	none	lifecycle
 mx_rust_set_media_store_key	auth	none	lifecycle
 mx_rust_set_network_route	auth	none	lifecycle
 mx_rust_qr_login_cancel	control	none	control
+mx_rust_handoff_begin	control	none	control
+mx_rust_handoff_finish	control	none	control
 mx_rust_request_room_directory_visibility	accepted	room_id only (no op id; additive entry point required)	blocking-follow-up
 mx_rust_request_room_versions	accepted	none (bridge-global; additive entry point required)	blocking-follow-up
 mx_rust_probe_delayed_events	accepted	none (bridge-global; additive entry point required)	blocking-follow-up
