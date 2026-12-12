@@ -16,6 +16,7 @@ class QTemporaryDir;
 struct ArchiveOpenJob
 {
     quint64 opId = 0;
+    quint64 hookGeneration = 0;
     std::shared_ptr<std::atomic_bool> cancelled;
     std::shared_ptr<QSemaphore> done;
     QString scratchPath;
@@ -81,6 +82,7 @@ private:
     void removeScratch();
 
     quint64 m_handle = 0;
+    quint64 m_nextHookGeneration = 1;
     bool m_busy = false;
     QString m_error;
     QString m_generation;

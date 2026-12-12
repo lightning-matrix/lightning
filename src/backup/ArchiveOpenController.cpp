@@ -101,6 +101,7 @@ void ArchiveOpenController::openArchive(const QString &path, const QString &pass
     static std::atomic<quint64> nextOp{1};
     auto job = std::make_shared<ArchiveOpenJob>();
     job->opId = nextOp.fetch_add(1, std::memory_order_relaxed);
+    job->hookGeneration = m_nextHookGeneration++;
     job->cancelled = std::make_shared<std::atomic_bool>(false);
     job->done = std::make_shared<QSemaphore>(0);
     job->scratchPath = m_scratch->path();
@@ -130,7 +131,7 @@ void ArchiveOpenController::openArchive(const QString &path, const QString &pass
             else {
                 handle = 1;
                 info.insert(QStringLiteral("generation"),
-                            QStringLiteral("test-%1").arg(job->opId));
+                            QStringLiteral("test-%1").arg(job->hookGeneration));
                 info.insert(QStringLiteral("archive_id"), QStringLiteral("test-archive"));
             }
         } else if (job->cancelled->load()) {
