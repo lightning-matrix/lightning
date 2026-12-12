@@ -104,11 +104,14 @@ Popup {
         }
     }
 
-    IdentityWarningDialog {
-        id: profileIdentityDialog
-        anchors.centerIn: parent
-        roomId: pane ? pane.roomId : ""
+    Component {
+        id: profileIdentityDialogComponent
+        IdentityWarningDialog {
+            anchors.centerIn: parent
+            roomId: pane ? pane.roomId : ""
+        }
     }
+    property var profileIdentityDialog: null
 
     property string modAction: ""
     property string modError: ""
@@ -1336,7 +1339,11 @@ Popup {
                         text: qsTr("Review identity warning")
                         size: "sm"
                         storm: true
-                        onClicked: profileIdentityDialog.open()
+                        onClicked: {
+                            if (!root.profileIdentityDialog)
+                                root.profileIdentityDialog = profileIdentityDialogComponent.createObject(root.parent);
+                            root.profileIdentityDialog.open();
+                        }
                     }
                 }
             }
