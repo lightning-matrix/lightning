@@ -50469,7 +50469,7 @@ Proponowani odbiorcy
 <context>
     <name>main</name>
     <message>
-        <location filename="../src/main.cpp" line="+2552"/>
+        <location filename="../src/main.cpp" line="+2655"/>
         <source>Native Qt/QML Matrix client. Backend: --backend={mock,http,rust}. Default: rust (http in builds without the Rust SDK).</source>
         <translation>Natywny klient Matrix w Qt/QML. Backend: --backend={mock,http,rust}. Domyślnie: rust (http w kompilacjach bez Rust SDK).</translation>
     </message>

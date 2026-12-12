@@ -131,6 +131,15 @@ spell_selftest_status=$?
 set -e
 assert_spell_selftest Flatpak dist/flatpak-spell-selftest.txt "$spell_selftest_status" bundled
 
+# Local AI runtimes arrive with PKG-AI-04/05; warn-only until that lane lands.
+set +e
+timeout 180s flatpak run --user --command=sh "$APP_ID" -c \
+    "cd /tmp && QT_QPA_PLATFORM=offscreen exec /app/bin/lightning-matrix --ai-status" \
+    > dist/flatpak-ai-status.txt 2>&1
+ai_status_status=$?
+set -e
+ai_status_check Flatpak dist/flatpak-ai-status.txt "$ai_status_status" warn "whisper,tesseract,bergamot,llama"
+
 # GIF provider state with every key variable unset (embedded keys only).
 gif_env_clear="env -u GIPHY_API_KEY -u KLIPY_API_KEY \
  -u LIGHTNING_GIPHY_API_KEY -u LIGHTNING_KLIPY_API_KEY \

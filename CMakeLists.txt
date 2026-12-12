@@ -463,6 +463,44 @@ include(cmake/ThirdPartyDeepFilterNet.cmake)
 # Experimental local AI: runtime protocol/SDK, the mock runtime and the
 # lightning_add_ai_runtime() helper feature cards use.
 include(cmake/LightningAiRuntimes.cmake)
+if(LIGHTNING_ENABLE_LOCAL_AI)
+    set(_lightning_ai_whisper_state "not found")
+    set(_lightning_ai_tesseract_state "not found")
+    set(_lightning_ai_bergamot_state "not found")
+    set(_lightning_ai_llama_state "not found")
+    if(TARGET lightning-ai-whisper)
+        set(_lightning_ai_whisper_state "built")
+    elseif(DEFINED LIGHTNING_AI_WHISPER AND LIGHTNING_AI_WHISPER STREQUAL "OFF")
+        set(_lightning_ai_whisper_state "off")
+    endif()
+    string(TOUPPER "${LIGHTNING_AI_TESSERACT}" _lightning_ai_tesseract_mode_cmp)
+    if(TARGET lightning-ai-tesseract)
+        set(_lightning_ai_tesseract_state "built")
+    elseif(DEFINED LIGHTNING_AI_TESSERACT AND _lightning_ai_tesseract_mode_cmp STREQUAL "OFF")
+        set(_lightning_ai_tesseract_state "off")
+    endif()
+    string(TOUPPER "${LIGHTNING_AI_BERGAMOT}" _lightning_ai_bergamot_mode_cmp)
+    if(TARGET lightning-ai-bergamot)
+        set(_lightning_ai_bergamot_state "built")
+    elseif(DEFINED LIGHTNING_AI_BERGAMOT AND _lightning_ai_bergamot_mode_cmp STREQUAL "OFF")
+        set(_lightning_ai_bergamot_state "off")
+    endif()
+    if(TARGET lightning-ai-llama)
+        set(_lightning_ai_llama_state "built")
+    elseif(DEFINED LIGHTNING_AI_LLAMA AND LIGHTNING_AI_LLAMA STREQUAL "OFF")
+        set(_lightning_ai_llama_state "off")
+    endif()
+else()
+    set(_lightning_ai_whisper_state "off")
+    set(_lightning_ai_tesseract_state "off")
+    set(_lightning_ai_bergamot_state "off")
+    set(_lightning_ai_llama_state "off")
+endif()
+message(STATUS
+    "Local AI runtimes: whisper=${_lightning_ai_whisper_state} "
+    "tesseract=${_lightning_ai_tesseract_state} "
+    "bergamot=${_lightning_ai_bergamot_state} "
+    "llama=${_lightning_ai_llama_state}")
 if(LIGHTNING_TEST_LOOPBACK_FOCI)
     list(APPEND LIGHTNING_CARGO_FEATURE_ARGS --features test-loopback-foci)
 endif()
@@ -2392,6 +2430,25 @@ if(BUILD_TESTING)
         add_test(NAME ai-engine-registry COMMAND ai-engine-registry-test)
         set_tests_properties(ai-engine-registry PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-platform-test tests/AiPlatformTest.cpp)
+        target_include_directories(ai-platform-test PRIVATE src)
+        target_link_libraries(ai-platform-test
+            PRIVATE lightning-app-testlib Qt6::Test)
+        add_test(NAME ai-platform COMMAND ai-platform-test)
+        set_tests_properties(ai-platform PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        qt_add_executable(ai-status-flag-test tests/AiStatusFlagTest.cpp)
+        target_include_directories(ai-status-flag-test PRIVATE src)
+        target_compile_definitions(ai-status-flag-test PRIVATE
+            LIGHTNING_BINARY="$<TARGET_FILE:lightning-matrix>"
+            AI_MOCK_RUNTIME="$<TARGET_FILE:lightning-ai-mock>")
+        add_dependencies(ai-status-flag-test lightning-matrix lightning-ai-mock)
+        target_link_libraries(ai-status-flag-test PRIVATE Qt6::Core Qt6::Test)
+        add_test(NAME ai-status-flag COMMAND ai-status-flag-test)
+        set_tests_properties(ai-status-flag PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 300)
 
         qt_add_executable(ai-translation-pairs-test
             tests/TranslationPairsTest.cpp)
@@ -11188,4 +11245,8 @@ if(BUILD_TESTING AND LIGHTNING_ENABLE_LOCAL_AI)
         COMMAND "${CMAKE_COMMAND}"
             "-DINSTALL_SCRIPT=${CMAKE_CURRENT_BINARY_DIR}/cmake_install.cmake"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/AiRuntimeInstallTest.cmake")
+    add_test(NAME ai-nix-package
+        COMMAND "${CMAKE_COMMAND}"
+            "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/AiNixPackageTest.cmake")
 endif()

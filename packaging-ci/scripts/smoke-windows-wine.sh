@@ -92,6 +92,13 @@ run_spell_selftest() {
     assert_spell_selftest "Windows (wine)" "$log" "$status" warn
 }
 
+# Local AI runtimes arrive with PKG-AI-08/09; warn-only until that lane lands.
+run_ai_status() {
+    local exe="$1" log="$2" status=0
+    timeout 180s wine64 "$exe" --ai-status >"$log" 2>&1 || status=$?
+    ai_status_check "Windows (wine)" "$log" "$status" warn "whisper,tesseract,llama"
+}
+
 run_version() {
     local exe="$1" log="$2"
     timeout 60s wine64 "$exe" --version >"$log" 2>&1
@@ -192,6 +199,8 @@ run_image_format_status "$STAGE/Lightning.exe" \
     "$REPORTS/wine-portable-image-format-status.log"
 run_spell_selftest "$STAGE/Lightning.exe" \
     "$REPORTS/wine-portable-spell-selftest.log"
+run_ai_status "$STAGE/Lightning.exe" \
+    "$REPORTS/wine-portable-ai-status.log"
 run_build_info "$STAGE/Lightning.exe" "$REPORTS/wine-portable-build-info.log"
 if [[ "$gif_embedded" == "true" ]]; then
     run_gif_status "$STAGE/Lightning.exe" "$REPORTS/wine-portable-gif-status.log"

@@ -74,9 +74,30 @@ void AiEngineRegistry::setSearchDirectoriesForTest(const QStringList &directorie
     m_searchOverrideSet = true;
 }
 
+void AiEngineRegistry::setApplicationDirForTest(const QString &directory)
+{
+    m_appDirOverride = directory;
+    m_appDirOverrideSet = true;
+}
+
 void AiEngineRegistry::setHelloTimeoutForTest(int milliseconds)
 {
     m_helloTimeoutMs = milliseconds;
+}
+
+QStringList AiEngineRegistry::directoriesForApplicationDir(const QString &appDir,
+                                                           const QString &runtimeDir)
+{
+    QStringList directories;
+    if (!runtimeDir.isEmpty())
+        directories.append(runtimeDir);
+    if (appDir.isEmpty())
+        return directories;
+
+    directories.append(appDir + QStringLiteral("/ai-runtimes"));
+    directories.append(QDir::cleanPath(appDir + QStringLiteral("/../libexec/lightning")));
+    directories.append(appDir);
+    return directories;
 }
 
 QStringList AiEngineRegistry::searchDirectories() const
@@ -84,16 +105,11 @@ QStringList AiEngineRegistry::searchDirectories() const
     if (m_searchOverrideSet)
         return m_searchOverride;
 
-    QStringList directories;
-    const QString runtimeDir = qEnvironmentVariable("LIGHTNING_AI_RUNTIME_DIR");
-    if (!runtimeDir.isEmpty())
-        directories.append(runtimeDir);
-
-    const QString appDir = QCoreApplication::applicationDirPath();
-    directories.append(appDir + QStringLiteral("/ai-runtimes"));
-    directories.append(QDir::cleanPath(appDir + QStringLiteral("/../libexec/lightning")));
-    directories.append(appDir);
-    return directories;
+    const QString appDir = m_appDirOverrideSet
+        ? m_appDirOverride
+        : QCoreApplication::applicationDirPath();
+    return directoriesForApplicationDir(
+        appDir, qEnvironmentVariable("LIGHTNING_AI_RUNTIME_DIR"));
 }
 
 void AiEngineRegistry::refresh()
