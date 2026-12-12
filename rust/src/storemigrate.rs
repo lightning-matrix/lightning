@@ -2999,7 +2999,9 @@ mod tests {
             "activate-switch-failure" => {
                 let report = activation_report();
                 let mut j = fingerprint_journal(Phase::Verified);
-                let _ = activate(&root, &mut j, "op-1", &report, &BTreeMap::new(), Some(&[0x73; 32]));
+                j.apply("op-1", Event::Activated).unwrap();
+                write_journal(&root, &j).unwrap();
+                let _ = switch_marker(&root, &j, &report, &BTreeMap::new(), Some(&[0x73; 32]));
             }
             "copied-generation" => {
                 let mut keys = BTreeMap::new();
