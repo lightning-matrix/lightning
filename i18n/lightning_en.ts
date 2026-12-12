@@ -1480,12 +1480,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/app/AppController.cpp" line="+11025"/>
+        <location filename="../src/app/AppController.cpp" line="+11026"/>
         <source>Room invitation</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7400"/>
+        <location line="-7401"/>
         <source>Joined %1</source>
         <translation>Joined %1</translation>
     </message>
@@ -1665,13 +1665,13 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     <message>
         <location line="+1"/>
         <location line="+44"/>
-        <location line="+6734"/>
+        <location line="+6735"/>
         <location line="+1192"/>
         <source>Not connected</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7967"/>
+        <location line="-7968"/>
         <source>Connecting…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1742,27 +1742,27 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+4"/>
-        <location line="+5280"/>
+        <location line="+5281"/>
         <location line="+9"/>
         <source>Lightning could not read the selected file.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5286"/>
+        <location line="-5287"/>
         <location line="+23"/>
-        <location line="+5278"/>
+        <location line="+5279"/>
         <source>A room-key import is already in progress.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5298"/>
-        <location line="+5299"/>
+        <location line="-5299"/>
+        <location line="+5300"/>
         <location line="+1200"/>
         <source>Not signed in.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6494"/>
+        <location line="-6495"/>
         <source>Room-key import failed.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1958,14 +1958,14 @@ It does not touch your encryption keys, your sign-in or any message on the serve
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2228"/>
+        <location line="+2229"/>
         <location line="+41"/>
         <location line="+201"/>
         <source>This build has no Rust SDK backend.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2038"/>
+        <location line="-2039"/>
         <source>Choose a local image file.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2036,7 +2036,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+28"/>
         <source>One of the selected rooms is no longer available.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2193,8 +2193,8 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6312"/>
-        <location line="+6474"/>
+        <location line="-6313"/>
+        <location line="+6475"/>
         <location line="+926"/>
         <location line="+568"/>
         <source>That account is not signed in on this device.</source>
@@ -2574,7 +2574,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
 <context>
     <name>ArchiveExportController</name>
     <message>
-        <location filename="../src/backup/ArchiveExportController.cpp" line="+133"/>
+        <location filename="../src/backup/ArchiveExportController.cpp" line="+152"/>
         <source>An archive export is already running.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2629,7 +2629,8 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+32"/>
+        <location line="+32"/>
         <source>Reading room history… %1 messages</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2649,7 +2650,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+54"/>
+        <location line="+56"/>
         <source>That file already exists. The archive was not saved over it.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2718,7 +2719,12 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+11"/>
+        <source>Redacting a message later cannot reach an archive that has already been exported; copies keep the message as it was at export time.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Rooms to include</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2743,7 +2749,7 @@ It does not touch your encryption keys, your sign-in or any message on the serve
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="+48"/>
         <source>Choose at least one room. An empty selection exports nothing.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -31266,13 +31272,13 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+5"/>
         <location line="+1039"/>
         <location line="+940"/>
-        <location line="+8302"/>
+        <location line="+8263"/>
         <location line="+521"/>
         <source>Sessions</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-10898"/>
+        <location line="-10859"/>
         <location line="+1826"/>
         <location line="+4820"/>
         <source>Automatically load previews in unencrypted rooms</source>
@@ -31353,12 +31359,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+3"/>
-        <location line="+9987"/>
+        <location line="+9948"/>
         <source>Security status</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-9986"/>
+        <location line="-9947"/>
         <source>e2ee encryption status cross-signing backup</source>
         <translation type="unfinished"></translation>
     </message>
@@ -31372,12 +31378,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="-5865"/>
-        <location line="+11384"/>
+        <location line="+11345"/>
         <source>Recovery key or passphrase</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-11383"/>
+        <location line="-11344"/>
         <source>recovery key passphrase backup restore</source>
         <translation type="unfinished"></translation>
     </message>
@@ -31402,12 +31408,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+8"/>
-        <location line="+11427"/>
+        <location line="+11428"/>
         <source>Danger Zone</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-11426"/>
+        <location line="-11427"/>
         <source>reset danger local session</source>
         <translation type="unfinished"></translation>
     </message>
@@ -31418,35 +31424,35 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+3"/>
-        <location line="+11159"/>
+        <location line="+11120"/>
         <source>Current session</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-11158"/>
+        <location line="-11119"/>
         <source>device id session status</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+10312"/>
+        <location line="+10273"/>
         <source>Sign in another device</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-10311"/>
+        <location line="-10272"/>
         <source>qr code scan sign in another device phone link msc4108 login</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+9583"/>
+        <location line="+9544"/>
         <location line="+1621"/>
         <source>Verify this session</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-11203"/>
+        <location line="-11164"/>
         <source>verify verification sas cross-signing</source>
         <translation type="unfinished"></translation>
     </message>
@@ -31472,12 +31478,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+4"/>
         <location line="+983"/>
         <location line="+994"/>
-        <location line="+9469"/>
+        <location line="+9470"/>
         <source>Labs</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-11454"/>
+        <location line="-11455"/>
         <source>Sync mode</source>
         <translation type="unfinished"></translation>
     </message>
@@ -31498,12 +31504,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+3"/>
-        <location line="+11587"/>
+        <location line="+11588"/>
         <source>Refresh current room</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-11586"/>
+        <location line="-11587"/>
         <source>refresh reload timeline</source>
         <translation type="unfinished"></translation>
     </message>
@@ -31513,12 +31519,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+967"/>
         <location line="+1032"/>
         <location line="+11"/>
-        <location line="+9603"/>
+        <location line="+9604"/>
         <source>About</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-11614"/>
+        <location line="-11615"/>
         <source>about version license</source>
         <translation type="unfinished"></translation>
     </message>
@@ -31559,12 +31565,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+48"/>
         <location line="+7812"/>
         <location line="+183"/>
-        <location line="+1899"/>
+        <location line="+1860"/>
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-9632"/>
+        <location line="-9593"/>
         <source>Needs attention</source>
         <translation type="unfinished"></translation>
     </message>
@@ -31598,12 +31604,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+1"/>
         <location line="+7188"/>
         <location line="+385"/>
-        <location line="+924"/>
+        <location line="+885"/>
         <source>Clear</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8487"/>
+        <location line="-8448"/>
         <source>Remove every provider GIF you&apos;ve saved on this device? GIFs you saved out of chats are unaffected. This cannot be undone.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -32072,7 +32078,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+591"/>
+        <location line="+552"/>
         <source>Access tokens are stored in the system credential store: %1. Logout clears them.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -32117,12 +32123,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+90"/>
+        <location line="+130"/>
         <source>Reset deletes only Lightning&apos;s local Rust SDK store for this account (also available from a terminal: lightning-matrix --reset-crypto-store). It does not touch server messages or Element data. You will need to sign in again afterwards.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-9171"/>
+        <location line="-9172"/>
         <source>Moss Light</source>
         <translation type="unfinished"></translation>
     </message>
@@ -32584,12 +32590,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     <message>
         <location line="+150"/>
         <location line="+7799"/>
-        <location line="+3717"/>
+        <location line="+3718"/>
         <source>Microphone noise suppression</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-11515"/>
+        <location line="-11516"/>
         <source>noise suppression cancellation microphone background webrtc rnnoise deepfilternet denoise</source>
         <translation type="unfinished"></translation>
     </message>
@@ -33111,12 +33117,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <location line="+1366"/>
         <location line="+2429"/>
         <location line="+322"/>
-        <location line="+1822"/>
+        <location line="+1783"/>
         <source>Off</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2143"/>
+        <location line="-2104"/>
         <source>Mentions and direct messages</source>
         <translation type="unfinished"></translation>
     </message>
@@ -33131,7 +33137,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4138"/>
+        <location line="+4139"/>
         <source>Experimental features, and diagnostics.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -33141,7 +33147,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-11791"/>
+        <location line="-11792"/>
         <location line="+7731"/>
         <source>Ring for incoming voice calls</source>
         <translation type="unfinished"></translation>
@@ -33959,12 +33965,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+33"/>
-        <location line="+11538"/>
+        <location line="+11539"/>
         <source>Music activity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-11537"/>
+        <location line="-11538"/>
         <source>listening music spotify song status presence activity</source>
         <translation type="unfinished"></translation>
     </message>
@@ -34127,12 +34133,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+2"/>
-        <location line="+10932"/>
+        <location line="+10893"/>
         <source>Recovery key</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-10389"/>
+        <location line="-10350"/>
         <source>Collapse %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -34562,7 +34568,7 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+514"/>
+        <location line="+475"/>
         <source>Secret backend: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -34631,14 +34637,14 @@ These links remain in room state. Open the successor from the room&apos;s replac
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-9910"/>
+        <location line="-9871"/>
         <location line="+16"/>
-        <location line="+9894"/>
+        <location line="+9855"/>
         <source>Unknown</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-10293"/>
+        <location line="-10254"/>
         <source>Mute all notifications</source>
         <translation type="unfinished"></translation>
     </message>
@@ -34714,12 +34720,12 @@ These links remain in room state. Open the successor from the room&apos;s replac
     </message>
     <message>
         <location line="+226"/>
-        <location line="+11532"/>
+        <location line="+11533"/>
         <source>Game activity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-11531"/>
+        <location line="-11532"/>
         <source>playing game status steam presence activity</source>
         <translation type="unfinished"></translation>
     </message>
@@ -35958,7 +35964,7 @@ Escape and a few keys Lightning uses itself are reserved. A key another action h
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+290"/>
+        <location line="+2246"/>
         <source>Offline archive</source>
         <translation type="unfinished"></translation>
     </message>
@@ -35978,7 +35984,7 @@ Escape and a few keys Lightning uses itself are reserved. A key another action h
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="-1963"/>
         <source>What leaves this device</source>
         <translation type="unfinished"></translation>
     </message>
@@ -36495,17 +36501,17 @@ Escape and a few keys Lightning uses itself are reserved. A key another action h
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-10783"/>
+        <location line="-10744"/>
         <location line="+10"/>
-        <location line="+10679"/>
+        <location line="+10640"/>
         <location line="+100"/>
         <source>Verified</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-10788"/>
+        <location line="-10749"/>
         <location line="+10"/>
-        <location line="+10780"/>
+        <location line="+10741"/>
         <source>Not verified</source>
         <translation type="unfinished"></translation>
     </message>
@@ -36625,14 +36631,14 @@ Escape and a few keys Lightning uses itself are reserved. A key another action h
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-12172"/>
-        <location line="+12208"/>
+        <location line="-12133"/>
+        <location line="+12209"/>
         <source>Hide</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-12210"/>
-        <location line="+12210"/>
+        <location line="-12211"/>
+        <location line="+12211"/>
         <source>Show</source>
         <translation type="unfinished"></translation>
     </message>
@@ -36717,7 +36723,7 @@ Escape and a few keys Lightning uses itself are reserved. A key another action h
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-12260"/>
+        <location line="-12261"/>
         <location line="+4146"/>
         <source>Disable cursor blinking</source>
         <translation type="unfinished"></translation>
