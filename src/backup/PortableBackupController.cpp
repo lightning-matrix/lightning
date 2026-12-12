@@ -782,6 +782,8 @@ bool PortableBackupController::confirm(const QString &passphrase, bool importKey
         m_keyState = QStringLiteral("failed");
         m_keyMessage = m_importer ? tr("Room-key import is not available here.")
                                   : tr("Restoring room keys needs the Matrix SDK backend.");
+        if (applySettings)
+            skipRequestedSettings();
         m_state = QStringLiteral("failed");
         m_message = m_keyMessage;
         Q_EMIT changed();
