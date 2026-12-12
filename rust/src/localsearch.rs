@@ -507,8 +507,10 @@ impl SearchIndex {
             ));
         }
 
-        // Read-write so a hot journal beside the old index can be recovered before copying.
-        let source = Connection::open(&source_path)
+        let source = Connection::open_with_flags(
+            &source_path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
+        )
         .map_err(|e| fail(RebuildState::Failed, &format!("cannot read the old search index: {e}"), &staging_path))?;
         let copied = (|| -> Result<(i64, i64), String> {
             let tx = staging.conn.unchecked_transaction()
@@ -4407,7 +4409,7 @@ mod search_key_tests {
             std::fs::write(dir.join(format!("{INDEX_FILE}{suffix}")), b"plaintext sidecar")
                 .unwrap();
         }
-        remove_index_files(&path).expect("the disposable index cleanup runs");
+        remove_db_files(&path).expect("the disposable index cleanup runs");
         for suffix in ["", "-wal", "-shm", "-journal"] {
             assert!(
                 !dir.join(format!("{INDEX_FILE}{suffix}")).exists(),

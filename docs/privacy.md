@@ -353,7 +353,7 @@ Local only. Nothing here is uploaded anywhere by Lightning.
 |---|---|---|
 | Access/refresh tokens | OS secret service (libsecret; Windows Credential Manager) | With a clearly flagged insecure fallback if no keyring is available; never exposed to QML |
 | Matrix session and crypto store | Per-account application data directory | SDK-owned; contains device and room keys |
-| Message content, encrypted rooms included | Per-account store directory, plain SQLite | **Stored decrypted, and not encrypted at rest.** The SDK's event cache and room state hold the decrypted body once it has been decrypted once; Lightning's local search index holds it for rooms you have opened. Files are 0600 inside a 0700 directory, and the directory is deleted with the account |
+| Message content, encrypted rooms included | Per-account store directory | **Stored decrypted. Encrypted at rest only for a protected account** (next section): by default the SDK event cache, room state and local search index are plain SQLite; an account created with Labs protection on, or holding a protected generation, keeps those stores keyed. Files are 0600 inside a 0700 directory, and the directory is deleted with the account |
 | Lightning's own C++ cache (`CacheStore`) | `cache.sqlite` in the account directory | Refuses every encrypted-room row on every write path, retry-decrypted events included, and a test greps the raw file to keep it that way. This is the narrow claim that used to be written here as if it covered the whole application |
 | Settings | QSettings, per account | Theme, layout, privacy switches |
 | App-lock passcode | QSettings, device-global (`security/appLockVerifier`, failures and retry time) | One OpenSSL scrypt verifier (N=2^17, r=8, p=1, 32-byte salt, 256 MiB maxmem) for a 6–128 character NFC-normalised passcode. The passcode itself is never stored and the key is not in a settings export or settings sync. Failed attempts and a back-off deadline are kept beside it. It is a presentation lock, not encryption of anything else on disk |
@@ -386,7 +386,7 @@ out the accounts on this device and removes their local stores; it does not
 delete the server accounts or Secure Backup, and a partial reset keeps the
 lock and says how many accounts were removed.
 
-### Message content is not encrypted at rest
+### Message content at rest: plain by default, keyed when protected
 
 This page used to say encrypted-room plaintext was never persisted and stayed
 in memory only. That was true of Lightning's own `CacheStore` and untrue of the
@@ -416,11 +416,24 @@ that can already read your home directory — another process running as you, a
 backup, a stolen unencrypted disk — can read your messages. **Full-disk
 encryption is the answer today.**
 
-An encrypted store is open work rather than a refused idea. It is not a small
-change: one passphrase would have to cover the crypto store too, so a naive
-migration would strand every existing install's account pickle. The route is in
-`docs/security-audit-2026-09-02.md`, and the search index's own contract is in
-`docs/feature-contracts.md` under "Local message search".
+Protection exists for freshly created accounts: with the Labs switch on, a
+new account's state, crypto and event-cache stores open with per-store keys
+held by the OS keyring or by the passphrase vault (Settings → Privacy &
+security → Local storage passphrase), and its search index opens keyed. You
+never sign in again for this: a locked keyring or a forgotten vault
+passphrase locks the account's stores in place — nothing is deleted, and no
+re-login repairs it. An existing plain account is not converted in place:
+the migration transaction (journal, encrypted copy, offline verification,
+activation, then explicit removal of the old plaintext copy) is implemented
+and rehearsed offline, but its production driver is not wired yet, so the
+dialog cannot start a migration today. While an old plaintext copy remains
+after an activation the account reports **Protected, old copy remains**,
+never plain Protected, and removing that copy never promises secure
+erasure. Protection covers copied files on a powered-off device only: a
+running unlocked app, the operating system, backups and snapshots are
+outside it, and other platforms' package lanes remain NOT TESTED. The full
+contract is `docs/store-encryption.md`; the search index's own contract is
+in `docs/feature-contracts.md` under "Local message search".
 
 ### Media you send, and the media store's encryption
 

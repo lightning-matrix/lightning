@@ -2987,6 +2987,8 @@ QString SettingsManager::computedStoreProtectionStatus(const QString &actualStat
         return QStringLiteral("protected");
     if (actualState == QLatin1String("partial"))
         return QStringLiteral("partial");
+    if (actualState == QLatin1String("protected_with_plaintext_copy"))
+        return QStringLiteral("protected_with_plaintext_copy");
     if (actualState == QLatin1String("locked"))
         return QStringLiteral("locked");
     if (actualState == QLatin1String("needs_inspection"))

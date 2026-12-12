@@ -219,6 +219,19 @@ public:
     void beginSsoLogin(const QString &homeserver, const QString &idpId) override;
     void cancelSsoLogin() override;
     bool isLoggedIn() const override { return m_loggedIn; }
+    bool setStoreMaintenance(bool on) override;
+    bool storeMaintenance() const override { return m_storeMaintenance; }
+    // After the account clients are closed: prove every store owner released
+    // and take the store reservation through the Rust registry. 0 = reserved.
+    // Any refusal aborts maintenance and restores ordinary admission.
+    int quiesceStoreMaintenance(quint64 budgetMs);
+    // Drops a taken reservation and aborts maintenance (queued SDK payloads
+    // and transaction ids stay owned by the SDK).
+    void releaseStoreMaintenance();
+    bool storeMaintenanceUnsettled() const
+    {
+        return !m_maintenanceOps.isEmpty() || !m_pendingSends.isEmpty();
+    }
     QString currentUserId() const override { return m_userId; }
     quint64 sessionGeneration() const override { return m_handleGeneration; }
     QString homeserverUrl() const override { return m_homeserver; }
@@ -1120,6 +1133,12 @@ private:
 
     void refuseSend(const char *op);
     void refuseUntilTimelineReady(const char *op);
+    bool refuseIfStoreMaintenance();
+    bool storeMaintenanceActive();
+    void admitMaintenanceOp(quint64 opId, int kind);
+    void settleMaintenanceOp(quint64 opId);
+    quint64 maintenanceGeneration() const
+    { return m_lifecycle.activeGeneration(); }
     void setState(ConnectionState state);
     void setInitialSyncDone(bool done);
     void clearLocalState();
@@ -1552,6 +1571,10 @@ private:
     bool m_restoredOffline = false;
     QString m_mediaKeyOutcome;
     bool m_storeProtectionRequested = false;
+    bool m_storeMaintenance = false;
+    quint64 m_rustSerial = 0;
+    QSet<QString> m_liveCallIds;
+    QHash<quint64, int> m_maintenanceOps;
     bool m_networkRouteActive = false;
     QString m_mediaKeepState;
     bool m_ownIdentityKeyMismatchLogged = false;

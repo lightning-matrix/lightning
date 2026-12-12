@@ -2475,18 +2475,21 @@ people is most of their conversations. The local index is the other half: a
 SQLite FTS5 database of the plaintext this client already holds, so an
 encrypted room searches exactly like a public one.
 
-It does not introduce decrypted text to disk. The SDK's own event cache already
-persists it (`encode_event` serializes the whole `TimelineEvent` including its
+It does not introduce decrypted text to disk where the SDK store is
+unprotected: the SDK's own event cache already persists it
+(`encode_event` serializes the whole `TimelineEvent` including its
 `Decrypted` variant, `encode_value` is a no-op with no cypher configured, and
 Lightning opens `sqlite_store(path, None)`), so the index is a second copy of
-something already present, in a form that is faster to query. **Encrypting the
-store at rest is a separate, open decision** — `sqlite_store` builds ONE config
-for the state, event-cache, media and crypto stores, and matrix-sdk-sqlite
-mints a new cipher when it finds none, so a passphrase would leave every
-existing install unable to decode its own account pickle.
-(2026-09-30: the MEDIA store alone now has its own key, through
-`ClientBuilder::store_config` — see "The SDK media store is encrypted at rest"
-above. The event cache this index duplicates is unchanged.)
+something already present, in a form that is faster to query. See
+`docs/store-encryption.md` for the protected modes: a freshly created
+protected account holds its stores under per-store keys, and the search
+index then opens keyed (SQLCipher, its own key) and is rebuilt encrypted
+rather than replaced with plaintext when its key is missing or wrong —
+search reports locked instead. The SQLCipher search resource gate was
+measured on Linux at `7b5287f0` (section 6.2 of that document); other
+platforms and package lanes remain NOT TESTED there, and an account whose
+search encryption is unavailable is reported partly protected, never
+protected, until the index actually opens keyed.
 
 * **The index lives in the account's own store directory**, so it is deleted
   with the account and inherits the same 0700 protection as the SDK store.

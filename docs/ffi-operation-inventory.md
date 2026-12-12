@@ -56,8 +56,8 @@ case (`ffi-wrapper-contract`) unless a runtime suite already owns the row (`oper
 
 ## Totals
 
-- Exported declarations: **388** (360 string/buffer-returning `char*`/`unsigned char*`, 28 handle/status/void/number returns).
-- Kinds: accepted 175, send 68, auth 35, sub 36, sync 42, control 18, job 14.
+- Exported declarations: **395** (360 string/buffer-returning `char*`/`unsigned char*`, 35 handle/status/void/number returns).
+- Kinds: accepted 175, send 68, auth 35, sub 36, sync 42, control 25, job 14.
 - Asynchronous rows without a usable correlation key: **123** (recorded per row in the residual block below).
 - Ignored-return call sites in `src/matrix/RustSdkMatrixClient.cpp`: **56**
   (32 legacy-contract, 24 fire-and-forget).
@@ -544,6 +544,13 @@ mx_rust_report_user	accepted	reportUser	op_id	checked (error string)	report_user
 mx_rust_set_store_protection	control	applyStoreProtection	none	checked (error string)	n/a (synchronous config)	lifecycle	none (no poll event)	ffi-wrapper-contract	Records the store protection preference before opening.
 mx_rust_set_store_key	control	applyStoreProtection	none	checked (error string)	n/a (synchronous config)	lifecycle	none (no poll event)	ffi-wrapper-contract	Copies one typed store key into the opening handle.
 mx_rust_set_search_store_key	control	applySearchStoreKey	none	checked (error string)	n/a (synchronous config)	lifecycle	none (no poll event)	ffi-wrapper-contract	Copies the search key and protection decision before index use.
+mx_rust_store_maintenance_begin	control	setStoreMaintenance	generation	checked (status code)	n/a (no terminal)	generation	none (no poll event)	ffi-wrapper-contract	Begins account store maintenance for the current generation; a live call refuses.
+mx_rust_store_maintenance_admit	control	admitMaintenanceOp	generation	checked (status code)	n/a (no terminal)	generation	none (no poll event)	ffi-wrapper-contract	Admits one operation into store maintenance by generation and token.
+mx_rust_store_maintenance_settle	control	settleMaintenanceOp	generation	checked (status code)	n/a (no terminal)	generation	none (no poll event)	ffi-wrapper-contract	Settles one admitted maintenance operation exactly once by generation and token.
+mx_rust_store_maintenance_abort	control	setStoreMaintenance/releaseStoreMaintenance	generation	n/a (synchronous control)	n/a (no terminal)	generation	none (no poll event)	ffi-wrapper-contract	Aborts store maintenance for the current generation and drops its reservation.
+mx_rust_store_maintenance_active	control	storeMaintenanceActive	generation	n/a (synchronous query)	n/a (no terminal)	generation	none (no poll event)	ffi-wrapper-contract	Reports whether the current generation is in store maintenance.
+mx_rust_store_maintenance_quiesce	control	quiesceStoreMaintenance	generation	checked (status code)	n/a (no terminal)	generation	none (no poll event)	ffi-wrapper-contract	Quiesces registered owners and reserves the store for maintenance by path, serial and generation.
+mx_rust_store_maintenance_release	control	releaseStoreMaintenance	generation	n/a (synchronous control)	n/a (no terminal)	generation	none (no poll event)	ffi-wrapper-contract	Releases the maintenance reservation for the path, serial and generation.
 mx_rust_store_protection_plan	sync	applyStoreProtection	none	n/a (synchronous)	n/a (synchronous value)	lifecycle	none (no poll event)	ffi-wrapper-contract	Describes the next store open without creating keys.
 mx_rust_store_protection_state	sync	storeProtectionState	none	n/a (synchronous)	n/a (synchronous value)	lifecycle	none (no poll event)	ffi-wrapper-contract	Describes protection established by the last store open.
 mx_rust_rtc_check_media_key_envelope	sync	RtcBridgePayloadTest	none	n/a (synchronous)	n/a (synchronous value)	none	none (no poll event)	ffi-wrapper-contract	Validates the shared Rust and C++ media-key envelope fixtures.
