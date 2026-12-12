@@ -717,7 +717,7 @@ impl QueueStorage {
             {
                 // SAFETY: we knew it was Some(), two lines above.
                 let info = guard.being_sent.take().unwrap();
-                if info.cancel_upload() {
+                if info.cancel() {
                     trace!("aborted ongoing thumbnail upload");
                 }
             }
@@ -757,7 +757,7 @@ impl QueueStorage {
                 {
                     // SAFETY: we knew it was Some(), two lines above.
                     let info = guard.being_sent.take().unwrap();
-                    if info.cancel_upload() {
+                    if info.cancel() {
                         trace!("aborted ongoing file upload");
                     }
                 }

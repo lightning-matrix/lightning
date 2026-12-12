@@ -264,47 +264,35 @@ pub(crate) enum CancelOutcome {
     Failed,
 }
 
-/// Cancels a local echo at the user's request. Unlike `SendHandle::abort`
-/// alone, a request already in flight is not turned into a redaction once it
-/// lands: it is reported too late, and deleting it stays the user's choice.
+pub(crate) const CANCEL_IN_FLIGHT_WAIT: Duration = Duration::from_secs(60);
+
+/// Cancels a local echo at the user's request without ever scheduling a
+/// redaction. A queued request is removed and reported aborted. An in-flight
+/// event's HTTP future is aborted, but the server may already have accepted
+/// it: only a `SentEvent` is definitive, its cancellation stays unknown.
 pub(crate) async fn cancel_unsent(
     room: &matrix_sdk::Room,
     handle: matrix_sdk::send_queue::SendHandle,
     txn: &matrix_sdk::ruma::TransactionId,
     wait: Duration,
 ) -> CancelOutcome {
-    use matrix_sdk_base::store::DependentQueuedRequestKind;
+    use matrix_sdk::send_queue::SendAbortOutcome;
     let Ok((_, updates)) = room.send_queue().subscribe().await else {
         return CancelOutcome::Failed;
     };
-    match handle.abort().await {
-        Ok(true) => {}
-        Ok(false) => return CancelOutcome::TooLate(None),
+    let in_flight = match handle.abort_if_unsent().await {
+        Ok(SendAbortOutcome::RemovedQueued) => false,
+        Ok(SendAbortOutcome::AbortedInFlight) => true,
+        Ok(SendAbortOutcome::NotFound) => return CancelOutcome::TooLate(None),
         Err(_) => return CancelOutcome::Failed,
-    }
-    let client = room.client();
-    let store = client.state_store();
-    let Ok(dependents) = store.load_dependent_queued_requests(room.room_id()).await else {
-        return CancelOutcome::Failed;
     };
-    // abort() of an event already in flight queues this redaction and reports success.
-    let Some(redact) = dependents.into_iter().find(|dep| {
-        &*dep.parent_transaction_id == txn
-            && matches!(dep.kind, DependentQueuedRequestKind::RedactEvent)
-    }) else {
-        return CancelOutcome::Aborted;
-    };
-    if !matches!(
-        store.remove_dependent_queued_request(room.room_id(), &redact.own_transaction_id).await,
-        Ok(true)
-    ) {
-        return CancelOutcome::TooLate(None);
-    }
     match await_in_flight(updates, txn, wait).await {
         InFlight::Sent(event_id) => CancelOutcome::TooLate(Some(event_id)),
-        InFlight::Failed => match handle.abort().await {
-            Ok(true) => CancelOutcome::Aborted,
-            _ => CancelOutcome::TooLate(None),
+        InFlight::Cancelled if in_flight => CancelOutcome::TooLate(None),
+        InFlight::Cancelled => CancelOutcome::Aborted,
+        InFlight::Failed => match handle.abort_if_unsent().await {
+            Ok(SendAbortOutcome::NotFound) | Err(_) => CancelOutcome::TooLate(None),
+            Ok(_) => CancelOutcome::Aborted,
         },
         InFlight::Unknown => CancelOutcome::TooLate(None),
     }
@@ -312,6 +300,7 @@ pub(crate) async fn cancel_unsent(
 
 enum InFlight {
     Sent(matrix_sdk::ruma::OwnedEventId),
+    Cancelled,
     Failed,
     Unknown,
 }
@@ -329,6 +318,11 @@ async fn await_in_flight(
                 if &*transaction_id == txn =>
             {
                 return InFlight::Sent(event_id);
+            }
+            Ok(Ok(RoomSendQueueUpdate::CancelledLocalEvent { transaction_id }))
+                if &*transaction_id == txn =>
+            {
+                return InFlight::Cancelled;
             }
             Ok(Ok(RoomSendQueueUpdate::SendError { transaction_id, .. }))
                 if &*transaction_id == txn =>
@@ -580,7 +574,7 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn a_cancel_too_late_for_an_in_flight_send_is_reported_and_never_redacted() {
+    async fn a_cancel_of_an_in_flight_send_aborts_it_and_never_redacts() {
         use matrix_sdk_ui::timeline::RoomExt;
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().build().await;
@@ -588,20 +582,52 @@ mod tests {
         server.mock_room_state_encryption().plain().mount().await;
         server
             .mock_room_send()
-            .ok_with_delay(event_id!("$late"), Duration::from_millis(1200))
+            .ok_with_delay(event_id!("$late"), Duration::from_secs(10))
             .mount()
             .await;
         server.mock_room_redact().ok(event_id!("$redaction")).expect(0).mount().await;
         let timeline = room.timeline().await.unwrap();
         let queue = room.send_queue();
         queue.set_enabled(true);
+        let (_, mut updates) = queue.subscribe().await.unwrap();
         queue.send(RoomMessageEventContent::text_plain("oops").into()).await.unwrap();
         let (handle, txn) = local_echo(&timeline, "oops").await.expect("no local echo");
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                if server.server().received_requests().await.unwrap().iter()
+                    .any(|request| request.url.path().ends_with(txn.as_str()))
+                {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        }).await.expect("send was not dispatched");
 
         let outcome = cancel_unsent(&room, handle, &txn, Duration::from_secs(10)).await;
-        assert_eq!(outcome, CancelOutcome::TooLate(Some(event_id!("$late").to_owned())));
-        tokio::time::sleep(Duration::from_millis(800)).await;
+        assert_eq!(outcome, CancelOutcome::TooLate(None));
+        // No SentEvent may follow the cancellation.
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        let mut sent_seen = false;
+        while let Ok(Ok(update)) =
+            tokio::time::timeout(Duration::from_millis(200), updates.recv()).await
+        {
+            if matches!(update, RoomSendQueueUpdate::SentEvent { .. }) {
+                sent_seen = true;
+            }
+        }
+        assert!(!sent_seen, "a cancelled in-flight send was reported sent");
+        assert!(queue.subscribe().await.unwrap().0.is_empty());
+        let mut gone = false;
+        for _ in 0..50 {
+            gone = !timeline.items().await.iter().any(|item| {
+                item.as_event().is_some_and(|ev| ev.transaction_id() == Some(&*txn))
+            });
+            if gone {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(gone, "an aborted in-flight send still has a row");
         server.server().verify().await;
     }
 

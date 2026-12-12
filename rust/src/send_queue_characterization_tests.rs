@@ -10,7 +10,10 @@ use matrix_sdk::{
         event_id, events::room::message::RoomMessageEventContent, room_id, OwnedTransactionId,
         RoomId,
     },
-    send_queue::{LocalEcho, LocalEchoContent, RoomSendQueue, RoomSendQueueUpdate, SendHandle},
+    send_queue::{
+        LocalEcho, LocalEchoContent, RoomSendQueue, RoomSendQueueUpdate, SendAbortOutcome,
+        SendHandle,
+    },
     test_utils::mocks::MatrixMockServer,
     Client, Room,
 };
@@ -376,6 +379,72 @@ async fn aborting_after_sending_is_refused() {
         send_paths(&server).await.len(),
         1,
         "the sent request was sent again"
+    );
+    server.server().verify().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn aborting_an_in_flight_send_aborts_the_request() {
+    let server = MatrixMockServer::new().await;
+    let (_client, room) = room_with_echoes(&server, room_id!("!inflight:localhost")).await;
+    let queue = room.send_queue();
+    queue.set_enabled(true);
+    server
+        .mock_room_send()
+        .ok_with_delay(event_id!("$slow"), Duration::from_secs(10))
+        .mount()
+        .await;
+    server
+        .mock_room_redact()
+        .ok(event_id!("$redaction"))
+        .expect(0)
+        .mount()
+        .await;
+
+    let (_, mut updates) = queue.subscribe().await.unwrap();
+    queue
+        .send(RoomMessageEventContent::text_plain("slow").into())
+        .await
+        .unwrap();
+    let (txn, handle) = wait_for_new_event(&mut updates, Duration::from_secs(10)).await;
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        if !send_paths(&server).await.is_empty() {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the send was not dispatched");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    assert_eq!(
+        handle.abort_if_unsent().await.unwrap(),
+        SendAbortOutcome::AbortedInFlight,
+        "an in-flight request was not aborted"
+    );
+
+    // The cancellation update arrives once the sending task dropped the
+    // request future; a SentEvent must never follow it.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        match tokio::time::timeout_at(deadline, updates.recv()).await {
+            Ok(Ok(RoomSendQueueUpdate::CancelledLocalEvent { transaction_id })) => {
+                assert_eq!(transaction_id, txn);
+                break;
+            }
+            Ok(Ok(RoomSendQueueUpdate::SentEvent { .. })) => {
+                panic!("a cancelled in-flight request was reported sent")
+            }
+            Ok(Ok(_)) | Ok(Err(RecvError::Lagged(_))) => continue,
+            _ => panic!("no cancellation update arrived"),
+        }
+    }
+    assert!(
+        snapshot(&queue)
+            .await
+            .iter()
+            .all(|echo| echo.transaction_id != txn),
+        "the aborted request is still queued"
     );
     server.server().verify().await;
 }
