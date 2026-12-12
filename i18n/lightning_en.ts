@@ -19013,8 +19013,8 @@ Signing out and signing in again is the only fix.</source>
         <location line="+9"/>
         <source>%n selected message(s) will be removed.</source>
         <translation>
-            <numerusform>%n selected message(s) will be removed.</numerusform>
-            <numerusform>%n selected message(s) will be removed.</numerusform>
+            <numerusform>%n selected message will be removed.</numerusform>
+            <numerusform>%n selected messages will be removed.</numerusform>
         </translation>
     </message>
     <message>
